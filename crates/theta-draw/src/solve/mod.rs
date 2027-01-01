@@ -1,6 +1,7 @@
 //! The solvers. Each works on the public [`tree`], which is read off the rules, and none knows who uses its answer.
 //!
 //! - [`last_round`]: exact, for the betting after the last draw.
+//! - [`draw_three`]: that, for the two ranges a table's strategy brings there.
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`table`]: two to six players, with whole ranges.
@@ -10,6 +11,7 @@
 
 pub mod blueprint;
 mod checkpoint;
+pub mod draw_three;
 mod error;
 mod kinds;
 pub mod last_round;

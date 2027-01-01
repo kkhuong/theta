@@ -2,6 +2,9 @@
 //! read: `train_table` makes them.
 
 use super::blueprint::folder;
+use super::draw_three::DrawThree;
+use super::error::SolveError;
+use super::spot::Choice;
 use super::table::{TableSpec, TableStrategy};
 use crate::MAX_PLAYERS;
 use std::path::Path;
@@ -36,6 +39,32 @@ pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
     );
     read.push((players, s.clone()));
     Some(s)
+}
+
+/// Rounds after draw 3 kept, some hundred megabytes each.
+const ROUNDS: usize = 2;
+type Round = (usize, Vec<Choice>, Arc<DrawThree>);
+
+/// The exact betting after `before` ([`draw_three::before`]), solved once: a player walks up and down in it.
+///
+/// [`draw_three::before`]: super::draw_three::before
+pub fn after_draw_three(
+    players: usize,
+    strategy: &TableStrategy,
+    before: &[Choice],
+) -> Result<Arc<DrawThree>, SolveError> {
+    static SOLVED: Mutex<Vec<Round>> = Mutex::new(Vec::new());
+    let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
+    let round = match solved.iter().position(|r| r.0 == players && r.1 == before) {
+        Some(i) => solved.remove(i),
+        None => {
+            let round = DrawThree::solve(strategy, before)?;
+            (players, before.to_vec(), Arc::new(round))
+        }
+    };
+    solved.truncate(ROUNDS - 1);
+    solved.insert(0, round);
+    Ok(solved[0].2.clone())
 }
 
 #[cfg(test)]

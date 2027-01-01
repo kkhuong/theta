@@ -4,8 +4,8 @@ use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_draw::solve::blueprint::Shared;
-use theta_draw::solve::library;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
+use theta_draw::solve::{draw_three, library};
 
 /// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 const NO_BUNCHING: &str = "none";
@@ -92,12 +92,14 @@ pub(crate) fn operations() -> Vec<Operation> {
                           seats are the players still in, in the order they act after a draw. \
                           history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
                           choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
-                          true and there are no hands. unseen is the share of the range that \
+                          true and there are no hands. exact_possible: two players are left after draw 3, so exact can solve \
+                          the rest; exact_off is then what a perfect opponent would still win of the pot on average, as a share of it. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
+                    "exact": {"type": "boolean", "default": false, "description": "Solve the betting after draw 3 exactly for the two ranges the line brings there, in some seconds, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                 }),
                 &[],
@@ -401,6 +403,8 @@ struct BadugiStudyArgs {
     line: Vec<String>,
     #[serde(default = "two")]
     players: usize,
+    #[serde(default)]
+    exact: bool,
 }
 
 fn two() -> usize {
@@ -446,8 +450,19 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     if !tables.contains(&two()) {
         tables.insert(0, two());
     }
+    // After draw 3 between two players: whether this can be solved, and how far off the answer is if it was.
+    let (mut exact_possible, mut off) = (false, None);
     let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
-        (b.line(&line), b.passes(), b.spec().never_all_in())
+        let before = draw_three::before(&b, &line);
+        exact_possible = before.is_some();
+        let walked = match before.filter(|_| a.exact) {
+            Some(before) => library::after_draw_three(a.players, &b, before).and_then(|x| {
+                off = Some(x.off);
+                x.line(&line)
+            }),
+            None => b.line(&line),
+        };
+        (walked, b.passes(), b.spec().never_all_in())
     } else if a.players == two() {
         let waiting = |status: String| {
             Ok(Output {
@@ -486,6 +501,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     );
     let mut json = json!({
         "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "passes": passes, "big_blind": BIG_BLIND,
+        "exact_possible": exact_possible, "exact_off": off.map(short),
         "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
         "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
     });

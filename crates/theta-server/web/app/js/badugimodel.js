@@ -61,7 +61,8 @@ export function walk(before, answer) {
   const { history, over } = answer;
   const cur = history.length;
   const on = before && before.steps.length >= cur + (over ? 0 : 1) && history.every((/** @type {Step} */ s, /** @type {number} */ i) => before.steps[i].took === s.took);
-  if (on) return { ...before, cur };
+  // The numbers are the answer's: a round solved exactly says others than the training did.
+  if (on) return { ...before, cur, steps: before.steps.map((s, i) => (i < cur ? history[i] : i === cur && !over ? { ...answer, took: s.took } : s)) };
   return { steps: over ? history : [...history, { ...answer, took: null }], cur, end: over ? { pot: answer.pot, seats: answer.seats } : null };
 }
 

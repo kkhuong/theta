@@ -8,6 +8,7 @@ use super::table::{bets, At, TableStrategy};
 use super::tree::{Act, Node};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Setup, Street};
+use std::sync::Arc;
 use theta_cards::badugi::{ace_low, evaluate};
 
 /// Replacements tried for each hand of a range at a draw. The rows put hundreds of hands together, so few do.
@@ -71,7 +72,7 @@ impl Seat {
     }
 }
 
-fn players(h: &Hand) -> Vec<Seat> {
+pub(super) fn players(h: &Hand) -> Vec<Seat> {
     (1..=h.n())
         .map(|i| (h.button() + i) % h.n())
         .filter(|&s| !h.folded(s))
@@ -95,7 +96,12 @@ pub struct Step {
 }
 
 impl Step {
-    fn at(h: &Hand, choices: &[Choice], mix: Vec<f64>, choice: Choice) -> Result<Step, SolveError> {
+    pub(super) fn at(
+        h: &Hand,
+        choices: &[Choice],
+        mix: Vec<f64>,
+        choice: Choice,
+    ) -> Result<Step, SolveError> {
         let seat = h.actor().ok_or(SolveError::NotADecision)?;
         Ok(Step {
             actor: Seat::of(h, seat),
@@ -140,7 +146,7 @@ impl Line {
 }
 
 impl Reached {
-    fn over(h: &Hand) -> Reached {
+    pub(super) fn over(h: &Hand) -> Reached {
         Reached::Over {
             pot: h.pot(),
             left: players(h),
@@ -149,7 +155,7 @@ impl Reached {
 }
 
 /// Does `choice` at `h`. Which cards a draw throws does not matter: only the number is seen.
-fn apply(h: &mut Hand, choice: Choice) -> Result<(), SolveError> {
+pub(super) fn apply(h: &mut Hand, choice: Choice) -> Result<(), SolveError> {
     match choice {
         Choice::Draw(n) => h.draw(((1u16 << n.min(7)) - 1) as u8)?,
         Choice::Bet(b) => h.bet(b)?,
@@ -176,7 +182,12 @@ pub struct Spot {
 }
 
 impl Spot {
-    fn at(h: &Hand, choices: Vec<Choice>, unseen: f64, rows: Vec<Row>) -> Result<Spot, SolveError> {
+    pub(super) fn at(
+        h: &Hand,
+        choices: Vec<Choice>,
+        unseen: f64,
+        rows: Vec<Row>,
+    ) -> Result<Spot, SolveError> {
         let seat = h.actor().ok_or(SolveError::NotADecision)?;
         Ok(Spot {
             actor: Seat::of(h, seat),
@@ -310,14 +321,36 @@ impl Blueprint {
     }
 }
 
+/// Where a line has led, and every seat's range there, by kind.
+pub(super) struct Walk {
+    pub kinds: Arc<Kinds>,
+    pub hand: Hand,
+    pub ranges: Vec<Vec<f32>>,
+    pub steps: Vec<Step>,
+}
+
 impl TableStrategy {
     /// The decision after `line`, from the deal on.
     pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
         self.line(line)?.spot()
     }
 
-    /// Every decision of `line`, from the deal on, and the one it leads to. Ranges are kept by kind, as in training.
+    /// Every decision of `line`, from the deal on, and the one it leads to.
     pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
+        let Walk {
+            kinds,
+            hand,
+            ranges,
+            steps,
+        } = self.walk(line)?;
+        let reached = match hand.actor() {
+            Some(seat) => Reached::Decision(self.spot_at(&hand, &kinds, &ranges[seat])?),
+            None => Reached::over(&hand),
+        };
+        Ok(Line { steps, reached })
+    }
+
+    pub(super) fn walk(&self, line: &[Choice]) -> Result<Walk, SolveError> {
         let kinds = kinds_with(&self.labels);
         let k = kinds.len();
         let mut h = Hand::start(self.spec.setup.clone())?;
@@ -357,11 +390,12 @@ impl TableStrategy {
             steps.push(step);
             h = after;
         }
-        let reached = match h.actor() {
-            Some(seat) => Reached::Decision(self.spot_at(&h, &kinds, &range[seat])?),
-            None => Reached::over(&h),
-        };
-        Ok(Line { steps, reached })
+        Ok(Walk {
+            kinds,
+            hand: h,
+            ranges: range,
+            steps,
+        })
     }
 
     /// The decision at `h` of a player with `range`.
@@ -406,7 +440,7 @@ impl TableStrategy {
 
     /// The choices of the player to act, and what every kind does: a row of kinds per bet, or for standing pat and
     /// for drawing.
-    fn here(&self, h: &Hand, kinds: &Kinds) -> Result<(Vec<Choice>, At), SolveError> {
+    pub(super) fn here(&self, h: &Hand, kinds: &Kinds) -> Result<(Vec<Choice>, At), SolveError> {
         let bets = bets(h, &self.spec);
         let rows = self.rows_at(h, kinds)?.ok_or(SolveError::NeverPlayed)?;
         let choices = if bets.is_empty() {
@@ -418,7 +452,7 @@ impl TableStrategy {
     }
 }
 
-fn live(cards: [u8; 4]) -> Vec<u8> {
+pub(super) fn live(cards: [u8; 4]) -> Vec<u8> {
     let mask = evaluate(cards).live;
     let mut ranks: Vec<u8> = (0..4)
         .filter(|i| mask & (1 << i) != 0)

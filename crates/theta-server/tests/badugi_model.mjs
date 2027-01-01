@@ -38,6 +38,9 @@ eq('following it again keeps it too', M.walk(back, answer(history.slice(0, 3), b
 const other = M.walk(full, answer([...history.slice(0, 2), bets('SB', 'pre-draw', 15, 'call')], bets('BB', 'pre-draw', 20)));
 eq('another choice starts a new line', [other.steps.length, other.cur], [4, 3]);
 
+const exact = M.walk(full, answer(history.slice(0, 2), { ...bets('SB', 'pre-draw', 15), mix: [0, 1, 0] }));
+eq('a better answer replaces the numbers and keeps the line', [exact.steps[2].mix, exact.steps[2].took, exact.steps.length], [[0, 1, 0], 'raise', 5]);
+
 // Everyone folds.
 const over = M.walk(full, { history: [...history.slice(0, 2), bets('SB', 'pre-draw', 15, 'fold')], over: true, pot: 15, seats: ['BB'] });
 eq('the end is a card', M.stripOf(over, 10).slice(-1), [{ kind: 'end', index: 3, status: 'cur', text: 'BB wins 1.5bb' }]);

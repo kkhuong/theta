@@ -278,3 +278,10 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 2. **Same logic twice?** `line()` walks a line once and keeps its decisions; `spot()` is its end. Both strategies, the heads-up one and the tables', answer in the same shape.
 3. **Silent mistakes:** a mix beside the wrong action (choices are reordered for the eye, `badugi_model.mjs` checks each keeps its number), a seat or a pot of the decision after instead of before (`a_line_keeps_its_steps`), a stack shown at a table where stacks mean nothing (`never_all_in`, null in the answer).
 4. **What could change that should not?** The Hold'em strip: its model tests, and a river walked in the browser before and after.
+
+## Think-through, draw 3 solved exactly in Study (2027-01-01)
+
+1. **Who else uses this?** `last_round.rs` solves the round as it does for Play; `draw_three.rs` only brings it the two ranges, pot, stacks and cap of a trained line. Nothing that trains or is filed changes.
+2. **Same logic twice?** The line is walked by `TableStrategy::walk` in both answers, and a decision has one shape (`Step`, `Spot`), so the page and the strip do not know which they draw.
+3. **Silent mistakes:** ranges handed to the wrong player, or a cap other than the trained one (`a_solved_round_goes_on_from_the_trained_line`); calling the whole line exact when its ranges come from training (the page says so); an exact answer shown beside a trained mix on the strip (`badugi_model.mjs`).
+4. **How good is the trained play there?** Small blind raises and bets each round, big blind calls, one card each time: a perfect opponent wins 1.3% of the pot from the 3-max strategy of 99,720 passes, 2.6% from the 6-max one of 15,180. On a line hardly ever taken (raise, then check every round) it was 38%: training knows little where nobody goes. Solving is done to 0.2% of the pot, in 12 s on four busy cores.

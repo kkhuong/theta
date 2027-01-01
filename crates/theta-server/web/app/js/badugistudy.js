@@ -42,18 +42,35 @@ export function badugiStudy() {
   let box = 'main,5,7';
   let asked = 0;
   let poll = null;
+  let solved = '';
 
   const order = () => ordered(spot.choices);
   const bars = (mix) => h('span', { class: 'bs-bar' }, order().map((a) => h('i', { style: { width: `${100 * mix[a]}%`, background: COLORS[spot.choices[a]] } })));
   const words = (mix) => order().filter((a) => mix[a] >= 0.005).map((a) => `${label(spot.choices[a])} ${(100 * mix[a]).toFixed(0)}% of the time`).join(', ');
   const share = (w) => `${(100 * w).toFixed(w < 0.001 ? 2 : 1)}%`;
 
+  /** The play until the last card drawn: what an exact answer was solved for. */
+  const roundOf = (line, table) => [table, ...line.slice(0, line.findLastIndex((a) => a.startsWith('draw ')) + 1)].join();
+
+  /** After draw 3 the trained answer is shown at once and makes room for the exact one. */
+  async function solveRest(next, mine) {
+    exactEl.textContent = 'The trained answer. Solving draw 3 exactly…';
+    try {
+      const r = await run('badugi_study', { line: next, players, exact: true });
+      if (mine !== asked) return;
+      solved = roundOf(next, players);
+      show(r);
+    } catch (e) {
+      if (mine === asked) exactEl.textContent = `The trained answer. Draw 3 could not be solved exactly: ${e.message}`;
+    }
+  }
+
   async function load(next, table = players) {
     clearTimeout(poll);
     clearProblem(errEl);
     const mine = ++asked;
     try {
-      const r = await run('badugi_study', { line: next, players: table });
+      const r = await run('badugi_study', { line: next, players: table, exact: roundOf(next, table) === solved });
       if (mine !== asked) return;
       if (table !== players) { walked = null; openFolds = new Set(); }
       players = table;
@@ -62,29 +79,35 @@ export function badugiStudy() {
         poll = setTimeout(() => { if (el.isConnected) load(next, table); }, WAIT_MS);
         return;
       }
-      walked = walk(walked, r);
-      clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), `${n}-max`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
-      body.hidden = false;
-      paintStrip(r.big_blind);
-      colsEl.hidden = r.over;
-      if (r.over) {
-        const { pot, seats } = r;
-        whereEl.textContent = `The hand is over. ${ending({ pot, seats }, (x) => bb(x / r.big_blind, 'bb'))}.`;
-        rareEl.textContent = '';
-        clear(mixEl);
-        return;
-      }
-      spot = r;
-      boxes = new Map();
-      for (const x of r.hands) {
-        const key = boxOf(x.live).join();
-        if (!boxes.has(key)) boxes.set(key, []);
-        boxes.get(key).push(x);
-      }
-      paint();
+      show(r);
+      if (r.exact_possible && r.exact_off == null) solveRest(next, mine);
     } catch (e) {
       if (mine === asked) showProblem(errEl, e);
     }
+  }
+
+  function show(r) {
+    walked = walk(walked, r);
+    clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), `${n}-max`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
+    body.hidden = false;
+    paintStrip(r.big_blind);
+    colsEl.hidden = r.over;
+    exactEl.textContent = r.exact_off == null ? '' : `Draw 3 is exact here, to ${(100 * r.exact_off).toFixed(2)}% of the pot, for the two ranges the trained play brings.`;
+    if (r.over) {
+      const { pot, seats } = r;
+      whereEl.textContent = `The hand is over. ${ending({ pot, seats }, (x) => bb(x / r.big_blind, 'bb'))}.`;
+      rareEl.textContent = '';
+      clear(mixEl);
+      return;
+    }
+    spot = r;
+    boxes = new Map();
+    for (const x of r.hands) {
+      const key = boxOf(x.live).join();
+      if (!boxes.has(key)) boxes.set(key, []);
+      boxes.get(key).push(x);
+    }
+    paint();
   }
 
   const upTo = (i) => walked.steps.slice(0, i).map((x) => x.took);
@@ -173,12 +196,13 @@ export function badugiStudy() {
 
   const whereEl = h('p', { class: 'bs-where' });
   const rareEl = h('p', { class: 'small muted' });
+  const exactEl = h('p', { class: 'small muted', role: 'status' });
   const colsEl = h('div', { class: 'bs-cols' },
     h('div', null,
       h('div', { class: 'bs-halves' }, h('span', null, 'Three-card hands'), h('span', null, 'Badugis')), mainEl,
       h('div', { class: 'bs-halves' }, h('span', null, 'Two-card hands, one-card on the diagonal')), lowEl),
     h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl));
-  body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, rareEl, mixEl, colsEl);
+  body.append(h('div', { class: 'bs-strip' }, stripEl), whereEl, exactEl, rareEl, mixEl, colsEl);
   const el = h('div', { class: 'tl-one bs-tool' }, errEl, tablesEl, status, body);
   load([]);
   return { el, run: () => load(walked ? upTo(walked.cur) : []) };

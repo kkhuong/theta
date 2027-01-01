@@ -34,6 +34,7 @@ badugi_solve_last_round.cap	app	badugitool.js
 badugi_study	app	badugistudy.js
 badugi_study.line	app	badugistudy.js
 badugi_study.players	app	badugistudy.js
+badugi_study.exact	app	badugistudy.js
 badugi_play_new	app	badugitool.js
 badugi_play_new.seed	app	badugitool.js
 badugi_play_new.bot	app	badugitool.js

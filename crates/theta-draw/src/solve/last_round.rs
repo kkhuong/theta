@@ -361,6 +361,11 @@ impl LastRound {
         self.root
     }
 
+    /// How much of each hand both players bring, player 0 then player 1.
+    pub fn ranges(&self) -> &[Vec<f64>; 2] {
+        &self.reach
+    }
+
     /// Follow a public action line of action indices from the root.
     pub fn follow(&self, line: &[usize]) -> Result<usize, SolveError> {
         let mut node = self.root;
