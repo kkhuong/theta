@@ -16,7 +16,7 @@ computer: a desktop app, a web app, the command line, or AI agents.
 | **Fast mode** | Fast answers on a tournament break (about 1.5 % of the pot within a minute, the accuracy always shown, Exact for the full solve), and fast packs solved overnight that answer at once. |
 | **Study** | Flop reports by texture or hand class with bet-size sweeps, equity graphs and buckets, range and nut advantage, blockers, a trainer that grades your answers in EV lost. |
 | **Exploits** | Best response to a strategy, "trust the read" (how far to exploit against a read vs the worst case), and WHY a bet gains (value, bluff, denial, draw). |
-| **Your hands** | Import hand histories (most sites): mistakes ranked by bb lost, leaks, your stats against the solve, replay. Player models from your own data. |
+| **Your hands** | Import hand histories (most sites): mistakes ranked by bb lost, leaks, your stats against the solve, replay. Player models from your own data. Both are paused and hidden in the app: they have known faults. |
 | **Play** | Play heads-up against Theta Solver for sparring. |
 | **Files** | Reads and writes HRC files (`.hrcz`), reads GTO Wizard ranges; its own `.theta` saves are about a quarter the size of `.hrcz`. |
 
