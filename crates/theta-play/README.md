@@ -15,7 +15,7 @@ theta-api**: a website can use it alone (`cargo build -p theta-play` builds no A
 | `matrix` | The one-street solver they and the blueprint run on: Discounted CFR over a betting tree with an equity matrix at its ends, with the safe re-solving gadgets |
 | `tournament` | Heads-up freezeouts: levels, the clock, pause and resume |
 | `hh` | The hand log in PokerStars' format |
-| `review` | Decision grading (re-exported from theta-preflop `grade`, shared with theta-study's My Hands) |
+| `review` | Decision grading (theta-grade, shared with theta-study's My Hands) |
 
 theta-api's `play_*` operations give the schemas and wrap `Output`. In-memory state is in the resource manager's
 registries (theta-runtime `registry`): `play.locks` (one lock per session; idle ones expire after

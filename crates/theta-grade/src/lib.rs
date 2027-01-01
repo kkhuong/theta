@@ -1,6 +1,7 @@
-//! Grading a decision against theta's solve: the EV loss of the action taken.
+//! How good a play was, judged against a solve: what the features that judge a play share (Play, Practice, the hand review).
+//! They may not use each other, so it is a crate of its own below them; it knows no solver, only numbers.
 //!
-//! Reusable outside Play (hand-history review): give the EV of every action for the hand held
+//! [`grade`] is the EV loss of the action taken: give the EV of every action for the hand held
 //! (any units, from theta's solve at that node) and theta's frequency of each for that hand.
 //!
 //! - `ev_loss`: EV of the best action minus EV of the action taken (>= 0).
@@ -35,7 +36,11 @@ pub fn grade(evs: &[f64], freqs: &[f64], chosen: usize, small: f64) -> Graded {
             best = i;
         }
     }
-    let ev_loss = if evs[chosen].is_finite() && evs[best].is_finite() { (evs[best] - evs[chosen]).max(0.0) } else { 0.0 };
+    let ev_loss = if evs[chosen].is_finite() && evs[best].is_finite() {
+        (evs[best] - evs[chosen]).max(0.0)
+    } else {
+        0.0
+    };
     let in_mix = freqs.get(chosen).copied().unwrap_or(0.0) >= MIX_THRESHOLD;
     let counted_loss = if in_mix { 0.0 } else { ev_loss };
     let verdict = if chosen == best || ev_loss == 0.0 {
@@ -47,7 +52,12 @@ pub fn grade(evs: &[f64], freqs: &[f64], chosen: usize, small: f64) -> Graded {
     } else {
         "mistake"
     };
-    Graded { best, ev_loss, counted_loss, verdict }
+    Graded {
+        best,
+        ev_loss,
+        counted_loss,
+        verdict,
+    }
 }
 
 #[cfg(test)]

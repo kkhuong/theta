@@ -2099,7 +2099,7 @@ has already graded every decision against Theta's solves.
   Check, Fold; bets bNN and raises rNN as % of the pot, the raise after calling, with the amount: "b33 (1.95bb)", "r50
   (6.8bb)"), `table` (what you played and its loss), `open` (the spot for Postflop) and `answer` (Theta's mix: each
   choice's frequency and EV in bb against folding now; EQ, EQR and pot odds for a call faced) for `practice_grade`.
-- `practice_grade`: My Hands' grading (`theta_preflop::grade`): Theta's best action, or one it takes at least 10 % of the
+- `practice_grade`: My Hands' grading (`theta_grade::grade`): Theta's best action, or one it takes at least 10 % of the
   time, plays `as_theta` with `loss_bb` 0; otherwise `loss_bb` = best EV − your EV. Also `mix` (frequency, EV and
   `cost_bb` per choice, best and picked marked), `theta_does` in words ("r50 (6.8bb) 27.6% of the time"), the hand's
   `ev_bb` with Theta's mix, `equity`, `eqr`, `pot_odds` and `table`. Grading the action played at the table gives My

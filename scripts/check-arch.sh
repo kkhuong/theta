@@ -106,6 +106,7 @@ rs_files() {
 #                                             theta-save, HRC's data files, the port's side of the HRC comparisons
 #   theta-script    theta-hrc          2      HRC's tree-building scripts
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
+#   theta-grade     theta-grade        2      how good a play was: shared by theta-study and theta-play, which may not use each other
 #   theta-library   theta-study        3      range library, structures, units, exports
 #   theta-study     theta-study        3      study services (phase 4)
 #   theta-play      theta-play         3      Play vs theta (phase 4); must not use theta-api
@@ -126,6 +127,7 @@ map_crate() { # prints "target layer kind"
     theta-save) echo "theta-save 1 pre" ;;
     theta-hrc|theta-script) echo "theta-hrc 2 compat" ;;
     theta-history) echo "theta-history 2 compat" ;;
+    theta-grade) echo "theta-grade 2 shared" ;;
     theta-library|theta-study) echo "theta-study 3 study" ;;
     theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;

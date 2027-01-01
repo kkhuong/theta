@@ -89,6 +89,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 2 | `theta-hrc` | HRC's files on top of theta-save: the `.hrcz` / `.hrcv` container, HRC's `settings.json`, save files of either format and `convert`, the viewer, HRC's edits of a saved hand, `HrcSave` (a solver that continues a saved hand), HRC's data files (`structures.json`, `htmlexport.template`), the FGS depth rules of HRC's preferences (`fgsdepth`), the port's side of the HRC comparisons (examples, replay tests). |
 | 2 | `theta-script` | HRC's tree-building scripts: runs an HRC JavaScript sizing script (QuickJS, sandboxed) and hands theta-preflop's tree builder its `CustomRules`, with HRC's argument and result conversions. Its own crate beside theta-hrc (check-arch counts it as part of theta-hrc's layer); used by theta-api |
 | 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
+| 2 | `theta-grade` | How good a play was, judged against a solve: what theta-study and theta-play share, which may not use each other |
 | 3 Services | `theta-study` | The 2-way postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands, the study modes (Fast / Default, `mode`) and fast packs (`packs`) |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving, its one-street solver `matrix`), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
@@ -130,7 +131,7 @@ descriptions, schemas), parses arguments, dispatches, and keeps the sessions (op
 sessions, jobs), the solve cache and the JSON of the operations whose work is an engine's. A service keeps an
 operation's argument type and schema beside its work where it has one. The study services solve on the API's postflop
 sessions through `theta_study::host` (theta-api installs itself); theta-preflop's FGS review takes a `ReviewHand`
-that theta-study builds from a parsed hand, and decision grading is `theta_preflop::grade` (Play and My Hands, which
+that theta-study builds from a parsed hand, and decision grading is `theta_grade::grade` (Play and My Hands, which
 may not use each other). **One resource manager** (`theta_runtime::registry`) owns every in-memory registry: open
 postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
 report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs

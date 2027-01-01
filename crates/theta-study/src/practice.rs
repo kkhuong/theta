@@ -10,7 +10,7 @@
 //!   given hands again (Repeat my misses). Each hand comes with the table as it was faced (seat, cards, board, pot,
 //!   what there is to call, chips behind, the line so far in Theta's names) and the choices, most aggressive first.
 //!   Its `answer` (Theta's mix and each action's EV) is for `practice_grade`; a page shows it only after a pick.
-//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_preflop::grade`: Theta's best action, or one
+//! - `practice_grade`: grade a pick with My Hands' own grading (`theta_grade::grade`: Theta's best action, or one
 //!   it takes at least 10% of the time, plays as Theta and costs 0), with Theta's mix, each action's cost, the hand's
 //!   EV with the mix, EQ, EQR and pot odds (a call faced), and what was played at the table.
 //! - `practice_score`: a round's score from its graded picks: hands played as Theta, EV lost beside what the same
@@ -482,7 +482,7 @@ pub fn grade(args: &Value) -> Result<Output, String> {
     let has_ev = evs.iter().all(|e| e.is_finite());
     let (best, loss, counted, verdict) = if has_ev {
         // My Hands' grading: in bb, a loss under 0.5bb is a small mistake.
-        let g = theta_preflop::grade::grade(&evs, &freqs, pick, 0.5);
+        let g = theta_grade::grade(&evs, &freqs, pick, 0.5);
         (g.best, Some(g.ev_loss), Some(g.counted_loss), g.verdict)
     } else {
         // No EVs (preflop under ICM): Theta's most frequent action.

@@ -10,7 +10,7 @@
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
 //!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
-//!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
+//!   decision is graded with Play's grading (`theta_grade::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
@@ -51,7 +51,7 @@ use crate::equity::AnteKind;
 use crate::spots::action::{Action, Kind, Taken};
 use crate::spots::exploit::{explain, WhyArgs};
 use crate::spots::same_combo;
-use theta_preflop::grade::grade;
+use theta_grade::grade;
 use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;

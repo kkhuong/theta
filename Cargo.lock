@@ -4405,6 +4405,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-grade"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "theta-history"
 version = "0.1.0"
 dependencies = [
@@ -4467,6 +4474,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "theta-grade",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",
@@ -4573,6 +4581,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "theta-grade",
  "theta-history",
  "theta-hrc",
  "theta-library",
