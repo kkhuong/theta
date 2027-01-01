@@ -19,6 +19,8 @@
 //! stop when the checked counts are not positive multiples of 25. `stop` and
 //! `wait_for_solver` block until that worker clears `solver_state`.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Condvar, Mutex};
@@ -671,7 +673,7 @@ impl Session {
         }
         if matches!(cmd.as_str(), "dump_tree" | "load_tree") && !self.cfr_inside {
             let refused = theta_runtime::fault::said::cfr_refused(args.first().copied().unwrap_or(".cfr"));
-            return self.fail_cmd(cmd, &refused.to_string());
+            return self.fail_cmd(cmd, refused);
         }
         if matches!(cmd.as_str(), "load_tree" | "free_tree") {
             self.payload_pending = false;
@@ -679,7 +681,10 @@ impl Session {
         self.expand_for(cmd);
         let body = match self.dispatch(cmd, &args) {
             Ok(text) => text,
-            Err(msg) => return self.fail_cmd(cmd, &msg),
+            Err(e) => {
+                e.log();
+                return self.fail_cmd(cmd, e);
+            }
         };
         match self.tail {
             Tail::End => self.reply(&body),
@@ -707,7 +712,7 @@ impl Session {
     }
 
     /// `reply_error` then the epilogue that also stops the rest of a script.
-    fn fail_cmd(&mut self, cmd: &str, msg: &str) -> Outcome {
+    fn fail_cmd(&mut self, cmd: &str, msg: impl std::fmt::Display) -> Outcome {
         self.script_abort = true;
         self.tail = Tail::End;
         self.reply(&format!("ERROR: {cmd} {msg}"))
@@ -725,7 +730,7 @@ impl Session {
         self.deliver(s)
     }
 
-    fn dispatch(&mut self, cmd: &str, args: &[&str]) -> Result<String, String> {
+    fn dispatch(&mut self, cmd: &str, args: &[&str]) -> Result<String, Error> {
         self.refuse_with_bunching(cmd)?;
         match cmd {
             "help" => Ok(HELP.to_string()),
@@ -1117,7 +1122,7 @@ impl Session {
     /// A street-0 tree with no postflop game takes the same printer. Street 0
     /// prints `---`. A token that starts with `r` and has no colon is the
     /// type-4 root (`0x14002f925`). `r:0` is child 0.
-    fn show_node(&self, args: &[&str]) -> Result<String, String> {
+    fn show_node(&self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -1196,7 +1201,7 @@ impl Session {
     /// Street 0 of `show_node`. `0x1401ec9d0` puts the path, then `0x1401ec460`
     /// prints the type name, `---`, three packed pot dwords, the child count,
     /// and flag names. Bit `0x200000` and a type above 4 are not this text.
-    fn show_node_street0(&self, path: &str) -> Result<String, String> {
+    fn show_node_street0(&self, path: &str) -> Result<String, Error> {
         let root = &self.street0.as_ref().expect("tree checked").root;
         let node = street0_at(root, path)?;
         let mut out = String::new();
@@ -1213,7 +1218,7 @@ impl Session {
     /// `r:0`, then `0x1401ec460` of that child. A type 0, 1, or 3 node prints
     /// `child %d:\n`, `%s:%s\n`, and the same body for each child. Zero
     /// children print nothing. A type above 4 prints nothing.
-    fn show_children_street0(&self, args: &[&str]) -> Result<String, String> {
+    fn show_children_street0(&self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -1253,7 +1258,7 @@ impl Session {
     /// negative or a non-finite token with `incorrect or missing argument`.
     /// A shorter line is still the range-text parser. That parser is not the
     /// handler at `0x1400f4310`.
-    fn set_range(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_range(&mut self, args: &[&str]) -> Result<String, Error> {
         let (p, rest) = match args {
             [p, rest @ ..] if !rest.is_empty() => (*p, rest),
             _ => return Err(BAD_ARG.into()),
@@ -1277,7 +1282,7 @@ impl Session {
         Ok("set_range ok!".into())
     }
 
-    fn set_algorithm(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_algorithm(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(name) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -1294,7 +1299,7 @@ impl Session {
         Ok("set_algorithm ok!".into())
     }
 
-    fn set_accuracy(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_accuracy(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(tok) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -1312,7 +1317,7 @@ impl Session {
         Ok("set_accuracy ok!".into())
     }
 
-    fn set_count(&mut self, args: &[&str], threads: bool) -> Result<String, String> {
+    fn set_count(&mut self, args: &[&str], threads: bool) -> Result<String, Error> {
         let Some(tok) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -1331,7 +1336,7 @@ impl Session {
         }
     }
 
-    fn set_first_player(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_first_player(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -1343,7 +1348,7 @@ impl Session {
         Ok("set_first_iteration_player ok!".into())
     }
 
-    fn set_compression(&mut self, args: &[&str], level: bool) -> Result<String, String> {
+    fn set_compression(&mut self, args: &[&str], level: bool) -> Result<String, Error> {
         let Some(tok) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -1386,7 +1391,7 @@ impl Session {
     /// action multiplies the acting plane by that class row. Street 0 prints
     /// the plane with a null iso and no board zero. A missing node is
     /// `incorrect path`.
-    fn show_range(&self, args: &[&str]) -> Result<String, String> {
+    fn show_range(&self, args: &[&str]) -> Result<String, Error> {
         let Some(tok) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -1417,7 +1422,7 @@ impl Session {
         Ok(lines.join("\n"))
     }
 
-    fn show_range_street0(&self, who: usize, paths: &[&str]) -> Result<String, String> {
+    fn show_range_street0(&self, who: usize, paths: &[&str]) -> Result<String, Error> {
         let tree = self.street0.as_ref().expect("tree checked");
         let mut lines = Vec::with_capacity(paths.len());
         for path in paths {
@@ -1486,7 +1491,7 @@ impl Session {
         )
     }
 
-    fn set_isomorphism(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_isomorphism(&mut self, args: &[&str]) -> Result<String, Error> {
         // Two signed 32-bit integers. Further tokens are not read.
         if args.len() < 2 {
             return Err(BAD_ARG.into());
@@ -1501,7 +1506,7 @@ impl Session {
         Ok("set_isomorphism ok!".into())
     }
 
-    fn set_recalc(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_recalc(&mut self, args: &[&str]) -> Result<String, Error> {
         if args.len() < 3 {
             return Err(BAD_ARG.into());
         }
@@ -1520,7 +1525,7 @@ impl Session {
     /// The terminal write is `min((2 * min(oop, ip) + pot) * multiplier, cap)`,
     /// taken from the winner. A built tree is not a loaded save, so the
     /// export-only naming error does not apply.
-    fn set_rake(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_rake(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -1546,7 +1551,7 @@ impl Session {
     /// One decision. Sets or clears the whole-node lock. A chance node or a
     /// terminal is `incorrect node`. Further tokens are ignored. With suit
     /// isomorphism on, a dealt card is rewritten before the child match.
-    fn lock_node(&mut self, args: &[&str], lock: bool) -> Result<String, String> {
+    fn lock_node(&mut self, args: &[&str], lock: bool) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.lock_node_street0(args, lock);
@@ -1561,7 +1566,7 @@ impl Session {
         };
         let (idx, _) = dealt_indices(&g.root, path, g.suit_iso)?;
         let player = {
-            let n = node_at(&g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
+            let n = node_at(&g.root, &idx).ok_or("incorrect path")?;
             let Node::Action(a) = n else {
                 return Err("incorrect node".into());
             };
@@ -1569,7 +1574,7 @@ impl Session {
         };
         let hands = g.t.hands[player].clone();
         let (g, pio) = g.parts();
-        let n = node_at_mut(&mut g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
+        let n = node_at_mut(&mut g.root, &idx).ok_or("incorrect path")?;
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
@@ -1589,7 +1594,7 @@ impl Session {
     /// 0. Unlock clears both (`andq $-0x82`). `0x14013ed30` stores nothing:
     /// a built street-0 decision has neither bit 30 nor bit 31. `0x1400505d0`
     /// returns 0 because the street byte is 0, so `0x1400c1a80` is not called.
-    fn lock_node_street0(&mut self, args: &[&str], lock: bool) -> Result<String, String> {
+    fn lock_node_street0(&mut self, args: &[&str], lock: bool) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -1623,7 +1628,7 @@ impl Session {
     /// the stored bytes are the `0x140121540` scatter of the user's bytes.
     /// Both selectors 0 keep combo order. After the flag store, `0x14013ed30`
     /// copies the anchor onto the front for bit 30 or bit 31.
-    fn combo_lock_node(&mut self, args: &[&str]) -> Result<String, String> {
+    fn combo_lock_node(&mut self, args: &[&str]) -> Result<String, Error> {
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
         let mut slot = self.idle_game()?;
         let g = slot.as_mut().expect("tree checked");
@@ -1632,7 +1637,7 @@ impl Session {
         };
         let (idx, sels) = dealt_indices(&g.root, path, g.suit_iso)?;
         let (player, board) = {
-            let n = node_at(&g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
+            let n = node_at(&g.root, &idx).ok_or("incorrect path")?;
             let Node::Action(a) = n else {
                 return Err("incorrect node".into());
             };
@@ -1664,7 +1669,7 @@ impl Session {
             }
         }
         let (g, pio) = g.parts();
-        let n = node_at_mut(&mut g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
+        let n = node_at_mut(&mut g.root, &idx).ok_or("incorrect path")?;
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
@@ -1696,7 +1701,7 @@ impl Session {
     /// A combo index at or past the node width stays 0. Fewer than two actions
     /// parses `actions * 1326` finite floats and does not write. Tokens past
     /// that count are ignored.
-    fn set_strategy(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_strategy(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.set_strategy_street0(args);
@@ -1797,7 +1802,7 @@ impl Session {
     /// `0x140139180` then copies rows `0 .. count-2`. The last source row is
     /// not stored. A built street-0 decision has bit `0x2000` clear, so this
     /// does not pack float16. Fewer than two actions parses and stores nothing.
-    fn set_strategy_street0(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_strategy_street0(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -1854,7 +1859,7 @@ impl Session {
     /// street (3/4/5). `t` restarts at 1. A grandchild street outside 3..=5,
     /// or a first child with no children, is `Preflop tree.`. The image
     /// thread count is 1, so this does not call `0x1402ca500`.
-    fn solve_partial(&mut self, args: &[&str]) -> Result<String, String> {
+    fn solve_partial(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -1961,7 +1966,7 @@ impl Session {
     /// One path. Out of help. The same tree, running, token, and path checks
     /// as `solve_partial`. A found node is not rejected for street or type.
     /// The reply is `%f` of the `oop_mes` float and no `ok!`.
-    fn explo_partial(&mut self, args: &[&str]) -> Result<String, String> {
+    fn explo_partial(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2016,7 +2021,7 @@ impl Session {
     /// chance either. The `lock addl` at `0x14011d1d0` does not run,
     /// `jle` at `0x1400fb755` reaches `reply_ok`, and the reply is
     /// `solve_all_splits ok!`.
-    fn solve_all_splits(&mut self, args: &[&str]) -> Result<String, String> {
+    fn solve_all_splits(&mut self, args: &[&str]) -> Result<String, Error> {
         let root_street = {
             let slot = self.game_lock();
             let Some(g) = slot.as_ref() else {
@@ -2098,7 +2103,7 @@ impl Session {
     /// v4 path stores, and the check line still loads null `(node+8)+8`.
     /// A non-finite store stays on the fill call. Bit 30 is not this
     /// multiply.
-    fn eliminate_path(&mut self, args: &[&str]) -> Result<String, String> {
+    fn eliminate_path(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2272,7 +2277,7 @@ impl Session {
     /// status return at `0x1401194cb` are not reached. A root with
     /// more than one child and a null v4 payload still loads
     /// `*(node)` at `0x14018833f` inside that `0x14002d740`.
-    fn solve_zero_reach(&mut self, args: &[&str], check: bool) -> Result<String, String> {
+    fn solve_zero_reach(&mut self, args: &[&str], check: bool) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2418,7 +2423,7 @@ impl Session {
     /// prints `1/count` on action 0. `original_pio` copies source row 0,
     /// so a zero front skips those names and a stored front prints it.
     /// There is no `ok!`.
-    fn print_all_strats(&self) -> Result<String, String> {
+    fn print_all_strats(&self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -2485,7 +2490,7 @@ impl Session {
     /// or `v4_small` root prints `%f` of the returned polynomial.
     /// Bit 30 tail-jumps to `0x140198040`. A missing plane faults at
     /// `0x1401980b8`. A present plane counts lanes in `0x1400b75c0`.
-    fn show_diff_mult(&self) -> Result<String, String> {
+    fn show_diff_mult(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2551,21 +2556,21 @@ impl Session {
     /// runout; a line that skips the cards (`r:0:c:c:c`) is summed over every runout. One path; further
     /// tokens are not read. No running check. An earlier port reproduced traces of Pio's internals here
     /// and answered `nan`, an error or a panic on a solved tree (audit-pio bug 7, 2026-12-22).
-    fn calc_global_freq(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_global_freq(&self, args: &[&str]) -> Result<String, Error> {
         let (num, den) = self.line_reach(args)?;
         freq_reply(if den > 0.0 { num / den } else { f64::NAN })
     }
 
     /// The frequency of a line (`calc_global_freq`): actions from the root, cards optional (a line without
     /// them is summed over every runout).
-    fn calc_line_freq(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_line_freq(&self, args: &[&str]) -> Result<String, Error> {
         let (num, den) = self.line_reach(args)?;
         freq_reply(if den > 0.0 { num / den } else { f64::NAN })
     }
 
     /// The weighted matchups that reach a line: the numerator of `calc_line_freq` (range weight pairs that
     /// share no card, times both players' strategy products and the card probabilities), not divided.
-    fn calc_matchups_line(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_matchups_line(&self, args: &[&str]) -> Result<String, Error> {
         let (num, _) = self.line_reach(args)?;
         if !num.is_finite() {
             return Err(FREQ_UNDEFINED.into());
@@ -2574,7 +2579,7 @@ impl Session {
     }
 
     /// `(reach of the line, reach of the root)` in weighted matchups, for the three frequency commands.
-    fn line_reach(&self, args: &[&str]) -> Result<(f64, f64), String> {
+    fn line_reach(&self, args: &[&str]) -> Result<(f64, f64), Error> {
         let slot = self.game_lock();
         let Some(g) = slot.as_ref() else {
             return Err(NO_TREE.into());
@@ -2694,7 +2699,7 @@ impl Session {
     /// record, and `putchar` at `0x1401ebc33` is the reply. A lane at
     /// or above 245 whose action 0 is not 0, and whose copied rows
     /// sum above 0, takes the same `ja`. Street 5 is not this reply.
-    fn show_strategy_pp(&self, args: &[&str]) -> Result<String, String> {
+    fn show_strategy_pp(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2801,7 +2806,7 @@ impl Session {
     /// argument error. A path count of `-1` is `incorrect path`. A type
     /// byte other than 3 is `incorrect node`. The multiway bit is clear.
     /// Every arm then loads `*(node+8)`, which is null. No EV line is printed.
-    fn show_win_evs(&self, args: &[&str]) -> Result<String, String> {
+    fn show_win_evs(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2844,7 +2849,7 @@ impl Session {
     /// Each short is at most its count, and the packed sums stay under
     /// `0x2ffff`. `0x14003cff0` returns. `0x140033610` stores through
     /// null `*(node+8)` at `0x14001ffec`. No `ok!` is printed.
-    fn set_icm(&self, args: &[&str]) -> Result<String, String> {
+    fn set_icm(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2885,17 +2890,17 @@ impl Session {
     /// token or an extra token. One token and a second token is
     /// `This command doesn't accept as many arguments`, before the running
     /// check. `_strdup` then calls `0x1400eb130`. The file is not read.
-    fn load_edits(&self, args: &[&str]) -> Result<String, String> {
+    fn load_edits(&self, args: &[&str]) -> Result<String, Error> {
         self.one_path_then("load_edits calls 0x1400eb130", args)
     }
 
     /// One path. Out of help. Same rejects as `load_edits`. `_strdup` then
     /// calls `0x1400e55a0`. The file is not written.
-    fn export_job(&self, args: &[&str]) -> Result<String, String> {
+    fn export_job(&self, args: &[&str]) -> Result<String, Error> {
         self.one_path_then("export_job calls 0x1400e55a0", args)
     }
 
-    fn one_path_then(&self, fault: &str, args: &[&str]) -> Result<String, String> {
+    fn one_path_then(&self, fault: &str, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2944,7 +2949,7 @@ impl Session {
     /// qword is 0 and the id is 1, so `0x1402f39a4` reallocs that
     /// interior pointer. That is not the malloc base. No timing line
     /// is printed.
-    fn bench(&self, args: &[&str]) -> Result<String, String> {
+    fn bench(&self, args: &[&str]) -> Result<String, Error> {
         for tok in args {
             if matches!(*tok, "pio_cfr" | "original_pio" | "v4_large" | "v4_small") {
                 continue;
@@ -3029,7 +3034,7 @@ impl Session {
     /// leaves `r14` at 0 or 1. The token after that player has `dl`
     /// clear and takes `je` `0x1400f2b6f` (`0x14035e238`). Two hands
     /// and a player never reach `0x140044b10`.
-    fn calc_card_probs(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_card_probs(&self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -3229,7 +3234,7 @@ impl Session {
     /// `overwrite`, `recompress`, and `dry_run` only set flags.
     /// Two paths, or flags that scan cleanly, call `0x140160180`.
     /// A token after `time_limit` calls `0x1402f3b10`. No file is opened.
-    fn convert_saves(&mut self, args: &[&str]) -> Result<String, String> {
+    fn convert_saves(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -3271,7 +3276,7 @@ impl Session {
     /// `ERROR: convert_save_file: incorrect arguments` and aborts. `check`
     /// and an exact `to` call `0x140160180`. A longer `to` token calls
     /// `0x14007d5c5`. No file is opened.
-    fn convert_save_file(&mut self, args: &[&str]) -> Result<String, String> {
+    fn convert_save_file(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 || self.game_lock().is_some() {
             return Err(RUNNING.into());
         }
@@ -3330,7 +3335,7 @@ impl Session {
     /// There is no `vcomiss` on that window. The multiply after the
     /// child returns is not read. A locked node stays on the earlier
     /// return. Bit 30 still enters `0x140198040`.
-    fn round_up_to(&self, args: &[&str]) -> Result<String, String> {
+    fn round_up_to(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -3400,7 +3405,7 @@ impl Session {
     /// `\` makes `MakeSureDirectoryPathExists` return nonzero, so
     /// `0x14015e590` returns 0. The next call is `fopen` with mode
     /// `wb`. No file is opened.
-    fn dump_partial_tree(&self, args: &[&str]) -> Result<String, String> {
+    fn dump_partial_tree(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -3436,7 +3441,7 @@ impl Session {
     /// has no payload pointer, so two children do not reach
     /// `0x14013d2d0`. A non-null payload with two or more children calls
     /// it. A later token is another path only after `0x140162550`.
-    fn zstd_node(&self, args: &[&str]) -> Result<String, String> {
+    fn zstd_node(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -3483,7 +3488,7 @@ impl Session {
     /// returns at `0x1401f3228`. `0x1401f3410` then calls `malloc`
     /// (`0x140308bc8`) with `0x3fdda`. A later token is another path
     /// only after that call returns.
-    fn compress_node(&self, args: &[&str]) -> Result<String, String> {
+    fn compress_node(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -3529,7 +3534,7 @@ impl Session {
     /// Street 0 is not stored.
     /// `small_strats on` packs an `original_pio` front through float16.
     /// There is no compressed-tree state here.
-    fn set_equal_strats(&mut self) -> Result<String, String> {
+    fn set_equal_strats(&mut self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -3565,7 +3570,7 @@ impl Session {
     /// newlines. A locked node prints the range of the node the path finds.
     /// The copied prefix is the root width: 1081 on five cards, 1326
     /// otherwise. There is no `ok!`. The help line was not read.
-    fn show_locked_combos(&self, args: &[&str]) -> Result<String, String> {
+    fn show_locked_combos(&self, args: &[&str]) -> Result<String, Error> {
         let slot = self.game_lock();
         if slot.is_none() {
             return Err(NO_TREE.into());
@@ -3575,7 +3580,7 @@ impl Session {
         };
         let g = slot.as_ref().expect("tree checked");
         let (idx, sels) = dealt_indices(&g.root, path, g.suit_iso)?;
-        let n = node_at(&g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
+        let n = node_at(&g.root, &idx).ok_or("incorrect path")?;
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
@@ -3634,7 +3639,7 @@ impl Session {
     /// action: refused (`KILL_NOT_ACTION`), nothing flagged. Until 2026-12-22 they answered ok and set a flag no
     /// walk reads, so the solve went on as if nothing had been asked. theta's own kernel (DCFR) does not read
     /// the flag.
-    fn kill_branch(&mut self, args: &[&str]) -> Result<String, String> {
+    fn kill_branch(&mut self, args: &[&str]) -> Result<String, Error> {
         let mut slot = self.game_lock();
         if slot.is_none() {
             return Err(NO_TREE.into());
@@ -3670,7 +3675,7 @@ impl Session {
     /// A `?` or a card name is a chance slot and is not a selector: every
     /// runout is visited. The line has to land on a decision, and every
     /// runout's decision needs the same action count.
-    fn lock_line(&mut self, args: &[&str], lock: bool) -> Result<String, String> {
+    fn lock_line(&mut self, args: &[&str], lock: bool) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.lock_line_street0(args, lock);
@@ -3716,7 +3721,7 @@ impl Session {
     /// Street 0 of `lock_line` / `unlock_line`. The path is the same `r:0`
     /// form as `lock_node`. The end node is locked even when its type is 3.
     /// A missing child is the every-runout error. `0x14013ed30` stores nothing.
-    fn lock_line_street0(&mut self, args: &[&str], lock: bool) -> Result<String, String> {
+    fn lock_line_street0(&mut self, args: &[&str], lock: bool) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -3743,7 +3748,7 @@ impl Session {
     /// Lock every decision whose street is at most the named one.
     /// `preflop` is 0, `flop` 3, `turn` 4, `river` 5. A postflop tree's
     /// streets start at 3, so `preflop` locks nothing and still replies ok.
-    fn lock_up_to(&mut self, args: &[&str]) -> Result<String, String> {
+    fn lock_up_to(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.lock_up_to_street0(args);
@@ -3770,7 +3775,7 @@ impl Session {
     /// street limit. `0x14013ed30` stores nothing. `0x1400c1a80` is the
     /// isomorphic-hands log and is not kept. The tree-object `orq $8` is not
     /// a node flag.
-    fn lock_up_to_street0(&mut self, args: &[&str]) -> Result<String, String> {
+    fn lock_up_to_street0(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -3786,7 +3791,7 @@ impl Session {
         Ok("lock_up_to ok!".into())
     }
 
-    fn unlock_all_nodes(&mut self) -> Result<String, String> {
+    fn unlock_all_nodes(&mut self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.unlock_all_street0();
@@ -3802,7 +3807,7 @@ impl Session {
     /// Street 0 of `unlock_all`. `0x1400fd89f` clears bit 0, then `0x1400fd8b0`
     /// clears bit 7. `0x140050690` is not this command. The tree-object
     /// `orq $8` is not a node flag and is not kept.
-    fn unlock_all_street0(&mut self) -> Result<String, String> {
+    fn unlock_all_street0(&mut self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -3814,7 +3819,7 @@ impl Session {
 
     /// Store one float per action. Tokens after that count and before 17 are
     /// ignored and not checked. A 17th value is too many.
-    fn set_incentives_node(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_incentives_node(&mut self, args: &[&str]) -> Result<String, Error> {
         let mut slot = self.idle_game()?;
         let g = slot.as_mut().expect("tree checked");
         let Some(path) = args.first().copied() else {
@@ -3832,7 +3837,7 @@ impl Session {
     /// Same line walk as `lock_line`, then the same float list on each end node.
     /// The line is checked before the floats are read. Count 0 does not walk:
     /// `0x14003f600` stores on the root.
-    fn set_incentives_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_incentives_line(&mut self, args: &[&str]) -> Result<String, Error> {
         let mut slot = self.idle_game()?;
         let g = slot.as_mut().expect("tree checked");
         let Some(path) = args.first().copied() else {
@@ -3859,7 +3864,7 @@ impl Session {
 
     /// `%f ` per action, then a newline. No `ok!`. A node with the bit clear
     /// prints one sentence and does not abort the script. No running check.
-    fn show_incentives(&self, args: &[&str]) -> Result<String, String> {
+    fn show_incentives(&self, args: &[&str]) -> Result<String, Error> {
         let slot = self.game_ref()?;
         let g = slot.as_ref().expect("tree checked");
         let Some(path) = args.first().copied() else {
@@ -3880,7 +3885,7 @@ impl Session {
         Ok(out)
     }
 
-    fn clear_incentives(&mut self) -> Result<String, String> {
+    fn clear_incentives(&mut self) -> Result<String, Error> {
         let mut slot = self.idle_game()?;
         let g = slot.as_mut().expect("tree checked");
         clear_incentive_flags(&mut g.root);
@@ -3891,7 +3896,7 @@ impl Session {
     /// `missing/incorrect tree`, which is separate from a path the parser
     /// rejects. The running check is after the node is resolved. The bit is
     /// not read by DCFR.
-    fn mark_node(&mut self, args: &[&str]) -> Result<String, String> {
+    fn mark_node(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.mark_node_street0(args);
@@ -3923,7 +3928,7 @@ impl Session {
     /// Street 0 of `mark_node`. `0x1400f747a` ORs `0x20000` after the lookup.
     /// A null node is `missing/incorrect tree`. The running check is after
     /// that lookup. The bit is stored on a terminal too. No solver test reads it.
-    fn mark_node_street0(&mut self, args: &[&str]) -> Result<String, String> {
+    fn mark_node_street0(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -3955,7 +3960,7 @@ impl Session {
     /// A built tree is not the loaded-save identity, so a decision has no edit
     /// record. A chance node or a terminal is `incorrect node`, and so is a
     /// path the parser accepts whose child is missing. There is no running check.
-    fn undo_edit(&mut self, args: &[&str]) -> Result<String, String> {
+    fn undo_edit(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -3979,7 +3984,7 @@ impl Session {
     /// first decision, so the call returns the missing-tree error. `list` is
     /// optional. Any other token is rejected before that call. A running solver
     /// is rejected before the token.
-    fn check_twins(&self, args: &[&str]) -> Result<String, String> {
+    fn check_twins(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4002,7 +4007,7 @@ impl Session {
     /// plus the 142 MB margin with `ullAvailPhys`, and prints `ok!`. The
     /// type-2 insert and the side cache are not this tree, so the tree and
     /// the subset stay.
-    fn add_all_flops(&mut self) -> Result<String, String> {
+    fn add_all_flops(&mut self) -> Result<String, Error> {
         if self.subset.is_empty() {
             self.script_abort = true;
             return Ok("ERROR: no flop subset available\n".into());
@@ -4041,7 +4046,7 @@ impl Session {
 
     /// The folded-range mask stays 0: the recorder is on the save path, which
     /// this session does not run. The reply is that count and no `ok!`.
-    fn show_folded_ranges(&self, args: &[&str]) -> Result<String, String> {
+    fn show_folded_ranges(&self, args: &[&str]) -> Result<String, Error> {
         let Some(tok) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4062,7 +4067,7 @@ impl Session {
     /// A street-0 tree with no postflop game prints global lines only.
     /// `0x140100346` zeros the path, so a type-4 root is `r`. Local and `pp`
     /// still read bit `0x400`.
-    fn show_all_freqs(&self, args: &[&str]) -> Result<String, String> {
+    fn show_all_freqs(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.show_all_freqs_street0(args);
@@ -4089,7 +4094,7 @@ impl Session {
 
     /// Street 0 of `show_all_freqs`. Pio prints `nan` on every line of a street-0 tree (global)
     /// or faults (local, `pp`); theta answers with an error after the same argument checks.
-    fn show_all_freqs_street0(&self, args: &[&str]) -> Result<String, String> {
+    fn show_all_freqs_street0(&self, args: &[&str]) -> Result<String, Error> {
         let Some(mode) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -4106,7 +4111,7 @@ impl Session {
         Err("a preflop (street-0) tree has no postflop frequencies to show".into())
     }
 
-    fn ignore_mem(&mut self, args: &[&str]) -> Result<String, String> {
+    fn ignore_mem(&mut self, args: &[&str]) -> Result<String, Error> {
         self.ignore_mem = match args.first().copied() {
             Some("on") => 1,
             Some("off") => 0,
@@ -4115,7 +4120,7 @@ impl Session {
         Ok("ignore_mem_check ok!".into())
     }
 
-    fn set_zero_reach(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_zero_reach(&mut self, args: &[&str]) -> Result<String, Error> {
         let on = match args.first().copied() {
             Some("on") => true,
             Some("off") => false,
@@ -4162,7 +4167,7 @@ impl Session {
         Ok("set_zero_reach_resolve ok!".into())
     }
 
-    fn set_stacks(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_stacks(&mut self, args: &[&str]) -> Result<String, Error> {
         // The tenth token is refused before it is parsed.
         if args.len() > 9 {
             return Err(TOO_MANY.into());
@@ -4210,7 +4215,7 @@ impl Session {
 
     /// `%u` of the chip-short walk. A null tree is `missing/incorrect tree`.
     /// The cached dword is not stored here, so the walk runs.
-    fn show_effective_stack(&self) -> Result<String, String> {
+    fn show_effective_stack(&self) -> Result<String, Error> {
         let slot = self.game_ref()?;
         let g = slot.as_ref().expect("tree checked");
         Ok(format!("{}", effective_stack_word(&g.root)))
@@ -4219,7 +4224,7 @@ impl Session {
     /// `puts` the next token `n` times. `n` is a signed i32 and must be >= 0.
     /// The counter starts at 0 and is compared as an integer. A count of 0
     /// prints nothing.
-    fn repeat_word(&mut self, args: &[&str]) -> Result<String, String> {
+    fn repeat_word(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
         };
@@ -4241,7 +4246,7 @@ impl Session {
         Ok(out)
     }
 
-    fn show_iters(&self) -> Result<String, String> {
+    fn show_iters(&self) -> Result<String, Error> {
         let postflop = self.game_lock().is_some();
         if postflop {
             let slot = self.game_ref()?;
@@ -4254,7 +4259,7 @@ impl Session {
         Err(NO_TREE.into())
     }
 
-    fn show_step(&self) -> Result<String, String> {
+    fn show_step(&self) -> Result<String, Error> {
         let postflop = self.game_lock().is_some();
         if postflop {
             let _slot = self.game_ref()?;
@@ -4266,7 +4271,7 @@ impl Session {
         Err(NO_TREE.into())
     }
 
-    fn change_step(&mut self, args: &[&str]) -> Result<String, String> {
+    fn change_step(&mut self, args: &[&str]) -> Result<String, Error> {
         let postflop = self.game_lock().is_some();
         if !postflop && self.street0.is_none() {
             return Err(NO_TREE.into());
@@ -4289,7 +4294,7 @@ impl Session {
     }
 
     /// Heads-up trees never take the multiway path, so this is the dispatcher's error.
-    fn go_cfr(&self) -> Result<String, String> {
+    fn go_cfr(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4299,7 +4304,7 @@ impl Session {
         Err("needs a multiway tree".into())
     }
 
-    fn set_always_recalc(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_always_recalc(&mut self, args: &[&str]) -> Result<String, Error> {
         // Both tokens are parsed before either global is written.
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
@@ -4312,7 +4317,7 @@ impl Session {
         Ok("set_always_recalc ok!".into())
     }
 
-    fn set_donk_bet(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_donk_bet(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
         };
@@ -4321,7 +4326,7 @@ impl Session {
     }
 
     /// Two finite floats replace `step` and `hopeless_thres`. The int replaces `adjust_mode`.
-    fn set_adjust_strat(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_adjust_strat(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(step) = args.first().and_then(|s| scan_f32(s)) else {
             return Err(BAD_ARG.into());
         };
@@ -4337,7 +4342,7 @@ impl Session {
         Ok("set_adjust_strat ok!".into())
     }
 
-    fn small_strats(&mut self, args: &[&str]) -> Result<String, String> {
+    fn small_strats(&mut self, args: &[&str]) -> Result<String, Error> {
         self.small_strats = match args.first().copied() {
             Some("auto") => 0,
             Some("on") => 1,
@@ -4348,7 +4353,7 @@ impl Session {
     }
 
     /// No token prints the current word. `on` stores 1 and `off` stores 0.
-    fn set_on_off(&mut self, args: &[&str], twins: bool) -> Result<String, String> {
+    fn set_on_off(&mut self, args: &[&str], twins: bool) -> Result<String, Error> {
         let slot = if twins {
             &mut self.twins_average
         } else {
@@ -4376,7 +4381,7 @@ impl Session {
         }
     }
 
-    fn add_info_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_info_line(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(tok) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -4395,7 +4400,7 @@ impl Session {
 
     /// Sleeps one second, then until the clock is past now + N. N may be negative; that
     /// still waits the first second because the sleep is at the top of the loop.
-    fn take_a_break(&self, args: &[&str]) -> Result<String, String> {
+    fn take_a_break(&self, args: &[&str]) -> Result<String, Error> {
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
         };
@@ -4418,7 +4423,7 @@ impl Session {
         )
     }
 
-    fn show_board_no_iso(&self) -> Result<String, String> {
+    fn show_board_no_iso(&self) -> Result<String, Error> {
         let slot = self.game_ref()?;
         let g = slot.as_ref().expect("tree checked");
         if g.cfg.board.is_empty() {
@@ -4433,14 +4438,14 @@ impl Session {
         Ok(line)
     }
 
-    fn file_checksum(&self, args: &[&str]) -> Result<String, String> {
+    fn file_checksum(&self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
             Err(e) => {
-                return Err(format!("couldn't open {path}: {}", c_strerror(&e)));
+                return Err(err!("couldn't open {path}: {}", c_strerror(&e)));
             }
         };
         Ok(format!("{}", djb2(&bytes)))
@@ -4476,7 +4481,7 @@ impl Session {
 
     /// File missing: `ok!` and the script continues. File present, or any other open
     /// error: store the label and later lines stay silent until `LABEL:` matches it.
-    fn skip_if_done(&mut self, args: &[&str]) -> Result<String, String> {
+    fn skip_if_done(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -4494,7 +4499,7 @@ impl Session {
 
     /// `LABEL:` with nothing armed prints only the end string. A matching token clears
     /// the label. A different token leaves it armed. A missing token is a bad argument.
-    fn reach_label(&mut self, args: &[&str]) -> Result<String, String> {
+    fn reach_label(&mut self, args: &[&str]) -> Result<String, Error> {
         self.tail = Tail::EndOnly;
         let Some(armed) = self.skip_label.clone() else {
             return Ok(String::new());
@@ -4512,7 +4517,7 @@ impl Session {
     /// `ROOT` is 0 and the street byte is not 0, which skips the `PREFLOP`
     /// line. A street-0 tree counts types 0 through 4. Street 0 is column 3.
     /// That root prints `PREFLOP` before `FLOP`, `TURN`, and `RIVER`.
-    fn node_count(&self) -> Result<String, String> {
+    fn node_count(&self) -> Result<String, Error> {
         if let Some(g) = self.game_lock().as_ref() {
             let mut rows = [[0i32; 4]; 5];
             tally(&g.root, &mut rows, g.cfg.board.len());
@@ -4528,7 +4533,7 @@ impl Session {
 
     /// Heads-up and idle: the twin walk returns immediately unless the root type byte is 4.
     /// A hiros root is the first decision, so this prints nothing and then the end string.
-    fn average_twins(&mut self) -> Result<String, String> {
+    fn average_twins(&mut self) -> Result<String, Error> {
         {
             let _slot = self.game_ref()?;
         }
@@ -4543,7 +4548,7 @@ impl Session {
     /// is the whole reply. A missing token, a length other than 6, 8, or 10, a card
     /// outside `AKQJT98765432` + `shdc`, or a repeated card is a bad argument.
     /// The rank and suit checks are case-sensitive. Further tokens are ignored.
-    fn show_evals(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_evals(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(board) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4557,27 +4562,27 @@ impl Session {
     /// Made-hand id / 100, then the draw id. No tree and no running check.
     /// Dead combos print 0 on the first line. A river draw line is 1326 zeros.
     /// Only `args[0]` is read. There is no `ok!`.
-    fn show_categories(&self, args: &[&str]) -> Result<String, String> {
+    fn show_categories(&self, args: &[&str]) -> Result<String, Error> {
         let board = pio_board(args)?;
         Ok(crate::pio_cats::show_categories(&board))
     }
 
     /// Flop and turn: `%u` evals, the raw classifier (dead is −1), then draw-info
     /// bytes 0, 3, 2, 1. River: `%u` evals, then the classifier divided by 100.
-    fn show_cats(&self, args: &[&str]) -> Result<String, String> {
+    fn show_cats(&self, args: &[&str]) -> Result<String, Error> {
         let board = pio_board(args)?;
         Ok(crate::pio_cats::show_cats(&board))
     }
 
     /// Raw card names, then one line per combo: hand, category name, four draw bytes.
-    fn show_cats_pp(&self, args: &[&str]) -> Result<String, String> {
+    fn show_cats_pp(&self, args: &[&str]) -> Result<String, Error> {
         let board = pio_board(args)?;
         Ok(crate::pio_cats::show_cats_pp(&board))
     }
 
     /// One integer: the most bet or raise children on any heads-up decision.
     /// A chance node follows its first runout only. No running check.
-    fn show_bet_sizes(&self) -> Result<String, String> {
+    fn show_bet_sizes(&self) -> Result<String, Error> {
         let slot = self.game_ref()?;
         let g = slot.as_ref().expect("tree checked");
         Ok(format!("{}", max_bet_sizes(&g.root)))
@@ -4593,7 +4598,7 @@ impl Session {
     /// bit `0x2000` clear, so `bytes` is the full estimate. `auto` and `on`
     /// set that bit and `bytes` is the estimate shifted right by 1. There is
     /// no running check and no token.
-    fn estimate_tree(&self) -> Result<String, String> {
+    fn estimate_tree(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if let Some(tree) = self.street0.as_ref() {
                 let mb = estimate_street0_mb(&tree.root, self.small_strats);
@@ -4616,7 +4621,7 @@ impl Session {
     /// `%.6f` of the two terminal multipliers, then `ok!`. The walk returns 1
     /// while the ICM-payoff flag (byte `+0x19` bit `0x10`) is clear, and hiros
     /// terminals leave it clear. Further tokens are ignored.
-    fn show_icm_mult(&self) -> Result<String, String> {
+    fn show_icm_mult(&self) -> Result<String, Error> {
         let _slot = self.game_ref()?;
         Ok("OOP ICM mult is 1.000000\nIP ICM mult is 1.000000\nshow_icm_mult ok!".into())
     }
@@ -4631,7 +4636,7 @@ impl Session {
     /// has no colon is the type-4 root (`0x52e`). A finished decision and a
     /// street-0 terminal store `0xa9`. Postflop still derives the width from
     /// the board length.
-    fn rangelen(&self, args: &[&str]) -> Result<String, String> {
+    fn rangelen(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if let Some(tree) = self.street0.as_ref() {
                 let Some(path) = args.first().copied() else {
@@ -4655,7 +4660,7 @@ impl Session {
     /// a newline. No `ok!`. `sub_1400523c0` sets that count to 2 and the mask
     /// to 0, and the node builders that were read store the same. Path checks
     /// match `rangelen`. The solver state and further tokens are ignored.
-    fn show_active_players(&self, args: &[&str]) -> Result<String, String> {
+    fn show_active_players(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if let Some(tree) = self.street0.as_ref() {
                 let Some(path) = args.first().copied() else {
@@ -4677,7 +4682,7 @@ impl Session {
 
     /// Memory for switching the stored tree onto the current algorithm target.
     /// Neither the success line nor the not-enough-memory line aborts the script.
-    fn estimate_rebuild_tree(&mut self) -> Result<String, String> {
+    fn estimate_rebuild_tree(&mut self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4718,7 +4723,7 @@ impl Session {
     /// Not enough memory prints the error and does not add `ok!`, and it does not abort.
     /// The node-storage rewrite in the edge build is a no-op here: hiros keeps one
     /// strategy layout, so a successful call only records the new algorithm id.
-    fn rebuild_tree(&mut self) -> Result<String, String> {
+    fn rebuild_tree(&mut self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4771,7 +4776,7 @@ impl Session {
     /// the two MES values and the two average EVs. A locked decision follows
     /// its average strategy in the MES. An unlocked one takes the max. Hands that Theta itself
     /// nodelocked (`Game::lock_strategy`) play their locked rows; Pio's combo lock is not looked at.
-    fn calc_results(&self) -> Result<String, String> {
+    fn calc_results(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4786,7 +4791,7 @@ impl Session {
     /// `0x1400f98d7`. Same body as `calc_results`, then `Time taken: %f` of the
     /// seconds around that call. A null tree is `missing/incorrect tree`. A
     /// running solver is the usual running error. Tokens are not read.
-    fn calc_results_bench(&self) -> Result<String, String> {
+    fn calc_results_bench(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -4804,7 +4809,7 @@ impl Session {
     /// One player. No tree check. A class that is not uniform aborts with the
     /// long asymmetric sentence. The 169 ratios, the 169 matchup weights, and
     /// their f32 quotient are each `%.9g`.
-    fn calc_eq_preflop(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_eq_preflop(&self, args: &[&str]) -> Result<String, Error> {
         let Some(token) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4840,7 +4845,7 @@ impl Session {
     /// against the two scaled `pf_tables.dat` planes, gathers
     /// `villain[class id]`, and prints `S`, `T`, and the source. Each line is
     /// 169 `%.9g `. A missing file is `pf_tables.dat is not loaded`.
-    fn calc_eq_preflop_icm(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_eq_preflop_icm(&self, args: &[&str]) -> Result<String, Error> {
         let Some(token) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4879,7 +4884,7 @@ impl Session {
     /// through `0x1400b7c80`. A flop, turn, or river uses `equity_vs`.
     /// A zero or NaN root-range weight stores the NaN constant. The third
     /// line is the f32 sum of the scaled numerator over the scaled denominator.
-    fn calc_eq_node(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_eq_node(&self, args: &[&str]) -> Result<String, Error> {
         let Some(token) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4913,7 +4918,7 @@ impl Session {
     /// failure prints `ERROR: Couldn't open %s: %s` and aborts. Success walks
     /// `C(52,5)` boards, prints `%d boards done!` when the index is a multiple
     /// of 1000, writes the two planes, and replies `gen_pf_tables ok!`.
-    fn gen_pf_tables(&mut self, args: &[&str]) -> Result<String, String> {
+    fn gen_pf_tables(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first() else {
             return Err(BAD_ARG.into());
         };
@@ -4934,7 +4939,7 @@ impl Session {
         Ok(out)
     }
 
-    fn calc_eq_node_postflop(&self, who: usize, path: &str) -> Result<String, String> {
+    fn calc_eq_node_postflop(&self, who: usize, path: &str) -> Result<String, Error> {
         let slot = self.game_lock();
         let g = slot.as_ref().expect("tree checked");
         let built = self.built_ranges.as_ref().expect("build copied the ranges");
@@ -4955,7 +4960,7 @@ impl Session {
         ))
     }
 
-    fn calc_eq_node_street0(&self, who: usize, path: &str) -> Result<String, String> {
+    fn calc_eq_node_street0(&self, who: usize, path: &str) -> Result<String, Error> {
         let tree = self.street0.as_ref().expect("tree checked");
         let (planes, street) = street0_reaches(tree, path)?;
         let villain = &planes[1 - who];
@@ -4971,7 +4976,7 @@ impl Session {
 
     /// `calc_eq` prints two lines of 1326 `%.9g` values. `calc_eq_pp` prints `EV`
     /// and one line per finite equity. A bad board does not abort a script.
-    fn calc_eq(&self, args: &[&str], pp: bool) -> Result<String, String> {
+    fn calc_eq(&self, args: &[&str], pp: bool) -> Result<String, Error> {
         let cmd = if pp { "calc_eq_pp" } else { "calc_eq" };
         if !board_is_set(&self.cfg.board) {
             return Ok(format!("ERROR: {cmd} board incorrect or not set"));
@@ -5047,7 +5052,7 @@ impl Session {
     }
 
     /// Pure best response for one player, written into the average strategy.
-    fn set_mes(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_mes(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -5163,7 +5168,7 @@ impl Session {
     /// `0x60` raw block. `no_compress` writes one `0x5338` instead, with cursors
     /// at `+0x5328` and `+0x5330`. A decision still writes the packed u16 block:
     /// the floats `r12d == 0` would copy from `node+0` were not identified.
-    fn dump_tree(&mut self, args: &[&str]) -> Result<String, String> {
+    fn dump_tree(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -5239,7 +5244,7 @@ impl Session {
                 limit,
                 compress,
             )
-            .map_err(str::to_string)?
+            .map_err(Error::new)?
         };
         if let Some(parent) = std::path::Path::new(path).parent() {
             if !parent.as_os_str().is_empty() {
@@ -5252,7 +5257,7 @@ impl Session {
             }
         }
         if let Err(e) = theta_runtime::files::write_over(std::path::Path::new(path), bytes) {
-            return Err(format!("couldn't open {path}: {}", c_strerror(&e)));
+            return Err(err!("couldn't open {path}: {}", c_strerror(&e)));
         }
         Ok("dump_tree ok!".into())
     }
@@ -5273,7 +5278,7 @@ impl Session {
     /// `0x140074740` stores 2 at struct+8 prints the damaged-save line.
     /// There is no `ok!`. `File OK` is `0x1400750f0` returning 0 and then
     /// `0x140043350` returning 0. That loader is not this function.
-    fn check_tree_health(&mut self, args: &[&str]) -> Result<String, String> {
+    fn check_tree_health(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -5326,22 +5331,22 @@ impl Session {
     /// the caller prints that sentence and aborts. A recognized magic
     /// continues at `0x140072ed0` or `0x1400733f8` and is not given a
     /// sentence.
-    fn show_metadata(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_metadata(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
-            Err(e) => return Err(format!("couldn't open {path}: {}", c_strerror(&e))),
+            Err(e) => return Err(err!("couldn't open {path}: {}", c_strerror(&e))),
         };
         if metadata_code_11(&bytes) {
-            return Err(format!(
+            return Err(err!(
                 "couldn't open {path}. {}",
                 crate::cfr::load_error(0x11)
             ));
         }
         if !health_magic_known(&health_magic_bytes(&bytes)) {
-            return Err(format!(
+            return Err(err!(
                 "couldn't open {path}. {}",
                 crate::cfr::load_error(0x0e)
             ));
@@ -5366,7 +5371,7 @@ impl Session {
     /// `the lines' set_pot differs from this preflop end's pot` and aborts.
     /// A match calls `0x140052900` and is not installed. A type-2 node is
     /// `0x1400fffc8`. A hiros postflop node is never street 0.
-    fn add_schematic_tree(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_schematic_tree(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             if self.street0.is_some() {
                 return self.add_schematic_street0(args);
@@ -5406,7 +5411,7 @@ impl Session {
     /// `0x1400fff72` loads the node's `+0x2e` and compares it with `+0x30`.
     /// Equal pots are a call. `0x1400fffdf` then compares the schematic's
     /// three ushorts with the node's. A miss is `0x140101e17`.
-    fn add_schematic_street0(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_schematic_street0(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -5475,7 +5480,7 @@ impl Session {
     /// ushort stays on `0x140028d70`. A mismatched street is the other-street
     /// sentence, before the scan. A chip the insert rejects is an `add_line`
     /// error and is not stored. OOP above IP never creates the schematic.
-    fn estimate_schematic_tree(&mut self, args: &[&str]) -> Result<String, String> {
+    fn estimate_schematic_tree(&mut self, args: &[&str]) -> Result<String, Error> {
         let _ = args;
         let Some(street) = self.lines.street else {
             return Err(NO_TREE.into());
@@ -5556,7 +5561,7 @@ impl Session {
         panic!("estimate_schematic_tree: 0x140028d70 is not installed");
     }
 
-    fn load_tree(&mut self, args: &[&str]) -> Result<String, String> {
+    fn load_tree(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -5577,12 +5582,12 @@ impl Session {
         };
         let bytes = match std::fs::read(path) {
             Ok(b) => b,
-            Err(e) => return Err(format!("couldn't open {path}: {}", c_strerror(&e))),
+            Err(e) => return Err(err!("couldn't open {path}: {}", c_strerror(&e))),
         };
         let saved = match crate::cfr::decode(&bytes, mode) {
             Ok(tree) => tree,
             Err(code) => {
-                return Err(format!(
+                return Err(err!(
                     "couldn't open {path}. {}",
                     crate::cfr::load_error(code)
                 ));
@@ -5593,7 +5598,7 @@ impl Session {
         // The file's own ranges, as Pio loads them: the saved strategies belong to those ranges, and a
         // session whose `set_range` differs would otherwise report another spot's EVs with them.
         let Some([oop, ip]) = crate::cfr::file_ranges(&saved) else {
-            return Err(format!(
+            return Err(err!(
                 "couldn't open {path}. {}",
                 crate::cfr::load_error(0x12)
             ));
@@ -5602,7 +5607,7 @@ impl Session {
         let game = match Game::new(cfg, [&ranges[0], &ranges[1]]) {
             Ok(g) => g,
             Err(_) => {
-                return Err(format!(
+                return Err(err!(
                     "couldn't open {path}. {}",
                     crate::cfr::load_error(0x12)
                 ));
@@ -5611,7 +5616,7 @@ impl Session {
         if !crate::cfr::same_tree(&saved, &game.root) {
             let why = crate::cfr::other_tree(&saved, &game.root)
                 .unwrap_or_else(|| crate::cfr::load_error(0x12).into());
-            return Err(format!("couldn't open {path}. {why}"));
+            return Err(err!("couldn't open {path}. {why}"));
         }
         let mut game = game;
         crate::cfr::install_strategy(&saved, &mut game);
@@ -5625,7 +5630,7 @@ impl Session {
     /// replies ok. The incomplete-tree walk is the one that returns 0 for a
     /// partial street; hiros trees are built whole, so that error does not come
     /// up. The follow-up walk only clears cache flag bits this tree does not keep.
-    fn clear_cache(&mut self) -> Result<String, String> {
+    fn clear_cache(&mut self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -5639,7 +5644,7 @@ impl Session {
     /// whose byte `+0x1b` bit 2 is set, Pio calls the partial-save loader. That
     /// loader did not decompile cleanly, and hiros never sets the bit, so the
     /// walk has nothing to pull in.
-    fn load_all_nodes(&mut self) -> Result<String, String> {
+    fn load_all_nodes(&mut self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -5652,7 +5657,7 @@ impl Session {
     /// Eight bytes at 0 and eight bytes at 0x18. Magic `0x48134ade` takes the
     /// version from bytes 4 and 5. Any other magic uses the image table, or `0.0`.
     /// A zero first info byte prints `no info`. No `ok!`.
-    fn show_save_version(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_save_version(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -5661,7 +5666,7 @@ impl Session {
         };
         let mut file = match File::open(path) {
             Ok(f) => f,
-            Err(e) => return Err(format!("couldn't open {path}: {}", c_strerror(&e))),
+            Err(e) => return Err(err!("couldn't open {path}: {}", c_strerror(&e))),
         };
         let mut magic = [0u8; 8];
         let mut info = [0u8; 8];
@@ -5676,7 +5681,7 @@ impl Session {
     /// appends. A missing path or a failed open is an error. The separate
     /// `freopen` failure (`Redirection failed`) is not produced: one open either
     /// replaces the capture or leaves it alone.
-    fn stdout_redirect(&mut self, args: &[&str], append: bool) -> Result<String, String> {
+    fn stdout_redirect(&mut self, args: &[&str], append: bool) -> Result<String, Error> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -5689,7 +5694,7 @@ impl Session {
         }
         let file = match opts.open(path) {
             Ok(f) => f,
-            Err(e) => return Err(format!("couldn't open {path}: {}", c_strerror(&e))),
+            Err(e) => return Err(err!("couldn't open {path}: {}", c_strerror(&e))),
         };
         *self.stdout_file.lock().unwrap_or_else(|e| e.into_inner()) = Some(file);
         let name = if append {
@@ -5700,7 +5705,7 @@ impl Session {
         Ok(format!("{name} ok!"))
     }
 
-    fn stdout_back(&mut self) -> Result<String, String> {
+    fn stdout_back(&mut self) -> Result<String, Error> {
         *self.stdout_file.lock().unwrap_or_else(|e| e.into_inner()) = None;
         Ok("stdoutback ok!".into())
     }
@@ -5709,21 +5714,21 @@ impl Session {
     /// `count * 12`; an empty table still replies ok.
     /// Built trees are not the `load_tree` identity, so the four counters stay the
     /// image constant `(0, -1, 0, 0)` and the only line is `edits 0`.
-    fn show_edits(&self) -> Result<String, String> {
+    fn show_edits(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
         Ok("edits 0\n".into())
     }
 
-    fn undo_all_edits(&mut self) -> Result<String, String> {
+    fn undo_all_edits(&mut self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
         Ok("undo_all_edits ok!".into())
     }
 
-    fn reset_subset(&mut self) -> Result<String, String> {
+    fn reset_subset(&mut self) -> Result<String, Error> {
         self.subset.clear();
         Ok("reset_subset ok!".into())
     }
@@ -5732,7 +5737,7 @@ impl Session {
     /// cards; a sixth card is consumed and ignored, and anything after that is
     /// left unread. Three, four, or five distinct cards are accepted. The same
     /// cards in another order are already present.
-    fn add_to_subset(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_to_subset(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.subset.len() >= 2000 {
             self.script_abort = true;
             return Ok("ERROR: add_to_subset the subset holds at most 2000 boards\n".into());
@@ -5787,7 +5792,7 @@ impl Session {
         out
     }
 
-    fn reset_icm_tables(&mut self) -> Result<String, String> {
+    fn reset_icm_tables(&mut self) -> Result<String, Error> {
         self.icm = Some(icm_tables());
         Ok("reset_icm_tables ok!".into())
     }
@@ -5795,7 +5800,7 @@ impl Session {
     /// Allocates the -1 tables when they are missing, then stores one finite
     /// float at `index`. The index must be in `0 .. 0x30000`. A negative float
     /// is rejected. The tables are filled even when the arguments are rejected.
-    fn set_icm_point(&mut self, args: &[&str]) -> Result<String, String> {
+    fn set_icm_point(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.icm.is_none() {
             self.icm = Some(icm_tables());
         }
@@ -5873,7 +5878,7 @@ impl Session {
         out
     }
 
-    fn go(&mut self, args: &[&str]) -> Result<String, String> {
+    fn go(&mut self, args: &[&str]) -> Result<String, Error> {
         let postflop = self.game_lock().is_some();
         if !postflop {
             if self.street0.is_some() {
@@ -6035,7 +6040,7 @@ impl Session {
     /// count is a positive multiple of 25 are refused before a pass. The
     /// refusal is not a solver stop line. A determined run prints the
     /// step-limit stop and then `go ok!`.
-    fn go_street0(&mut self, args: &[&str]) -> Result<String, String> {
+    fn go_street0(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -6063,14 +6068,14 @@ impl Session {
         Ok("SOLVER: started\nSOLVER: stopped (required number of steps done)\ngo ok!".into())
     }
 
-    fn stop(&mut self) -> Result<String, String> {
+    fn stop(&mut self) -> Result<String, Error> {
         self.gate.request_stop();
         self.gate.wait_idle();
         self.join_worker();
         Ok("stop ok!".into())
     }
 
-    fn wait_for_solver(&mut self) -> Result<String, String> {
+    fn wait_for_solver(&mut self) -> Result<String, Error> {
         self.gate.wait_idle();
         self.join_worker();
         Ok("wait_for_solver ok!".into())
@@ -6079,7 +6084,7 @@ impl Session {
     /// One `%.9g` line of 1326 combos per action. A combo whose range weight is 0,
     /// or that uses a board card, prints 0. There is no action-label header.
     /// A street-0 decision repeats `row[class[combo]]` and does not apply that zero.
-    fn show_strategy(&self, args: &[&str]) -> Result<String, String> {
+    fn show_strategy(&self, args: &[&str]) -> Result<String, Error> {
         let postflop = self.game_lock().is_some();
         if !postflop && self.street0.is_some() {
             return self.show_strategy_street0(args);
@@ -6135,7 +6140,7 @@ impl Session {
     /// Street 0 prints every loaded row, including the rebuilt last action.
     /// A token with no colon is the type-4 root. That root and a terminal
     /// are `incorrect node`. `r:0` is the first decision.
-    fn show_strategy_street0(&self, args: &[&str]) -> Result<String, String> {
+    fn show_strategy_street0(&self, args: &[&str]) -> Result<String, Error> {
         if args.is_empty() {
             return Err(BAD_ARG.into());
         }
@@ -6180,7 +6185,7 @@ impl Session {
     /// Regret rows are the stored planes. `avg_strats` copies the first
     /// `actions - 1` strategy rows and writes `max(0, 1 - sum)` as the last.
     /// Bit `0x20` of byte `+0x19` takes a different fill, which this tree does not set.
-    fn show_regrets(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_regrets(&mut self, args: &[&str]) -> Result<String, Error> {
         let slot = self.game_lock();
         if slot.is_none() {
             return Err(NO_TREE.into());
@@ -6226,7 +6231,7 @@ impl Session {
     /// Two lines of 1326 `%.9g` values, each token followed by a space.
     /// Line 1 is the per-combo EV. A zero or NaN reach lane is multiplied by
     /// +inf. Line 2 is the matchup times our reach. No `ok!`.
-    fn calc_ev(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_ev(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6278,7 +6283,7 @@ impl Session {
     /// per-combo EV and the matchup weight from `0x140087630`. A hiros
     /// postflop root is street 3, 4, or 5, so this is that arm. The
     /// 169-class arm is a street-0 tree and is not this function.
-    fn calc_ev_pp(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_ev_pp(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6340,7 +6345,7 @@ impl Session {
     /// combos in lanes `0..width`, then a zero through lane 1325. A combo
     /// outside the acting hand list uses `1/n`, the average of a zero sum.
     /// Other algorithms do not take that tail zero.
-    fn calc_mes(&self, args: &[&str]) -> Result<String, String> {
+    fn calc_mes(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6389,7 +6394,7 @@ impl Session {
         Ok(out)
     }
 
-    fn add_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_line(&mut self, args: &[&str]) -> Result<String, Error> {
         if args.len() > 32 {
             return Err("Line is too long (maybe you inserted very small or 0% raise)".into());
         }
@@ -6405,7 +6410,7 @@ impl Session {
         let stack = self.cfg.eff_stack as i32;
         if stack != 0 {
             if let Some(&over) = chips.iter().find(|&&c| c > stack) {
-                return Err(format!(
+                return Err(err!(
                     "a bet of {over} chips is above the effective stack {stack} (set_eff_stack: each player's chips in the hand, set_pot's included)"
                 ));
             }
@@ -6461,7 +6466,7 @@ impl Session {
         Ok("add_line ok!".into())
     }
 
-    fn remove_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn remove_line(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.lines.street.is_none() {
             return Err(NO_TREE.into());
         }
@@ -6478,7 +6483,7 @@ impl Session {
         Ok("remove_line ok!".into())
     }
 
-    fn force_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn force_line(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.lines.street.is_none() {
             return Err(NO_TREE.into());
         }
@@ -6495,7 +6500,7 @@ impl Session {
         Ok("force_line ok!".into())
     }
 
-    fn clear_lines(&mut self) -> Result<String, String> {
+    fn clear_lines(&mut self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -6507,14 +6512,14 @@ impl Session {
 
     /// `free_schematic_tree` falls into the same body as `clear_lines`.
     /// Extra tokens are not read. A running solver is the usual error.
-    fn free_schematic_tree(&mut self) -> Result<String, String> {
+    fn free_schematic_tree(&mut self) -> Result<String, Error> {
         self.clear_lines()?;
         Ok("free_schematic_tree ok!".into())
     }
 
     /// Running check, then the lazy zero of the 3,523,300-byte bucket buffer.
     /// No token is read. Nothing ported reads that buffer, so it is not kept.
-    fn reset_buckets(&self) -> Result<String, String> {
+    fn reset_buckets(&self) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -6522,7 +6527,7 @@ impl Session {
     }
 
     /// One extra token is too many. There is no tree check and no running check.
-    fn clear_added_blocks(&mut self, args: &[&str]) -> Result<String, String> {
+    fn clear_added_blocks(&mut self, args: &[&str]) -> Result<String, Error> {
         if !args.is_empty() {
             return Err(TOO_MANY.into());
         }
@@ -6532,7 +6537,7 @@ impl Session {
 
     /// Same argument check as `clear_added_blocks`. An empty list prints nothing
     /// and no `ok!`. A record is `%s`, then ` %s` for each child, then a newline.
-    fn show_added_blocks(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_added_blocks(&mut self, args: &[&str]) -> Result<String, Error> {
         if !args.is_empty() {
             return Err(TOO_MANY.into());
         }
@@ -6547,7 +6552,7 @@ impl Session {
     /// The bucket-file qword stays null, so that call returns 0 and the reply is
     /// `missing/incorrect tree` before the 1326 shorts are read. Further tokens
     /// are not read. There is no tree-pointer check. The lazy buffer is not kept.
-    fn set_buckets(&self, args: &[&str]) -> Result<String, String> {
+    fn set_buckets(&self, args: &[&str]) -> Result<String, Error> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
@@ -6568,7 +6573,7 @@ impl Session {
     /// `0x1400c3760` returns 0 for one to four of those ints, including a
     /// repeat. The copy then stores into `*(tree+8)`, which a new node
     /// leaves null, so the command faults before `reply_ok`.
-    fn set_display_iso(&self, args: &[&str]) -> Result<String, String> {
+    fn set_display_iso(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6599,7 +6604,7 @@ impl Session {
     /// No tree check and no running check. A passing call appends one record:
     /// the pattern, then each child token. Nine children reach the checker and
     /// fail the `min(question marks, 8)` cap. The tenth child is too many.
-    fn add_block(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_block(&mut self, args: &[&str]) -> Result<String, Error> {
         let Some(name) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
@@ -6621,13 +6626,13 @@ impl Session {
         let questions = question_marks_after_root(name);
         let n = children.len() as i32;
         if n > questions.min(8) {
-            return Err(format!(
+            return Err(err!(
                 "one card list per ? in the pattern ({n} given, the pattern has {questions})"
             ));
         }
         for child in children {
             if !block_card_list(child) {
-                return Err(format!(
+                return Err(err!(
                     "not a card list (cards like 5d5s7h, or *): {child}"
                 ));
             }
@@ -6642,7 +6647,7 @@ impl Session {
     /// No tree, then a running solver, then the type-byte gate. A hiros root is
     /// the first decision, so the path tokens are never read and the reply is
     /// the heads-up error.
-    fn block_line_family(&self) -> Result<String, String> {
+    fn block_line_family(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6656,7 +6661,7 @@ impl Session {
     /// is `missing/incorrect tree`. The board token is parsed only after that.
     /// A hiros root is the first decision, so every call takes this exit.
     /// There is no running check.
-    fn show_nuts(&self) -> Result<String, String> {
+    fn show_nuts(&self) -> Result<String, Error> {
         Err(NO_TREE.into())
     }
 
@@ -6668,7 +6673,7 @@ impl Session {
 
     /// A hiros root is never type 4, so the block walk is skipped and the root
     /// flags stay as they are. Extra tokens are rejected after the running check.
-    fn clear_blocks(&self, args: &[&str]) -> Result<String, String> {
+    fn clear_blocks(&self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6683,7 +6688,7 @@ impl Session {
 
     /// The frequency-lock chunk pointer stays null on a built tree, so nothing
     /// is written. The tree is tested before the token. There is no running check.
-    fn show_freq_locks(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_freq_locks(&mut self, args: &[&str]) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -6699,7 +6704,7 @@ impl Session {
     /// is `-1` is `incorrect path` before the extra-token check. Bare `r` is
     /// count 0. A found node lists only children whose bit is set in the
     /// blocked-action word, and that word stays 0. No `ok!`. No running check.
-    fn show_blocks(&mut self, args: &[&str]) -> Result<String, String> {
+    fn show_blocks(&mut self, args: &[&str]) -> Result<String, Error> {
         let slot = self.game_lock();
         if slot.is_none() {
             return Err(NO_TREE.into());
@@ -6737,7 +6742,7 @@ impl Session {
     /// Flag name, then how many matching paths to print. The total is every
     /// match, including the ones past that count. A hiros root is the first
     /// decision, so its path is `r:0` (the type-4 parent's suffix `0`).
-    fn list_nodes_with_flag_on(&self, args: &[&str]) -> Result<String, String> {
+    fn list_nodes_with_flag_on(&self, args: &[&str]) -> Result<String, Error> {
         let slot = self.game_ref()?;
         let g = slot.as_ref().expect("tree checked");
         let Some(name) = args.first() else {
@@ -6769,7 +6774,7 @@ impl Session {
     /// at `0x140340220` or the count at `0x140345fe0`. `0x1401e9020` then prints
     /// `recover_subset ok!`. A type-2 node would copy those records and is not
     /// this tree.
-    fn recover_subset(&self) -> Result<String, String> {
+    fn recover_subset(&self) -> Result<String, Error> {
         let Some(tree) = self.street0.as_ref() else {
             return Err(NO_TREE.into());
         };
@@ -6786,7 +6791,7 @@ impl Session {
     /// No token is read. The success arm builds a type-4 street-0 root,
     /// copies both ranges, clones the schematic, sets a street-0 decision
     /// width to 169, and replies ok. A failed check stores nothing.
-    fn build_preflop_tree(&mut self) -> Result<String, String> {
+    fn build_preflop_tree(&mut self) -> Result<String, Error> {
         let Some(root) = self.preflop.as_ref() else {
             return Err(NO_TREE.into());
         };
@@ -6839,7 +6844,7 @@ impl Session {
     /// null schematic is `missing/incorrect tree`. There is no running check.
     /// 65536 is legal here. The 33rd chip is the line-length error. Return 0
     /// does not abort a script.
-    fn remove_preflop_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn remove_preflop_line(&mut self, args: &[&str]) -> Result<String, Error> {
         let mut chips = Vec::new();
         for (i, tok) in args.iter().enumerate() {
             if i == 32 {
@@ -6872,7 +6877,7 @@ impl Session {
     /// No running check and no `current_tree` check. A null schematic is
     /// created from the `set_pot` ushorts, then the street-0 insert runs.
     /// Codes 2, 4, and 5 are error text and do not abort a script.
-    fn add_preflop_line(&mut self, args: &[&str]) -> Result<String, String> {
+    fn add_preflop_line(&mut self, args: &[&str]) -> Result<String, Error> {
         let mut chips = Vec::new();
         for (i, tok) in args.iter().enumerate() {
             if i == 32 {
@@ -6892,7 +6897,7 @@ impl Session {
         }
         if stack != 0 {
             if let Some(&over) = chips.iter().find(|&&c| c > stack) {
-                return Err(format!(
+                return Err(err!(
                     "a bet of {over} chips is above the effective stack {stack} (set_eff_stack: each player's chips in the hand, set_pot's included)"
                 ));
             }
@@ -6913,14 +6918,14 @@ impl Session {
         }
     }
 
-    fn show_all_lines(&self) -> Result<String, String> {
+    fn show_all_lines(&self) -> Result<String, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
         Ok(format_lines(&self.lines))
     }
 
-    fn set_bet_sizes(&mut self, rest: &str) -> Result<String, String> {
+    fn set_bet_sizes(&mut self, rest: &str) -> Result<String, Error> {
         let parts: Vec<&str> = rest.split(',').map(str::trim).collect();
         if parts.len() < 3 {
             return Err(
@@ -6932,7 +6937,7 @@ impl Session {
             "flop" => 0,
             "turn" => 1,
             "river" => 2,
-            s => return Err(format!("unknown street '{s}'")),
+            s => return Err(err!("unknown street '{s}'")),
         };
         let mut sizes = Vec::new();
         let mut allin = false;
@@ -6953,7 +6958,7 @@ impl Session {
             // level set repeats below it.
             k => match k.strip_prefix("raise").and_then(|n| n.parse::<u32>().ok()).filter(|n| (1..=16).contains(n)) {
                 Some(level) => m.set_raise_level(level, sizes),
-                None => return Err(format!("unknown kind '{k}' (bet, raise, raise2 ... raise16, donk)")),
+                None => return Err(err!("unknown kind '{k}' (bet, raise, raise2 ... raise16, donk)")),
             },
         }
         if allin {
@@ -6980,7 +6985,7 @@ impl Session {
 
     /// Commands whose numbers weigh hands or runouts, and those that solve on: Pio's walks know no bunching weights, so on a
     /// game solved with them they answer nothing, and change nothing, rather than another game's.
-    fn refuse_with_bunching(&self, command: &str) -> Result<(), String> {
+    fn refuse_with_bunching(&self, command: &str) -> Result<(), Error> {
         const WEIGHED: [&str; 14] = [
             "calc_results", "calc_results_bench", "calc_ev", "calc_ev_pp", "calc_mes", "calc_eq_node", "calc_global_freq", "calc_line_freq", "calc_matchups_line",
             "calc_card_probs", "show_all_freqs", "explo_partial", "solve_partial", "go",
@@ -6990,14 +6995,14 @@ impl Session {
         let swaps = SWAPS.contains(&command);
         if (swaps || WEIGHED.contains(&command)) && self.gate.state() != 1 && self.game_lock().as_ref().is_some_and(|g| g.bunching().is_some()) {
             if swaps {
-                return Err(format!("would put a tree without the bunching weights in the place of this solve ({command}): use a session of its own (upi without a handle)"));
+                return Err(err!("would put a tree without the bunching weights in the place of this solve ({command}): use a session of its own (upi without a handle)"));
             }
-            return Err(format!("Pio's {command} knows no bunching weights, and this tree was solved with them: read it and solve it with theta's own commands (postflop_node, postflop_solve)"));
+            return Err(err!("Pio's {command} knows no bunching weights, and this tree was solved with them: read it and solve it with theta's own commands (postflop_node, postflop_solve)"));
         }
         Ok(())
     }
 
-    fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {
+    fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, Error> {
         let g = self.game_lock();
         if g.is_none() {
             return Err(NO_TREE.into());
@@ -7007,7 +7012,7 @@ impl Session {
 
     /// A built tree that is not solving. The first lock is dropped before the
     /// running check so this does not hold the tree across that test.
-    fn idle_game(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {
+    fn idle_game(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, Error> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -7043,16 +7048,16 @@ impl Drop for Session {
     }
 }
 
-fn player(s: &str) -> Result<usize, String> {
+fn player(s: &str) -> Result<usize, Error> {
     match s.to_ascii_lowercase().as_str() {
         "oop" => Ok(0),
         "ip" => Ok(1),
-        _ => Err(format!("unknown player '{s}' (OOP or IP)")),
+        _ => Err(err!("unknown player '{s}' (OOP or IP)")),
     }
 }
 
 /// Case-sensitive player token from `sub_1400c5030`. Heads-up rejects 2..=10.
-fn pio_player(s: &str) -> Result<usize, String> {
+fn pio_player(s: &str) -> Result<usize, Error> {
     if s == "OOP" || s == "hero" || s == "0" {
         Ok(0)
     } else if s == "IP" || s == "villain" || s == "1" {
@@ -7084,7 +7089,7 @@ const V4L_NO_PLANE: &str =
 const FREQ_UNDEFINED: &str = "the frequency is undefined here (no reach on this line: 0 / 0)";
 
 /// The `%.9g` reply of a frequency quotient, or `FREQ_UNDEFINED` when it is not a number.
-fn freq_reply(q: f64) -> Result<String, String> {
+fn freq_reply(q: f64) -> Result<String, Error> {
     if q.is_nan() {
         return Err(FREQ_UNDEFINED.into());
     }
@@ -7127,7 +7132,7 @@ fn line_reach_at(
     r: [Vec<f64>; 2],
     prob: f64,
     out: &mut f64,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let Some((&t, tail)) = steps.split_first() else {
         *out += prob * compatible_pair_sum(&hands[0], &r[0], &hands[1], &r[1]);
         return Ok(());
@@ -7232,7 +7237,7 @@ fn apply_eq_floor(den: &mut [f32], villain: &[f32]) {
 
 /// Street 0 of `0x14011efa0`. Hero is the all-ones vector. `0x1400b7c80`
 /// stores `src[class[i]] / count[class[i]]`.
-fn street0_matchup(villain: &[f32]) -> Result<(Vec<f32>, Vec<f32>), String> {
+fn street0_matchup(villain: &[f32]) -> Result<(Vec<f32>, Vec<f32>), Error> {
     let Some(plane) = street0::load_plane() else {
         return Err("pf_tables.dat is not loaded".into());
     };
@@ -7837,8 +7842,8 @@ fn same_cards(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().all(|c| b.contains(c))
 }
 
-fn num(s: &str) -> Result<f64, String> {
-    s.parse::<f64>().map_err(|_| format!("not a number: '{s}'"))
+fn num(s: &str) -> Result<f64, Error> {
+    s.parse::<f64>().map_err(|_| err!("not a number: '{s}'"))
 }
 
 /// One `%lld` conversion (`0x1402f74d0`). A sign and at least one digit
@@ -8435,7 +8440,7 @@ fn postflop_info_interval(info_freq: i32, board_len: usize) -> u32 {
 }
 
 /// `go`, `go N steps`, or `go N seconds`. `N` is an integer in `0..=i32::MAX`.
-fn parse_go(args: &[&str]) -> Result<(Option<u32>, Option<u32>), String> {
+fn parse_go(args: &[&str]) -> Result<(Option<u32>, Option<u32>), Error> {
     match args {
         [] => Ok((None, None)),
         [n, "steps", ..] => Ok((Some(go_count(n)?), None)),
@@ -8444,7 +8449,7 @@ fn parse_go(args: &[&str]) -> Result<(Option<u32>, Option<u32>), String> {
     }
 }
 
-fn go_count(s: &str) -> Result<u32, String> {
+fn go_count(s: &str) -> Result<u32, Error> {
     match scan_i64(s) {
         Some(n) if (0..=i32::MAX as i64).contains(&n) => Ok(n as u32),
         _ => Err(BAD_ARG.into()),
@@ -8942,7 +8947,7 @@ fn format_deck(deck: &[u8; 52]) -> String {
 
 /// Pio's board scan for `show_evals`: 3, 4, or 5 cards, ranks `AKQJT98765432`,
 /// suits `shdc`, no repeats. Case must match those letters.
-fn pio_board(args: &[&str]) -> Result<Vec<Card>, String> {
+fn pio_board(args: &[&str]) -> Result<Vec<Card>, Error> {
     let Some(token) = args.first() else {
         return Err(BAD_ARG.into());
     };
@@ -9031,7 +9036,7 @@ fn append_regrets(
     hands: &[(Card, Card)],
     regrets: &[f32],
     strat: &[f32],
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let cols = matrix_columns(board);
     let n = hands.len();
     let mut at = [None; NUM_COMBOS];
@@ -9042,7 +9047,7 @@ fn append_regrets(
         .create(true)
         .append(true)
         .open(file)
-        .map_err(|e| format!("couldn't open output.txt: {}", c_strerror(&e)))?;
+        .map_err(|e| err!("couldn't open output.txt: {}", c_strerror(&e)).caused_by(e))?;
     let mut out = String::new();
     out.push('\n');
     out.push_str(path);
@@ -9083,7 +9088,7 @@ fn append_regrets(
         out.push('\n');
     }
     file.write_all(out.as_bytes())
-        .map_err(|e| format!("couldn't open output.txt: {}", c_strerror(&e)))?;
+        .map_err(|e| err!("couldn't open output.txt: {}", c_strerror(&e)).caused_by(e))?;
     Ok(())
 }
 
@@ -9237,7 +9242,7 @@ fn node_slots(root: &Node, path: &str) -> Option<Vec<u32>> {
     Some(idx)
 }
 
-fn dealt_indices(root: &Node, path: &str, iso: bool) -> Result<(Vec<usize>, [i32; 2]), String> {
+fn dealt_indices(root: &Node, path: &str, iso: bool) -> Result<(Vec<usize>, [i32; 2]), Error> {
     let steps = pio_path_steps(path).ok_or("incorrect path")?;
     let mut n = root;
     let mut idx = Vec::with_capacity(steps.len());
@@ -9251,7 +9256,7 @@ fn dealt_indices(root: &Node, path: &str, iso: bool) -> Result<(Vec<usize>, [i32
     Ok((idx, sels))
 }
 
-fn dealt_lookup(n: &Node, t: &str, iso: bool, sels: &mut [i32; 2]) -> Result<String, String> {
+fn dealt_lookup(n: &Node, t: &str, iso: bool, sels: &mut [i32; 2]) -> Result<String, Error> {
     if !iso {
         return Ok(t.to_string());
     }
@@ -9308,7 +9313,7 @@ fn node_at_mut<'a>(root: &'a mut Node, idx: &[usize]) -> Option<&'a mut Node> {
     Some(n)
 }
 
-fn locate_node<'a>(root: &'a Node, path: &str) -> Result<&'a Node, String> {
+fn locate_node<'a>(root: &'a Node, path: &str) -> Result<&'a Node, Error> {
     if bare_root_path(path) {
         return Ok(root);
     }
@@ -9320,7 +9325,7 @@ fn locate_node<'a>(root: &'a Node, path: &str) -> Result<&'a Node, String> {
     Ok(n)
 }
 
-fn locate_node_mut<'a>(root: &'a mut Node, path: &str) -> Result<&'a mut Node, String> {
+fn locate_node_mut<'a>(root: &'a mut Node, path: &str) -> Result<&'a mut Node, Error> {
     if bare_root_path(path) {
         return Ok(root);
     }
@@ -9510,7 +9515,7 @@ fn clear_incentive_flags(node: &mut Node) {
 
 /// First `n_act` tokens must be finite floats. A 17th token is too many,
 /// even when the node has fewer actions. Tokens past `n_act` are not read.
-fn parse_incentives(tokens: &[&str], n_act: usize) -> Result<Vec<f32>, String> {
+fn parse_incentives(tokens: &[&str], n_act: usize) -> Result<Vec<f32>, Error> {
     let mut out = Vec::with_capacity(n_act);
     for (i, t) in tokens.iter().enumerate() {
         if i == 16 {
@@ -9529,7 +9534,7 @@ fn parse_incentives(tokens: &[&str], n_act: usize) -> Result<Vec<f32>, String> {
     Ok(out)
 }
 
-fn node_range_len(root: &Node, path: &str, root_board: usize) -> Result<i32, String> {
+fn node_range_len(root: &Node, path: &str, root_board: usize) -> Result<i32, Error> {
     if bare_root_path(path) {
         return Ok(stored_range_len(root, root_board));
     }
@@ -9609,7 +9614,7 @@ fn path_range(
     path: &str,
     who: usize,
     iso: bool,
-) -> Result<Vec<f32>, String> {
+) -> Result<Vec<f32>, Error> {
     let steps = pio_path_steps(path).ok_or("incorrect path")?;
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
@@ -9681,7 +9686,7 @@ fn path_reaches(
     built: &[Range; 2],
     path: &str,
     iso: bool,
-) -> Result<([Vec<f32>; 2], Vec<Card>), String> {
+) -> Result<([Vec<f32>; 2], Vec<Card>), Error> {
     let steps = pio_path_steps(path).ok_or("incorrect path")?;
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
@@ -9749,7 +9754,7 @@ fn path_reaches(
 
 /// `r:0` is the first street-0 decision and does not multiply. A later token
 /// multiplies that decision's expanded class row into the acting plane.
-fn street0_reaches(tree: &Street0Tree, path: &str) -> Result<([Vec<f32>; 2], u8), String> {
+fn street0_reaches(tree: &Street0Tree, path: &str) -> Result<([Vec<f32>; 2], u8), Error> {
     let steps = pio_path_steps(path).ok_or("incorrect path")?;
     let mut node = tree
         .root
@@ -10115,7 +10120,7 @@ fn partial_children(n: &Node) -> &[Node] {
 /// Pass count and cap from the grandchild street byte in `0x140116b80`.
 /// A first child with a zero child-count word, or a street outside 3..=5,
 /// is `Preflop tree.` (`0x14015e140` slot `0xb`).
-fn partial_pass_cap(node: &Node) -> Result<(u32, i32), String> {
+fn partial_pass_cap(node: &Node) -> Result<(u32, i32), Error> {
     let Some(child) = partial_children(node).first() else {
         return Err("Preflop tree.".into());
     };
@@ -10159,7 +10164,7 @@ fn partial_adapt_step(step: f32, prev: f32, gap: f32) -> f32 {
 /// acting plane by that child's average row. A dealt card zeros both
 /// planes on that card. A path count of `-1` is `incorrect path`. A token
 /// with no child is `incorrect node` (`0x14002df60` returned null).
-fn partial_target(g: &Game, path: &str) -> Result<(Vec<usize>, [Vec<f32>; 2]), String> {
+fn partial_target(g: &Game, path: &str) -> Result<(Vec<usize>, [Vec<f32>; 2]), Error> {
     let steps = if bare_root_path(path) {
         Vec::new()
     } else {
@@ -10198,7 +10203,7 @@ fn partial_target(g: &Game, path: &str) -> Result<(Vec<usize>, [Vec<f32>; 2]), S
     Ok((idx, reach))
 }
 
-fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), String> {
+fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), Error> {
     // `cmpl $-1` is the path reject in `calc_ev` (`0x1400f89c7`),
     // `calc_ev_pp` (`0x1400f8762`), and `calc_mes` (`0x1400f8d37`).
     // Count 0 is the root: `0x14002d740` does not take another step, and
@@ -10206,12 +10211,12 @@ fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), 
     let steps = if bare_root_path(path) {
         Vec::new()
     } else {
-        pio_path_steps(path).ok_or_else(|| "incorrect path".to_string())?
+        pio_path_steps(path).ok_or("incorrect path")?
     };
     let mut n = &g.root;
     let mut reach = [g.t.weights[0].clone(), g.t.weights[1].clone()];
     for t in steps {
-        let i = child_slot(n, t).ok_or_else(|| "incorrect node".to_string())?;
+        let i = child_slot(n, t).ok_or("incorrect node")?;
         match n {
             Node::Action(a) => {
                 let nh = g.t.hands[a.player].len();
@@ -10220,16 +10225,16 @@ fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), 
                 for h in 0..nh {
                     reach[a.player][h] *= avg[row + h];
                 }
-                n = a.children.get(i).ok_or_else(|| "incorrect node".to_string())?;
+                n = a.children.get(i).ok_or("incorrect node")?;
             }
             Node::Chance(c) => {
-                let card = *c.cards.get(i).ok_or_else(|| "incorrect node".to_string())?;
+                let card = *c.cards.get(i).ok_or("incorrect node")?;
                 for p in 0..2 {
                     for &h in &g.t.card_hands[p][card as usize] {
                         reach[p][h as usize] = 0.0;
                     }
                 }
-                n = c.children().get(i).ok_or_else(|| "incorrect node".to_string())?;
+                n = c.children().get(i).ok_or("incorrect node")?;
             }
             _ => return Err("incorrect node".into()),
         }
@@ -11028,7 +11033,7 @@ fn three_pot_ushorts(v: &[f64]) -> Option<[u16; 3]> {
     Some(out)
 }
 
-fn parse_chips(args: &[&str]) -> Result<Vec<i32>, String> {
+fn parse_chips(args: &[&str]) -> Result<Vec<i32>, Error> {
     let mut out = Vec::with_capacity(args.len());
     for tok in args {
         let Some(n) = scan_i32(tok) else {
@@ -11042,7 +11047,7 @@ fn parse_chips(args: &[&str]) -> Result<Vec<i32>, String> {
 /// `0x1400f6c1b`. Return 0 is `add_line ok!`. The other codes are
 /// `reply_error` text and do not abort: 2 and 5 from `0x14015e140`,
 /// 4 from `0x14035cad0`.
-fn add_line_status(code: u32) -> Result<String, String> {
+fn add_line_status(code: u32) -> Result<String, Error> {
     match code {
         0 => Ok("add_line ok!".into()),
         2 => Ok("ERROR: add_line Too many bet sizes.".into()),
@@ -11140,7 +11145,7 @@ fn expand_insert(
     chips: &[i32],
     street: u8,
     limit: u32,
-) -> Result<u32, String> {
+) -> Result<u32, Error> {
     let Some(mut shell) = rebuild_shell(lines, street) else {
         insert_line(lines, chips)?;
         return Ok(0);
@@ -11152,7 +11157,7 @@ fn expand_insert(
     Ok(code)
 }
 
-fn insert_line_at(node: &mut LineSchematic, chips: &[i32], limit: u32) -> Result<(), String> {
+fn insert_line_at(node: &mut LineSchematic, chips: &[i32], limit: u32) -> Result<(), Error> {
     if chips.is_empty() {
         return Ok(());
     }
@@ -11170,7 +11175,7 @@ fn insert_line_at(node: &mut LineSchematic, chips: &[i32], limit: u32) -> Result
     insert_line_at(&mut node.kids[last].1, &chips[1..], limit)
 }
 
-fn insert_line(node: &mut LineSchematic, chips: &[i32]) -> Result<(), String> {
+fn insert_line(node: &mut LineSchematic, chips: &[i32]) -> Result<(), Error> {
     if chips.is_empty() {
         return Ok(());
     }
@@ -11230,7 +11235,7 @@ fn line_exists(node: &LineSchematic, chips: &[i32]) -> bool {
 
 /// A token that starts with `r` and has no colon is the type-4 root.
 /// `r:0` is child 0. A null node is `missing/incorrect tree`.
-fn street0_at<'a>(root: &'a crate::preflop::PfNode, path: &str) -> Result<&'a crate::preflop::PfNode, String> {
+fn street0_at<'a>(root: &'a crate::preflop::PfNode, path: &str) -> Result<&'a crate::preflop::PfNode, Error> {
     if path.as_bytes().first() == Some(&b'r') && !path.contains(':') {
         return Ok(root);
     }
