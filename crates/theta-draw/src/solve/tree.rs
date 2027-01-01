@@ -124,6 +124,7 @@ impl Shape {
     }
 }
 
+#[derive(Clone)]
 pub struct Tree {
     pub nodes: Vec<Node>,
     pub shapes: Vec<Shape>,

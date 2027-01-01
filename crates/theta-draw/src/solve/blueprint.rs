@@ -4,7 +4,8 @@
 //! with other stacks still matches while the chips in play and the actions are the same.
 
 use super::error::SolveError;
-use super::pairs::{Deal, Grouping, Here, Map, Menu, Policy, Recall, SamplerSpec};
+use super::pairs::{Deal, Game, Grouping, Here, Map, Menu, Policy, Recall, SamplerSpec};
+use super::ranges::RangeTrainer;
 use super::strategy::{Method, Strategy, Trainer};
 use super::tree::{Act, Node};
 use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
@@ -32,7 +33,7 @@ pub enum BlueprintError {
 }
 
 impl BlueprintError {
-    fn file(e: std::io::Error) -> Self {
+    pub(super) fn file(e: std::io::Error) -> Self {
         Self::File(Arc::new(e))
     }
 }
@@ -91,7 +92,7 @@ fn fnv(h: &mut u64, x: u64) {
     }
 }
 
-fn checksum(bytes: &[u8]) -> u64 {
+pub(super) fn checksum(bytes: &[u8]) -> u64 {
     let mut sum = 0xcbf2_9ce4_8422_2325u64;
     for c in bytes.chunks(8) {
         let mut w = [0u8; 8];
@@ -99,6 +100,30 @@ fn checksum(bytes: &[u8]) -> u64 {
         sum = (sum ^ u64::from_le_bytes(w)).wrapping_mul(0x100_0000_01b3).rotate_left(5);
     }
     sum
+}
+
+/// Everything a stored row's meaning depends on.
+pub(super) fn fingerprint(g: &Game) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325;
+    fnv(&mut h, VERSION as u64);
+    fnv(&mut h, g.spec.stack as u64);
+    for n in &g.tree.nodes {
+        match n {
+            Node::End(p) => p.iter().for_each(|x| fnv(&mut h, x.to_bits())),
+            Node::Decide { player, bets, children } => {
+                fnv(&mut h, *player as u64);
+                bets.iter().for_each(|&b| fnv(&mut h, 100 + b as u64));
+                children.iter().for_each(|c| fnv(&mut h, c.map_or(u64::MAX, |c| c as u64)));
+            }
+        }
+    }
+    for b in &g.bucket {
+        b.iter().for_each(|&x| fnv(&mut h, x as u64));
+    }
+    for m in &g.two {
+        m.iter().for_each(|&x| fnv(&mut h, x as u64));
+    }
+    h
 }
 
 impl Blueprint {
@@ -125,6 +150,14 @@ impl Blueprint {
         Self { passes: t.passes(), s: t.strategy() }
     }
 
+    /// What a training knows by now. It goes on.
+    pub fn so_far(t: &RangeTrainer, spec: SamplerSpec) -> Result<Self, BlueprintError> {
+        Self::check(&spec)?;
+        let mut s = Strategy::of_game(spec)?;
+        t.write(&mut s);
+        Ok(Self { s, passes: t.passes() })
+    }
+
     pub fn passes(&self) -> u64 {
         self.passes
     }
@@ -133,36 +166,11 @@ impl Blueprint {
         self.s.g.spec.stack
     }
 
-    /// Everything a stored row's meaning depends on.
-    fn fingerprint(s: &Strategy) -> u64 {
-        let mut h = 0xcbf2_9ce4_8422_2325;
-        let g = &s.g;
-        fnv(&mut h, VERSION as u64);
-        fnv(&mut h, g.spec.stack as u64);
-        for n in &g.tree.nodes {
-            match n {
-                Node::End(p) => p.iter().for_each(|x| fnv(&mut h, x.to_bits())),
-                Node::Decide { player, bets, children } => {
-                    fnv(&mut h, *player as u64);
-                    bets.iter().for_each(|&b| fnv(&mut h, 100 + b as u64));
-                    children.iter().for_each(|c| fnv(&mut h, c.map_or(u64::MAX, |c| c as u64)));
-                }
-            }
-        }
-        for b in &g.bucket {
-            b.iter().for_each(|&x| fnv(&mut h, x as u64));
-        }
-        for m in &g.two {
-            m.iter().for_each(|&x| fnv(&mut h, x as u64));
-        }
-        h
-    }
-
     /// The start, the game's fingerprint, the passes, every chance, and a checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(HEADER + self.s.bytes().len() + 8);
         out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&Self::fingerprint(&self.s).to_le_bytes());
+        out.extend_from_slice(&fingerprint(&self.s.g).to_le_bytes());
         out.extend_from_slice(&self.passes.to_le_bytes());
         out.extend_from_slice(self.s.bytes());
         let sum = checksum(&out);
@@ -184,7 +192,7 @@ impl Blueprint {
         }
         let word = |at: usize| u64::from_le_bytes(body[at..at + 8].try_into().unwrap());
         let mut s = Strategy::of_game(spec)?;
-        if word(8) != Self::fingerprint(&s) {
+        if word(8) != fingerprint(&s.g) {
             return Err(BlueprintError::OtherGame);
         }
         if !s.fill(&body[HEADER..]) {

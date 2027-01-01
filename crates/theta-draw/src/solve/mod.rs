@@ -8,6 +8,7 @@
 //! - [`blueprint`]: a strategy for a whole hand, saved and read.
 
 pub mod blueprint;
+mod checkpoint;
 mod error;
 pub mod last_round;
 pub mod multiway;

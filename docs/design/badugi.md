@@ -155,7 +155,7 @@ Set 2027-01-01 (the owner: Play and the solvers are separate code, Play may call
 - A choice is an enum (`BotKind`, `Verdict`, `JudgedBy`, `Street`, `BetAction`); its word is written once, in `word()`.
 - The chips of a game are one value, `Stakes`: blinds and bets that do not fit together cannot be built.
 
-Still to do: sessions in `theta-runtime`'s registry, as the other long-lived things are; an error type for `theta-cards` `badugi`.
+Still to do: an error type for `theta-cards` `badugi`.
 
 ## What this change touches
 

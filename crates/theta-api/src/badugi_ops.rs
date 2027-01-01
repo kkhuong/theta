@@ -244,16 +244,6 @@ fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, String> {
     })
 }
 
-fn badugi_sessions() -> &'static std::sync::Mutex<std::collections::HashMap<u64, theta_play::badugi::HuPlay>> {
-    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, theta_play::badugi::HuPlay>>> = std::sync::OnceLock::new();
-    S.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
-}
-
-fn badugi_next_session() -> u64 {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
 fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
     json!({
         "session": session,
@@ -358,15 +348,8 @@ fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
         Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed),
     }
     .map_err(|e| e.to_string())?;
-    let id = badugi_next_session();
     let view = game.view();
-    let mut sessions = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
-    // Each session holds a solved tree; keep only the newest few.
-    while sessions.len() >= 4 {
-        let oldest = *sessions.keys().min().unwrap();
-        sessions.remove(&oldest);
-    }
-    sessions.insert(id, game);
+    let id = theta_play::badugi::sessions::open(game);
     Ok(play_output(id, view))
 }
 
@@ -382,9 +365,7 @@ fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, String> {
 }
 
 fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, theta_play::badugi::PlayError>) -> Result<T, String> {
-    let mut g = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
-    let game = g.get_mut(&session).ok_or_else(|| format!("no Badugi Play session {session}"))?;
-    f(game).map_err(|e| e.to_string())
+    theta_play::badugi::sessions::with(session, f).map_err(|e| e.to_string())
 }
 
 fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, String> {

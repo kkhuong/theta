@@ -6,6 +6,7 @@ use theta_draw::solve::SolveError;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlayError {
+    NoSession(u64),
     Rules(RuleError),
     Solve(SolveError),
     NotYourBet,
@@ -25,6 +26,7 @@ impl fmt::Display for PlayError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use PlayError::*;
         match self {
+            NoSession(id) => write!(f, "no Badugi Play session {id}"),
             Rules(e) => e.fmt(f),
             Solve(e) => e.fmt(f),
             NotYourBet => f.write_str("not your betting turn"),

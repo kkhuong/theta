@@ -213,20 +213,20 @@ enum To {
 
 /// A running estimate and how often it was corrected.
 #[derive(Clone, Default)]
-struct Guess {
-    value: Vec<f32>,
-    seen: u32,
+pub(super) struct Guess {
+    pub(super) value: Vec<f32>,
+    pub(super) seen: u32,
 }
 
 /// A solve over ranges. [`Trainer::strategy`] hands its strategy to an ordinary [`Sampler`].
 pub struct RangeTrainer {
-    s: Sampler,
-    kinds: Arc<Kinds>,
-    rows: Vec<Rows>,
+    pub(super) s: Sampler,
+    pub(super) kinds: Arc<Kinds>,
+    pub(super) rows: Vec<Rows>,
     /// Per node, what it was lately worth to each player. A sampled branch only corrects this, so that
     /// a rare branch does not swing every value when its turn comes. Any guess leaves the mean right.
-    guess: Vec<[Guess; 2]>,
-    iters: u64,
+    pub(super) guess: Vec<[Guess; 2]>,
+    pub(super) iters: u64,
 }
 
 impl RangeTrainer {
@@ -589,8 +589,16 @@ impl Trainer for RangeTrainer {
     }
 
     fn strategy(self: Box<Self>) -> Strategy {
+        let mut s = Strategy::empty(self.s.g.clone(), self.kinds.len());
+        self.write(&mut s);
+        s
+    }
+}
+
+impl RangeTrainer {
+    /// The average strategy so far, into an empty one of the same game.
+    pub(super) fn write(&self, s: &mut Strategy) {
         let k = self.kinds.len();
-        let mut s = Strategy::empty(self.s.g, k);
         // Any hand of a kind asks the same row.
         let mut one = vec![0u32; k];
         self.kinds.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i as u32);
@@ -603,7 +611,6 @@ impl Trainer for RangeTrainer {
                 s.keep(&h, &w[..h.n]);
             }
         }
-        s
     }
 }
 

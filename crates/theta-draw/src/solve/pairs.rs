@@ -203,6 +203,7 @@ const OFFERS: usize = 32;
 pub(super) type Key = (u32, u32, u64);
 
 /// The fixed parts of a game, shared by all threads.
+#[derive(Clone)]
 pub(super) struct Game {
     pub(super) spec: SamplerSpec,
     pub(super) tree: Tree,
