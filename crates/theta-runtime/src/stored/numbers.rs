@@ -53,7 +53,7 @@ pub struct Record<'a>(pub &'a [u8]);
 impl Record<'_> {
     fn words(&mut self, n: usize) -> Result<impl Iterator<Item = [u8; 4]> + '_, Error> {
         let bytes = n.checked_mul(4).and_then(|n| take(&mut self.0, n)).ok_or("a record of the file's numbers ends early")?;
-        Ok(bytes.chunks_exact(4).map(|b| [b[0], b[1], b[2], b[3]]))
+        Ok(bytes.as_chunks().0.iter().copied())
     }
 
     pub fn u32(&mut self) -> Result<u32, Error> {
@@ -91,7 +91,7 @@ impl Record<'_> {
 fn planes(words: &[u8]) -> Vec<u8> {
     let n = words.len() / 4;
     let mut out = vec![0u8; words.len()];
-    for (i, w) in words.chunks_exact(4).enumerate() {
+    for (i, w) in words.as_chunks::<4>().0.iter().enumerate() {
         for b in 0..4 {
             out[b * n + i] = w[b];
         }
@@ -274,13 +274,13 @@ fn place(entry: &[u8]) -> RecordPlace {
 /// The places of the next `n` chunks; `rest` goes on behind them.
 pub fn read_chunk_table(rest: &mut &[u8], n: usize) -> Result<Vec<ChunkPlace>, FileError> {
     let table = n.checked_mul(16).and_then(|n| take(rest, n)).ok_or(FileError::DirectoryEndsEarly)?;
-    Ok(table.chunks_exact(16).map(|e| (u64::from(word(e, 0)) | u64::from(word(e, 4)) << 32, word(e, 8), word(e, 12))).collect())
+    Ok(table.as_chunks::<16>().0.iter().map(|e| (u64::from(word(e, 0)) | u64::from(word(e, 4)) << 32, word(e, 8), word(e, 12))).collect())
 }
 
 /// The places of the next `n` records, in a file without lines.
 pub fn read_record_table(rest: &mut &[u8], n: usize) -> Result<Vec<RecordPlace>, FileError> {
     let table = n.checked_mul(12).and_then(|n| take(rest, n)).ok_or(FileError::DirectoryEndsEarly)?;
-    Ok(table.chunks_exact(12).map(place).collect())
+    Ok(table.as_chunks::<12>().0.iter().map(|e| place(e)).collect())
 }
 
 /// The places of the next `n` records, and the line of each.
@@ -351,7 +351,7 @@ mod tests {
     fn what_is_written_is_read() {
         let records: Vec<Vec<u32>> = (0..40u32).map(|i| (0..i % 7).map(|k| i * 1000 + k).collect()).collect();
         let lines: Vec<String> = (0..40).map(|i| format!("x-b{i}")).collect();
-        let words = |bytes: &[u8]| bytes.chunks_exact(4).map(|b| word(b, 0)).collect::<Vec<_>>();
+        let words = |bytes: &[u8]| bytes.as_chunks().0.iter().map(|&b| u32::from_le_bytes(b)).collect::<Vec<_>>();
         for with_lines in [false, true] {
             let mut file = std::io::Cursor::new(vec![9u8; 5]);
             file.set_position(5);
