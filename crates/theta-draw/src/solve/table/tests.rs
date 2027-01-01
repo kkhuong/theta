@@ -1,7 +1,7 @@
 //! Tests of the trainer, its views and its strategies together.
 
 use super::spec::{after, bets};
-use super::trainer::{add, Range, Ranges, Row, To, Update};
+use super::trainer::{add, OpponentRange, Ranges, Row, To, Update};
 use super::view::{Seen, View};
 use super::*;
 use crate::hands::draw_value::Rng;
@@ -138,8 +138,8 @@ fn pots_are_split_as_the_rules_split_them() {
     );
     let r = Ranges {
         seats: std::array::from_fn(|s| match s {
-            1 => Some(Range::new(a.clone())),
-            2 => Some(Range::new(b.clone())),
+            1 => Some(OpponentRange::new(a.clone())),
+            2 => Some(OpponentRange::new(b.clone())),
             _ => None,
         }),
         clear: Rc::new(kd.clear(&gone)),

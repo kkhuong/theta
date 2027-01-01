@@ -88,15 +88,15 @@ pub(super) struct Update {
 }
 
 /// An opponent's range, with what every kind makes of it. Much of a walk asks that again and again.
-pub(super) struct Range {
+pub(super) struct OpponentRange {
     weight: Vec<f32>,
     clear: OnceCell<Vec<f32>>,
     met: OnceCell<Met>,
 }
 
-impl Range {
-    pub fn new(weight: Vec<f32>) -> Rc<Range> {
-        Rc::new(Range {
+impl OpponentRange {
+    pub fn new(weight: Vec<f32>) -> Rc<OpponentRange> {
+        Rc::new(OpponentRange {
             weight,
             clear: OnceCell::new(),
             met: OnceCell::new(),
@@ -119,7 +119,7 @@ impl Range {
 /// The ranges at a point of a walk. Each opponent's weighs 1 in all.
 #[derive(Clone)]
 pub(super) struct Ranges {
-    pub seats: [Option<Rc<Range>>; MAX_PLAYERS],
+    pub seats: [Option<Rc<OpponentRange>>; MAX_PLAYERS],
     /// For each kind, the chance that it shares no card with the players who folded.
     pub clear: Rc<Vec<f32>>,
 }
@@ -417,7 +417,7 @@ impl TableTrainer {
                         .collect(),
                 );
             } else {
-                next.seats[actor] = Some(Range::new(part));
+                next.seats[actor] = Some(OpponentRange::new(part));
             }
             next
         };
@@ -612,7 +612,7 @@ impl TableTrainer {
             let share = this.kinds.share.clone();
             let walk = |x: usize| -> Learned {
                 let (j, p) = (x / learners.len(), learners[x % learners.len()]);
-                let share = Range::new(share.clone());
+                let share = OpponentRange::new(share.clone());
                 let seats = std::array::from_fn(|s| {
                     (s < this.start.n() && s != p && !this.start.folded(s)).then(|| share.clone())
                 });
