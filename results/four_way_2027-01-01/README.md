@@ -23,7 +23,7 @@ on the river; flops check or all-in on the flop only. ICM: stacks 20 / 35 / 50 /
 The largest gain of a player after these iterations is the same before and after to every digit printed: the same answers.
 
 After 50 iterations of the wide river two builds need not agree so well. Adding in another order changes the last bit of a number; EVs then agree to 1e-16 after 2
-iterations, 1e-8 after 10, 1e-3 after 50, and the largest gain swings between 0.5 and 1.1 % of the pot from one check to the next. Both are equally good solves.
+iterations, 1e-8 after 10, 1e-3 after 50, and the largest gain swings between 0.6 and 1.1 % of the pot from one check to the next. Both are equally good solves.
 
 ## Only after (before: too slow to wait for)
 
