@@ -228,7 +228,10 @@ function word(list, i, named) {
   const keeps = before === '.' || before === '?.' || before === '::' || after === '::' || after === '(' || after === '!' || /^[A-Z]./.test(text);
   return keeps ? idOf(`n ${text}`) : NAME;
 }
-const ids = (list, named) => Int32Array.from(list, (t, i) => (t.kind === 'word' ? word(list, i, named) : t.kind === 'number' ? NUMBER : t.kind === 'text' ? TEXT : idOf(`s ${t.text}`)));
+const ids = (list, named) => Int32Array.from(list, (t, i) => {
+  const id = t.kind === 'word' ? word(list, i, named) : t.kind === 'number' ? NUMBER : t.kind === 'text' ? TEXT : idOf(`s ${t.text}`);
+  return t.words === undefined ? id : idOf(`${id} ${t.words}`);
+});
 
 /** The tokens that stay when a pattern that directly follows itself counts once. */
 function once(shape) {
@@ -256,6 +259,24 @@ function withoutPlainFields(list) {
   return out;
 }
 
+/** Marks the match arms that only write a text (`Full { at } => write!(f, "..")`, `.. => f.write_str("..")`) with that text: two lists of them are a copy
+ *  only where they say the same. (The words of two error types are not.) */
+function markWords(list) {
+  for (let i = 0; i < list.length; i++) {
+    if (!is(list[i], '=>')) continue;
+    const open = ['write', 'writeln'].includes(list[i + 1]?.text) && is(list[i + 2], '!') ? i + 3 : is(list[i + 2], '.') && is(list[i + 3], 'write_str') ? i + 4 : 0;
+    if (!open || !is(list[open], '(')) continue;
+    const end = behind(list, open), words = `w ${list.slice(open, end).find((t) => t.kind === 'text')?.says}`;
+    let from = i, depth = 0;
+    for (; from > 0; from--) {
+      const s = step(list[from - 1]), blockBefore = is(list[from - 1], '}') && list[from].kind === 'word' && !is(list[from], 'if');
+      if (depth === 0 && (s === 1 || is(list[from - 1], ',') || blockBefore)) break;
+      depth -= s;
+    }
+    for (let k = from; k < end; k++) list[k].words = words;
+  }
+}
+
 /** A file's units: { path, name, lines, views: [ids, ids], says }. */
 export function unitsOf(path, source) {
   const js = path.endsWith('.js');
@@ -264,6 +285,7 @@ export function unitsOf(path, source) {
       const view = Int32Array.from(all, (t) => idOf(`f ${t.text}`));
       return all.length < WHOLE ? [] : [{ path, name, runs: [], lines: all.map((t) => t.line), views: [view, new Int32Array(0)], says: new Int32Array(0) }];
     }
+    if (!js) markWords(all);
     const list = withoutPlainFields(js ? all : withoutJson(all)), shape = ids(list, false), kept = once(shape), named = ids(list, true);
     if (list.length < WHOLE) return [];
     return [{ path, name, runs: [], lines: kept.map((k) => list[k].line), views: [Int32Array.from(kept, (k) => named[k]), Int32Array.from(kept, (k) => shape[k])],
@@ -624,6 +646,9 @@ function selfTest() {
   expect('other code is no copy', copies([...rs(sum('f', 'seats')), ...rs('fn g(a: u32) -> u32 { let b = a + 1; while b > 3 { h(b); } if a == b { k(a, b) } else { b * a + 7 } }', 'b.rs')]).length === 0);
   const arms = (of) => `fn word(x: ${of}) -> &'static str { match x { ${[...'ABCDEFGHIJKLMNOPQRST'].map((c) => `${of}::V${c} => "${c}",`).join(' ')} } }`;
   expect('match arms are no copy', copies([...rs(arms('Street')), ...rs(arms('Device'), 'b.rs')]).length === 0);
+  const errors = (of, say) => `fn fmt(&self, f: &mut Formatter) -> Result { match self { ${[...'ABCDEFGH'].map((c, i) => `${of}::${c} { ${['at', 'at, line', 'path'][i % 3]} } => write!(f, "${say} ${c}: {at}"${i % 2 ? ', at * 2' : ''}),`).join(' ')} } }`;
+  expect('the words of two error types are no copy', newCopies([], [], [...rs(errors('Tree', 'no tree')), ...rs(errors('Lock', 'no lock'), 'b.rs')]).length === 0);
+  expect('the same words twice are', newCopies([], [], [...rs(errors('Tree', 'no tree')), ...rs(errors('Lock', 'no tree'), 'b.rs')]).length === 1);
   const table = (name) => `const ${name}: [(f64, f64); 30] = [${'(1.0, 2.5), '.repeat(30)}];`;
   expect('tables are no copy', copies([...rs(table('ONE')), ...rs(table('TWO'), 'b.rs')]).length === 0);
   const schema = (name) => `fn ${name}() -> Value { json!({"type": "object", "properties": {${[...'abcdefgh'].map((c, i) => `"${c}": ${i % 3 ? '{"type": "string", "default": "x"}' : '{"enum": ["a", "b"], "minimum": 1}'},`).join(' ')}}, "required": ["a", "b"]}) }`;
