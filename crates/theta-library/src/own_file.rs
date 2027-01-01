@@ -4,18 +4,26 @@
 use crate::organize::Folder;
 use serde_json::Value;
 use std::path::Path;
+use theta_runtime::error::Error;
 
 /// Has `edit` change the library at `path` (an empty one where there is no file) and writes it when `edit` says that it changed. Nobody else changes the
 /// file meanwhile ([`theta_runtime::files::change`]). Returns the library as it is now, and what `edit` gave.
 pub fn change<F: Folder, R>(path: &Path, edit: impl FnOnce(&mut F) -> Result<(bool, R), String>) -> Result<(F, R), String> {
     theta_runtime::files::change(path, |old| {
-        let mut root = match old {
-            Some(held) => own(held).map_err(|e| format!("{}: {e}", path.display()))?,
-            None => F::named("Custom"),
-        };
+        let mut root = library(path, old)?;
         let (changed, out) = edit(&mut root)?;
         Ok((changed.then(|| root.text().into_bytes()), (root, out)))
     })
+}
+
+/// The library at `path` as it is now, to look at: nobody waits for that.
+pub fn read<F: Folder>(path: &Path) -> Result<F, Error> {
+    library(path, theta_runtime::files::held(path)?.as_deref())
+}
+
+/// The library a file holds; an empty one where there is no file.
+fn library<F: Folder>(path: &Path, held: Option<&[u8]>) -> Result<F, Error> {
+    held.map_or_else(|| Ok(F::named("Custom")), |held| own(held).map_err(|e| Error::from(e).context(path.display())))
 }
 
 /// The library a file holds, if it holds nothing else.
@@ -63,7 +71,7 @@ mod tests {
                 scope.spawn(move || add(path, &format!("open {i:02}")).unwrap());
             }
         });
-        let (root, ()) = change(&path, |_: &mut RangeFolder| Ok((false, ()))).unwrap();
+        let root: RangeFolder = read(&path).unwrap();
         let mut names: Vec<String> = root.list().into_iter().map(|(name, _)| name).collect();
         names.sort();
         assert_eq!(names, (0..20).map(|i| format!("open {i:02}")).collect::<Vec<_>>());
