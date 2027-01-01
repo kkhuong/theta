@@ -62,20 +62,21 @@ function evaluate(expression, github, more = {}) {
   return new Function(...Object.keys(names), `return (${text});`)(...Object.values(names));
 }
 
-/** The jobs of a workflow: { id: { if, name, uses, and its matrix's lists `platform`, `part`, `os`, or its entries `include` } }. */
+/** The jobs of a workflow: { id: { if, name, uses, and its matrix's lists `platform`, `part`, `os`, `image`, or its entries `include`, and all its lines `text` } }. */
 function jobsOf(name) {
   const jobs = {};
   let job = null, folded = null; // (the value that goes on in the next lines: { of, key, indent })
   for (const line of fs.readFileSync(workflow(name), 'utf8').split(/^jobs:$/m)[1].split('\n')) {
     const start = line.match(/^  ([a-z0-9-]+):$/);
-    if (start) { job = jobs[start[1]] = { if: 'true', name: start[1] }; folded = null; continue; }
+    if (start) { job = jobs[start[1]] = { if: 'true', name: start[1], text: '' }; folded = null; continue; }
     if (!job) continue;
+    job.text += line + '\n';
     if (folded && line.startsWith(folded.indent)) { folded.of[folded.key] += ' ' + line.trim(); continue; }
     folded = null;
-    const condition = line.match(/^    if: (.*)$/), list = line.match(/^        (platform|part|os): (\$\{\{.*\}\}|\[.*?\])(?: #.*)?$/), said = line.match(/^    (name|uses): (.*)$/);
+    const condition = line.match(/^    if: (.*)$/), list = line.match(/^        (platform|part|os|image): (\$\{\{.*\}\}|\[.*?\])(?: #.*)?$/), said = line.match(/^    (name|uses): (.*)$/);
     const entry = line.match(/^          - \{ (.*) \}$/);
     if (condition) { job.if = condition[1]; if (condition[1] === '>-') { job.if = ''; folded = { of: job, key: 'if', indent: '      ' }; } }
-    if (list) (job.matrix ??= {})[list[1]] = list[2].startsWith('[') ? JSON.stringify(list[2].slice(1, -1).split(',').map((x) => x.trim())) : list[2];
+    if (list) (job.matrix ??= {})[list[1]] = list[2].startsWith('[') ? JSON.stringify(list[2].slice(1, -1).split(',').map((x) => x.trim().replace(/^"(.*)"$/, '$1'))) : list[2];
     if (line === '        include: >-') { job.include = ''; folded = { of: job, key: 'include', indent: '          ' }; }
     if (line === '        include:') job.include = [];
     if (entry && Array.isArray(job.include)) job.include.push(Object.fromEntries(entry[1].split(',').map((x) => x.trim().split(': '))));
@@ -106,13 +107,16 @@ function partsOf(matrix) {
   }));
 }
 
-/** Whether a group passed, by the jobs [{ name, conclusion }] of a run: every job that this kind of run would start of it is there and succeeded. Of
- *  a workflow of its own (`uses`): all that ran of it. */
+/** The names of all jobs that a kind of run starts of a group: of a workflow of its own (`uses`), "gpu / " and the name there. */
+function jobNames(id, kind) {
+  if (!jobs[id].uses) return names(jobs[id], kind);
+  return Object.values(jobsOf(path.basename(jobs[id].uses))).filter((j) => evaluate(j.if, kind)).flatMap((j) => names(j, kind)).map((name) => `${id} / ${name}`);
+}
+
+/** Whether a group passed, by the jobs [{ name, conclusion }] of a run: every job that this kind of run starts of it is there and succeeded. */
 function groupPassed(id, ran, kind) {
   const by = new Map(ran.map((j) => [j.name, j.conclusion]));
-  if (!jobs[id].uses) return names(jobs[id], kind).every((n) => by.get(n) === 'success');
-  const its = ran.filter((j) => j.name.startsWith(`${id} / `)).map((j) => j.conclusion);
-  return its.includes('success') && its.every((c) => c === 'success' || c === 'skipped');
+  return jobNames(id, kind).every((name) => by.get(name) === 'success');
 }
 
 /** The groups of main's push that passed in a run on the same commit. (The self-test sees that main would start no other job of a workflow.) */
@@ -209,41 +213,109 @@ for (const [kind, github] of Object.entries(KINDS)) {
   if (!same) { bad = 1; console.log(`    expected      ${want}`); }
 }
 
-// What main's push does not repeat, from the jobs a full run and a train start.
-const check = (what, got, want) => { const same = JSON.stringify(got) === JSON.stringify(want); console.log(`${same ? 'ok ' : 'BAD'} ${what}${same ? '' : `: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`}`); if (!same) bad = 1; };
-const of = (kind) => Object.entries(jobs).filter(([, j]) => evaluate(j.if, KINDS[kind])).flatMap(([id, j]) => (j.uses
-  ? Object.values(jobsOf(path.basename(j.uses))).flatMap((x) => names(x, KINDS[kind]).map((name) => ({ name: `${id} / ${name}`, conclusion: evaluate(x.if, KINDS[kind]) ? 'success' : 'skipped' })))
-  : names(j, KINDS[kind]).map((name) => ({ name, conclusion: 'success' }))));
-const list = (words) => words.split(',').filter(Boolean), full = of('ci/full-*'), sorted = (x) => [...x].sort();
-check('after a full run', sorted(passed(full)), list(AFTER_FULL));
-check('after a train', sorted(passed(of('ci/train-*'))), list(AFTER_TRAIN));
-for (const [name, id] of [['test macos-arm64 2/3', 'test'], ['gpu / gpu cubecl linux-lavapipe (solves)', 'gpu'], ['x86-64-v3 windows-2025 answers', 'x86-v3'], ['lint', 'lint']]) {
-  const without = list(AFTER_FULL).filter((x) => x !== id);
-  for (const conclusion of ['failure', 'cancelled']) check(`${name}: ${conclusion}`, sorted(passed(full.map((j) => (j.name === name ? { name, conclusion } : j)))), without);
-  if (!jobs[id].uses) check(`${name} is missing`, sorted(passed(full.filter((j) => j.name !== name))), without);
+/** Prints whether `got` is `want`; the script's exit code remembers. */
+function check(what, got, want) {
+  const same = JSON.stringify(got) === JSON.stringify(want);
+  console.log(`${same ? 'ok ' : 'BAD'} ${what}${same ? '' : `: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`}`);
+  if (!same) bad = 1;
 }
-for (const [id, j] of Object.entries(jobs).filter(([id, x]) => x.uses && AFTER_FULL.includes(`,${id},`)))
-  check(`${id} is the same on main as in a full run`, Object.entries(jobsOf(path.basename(j.uses))).filter(([, x]) => evaluate(x.if, KINDS['main push']) !== evaluate(x.if, KINDS['ci/full-*'])).map(([x]) => x), []);
-const answers = ({ files = [{ filename: 'crates/a/src/lib.rs' }, { filename: 'Cargo.lock', patch: ' [[package]]\n+ "serde",' }], status = 'ahead', run = {}, count = full.length }) => async (what) => (what.startsWith('compare/') ? { status, files }
-  : what.includes('/jobs?') ? { total_count: count, jobs: full } : { workflow_runs: [{ id: 1, head_sha: 'S', status: 'completed', head_branch: 'ci/full-1', html_url: 'a run', ...run }] });
-for (const [what, given, want] of [['the same commit', {}, list(AFTER_FULL)], ['another commit', { run: { head_sha: 'T' } }, []], ['a run that is not over', { run: { status: 'in_progress' } }, []],
-  ['a branch that is no train', { run: { head_branch: 'ci/x' } }, []], ['jobs on another page', { count: 101 }, []], ['new dependencies', { files: [{ filename: 'crates/x/Cargo.lock', patch: '-checksum = "1"\n+checksum = "2"' }] }, []], ['a lock file too long to show', { files: [{ filename: 'Cargo.lock' }] }, []],
-  ['a new compiler', { files: [{ filename: 'rust-toolchain.toml' }] }, []], ['main set back', { status: 'diverged' }, []]]) check(what, sorted(await landed(answers(given), 'S', 'R')), want);
-// Before a release: everything the nightly has, in one run, on this very tree.
-const night = of('nightly'), ready = (ran, { tree = 'T', count = ran.length } = {}) => notReady(async (what) => (what.startsWith('git/commits/') ? { tree: { sha: tree } }
-  : what.includes('/jobs?') ? { total_count: count, jobs: ran } : { workflow_runs: what.includes('event=schedule') ? [{ id: 1, head_sha: 'S', html_url: 'a run' }] : [] }), 'T');
-for (const [what, got, want] of [['all of the nightly passed', ready(night), true], ['a run on demand, which has no main-report', ready(night.filter((j) => j.name !== 'main-report')), true], ['another version', ready(night, { tree: 'U' }), false],
-  ['a full run is not enough', ready(full), false], ['more jobs than were read', ready(night, { count: 101 }), false],
-  ...['x86-64-v3 windows-2025 2/2', 'test linux-aarch64 1/2', 'gpu / gpu cubecl linux-lavapipe (suites)', 'unsafe-checks ubuntu-24.04 modules'].map((name) => [`${name} failed`, ready(night.map((j) => (j.name === name ? { name, conclusion: 'failure' } : j))), false])])
-  check(`release: ${what}`, (await got) === '', want);
-for (const [what, parts, want] of [['all there', ['1/2', '2/2'], 2], ['one missing', ['1/3', '3/3'], null], ['the last missing', ['1/3', '2/3'], null], ['one twice', ['1/2', '1/2'], null]]) {
+const list = (words) => words.split(',').filter(Boolean), sorted = (x) => [...x].sort();
+/** All jobs of a kind of run, as GitHub lists them where they passed. */
+const allOf = (kind) => Object.keys(jobs).filter((id) => evaluate(jobs[id].if, KINDS[kind])).flatMap((id) => jobNames(id, KINDS[kind])).map((name) => ({ name, conclusion: 'success' }));
+const ended = (ran, name, conclusion) => ran.map((j) => (j.name === name ? { name, conclusion } : j));
+const without = (ran, name) => ran.filter((j) => j.name !== name);
+const full = allOf('ci/full-*'), night = allOf('nightly');
+
+// A step for some entries of a matrix only: the value it asks for is one of them, in some kind of run. Mistyped, it would run nowhere.
+for (const file of ['ci.yml', 'gpu.yml', 'setup.yml'])
+  for (const [id, job] of Object.entries(jobsOf(file))) {
+    const is = [...job.text.matchAll(/matrix\.(\w+) [!=]= '([^']*)'/g)].map((m) => [...m, (value) => value === m[2]]);
+    const begins = [...job.text.matchAll(/startsWith\(matrix\.(\w+), '([^']*)'\)/g)].map((m) => [...m, (value) => value?.startsWith(m[2])]);
+    const asked = [...is, ...begins];
+    if (!asked.length) continue;
+    const there = Object.values(KINDS).flatMap((github) => entries(job, github));
+    check(`${file}, ${id}: its steps ask for what its matrix has`, asked.filter(([, key, , fits]) => !there.some((e) => fits(e[key]))).map(([text]) => text), []);
+  }
+
+// What main's push does not repeat, from the jobs a full run and a train start.
+check('after a full run', sorted(passed(full)), list(AFTER_FULL));
+check('after a train', sorted(passed(allOf('ci/train-*'))), list(AFTER_TRAIN));
+for (const [name, id] of [
+  ['test macos-arm64 2/3', 'test'],
+  ['gpu / gpu cubecl linux-lavapipe (solves)', 'gpu'],
+  ['setup / setup macos-dry-run', 'setup'],
+  ['x86-64-v3 windows-2025 answers', 'x86-v3'],
+  ['lint', 'lint'],
+]) {
+  const others = list(AFTER_FULL).filter((x) => x !== id);
+  for (const conclusion of ['failure', 'cancelled', 'skipped']) check(`${name}: ${conclusion}`, sorted(passed(ended(full, name, conclusion))), others);
+  check(`${name} is missing`, sorted(passed(without(full, name))), others);
+}
+
+/** GitHub's answers on a push to main after one full run. */
+const answers = ({ files, status = 'ahead', run = {}, count = full.length }) => async (what) => {
+  const harmless = [{ filename: 'crates/a/src/lib.rs' }, { filename: 'Cargo.lock', patch: ' [[package]]\n+ "serde",' }];
+  if (what.startsWith('compare/')) return { status, files: files ?? harmless };
+  if (what.includes('/jobs?')) return { total_count: count, jobs: full };
+  return { workflow_runs: [{ id: 1, head_sha: 'S', status: 'completed', head_branch: 'ci/full-1', html_url: 'a run', ...run }] };
+};
+for (const [what, given, want] of [
+  ['the same commit', {}, list(AFTER_FULL)],
+  ['another commit', { run: { head_sha: 'T' } }, []],
+  ['a run that is not over', { run: { status: 'in_progress' } }, []],
+  ['a branch that is no train', { run: { head_branch: 'ci/x' } }, []],
+  ['jobs on another page', { count: 101 }, []],
+  ['new dependencies', { files: [{ filename: 'crates/x/Cargo.lock', patch: '-checksum = "1"\n+checksum = "2"' }] }, []],
+  ['a lock file too long to show', { files: [{ filename: 'Cargo.lock' }] }, []],
+  ['a new compiler', { files: [{ filename: 'rust-toolchain.toml' }] }, []],
+  ['main set back', { status: 'diverged' }, []],
+]) check(what, sorted(await landed(answers(given), 'S', 'R')), want);
+
+/** Whether git's tree T may be released after one nightly with these jobs on `tree`. */
+async function ready(ran, { tree = 'T', count = ran.length } = {}) {
+  const why = await notReady(async (what) => {
+    if (what.startsWith('git/commits/')) return { tree: { sha: tree } };
+    if (what.includes('/jobs?')) return { total_count: count, jobs: ran };
+    return { workflow_runs: what.includes('event=schedule') ? [{ id: 1, head_sha: 'S', html_url: 'a run' }] : [] };
+  }, 'T');
+  return why === '';
+}
+check('release: all of the nightly passed', await ready(night), true);
+check('release: a run on demand, which has no main-report', await ready(without(night, 'main-report')), true);
+check('release: another version', await ready(night, { tree: 'U' }), false);
+check('release: a full run is not enough', await ready(full), false);
+check('release: more jobs than were read', await ready(night, { count: 101 }), false);
+for (const name of [
+  'x86-64-v3 windows-2025 2/2',
+  'test linux-aarch64 1/2',
+  'gpu / gpu cubecl linux-lavapipe (suites)',
+  'gpu / gpu tune macos-x86_64',
+  'setup / setup packages alpine:3.21',
+  'unsafe-checks ubuntu-24.04 modules',
+]) {
+  for (const conclusion of ['failure', 'skipped']) check(`release: ${name}: ${conclusion}`, await ready(ended(night, name, conclusion)), false);
+  check(`release: ${name} is missing`, await ready(without(night, name)), false);
+}
+
+for (const [what, parts, want] of [
+  ['all there', ['1/2', '2/2'], 2],
+  ['one missing', ['1/3', '3/3'], null],
+  ['the last missing', ['1/3', '2/3'], null],
+  ['one twice', ['1/2', '1/2'], null],
+]) {
   let got = null;
   try { got = partsOf(parts.map((part) => ({ system: 'a', part }))).a; } catch { /* as it should, where null is wanted */ }
   check(`parts: ${what}`, got, want);
 }
-for (const [what, busy, want] of [['no train', () => false, SETTLE], ['a train that starts after two minutes and takes twenty', (m) => m >= 2 && m < 22, 21 + SETTLE], ['trains without end', () => true, LONGEST]]) {
+
+for (const [what, busy, want] of [
+  ['no train', () => false, SETTLE],
+  ['a train that starts after two minutes and takes twenty', (m) => m >= 2 && m < 22, 21 + SETTLE],
+  ['trains without end', () => true, LONGEST],
+]) {
   let m = 0;
-  await room(async () => ({ workflow_runs: [{ status: busy(m) ? 'queued' : 'completed', head_branch: 'ci/train-1' }, { status: 'in_progress', head_branch: 'main' }] }), async () => { m++; });
+  const runs = async () => ({ workflow_runs: [{ status: busy(m) ? 'queued' : 'completed', head_branch: 'ci/train-1' }, { status: 'in_progress', head_branch: 'main' }] });
+  await room(runs, async () => { m++; });
   check(`main waits: ${what}`, m, want);
 }
 process.exit(bad);

@@ -49,8 +49,17 @@ function filter(text) {
   let at = 0;
   const next = (re) => { const m = text.slice(at).match(new RegExp(`^\\s*(?:${re.source})`)); if (m) at += m[0].length; return m; };
   const fail = () => { throw new Error(`ci-part.mjs does not know this of a nextest filter: ${text.slice(at, at + 60).trim() || 'its end'}`); };
-  const any = () => { const of = [all()]; while (next(/\|/)) of.push(all()); return (p, t) => { const r = of.map((f) => f(p, t)); return r.includes(true) ? true : r.includes(null) ? null : false; }; };
-  const all = () => { const of = [one()]; while (next(/&/)) of.push(one()); return (p, t) => { const r = of.map((f) => f(p, t)); return r.includes(false) ? false : r.includes(null) ? null : true; }; };
+  // Several filters joined by `sign`: one that is `decides` settles it; else an open one leaves it open.
+  const joined = (part, sign, decides) => () => {
+    const of = [part()];
+    while (next(sign)) of.push(part());
+    return (p, t) => {
+      const results = of.map((f) => f(p, t));
+      if (results.includes(decides)) return decides;
+      return results.includes(null) ? null : !decides;
+    };
+  };
+  const all = joined(() => one(), /&/, false), any = joined(all, /\|/, true);
   const one = () => {
     let m;
     if (next(/\(/)) { const inner = any(); if (!next(/\)/)) fail(); return inner; }

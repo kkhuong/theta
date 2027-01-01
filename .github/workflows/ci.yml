@@ -28,7 +28,8 @@ permissions:
 
 concurrency:
   # Each schedule has a group of its own: a nightly that waited behind main's push would be cancelled by the next landing.
-  group: ci-${{ github.ref }}-${{ github.event.schedule }}
+  # And so has a run by hand: on main it would be cancelled the same way, or hold main's pushes back for hours.
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.event.schedule }}
   # main's runs are never cancelled by the next push: each push's extras (Windows above all) must finish and be
   # checked (integrate.sh reads main's latest finished run).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -126,15 +127,7 @@ jobs:
         with:
           shared-key: test-${{ matrix.system }}
           save-if: ${{ startsWith(matrix.part, '1/') }}
-      - uses: taiki-e/install-action@v2
-        id: nextest
-        continue-on-error: true # a runner-side "bash startup failure" flake on Windows (2026-12-18): tried twice
-        with:
-          tool: nextest
-      - uses: taiki-e/install-action@v2
-        if: steps.nextest.outcome == 'failure'
-        with:
-          tool: nextest
+      - uses: ./.github/actions/nextest
       - name: sqlite3 (Windows; theta-history reads VAULT's database through it, the golden tracker case too)
         if: runner.os == 'Windows'
         run: choco install sqlite --no-progress -y
@@ -194,14 +187,13 @@ jobs:
           name: program-linux-x86_64
           path: target/fast-test/theta
           retention-days: 1
+      # (theta-check's own jobs are on Linux x86_64 and macOS.)
+      - name: theta-check compiles here too (nightly)
+        if: github.event_name != 'push' && startsWith(matrix.part, '1/') && (matrix.system == 'windows-msvc' || matrix.system == 'linux-aarch64')
+        run: cargo check --profile fast-test --locked -p theta-check
       - name: The tests wrote nothing into the checkout
-        # Tests write under the system's temporary folder only (theta_runtime::tempdir); a file left in the source
-        # tree is a bug (2026-12-18: stray `r:0` files broke Windows checkouts, output.txt changed on every run).
         if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          left=$(git status --porcelain --untracked-files=all)
-          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+        uses: ./.github/actions/wrote-nothing
 
   # A change to the app, its tests, docs and results only (ci/page-*): the app's tests, what reads the docs, and the checks of part 1 that read
   # them. No solver tests: main's push and the nightly run them, as after a train.
@@ -216,9 +208,7 @@ jobs:
         with:
           shared-key: test-linux-x86_64 # the suite's cache; its part 1 saves it
           save-if: false
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
+      - uses: ./.github/actions/nextest
       - name: Architecture (scripts/check-arch.sh --strict)
         run: bash scripts/check-arch.sh --strict
       - name: Build
@@ -228,9 +218,7 @@ jobs:
       - name: The app's tests and the tests that read the docs (scripts/page-tests.sh)
         run: bash scripts/page-tests.sh
       - name: The tests wrote nothing into the checkout
-        run: |
-          left=$(git status --porcelain --untracked-files=all)
-          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+        uses: ./.github/actions/wrote-nothing
 
   # The files every system of this run wrote, opened on Linux: the same answers as their writers read. Needs Linux x86_64's part 1 of the same
   # run, which main's own push leaves to its train.
@@ -274,15 +262,7 @@ jobs:
         with:
           shared-key: test-windows-msvc # the suite's cache; its part 1 saves it
           save-if: false
-      - uses: taiki-e/install-action@v2
-        id: nextest
-        continue-on-error: true # tried twice, as in the suite
-        with:
-          tool: nextest
-      - uses: taiki-e/install-action@v2
-        if: steps.nextest.outcome == 'failure'
-        with:
-          tool: nextest
+      - uses: ./.github/actions/nextest
       - name: sqlite3 (theta-history reads VAULT's database through it, the golden tracker case too)
         run: choco install sqlite --no-progress -y
       - name: The tests that meet Windows
@@ -404,16 +384,8 @@ jobs:
           strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
           ! THETA_X86_LEVEL=baseline strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
           rm exec.txt
-      - uses: taiki-e/install-action@v2
-        id: nextest
+      - uses: ./.github/actions/nextest
         if: matrix.part != 'answers'
-        continue-on-error: true # tried twice, as in the suite
-        with:
-          tool: nextest
-      - uses: taiki-e/install-action@v2
-        if: steps.nextest.outcome == 'failure'
-        with:
-          tool: nextest
       # The crates whose numbers the instruction set could touch (.config/nextest.toml, profile `x86-64-v3`); the program-level answers are
       # compared by `answers`. The target is named, so that build scripts stay code for any processor.
       - name: The solver crates' tests on the x86-64-v3 build
@@ -735,7 +707,7 @@ jobs:
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-    needs: [landed, test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
+    needs: [landed, test, saves-elsewhere, gpu, setup, theta-check, x86-v3, x86-nightly, satellites, windows-gnu, lint, unsafe-checks, kani]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

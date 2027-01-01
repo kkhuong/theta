@@ -13,7 +13,10 @@ cd "$(dirname "$0")/.."
 if [ -n "$(git status --porcelain -- .)" ]; then
   echo "No release: theta/ has changes that no test has seen. Commit and land them first." >&2; exit 1
 fi
-node scripts/ci-jobs.mjs --release "$(git rev-parse HEAD:./)"
+node scripts/ci-jobs.mjs --release "$(git rev-parse HEAD:./)" || {
+  echo "(Where the last run of this script made its version commit and then could not push: push it, theta/ to the mirror too, and run" >&2
+  echo " \`cargo run --release -p theta-update --bin theta-release -- publish\`. That commit is no new version to test.)" >&2; exit 1
+}
 # The release signing key: from the environment (GitHub secret UPDATE_SIGNING_KEY), else the
 # releaser's key file. Read into the environment only; never an argument, never printed.
 if [ -z "${UPDATE_SIGNING_KEY:-}" ] && [ -r "$HOME/.theta-keys/update-ed25519.key" ]; then
