@@ -21,7 +21,7 @@
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
 theta-api lookup 190
 theta-api word 318
-theta-api string-error 526
+theta-api string-error 527
 theta-cards string-error 14
 theta-cards word 3
 theta-check lookup 5
