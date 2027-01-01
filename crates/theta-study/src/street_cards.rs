@@ -13,7 +13,7 @@
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
 use crate::Output;
-use crate::spots::{node_at, NodeKind};
+use crate::spots::{node_at, seats_of, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::cards::card_str;
@@ -243,7 +243,7 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
             Err(error) => Read::Failed { error },
             Ok((_, n)) => match n.kind {
                 NodeKind::Decision { player: p, pot, invested, .. } => {
-                    actor.get_or_insert(["OOP", "IP"][p]);
+                    actor.get_or_insert(p);
                     for x in &n.actions {
                         if !keys.iter().any(|k| k.0 == x.action.key()) {
                             keys.push((x.action.key(), x.action.label.clone()));
@@ -280,13 +280,19 @@ pub fn run(street: Street, args: &Value) -> Result<Output, Error> {
             actions: keys.iter().map(|(k, l)| TakenOnCards { key: k.clone(), label: l.clone(), frequency: taken(k), ev: None }).collect(),
         });
     }
-    let mut text = format!("{} on the {} after {} ({}):\n", actor.unwrap_or("?"), street.name(), if a.line.is_empty() { "the start" } else { &a.line }, board_text);
+    let seat = actor.and_then(|p| Some(seats_of(a.handle.as_deref()?)?[p].clone()));
+    let actor = actor.map(|p| ["OOP", "IP"][p]);
+    let mut text = format!("{} on the {} after {} ({}):\n", seat.as_deref().or(actor).unwrap_or("?"), street.name(), if a.line.is_empty() { "the start" } else { &a.line }, board_text);
     for g in &groups {
         let f = g.actions.iter().map(|x| format!("{} {:.0}%", x.label, x.frequency.unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ");
         text.push_str(&format!("  {:<44} {} cards  {f}\n", g.label, g.cards));
     }
+    let mut json = json!({"handle": a.handle, "board": board_text, "line": a.line, "after": a.after, "player": actor, "groups": groups, "cards": cards});
+    if let Some(seat) = seat {
+        json["seat"] = json!(seat);
+    }
     Ok(Output {
-        json: json!({"handle": a.handle, "board": board_text, "line": a.line, "after": a.after, "player": actor, "groups": groups, "cards": cards}),
+        json,
         text: text.trim_end().to_string(),
     })
 }

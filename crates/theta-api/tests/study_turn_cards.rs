@@ -38,10 +38,11 @@ fn operation_groups_a_solved_flop() {
 #[test]
 fn a_river_card_comes_as_often_as_both_ranges_leave_it() {
     let solve = json!({"board": "Ks7d2c4h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KQs,76s", "ip_range": "AA,QJs",
-        "bets": {"turn": {"bet": "", "raise": ""}, "river": {"bet": "75", "raise": ""}}, "accuracy": 1, "max_iterations": 50, "handle": "rivers"});
+        "bets": {"turn": {"bet": "", "raise": ""}, "river": {"bet": "75", "raise": ""}}, "accuracy": 1, "max_iterations": 50, "handle": "rivers", "seats": {"oop": "BB", "ip": "BTN"}});
     theta_api::call("postflop_solve", &solve).unwrap();
     let rivers = |line: &str| theta_api::call("postflop_river_cards", &json!({"handle": "rivers", "line": line}));
     let answer = rivers("check, check").unwrap().json;
+    assert_eq!([&answer["player"], &answer["seat"]], ["OOP", "BB"]);
     let suited = |high: char, low: char| ["c", "d", "h", "s"].map(|s| [format!("{high}{s}"), format!("{low}{s}")]).to_vec();
     let aces: Vec<[String; 2]> = [("c", "d"), ("c", "h"), ("c", "s"), ("d", "h"), ("d", "s"), ("h", "s")].map(|(a, b)| [format!("A{a}"), format!("A{b}")]).to_vec();
     let oop = [aces.clone(), suited('K', 'Q'), suited('7', '6')].concat();

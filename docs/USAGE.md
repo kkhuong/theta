@@ -104,7 +104,7 @@ Operations: `icm`, `icm_bust_outs` (below), `bubble_factors`, `bubble_export` (C
 
 `chips_to` says who: `"biggest"` (default: the biggest stack beside him that is not `player`'s), a place in `stacks`, `"player"` himself (he busts him: 43.33),
 or `"others"` (everybody still in but `player`, in proportion to their stacks). `at_table`: how many of the stacks, from the first on, sit together; the rest are at
-other tables. Each of `busts` names who went out, who has his chips (null: shared), `equity` and `gain`. With a seat as every prize
+other tables. Each of `busts` names who went out, who has his chips (null: shared), `equity` and `gain`, with the seats (`seat`, `chips_to_seat`) of those at the table. With a seat as every prize
 (`"payouts": [1, 1]`) the numbers are chances of a seat.
 
 **Payout ladders** (`payout_ladder`, 2026-12-17; `crates/theta-payout/src/ladder.rs`). A real ladder always wins over

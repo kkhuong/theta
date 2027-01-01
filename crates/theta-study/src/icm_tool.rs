@@ -10,6 +10,7 @@ use crate::Output;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_preflop::equity::{icm as icm_equities, icm_method, icm_with_busted, TABLES_MOST};
+use theta_preflop::positions::our_names;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_runtime::fault::said;
@@ -116,17 +117,21 @@ pub fn bust_outs_schema() -> Value {
                 "anyOf": [{"type": "string", "enum": ["biggest", "player", "others"]}, {"type": "integer", "minimum": 0}], "default": "biggest",
                 "description": "Who gets the chips of the one who goes out. \"biggest\": the biggest stack beside him that is not player's (the first of equals). \"player\": player himself. \"others\": everybody still in but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out.",
             },
-            "at_table": {"type": "integer", "minimum": 1, "description": "How many of the stacks, from the first on, sit at one table; the rest sit at others, and \"biggest\" looks among those who sit with the one who goes out. Default: all at one table."},
+            "at_table": {"type": "integer", "minimum": 1, "description": "How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others, and \"biggest\" looks among those who sit with the one who goes out. Default: all at one table."},
         },
     })
 }
 
 #[derive(Serialize)]
 struct BustOut {
-    /// Who goes out.
+    /// Who goes out, and his seat where he sits at the table.
     player: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seat: Option<String>,
     /// Who has his chips; None: shared by the others.
     chips_to: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chips_to_seat: Option<String>,
     /// What the one asked about is worth then, and how much more that is than now.
     equity: f64,
     gain: f64,
@@ -141,6 +146,16 @@ struct Field<'a> {
 }
 
 impl Field<'_> {
+    /// The seat of a stack of the table; None: at another table.
+    fn seat(&self, i: usize) -> Option<String> {
+        our_names(self.at_table, false)?.get(i).cloned()
+    }
+
+    /// A player as a person names him.
+    fn name(&self, i: usize) -> String {
+        self.seat(i).unwrap_or_else(|| format!("stack {i}"))
+    }
+
     /// The biggest stack beside `out`; where only `player` sits with him, `player`.
     fn biggest_beside(&self, out: usize) -> usize {
         let same_table = |i: usize| (i < self.at_table) == (out < self.at_table);
@@ -195,7 +210,9 @@ impl Field<'_> {
         let equity = self.worth_without(out, winner);
         BustOut {
             player: out,
+            seat: self.seat(out),
             chips_to: winner,
+            chips_to_seat: winner.and_then(|i| self.seat(i)),
             equity,
             gain: equity - now,
         }
@@ -221,27 +238,30 @@ pub fn bust_outs(args: &Value) -> Result<Output, Error> {
         stacks: &a.stacks,
         payouts: &a.payouts,
         player: a.player,
-        at_table: a.at_table.unwrap_or(players),
+        at_table: a.at_table.unwrap_or(players).min(players),
     };
     let now = icm_equities(&a.stacks, &a.payouts)[a.player];
     let busts: Vec<BustOut> = (0..players)
         .filter(|&out| out != a.player && a.chips_to != ChipsTo::Stack(out))
         .map(|out| field.bust_out(out, a.chips_to, now))
         .collect();
-    let mut text = format!("player {} is worth {now:.4} now", a.player);
+    let mut text = format!("{} is worth {now:.4} now", field.name(a.player));
     for bust in &busts {
         let winner = bust
             .chips_to
-            .map_or("the others".to_string(), |i| format!("player {i}"));
+            .map_or("the others".to_string(), |i| field.name(i));
         text.push_str(&format!(
-            "\nplayer {} out, his chips to {winner}: {:.4} ({:+.4})",
-            bust.player, bust.equity, bust.gain
+            "\n{} out, the chips to {winner}: {:.4} ({:+.4})",
+            field.name(bust.player),
+            bust.equity,
+            bust.gain
         ));
     }
-    Ok(Output {
-        json: json!({"player": a.player, "equity": now, "busts": busts}),
-        text,
-    })
+    let mut json = json!({"player": a.player, "equity": now, "busts": busts});
+    if let Some(seat) = field.seat(a.player) {
+        json["seat"] = json!(seat);
+    }
+    Ok(Output { json, text })
 }
 
 #[cfg(test)]
@@ -302,7 +322,17 @@ mod tests {
         };
         let field = json!({"stacks": [10, 20, 30, 40, 50], "payouts": [3, 2, 1], "player": 0, "at_table": 3});
         // 20 and 30 sit with the folder, 40 and 50 at another table.
-        assert_eq!(winners(field), [2, 1, 4, 3]);
+        assert_eq!(winners(field.clone()), [2, 1, 4, 3]);
+        let answer = bust_outs(&field).unwrap().json;
+        assert_eq!(
+            [
+                &answer["seat"],
+                &answer["busts"][0]["seat"],
+                &answer["busts"][0]["chips_to_seat"]
+            ],
+            ["BTN", "SB", "BB"]
+        );
+        assert!(answer["busts"][2].get("seat").is_none(), "at another table");
         let two_at_the_table =
             json!({"stacks": [10, 20, 40, 50], "payouts": [3, 2], "player": 0, "at_table": 2});
         assert_eq!(winners(two_at_the_table), [0, 3, 2]);

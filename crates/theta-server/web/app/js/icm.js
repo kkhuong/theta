@@ -17,7 +17,7 @@ import { listText, othersIn, prizesIn } from './typed.js';
 const DEFAULTS = { mode: 'payouts', stacks: [12, 31, 7, 22, 45, 18], others: '', seats: 10, seatValue: 215, cash: '', payouts: '50, 30, 20', paid: 9, pool: 100000, show: 'bf', hero: 0, chipsTo: 'biggest' };
 
 /** Who gets the chips of a player who busts (icm_bust_outs' chips_to), beside a seat by its number. */
-const CHIPS_TO = [['biggest', 'The biggest stack'], ['others', 'The others, by stack'], ['player', 'You']];
+const CHIPS_TO = [['biggest', 'The biggest stack'], ['others', 'The others but you, by stack'], ['player', 'You']];
 
 /** The prizes of the form's fields, first place first: a satellite's equal seats, then its cash. */
 export function prizesOf(f) {
@@ -211,7 +211,7 @@ export function icmTool() {
       const rows = a.busts.map((b) => h('tr', null, h('td', null, names[b.player]), h('td', { class: 'num' }, fmt.bb(r.all[b.player] / CHIPS)), h('td', null, winnerOf(b)),
         h('td', { class: 'num' }, sat ? fmt.pct1(b.equity) : fmt.money(b.equity)),
         h('td', { class: 'num' }, sat ? `${fmt.signed(b.gain * 100, 1)} pts` : fmt.signed(b.gain, 2))));
-      const then = f.chipsTo === 'player' ? `If ${labels[me]} busts another player:` : `If another player busts while ${labels[me]} folds:`;
+      const then = f.chipsTo === 'player' ? `If ${labels[me]} busts another player:` : `If another player busts while ${labels[me]} folds${f.chipsTo === 'others' ? ` (${labels[me]} gets none of the chips, the others share them by the size of their stacks)` : ''}:`;
       clear(box,
         h('p', { class: 'small muted' }, `${labels[me]} ${sat ? `wins a seat ${fmt.pct1(a.equity)} of the time` : `is worth ${fmt.money(a.equity)}`} now. ${then}`),
         rows.length ? h('div', { class: 'tl-scroll' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Busts'), h('th', { class: 'num' }, 'Stack (bb)'), h('th', null, 'Chips to'), h('th', { class: 'num' }, sat ? 'Seat chance' : 'Equity'), h('th', { class: 'num' }, 'Gain'))), h('tbody', null, rows)))

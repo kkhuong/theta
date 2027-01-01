@@ -124,7 +124,7 @@ impl Painted {
             asked,
             on.actions,
         )?
-        .map(Fit::as_near_as_it_gets);
+        .map(Fit::nearest_there_is);
         Ok(missed)
     }
 }
