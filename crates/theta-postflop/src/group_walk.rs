@@ -1,4 +1,4 @@
-//! The walk behind `Game::why` (`solver::why`): the values of every hand of the traverser against
+//! The walk behind `OpenDecision::values` (`solver::open_decision`): the values of every hand of the traverser against
 //! a batch of opponent pieces at once: the opponent on his average strategy, the traverser on his own or, with [`Whole`],
 //! on one best reply to the opponent's whole range, the same against every piece.
 //!
@@ -16,7 +16,7 @@
 //! `f32(cw * W + cl * L + cm * matched)` / `f32(u * matched)` from f64 sums of the piece's reach.
 //! For a one-hand piece those sums hold one f32 each, so the result is bit-identical; for an orbit
 //! (2-6 hands) the f64 sums of a few f32 numbers are exact in practice, and the test
-//! `why_walk_matches_the_piece_walks` checks bit equality on isomorphic trees. Marginal bunching
+//! `many_groups_a_walk_give_the_numbers_of_one` checks bit equality on isomorphic trees. Marginal bunching
 //! weights the terminals here as `br_walk` does (2026-12-24); separable and exact weights fall back to the piece walks.
 
 use std::sync::atomic::AtomicU64;

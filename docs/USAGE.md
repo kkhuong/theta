@@ -295,7 +295,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **The table** (`detail: ["table"]`, 2026-12-29; `theta_preflop::table`): at every decision and after every action the stacks behind, the bets in
   front, who folded or is all-in, the pot, what a call costs, who still acts and what comes next, by the engine's own betting; and
   `order_after_flop`. Read it instead of replaying blinds, antes and bets.
-- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_preflop::eqr`): per preflop decision an `eq` object for the
+- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_study::eqr`): per preflop decision an `eq` object for the
   player to act: `opponents` (seats still in the hand), `pot` (chips in the middle: blinds, antes, bets), `eq` (per
   class: all-in equity against the opponents' ranges at the decision, each weighted by how often that player
   arrives with each class; card removal; the exact two-way table heads-up and the three-way table against two
@@ -929,7 +929,7 @@ at the node, before and after):
   have no counterpart. A `.theta` keeps every nodelock (and `held`).
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
-`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
+`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), WHY in `crates/theta-study/src/why/`, engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `open_decision.rs`):
 
     theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
     theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%
@@ -2112,7 +2112,7 @@ has already graded every decision against Theta's solves.
   Check, Fold; bets bNN and raises rNN as % of the pot, the raise after calling, with the amount: "b33 (1.95bb)", "r50
   (6.8bb)"), `table` (what you played and its loss), `open` (the spot for Postflop) and `answer` (Theta's mix: each
   choice's frequency and EV in bb against folding now; EQ, EQR and pot odds for a call faced) for `practice_grade`.
-- `practice_grade`: My Hands' grading (`theta_preflop::grade`): Theta's best action, or one it takes at least 10 % of the
+- `practice_grade`: My Hands' grading (`theta_grade::grade`): Theta's best action, or one it takes at least 10 % of the
   time, plays `as_theta` with `loss_bb` 0; otherwise `loss_bb` = best EV − your EV. Also `mix` (frequency, EV and
   `cost_bb` per choice, best and picked marked), `theta_does` in words ("r50 (6.8bb) 27.6% of the time"), the hand's
   `ev_bb` with Theta's mix, `equity`, `eqr`, `pot_odds` and `table`. Grading the action played at the table gives My

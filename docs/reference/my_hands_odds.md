@@ -3,7 +3,7 @@
 How `my_hands` computes the ODDS block and the WHY comparisons of an opened hand's postflop decisions
 (`decisions[].odds`, `decisions[].whys`; the GUI's My hands replay draws them). Ideas from GTOpen
 (github.com/MatthewPDingle/GTOpen, Apache-2.0): ODDS 1.53.0 / 1.54.0 (532d02028, bbff9eede), WHY against every choice
-1.52.0 (e41e18efe). Re-implemented in theta (`crates/theta-study/src/myhands.rs`, `crates/theta-postflop/src/why.rs`);
+1.52.0 (e41e18efe). Re-implemented in theta (`crates/theta-study/src/myhands.rs`, `crates/theta-study/src/why/split.rs`);
 no code copied (results/gtopen_port_2026-12-20).
 
 2-way pots after the flop only, as the rest of My hands' postflop review. Amounts are the hand's own (the chips as
@@ -75,7 +75,7 @@ win when called).
 
 At each graded postflop decision, folds included, the hero's action is compared with every other action the solve has
 there that is solved: the fold (nothing follows it), or one the range takes at least 5 % of the time. Each comparison
-is the exact split of `postflop_why` (`theta_postflop::solver::why`) of the LOUDER action over the QUIETER one (fold,
+is the exact split of `postflop_why` (`theta_study::why::split`) of the LOUDER action over the QUIETER one (fold,
 then check or call, then bets and raises by size): the parts add up to
 $\text{EV}(\text{louder}) - \text{EV}(\text{quieter})$ for the combo. `yours` says which of the two the hero played,
 `edge_bb` is $\text{EV}(\text{yours}) - \text{EV}(\text{other})$. Where the hero's action is not the solve's best, the

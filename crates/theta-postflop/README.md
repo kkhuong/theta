@@ -161,7 +161,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   (`results/stochastic_rounding_2026-12-14/README.md`, `examples/stochastic_eval.rs`). Recommended for 16-bit
   solves aimed below ~0.1 % of the pot.
 - RNR ("trust the read", `Game::set_trust`, `src/rnr.rs`, `src/rnr_walk.rs`), the exploit view
-  (`Game::node_best_response`), WHY (`Game::why`, `src/why.rs`) and incentives in the fast DCFR (`Game::set_incentives`,
+  (`Game::node_best_response`), the values of an action against groups of the other player's hands (`Game::open_decision`, `src/open_decision.rs`: what theta-study's WHY is made of) and incentives in the fast DCFR (`Game::set_incentives`,
   Pio's semantics: value + incentive x matchup in the regret update; used by theta-api's least-exploitable frequency
   locks): docs/USAGE.md §9 "Exploit tools".
 
@@ -622,13 +622,11 @@ isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load
 
 Two small modules for callers above the engine (moved here from theta-api / theta-realize in refactor phase 2):
 
-- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust`, `postflop_why` and `postflop_lock` with
+- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust` and `postflop_lock` with
   `fit: "exploit"`. `exploit_result(br, ev, range, classes)`: each hand's best action from the per-action
   best-response values (`Game::node_best_response`), the gain over the solved play, sums per hand class and over the
   range. `TRUST_SWEEP` and `trust_hero(locked, hero)`: the levels and who exploits in "trust the read" (Restricted
-  Nash Response, `rnr.rs`). `why_kind` / `why_kinds`, `bet_kind` (a `BetKind`; the words of both are theta-study's `why`) and `why_by_kind(view, index,
-  kinds)`: the WHY split (`solver::why`) summed by kind of hand and by the opponent's kind; `play_sometimes`: a
-  decision's strategy with a hardly played action mixed in (the private copy the split uses). `range_frequencies`,
+  Nash Response, `rnr.rs`). `range_frequencies`,
   `fit_target` and `fit_frequencies(target, node_pot, max, play)`: the least-exploitable frequency fit (a price per
   action, Pio's incentives, tuned by dual ascent between chunks of 10 iterations; `play` sets the incentives,
   iterates and returns the range's frequencies).

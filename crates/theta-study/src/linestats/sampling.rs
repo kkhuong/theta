@@ -36,13 +36,10 @@
 //!   this or the previous street, has not checked. "Probe": the same
 //!   against a continuation bettor of two streets before.
 
-use super::branch::{Branch, NoDeal, NEVER_FITS};
-use super::playout::{choose, play};
-use super::ranges::{deal_board_around, RangeDealer, Subtree};
-use super::{combos, Deal, McSolver, NodeKind, Rng};
-use crate::betting::{Action, ActionKind};
-use crate::cards::CardSet;
-use crate::hands::NUM_CLASSES;
+use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::cards::CardSet;
+use theta_preflop::mc::hands_from::HandsFrom;
+use theta_preflop::mc::{McSolver, Rng, Stop};
 
 /// How often something happened out of the times it could (`FrequencyCounter`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -444,14 +441,6 @@ mod tests {
         assert_eq!(a.aggression_frequency(None), 1.0);
     }
 
-    /// The sampled decision is drawn by the rule of every decision, also where a frequency is hit exactly.
-    #[test]
-    fn the_running_sum_decides() {
-        for (r, action) in [(0.5, 0), (0.25, 0), (0.75, 1)] {
-            assert_eq!(choose(&[0.5, 0.5], r), action, "{r}");
-        }
-    }
-
     #[test]
     fn summary_follows_commons_math() {
         let mut s = Summary::default();
@@ -478,13 +467,6 @@ mod tests {
             assert!((a.mean() - all.mean()).abs() < 1e-12 && (a.standard_deviation() - all.standard_deviation()).abs() < 1e-12);
         }
     }
-}
-
-enum Dealing {
-    /// A decision before the flop: ranges by hand class.
-    Classes(Branch),
-    /// A decision after the flop: ranges by combo on the board.
-    Ranges(RangeDealer),
 }
 
 /// What the hands of one random stream add up to.
@@ -538,20 +520,7 @@ fn apart<T: Clone>(list: &[T], spare: usize) -> Vec<T> {
 /// panel's worker threads.
 struct Stream {
     rng: Rng,
-    hands: Vec<usize>,
     tally: Tally,
-}
-
-/// What every stream reads.
-struct Shared<'a> {
-    solver: &'a McSolver,
-    node: usize,
-    dealing: Dealing,
-    /// Given board cards, cumulative per street; empty without.
-    boards: Vec<CardSet>,
-    /// The decision's strategy per hand class (a decision before the flop)
-    /// or per combo; `None` for a combo the board excludes.
-    strategy: Vec<Option<Vec<f64>>>,
 }
 
 /// The sampling of the panel for one decision.
@@ -564,7 +533,7 @@ struct Shared<'a> {
 /// of streams only, not on how the hands were split into calls of
 /// [`Self::sample`].
 pub struct LineSampler<'a> {
-    shared: Shared<'a>,
+    hands: HandsFrom<'a>,
     streams: Vec<Stream>,
     /// Hands sampled so far, over all streams.
     done: u64,
@@ -576,13 +545,7 @@ pub struct LineSampler<'a> {
 }
 
 impl<'a> LineSampler<'a> {
-    /// `boards`: cumulative board cards `[0, flop, ..]`, required up to the
-    /// decision's street and otherwise optional; a postflop calculation's
-    /// own board when `None`. `buckets(street, player)` is asked for the
-    /// bucket of every combo on a street of the board (-1 for none) when
-    /// the decision is after the flop.
-    ///
-    /// As in HRC a decision that some player never reaches cannot be sampled.
+    /// The decision, the board cards and the buckets as [`HandsFrom::new`] takes them.
     pub fn new(
         solver: &'a McSolver,
         rng: Rng,
@@ -590,71 +553,28 @@ impl<'a> LineSampler<'a> {
         boards: Option<&[CardSet]>,
         buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
     ) -> Result<Self, String> {
-        let n = solver.setup.players();
-        let d = solver.nodes.get(node).and_then(|n| n.decision()).ok_or_else(|| format!("node {node} is not a decision"))?;
-        let boards: Vec<CardSet> = match (boards, solver.subtree()) {
-            (Some(given), Some(own)) => {
-                if given.len() < own.boards.len() || given.iter().zip(&own.boards).any(|(a, b)| a != b) {
-                    return Err("the board must continue the board of the calculation".into());
-                }
-                given.to_vec()
-            }
-            (Some(given), None) => given.to_vec(),
-            (None, Some(own)) => own.boards.clone(),
-            (None, None) => Vec::new(),
-        };
-        // `C_V_.m38_a`: "Select a valid board".
-        if d.street > 0 && boards.len() <= d.street {
-            return Err(format!("the decision is on street {}: a board of at least {} cards is needed", d.street, d.street + 2));
-        }
-        let unreachable = "This line can't be reached, sampling is not available.";
-        let (dealing, strategy) = if d.street == 0 {
-            let mut branch = solver.class_branch(node).map_err(|_| unreachable.to_string())?;
-            branch.check_fits(&[None], boards.last().copied().unwrap_or(0), &solver.seats())?;
-            let strategy = (0..NUM_CLASSES).map(|class| Some(d.average(class))).collect();
-            (Dealing::Classes(branch), strategy)
-        } else {
-            let mut ranges = Vec::with_capacity(n);
-            for player in 0..n {
-                let range = solver.reach_combos(node, player, &boards, buckets)?;
-                // The panel tests the sum; the sampler needs a hand left on the decision's board.
-                if range.iter().sum::<f64>() <= 0.0 {
-                    return Err(unreachable.into());
-                }
-                ranges.push(Some(range));
-            }
-            let mask = boards[d.street];
-            let dealer = RangeDealer::with_mask(Subtree { boards: boards.clone(), ranges }, n, mask).map_err(|_| unreachable.to_string())?;
-            // `ReachRanges.m1741_a`: the strategy of every combo that has a bucket.
-            let strategy = buckets(d.street, d.actor)?.iter().map(|&b| (b >= 0).then(|| d.average(b as usize))).collect();
-            (Dealing::Ranges(dealer), strategy)
-        };
-        let actions = d.children.len();
-        let tally = Tally::new(n, actions);
+        let hands = HandsFrom::new(solver, node, boards, buckets)?;
+        let (players, actions) = (solver.setup.players(), solver.nodes[node].decision().expect("a decision").children.len());
+        let tally = Tally::new(players, actions);
         Ok(LineSampler {
-            shared: Shared { solver, node, dealing, boards, strategy },
+            hands,
             values: tally.values.clone(),
             overall: tally.overall.clone(),
             by_action: tally.by_action.clone(),
-            streams: vec![Stream { rng, hands: vec![0; n], tally }],
+            streams: vec![Stream { rng, tally }],
             done: 0,
         })
     }
 
-    /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).
-    ///
-    /// [`Branch::stop_when`]: super::branch::Branch::stop_when
-    pub fn stop_when(&mut self, stop: super::branch::Stop) {
-        if let Dealing::Classes(branch) = &mut self.shared.dealing {
-            branch.stop_when(stop);
-        }
+    /// `stop` is asked while hands that fit together are looked for ([`HandsFrom::stop_when`]).
+    pub fn stop_when(&mut self, stop: Stop) {
+        self.hands.stop_when(stop);
     }
 
     /// One more random stream, with its own generator, for one more thread.
     /// To be called before the first hand is sampled.
     pub fn add_stream(&mut self, rng: Rng) {
-        let n = self.shared.solver.setup.players();
-        self.streams.push(Stream { rng, hands: vec![0; n], tally: Tally::new(n, self.by_action.len()) });
+        self.streams.push(Stream { rng, tally: Tally::new(self.overall.players.len(), self.by_action.len()) });
     }
 
     /// The number of random streams, which is the number of threads [`Self::sample`] uses.
@@ -671,9 +591,9 @@ impl<'a> LineSampler<'a> {
         // Hands below `x` that belong to stream `t`.
         let share = |x: u64, t: u64| (x + streams - 1 - t) / streams;
         let (from, to) = (self.done, self.done + count);
-        let shared = &self.shared;
+        let hands_from = &self.hands;
         let dealt: u64 = if streams == 1 {
-            shared.run(&mut self.streams[0], count)?
+            self.streams[0].sample(hands_from, count)?
         } else {
             let results: Vec<Result<u64, String>> = std::thread::scope(|scope| {
                 let handles: Vec<_> = self
@@ -686,8 +606,8 @@ impl<'a> LineSampler<'a> {
                             // On copies made by this thread: the streams' own generators and counters
                             // lie next to each other in memory, and threads writing there would slow
                             // each other down.
-                            let mut own = Stream { rng: stream.rng.clone(), hands: apart(&stream.hands, 16), tally: stream.tally.apart() };
-                            let result = shared.run(&mut own, hands);
+                            let mut own = Stream { rng: stream.rng.clone(), tally: stream.tally.apart() };
+                            let result = own.sample(hands_from, hands);
                             *stream = own;
                             result
                         })
@@ -710,12 +630,12 @@ impl<'a> LineSampler<'a> {
 
     /// The decision sampled.
     pub fn node(&self) -> usize {
-        self.shared.node
+        self.hands.node()
     }
 
     /// The given board cards, cumulative per street; empty without.
     pub fn boards(&self) -> &[CardSet] {
-        &self.shared.boards
+        self.hands.boards()
     }
 
     /// The results of `player` in the hands where `action` was taken; over
@@ -727,52 +647,20 @@ impl<'a> LineSampler<'a> {
     }
 }
 
-impl Shared<'_> {
-    /// `count` hands of one stream, fewer when it is stopped: how many.
-    fn run(&self, stream: &mut Stream, count: u64) -> Result<u64, String> {
-        let solver = self.solver;
-        let d = solver.nodes[self.node].decision().expect("a decision");
-        let n = stream.hands.len();
-        let table = combos();
-        let Stream { rng, hands, tally } = stream;
-        // One deal, filled anew for every hand: its lists keep their memory.
-        let mut deal =
-            Deal { buckets: [Some(Vec::with_capacity(n + 16)), None, None, None], hands: Vec::with_capacity(n + 16), boards: [0; 4], strength: Vec::new(), runouts: None };
+impl Stream {
+    /// Deals and counts `count` more hands, fewer when it is stopped: how many.
+    fn sample(&mut self, hands: &HandsFrom, count: u64) -> Result<u64, String> {
+        let Tally { values, overall, by_action } = &mut self.tally;
+        let (players, actions) = (overall.players.len(), by_action.len());
+        let mut room = hands.room();
         for done in 0..count {
-            let boards = match &self.dealing {
-                Dealing::Classes(branch) => {
-                    let used = match McSolver::deal_branch_hands(branch, &branch.dealings[0], rng, hands) {
-                        Ok(used) => used,
-                        Err(NoDeal::Stopped) => return Ok(done),
-                        Err(NoDeal::NeverFits) => return Err(NEVER_FITS.into()),
-                    };
-                    // `lu.a(rng, long[], long)` without a board; the same draws as around an empty one.
-                    deal_board_around(rng, used, &self.boards)
-                }
-                Dealing::Ranges(dealer) => dealer.deal(rng, hands),
-            };
-            let mut classes = deal.buckets[0].take().unwrap_or_default();
-            classes.clear();
-            classes.extend(hands.iter().map(|&h| table.class[h] as usize));
-            let key = if d.street == 0 { classes[d.actor] } else { hands[d.actor] };
-            let strategy = self.strategy[key].as_ref().ok_or("a hand without a bucket was dealt (HRC fails here too)")?;
-            let action = choose(strategy, rng.next_double());
-            deal.buckets = [Some(classes), None, None, None];
-            deal.hands.clone_from(hands);
-            deal.boards = boards;
-            deal.strength.clear();
-            let end_index = play(solver, rng, &mut deal, d.children[action]);
-            let NodeKind::End(end) = &solver.nodes[end_index].kind else { unreachable!() };
-            let outcome = deal.outcome(end);
-            let equity = end.equity(outcome);
-            let total = d.children.len();
-            for player in 0..n {
-                tally.values[action * n + player].add(equity[player]);
-                tally.values[total * n + player].add(equity[player]);
+            let Some(hand) = hands.play(&mut self.rng, &mut room)? else { return Ok(done) };
+            for (player, &equity) in hand.equity.iter().enumerate().take(players) {
+                values[hand.action * players + player].add(equity);
+                values[actions * players + player].add(equity);
             }
-            let path = &solver.nodes[end_index].path;
-            tally.overall.add(path);
-            tally.by_action[action].add(path);
+            overall.add(hand.line);
+            by_action[hand.action].add(hand.line);
         }
         Ok(count)
     }
