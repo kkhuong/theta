@@ -243,7 +243,7 @@ pub(crate) struct ReportArgs {
     pub display: Option<String>,
     #[serde(default)]
     pub nodes: Option<selection::NodesArg>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::list")]
     pub plots: Vec<plots::PlotArgs>,
     #[serde(default)]
     pub export: Option<crate::library::ExportArgs>,

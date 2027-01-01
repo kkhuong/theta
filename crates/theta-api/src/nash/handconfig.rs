@@ -699,7 +699,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
 /// Config" file. Arguments that are not part of a hand's setup (iterations,
 /// locks, save, ..) are checked and otherwise ignored.
 pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
-    let a: NashArgs = theta_runtime::objects::held(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let a: NashArgs = theta_runtime::objects::placed(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = hand_of_arguments(&a)?;
     let players = setup.players();
     let model = a.equity.into_model(players, setup.grain)?;
