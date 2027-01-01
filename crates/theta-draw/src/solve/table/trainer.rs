@@ -11,12 +11,10 @@ use super::view::{place, View};
 use crate::hands::draw_value::Rng;
 use crate::rules::{side_pots, BetAction, Hand, Street};
 use crate::MAX_PLAYERS;
-use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault};
-use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// How often, at least, each number of cards is tried when the trained player's own draw is sampled.
 const DRAW_FLOOR: f32 = 0.3;
@@ -90,16 +88,16 @@ pub(super) struct Update {
 /// An opponent's range, with what every kind makes of it. Much of a walk asks that again and again.
 pub(super) struct OpponentRange {
     pub weight: Vec<f32>,
-    clear: OnceCell<Vec<f32>>,
-    met: OnceCell<Met>,
+    clear: OnceLock<Vec<f32>>,
+    met: OnceLock<Met>,
 }
 
 impl OpponentRange {
-    pub fn new(weight: Vec<f32>) -> Rc<OpponentRange> {
-        Rc::new(OpponentRange {
+    pub fn new(weight: Vec<f32>) -> Arc<OpponentRange> {
+        Arc::new(OpponentRange {
             weight,
-            clear: OnceCell::new(),
-            met: OnceCell::new(),
+            clear: OnceLock::new(),
+            met: OnceLock::new(),
         })
     }
 
@@ -119,9 +117,9 @@ impl OpponentRange {
 /// The ranges at a point of a walk. Each opponent's weighs 1 in all.
 #[derive(Clone)]
 pub(super) struct Ranges {
-    pub seats: [Option<Rc<OpponentRange>>; MAX_PLAYERS],
+    pub seats: [Option<Arc<OpponentRange>>; MAX_PLAYERS],
     /// For each kind, the chance that it shares no card with the players who folded.
-    pub clear: Rc<Vec<f32>>,
+    pub clear: Arc<Vec<f32>>,
 }
 
 impl Ranges {
@@ -131,7 +129,7 @@ impl Ranges {
         if folded {
             let mut clear = kinds.clear(&range);
             mul(&mut clear, &self.clear);
-            next.clear = Rc::new(clear);
+            next.clear = Arc::new(clear);
             next.seats[seat] = None;
         } else {
             next.seats[seat] = Some(OpponentRange::new(range));
@@ -646,7 +644,7 @@ impl TableTrainer {
                     p,
                     &Ranges {
                         seats,
-                        clear: Rc::new(vec![1f32; this.kinds.len()]),
+                        clear: Arc::new(vec![1f32; this.kinds.len()]),
                     },
                     &mut Rng::new(seeds[x]),
                     &mut out,

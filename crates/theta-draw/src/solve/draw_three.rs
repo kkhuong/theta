@@ -291,7 +291,7 @@ mod tests {
         // A few hundred passes play it worse, and by how much is the same counted by kinds of hands.
         let trained = DrawThree::trained(&s, &line).unwrap();
         assert!(trained.off > exact.off, "{} {}", trained.off, exact.off);
-        let by_kinds = s.loss_after(&line).unwrap();
+        let by_kinds = s.loss_after(&line, Street::Draw3).unwrap();
         assert!(
             (by_kinds / trained.off - 1.0).abs() < 0.1,
             "{by_kinds} {}",
@@ -401,7 +401,7 @@ mod tests {
         );
         for (name, cut) in [("draw 3", line.len()), ("draw 2", line.len() - 4)] {
             let at = std::time::Instant::now();
-            let loss = s.loss_after(&line[..cut]).unwrap();
+            let loss = s.loss_after(&line[..cut], Street::Draw3).unwrap();
             eprintln!(
                 "from {name} on a perfect opponent wins {:.2}% of the pot, found in {:?}",
                 100.0 * loss,

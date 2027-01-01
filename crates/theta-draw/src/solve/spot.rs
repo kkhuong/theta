@@ -345,11 +345,12 @@ impl TableStrategy {
     }
 
     /// What a perfect opponent wins on average from this strategy after `line`, with the ranges the line brings, as a
-    /// share of the pot. Every line from there on is played: seconds after draw 2, many minutes from the deal.
-    pub fn loss_after(&self, line: &[Choice]) -> Result<f64, SolveError> {
+    /// share of the pot: by leaving the strategy until the round `until` is over, its draw included. Every line from
+    /// there on is played: seconds after draw 2, many minutes from the deal.
+    pub fn loss_after(&self, line: &[Choice], until: Street) -> Result<f64, SolveError> {
         let x = self.walk(line)?;
         x.place.hand.actor().ok_or(SolveError::NotADecision)?;
-        Ok(loss(self, &x.place)? / f64::from(x.place.hand.pot()))
+        Ok(loss(self, &x.place, until)? / f64::from(x.place.hand.pot()))
     }
 
     /// Every decision of `line`, from the deal on, and the one it leads to.

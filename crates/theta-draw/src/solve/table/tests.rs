@@ -11,7 +11,6 @@ use crate::solve::pairs::SamplerSpec;
 use crate::solve::strategy::Method;
 use crate::solve::tree::{skip_to, Act};
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -143,7 +142,7 @@ fn pots_are_split_as_the_rules_split_them() {
             2 => Some(OpponentRange::new(b.clone())),
             _ => None,
         }),
-        clear: Rc::new(kd.clear(&gone)),
+        clear: Arc::new(kd.clear(&gone)),
     };
     let got = t.settle(&h, 0, &r);
     let pots = side_pots(
@@ -656,7 +655,7 @@ fn the_rest_is_solved() {
     let s = TableStrategy::open_filed(TableSpec::kept(players), file.as_ref()).unwrap();
     let mut line = vec![B(Fold); players - 2];
     line.extend([B(Raise), B(Call), D(1), D(1), B(Bet), B(Call), D(1), D(1)]);
-    for passes in [25, 50, 100, 200] {
+    for passes in [25, 50] {
         let at = s.walk(&line).unwrap().place;
         let begun = std::time::Instant::now();
         let (_, off) = solve(s.spec(), &at, 0.0, passes).unwrap();
@@ -666,5 +665,8 @@ fn the_rest_is_solved() {
             100.0 * off
         );
     }
-    eprintln!("trained: {:.2}%", 100.0 * s.loss_after(&line).unwrap());
+    eprintln!(
+        "trained: {:.2}%",
+        100.0 * s.loss_after(&line, Street::Draw3).unwrap()
+    );
 }

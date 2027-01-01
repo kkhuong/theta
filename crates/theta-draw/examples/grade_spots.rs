@@ -1,8 +1,9 @@
 //! How far a saved table strategy is from perfect from a round on, on usual lines and on rare ones.
 //!
-//!     cargo run --release -p theta-draw --example grade_spots -- FILE PLAYERS LINES [STREET] [SEED] [BETS] [EARLIER_DRAWS]
+//!     cargo run --release -p theta-draw --example grade_spots -- FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS]
 //!
-//! STREET is "draw 3" (the default, a second a line), "draw 2" or "draw 1" (about a minute). BETS a round and
+//! STREET is "draw 3" (the default, a second a line), "draw 2" or "draw 1" (about a minute). The perfect opponent leaves the strategy until
+//! the round UNTIL is over, draw 3 unless said: with UNTIL the same as STREET, what that round alone gives up. BETS a round and
 //! EARLIER_DRAWS remembered are for a strategy made with others than Theta keeps.
 //!
 //! Half of the lines are played as the strategy plays, the other half with ever more actions picked blindly. Each that
@@ -51,23 +52,26 @@ fn line(
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, lines, ..] = &args[..] else {
-        eprintln!("grade_spots FILE PLAYERS LINES [STREET] [SEED] [BETS] [EARLIER_DRAWS]");
+        eprintln!("grade_spots FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS]");
         std::process::exit(2);
     };
     let (players, lines): (usize, usize) = (
         players.parse().expect("PLAYERS"),
         lines.parse().expect("LINES"),
     );
-    let street = args.get(3).map_or(Street::Draw3, |x| {
-        let found = Street::ALL.into_iter().find(|s| s.word() == x);
-        found.expect("STREET")
-    });
-    let seed = args.get(4).map_or(1, |s| s.parse().expect("SEED"));
+    let round = |i: usize| {
+        args.get(i).map_or(Street::Draw3, |x| {
+            let found = Street::ALL.into_iter().find(|s| s.word() == x);
+            found.expect("a round, such as \"draw 2\"")
+        })
+    };
+    let (street, until) = (round(3), round(4));
+    let seed = args.get(5).map_or(1, |s| s.parse().expect("SEED"));
     let mut spec = TableSpec::kept(players);
-    if let Some(bets) = args.get(5) {
+    if let Some(bets) = args.get(6) {
         spec.max_bets = bets.parse().expect("BETS");
     }
-    if let Some(draws) = args.get(6) {
+    if let Some(draws) = args.get(7) {
         spec.two_way.earlier_draws = draws.parse().expect("EARLIER_DRAWS");
     }
     let s = TableStrategy::open_filed(spec, Path::new(file)).expect("FILE");
@@ -80,14 +84,14 @@ fn main() {
             continue;
         };
         // None: training never was there at all.
-        let off = s.loss_after(&line).ok();
+        let off = s.loss_after(&line, until).ok();
         all.push((often, off));
         if played {
             usual.extend(off);
         }
     }
     println!(
-        "{players}-max, {} passes, {lines} lines, from {street} on",
+        "{players}-max, {} passes, {lines} lines, from {street} until after {until}",
         s.passes()
     );
     let mean = usual.iter().sum::<f64>() / usual.len() as f64;

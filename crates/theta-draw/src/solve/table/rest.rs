@@ -9,9 +9,9 @@ use super::spec::{after, bets, Detail, Pots, TableSpec};
 use super::strategy::TableStrategy;
 use super::trainer::{mul, OpponentRange, Ranges, Row, TableTrainer, To, Update};
 use super::view::View;
-use crate::rules::Hand;
-use std::rc::Rc;
+use crate::rules::{Hand, Street};
 use std::sync::Arc;
+use theta_runtime::resources::threads;
 
 /// A point of a hand, and the range of every seat there, by kind.
 #[derive(Clone)]
@@ -26,8 +26,8 @@ pub(in crate::solve) struct Place {
 enum Play<'a> {
     /// Everyone by this strategy.
     All(&'a TableStrategy),
-    /// The player as well as can be, the others by this strategy.
-    PerfectAgainst(&'a TableStrategy),
+    /// The player as well as can be until this round is over and by this strategy after it, the others by it always.
+    PerfectAgainst(&'a TableStrategy, Street),
     /// Everyone as the training now stands, and the player learns.
     Learn,
 }
@@ -52,14 +52,18 @@ impl Place {
             seats: std::array::from_fn(|s| {
                 live(s).then(|| OpponentRange::new(self.ranges[s].clone()))
             }),
-            clear: Rc::new(vec![1.0; self.kinds.len()]),
+            clear: Arc::new(vec![1.0; self.kinds.len()]),
         }
     }
 }
 
-/// What a perfect opponent wins on average from `strategy` by leaving it from `at` on: the mean of the players still
-/// in, in chips.
-pub(in crate::solve) fn loss(strategy: &TableStrategy, at: &Place) -> Result<f64, SolveError> {
+/// What a perfect opponent wins on average from `strategy` by leaving it from `at` on until the round `until` is over,
+/// its draw included: the mean of the players still in, in chips.
+pub(in crate::solve) fn loss(
+    strategy: &TableStrategy,
+    at: &Place,
+    until: Street,
+) -> Result<f64, SolveError> {
     let game = TableTrainer::with(strategy.spec().clone(), at.kinds.clone())?;
     let live = at.live();
     let gain = |&p: &usize| {
@@ -80,7 +84,7 @@ pub(in crate::solve) fn loss(strategy: &TableStrategy, at: &Place) -> Result<f64
             sum.sum::<f64>()
         };
         let met: f64 = apart.iter().map(|&x| f64::from(x)).sum();
-        (of(Play::PerfectAgainst(strategy)) - of(Play::All(strategy))) / met
+        (of(Play::PerfectAgainst(strategy, until)) - of(Play::All(strategy))) / met
     };
     Ok(live.iter().map(gain).sum::<f64>() / live.len() as f64)
 }
@@ -132,7 +136,7 @@ pub(in crate::solve) fn solve(
             }
         }
         let found = game.strategy();
-        let off = loss(&found, at)? / f64::from(at.hand.pot());
+        let off = loss(&found, at, Street::Draw3)? / f64::from(at.hand.pot());
         if off <= target || game.iters >= most {
             return Ok((found, off));
         }
@@ -160,6 +164,37 @@ fn learn(row: &mut Row, u: Update, [gains, losses, average]: [f32; 3]) {
 }
 
 impl Side<'_> {
+    /// What `branch` gives for every action. The numbers of cards of a draw before the last are worked on side by
+    /// side: each leads to a part of the rest as large as the others.
+    fn each(
+        &self,
+        view: &View,
+        acts: &[Act],
+        out: &mut Vec<Update>,
+        branch: impl Fn(usize, Act, &mut Vec<Update>) -> Vec<f32> + Sync,
+    ) -> Vec<Vec<f32>> {
+        let acts = acts.iter().copied().enumerate();
+        if !view.draw || threads() < 2 {
+            return acts.map(|(a, act)| branch(a, act, out)).collect();
+        }
+        std::thread::scope(|sc| {
+            let branch = &branch;
+            let work = |(a, act)| {
+                sc.spawn(move || {
+                    let mut out = Vec::new();
+                    (branch(a, act, &mut out), out)
+                })
+            };
+            let running: Vec<_> = acts.map(work).collect();
+            let done = running.into_iter().map(|x| {
+                let (v, mut learned) = x.join().expect("a solving thread");
+                out.append(&mut learned);
+                v
+            });
+            done.collect()
+        })
+    }
+
     /// Value of every kind of the player, in net chips of the whole hand, per unit of the opponents' ranges.
     fn walk(&self, h: &Hand, r: &Ranges, out: &mut Vec<Update>) -> Vec<f32> {
         let kinds = &*self.game.kinds;
@@ -178,7 +213,7 @@ impl Side<'_> {
         };
         let n = if view.draw { 2 } else { acts.len() };
         let sig = match self.play {
-            Play::All(s) | Play::PerfectAgainst(s) => s.rows_of(&view, n, kinds),
+            Play::All(s) | Play::PerfectAgainst(s, _) => s.rows_of(&view, n, kinds),
             Play::Learn => self.game.policy(&view, n),
         };
         if actor == p {
@@ -190,18 +225,17 @@ impl Side<'_> {
             .enumerate()
             .map(|(i, s)| s * range.weight[i % k])
             .collect();
-        let mut value = vec![0f32; k];
-        for (a, &act) in acts.iter().enumerate() {
+        let branch = |a: usize, act: Act, out: &mut Vec<Update>| {
             let left = view.left as usize;
             let part = match act {
                 Act::Draw(c) => kinds.sent(&took, left, c),
                 Act::Bet(_) => took[a * k..(a + 1) * k].to_vec(),
             };
             if part.iter().sum::<f32>() <= NEVER {
-                continue;
+                return vec![0.0; k];
             }
             let x = after(h, act);
-            let v = match act {
+            match act {
                 Act::Draw(c) if c > 0 => {
                     let next = r.with(actor, kinds.replaced(&part, left, c), false, kinds);
                     let mut v = self.walk(&x, &next, out);
@@ -210,7 +244,10 @@ impl Side<'_> {
                     v
                 }
                 _ => self.walk(&x, &r.with(actor, part, x.folded(actor), kinds), out),
-            };
+            }
+        };
+        let mut value = vec![0f32; k];
+        for v in self.each(&view, &acts, out, branch) {
             value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
         }
         if let Play::Learn = self.play {
@@ -237,8 +274,10 @@ impl Side<'_> {
         let (k, left) = (kinds.len(), view.left as usize);
         let mut v = vec![0f32; sig.len()];
         let mut clear = Vec::new();
-        for (a, &act) in acts.iter().enumerate() {
-            let w = self.walk(&after(h, act), r, out);
+        let worth = self.each(view, acts, out, |_, act, out| {
+            self.walk(&after(h, act), r, out)
+        });
+        for ((a, &act), w) in acts.iter().enumerate().zip(worth) {
             match act {
                 Act::Draw(c) if c > 0 => {
                     if clear.is_empty() {
@@ -259,7 +298,7 @@ impl Side<'_> {
             .map(|i| {
                 let of = (0..n).filter(|&a| can(a, i));
                 match self.play {
-                    Play::PerfectAgainst(_) => {
+                    Play::PerfectAgainst(_, until) if h.street().index() <= until.index() => {
                         of.map(|a| v[a * k + i]).fold(f32::NEG_INFINITY, f32::max)
                     }
                     _ => of.map(|a| sig[a * k + i] * v[a * k + i]).sum(),

@@ -79,7 +79,7 @@ mod tests {
         let before = s.until(&line, Street::Draw2).unwrap().to_vec();
         assert_eq!(before, line);
         let solved = DrawTwo::solve(&s, &before, 0.05).unwrap();
-        let was = s.loss_after(&before).unwrap();
+        let was = s.loss_after(&before, Street::Draw3).unwrap();
         assert!(
             solved.off <= 0.05 && solved.off < was,
             "{} {was}",
