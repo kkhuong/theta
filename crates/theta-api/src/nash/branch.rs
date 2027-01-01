@@ -780,7 +780,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     detail.describe(&setup, &mut json);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut json, &mut text);
     session::say_stale(save.stale(), &mut json, &mut text);
-    let quality = super::quality::of_save(&save)?;
+    let quality = super::quality::of_save(save)?;
     if let (Some(export), Some(tree)) = (&a.export, &tree) {
         // `CalculationInput.m247_c`: the equities before the hand are the file's.
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;

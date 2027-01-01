@@ -1049,7 +1049,7 @@ pub(super) fn report_monte_carlo(
         value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));
     }
     if let Some(export) = &a.export {
-        value["export"] = crate::library::export_mc(&solver, export, &settings, &quality)?;
+        value["export"] = crate::library::export_mc(solver, export, settings, &quality)?;
     }
     if let Some(ci) = ci {
         // HRC's "CI: %.2f"; "CI: ~" while there is no estimate.

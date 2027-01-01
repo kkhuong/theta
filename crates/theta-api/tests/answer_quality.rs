@@ -24,7 +24,7 @@ fn asked(name: &str, args: Value) -> (Value, Quality) {
     let out = call(name, &args).unwrap_or_else(|e| panic!("{name}: {e}"));
     let q = quality(name, &out.json);
     assert!(q.text.starts_with("quality"), "{name}: {}", q.text);
-    assert_eq!(q.gain.is_none() && q.verdict == Verdict::Good, false, "{name}: nothing measured is not good");
+    assert!(q.gain.is_some() || q.verdict != Verdict::Good, "{name}: nothing measured is not good");
     (out.json, q)
 }
 
