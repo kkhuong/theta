@@ -1,0 +1,48 @@
+{
+  "nash": {
+    "bunching": "string",
+    "ev": {
+      "[]": "number"
+    },
+    "exploitability": {
+      "[]": "number"
+    },
+    "iterations": "number",
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "ev": {
+              "[]": "number"
+            },
+            "ev_vs_best": {
+              "[]": "number"
+            },
+            "frequency": "number",
+            "range": "string"
+          }
+        },
+        "path": "string",
+        "player": "number",
+        "reached": "number",
+        "reached_text": "string",
+        "seat": "string",
+        "type": "string"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "selection": {
+      "decisions": "number",
+      "missing": {
+        "[]": []
+      },
+      "root": "string"
+    },
+    "start_equity": {
+      "[]": "number"
+    }
+  }
+}

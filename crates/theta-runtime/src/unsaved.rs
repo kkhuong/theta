@@ -17,10 +17,7 @@ const KEY: &str = "save_error";
 pub fn mark(answer: &mut Map<String, Value>, error: &str, then: &str, in_words: impl Fn(&str) -> Value) -> String {
     let text = format!("not saved: {error}{}{then}", if then.is_empty() { "" } else { ". " });
     answer.insert(KEY.into(), json!(error));
-    match answer.get_mut("warnings").and_then(Value::as_array_mut) {
-        Some(list) => list.push(in_words(&text)),
-        None => drop(answer.insert("warnings".into(), json!([in_words(&text)]))),
-    }
+    crate::warnings::add(answer, vec![in_words(&text)]);
     text
 }
 

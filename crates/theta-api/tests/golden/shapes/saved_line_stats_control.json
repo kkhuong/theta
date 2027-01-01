@@ -1,0 +1,109 @@
+{
+  "line_stats": {
+    "actions": {
+      "[]": {
+        "action": "string",
+        "hands": "number",
+        "label": "string",
+        "results": {
+          "[]": {
+            "avg": "number",
+            "max": "number",
+            "min": "number",
+            "n": "number",
+            "sd": "number"
+          }
+        },
+        "share": "number",
+        "stats": {
+          "[]": {
+            "af": {
+              "[]": "null"
+            },
+            "afq": {
+              "[]": [
+                "null",
+                "number"
+              ]
+            },
+            "cbet": {
+              "[]": "null"
+            },
+            "check_raise": {
+              "[]": "null"
+            },
+            "donk": {
+              "[]": "null"
+            },
+            "fold_to_cbet": {
+              "[]": "null"
+            },
+            "hands": "number",
+            "pfr": "number",
+            "probe": {
+              "[]": "null"
+            },
+            "vpip": "number",
+            "wtsd": [
+              "null",
+              "number"
+            ]
+          }
+        }
+      }
+    },
+    "board": "string",
+    "cancelled": "boolean",
+    "hands": "number",
+    "node": "string",
+    "player": "number",
+    "results": {
+      "[]": {
+        "avg": "number",
+        "max": "number",
+        "min": "number",
+        "n": "number",
+        "sd": "number"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "stats": {
+      "[]": {
+        "af": {
+          "[]": "null"
+        },
+        "afq": {
+          "[]": "number"
+        },
+        "cbet": {
+          "[]": "null"
+        },
+        "check_raise": {
+          "[]": "null"
+        },
+        "donk": {
+          "[]": "null"
+        },
+        "fold_to_cbet": {
+          "[]": "null"
+        },
+        "hands": "number",
+        "pfr": "number",
+        "probe": {
+          "[]": "null"
+        },
+        "vpip": "number",
+        "wtsd": "number"
+      }
+    },
+    "text": "string",
+    "threads": "number",
+    "unit": "string"
+  },
+  "line_stats_control": {
+    "session": "string",
+    "state": "string"
+  }
+}

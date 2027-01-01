@@ -11,10 +11,14 @@ import * as desktop from './desktop.js';
 import { tournaments, tournamentFacts, forgetTournament, startPreflop, when } from './simsstore.js';
 import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simslibrary.js';
 
+/** A row of the lists. @typedef {{ title: string, sub?: import('#types/ui').Child, right?: import('#types/ui').Child, href?: string, onOpen?: (e: MouseEvent) => void, onRemove?: () => void, tip?: string }} Row */
+
+/** @type {Record<string, string>} */
 const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', multiway: '3-way', setup: 'Setup' };
 const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
+  /** @param {string} title @param {string} text @param {(() => unknown) | null} run @param {{ href?: string, attrs?: { title?: string } }} [extra] */
   const start = (title, text, run, extra = {}) => {
     const a = h('a', { class: 'lb-chipbtn', href: extra.href || '#/', ...extra.attrs, title: [text, extra.attrs?.title].filter(Boolean).join('\n') }, h('b', null, title));
     a.addEventListener('click', (e) => { if (run) { e.preventDefault(); run(); } });
@@ -32,6 +36,7 @@ export function homePage() {
 
   // ---------- Continue: the last spots, then the recent files ----------
   const contList = h('div', { class: 'sh-rows' });
+  /** @param {Row} options */
   const row = ({ title, sub, right, href = '#/', onOpen, onRemove, tip }) => {
     const a = h('a', { class: 'sh-row', href, title: tip || null },
       h('span', { class: 'sh-row-main' }, h('span', { class: 'sh-row-t' }, title), sub ? h('span', { class: 'sh-row-s' }, sub) : null),
@@ -44,16 +49,16 @@ export function homePage() {
   };
   async function drawContinue() {
     const rows = [];
-    const last = store.get('preflop.lastSpot', null);
+    const last = store.get('preflop.lastSpot', /** @type {{ name?: string, summary?: string, at?: number } | null} */ (null));
     if (last?.name || last?.summary) {
       rows.push(row({ title: last.name || 'Last preflop spot', sub: last.summary || '', right: last.at ? `Last spot ${when(last.at)}` : 'Last spot', href: '#/preflop' }));
     }
-    const pf = store.get('postflop.form', null);
+    const pf = store.get('postflop.form', /** @type {import('./amounts.js').Form | null} */ (null));
     if (pf?.board) {
       rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${shown(pf, pf.pot)}${inChips(pf) ? ' chips' : 'bb'}`], ['Behind', `${shown(pf, pf.stack)}${inChips(pf) ? ' chips' : 'bb'}`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
     }
     let files = [];
-    try { files = (await recent.shown()).filter((e) => e.kind !== 'multiway'); } catch { files = []; }
+    try { files = (await recent.shown()).filter((/** @type {{ kind: string }} */ e) => e.kind !== 'multiway'); } catch { files = []; }
     for (const e of files.slice(0, 8)) {
       const name = e.path.split(/[\\/]/).pop();
       const page = e.kind === 'multiway' ? 'multiway' : e.kind === 'postflop' ? 'postflop' : 'preflop';
@@ -112,6 +117,7 @@ export function homePage() {
   (async () => {
     try {
       const s = await librarySummary();
+      /** @param {unknown} x */
       const n = (x) => Number(x || 0).toLocaleString('en-US');
       clear(libCount, kv(['Spots', n(s.total)], ['Included', n(s.counts.included)], ['Downloaded', n(s.counts.downloaded)]));
       clear(fmtRow, s.tree.map((f) => {

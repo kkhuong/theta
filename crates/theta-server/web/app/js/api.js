@@ -6,21 +6,26 @@ import { inView } from './answerunit.js';
 import { ruleNow, withStopRule } from './stoprule.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
+/** @import { Arguments, Answers } from '#types/operations' */
+/** @import { FileStat, FolderInfo, JobStatus, Listing, LiveResult, LiveStatus, Operation, OperationInfo, UpdateStatus, WrittenFile } from '#types/server' */
+
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
 export class ApiError extends Problem {}
 const offline = () => new ApiError(OFFLINE.plain, { fix: OFFLINE.fix, code: 'offline', status: 0 });
+/** @type {(body: unknown, status: number) => ApiError} */
 const refused = (body, status) => { const p = problemOf(body, { status }); return new ApiError(p.plain, p); };
 
 // The server's root, from where this module is served (/js/api.js): the same for a page at /
 // (the classic interface) and one at /studio/ (Studio), which share this module.
 const ROOT = new URL('../../', import.meta.url).href;
 
+/** @type {(path: string, init?: RequestInit) => Promise<any>} (any: each of the calls below says what its path answers) */
 async function request(path, init) {
   let response;
   try {
     response = await fetch(ROOT + path, init);
   } catch (e) {
-    if (e.name === 'AbortError') throw e;
+    if (e instanceof Error && e.name === 'AbortError') throw e;
     throw offline();
   }
   let body;
@@ -33,42 +38,57 @@ async function request(path, init) {
   return body;
 }
 
+/** @type {(value: unknown) => RequestInit} */
 const json = (value) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
 
+/** @type {Promise<OperationInfo[]> | undefined} */
 let operations;
 
-/** [{name, description, input_schema}], fetched once. */
+/** Every operation, fetched once. @returns {Promise<OperationInfo[]>} */
 export function getOperations() {
   operations ??= request('api/operations').then((body) => body.operations);
   return operations;
 }
 
-/** The input schema of one operation. */
+/** The input schema of one operation. @param {Operation} name */
 export async function schemaOf(name) {
   const op = (await getOperations()).find((o) => o.name === name);
   if (!op) throw new ApiError('This page needs a newer Theta than the one running.', { fix: 'Restart Theta, then reload the page.', status: 404, details: `no operation "${name}"` });
   return op.input_schema;
 }
 
-/** Runs an operation and resolves to {result, text}. Rejects with ApiError, or a Problem when its file was not written. */
+/**
+ * Runs an operation and resolves to {result, text}. Rejects with ApiError, or a Problem when its file was not written.
+ * @template {Operation} Name
+ * @param {Name} name @param {Arguments[Name]} args @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ result: Answers[Name], text: string }>}
+ */
 export function call(name, args, { signal } = {}) {
   return request('api/' + encodeURIComponent(name), { ...json(withStopRule(name, args, ruleNow())), signal }).then((body) => { written(body.result); inView(name, args, body.result); return body; });
 }
 
-/** The same, resolving to the result alone. */
+/**
+ * The same, resolving to the result alone.
+ * @template {Operation} Name
+ * @param {Name} name @param {Arguments[Name]} args @param {{ signal?: AbortSignal }} [options]
+ */
 export const run = (name, args, options) => call(name, args, options).then((body) => body.result);
 
-/** The question of each job, for the unit of its answer. */
+/** The question of each job, for the unit of its answer. @type {Map<number, [Operation, unknown]>} */
 const started = new Map();
 /** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
 export const jobs = {
+  /** @template {Operation} Name @param {Name} name @param {Arguments[Name]} args @returns {Promise<number>} */
   start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(withStopRule(name, args, ruleNow()))).then((body) => { started.set(body.job, [name, args]); return body.job; }),
-  status: async (id) => {
+  /** @template {Operation} Name @param {number} id @param {Name} [_name] the operation it was started for @returns {Promise<JobStatus<Name>>} */
+  status: async (id, _name) => {
     const s = await request(`api/jobs/${id}`);
-    if (s.state === 'done') try { written(s.result); inView(...(started.get(id) || ['', null]), s.result); started.delete(id); } catch (e) { jobs.forget(id); throw e; }
+    if (s.state === 'done') try { written(s.result); const [name, args] = started.get(id) || ['', null]; inView(name, args, s.result); started.delete(id); } catch (e) { jobs.forget(id); throw e; }
     return s;
   },
+  /** @param {number} id */
   cancel: (id) => request(`api/jobs/${id}/cancel`, { method: 'POST' }),
+  /** @param {number} id */
   forget: (id) => request(`api/jobs/${id}`, { method: 'DELETE' }).catch(() => {}),
 };
 
@@ -77,11 +97,11 @@ export const jobs = {
  * A refusal because calculations are running is an ApiError with status 409 and `body.running`.
  */
 export const update = {
-  /** What the last check found and where an update stands; never waits for the network. */
+  /** What the last check found and where an update stands; never waits for the network. @returns {Promise<UpdateStatus>} */
   status: () => request('api/update'),
-  /** Reads the public version file now. */
+  /** Reads the public version file now. @returns {Promise<UpdateStatus>} */
   check: () => request('api/update/check', { method: 'POST' }),
-  /** Starts the update; `force` also while calculations run. */
+  /** Starts the update; `force` also while calculations run. @returns {Promise<UpdateStatus>} */
   apply: (force = false) => request('api/update/apply', json({ force })),
 };
 
@@ -91,37 +111,50 @@ export const update = {
  * a Monte Carlo hand again from its working file.
  */
 export const live = {
-  /** Starts a session from `nash` arguments (or, Monte Carlo, from { path, work }); resolves to its id at once. */
+  /** Starts a session from `nash` arguments (or, Monte Carlo, from { path, work }); resolves to its id at once.
+   *  @param {Arguments['nash'] | (Arguments['load'] & { work?: string | null, autosave_seconds?: number })} args @returns {Promise<string>} */
   create: (args) => request('api/live', json(withStopRule('nash', args, ruleNow()))).then((body) => body.session),
+  /** @type {(id: string) => Promise<LiveStatus>} */
   status: (id) => request(`api/live/${id}`),
-  /** { steps, wait, view }: with wait the answer is the status after the steps, with view also `result`. */
+  /** { steps, wait, view }: with wait the answer is the status after the steps, with view also `result`.
+   *  @type {(id: string, body: object) => Promise<LiveStatus & Partial<LiveResult>>} */
   steps: (id, body) => request(`api/live/${id}/steps`, json(body)),
-  /** { result, text, state, revision, iterations, progress } of the hand as it is, also during a run. */
+  /** { result, text, state, revision, iterations, progress } of the hand as it is, also during a run. `view`: arguments of load.
+   *  @type {(id: string, view: object) => Promise<LiveResult>} */
   result: (id, view) => request(`api/live/${id}/result`, json(view)),
-  /** Monte Carlo: a run with load's arguments; with wait the answer has load's `result`. */
+  /** Monte Carlo: a run with load's arguments; with wait the answer has load's `result`.
+   *  @type {(id: string, body: object) => Promise<LiveStatus & Partial<LiveResult>>} */
   run: (id, body) => request(`api/live/${id}/run`, json(body)),
-  /** Monte Carlo: writes the hand ({ path, viewer }; nothing: the working file). */
+  /** Monte Carlo: writes the hand ({ path, viewer }; nothing: the working file).
+   *  @type {(id: string, body?: { path?: string, viewer?: boolean }) => Promise<LiveStatus & { path: string }>} */
   save: (id, body = {}) => request(`api/live/${id}/save`, json(body)),
+  /** @param {string} id */
   cancel: (id) => request(`api/live/${id}/cancel`, { method: 'POST' }),
+  /** @param {string} id */
   close: (id) => request(`api/live/${id}`, { method: 'DELETE' }).catch(() => {}),
 };
 
+/** @type {(params: Record<string, string | boolean | null | undefined>) => string} */
 const query = (params) => Object.entries(params).filter(([, v]) => v != null && v !== false)
-  .map(([k, v]) => `${k}=${encodeURIComponent(v === true ? '1' : v)}`).join('&');
+  .map(([k, v]) => `${k}=${encodeURIComponent(v === true ? '1' : String(v))}`).join('&');
 
+/** @type {Promise<FolderInfo> | undefined} */
 let fsInfo;
 
 /** Files on the machine the server runs on (see crates/theta-server/src/files.rs). */
 export const fs = {
-  /** {workspace, home, work, separator}, fetched once. */
+  /** Theta's folders, fetched once. @returns {Promise<FolderInfo>} */
   info() {
     fsInfo ??= request('api/fs/info');
     return fsInfo;
   },
+  /** @type {(path: string | null, hidden?: boolean) => Promise<Listing>} */
   list: (path, hidden = false) => request('api/fs/list?' + query({ path, hidden })),
+  /** @type {(path: string) => Promise<FileStat>} */
   stat: (path) => request('api/fs/stat?' + query({ path })),
+  /** @param {string} path */
   downloadUrl: (path) => ROOT + 'api/fs/download?' + query({ path }),
-  /** The text of a file. */
+  /** The text of a file. @param {string} path */
   async readText(path) {
     let response;
     try {
@@ -135,16 +168,19 @@ export const fs = {
     }
     return response.text();
   },
-  /** Puts a File, Blob or string into the server's work directory under `name`; resolves to {path, size}. */
+  /** Puts a File, Blob or string into the server's work directory under `name`; resolves to {path, size}.
+   *  @type {(name: string, content: BodyInit) => Promise<WrittenFile>} */
   upload: (name, content) => request('api/fs/upload?' + query({ name }), { method: 'POST', body: content }),
-  /** Writes a file at `path`. Rejects with status 409 if it exists and `overwrite` is not set. */
+  /** Writes a file at `path`. Rejects with status 409 if it exists and `overwrite` is not set.
+   *  @type {(path: string, content: BodyInit, overwrite?: boolean) => Promise<WrittenFile>} */
   write: (path, content, overwrite = false) => request('api/fs/upload?' + query({ path, overwrite }), { method: 'POST', body: content }),
+  /** @type {(path: string) => Promise<{ path: string }>} */
   mkdir: (path) => request('api/fs/mkdir', json({ path })),
-  /** Deletes a file of the work directory; never rejects. */
+  /** Deletes a file of the work directory; never rejects. @param {string} path */
   remove: (path) => request('api/fs/remove', json({ path })).catch(() => {}),
 };
 
-/** "dir/name.ext" -> {dir, name, stem, ext}. */
+/** "dir/name.ext" -> {dir, name, stem, ext}. @param {string} path */
 export function splitPath(path) {
   const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
   const name = path.slice(at + 1);
@@ -161,7 +197,7 @@ export function splitPath(path) {
  *  another only looks at. */
 export const windowId = (() => {
   try {
-    const again = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    const again = performance.getEntriesByType('navigation').some((x) => x instanceof PerformanceNavigationTiming && x.type === 'reload');
     const id = (again && sessionStorage.getItem('theta.window')) || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     sessionStorage.setItem('theta.window', id);
     return id;
@@ -171,30 +207,33 @@ export const windowId = (() => {
 export const holders = make({ id: windowId, storage: globalThis.localStorage, locks: globalThis.navigator?.locks ?? null });
 /** A new file for a 3-way solve, in the folder of the page's own (`work`/open, theta-server/src/files.rs). */
 export const newWorkFile = async () => { const at = await fs.info(); return joinPath(at.open, `3way-${unique()}.theta`, at.separator); };
-/** Such a file: by its folder and by its name. Never one a person named (Save… proposes `3way-BOARD`), wherever it is. */
+/** Such a file: by its folder and by its name. Never one a person named (Save… proposes `3way-BOARD`), wherever it is. @param {unknown} path */
 export const ownWorkFile = (path) => /[\\/]open[\\/]3way-\d{13,}-[a-z0-9]{6}\.theta$/.test(String(path));
+/** @param {string} t */
 function clearThing(t) {
   const name = t.slice(5);
   if (t.startsWith('spot:')) return run('postflop_close', { handle: name }).catch(() => {});
   return ownWorkFile(name) ? fs.remove(name) : null;
 }
-let looking = 0;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let looking = null;
 /** What the pages show again when they open next: the last solves. */
 const lastSolves = () => {
-  const of = (key) => { try { return JSON.parse(localStorage.getItem(`theta.${key}`)); } catch { return null; } };
+  /** @param {string} key */
+  const of = (key) => { try { return JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); } catch { return null; } };
   return [`file:${of('multiway.last')?.file}`, `spot:${of('postflop.handle')}`];
 };
 /** A window whose lock is missing may only be reloading (holders.js): look again when it had the time to come back. */
 function lookAgain() {
   if (looking || !holders.unsure()) return;
-  looking = setTimeout(() => { looking = 0; clearLeftBehind().catch(() => {}); }, GRACE + 1000);
+  looking = setTimeout(() => { looking = null; clearLeftBehind().catch(() => {}); }, GRACE + 1000);
 }
 /** Clears what closed windows left behind: 3-way work files, 2-way spots open in the server; not the last solves. */
 export async function clearLeftBehind() {
   for (const t of await holders.sweep(lastSolves())) clearThing(t);
   lookAgain();
 }
-/** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. Resolves when it is gone. */
+/** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. Resolves when it is gone. @param {string} thing */
 export async function letGo(thing) {
   await holders.release(thing);
   // (A window that opens reads the last solve and then says that it shows it: time for that. Not for a spot: its memory is what the next
@@ -206,6 +245,7 @@ export async function letGo(thing) {
 /** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */
 export const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
 
+/** @param {string} dir @param {string} name */
 export function joinPath(dir, name, separator = '/') {
   return /[\\/]$/.test(dir) ? dir + name : dir + separator + name;
 }

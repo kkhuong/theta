@@ -1,0 +1,214 @@
+{
+  "postflop_patterns": {
+    "actions": {
+      "ip": {
+        "[]": "string"
+      },
+      "oop": {
+        "[]": "string"
+      }
+    },
+    "bunching": {
+      "method": "string",
+      "reason": "string"
+    },
+    "cached": "boolean",
+    "cancelled": "boolean",
+    "classes": {
+      "[]": {
+        "by": "string",
+        "class": "string",
+        "eq": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "eqr": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "ev": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "flops": "number",
+        "ip": {
+          "*": "number"
+        },
+        "oop": {
+          "*": "number"
+        },
+        "points": "number",
+        "same_as?": "string",
+        "share": "number"
+      }
+    },
+    "decisions": {
+      "ip": "string",
+      "oop": "string"
+    },
+    "flop_class?": "string",
+    "flop_class_row?": {
+      "by": "string",
+      "class": "string",
+      "eq": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "eqr": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "flops": "number",
+      "ip": {
+        "*": "number"
+      },
+      "oop": {
+        "*": "number"
+      },
+      "points": "number",
+      "share": "number"
+    },
+    "flop_rows?": {
+      "[]": {
+        "classes": {
+          "[]": "string"
+        },
+        "eq": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "eqr": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "ev": {
+          "ip": "number",
+          "oop": "number"
+        },
+        "flop": "string",
+        "ip": {
+          "*": "number"
+        },
+        "oop": {
+          "*": "number"
+        },
+        "weight": "number"
+      }
+    },
+    "flops": "number",
+    "flops_in_class?": "number",
+    "level": "string",
+    "line?": "string",
+    "min_flops": "number",
+    "next": "string",
+    "overall": {
+      "by": "string",
+      "class": "string",
+      "eq": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "eqr": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "flops": "number",
+      "ip": {
+        "*": "number"
+      },
+      "oop": {
+        "*": "number"
+      },
+      "points": "number",
+      "share": "number"
+    },
+    "patterns": {
+      "[]": {
+        "action": "string",
+        "by": "string",
+        "class": "string",
+        "decision": "string",
+        "diff": "number",
+        "flops": "number",
+        "frequency": "number",
+        "overall": "number",
+        "player": "string",
+        "text": "string"
+      }
+    },
+    "report?": {
+      "size_menu": "null",
+      "spot": {
+        "accuracy": "number",
+        "accuracy_of": "string",
+        "bets": {
+          "flop": {
+            "bet": "string",
+            "raise": "string"
+          },
+          "river": {
+            "bet": "string",
+            "raise": "string"
+          },
+          "turn": {
+            "bet": "string",
+            "raise": "string"
+          }
+        },
+        "ip_range": "string",
+        "max_iterations": "number",
+        "oop_range": "string",
+        "pot": "number",
+        "settle": "boolean",
+        "stack": "number"
+      }
+    },
+    "run_device?": {
+      "flops_by_device": {
+        "both": "number",
+        "cpu": "number",
+        "gpu": "number"
+      },
+      "requested": "string",
+      "source": "string",
+      "used": "string",
+      "why": "null",
+      "workers": {
+        "cpu": {
+          "threads": "number"
+        }
+      }
+    },
+    "solved?": {
+      "[]": {
+        "cards": "number",
+        "cfr_variant": "string",
+        "device": "string",
+        "exploitability_pct": "number",
+        "flop": "string",
+        "skip_reason": "null",
+        "skipped": "number",
+        "weaker_side": {
+          "gain_pct": "number",
+          "player": "string"
+        },
+        "weight": "number",
+        "worst_gain": {
+          "gain": "number",
+          "gain_pct": "number",
+          "player": "string"
+        }
+      }
+    },
+    "turn_class?": "string",
+    "turn_line?": "string"
+  }
+}

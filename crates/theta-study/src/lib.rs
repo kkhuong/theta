@@ -33,7 +33,6 @@ pub mod inputs;
 pub mod linestats;
 pub mod mode;
 pub mod models;
-pub mod objects;
 pub mod myhands;
 pub mod named;
 pub mod packs;
@@ -69,12 +68,22 @@ pub struct Output {
     pub text: String,
 }
 
-/// An operation's arguments into their type (`invalid arguments: ...` as theta-api says it).
-pub(crate) fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    objects::held(args).map_err(|e| invalid(e.to_string()))
-}
+pub(crate) use theta_runtime::objects::{call as parse, invalid};
 
-/// Said of an operation's arguments: what asks for the reason, the plain words and the way out goes by this beginning.
-pub(crate) fn invalid(e: String) -> String {
-    format!("invalid arguments: {e}")
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    /// The operations read their arguments so.
+    #[test]
+    fn a_call_is_no_list() {
+        for (name, refused) in [
+            ("postflop_save", crate::spots::save(&json!(["x", "/x.theta"])).err()),
+            ("postflop_close", crate::spots::close(&json!(["x"])).err()),
+            ("report_queue", crate::report_queue::run(&json!(["list", null, null, null, false])).err()),
+            ("postflop_solve", crate::spots::solve(&json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 7, "ante": 0, "oop_range": "AA", "ip_range": "KK", "caps": [2]})).err()),
+        ] {
+            assert!(refused.as_ref().is_some_and(|e| e.contains("an object with names is needed")), "{name}: {refused:?}");
+        }
+    }
 }

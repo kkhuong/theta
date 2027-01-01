@@ -32,6 +32,10 @@
 import { store } from './ui.js';
 import { keptIn, LARGEST, MEAN } from './stoprule.js';
 
+/** @typedef {typeof DEFAULTS} Settings */
+/** @typedef {(key: keyof Settings, value: any) => void} Listener (any: a value of any of the settings)
+ *  @type {{ autosaveMinutes: number, equityDisplay: string, confirmLeave: boolean, threads: number, fgsDepth: number, fgsDepth3way: number, fgsRulesEnabled: boolean, fgsRules: string | null, rangesLibrary: string, structuresLibrary: string, libraryFolder: string, libraryReference: string[], preflopEqr: boolean, studyMode: string, accuracyOf: string, tracker?: any }} (any: settingsdialog.js trackerSettings()) */
+
 export const DEFAULTS = {
   autosaveMinutes: 5,
   equityDisplay: 'base',
@@ -57,15 +61,27 @@ keptIn(stopRule);
 /** The study mode as the API takes it (`mode` of postflop_solve and nash). */
 export const studyMode = () => (settings.get('studyMode') === 'fast' ? 'fast' : 'default');
 
+/** @type {Set<Listener>} */
 const listeners = new Set();
 
-/** The API's `display` argument for a tournament under the chosen unit. */
-export const displayArg = () => ({ table: 'table_equity', prizes: 'regular_prizes' }[settings.get('equityDisplay')] || 'base');
+/** The API's `display` argument for a tournament under the chosen unit. @returns {'base' | 'table_equity' | 'regular_prizes'} */
+export const displayArg = () => { const d = settings.get('equityDisplay'); return d === 'table' ? 'table_equity' : d === 'prizes' ? 'regular_prizes' : 'base'; };
+
+/** Study modes as an earlier version kept them. @type {Record<string, string>} */
+const RENAMED = { break: 'fast', home: 'default' };
 
 export const settings = {
-  // A device that stored studyMode "break" (Break mode, renamed Fast mode on 2026-12-17) reads it as "fast"; "home" (Home mode, renamed Default mode on 2026-12-17) as "default".
-  get(key) { const v = store.get(`settings.${key}`, undefined); if (key === 'studyMode') { if (v === 'break') return 'fast'; if (v === 'home') return 'default'; } return v === undefined ? DEFAULTS[key] : v; },
+  /** @template {keyof Settings} K @param {K} key @returns {Settings[K]} */
+  get(key) {
+    /** @type {any} (any: what this browser kept, by an earlier version perhaps) */
+    const kept = store.get(`settings.${key}`, undefined);
+    const v = key === 'studyMode' ? RENAMED[kept] ?? kept : kept;
+    return v === undefined ? DEFAULTS[key] : v;
+  },
+  /** @template {keyof Settings} K @param {K} key @param {Settings[K]} value */
   set(key, value) { store.set(`settings.${key}`, value); for (const fn of [...listeners]) { try { fn(key, value); } catch (e) { console.error(e); } } },
+  /** @param {keyof Settings} key */
   reset(key) { try { localStorage.removeItem(`theta.settings.${key}`); } catch { /* refused */ } for (const fn of [...listeners]) fn(key, DEFAULTS[key]); },
+  /** @param {Listener} fn */
   on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 };

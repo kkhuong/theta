@@ -384,38 +384,19 @@ pub fn preset(name: &str) -> Option<Profile> {
 /// them, so an edited model is a new question (`nash` `models.seats`, `postflop_report`
 /// `villain_model.model`, `preflop_trust` `hand.models.seats`).
 pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
-    let mut a = args.clone();
-    let fix_seats = |m: &mut Value| -> Result<(), String> {
-        let dir = m.get("dir").and_then(Value::as_str).map(str::to_string);
-        if let Some(seats) = m.get_mut("seats").and_then(Value::as_object_mut) {
-            for (_, v) in seats.iter_mut() {
-                if v.is_string() {
-                    *v = json!(load(v.as_str().unwrap_or(""), dir.as_deref())?);
-                }
-            }
-        }
-        Ok(())
+    // Where the models stand (every name there, or the one said), and the folder they are read from.
+    let (models, only, dir) = match name {
+        "nash" => ("/models/seats", None, "/models/dir"),
+        "preflop_trust" => ("/hand/models/seats", None, "/hand/models/dir"),
+        "postflop_report" => ("/villain_model", Some("model"), "/villain_model/dir"),
+        _ => return Ok(args.clone()),
     };
-    match name {
-        "nash" => {
-            if let Some(m) = a.get_mut("models").filter(|m| m.is_object()) {
-                fix_seats(m)?;
-            }
+    let dir = args.pointer(dir).and_then(Value::as_str);
+    let mut a = args.clone();
+    for (k, v) in a.pointer_mut(models).and_then(Value::as_object_mut).into_iter().flatten() {
+        if let (Some(name), true) = (v.as_str(), only.is_none_or(|o| o == k)) {
+            *v = json!(load(name, dir)?);
         }
-        "preflop_trust" => {
-            if let Some(m) = a.get_mut("hand").and_then(|h| h.get_mut("models")).filter(|m| m.is_object()) {
-                fix_seats(m)?;
-            }
-        }
-        "postflop_report" => {
-            if let Some(v) = a.get_mut("villain_model").filter(|v| v.is_object()) {
-                let dir = v.get("dir").and_then(Value::as_str).map(str::to_string);
-                if let Some(m) = v.get_mut("model").filter(|m| m.is_string()) {
-                    *m = json!(load(m.as_str().unwrap_or(""), dir.as_deref())?);
-                }
-            }
-        }
-        _ => {}
     }
     Ok(a)
 }

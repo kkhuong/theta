@@ -12,8 +12,11 @@
 import { createRangeViewer } from './rangeviewer.js';
 import { h, clear, store, select } from './ui.js';
 
+/** A player whose range can stand beside. @typedef {{ id: string, label: string, [more: string]: any }} Choice (any: what draws it) */
+
 export function sideBySide(main) {
   let on = store.get('rv.sidebyside', false);
+  /** @type {Choice[]} */
   let choices = [];
   let chosen = store.get('rv.sidebyside.who', null);
   const other = createRangeViewer({ title: '', showDetail: false, onHover: (k) => main.setCursor(k) });

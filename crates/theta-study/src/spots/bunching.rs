@@ -137,13 +137,33 @@ pub(crate) fn names_nobody(v: &Value) -> bool {
     v.as_object().is_some_and(|m| !SOURCES.iter().any(|k| m.contains_key(*k))) && !matches!(method(v), Ok(None))
 }
 
+/// Whether the folded players count by a method that the program chose.
+pub(super) fn is_the_programs(v: &Value) -> bool {
+    How::of(v).is_ok_and(|h| h.by_default && h.method().is_some())
+}
+
+/// What a `bunching` argument says of the play before the flop, for a file's summary.
+#[derive(Default)]
+pub(super) struct Before {
+    pub line: Option<String>,
+    pub raised: bool,
+    pub three_bet: bool,
+    pub limped: bool,
+}
+
+pub(super) fn before_the_flop(v: &Value) -> Before {
+    // (One that cannot be read is refused by the solve and on opening.)
+    let who = Who::read(v).unwrap_or_default();
+    Before { line: who.read_from.and_then(|n| n.line), raised: who.raiser.is_some(), three_bet: who.three_bettor.is_some(), limped: who.limped == Some(true) }
+}
+
 /// Whether a `bunching` argument asks for bunching with method `m` (an argument that does not parse asks for none: the
 /// solve gives its error).
 pub fn is(v: Option<&Value>, m: BunchingMethod) -> bool {
     v.is_some_and(|v| How::of(v).is_ok_and(|h| h.is(m)))
 }
 
-fn method_name(m: BunchingMethod) -> String {
+pub fn method_name(m: BunchingMethod) -> String {
     format!("{m:?}").to_lowercase()
 }
 

@@ -1,0 +1,296 @@
+{
+  "nash": {
+    "bunching": "string",
+    "ev": {
+      "[]": "number"
+    },
+    "exploitability": {
+      "[]": "number"
+    },
+    "iterations": "number",
+    "models": {
+      "decisions": "number",
+      "equilibrium_iterations": "number",
+      "hero": "null",
+      "modelled": "number",
+      "nodes": {
+        "[]": {
+          "actions": {
+            "[]": "string"
+          },
+          "correction?": {
+            "after": {
+              "call": "number",
+              "fold": "number",
+              "raise": "number"
+            },
+            "applied": "boolean",
+            "before": {
+              "call": "number",
+              "fold": "number",
+              "raise": "number"
+            },
+            "cell": {
+              "raiser": "string",
+              "size": "string",
+              "stack": "string"
+            },
+            "evidence": "string",
+            "n": "null",
+            "note": "string",
+            "situation": {
+              "effective_bb": "number",
+              "faced_bb": "number",
+              "faced_pct": "number",
+              "raiser": "string",
+              "size": "string",
+              "stack": "string"
+            }
+          },
+          "equilibrium?": {
+            "allin?": "number",
+            "call": "number",
+            "fold": "number",
+            "raise?": "number"
+          },
+          "evidence": "string",
+          "frequencies?": {
+            "allin?": "number",
+            "call": "number",
+            "fold": "number",
+            "raise?": "number"
+          },
+          "model_position?": "string",
+          "model_spot?": "string",
+          "path": "string",
+          "seat": "string",
+          "spot": "string",
+          "targets?": {
+            "call": {
+              "evidence": "string",
+              "n": "null",
+              "uncorrected?": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "null",
+              "uncorrected?": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "null",
+              "uncorrected?": "number",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "seats": {
+        "*": {
+          "evidence": {
+            "estimated": "number",
+            "measured": "number",
+            "measured_samples": "number"
+          },
+          "kind": "string",
+          "model": "string"
+        }
+      },
+      "trust": "null"
+    },
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "frequency": "number",
+            "range": "string"
+          }
+        },
+        "led_off?": {
+          "action": "string",
+          "at": "string",
+          "frequency": "number",
+          "player": "number",
+          "seat": "string"
+        },
+        "not_a_strategy?": "boolean",
+        "path": "string",
+        "player": "number",
+        "reached": "number",
+        "reached_text": "string",
+        "seat": "string",
+        "study?": {
+          "hook": {
+            "action": "string",
+            "flow": "string",
+            "path": "string",
+            "seat": "number",
+            "seat_name": "string"
+          },
+          "note": "string",
+          "steps": {
+            "[]": "string"
+          }
+        },
+        "type": "string"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "start_equity": {
+      "[]": "number"
+    }
+  },
+  "preflop_trust": {
+    "cancelled": "boolean",
+    "hero": "string",
+    "note": "string",
+    "points": {
+      "[]": {
+        "ev_vs_adapting": "number",
+        "ev_vs_mix": "number",
+        "ev_vs_read": "number",
+        "hero": "string",
+        "hero_exploitability": "number",
+        "iterations": "number",
+        "note": "string",
+        "seconds": "number",
+        "trust": "number",
+        "worst_case": "number"
+      }
+    },
+    "result": {
+      "bunching": "string",
+      "ev": {
+        "[]": "number"
+      },
+      "exploitability": {
+        "[]": "number"
+      },
+      "iterations": "number",
+      "models": {
+        "decisions": "number",
+        "equilibrium_iterations": "number",
+        "hero": "string",
+        "modelled": "number",
+        "nodes": {
+          "[]": {
+            "actions": {
+              "[]": "string"
+            },
+            "equilibrium?": {
+              "allin?": "number",
+              "call": "number",
+              "fold": "number",
+              "raise?": "number"
+            },
+            "evidence": "string",
+            "frequencies?": {
+              "allin?": "number",
+              "call": "number",
+              "fold": "number",
+              "raise?": "number"
+            },
+            "model_position?": "string",
+            "model_spot?": "string",
+            "path": "string",
+            "seat": "string",
+            "spot": "string",
+            "targets?": {
+              "call": {
+                "evidence": "string",
+                "n?": "null",
+                "note?": "string",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n?": "null",
+                "note?": "string",
+                "value": "number"
+              },
+              "raise?": {
+                "evidence": "string",
+                "n": "null",
+                "value": "number"
+              }
+            }
+          }
+        },
+        "seats": {
+          "*": {
+            "evidence": {
+              "estimated": "number",
+              "measured": "number",
+              "measured_samples": "number"
+            },
+            "kind": "string",
+            "model": "string"
+          }
+        },
+        "trust": "number",
+        "trust_readout": {
+          "ev_vs_adapting": "number",
+          "ev_vs_mix": "number",
+          "ev_vs_read": "number",
+          "hero": "string",
+          "hero_exploitability": "number",
+          "note": "string",
+          "trust": "number",
+          "worst_case": "number"
+        }
+      },
+      "nodes": {
+        "[]": {
+          "actions": {
+            "[]": {
+              "action": "string",
+              "frequency": "number",
+              "range": "string"
+            }
+          },
+          "led_off?": {
+            "action": "string",
+            "at": "string",
+            "frequency": "number",
+            "player": "number",
+            "seat": "string"
+          },
+          "not_a_strategy?": "boolean",
+          "path": "string",
+          "player": "number",
+          "reached": "number",
+          "reached_text": "string",
+          "seat": "string",
+          "study?": {
+            "hook": {
+              "action": "string",
+              "flow": "string",
+              "path": "string",
+              "seat": "number",
+              "seat_name": "string"
+            },
+            "note": "string",
+            "steps": {
+              "[]": "string"
+            }
+          },
+          "type": "string"
+        }
+      },
+      "seats": {
+        "[]": "string"
+      },
+      "start_equity": {
+        "[]": "number"
+      }
+    },
+    "seconds": "number",
+    "trust": "number",
+    "unit": "null"
+  }
+}
