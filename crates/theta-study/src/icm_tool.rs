@@ -132,6 +132,8 @@ struct BustOut {
     chips_to: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chips_to_seat: Option<String>,
+    /// Whether the winner, or the biggest of those who share, has him covered: nobody busts in one hand against fewer chips.
+    in_one_hand: bool,
     /// What the one asked about is worth then, and how much more that is than now.
     equity: f64,
     gain: f64,
@@ -210,12 +212,14 @@ impl Field<'_> {
     fn bust_out(&self, out: usize, chips_to: ChipsTo, now: f64) -> BustOut {
         let winners = self.winners(out, chips_to);
         let equity = self.worth_without(out, &winners);
+        let in_one_hand = winners.iter().any(|&i| self.stacks[i] >= self.stacks[out]);
         let winner = <[usize; 1]>::try_from(winners).ok().map(|[only]| only);
         BustOut {
             player: out,
             seat: self.seat(out),
             chips_to: winner,
             chips_to_seat: winner.and_then(|i| self.seat(i)),
+            in_one_hand,
             equity,
             gain: equity - now,
         }
@@ -342,6 +346,19 @@ mod tests {
         let heads_up =
             json!({"stacks": [10, 20], "payouts": [3, 2], "player": 1, "chips_to": "others"});
         assert_eq!(winners(heads_up), [1]);
+    }
+
+    /// 9 cannot bust 30 in one hand; 30 can bust 9, and equal stacks each other.
+    #[test]
+    fn who_does_not_cover_him_cannot_bust_him_in_one_hand() {
+        let covered = |stacks: Value| -> Vec<Value> {
+            let args = json!({"stacks": stacks, "payouts": [3, 2], "player": 0});
+            let answer = bust_outs(&args).unwrap().json;
+            let rows = answer["busts"].as_array().unwrap();
+            rows.iter().map(|row| row["in_one_hand"].clone()).collect()
+        };
+        assert_eq!(covered(json!([20, 9, 30])), [true, false]);
+        assert_eq!(covered(json!([20, 15, 15])), [true, true]);
     }
 
     #[test]

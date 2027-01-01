@@ -1458,7 +1458,7 @@ export interface Answers {
   equity: { by_hand?: Record<string, number>; equities: Array<number>; equity: number; lose?: number; outcomes: Record<string, number>; tie?: number; win?: number; };
   icm: { equities: Array<number>; };
   icm_bust_outs: {
-    busts: Array<{ chips_to: number; chips_to_seat?: string; equity: number; gain: number; player: number; seat?: string; }>;
+    busts: Array<{ chips_to: number; chips_to_seat?: string; equity: number; gain: number; in_one_hand: boolean; player: number; seat?: string; }>;
     equity: number;
     player: number;
     seat: string;

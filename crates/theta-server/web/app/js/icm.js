@@ -207,17 +207,19 @@ export function icmTool() {
       const at = ++asked;
       const a = await run('icm_bust_outs', { stacks: r.all, payouts: r.seats || r.payouts, player: me, chips_to: /^\d/.test(f.chipsTo) ? Number(f.chipsTo) : f.chipsTo, at_table: r.table.length });
       if (at !== asked) return;
+      const notInOneHand = 'Has fewer chips than the player who busts: it takes more than one hand';
       const winnerOf = (b) => (b.chips_to == null ? 'The others' : b.chips_to === me ? 'You' : names[b.chips_to]);
-      const rows = a.busts.map((b) => h('tr', null, h('td', null, names[b.player]), h('td', { class: 'num' }, fmt.bb(r.all[b.player] / CHIPS)), h('td', null, winnerOf(b)),
+      const rows = a.busts.map((b) => h('tr', { class: b.in_one_hand ? '' : 'faint' }, h('td', null, names[b.player]), h('td', { class: 'num' }, fmt.bb(r.all[b.player] / CHIPS)), h('td', { title: b.in_one_hand ? null : notInOneHand }, `${winnerOf(b)}${b.in_one_hand ? '' : ' *'}`),
         h('td', { class: 'num' }, sat ? fmt.pct1(b.equity) : fmt.money(b.equity)),
         h('td', { class: 'num' }, sat ? `${fmt.signed(b.gain * 100, 1)} pts` : fmt.signed(b.gain, 2))));
       // (With nobody else at the table, the chips of who busts there are yours: then you did not fold.)
-      const folds = f.chipsTo !== 'player' && !a.busts.some((b) => b.chips_to === me);
-      const then = f.chipsTo === 'player' ? `If ${labels[me]} busts another player:`
+      const youWin = a.busts.length > 0 && a.busts.every((b) => b.chips_to === me);
+      const folds = !a.busts.some((b) => b.chips_to === me);
+      const then = youWin ? `If ${labels[me]} busts ${r.all.length === 2 ? names[1 - me] : 'another player'}:`
         : `If another player busts${folds ? ` while ${labels[me]} folds` : ''}${f.chipsTo === 'others' && folds ? ` (${labels[me]} gets none of the chips, the others at their table share them by the size of their stacks)` : ''}:`;
       clear(box,
         h('p', { class: 'small muted' }, `${labels[me]} ${sat ? `wins a seat ${fmt.pct1(a.equity)} of the time` : `is worth ${fmt.money(a.equity)}`} now. ${then}`),
-        rows.length ? h('div', { class: 'tl-scroll' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Busts'), h('th', { class: 'num' }, 'Stack (bb)'), h('th', null, 'Chips to'), h('th', { class: 'num' }, sat ? 'Seat chance' : 'Equity'), h('th', { class: 'num' }, 'Gain'))), h('tbody', null, rows)))
+        rows.length ? h('div', { class: 'tl-scroll' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Busts'), h('th', { class: 'num' }, 'Stack (bb)'), h('th', null, 'Chips to'), h('th', { class: 'num' }, sat ? 'Seat chance' : 'Equity'), h('th', { class: 'num' }, 'Gain'))), h('tbody', null, rows)), a.busts.some((b) => !b.in_one_hand) ? h('p', { class: 'small muted' }, `* ${notInOneHand}.`) : null)
           : h('p', { class: 'small muted' }, `Nobody but ${labels[me]} and ${names[Number(f.chipsTo)]}, who gets the chips, is left to bust.`));
     };
     const redraw = () => drawBusts().catch((e) => clear(box, problemEl(e, { small: true })));

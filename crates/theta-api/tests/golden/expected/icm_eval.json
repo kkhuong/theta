@@ -34,6 +34,7 @@
             "seat": "SB",
             "chips_to": 2,
             "chips_to_seat": "BB",
+            "in_one_hand": true,
             "equity": 36.6666667,
             "gain": 3.33333333
           },
@@ -42,6 +43,7 @@
             "seat": "BB",
             "chips_to": 1,
             "chips_to_seat": "SB",
+            "in_one_hand": true,
             "equity": 36.6666667,
             "gain": 3.33333333
           }
@@ -65,6 +67,7 @@
             "seat": "SB",
             "chips_to": 2,
             "chips_to_seat": "BB",
+            "in_one_hand": true,
             "equity": 36.6666667,
             "gain": 3.33333333
           },
@@ -73,6 +76,7 @@
             "seat": "BB",
             "chips_to": 1,
             "chips_to_seat": "SB",
+            "in_one_hand": true,
             "equity": 36.6666667,
             "gain": 3.33333333
           }
@@ -96,6 +100,7 @@
             "seat": "SB",
             "chips_to": 0,
             "chips_to_seat": "BTN",
+            "in_one_hand": true,
             "equity": 43.3333333,
             "gain": 10.0
           },
@@ -104,6 +109,7 @@
             "seat": "BB",
             "chips_to": 0,
             "chips_to_seat": "BTN",
+            "in_one_hand": true,
             "equity": 43.3333333,
             "gain": 10.0
           }
@@ -127,6 +133,7 @@
             "seat": "SB",
             "chips_to": 2,
             "chips_to_seat": "BB",
+            "in_one_hand": true,
             "equity": 36.6666667,
             "gain": 3.33333333
           }
@@ -149,6 +156,7 @@
             "seat": "SB",
             "chips_to": 2,
             "chips_to_seat": "BB",
+            "in_one_hand": true,
             "equity": 9.09090909,
             "gain": 0.87984238
           },
@@ -157,18 +165,21 @@
             "seat": "BB",
             "chips_to": 1,
             "chips_to_seat": "SB",
+            "in_one_hand": false,
             "equity": 9.09090909,
             "gain": 0.87984238
           },
           {
             "player": 3,
             "chips_to": 4,
+            "in_one_hand": true,
             "equity": 11.7307692,
             "gain": 3.51970252
           },
           {
             "player": 4,
             "chips_to": 3,
+            "in_one_hand": false,
             "equity": 11.7307692,
             "gain": 3.51970252
           }

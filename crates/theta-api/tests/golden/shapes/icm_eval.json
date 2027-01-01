@@ -14,6 +14,7 @@
         "chips_to_seat?": "string",
         "equity": "number",
         "gain": "number",
+        "in_one_hand": "boolean",
         "player": "number",
         "seat?": "string"
       }
