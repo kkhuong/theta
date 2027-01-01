@@ -1270,6 +1270,7 @@ dependencies = [
  "postgres",
  "serde_json",
  "theta-api",
+ "theta-runtime",
 ]
 
 [[package]]
