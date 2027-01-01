@@ -13,6 +13,7 @@ import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { rareNote } from './rarenote.js';
 import { qualityNote, solvingOnNote } from './qualitynote.js';
+import { goodText } from './qualitymodel.js';
 import { notSampledOn } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
@@ -164,7 +165,8 @@ export function preflopSims({ edit, classic, flop }) {
       const failed = which() === 'main' && solver.current?.state === 'failed' && solver.current.error;
       const help = notSampledOn(args) || which() !== 'main' ? null : solver.goOn;
       const quality = solver.busy() && which() === 'main' ? solvingOnNote(solver.cancel) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo', marked: !!nd.shown.mark });
-      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, rareNote(nd.shown, nd.seats, nd.labelAt)].filter(Boolean);
+      const good = solver.busy() ? '' : goodText(nd.shown.quality);
+      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, good ? h('p', { class: 'small muted' }, good) : null, rareNote(nd.shown, nd.seats, nd.labelAt)].filter(Boolean);
       return notes.length ? h('div', null, notes) : null;
     },
     onNode: (nd) => store.set('preflop.simPath', nd.path),

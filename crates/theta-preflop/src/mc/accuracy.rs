@@ -31,7 +31,8 @@ const LOOK_EVERY: u64 = 256;
 /// The bucket of a hand plays as the strategy has it: nodelocks leave it no choice.
 const AS_PLAYED: u8 = u8::MAX;
 
-/// What one player could still win by playing otherwise, in the unit of the hand's EVs.
+/// What one player could still win by playing otherwise on the hand's first street, in the unit of the hand's EVs. What he could win by playing otherwise on a
+/// later one is not in it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gain {
@@ -39,7 +40,8 @@ pub struct Gain {
     pub at_least: f64,
     /// Its standard error.
     pub error: f64,
-    /// What the best reply to all the deals wins on those same deals.
+    /// What the best reply to all the deals wins on those same deals: more than the truth on average. A single value has the noise of its deals, about
+    /// [`Self::error`], and can be below it.
     pub at_most: f64,
 }
 
@@ -50,10 +52,13 @@ pub struct Accuracy {
     /// The deals the strategies were learnt from, and the new ones they were measured with, for each player.
     pub learnt_from: u64,
     pub deals_each: u64,
-    /// Whether the hand is played on after its first street. Then the deals are far too few: with [`MOST`] of them
+    /// Whether the hand is played on after its first street: then the gains are not all that could be won. And the deals are far too few: with [`MOST`] of them
     /// [`Gain::at_least`] was up to 3 times too small for the worst seat and [`Gain::at_most`] up to 8 times too large
     /// (results/answer_quality_2027-01-01, `how_many_deals.tsv`).
     pub plays_on: bool,
+    /// Whether a decision of the first street is held to a frequency (not hand by hand): what its player could win while he keeps to it nobody measures, and
+    /// his gain here leaves it out.
+    pub holds_a_frequency: bool,
     /// By player.
     pub gains: Vec<Gain>,
     pub decisions: Vec<Learnt>,
@@ -140,6 +145,7 @@ impl McSolver {
                 learnt_from: learnt,
                 deals_each,
                 plays_on: self.plays_on(),
+                holds_a_frequency: self.holds_a_frequency(),
                 gains,
                 decisions: self.learnt(),
             });
@@ -242,6 +248,12 @@ impl McSolver {
             error: (variance / FOLDS as f64).sqrt(),
             at_most: won(&self.best_reply(&own, plays, &all), &all, weight),
         })
+    }
+
+    fn holds_a_frequency(&self) -> bool {
+        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let mut decisions = self.nodes.iter().filter_map(Node::decision);
+        decisions.any(|d| d.street == street && d.store.target.is_some())
     }
 
     /// Whether there is betting on a street after the first.

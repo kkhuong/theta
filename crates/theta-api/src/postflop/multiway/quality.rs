@@ -11,6 +11,10 @@ use theta_runtime::quality::{
 /// A decision the hand comes to less often than this is not vouched for by the gain of the hand.
 const SELDOM: f64 = 0.01;
 
+/// What is said beside the hand's gain at a decision. (Of 2,817 decisions the hand comes to more often than [`SELDOM`], in hands that are good, 446 had a gain
+/// of their own above 0.3 %, 5.7 % at worst.)
+const OF_THE_HAND: &str = " (that is the whole hand's: of this decision alone nobody measured it)";
+
 /// `pot`: what it is worth in the unit of the gains.
 pub fn of_hand(gains: &[f64], pot: f64, iterations: u64) -> Quality {
     Quality::of(measured(gains, pot, iterations))
@@ -57,7 +61,9 @@ pub fn put(nodes: &mut [Value], gains: &[f64], pot: f64, iterations: u64) {
                 ..NotGood::new(Problem::Unknown, text)
             });
         }
-        node["quality"] = json!(Quality::of(m));
+        let mut quality = Quality::of(m);
+        quality.text.push_str(OF_THE_HAND);
+        node["quality"] = json!(quality);
     }
 }
 

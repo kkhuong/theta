@@ -12,7 +12,7 @@ exports, the Library.
 | Field | |
 |---|---|
 | `verdict` | `good`. `rough`: which hands do what, not how often. `not_converged`: no number to go by. `not_measured`: nobody knows; never taken for good |
-| `gain` | null where it is not measured. The most a player could still win by playing otherwise while the others stay as they are. `of: "hand"`: % of the pot the hand began with. `of: "decision"`: from here on, % of the pot here. `of: "all_seats"`: of a sampled hand before the flop, all players together, % of the pot it began with. Up to `good_pct` it is good, up to `rough_pct` rough. A sampled one is known by a `bound`: `at_most` or `at_least` |
+| `gain` | null where it is not measured. The most a player could still win by playing otherwise while the others stay as they are. `of: "hand"`: % of the pot the hand began with. `of: "decision"`: from here on, % of the pot here. `of: "all_seats"`: of a sampled hand before the flop, all players together, % of the pot it began with; `"all_seats_before_the_flop"`: the same where it is played on, by playing otherwise before the flop only. Up to `good_pct` it is good, up to `rough_pct` rough. A sampled one is known by a `bound`: `at_most` or `at_least` |
 | `moved` | sampled hands before the flop: how many points the frequencies moved for the last doubling of the deals, at the decision (`line`) where it was most; up to `target_pp` it is good |
 | `about_equal_ev` | the one rule of what is about equal (`Quality::too_close`), for grades too: two actions of one hand whose EVs are nearer than this are about equal. In the unit of the answer's EVs. Null: nobody knows, which does not mean that they are equal |
 | `not_good` | `what` is not: `hand`, `decision` (`line`), `hands`, `rare_line` (solved, for ranges that hardly ever come), `model` (EVs against a player model), `stale`, `stopped`, `unknown` |
@@ -39,12 +39,14 @@ stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/ans
 - **A decision after the flop** (`postflop_node`, `postflop_study`, `postflop_why`, ...): the decision's own gain, as `postflop_accuracy_at` measures it. A solve good as a whole can hold a decision nobody comes to, which is
   not solved.
 - **Other sizes at a decision** (`postflop_other_sizes`): the least good of the two solves and the solved hand there.
-- **Three players and more**: the largest gain, of the whole hand: what can be won from one decision on is not measured there. Each decision says how often the betting comes there (`reached`); under 1 % it is
+- **Three players and more**: the largest gain, of the whole hand: what can be won from one decision on is not measured there. Each decision says how often the betting comes there (`reached`); under 1 % it is (and above it the gain is still the whole hand's, as the text says: of 2,817 such decisions in good hands 446 had more than 0.3 % of their own, 5.7 % at worst)
   `not_measured`.
 - **Before the flop, push or fold** (`nash`): each player's gain is counted.
 - **Before the flop, sampled** (`engine: "monte_carlo"`): measured on new deals after the run, 3 to 6 % of its time. They give two bounds; `gain` is the one that proves something, and null where neither does. Each decision of `nodes` has its own `quality`. A `.theta` file keeps it
   (`settings.accuracy`); an `.hrcz` can't, and is measured when it is loaded whole.
-- **The same with play after the flop** (`postflop` of `nash`): it takes millions of new deals until a bound proves anything, so `gain` is mostly null and the verdict `not_measured` at best. `moved` holds.
+- **The same with play after the flop** (`postflop` of `nash`): the gain is `all_seats_before_the_flop`, what could be won by playing otherwise before the flop only. How well the play after it is solved nobody
+  measures, so the verdict is `not_measured` at best. It is `null` where too few new hands were dealt for a bound to prove anything.
+- **A hand held to a frequency** (`frequency_locks`): `not_measured` at best: what that player could win there is not measured.
 - **Several solves in one answer** (a report, My Hands, best size): the worst of them, named in `text`.
 - **Against a player model**: `gain` is that of the seats that learn, and the verdict is `not_measured`: how far the EVs are off depends on what the model does where the solution is indifferent, and nobody
   measured it.

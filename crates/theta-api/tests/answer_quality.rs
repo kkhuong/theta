@@ -489,3 +489,44 @@ fn a_sampled_hand_played_on_after_the_flop_says_only_what_is_proven() {
     assert!(many.moved.is_some() && many.text.contains("too few new hands"));
     assert_eq!(solved(2_000).verdict, Verdict::NotConverged);
 }
+
+/// Shown in another unit the EVs have other numbers; the gain is the same share of the pot, and what is about equal goes with the EVs.
+#[test]
+fn the_unit_shown_changes_no_gain() {
+    for (engine, iterations) in [("enumerated", 20), ("monte_carlo", 30_000)] {
+        let shown = |display: Value| {
+            let args = hand(
+                json!({"engine": engine, "iterations": iterations, "threads": 1, "display": display}),
+            );
+            let (json, q) = asked("nash", args);
+            (
+                json["start_equity"][0].as_f64().unwrap(),
+                q.gain.unwrap().pct,
+                q.about_equal_ev.unwrap(),
+            )
+        };
+        let (stack, gain, about_equal) = shown(Value::Null);
+        let (share, same_gain, about_equal_share) = shown(json!("table_equity"));
+        assert!(share != stack, "another unit");
+        assert!(
+            (gain - same_gain).abs() < 1e-9 * gain,
+            "{engine}: {gain} {same_gain}"
+        );
+        let factor = share / stack;
+        assert!(
+            (about_equal * factor - about_equal_share).abs() < 1e-9 * about_equal,
+            "{engine}"
+        );
+    }
+}
+
+/// A decision held to a frequency: what its player could win there nobody measures, so the hand is not good, whatever the others could win.
+#[test]
+fn a_hand_held_to_a_frequency_is_never_good() {
+    let locks = json!([{"node": 0, "targets": [-1, 0.3], "edge": [0, 0]}]);
+    let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 0, "engine": "monte_carlo",
+        "iterations": 3_000_000, "threads": 4, "frequency_locks": locks});
+    let (_, q) = asked("nash", args);
+    assert!(q.verdict >= Verdict::NotMeasured, "{q:?}");
+    assert!(q.text.contains("locked to a frequency"), "{}", q.text);
+}

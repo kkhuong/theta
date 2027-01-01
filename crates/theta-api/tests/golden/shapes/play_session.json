@@ -479,6 +479,12 @@
             "pct": "number",
             "rough_pct": "number"
           },
+          "not_good?": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
           "text": "string",
           "verdict": "string"
         },
@@ -487,6 +493,7 @@
         "street": "number",
         "street_bet_bb": "number",
         "to_call_bb": "number",
+        "too_close": "boolean",
         "verdict": "string"
       }
     },
@@ -513,6 +520,12 @@
         "of": "string",
         "pct": "number",
         "rough_pct": "number"
+      },
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
       },
       "text": "string",
       "verdict": "string"

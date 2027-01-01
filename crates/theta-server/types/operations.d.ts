@@ -5069,6 +5069,7 @@ export interface Answers {
           street: number;
           street_bet_bb: number;
           to_call_bb: number;
+          too_close: boolean;
           verdict: string;
         }>;
         level: number;
@@ -5447,12 +5448,19 @@ export interface Answers {
       movement_pp?: number;
       moves: Array<{ to?: number; type: string; }>;
       pot_bb: number;
-      quality: { about_equal_ev: number; gain: { good_pct: number; of: string; pct: number; rough_pct: number; }; text: string; verdict: string; };
+      quality: {
+        about_equal_ev: number;
+        gain: { good_pct: number; of: string; pct: number; rough_pct: number; };
+        not_good?: Array<{ text: string; what: string; }>;
+        text: string;
+        verdict: string;
+      };
       settled: boolean;
       source: string;
       street: number;
       street_bet_bb: number;
       to_call_bb: number;
+      too_close: boolean;
       verdict: string;
     }>;
     finished?: boolean;
@@ -5460,7 +5468,13 @@ export interface Answers {
     hands?: Array<{ allin_ev_bb: number; big_blind: number; ev_loss_bb: number; hand: number; net_bb: number; your_cards: Array<string>; }>;
     history: string;
     level?: number;
-    quality: { about_equal_ev: number; gain: { good_pct: number; of: string; pct: number; rough_pct: number; }; text: string; verdict: string; };
+    quality: {
+      about_equal_ev: number;
+      gain: { good_pct: number; of: string; pct: number; rough_pct: number; };
+      not_good?: Array<{ text: string; what: string; }>;
+      text: string;
+      verdict: string;
+    };
     result?: { allin_equity: null; allin_ev_bb: number; net_bb: number; showdown: boolean; };
     session: string;
     stats?: {

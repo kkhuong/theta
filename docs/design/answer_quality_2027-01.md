@@ -89,10 +89,12 @@ best reply is chosen on seven eighths of the deals, with the solve's own regrets
 deals it was chosen on it is *at most* that, which with few deals is mostly their noise: 17 % of the pot on a hand with 0.9 %. One deal a player for every 1,000 of the
 solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), and single runs as little as 30 %.
 
-**Only what a bound proves counts.** The upper bound where it is within the limits; the lower one, less two errors, where that is beyond them; else the gain is `not_measured`. The lower bound never makes a hand
-good: it comes from a reply that was learnt, and can be far too low however small its error is.
+**Only what a bound proves counts.** The upper bound, with two standard errors more, where it is within the limits; the lower one, less two errors, where that is beyond them; else the gain is `not_measured`. The lower bound never makes a hand
+good: it comes from a reply that was learnt, and can be far too low however small its error is. The upper one is above the truth on average, and a single value has the noise of its deals: of 160 hands (40 seeds each of `hu10`, `hu25r` twice, `ft3`) the truth was above
+it in 19, by up to 0.18 % of the pot, and in none with two errors more (`bounds.tsv`). Who looks many times and stops at the first good look needs more errors than two.
 
-**With play after the flop it takes far more deals.** A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
+**With play after the flop it says what could be won before the flop.** The reply plays otherwise on the first street only; the play after it stays as it is. Heads-up with 5bb a hand that had 0.28 % left by this measure
+lost 0.7 and 0.9 % to a player who learnt everything anew. So such a hand is `not_measured` as a whole, whatever the gain. And it takes far more deals: A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
 the seat that could win most, % of the pot:
 
 | New deals for each player | At least | At most | Time, 4 cores |
@@ -103,7 +105,7 @@ the seat that could win most, % of the pot:
 | 10 million | 2.0 ± 0.01 | 2.3 | 184 s |
 
 Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. A solve that stops by itself
-deals as many as tell (theta-preflop, `mc/settled.rs`); one with a number of hands takes 20,000, and mostly says `not_measured`; the verdict then goes by how far the frequencies moved.
+deals as many as tell (theta-preflop, `mc/settled.rs`); one with a number of hands takes 20,000, and mostly knows no gain; the verdict goes by how far the frequencies moved.
 
 | Candidate | Why, or why not |
 |---|---|

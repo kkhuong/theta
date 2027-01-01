@@ -160,7 +160,7 @@ theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "dept
 Push or fold is `good` as it comes. A sampled hand is often not: it needs a small `gain` (of all players together), and frequencies that hardly moved any more (`moved`, in points).
 A hand with six players and raises takes tens of millions of deals.
 
-**With play after the flop (`postflop`) it is mostly `not_measured`**: where `gain` is null, nobody knows how much a player could still win. Go by `moved` then:
+**With play after the flop (`postflop`) it is `not_measured` at best**: `gain` is then only what could be won before the flop, or null, and nobody knows how well the play after it is solved. Go by `moved`:
 once its `pp` is at most `target_pp` and `not_good` names nothing else, say which hands raise, call and fold and the rough frequencies, and that how good they are is not checked. No EVs, and no
 "this hand is better raised" where a hand mixes.
 

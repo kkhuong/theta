@@ -6,7 +6,7 @@ import { potPct as pct } from './problem.js';
 /** @typedef {'solve_on' | 'solve_spot' | 'measure'} Do */
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
- * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats', pct: number, good_pct: number, rough_pct: number, bound?: 'at_most' | 'at_least' | null } | null,
+ * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bound?: 'at_most' | 'at_least' | null } | null,
  *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
@@ -18,10 +18,16 @@ const WORDS = {
 
 /** How much can still be won, and by whom. @param {NonNullable<Quality['gain']>} g */
 function gainText(g) {
-  const who = g.of === 'all_seats' ? 'the players together' : 'a player';
+  const who = g.of.startsWith('all_seats') ? 'the players together' : 'a player';
   const bound = g.bound ? { at_most: 'at most ', at_least: 'at least ' }[g.bound] : '';
-  return `${who} could still win ${bound}${pct(g.pct)} of the pot${g.of === 'decision' ? ' here' : ''} by playing differently`;
+  return `${who} could still win ${bound}${pct(g.pct)} of the pot${g.of === 'decision' ? ' here' : ''} by playing differently${g.of === 'all_seats_before_the_flop' ? ' before the flop' : ''}`;
 }
+
+/** Said where a loss is within what the solve can tell apart (`too_close` of an answer). */
+export const TOO_CLOSE = 'Too close to call: the loss is smaller than what this solve can tell apart.';
+
+/** One quiet line for an answer that is good, which has no note: how exact it is; '' for any other. @param {Quality | null | undefined} q */
+export const goodText = (q) => (q?.verdict === 'good' ? `Solved. ${measuredText(q)}` : '');
 
 /** What was measured, in one sentence; '' where nothing was. @param {Quality} q */
 export function measuredText(q) {

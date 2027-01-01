@@ -708,6 +708,7 @@
               },
               "about_equal_ev": 0.00296118385
             },
+            "too_close": false,
             "source": "blueprint",
             "grid": {
               "$array_len": 169,

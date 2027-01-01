@@ -15,11 +15,16 @@
 //! What the measure says of one solve with more and more new deals, up to MOST (500,000): how many are enough. Spots that end in `post` have one bet size after
 //! the flop, hands grouped by class.
 //!
+//!   ... --example mc_accuracy -- bounds SPOT SOLVE_DEALS MEASURE_DEALS
+//!
+//! How often the truth is above the upper bound of a seat, and of all seats together, in 40 measures: the bound as it is, and with errors added to it.
+//!
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
 
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::hands::class_weight;
+use theta_preflop::mc::settled::AllSeats;
 use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::rare;
@@ -37,6 +42,9 @@ fn main() {
     if a[0] == "hands" {
         return hands(&a[1], number(2, 100_000_000));
     }
+    if a[0] == "bounds" {
+        return bounds(&a[1], number(2, 300_000), number(3, 20_000));
+    }
     if a[0] == "deals" {
         return by_deals(&a[1], number(2, 1_000_000), number(3, 500_000));
     }
@@ -46,23 +54,32 @@ fn main() {
     let started = std::time::Instant::now();
     let mc = of.solved(solve, seed, MAX_ACTIVE);
     let solved = started.elapsed().as_secs_f64();
-    let Spot {
-        setup,
-        model,
-        rules,
-        pot,
-        ..
-    } = of;
-    let n = setup.players();
-    let mut exact = Solver::with_rules(
-        setup,
-        model,
-        MAX_ACTIVE,
-        AlgorithmKind::FictitiousPlay,
-        &rules,
-        CheckRules::app(false),
-    )
-    .unwrap();
+    let (pot, n) = (of.pot, of.setup.players());
+    let mut exact = counted(&of, &mc);
+    let without: Vec<f64> = (0..n).map(|p| exact.exploitability(p).unwrap()).collect();
+    exact.set_bunching(Bunching::Folded).unwrap();
+    let started = std::time::Instant::now();
+    let gains = mc.gains(measure, threads, seed + 1000).unwrap();
+    println!("{}: {} decisions, {solve} deals in {solved:.2} s; measured with {measure} a player in {:.2} s", a[0], mc.nodes.iter().filter(|n| n.decision().is_some()).count(), started.elapsed().as_secs_f64());
+    for (p, g) in gains.iter().enumerate().take(n) {
+        let pct = |x: f64| x / pot * 100.0;
+        println!(
+            "  player {p}: true {:.3} % ({:.3} if the cards of those who folded are left out), measured {:.3} ± {:.3}, at most {:.3}",
+            pct(exact.exploitability(p).unwrap()),
+            pct(without[p]),
+            pct(g.at_least),
+            pct(g.error),
+            pct(g.at_most)
+        );
+    }
+}
+
+/// The strategies of `mc` in the enumerated engine, which counts every hand and board.
+fn counted(of: &Spot, mc: &McSolver) -> Solver {
+    let (setup, model, check) = (of.setup.clone(), of.model.clone(), CheckRules::app(false));
+    let algorithm = AlgorithmKind::FictitiousPlay;
+    let mut exact =
+        Solver::with_rules(setup, model, MAX_ACTIVE, algorithm, &of.rules, check).unwrap();
     let places = rare::exact_decisions(&exact);
     for node in &mc.nodes {
         let NodeKind::Decision(d) = &node.kind else {
@@ -77,20 +94,43 @@ fn main() {
             .collect();
         exact.set_strategy(at, &rows).unwrap();
     }
-    let without: Vec<f64> = (0..n).map(|p| exact.exploitability(p).unwrap()).collect();
-    exact.set_bunching(Bunching::Folded).unwrap();
-    let started = std::time::Instant::now();
-    let gains = mc.gains(measure, threads, seed + 1000).unwrap();
-    println!("{}: {} decisions, {solve} deals in {solved:.2} s; measured with {measure} a player in {:.2} s", a[0], places.len(), started.elapsed().as_secs_f64());
-    for (p, g) in gains.iter().enumerate().take(n) {
-        let pct = |x: f64| x / pot * 100.0;
+    exact
+}
+
+fn bounds(name: &str, solve: u64, measure: u64) {
+    const MEASURES: u64 = 40;
+    const ERRORS: [f64; 4] = [0.0, 1.0, 2.0, 3.0];
+    let of = spot(name);
+    let (players, in_pct) = (of.setup.players(), 100.0 / of.pot);
+    let (mut seats_over, mut hands_over, mut worst) = ([0; 4], [0; 4], [0.0f64; 4]);
+    for seed in 1..=MEASURES {
+        let mc = of.solved(solve, seed, MAX_ACTIVE);
+        let mut exact = counted(&of, &mc);
+        exact.set_bunching(Bunching::Folded).unwrap();
+        let truth: Vec<f64> = (0..players)
+            .map(|p| exact.exploitability(p).unwrap())
+            .collect();
+        let gains = mc.gains(measure, threads(), seed + 1000).unwrap();
+        let together = AllSeats::of(&gains);
+        for (i, errors) in ERRORS.into_iter().enumerate() {
+            let below = |truth: f64, at_most: f64, error: f64| truth - at_most - errors * error;
+            seats_over[i] += gains
+                .iter()
+                .zip(&truth)
+                .filter(|(g, t)| below(**t, g.at_most, g.error) > 0.0)
+                .count();
+            let all = below(truth.iter().sum(), together.at_most, together.error);
+            hands_over[i] += usize::from(all > 0.0);
+            worst[i] = worst[i].max(all * in_pct);
+        }
+    }
+    for (i, errors) in ERRORS.into_iter().enumerate() {
         println!(
-            "  player {p}: true {:.3} % ({:.3} if the cards of those who folded are left out), measured {:.3} ± {:.3}, at most {:.3}",
-            pct(exact.exploitability(p).unwrap()),
-            pct(without[p]),
-            pct(g.at_least),
-            pct(g.error),
-            pct(g.at_most)
+            "{name}\t{solve}\t{measure}\t{errors}\t{} of {}\t{} of {MEASURES}\t{:.3}",
+            seats_over[i],
+            MEASURES * players as u64,
+            hands_over[i],
+            worst[i]
         );
     }
 }

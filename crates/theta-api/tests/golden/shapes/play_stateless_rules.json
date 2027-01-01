@@ -161,6 +161,7 @@
             "street": "number",
             "street_bet_bb": "number",
             "to_call_bb": "number",
+            "too_close": "boolean",
             "verdict": "string"
           }
         },
@@ -748,6 +749,7 @@
         "street": "number",
         "street_bet_bb": "number",
         "to_call_bb": "number",
+        "too_close": "boolean",
         "verdict": "string"
       }
     },

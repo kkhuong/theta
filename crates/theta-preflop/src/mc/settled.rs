@@ -9,7 +9,10 @@ pub const SETTLED_GAIN_PLAYED_ON_BB: f64 = 0.1;
 /// No common decision's frequencies moved this far over the last doubling of the hands, points.
 pub const SETTLED_MOVE_POINTS: f64 = 1.5;
 
-/// What all seats together can still gain, in the unit of the gains it is made of. The truth is between the two bounds.
+/// Standard errors a bound that is looked at once is taken with, to be sure of it.
+pub const ERRORS_TO_BE_SURE: f64 = 2.0;
+
+/// What all seats together can still gain on the hand's first street, in the unit of the gains it is made of. The truth is between the two bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AllSeats {
     pub at_least: f64,
@@ -19,6 +22,15 @@ pub struct AllSeats {
 }
 
 impl AllSeats {
+    /// What is surely less than the truth, and what is surely more: each bound is a number of its own deals and has their noise, `errors` standard errors of it
+    /// at most. Who looks many times and stops at the first good look needs more of them than who looks once ([`ERRORS_TO_BE_SURE`]).
+    pub fn surely_between(&self, errors: f64) -> (f64, f64) {
+        (
+            self.at_least - errors * self.error,
+            self.at_most + errors * self.error,
+        )
+    }
+
     pub fn of(gains: &[Gain]) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
         AllSeats {

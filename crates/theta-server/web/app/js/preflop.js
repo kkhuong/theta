@@ -25,6 +25,7 @@ import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolve
 import { cellsOf } from './gridpng.js';
 import { rareNote } from './rarenote.js';
 import { qualityNote } from './qualitynote.js';
+import { goodText } from './qualitymodel.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -324,7 +325,7 @@ export function preflopPage() {
     return { f, t };
   }
 
-  /** The solve's convergence: iterations and the largest exploitability (exact), samples and CI (full tree). */
+  /** The solve's convergence: iterations and how exact it is (push or fold), samples and CI (full tree). */
   function convergenceText() {
     const run = solver.current;
     const r = last?.result;
@@ -339,13 +340,10 @@ export function preflopPage() {
       if (run.file && !run.session) parts.push('shown from its file');
       return parts.join(', ');
     }
-    const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
     // (How good it is stands in the note: sayConvergence.)
     const mode = r.mode === 'fast' ? 'Fast mode, ' : '';
-    if (!Array.isArray(ex) || !ex.length) return mode + its;
-    const max = Math.max(...ex);
-    return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;
+    return [`${mode}${its}${run.cancelled ? ', stopped early' : ''}.`, goodText(r.quality)].filter(Boolean).join(' ');
   }
 
   let lastLive = 0;

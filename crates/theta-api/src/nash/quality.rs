@@ -5,8 +5,8 @@
 
 use super::*;
 use theta_preflop::betting::Position;
-use theta_preflop::mc::settled::{AllSeats, SETTLED_MOVE_POINTS};
-use theta_preflop::mc::{Accuracy, Learnt, McSolver, COMMON};
+use theta_preflop::mc::settled::{AllSeats, ERRORS_TO_BE_SURE, SETTLED_MOVE_POINTS};
+use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
@@ -19,8 +19,6 @@ use theta_study::rare_words::{self, TooLittle};
 /// ten times the deals bring a hand at 2 % of the pot under 0.1 %).
 const MORE_WHEN_ROUGH: u64 = 2;
 const MORE_WHEN_NOT_CONVERGED: u64 = 9;
-/// Standard errors a measured lower bound is taken back by, to be sure of it.
-const ERRORS_TO_BE_SURE: f64 = 2.0;
 
 /// What the pot the hand begins with is worth, and a big blind, in the unit of the EVs as they are shown.
 pub(super) struct Pot {
@@ -106,9 +104,29 @@ pub(super) const WHEN_OPENED_WHOLE: &str =
     "Open the whole hand (load without lazy): it is measured then";
 
 /// Nothing is left but that too few new hands were dealt to know the gain: solving on does not deal more of those.
-fn only_new_deals_would_tell(known: &Measured) -> bool {
-    let settled = matches!(&known.settled, Settled::Moved(x) if x.pp <= x.target_pp);
-    settled && matches!(known.gain, Known::NotMeasured(_)) && known.not_good.is_empty()
+fn only_new_deals_would_tell(
+    moved: &Option<quality::Moved>,
+    gain: &Known,
+    not_good: &[NotGood],
+) -> bool {
+    let settled = moved.as_ref().is_some_and(|x| x.pp <= x.target_pp);
+    settled && matches!(gain, Known::NotMeasured(_)) && not_good.is_empty()
+}
+
+/// What of the play was not tried otherwise when the gains were measured: nobody knows what it could still win.
+fn what_the_gains_leave_out(measured: &Accuracy) -> impl Iterator<Item = NotGood> {
+    let parts = [
+        (
+            measured.plays_on,
+            "how well the play after the flop is solved is not measured",
+        ),
+        (
+            measured.holds_a_frequency,
+            "a decision is locked to a frequency: what its player could still win is not measured",
+        ),
+    ];
+    let left_out = parts.into_iter().filter(|(is_so, _)| *is_so);
+    left_out.map(|(_, text)| NotGood::new(Problem::Unknown, text))
 }
 
 /// What all seats together could still win, by what was measured, and the most that one could. `in_pct`: an amount in % of the pot; `big_blind`: one, in the
@@ -118,14 +136,21 @@ fn what_is_proven(
     in_pct: impl Fn(f64) -> f64,
     big_blind: f64,
 ) -> (Known, f64) {
-    let all = AllSeats::of(&measured.gains);
+    let (at_least, at_most) = AllSeats::of(&measured.gains).surely_between(ERRORS_TO_BE_SURE);
+    let of = if measured.plays_on {
+        GainOf::AllSeatsBeforeTheFlop
+    } else {
+        GainOf::AllSeats
+    };
     let gain = Gain::of_all_seats(
-        in_pct(all.at_least - ERRORS_TO_BE_SURE * all.error),
-        in_pct(all.at_most),
+        of,
+        in_pct(at_least),
+        in_pct(at_most),
         in_pct(measured.settled_gain_bb() * big_blind),
         measured.gains.len(),
     );
-    let one = measured.gains.iter().map(|g| g.at_most).fold(0.0, f64::max);
+    let at_most = |g: &Won| g.at_most + ERRORS_TO_BE_SURE * g.error;
+    let one = measured.gains.iter().map(at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
         || {
             Known::NotMeasured(
@@ -161,6 +186,9 @@ impl Sampled<'_> {
             .and_then(|d| d.moved?.ev_noise)
             .map(|x| x * self.factor);
         let (gain, one_player_pct) = self.gain();
+        let only_new_deals_would_tell = only_new_deals_would_tell(&moved, &gain, &not_good);
+        let mut not_good = not_good;
+        not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
         let known = Measured {
             gain,
             one_player_pct,
@@ -185,7 +213,7 @@ impl Sampled<'_> {
             },
         };
         Quality::of(Measured {
-            to_do: (!only_new_deals_would_tell(&known)).then_some(to_do),
+            to_do: (!only_new_deals_would_tell).then_some(to_do),
             ..known
         })
     }
@@ -445,7 +473,6 @@ pub(super) fn of_enumerated(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use theta_preflop::mc::Gain as Won;
     use theta_runtime::quality::Bound::{AtLeast, AtMost};
 
     /// The gain of a hand of two whose second player could win so much, % of the pot. A big blind is 40 % of it: settled is 4 % with play after the flop and
@@ -466,6 +493,7 @@ mod tests {
             learnt_from: 1,
             deals_each: 1,
             plays_on,
+            holds_a_frequency: false,
             gains,
             decisions: vec![],
         };
@@ -479,9 +507,9 @@ mod tests {
     fn only_what_a_bound_proves_counts() {
         // With play after the flop, from few new deals and from many.
         assert_eq!(told(true, 0.9, 0.5, 100.6), None);
-        assert_eq!(told(true, 2.2, 0.03, 2.9), Some((2.9, AtMost)));
+        assert_eq!(told(true, 2.2, 0.03, 2.9), Some((2.96, AtMost)));
         assert_eq!(told(true, 20.0, 1.0, 90.0), Some((18.0, AtLeast)));
-        assert_eq!(told(false, 0.2, 0.02, 0.3), Some((0.3, AtMost)));
+        assert_eq!(told(false, 0.2, 0.02, 0.3), Some((0.34, AtMost)));
         // The lower bound alone never says that a hand is good, however small its error.
         assert_eq!(told(false, 0.2, 0.0, 2.3), None);
         assert_eq!(told(false, 9.2, 0.03, 9.9), Some((9.14, AtLeast)));

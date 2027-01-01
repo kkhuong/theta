@@ -11,6 +11,7 @@
 // Theta's design (the Practice board of the redesign canvas).
 
 import { qualityNote } from './qualitynote.js';
+import { TOO_CLOSE } from './qualitymodel.js';
 import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
 import * as M from './practicemodel.js';
@@ -206,7 +207,7 @@ export function practicePage() {
     return h('div', { class: 'pr-answer' },
       h('div', { class: 'pr-verdict' }, h('span', { class: `pr-chipv ${v.ok ? 'ok' : 'bad'}` }, v.text), h('span', null, v.line), h('span', { class: 'pr-grow' }),
         h('span', { class: 'small muted', title: 'What you did when you played this hand' }, 'At the table: ', h('b', null, v.table))),
-      graded.too_close ? h('p', { class: 'small muted' }, 'Too close to call: the loss is smaller than what this solve can tell apart.') : null,
+      graded.too_close ? h('p', { class: 'small muted' }, TOO_CLOSE) : null,
       qualityNote(graded.quality),
       h('div', { class: 'pr-ans-row' },
         h('table', { class: 'tbl pr-mix', 'aria-label': 'Theta\'s strategy for your cards' },

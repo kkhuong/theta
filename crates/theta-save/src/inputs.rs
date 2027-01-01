@@ -1222,12 +1222,12 @@ pub(crate) mod tests {
         more
     }
 
-    /// What was measured of the strategies comes back; a file without it, from before it too, opens as not measured; a Theta from before it meets a name
+    /// What was measured of the strategies comes back; a file without it opens as not measured; a Theta from before it meets a name
     /// it does not know and refuses the file in plain words.
     #[test]
     fn what_was_measured_is_kept_and_an_older_theta_refuses_it() {
         let gains = vec![theta_preflop::mc::Gain { at_least: 0.1, error: 0.02, at_most: 0.3 }; 2];
-        let measured = Accuracy { learnt_from: 5_000_000, deals_each: 5_000, plays_on: false, gains, decisions: vec![] };
+        let measured = Accuracy { learnt_from: 5_000_000, deals_each: 5_000, plays_on: false, holds_a_frequency: false, gains, decisions: vec![] };
         let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});
         for accuracy_of_it in [Some(measured), None] {
             let mut before = settings(json!({}));

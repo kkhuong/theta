@@ -305,7 +305,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R7.8]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -360,7 +360,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -415,7 +415,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -526,7 +526,7 @@
                 "target_pp": 1.5,
                 "line": "[F, R3.5]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -800,7 +800,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, F, R15]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -860,7 +860,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, C1.8]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -911,7 +911,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, C1.8, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1021,7 +1021,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1076,7 +1076,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1136,7 +1136,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59, F]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1246,7 +1246,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1301,7 +1301,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59, R20, F]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1429,7 +1429,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1480,7 +1480,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20, F]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1535,7 +1535,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20, C19]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1702,7 +1702,7 @@
                 "target_pp": 1.5,
                 "line": "[R15, C14.5]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1757,7 +1757,7 @@
                 "target_pp": 1.5,
                 "line": "[R15, C14.5, R24]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -1812,7 +1812,7 @@
                 "target_pp": 1.5,
                 "line": "[R15, R20]"
               },
-              "about_equal_ev": 0.376775075,
+              "about_equal_ev": 0.44201643,
               "not_good": [
                 {
                   "what": "decision",
@@ -2476,7 +2476,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2536,7 +2536,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R7.8]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2591,7 +2591,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2646,7 +2646,7 @@
                 "target_pp": 1.5,
                 "line": "[F, C0.5, R3, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2753,7 +2753,7 @@
                 "target_pp": 1.5,
                 "line": "[F, R3.5]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2804,7 +2804,7 @@
                 "target_pp": 1.5,
                 "line": "[F, R3.5, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -2855,7 +2855,7 @@
                 "target_pp": 1.5,
                 "line": "[F, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3027,7 +3027,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, F, R15]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3087,7 +3087,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, C1.8]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3138,7 +3138,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, C1.8, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3303,7 +3303,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3473,7 +3473,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3583,7 +3583,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R7.59, R20, C12.7]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3638,7 +3638,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3693,7 +3693,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20, F]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3748,7 +3748,7 @@
                 "target_pp": 1.5,
                 "line": "[R2.3, R20, C19]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -3970,7 +3970,7 @@
                 "target_pp": 1.5,
                 "line": "[R15, C14.5, R24]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",
@@ -4025,7 +4025,7 @@
                 "target_pp": 1.5,
                 "line": "[R15, R20]"
               },
-              "about_equal_ev": 0.376420441,
+              "about_equal_ev": 0.42853705,
               "not_good": [
                 {
                   "what": "decision",

@@ -99,6 +99,8 @@ pub enum GainOf {
     Decision,
     /// The whole hand, all players together: % of the pot it began with.
     AllSeats,
+    /// The same by playing otherwise before the flop only: the play after it stays as it is.
+    AllSeatsBeforeTheFlop,
 }
 
 /// On which side of the truth a measured gain is.
@@ -135,13 +137,19 @@ impl Gain {
 
     /// What is known of a sampled hand, all its players together, from a gain that is surely `at_least` and `at_most`; `settled`: the gain of a hand that is
     /// settled, of `players`. Only what a bound proves counts. None: the limits lie between the two, and more new deals would have to tell.
-    pub fn of_all_seats(at_least: f64, at_most: f64, settled: f64, players: usize) -> Option<Gain> {
+    pub fn of_all_seats(
+        of: GainOf,
+        at_least: f64,
+        at_most: f64,
+        settled: f64,
+        players: usize,
+    ) -> Option<Gain> {
         // (A settled hand is never less than good: in a small pot its gain can be more than that.)
         let rough = (ROUGH_TIMES_SETTLED * settled)
             .min(ROUGH_GAIN_PCT * players as f64)
             .max(settled);
         let proven = |pct, bound| Gain {
-            of: GainOf::AllSeats,
+            of,
             pct,
             good_pct: settled,
             rough_pct: rough,
@@ -158,7 +166,7 @@ impl Gain {
         let (who, pot) = match self.of {
             GainOf::Hand => ("a player", "the pot"),
             GainOf::Decision => ("a player", "the pot here"),
-            GainOf::AllSeats => ("all players together", "the pot"),
+            GainOf::AllSeats | GainOf::AllSeatsBeforeTheFlop => ("all players together", "the pot"),
         };
         let bound = match self.bound {
             Some(Bound::AtMost) => "at most ",
@@ -166,7 +174,11 @@ impl Gain {
             None => "",
         };
         let pct = pct(self.pct);
-        format!("{who} could still win {bound}{pct} of {pot} by playing otherwise")
+        let when = match self.of {
+            GainOf::AllSeatsBeforeTheFlop => " before the flop",
+            _ => "",
+        };
+        format!("{who} could still win {bound}{pct} of {pot} by playing otherwise{when}")
     }
 }
 
@@ -706,7 +718,7 @@ mod tests {
     #[test]
     fn a_sampled_gain_counts_where_a_bound_proves_it() {
         let of = |at_least, at_most| {
-            let gain = Gain::of_all_seats(at_least, at_most, 0.4, 2)?;
+            let gain = Gain::of_all_seats(GainOf::AllSeats, at_least, at_most, 0.4, 2)?;
             Some(Quality::of(Known::Gain(gain).into()))
         };
         let verdict = |at_least, at_most| of(at_least, at_most).map(|q| q.verdict);
@@ -718,7 +730,8 @@ mod tests {
             (None, None)
         );
         // In a small pot 4 times the settled gain would be 27 %.
-        let in_a_small_pot = Gain::of_all_seats(7.0, 9.0, 6.7, 3).unwrap();
+        let in_a_small_pot =
+            Gain::of_all_seats(GainOf::AllSeatsBeforeTheFlop, 7.0, 9.0, 6.7, 3).unwrap();
         assert_eq!(
             (in_a_small_pot.rough_pct, in_a_small_pot.bound),
             (6.7, Some(Bound::AtLeast))
