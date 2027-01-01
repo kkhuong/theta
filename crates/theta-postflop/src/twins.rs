@@ -162,7 +162,7 @@ pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl
 /// One deal: every card off the board comes exactly once, built (`cards`) or left out (`left`), and each card left out is the
 /// image of its twin under a swap that still holds after the cards dealt since the starting board (`board[root..]`), or a dead-card
 /// river: the twin's rank, in a suit that cannot flush, held by nobody (`held`: the cards some hand of some seat has).
-fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), Error> {
+pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), Error> {
     let on = || board.iter().map(|&c| card_str(c)).collect::<String>();
     let mut seen = board.iter().fold(0u64, |m, &c| m | 1 << c);
     for c in cards.iter().copied().chain(left.iter().map(|m| m.card)) {
