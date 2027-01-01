@@ -136,10 +136,37 @@ impl Linear {
     }
 
     fn add(&self, x: &[f32], out: &mut [f32]) {
-        out.iter_mut().zip(&self.shift).for_each(|(o, s)| *o += s);
-        let rows = self.by_input.chunks_exact(out.len());
-        for (&x, row) in x.iter().zip(rows).filter(|x| *x.0 != 0.0) {
-            out.iter_mut().zip(row).for_each(|(o, w)| *o += x * w);
+        /// Numbers a processor can hold at hand while it goes through the inputs.
+        const AT_HAND: usize = 32;
+        let n = out.len();
+        let (parts, rest) = out.as_chunks_mut::<AT_HAND>();
+        let shifts = self.shift.as_chunks::<AT_HAND>().0;
+        let whole = parts.len() * AT_HAND;
+        for (c, (part, shift)) in parts.iter_mut().zip(shifts).enumerate() {
+            let mut sum = [0f32; AT_HAND];
+            for (&x, row) in x.iter().zip(self.by_input.chunks_exact(n)) {
+                if x != 0.0 {
+                    let row = row[c * AT_HAND..]
+                        .first_chunk::<AT_HAND>()
+                        .expect("a whole part");
+                    for l in 0..AT_HAND {
+                        sum[l] += x * row[l];
+                    }
+                }
+            }
+            for l in 0..AT_HAND {
+                part[l] += sum[l] + shift[l];
+            }
+        }
+        rest.iter_mut()
+            .zip(&self.shift[whole..])
+            .for_each(|(o, s)| *o += s);
+        if !rest.is_empty() {
+            for (&x, row) in x.iter().zip(self.by_input.chunks_exact(n)) {
+                rest.iter_mut()
+                    .zip(&row[whole..])
+                    .for_each(|(o, w)| *o += x * w);
+            }
         }
     }
 }
