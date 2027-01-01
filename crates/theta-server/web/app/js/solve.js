@@ -399,6 +399,7 @@ export async function cont(iterations, targetCi, opts = {}) {
   if (!run || run.spot.engine !== 'monte_carlo' || run.state !== 'idle') return;
   if (notSampledOn(run.spot.args)) throw new Error(notSampledOn(run.spot.args));
   try {
+    run.cancelled = false; // (Said of the run before, by its Stop.)
     await ensureSession(run);
     if (run !== current) return;
     if (run.cancelled) {
