@@ -433,7 +433,7 @@ told; N_COPIES=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
-{ self_test 1 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+{ self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
 told; N_FEATURES=$N
 
 # ---------------------------------------------------------------------------------------------
