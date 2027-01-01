@@ -110,6 +110,28 @@ fn unplanes(planes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// 64-bit words as byte planes: every first byte of the words (the low one), then every second, and so on.
+pub fn planes_of_words(words: &[u64]) -> Vec<u8> {
+    let mut out = vec![0u8; words.len() * 8];
+    if !words.is_empty() {
+        for (b, plane) in out.chunks_exact_mut(words.len()).enumerate() {
+            plane.iter_mut().zip(words).for_each(|(o, w)| *o = (w >> (8 * b)) as u8);
+        }
+    }
+    out
+}
+
+/// The words of [`planes_of_words`]; None where the bytes are no whole words.
+pub fn words_of_planes(planes: &[u8]) -> Option<Vec<u64>> {
+    let mut out = vec![0u64; planes.len() / 8];
+    if !out.is_empty() {
+        for (b, plane) in planes.chunks_exact(out.len()).take(8).enumerate() {
+            out.iter_mut().zip(plane).for_each(|(w, &p)| *w |= u64::from(p) << (8 * b));
+        }
+    }
+    planes.len().is_multiple_of(8).then_some(out)
+}
+
 /// The records of each chunk: one is closed by the record with which it reaches `chunk_bytes`. `bytes`: of each record's numbers, about.
 pub fn groups(bytes: impl Iterator<Item = usize>, chunk_bytes: usize) -> Vec<Range<usize>> {
     let (mut groups, mut start, mut end, mut size) = (Vec::new(), 0, 0, 0);
@@ -304,6 +326,22 @@ pub fn read_line_table(rest: &mut &[u8], n: usize) -> Result<(Vec<RecordPlace>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bytes of a `.theta`: the low byte of every word first.
+    #[test]
+    fn words_as_byte_planes() {
+        let words = [0x0807_0605_0403_0201u64, 0x1817_1615_1413_1211];
+        assert_eq!(planes_of_words(&words), [1, 0x11, 2, 0x12, 3, 0x13, 4, 0x14, 5, 0x15, 6, 0x16, 7, 0x17, 8, 0x18]);
+        for n in [0, 1, 2, 7, 1000] {
+            let words: Vec<u64> = (0..n).map(|i: u64| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)).collect();
+            let by_hand: Vec<u8> = (0..8).flat_map(|b| words.iter().map(move |w| w.to_le_bytes()[b])).collect();
+            assert_eq!(planes_of_words(&words), by_hand);
+            assert_eq!(words_of_planes(&by_hand), Some(words));
+        }
+        for n in [1, 7, 9, 17] {
+            assert_eq!(words_of_planes(&vec![0; n]), None, "{n} bytes");
+        }
+    }
 
     /// The bytes of a file's numbers, written out by hand: what is here is in files people keep.
     #[test]
