@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use theta_postflop::inputs;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+use theta_postflop::multiway::solver::Build;
 use theta_postflop::multiway::{self, showdown::Kind, tree as many};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -143,8 +144,12 @@ fn many_players(two: TreeConfig, sixteen: bool, reduced: &str) -> Solver {
         payoff: &payoff,
     };
     Solver::Many(Box::new(
-        spot.game(Kind::Fast, MEMORY_LIMIT_BYTES, Some(sixteen))
-            .unwrap(),
+        spot.game(&Build::without_bunching(
+            Kind::Fast,
+            MEMORY_LIMIT_BYTES,
+            Some(sixteen),
+        ))
+        .unwrap(),
     ))
 }
 
