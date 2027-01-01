@@ -498,7 +498,7 @@ impl Game {
             Menu::Sensible => put(&candidates(c).into_iter().filter(fits).collect::<Vec<_>>()),
             Menu::Two => {
                 let best = second_choice(hand as usize, left as usize, max);
-                return if best == 0 { put(&[0]) } else { put(&[0, best]) };
+                if best == 0 { put(&[0]) } else { put(&[0, best]) }
             }
             Menu::Near => {
                 let by = DrawTable::get().by_count(hand as usize, left as usize);

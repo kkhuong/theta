@@ -2,6 +2,9 @@
 //!
 //! Ranking is [`theta_cards::badugi`]. Hold'em engines stay hold'em.
 
+// Loops here run one index over several arrays at once (hands, actions, draw counts).
+#![allow(clippy::needless_range_loop)]
+
 mod classes;
 mod deck;
 mod draw_solver;

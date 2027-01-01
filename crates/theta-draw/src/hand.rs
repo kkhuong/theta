@@ -148,7 +148,7 @@ impl Hand {
     /// Deal and post blinds.
     pub fn start(setup: Setup) -> Result<Self, String> {
         let n = setup.stacks.len();
-        if n < MIN_PLAYERS || n > MAX_PLAYERS {
+        if !(MIN_PLAYERS..=MAX_PLAYERS).contains(&n) {
             return Err(format!("Badugi takes 2 to 8 players, not {n}"));
         }
         if setup.button >= n {

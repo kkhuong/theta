@@ -66,7 +66,7 @@
     },
     {
       "op": "badugi_play_new",
-      "error": "unknown bot other: use quick or blueprint"
+      "error": "invalid arguments: unknown variant `other`, expected `quick` or `blueprint`"
     },
     {
       "op": "badugi_play_act",

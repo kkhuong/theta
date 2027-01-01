@@ -157,16 +157,6 @@ pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
     HANDLERS.iter().find(|h| h.0 == name).map(|h| h.1(args))
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn every_operation_has_a_handler() {
-        let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
-        let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
-        assert_eq!(names, handled);
-    }
-}
-
 fn badugi_text(cards: [theta_cards::cards::Card; 4]) -> String {
     format!("{}  {}", theta_cards::badugi::hand_text(cards), theta_cards::badugi::evaluate(cards).name())
 }
@@ -459,4 +449,14 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
         .collect();
     text.push(format!("total loss {total:.2} chips"));
     Ok(Output { json: json!({"decisions": list, "total_loss": total}), text: text.join("\n") })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_operation_has_a_handler() {
+        let names: Vec<_> = super::operations().iter().map(|o| o.name).collect();
+        let handled: Vec<_> = super::HANDLERS.iter().map(|h| h.0).collect();
+        assert_eq!(names, handled);
+    }
 }

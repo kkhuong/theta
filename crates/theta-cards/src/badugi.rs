@@ -9,6 +9,9 @@
 //!
 //! This module ranks and deals. It does not solve. Hold'em evaluation stays in [`crate::eval`].
 
+// A slot of a hand is an index into its cards, ranks and discard mask alike.
+#![allow(clippy::needless_range_loop)]
+
 use crate::cards::{card_name, parse_card, rank, suit, Card};
 
 /// Number of distinct 4-card hands.
