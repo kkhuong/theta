@@ -11,7 +11,10 @@ pub const TOLERANCE: f64 = 1e-9;
 
 pub fn fixture(name: &str) -> Value {
     let path = format!("{}/../../fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
-    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap()
+    let recording = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))).unwrap();
+    // (Of theta's own or HRC's, it is compared the same way; its difference has to be a known one.)
+    theta_runtime::recordings::is_thetas_own(&recording, name);
+    recording
 }
 
 pub fn ints(v: &Value) -> Vec<i64> {
