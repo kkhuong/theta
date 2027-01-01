@@ -50,7 +50,7 @@ fn args(device: &str, model: Value) -> Value {
     json!({"spot": {"pot": 100, "ante": 0, "stack": 100, "oop_range": "AA,KK,QQ,JJ,AK,AQ,KQ,QJ,JT,T9s,98s", "ip_range": "AA,KK,TT,99,AK,AJ,KJ,QJ,J9s,87s",
                     "bets": {"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "", "raise": ""}},
                     "cap": 2, "accuracy": 0.3, "max_iterations": 600, "settle": false, "threads": 4},
-           "flops": FLOPS, "refresh": true, "lead_raise": "", "device": device, "villain_model": {"model": model, "player": "ip"}})
+           "flops": FLOPS, "threads": 4, "refresh": true, "lead_raise": "", "device": device, "villain_model": {"model": model, "player": "ip"}})
 }
 
 /// [`args`] with bets on the flop only: a tree a software GPU solves in a moment, for the tests of who solves what.
@@ -61,7 +61,12 @@ fn small(device: &str, model: Value) -> Value {
 }
 
 fn report(args: &Value) -> Value {
-    theta_api::call("postflop_report", args)
+    report_under(args, Control::default())
+}
+
+/// The report with `control`'s progress and cancel; shared by the CPU and the GPU on a machine with few cores too.
+fn report_under(args: &Value, control: Control) -> Value {
+    theta_study::postflop::with_sharing_on_few_cores(|| call_with("postflop_report", args, control))
         .unwrap_or_else(|e| panic!("{e}"))
         .json
 }
@@ -370,7 +375,7 @@ fn report_failing_in(stage: Stage, fault: Fault, args: &Value) -> Value {
         progress: Some(progress),
         ..Control::default()
     };
-    let r = call_with("postflop_report", args, control).unwrap().json;
+    let r = report_under(args, control);
     let reached = injected.load(Ordering::Relaxed) && inject(None).is_none();
     assert!(reached, "{fault:?} in {stage:?} was never reached");
     r
@@ -462,7 +467,7 @@ fn a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker() {
         })),
         ..control
     };
-    let r = call_with("postflop_report", &a, control).unwrap().json;
+    let r = report_under(&a, control);
     let stopped = seen
         .lock()
         .unwrap()
@@ -654,9 +659,7 @@ fn a_cancel_at_any_stage_leaves_only_whole_rows() {
                 progress: Some(progress),
                 ..control
             };
-            let r = call_with("postflop_report", &of(device), control)
-                .unwrap()
-                .json;
+            let r = report_under(&of(device), control);
             assert_eq!(r["cancelled"], true, "{device}, {stage}");
             assert!(
                 rows(&r).len() < FLOPS.len(),

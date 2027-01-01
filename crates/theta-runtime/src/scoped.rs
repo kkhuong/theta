@@ -15,6 +15,18 @@
 
 use std::cell::Cell;
 
+/// Runs `f` with `switch` on for this thread; afterwards (also when `f` panics) it is as it was before.
+pub fn switched_on<R>(switch: &'static std::thread::LocalKey<Cell<bool>>, f: impl FnOnce() -> R) -> R {
+    struct Restore(&'static std::thread::LocalKey<Cell<bool>>, bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            self.0.set(self.1);
+        }
+    }
+    let _restore = Restore(switch, switch.replace(true));
+    f()
+}
+
 type Erased<A> = *mut (dyn FnMut(&A) + 'static);
 
 /// A slot for one borrowed `FnMut(&A)`; meant for a `thread_local!`
