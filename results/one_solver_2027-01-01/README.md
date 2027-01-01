@@ -48,8 +48,15 @@ Mean gain, % of the pot; looked at every 10 rounds; 4 threads; the seconds are t
 | | 16-bit | 150, 320 (2.3 s) | 150, 340 (5.2 s) |
 | flop Kh7h2h, suits reduced | f32 | 200, 430 (34 s) | 200, 530 (121 s) |
 
-The flop's 530: both are at 0.030 % after 390 rounds; at round 420 the general solver's gain rises once from 0.028 to 0.030 % and then falls again. With every suit written
-out it takes 440. Rises like that late in a solve are known ([late_jumps_2026-12-24](../late_jumps_2026-12-24)); whether this is the same kind was not looked into.
+The flop's 530: both are at 0.030 % after 390 rounds; at round 420 the general solver's gain rises once from 0.028 to 0.031 % and then falls again. With every suit written
+out it takes 440. This is not a fault of the reduced suits. Rises late in a solve are known for both solvers ([late_jumps_2026-12-24](../late_jumps_2026-12-24)), and 16 more turns with suits that swap
+(f32, to 0.02 %, `raw/late_rises.jsonl`) show them everywhere; rises of more than 2 % from below 0.3 % of the pot:
+
+| | Turns with a rise | Rounds to 0.02 % where there is none in any |
+|---|---|---|
+| two-player, suits reduced | 2 of 16 | 310 to 460 |
+| general, suits reduced | 2 of 16, the same two | 310 to 460 |
+| general, every suit written out | 5 of 16, those two among them | 320 to 460 |
 
 With the two-player core the general solver needs the same rounds as without (turn f32: 200, 410) at the same gain to the last digit shown, in 3.0 s instead of 6.0.
 

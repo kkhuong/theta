@@ -178,7 +178,7 @@ fn main() {
         println!("{head},\"rounds\":{rounds},\"first_ms\":{first_ms:.3},\"round_ms\":{:.3},\"check_ms\":{check_ms:.3},\"gain_pct_of_pot\":{gain:.9}}}", 1e3 * median(seconds));
         return;
     }
-    let mut reached = vec![];
+    let (mut reached, mut gains) = (vec![], vec![]);
     let (mut done, mut iterate_s) = (0, 0.0);
     for target in rest[1..].iter().map(|x| x.parse::<f64>().unwrap()) {
         let mut gain = f64::INFINITY;
@@ -188,8 +188,13 @@ fn main() {
             iterate_s += t.elapsed().as_secs_f64();
             done += 10;
             gain = solver.gain_pct_of_pot();
+            gains.push(format!("{gain:.5}"));
         }
         reached.push(format!("{{\"target_pct\":{target},\"rounds\":{done},\"iterate_s\":{iterate_s:.3},\"gain_pct_of_pot\":{gain:.9}}}"));
     }
-    println!("{head},\"reached\":[{}]}}", reached.join(","));
+    println!(
+        "{head},\"reached\":[{}],\"gains_every_10_rounds\":[{}]}}",
+        reached.join(","),
+        gains.join(",")
+    );
 }
