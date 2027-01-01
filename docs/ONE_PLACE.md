@@ -32,6 +32,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Seats, blinds, actions
 - names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
+- the chips of a hand before the flop after a path of actions: `theta-preflop/src/betting.rs: after`; the same with who acts and what he may do: `theta-preflop/src/betting.rs: replay`
 - who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
@@ -55,7 +56,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
 
 ## Equity and values of a solve
-- equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
+- equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-study/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
 - going through every decision of a player in a solved tree, with both players' reach and average play, and locking there: `theta-postflop/src/decisions.rs: lock_decisions, SolvedDecision, unlock_decisions`; what the locks cost: `theta-postflop/src/estimate.rs: decision_lock_bytes`

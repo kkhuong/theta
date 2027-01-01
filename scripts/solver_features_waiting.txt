@@ -14,7 +14,5 @@ crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs
 crates/theta-preflop/src/nash.rs | 1 | the module rnr
 crates/theta-preflop/src/mc/linestats.rs | 2 | to theta-study, once dealing and playing out a hand from a decision is public
 crates/theta-preflop/src/mc.rs | 1 | the module linestats
-crates/theta-preflop/src/rangetools.rs | 1 | to theta-study, with eqr.rs, which reads its tables
 crates/theta-preflop/src/fgs/review.rs | 5 | the review of imported hands, paused: moved last
 crates/theta-preflop/src/fgs.rs | 1 | the module review
-crates/theta-preflop/src/lib.rs | 1 | the module rangetools

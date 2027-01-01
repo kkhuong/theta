@@ -400,6 +400,18 @@ impl BettingState {
         winners.into_iter().zip(theta_cards::pots::chop(pot, ties))
     }
 
+    /// The chips after the actions of a path, which is a legal one (`lC.a(List)`).
+    pub fn after(setup: &HandSetup, path: &[Action]) -> BettingState {
+        let mut state = BettingState::new(setup);
+        for action in path {
+            while action.street > state.street {
+                state = state.next_street();
+            }
+            state = state.apply(*action);
+        }
+        state
+    }
+
     pub(crate) fn apply(&self, action: Action) -> BettingState {
         let p = action.player as usize;
         assert!(!self.is_folded(p), "player already folded");

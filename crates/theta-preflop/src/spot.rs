@@ -136,18 +136,6 @@ fn parents(tree: &dyn SpotTree) -> Vec<Option<(usize, usize)>> {
     parents
 }
 
-/// The chips after the actions of a path (`lC.a(List)`).
-fn state_at(setup: &HandSetup, path: &[Action]) -> BettingState {
-    let mut state = BettingState::new(setup);
-    for action in path {
-        while action.street > state.street {
-            state = state.next_street();
-        }
-        state = state.apply(*action);
-    }
-    state
-}
-
 /// The node HRC exports when `selected` is chosen in its range view
 /// (`PioexportHandler.execute`). A node after the flop stands for the flop
 /// decision above it; from a preflop decision the first action (the fold,
@@ -179,7 +167,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
             }
             node = parent;
         }
-        let state = state_at(tree.setup(), tree.path(node));
+        let state = BettingState::after(tree.setup(), tree.path(node));
         if state.stacks.iter().any(|&s| s == 0) {
             return Err(NOT_EXPORTABLE.into());
         }
@@ -235,7 +223,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
 pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let setup = tree.setup();
     let n = setup.players();
-    let state = state_at(setup, tree.path(node));
+    let state = BettingState::after(setup, tree.path(node));
     let mut seats: Vec<usize> = (0..n).filter(|&p| state.stacks[p] != 0 && !state.is_folded(p)).collect();
     if seats.len() != 2 {
         return Err(NOT_EXPORTABLE.into());

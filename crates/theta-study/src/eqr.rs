@@ -3,8 +3,8 @@
 //!
 //! - **EQ**: a hand class's all-in equity before the flop against the ranges of every other player
 //!   still in the hand at the decision (each weighted by how often he arrives there with each class,
-//!   card removal included): the exact two-way table ([`crate::preflop`]) heads-up, the three-way
-//!   table ([`crate::preflop3`]) with two opponents; not computed with three or more opponents.
+//!   card removal included): the exact two-way table ([`theta_preflop::preflop`]) heads-up, the three-way
+//!   table ([`theta_preflop::preflop3`]) with two opponents; not computed with three or more opponents.
 //! - **EV as a share of the pot**: under chip EV the EV of folding is the stack behind, so a class's
 //!   EV against folding (the solver's EV of each action minus that of the first action, a fold) mixed
 //!   by its strategy is its expected final stack minus the stack behind: its share of the pot minus
@@ -17,11 +17,11 @@
 //! Range values average the classes with weights reach x matchups (how many ways the class is dealt
 //! against the opponents' ranges), as the postflop ones do.
 
-use crate::betting::{BettingState, HandSetup};
-use crate::hands::NUM_CLASSES;
-use crate::preflop;
-use crate::preflop3;
-use crate::range::Range;
+use theta_preflop::betting::{BettingState, HandSetup};
+use theta_preflop::hands::NUM_CLASSES;
+use theta_preflop::preflop;
+use theta_preflop::preflop3;
+use theta_preflop::range::Range;
 
 /// EQ (and EQR where defined) of the acting player's classes at one decision.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,18 +44,6 @@ pub struct NodeEq {
     pub range_eqr: Option<f64>,
     /// Why EQ or EQR is missing, when it is.
     pub note: Option<String>,
-}
-
-/// The chips after the actions of a path.
-fn state_at(setup: &HandSetup, path: &[crate::betting::Action]) -> BettingState {
-    let mut state = BettingState::new(setup);
-    for action in path {
-        while action.street > state.street {
-            state = state.next_street();
-        }
-        state = state.apply(*action);
-    }
-    state
 }
 
 fn as_range(r: &[f64]) -> Range {
@@ -111,7 +99,7 @@ fn against_two(a: &Range, b: &Range) -> Result<Vec<(Option<f64>, f64)>, String> 
 #[allow(clippy::too_many_arguments)]
 pub fn node_eq(
     setup: &HandSetup,
-    path: &[crate::betting::Action],
+    path: &[theta_preflop::betting::Action],
     actor: usize,
     reach: &dyn Fn(usize) -> Result<Vec<f64>, String>,
     strategy: &[Vec<f64>],
@@ -119,7 +107,7 @@ pub fn node_eq(
     first_is_fold: bool,
     chip_ev: bool,
 ) -> Result<NodeEq, String> {
-    let state = state_at(setup, path);
+    let state = BettingState::after(setup, path);
     let n = setup.players();
     let pot = (0..n).map(|p| (setup.stacks[p] - state.stacks[p]) as f64).sum::<f64>() / 100.0;
     let opponents: Vec<usize> = (0..n).filter(|&p| p != actor && !state.is_folded(p)).collect();
@@ -228,8 +216,8 @@ pub fn node_eq(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hands::class_index;
-    use crate::range::parse_range;
+    use theta_preflop::hands::class_index;
+    use theta_preflop::range::parse_range;
 
     #[test]
     fn heads_up_eq_is_the_two_way_table() {

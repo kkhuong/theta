@@ -1305,7 +1305,7 @@ export function preflopPage() {
 const preflopEqrShown = () => settings.get('preflopEqr') === true;
 
 /** The range's EQ (and, with the advanced setting, theta's EQR) at a preflop decision (detail "eq";
- *  theta_preflop::eqr), for the node header. */
+ *  theta_study::eqr), for the node header. */
 function eqSummary(node) {
   const e = node?.eq;
   if (!e || e.range?.eq == null) return e?.note ? h('span', { class: 'faint', title: e.note }, 'EQ –') : null;

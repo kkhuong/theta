@@ -1261,6 +1261,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "theta-cards",
  "theta-grade",
  "theta-history",
  "theta-hrc",

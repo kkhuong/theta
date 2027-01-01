@@ -439,7 +439,7 @@ fn preflop_eq_three_way_and_icm() {
         let eq = classes(&e["eq"]);
         let aa = theta_preflop::hands::class_index("AA").unwrap();
         let full = [1f32; 169];
-        if let Ok(Some(want)) = theta_preflop::rangetools::class_equity(aa, &full, Some(&full)) {
+        if let Ok(Some(want)) = theta_study::rangetools::class_equity(aa, &full, Some(&full)) {
             assert!((eq[aa] - want).abs() < 1e-9, "AA three-way {} want {want}", eq[aa]);
         }
         if icm {

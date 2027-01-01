@@ -2,11 +2,11 @@
 //! equity for two or three ranges (HRC's equity view), filling a range by a
 //! ranking (the range editor's slider and percent field), and the "Pio
 //! export" of a 2-way pot at the flop. The arithmetic is in
-//! `theta_preflop::rangetools` and `theta_preflop::spot`.
+//! `theta_study::rangetools` and `theta_preflop::spot`.
 
 use theta_hrc::HrcSave;
 use theta_preflop::hands::{class_name, NUM_CLASSES};
-use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
+use theta_study::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
 use theta_preflop::spot::{self, SpotTree};
 use theta_preflop::range;
 use serde::{Deserialize, Serialize};

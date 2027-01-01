@@ -390,7 +390,7 @@ pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &m
     Ok(())
 }
 
-/// `eq` of a preflop decision (theta_preflop::eqr): EQ and EQR of the acting player's classes.
+/// `eq` of a preflop decision (theta_study::eqr): EQ and EQR of the acting player's classes.
 fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[Vec<f64>], vs_first: Option<&[Vec<f64>]>, detail: &Detail) -> Result<Value, String> {
     let Some((actor, street, children)) = tree.decision(index) else { return Ok(Value::Null) };
     if street != 0 {
@@ -401,7 +401,7 @@ fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[V
     let first_is_fold = children.first().and_then(|&c| tree.path(c).get(depth)).is_some_and(|a| a.kind == theta_preflop::betting::ActionKind::Fold);
     let chip_ev = matches!(tree.valuation().model, EquityModel::ChipEv { .. });
     let reach = |seat: usize| -> Result<Vec<f64>, String> { theta_preflop::spot::class_reach(tree, index, seat) };
-    let e = theta_preflop::eqr::node_eq(tree.setup(), tree.path(index), actor, &reach, strategy, vs_first, first_is_fold, chip_ev)?;
+    let e = theta_study::eqr::node_eq(tree.setup(), tree.path(index), actor, &reach, strategy, vs_first, first_is_fold, chip_ev)?;
     let opt = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Value::Null, |v| json!(v));
     let row = |r: &[Option<f64>]| Value::Array(r.iter().map(|&x| opt(x)).collect());
     Ok(json!({

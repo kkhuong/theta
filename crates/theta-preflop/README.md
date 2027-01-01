@@ -16,7 +16,6 @@ refactor phase 2 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)). D
 | `rare` | Rare-line marking: how often a decision is reached, the 0.1 % rule, the action that led off the solution (was in theta-api) |
 | `memory` | Memory estimates before a preflop build: per-node prices (was in theta-api) |
 | `native`, `embedded`, `abstraction` | theta's data files (`.tdat`, memory-mapped tables), the card abstractions |
-| `rangetools` | Range tools |
 
 It re-exports the foundations under their old paths (`theta_preflop::tuning`, `theta_preflop::cards`, ...).
 

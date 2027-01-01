@@ -292,7 +292,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **The table** (`detail: ["table"]`, 2026-12-29; `theta_preflop::table`): at every decision and after every action the stacks behind, the bets in
   front, who folded or is all-in, the pot, what a call costs, who still acts and what comes next, by the engine's own betting; and
   `order_after_flop`. Read it instead of replaying blinds, antes and bets.
-- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_preflop::eqr`): per preflop decision an `eq` object for the
+- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_study::eqr`): per preflop decision an `eq` object for the
   player to act: `opponents` (seats still in the hand), `pot` (chips in the middle: blinds, antes, bets), `eq` (per
   class: all-in equity against the opponents' ranges at the decision, each weighted by how often that player
   arrives with each class; card removal; the exact two-way table heads-up and the three-way table against two

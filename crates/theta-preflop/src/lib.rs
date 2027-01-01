@@ -35,7 +35,6 @@ pub mod mc_gpu;
 /// A hand, its table and its prizes in words, for the files.
 pub mod named;
 pub mod abstraction;
-pub mod rangetools;
 pub mod spot;
 pub mod continuation;
 /// The data files compiled into the program (see build.rs, `write_embedded_data`).
@@ -47,7 +46,5 @@ pub mod native;
 pub mod memory;
 /// Rare-line marking: how often a preflop decision is reached, the 0.1 % rule, the action that led off (was theta-api `nash/rare.rs`).
 pub mod rare;
-/// EV, EQ and EQR of the hand classes of a preflop decision (GTO Wizard's numbers).
-pub mod eqr;
 /// Equity realization: exact postflop values at the flop for the Monte Carlo solver (was theta-realize).
 pub mod realize;
