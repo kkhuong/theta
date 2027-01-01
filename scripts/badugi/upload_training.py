@@ -25,15 +25,16 @@ Private. Trainings of theta-draw (`crates/theta-draw`), one folder each under `t
 (`cargo run --release -p theta-draw --example train_badugi`). `game.json` says which game it is, for programs; the
 README beside it has the settings and the commit. Passes and time are in `log.txt`, one line a save.
 
-N-max is the players dealt in, N-way the players left in a pot after the betting before the first draw.
+N-max is the players dealt in, N-way those left in a pot after the betting before the first draw.
 
 | Folder | Table | Stacks | Pots |
 |---|---|---|---|
-| `2max-20bb` | 2-max (heads-up) | 20 big blinds | 2-way |
+| `2max-20bb` | 2-max (heads-up), 8 bets a round | 20 big blinds | 2-way |
+| `2max-20bb-4bets` | the first 2-max run, 4 bets a round, in the older file format | 20 big blinds | 2-way |
 | `3max-deep` | 3-max | 24 big blinds or more | 3-way, and 2-way after a fold, by seat |
 | `6max-deep` | 6-max | 24 big blinds or more | 6-way down to 2-way; 2-way by seat |
 
-Values are chips: no ICM. Limit 10/20, blinds 5/10, no ante.
+Values are chips: no ICM. Limit 10/20, blinds 5/10, no ante, 4 bets a round unless it says otherwise.
 """
 
 
