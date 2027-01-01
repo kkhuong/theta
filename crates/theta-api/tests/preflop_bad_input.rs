@@ -202,6 +202,48 @@ fn bad_input_is_an_error_or_a_sound_answer() {
     assert!(found.is_empty(), "{} calls:\n{}", found.len(), found.join("\n"));
 }
 
+/// A list where an object belongs was read by the order of its fields: `"locks": [["[]", 0, "22+"]]` was a nodelock.
+#[test]
+fn a_list_is_no_object_anywhere() {
+    let hand = |more: Value| {
+        let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let fgs = |next: Value| json!({"equity": {"model": "fgs", "payouts": [50, 30], "depth": 2, "next_level": next}});
+    let steps = |step: Value| json!({"steps": [step]});
+    let cases = [
+        ("nash", json!([[10, 10], 1])),
+        ("nash", hand(fgs(json!([1, 2, 1, 0])))),
+        ("nash", hand(json!({"locks": [["[]", 0, "22+"]]}))),
+        ("nash", hand(steps(json!({"iterate": [5]})))),
+        ("nash", hand(json!({"tree": ["push_fold"]}))),
+        ("nash", hand(json!({"tree": ["simple", ["2.5bb"]]}))),
+        ("nash", hand(json!({"engine": "monte_carlo", "postflop": ["realization"]}))),
+        ("nash", hand(json!({"plots": [["range_vs_players", 0, 1]]}))),
+        ("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 7, "ante": 0, "ip_range": "KK", "oop_range": {"gtow": ["x.json"]}})),
+        ("nash", hand(json!({"tree": {"type": "general", "seat_sizes": [[0, "2.5bb", null, null]]}}))),
+        ("nash", hand(json!({"engine": "monte_carlo", "postflop": {"type": "realization", "caps": [300]}}))),
+        ("nash", hand(json!({"engine": "monte_carlo", "postflop": {"type": "realization", "bets": ["33", "75", "75"]}}))),
+        ("tree_preview", json!({"nash": hand(json!({"locks": [["[]", 0, "22+"]]}))})),
+        ("preflop_memory", json!([hand(json!({}))])),
+        ("preflop_trust", json!({"hand": hand(json!({"models": [{}, "BB"]}))})),
+        ("subtree_from", json!({"path": "none.theta", "node": 0, "board": "Kh7d2c", "tree": ["push_fold"]})),
+        ("subtree_from", json!({"path": "none.theta", "node": 0, "board": "Kh7d2c", "postflop": ["off"]})),
+        ("range", json!(["22+"])),
+    ];
+    for (name, args) in cases {
+        let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
+        assert!(refused.contains("an object with names is needed, not ["), "{name} {args}: {refused}");
+    }
+    // The place too, in a call and in a hand inside one.
+    let locked = hand(json!({"locks": [["[]", 0, "22+"]]}));
+    for (name, args) in [("nash", locked.clone()), ("tree_preview", json!({"nash": locked}))] {
+        let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
+        assert!(refused.contains(r#"arguments: locks[0]: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
+    }
+}
+
 /// The bad calls that were answered (or panicked, or ran for minutes) before 2026-12-24.
 #[test]
 fn refused_with_a_reason() {

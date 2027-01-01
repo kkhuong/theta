@@ -10,17 +10,28 @@
 import { combosIn, classOfCombo } from './range.js';
 import { dealtOf } from './simsmodel.js';
 
+/** A cell of the 13x13 grid: how much of the class there is, how often each action, its EV and EQ, the EV of each action. `dealt`: what its action EVs are averaged by.
+ *  @typedef {{ w: number, s: number[], ev?: number | null, eq?: number | null, aev?: Num[] | null, dealt?: { w: number[], ev: Array<number | null> } }} GridCell */
+
+/** Sums per action of a class: how often its hands are dealt and take it, and their EV times that. @typedef {{ w: number[], ev: number[] }} Dealt */
+/** @typedef {import('./simsmodel.js').Num} Num */
+
+/** @param {number} n */
 const zeros = (n) => new Array(n).fill(0);
 
-/** Adds a hand to `sums` ({ w, ev } per action): dealt `d`, taking the actions at `s`, each worth `aev`. */
+/** Adds a hand to `sums` ({ w, ev } per action): dealt `d`, taking the actions at `s`, each worth `aev`.
+ *  @param {Dealt} sums @param {number} d @param {number[]} s @param {Num[] | null | undefined} aev */
 export function addDealt(sums, d, s, aev) {
-  s.forEach((f, i) => { if (f > 0 && Number.isFinite(aev?.[i])) { sums.w[i] += d * f; sums.ev[i] += d * f * aev[i]; } });
+  s.forEach((f, i) => { const x = aev?.[i]; if (f > 0 && Number.isFinite(x)) { sums.w[i] += d * f; sums.ev[i] += d * f * x; } });
 }
+/** @param {number} n */
 export const newDealt = (n) => ({ w: zeros(n), ev: zeros(n) });
-/** The sums as a cell carries them: the weight and the mean of each action. */
+/** The sums as a cell carries them: the weight and the mean of each action. @param {Dealt} options */
 export const dealtMeans = ({ w, ev }) => ({ w, ev: ev.map((x, i) => (w[i] ? x / w[i] : null)) });
 
+/** @param {Iterable<import('./blockersmodel.js').Hand>} hands @param {number} n @returns {Array<GridCell | null>} */
 export function filteredCells(hands, n) {
+  /** @type {Array<{ w: number, s: number[], ev: number, evw: number, eq: number, eqw: number, dealt: Dealt } | null>} */
   const acc = new Array(169).fill(null);
   for (const x of hands) {
     if (!(x.weight > 0)) continue;
@@ -40,7 +51,8 @@ export function filteredCells(hands, n) {
   });
 }
 
-/** A cell without `dealt` counts its EVs by reach: before the flop, where the actions bring their own averages (handdata.js). */
+/** A cell without `dealt` counts its EVs by reach: before the flop, where the actions bring their own averages (handdata.js).
+ *  @param {Array<{ index: number }>} actions @param {ReadonlyArray<GridCell | null | undefined>} cells */
 export function actionTotals(actions, cells) {
   let total = 0;
   const per = actions.map(() => ({ combos: 0, sum: 0, w: 0 }));

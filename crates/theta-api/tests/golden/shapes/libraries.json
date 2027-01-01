@@ -1,0 +1,63 @@
+{
+  "library_edit": {
+    "clipboard?": "string",
+    "created?": "string",
+    "deleted?": "number",
+    "exported?": "number",
+    "message?": "string",
+    "saved": "boolean",
+    "to?": "string",
+    "tree": {
+      "folders": {
+        "[]": {
+          "folders": {
+            "[]": []
+          },
+          "id": "string",
+          "name": "string",
+          "ranges": {
+            "[]": {
+              "id": "string",
+              "name": "string",
+              "range": "string"
+            }
+          }
+        }
+      },
+      "id": "string",
+      "name": "string",
+      "ranges?": {
+        "[]": []
+      },
+      "structures?": {
+        "[]": {
+          "bounty_type": "string",
+          "id": "string",
+          "name": "string",
+          "paid": "number",
+          "payouts": {
+            "[]": "number"
+          },
+          "structure": {
+            "name": "string",
+            "prizes": {
+              "*": "number"
+            }
+          }
+        }
+      }
+    }
+  },
+  "saved_ranges": {
+    "count": "number",
+    "name": "string",
+    "ranges": {
+      "[]": {
+        "combos": "number",
+        "name": "string",
+        "path": "string",
+        "range": "string"
+      }
+    }
+  }
+}

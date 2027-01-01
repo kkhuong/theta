@@ -813,8 +813,8 @@ pub struct RunDevice {
     pub device_note: Option<String>,
     pub device_warning: Option<String>,
     pub gpu_kernel: Option<String>,
-    /// The GPU failed during the work and it ran again on the CPU: `{"device", "error", "lost_ms"}`.
-    pub gpu_failure: Option<Value>,
+    /// Why the GPU failed during the work, which the CPU then did; written `{"device": "gpu", "error"}`.
+    pub gpu_failure: Option<String>,
     pub gpu_share: Option<f32>,
     /// A batch's workers: `{"cpu": {...}, "gpu": {...}}` and what each did.
     pub workers: Option<Value>,
@@ -841,7 +841,7 @@ impl RunDevice {
         opt("device_note", self.device_note.clone().map(Value::from));
         opt("device_warning", self.device_warning.clone().map(Value::from));
         opt("gpu_kernel", self.gpu_kernel.clone().map(Value::from));
-        opt("gpu_failure", self.gpu_failure.clone());
+        opt("gpu_failure", self.gpu_failure.as_ref().map(|why| json!({"device": "gpu", "error": why})));
         opt("gpu_share", self.gpu_share.map(|s| json!((s as f64 * 1000.0).round() / 1000.0)));
         opt("workers", self.workers.clone());
     }

@@ -1,26 +1,41 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
+
+/** @import { GridValue, Setting } from '#types/settings' */
+/** @typedef {import('./amounts.js').Form} Form */
+/** Sizes of a street: % of the pot. @typedef {{ bet?: number[], raise?: number[], allin?: boolean }} Menu */
+
 export const GROUPS = [['tree', 'Betting tree'], ['stop', 'When the solve stops'], ['memory', 'Memory'], ['device', 'Where it runs'], ['how', 'Algorithm']];
 
 const NTH = ['1st', '2nd', '3rd', '4th'];
+/** @param {Form} f */
 const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
+/** @param {string} on @param {string} off @returns {Array<[string, string]>} */
 const onOff = (on, off) => [['on', on], ['off', off]];
+/** @param {string} arg @returns {Pick<Setting, 'send'>} */
 const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
+/** @param {Form} f */
 const sampled = (f) => (f.algorithm === 'mccfr' ? 'not with sampling' : '');
+/** @param {unknown} x */
 const blank = (x) => String(x ?? '').trim() === '';
 
-/** "33,75" and "a" as the 3-way solver takes a street's sizes: { bet, raise, allin }. Throws on what it cannot take. */
+/** "33,75" and "a" as the 3-way solver takes a street's sizes: { bet, raise, allin }. Throws on what it cannot take.
+ *  @param {unknown} bet @param {unknown} raise @param {string} what */
 export function menuOf(bet, raise, what) {
+  /** @param {unknown} text */
   const read = (text) => String(text ?? '').split(/[,\s]+/).filter(Boolean);
   if (/\|/.test(`${bet}${raise}`)) throw Object.assign(new Error(`${what}: a 3-way tree has one list of raises, without "|".`), { arg: 'bets' });
   const parts = [read(bet), read(raise)];
+  /** @param {string} x */
   const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
   return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
 }
-/** The reverse; a menu that does not say all-in has none, as the solver reads it. */
-export const menuText = (m) => [m?.bet, m?.raise].map((x) => [].concat(x ?? [], m?.allin ? ['a'] : []).join(','));
+/** The reverse; a menu that does not say all-in has none, as the solver reads it.
+ *  @param {{ bet?: number | number[], raise?: number | number[], allin?: boolean } | null | undefined} m */
+export const menuText = (m) => [m?.bet, m?.raise].map((x) => [...[x ?? []].flat(), ...(m?.allin ? ['a'] : [])].join(','));
 
+/** @type {Setting[]} */
 export const MULTIWAY_SETTINGS = [
   { key: 'ownSizes', arg: 'players.bets', group: 'tree', label: 'Sizes of one player', kind: 'grid', def: '',
     rows: [0, 1, 2, 3].flatMap((i) => [[`${i}bet`, `${NTH[i]} to act bets`], [`${i}raise`, `${NTH[i]} raises`]]), cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
@@ -29,8 +44,8 @@ export const MULTIWAY_SETTINGS = [
     help: '% of the pot, "a" all-in; blank: as above. Every size grows the tree a lot',
     // A street given for one player is a whole menu: what is blank comes from the sizes above.
     send(v, args, f) {
-      args.players.forEach((p, i) => {
-        for (const [street, at] of [['flop', 3], ['turn', 4], ['river', 5]]) {
+      args.players.forEach((/** @type {{ name: string, bets?: Record<string, Menu> }} */ p, /** @type {number} */ i) => {
+        for (const [street, at] of /** @type {Array<[string, number]>} */ ([['flop', 3], ['turn', 4], ['river', 5]])) {
           const [bet, raise] = [v[`${i}bet`]?.[street], v[`${i}raise`]?.[street]];
           if (cards(f) > at || (blank(bet) && blank(raise))) continue;
           (p.bets ??= {})[street] = menuOf(blank(bet) ? f.bets[street][0] : bet, blank(raise) ? f.bets[street][1] : raise, `${p.name}, ${street}`);
@@ -38,8 +53,9 @@ export const MULTIWAY_SETTINGS = [
       });
     },
     read(args) {
+      /** @type {GridValue} */
       const out = {};
-      (args.players || []).forEach((p, i) => { for (const [street, m] of Object.entries(p.bets || {})) { const [b, r] = menuText(m); (out[`${i}bet`] ??= {})[street] = b; (out[`${i}raise`] ??= {})[street] = r; } });
+      (args.players || []).forEach((/** @type {{ bets?: Record<string, Menu> }} */ p, /** @type {number} */ i) => { for (const [street, m] of Object.entries(p.bets || {})) { const [b, r] = menuText(m); (out[`${i}bet`] ??= {})[street] = b; (out[`${i}raise`] ??= {})[street] = r; } });
       return out;
     } },
   { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
@@ -68,7 +84,7 @@ export const MULTIWAY_SETTINGS = [
   { key: 'algorithm', arg: 'algorithm', group: 'how', label: 'Algorithm', kind: 'select', def: 'dcfr', how: true,
     options: [['dcfr', 'DCFR'], ['cfr+', 'CFR+'], ['dcfr+', 'DCFR+'], ['vanilla', 'CFR'], ['mccfr', 'Sampled deals (MCCFR)', 'Deals cards at random: starts on trees too big for the others, never as accurate'],
       // Research methods (docs/reference/research-methods.md): not in the menu, a spot solved with one keeps it.
-      ...[['dcfr-pf', 'DCFR, postflop-solver\'s'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear']].map(([v, l]) => [v, l, null, null, true])],
+      ...[['dcfr-pf', 'DCFR, postflop-solver\'s'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear']].map(([v, l]) => /** @type {import('#types/settings').Option} */ ([v, l, null, null, true]))],
     help: 'How iterations are weighted. The default was the fastest measured' },
   { key: 'samples', arg: 'mccfr_samples', group: 'how', label: 'Deals an iteration', kind: 'num', def: '', min: 100, max: 1e8, int: true, how: true, defText: () => '10,000', off: (f) => (f.algorithm !== 'mccfr' ? 'only with sampled deals' : ''), help: 'Per player; more are slower and steadier' },
   { key: 'isomorphic', arg: 'isomorphism', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, options: onOff('On', 'Off'), ...bool('isomorphism'),

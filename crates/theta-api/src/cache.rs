@@ -858,7 +858,7 @@ pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
         #[serde(default)]
         result: Option<String>,
     }
-    let a: Args = serde_json::from_value(args.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
+    let a: Args = crate::parse(args)?;
     if !crate::operations().iter().any(|o| o.name == a.operation) {
         return Err(format!("unknown operation \"{}\"", a.operation));
     }

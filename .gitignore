@@ -27,3 +27,6 @@ docs/paper/*.pdf
 
 # Python bytecode from the check scripts (scripts/check_unsafe.py and friends).
 __pycache__/
+
+# The type checker of the app (scripts/check-app-types.sh)
+crates/theta-server/types/node_modules/

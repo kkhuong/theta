@@ -402,7 +402,7 @@ pub struct Report {
     #[serde(flatten)]
     pub averages: Averages,
     pub flops: Vec<Row>,
-    /// As it was solved ([`OfTheSpot`] reads it).
+    /// As it was solved ([`ReportSpot`] reads it).
     pub spot: Value,
     pub in_short: InShort,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -480,7 +480,7 @@ pub struct ByDevice {
 
 /// What of a report's spot is read by itself; each flop's solve reads all of it.
 #[derive(Deserialize, Default)]
-pub(crate) struct OfTheSpot {
+pub(crate) struct ReportSpot {
     pub pot: Option<f64>,
     pub accuracy: Option<f64>,
     pub accuracy_of: Option<Rule>,
@@ -488,7 +488,7 @@ pub(crate) struct OfTheSpot {
     pub algorithm: Option<String>,
     pub storage: Option<String>,
     pub low_memory: Option<bool>,
-    #[serde(default, deserialize_with = "crate::objects::maybe")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     equity: Option<Equity>,
 }
 
@@ -497,8 +497,8 @@ struct Equity {
     model: Option<String>,
 }
 
-impl OfTheSpot {
-    pub fn of(spot: &Value) -> Result<OfTheSpot, String> {
+impl ReportSpot {
+    pub fn of(spot: &Value) -> Result<ReportSpot, String> {
         theta_runtime::words::part(spot).map_err(|e| format!("spot.{e}"))
     }
 
@@ -549,7 +549,7 @@ impl Report {
     fn least_exact_text(&self, l: &LeastExact) -> Option<String> {
         let pct = l.exploitability_pct?;
         let held = l.sides.worst_gain.as_ref().filter(|_| self.accuracy_of == Rule::Worst).map_or(pct, |g| g.gain_pct);
-        let target = OfTheSpot::of(&self.spot).ok()?.accuracy.filter(|t| *t > 0.0 && held > *t);
+        let target = ReportSpot::of(&self.spot).ok()?.accuracy.filter(|t| *t > 0.0 && held > *t);
         let above = target.map_or(String::new(), |t| format!(", above the target {t} %{}", crate::accuracy::words(self.accuracy_of)));
         let against = if l.against_model { " against the model" } else { "" };
         Some(format!("least exact flop by its weaker side{against}: {}, {pct:.2}% of the pot on average{}{above}", l.flop, l.sides.beside(pct, 2)))
@@ -564,13 +564,13 @@ mod tests {
     /// null is the default as nothing said is, and a wrong part of the spot is named.
     #[test]
     fn what_a_reports_solves_stop_by() {
-        let of = |spot: Value| OfTheSpot::of(&spot).unwrap().stops_by();
+        let of = |spot: Value| ReportSpot::of(&spot).unwrap().stops_by();
         for (rule, want) in [(json!(null), Rule::default()), (json!(Rule::Worst), Rule::Worst), (json!(Rule::Average), Rule::Average)] {
             assert_eq!(of(json!({"accuracy_of": rule})), want);
             assert_eq!(of(json!({"accuracy_of": rule, "algorithm": "pio_cfr"})), Rule::Average);
         }
         assert_eq!(of(json!({})), Rule::default());
-        let refused = OfTheSpot::of(&json!({"equity": "chip_ev"})).err().unwrap();
+        let refused = ReportSpot::of(&json!({"equity": "chip_ev"})).err().unwrap();
         assert!(refused.starts_with("spot.equity: "), "{refused}");
     }
 

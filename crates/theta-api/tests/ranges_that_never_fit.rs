@@ -5,7 +5,7 @@
 //!
 //! The spot is the one that hung: an 8-player satellite, all-in or fold, six players all-in before the small
 //! blind. The ranges are locked as that solve had them, the traces of other hands included: because of those a
-//! deal exists, it just never comes.
+//! deal exists, and since 2026-12-31 it is dealt (`theta-preflop/src/mc/lookahead.rs`). Without them there is none.
 
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -21,6 +21,11 @@ const LINE: [(&str, &str); 6] = [
     ("C914.5", "AA, ATs:0.5, A8o:0.1"),
     ("C150.5", "AA, 94s:0.00001"),
 ];
+
+/// A range of [`LINE`] without the traces: what is left never fits together.
+fn without_traces(i: usize) -> &'static str {
+    LINE[i].1.split_once(":0.00001").map_or(LINE[i].1, |_| "AA")
+}
 
 /// The hand with the first `steps` actions of the line locked to `ranges`.
 fn hand(steps: usize, ranges: &dyn Fn(usize) -> &'static str) -> Value {
@@ -59,7 +64,7 @@ fn assert_refused(what: &str, out: Result<theta_api::Output, String>, seats: [&s
 fn ranges_that_never_fit_are_refused_by_all_three() {
     let dir = TempDir::new("never-fits");
     let file = dir.file("hand.theta");
-    let hand = hand(6, &|i| LINE[i].1);
+    let hand = hand(6, &without_traces);
     let begun = Instant::now();
     for threads in [1, 3] {
         let args = with(hand.clone(), json!({"solve_branch": {"node": line(6), "iterations": 1000}, "threads": threads}));
@@ -76,16 +81,42 @@ fn ranges_that_never_fit_are_refused_by_all_three() {
     assert!(begun.elapsed() < Duration::from_secs(60), "{:?}", begun.elapsed());
 }
 
-/// Ranges that fit together about once in fifty thousand draws: dealt, slowly, and a stop is seen in the middle of
-/// a chunk (25 000 deals of `solve_branch` would take minutes).
+/// The spot that hung, traces and all: every one of the three deals it, on one thread and on several, and the small
+/// blind learns every hand it can hold (100 000 deals).
+#[test]
+fn the_spot_that_hung_is_dealt() {
+    let dir = TempDir::new("hung");
+    let file = dir.file("hand.theta");
+    let hand = hand(6, &|i| LINE[i].1);
+    let begun = Instant::now();
+    for threads in [1, 3] {
+        let args = with(hand.clone(), json!({"solve_branch": {"node": line(6), "iterations": 100_000}, "threads": threads, "full": true}));
+        let out = theta_api::call("nash", &args).unwrap().json;
+        let nodes = out["nodes"].as_array().unwrap();
+        let node = nodes.iter().find(|n| n["type"] == "decision" && n["path"].as_str().is_some_and(|p| p.trim_matches(['[', ']']) == line(6))).unwrap();
+        assert!(node["visits"].as_u64().unwrap() >= 100_000, "{}", node["visits"]);
+        let strategy = node["actions"][1]["strategy"].as_array().unwrap();
+        let unlearned: Vec<usize> = (0..strategy.len()).filter(|&hand| strategy[hand].as_f64() == Some(0.5)).collect();
+        // The players all-in hold every ace: two pairs of them, or one and a hand with an ace each.
+        assert_eq!(unlearned, [theta_preflop::hands::class_index("AA").unwrap()], "{threads} threads");
+    }
+    theta_api::call("nash", &with(hand, json!({"save": file}))).unwrap();
+    let stats = theta_api::call("line_stats", &json!({"path": file, "node": line(6), "hands": 10_000, "threads": 2})).unwrap().json;
+    assert_eq!(stats["hands"], 10_000);
+    theta_api::call("hand_histories", &json!({"path": file, "from": line(6), "hands": 1000, "output": dir.join("hands.zip")})).unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(60), "{:?}", begun.elapsed());
+}
+
+/// Six tight ranges, one more than are dealt looking ahead: a deal in about twenty thousand tries. Dealt, slowly, and a
+/// stop is seen in the middle of a chunk (25 000 deals of `solve_branch` would take minutes).
 #[test]
 fn a_stop_is_seen_while_a_deal_is_looked_for() {
     let dir = TempDir::new("seldom-fits");
     let file = dir.file("hand.theta");
     let hand = hand(6, &|i| match i {
-        4 => "AA, KTs:0.5",
-        5 => "AA, 94s:0.002",
-        _ => LINE[i].1,
+        0 => "AA, KK, AKs, 94s:0.0002",
+        1 => "QQ",
+        _ => "AA, KK",
     });
     theta_api::call("nash", &with(hand.clone(), json!({"save": file}))).unwrap();
     let stopped = |operation: &'static str, args: Value| {

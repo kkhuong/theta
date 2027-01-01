@@ -1,0 +1,52 @@
+{
+  "mtt_stacks": {
+    "other_stacks": {
+      "[]": "number"
+    },
+    "settings?": {
+      "auto_shape": "boolean",
+      "average": "number",
+      "players": "number",
+      "randomize": "boolean",
+      "shape": "number",
+      "total_chips": "number"
+    },
+    "summary": {
+      "active": {
+        "avg_blinds": [
+          "null",
+          "number"
+        ],
+        "avg_bounty?": "number",
+        "avg_chips": "number",
+        "bounty_pool?": "number",
+        "chips": "number",
+        "players": "number"
+      },
+      "other": {
+        "avg_blinds": [
+          "null",
+          "number"
+        ],
+        "avg_bounty?": "number",
+        "avg_chips": "number",
+        "bounty_pool?": "number",
+        "chips": "number",
+        "players": "number"
+      },
+      "total": {
+        "avg_blinds": [
+          "null",
+          "number"
+        ],
+        "avg_bounty?": "number",
+        "avg_chips": "number",
+        "bounty_pool?": "number",
+        "chips": "number",
+        "players": "number"
+      }
+    },
+    "text": "string",
+    "warning": "null"
+  }
+}

@@ -116,9 +116,9 @@ pub(super) struct Who {
     pub limped: Option<bool>,
     #[serde(deserialize_with = "seat")]
     pub three_bettor: Option<String>,
-    #[serde(deserialize_with = "crate::objects::maybe")]
+    #[serde(deserialize_with = "theta_runtime::objects::maybe")]
     pub from_gtow: Option<Line>,
-    #[serde(deserialize_with = "crate::objects::maybe")]
+    #[serde(deserialize_with = "theta_runtime::objects::maybe")]
     pub from_preflop: Option<Hand>,
     /// Where `folded` was read from (`super::resolve`); none: the user listed it.
     pub read_from: Option<Note>,

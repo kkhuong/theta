@@ -13,7 +13,7 @@ import { h, clear, fmt, icon, ICONS, toast, problemEl } from './ui.js';
 
 const CARD = /^[2-9TJQKA][cdhs]$/i;
 
-/** Splits a Pio path into the flop line up to the turn card and the turn actions after it. */
+/** Splits a Pio path into the flop line up to the turn card and the turn actions after it. @param {string} path @param {boolean} isChance */
 export function turnSplit(path, isChance) {
   const t = String(path || '').split(':');
   if (isChance) return { line: t.join(':'), after: '' };
@@ -23,6 +23,7 @@ export function turnSplit(path, isChance) {
   return { line: t.slice(0, k).join(':'), after: t.slice(k + 1).join(':'), card: t[k] };
 }
 
+/** @param {{ handle: string, path: string, isChance?: boolean, onPick?: (card: string) => void }} options */
 export async function openTurnCards({ handle, path, isChance = false, onPick }) {
   const split = turnSplit(path, isChance);
   if (!split) { toast('Walk the action to the turn first', 'error'); return; }
@@ -35,12 +36,16 @@ export async function openTurnCards({ handle, path, isChance = false, onPick }) 
   d.showModal();
   let r;
   try { r = await run('postflop_turn_cards', { handle, line: split.line, after: split.after }); } catch (e) { clear(body, problemEl(e)); return; }
+  /** @type {Array<{ key: string, label: string }>} */
   const keys = [];
   for (const g of r.groups || []) for (const a of g.actions || []) if (!keys.some((k) => k.key === a.key)) keys.push({ key: a.key, label: a.label });
   const deco = decorate(keys.map((k) => ({ ...k, kind: k.key === 'allin' ? 'allin' : k.key.split(' ')[0], size: Number(k.key.split(' ')[1]) || 1e9 })));
+  /** @param {Array<{ key: string, frequency: number }> | null | undefined} list @param {string} key */
   const freq = (list, key) => list?.find((a) => a.key === key)?.frequency ?? 0;
+  /** @param {Array<{ key: string, frequency: number }> | null | undefined} list */
   const bar = (list) => h('span', { class: 'st-strat', title: deco.map((a) => `${a.label} ${fmt.pct(freq(list, a.key))}`).join('\n') }, deco.map((a) => h('span', { style: { width: `${freq(list, a.key) * 100}%`, background: a.color } })));
   const cardsEl = h('div', { class: 'rp-scroll' });
+  /** @param {NonNullable<import('#types/operations').Answers['postflop_turn_cards']['groups']>[number]} g */
   const showCards = (g) => {
     const list = (r.cards || []).filter((c) => (c.groups || []).includes(g.group));
     clear(cardsEl, h('h3', { class: 'sec-t' }, `${g.label}: ${list.length} cards`),

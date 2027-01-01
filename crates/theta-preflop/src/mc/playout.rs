@@ -111,7 +111,7 @@ impl<'a> SelfPlay<'a> {
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
             None => {
-                let branch = solver.branch_ranges(node)?;
+                let mut branch = solver.branch_ranges(node)?;
                 branch.check_fits(&[None], 0, &solver.seats())?;
                 Dealing::Classes(branch)
             }
@@ -152,7 +152,7 @@ impl<'a> SelfPlay<'a> {
         let boards = match &self.dealing {
             Dealing::Whole => McSolver::deal(&mut self.worker),
             Dealing::Classes(branch) => {
-                let used = McSolver::deal_branch_hands(branch, &mut self.worker.rng, &mut self.worker.hands, None, 0).map_err(|e| match e {
+                let used = McSolver::deal_branch_hands(branch, &branch.dealings[0], &mut self.worker.rng, &mut self.worker.hands).map_err(|e| match e {
                     NoDeal::Stopped => theta_runtime::interrupt::STOPPED,
                     NoDeal::NeverFits => NEVER_FITS,
                 })?;

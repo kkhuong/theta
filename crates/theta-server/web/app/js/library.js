@@ -9,10 +9,12 @@ import { h, clear, button, segmented, store, toast, problemEl } from './ui.js';
 import { routeOpen, OPEN_EXTS } from './files.js';
 import { downloadFile, uploadFiles, fmtSize, fmtAgo } from './filebrowser.js';
 
+/** A file of the theta folder. @typedef {import('#types/server').FileEntry & { folder: string, rel: string }} Found */
+
 const SKIP = new Set(['tmp']);
 const HISTORY = new Set(['txt', 'xml']);
 
-/** The kind of a file, from its extension and folder: hands, spots, postflop, histories, other. */
+/** The kind of a file, from its extension and folder: hands, spots, postflop, histories, other. @param {{ name: string, rel: string }} f */
 export function kindOfFile(f) {
   const ext = splitPath(f.name).ext;
   if (ext === 'theta' && /(^|[\\/])postflop/i.test(f.rel)) return 'postflop';
@@ -21,13 +23,16 @@ export function kindOfFile(f) {
   if (HISTORY.has(ext)) return 'histories';
   return 'other';
 }
+/** @type {Record<string, string>} */
 const KIND_NAMES = { hands: 'Solved hand', postflop: 'Postflop tree', spots: 'Spot or library', histories: 'Hand history', other: '' };
 
-/** Every file under the theta folder (folders to `depth` levels), newest first. */
+/** Every file under the theta folder (folders to `depth` levels), newest first. @param {number} [depth] */
 export async function allFiles(depth = 4) {
   const info = await fs.info();
   const root = info.root || info.workspace;
+  /** @type {Found[]} */
   const files = [];
+  /** @param {string} dir @param {number} level */
   async function walk(dir, level) {
     let listing;
     try { listing = await fs.list(dir); } catch { return; }
@@ -51,6 +56,7 @@ export async function allFiles(depth = 4) {
 export function libraryPage() {
   let tab = store.get('files.tab', 'all');
   let query = '';
+  /** @type {Found[]} */
   let all = [];
   let root = '';
   let cursor = 0;
@@ -61,7 +67,7 @@ export function libraryPage() {
   const list = h('div', { class: 'fp-list', role: 'listbox', tabindex: 0, 'aria-label': 'Files in the theta folder' });
   const input = h('input', { type: 'file', multiple: true, hidden: true });
   const drop = h('div', { class: 'fp-drop', tabindex: 0, role: 'button', 'aria-label': 'Upload files into the theta folder' }, h('b', null, 'Drop files here'), h('span', { class: 'small muted' }, ' or press to choose them: they go into the theta folder'), input);
-  const upload = async (files) => { if (!files.length) return; await uploadFiles(files, root); await load(); };
+  const upload = async (/** @type {File[]} */ files) => { if (!files.length) return; await uploadFiles(files, root); await load(); };
   input.addEventListener('change', async () => { await upload([...(input.files || [])]); input.value = ''; });
   drop.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
   drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
@@ -76,6 +82,7 @@ export function libraryPage() {
 
   const shown = () => all.filter((f) => (tab === 'all' || kindOfFile(f) === tab) && (!query || f.rel.toLowerCase().includes(query)));
 
+  /** @param {Found} f */
   function open(f) {
     const { ext } = splitPath(f.name);
     if (HISTORY.has(ext)) {
@@ -123,15 +130,17 @@ export function libraryPage() {
       const r = await allFiles();
       all = r.files;
       root = r.root;
-      el.querySelector('.fp-root').textContent = root;
+      const path = el.querySelector('.fp-root');
+    if (path) path.textContent = root;
       draw();
     } catch (e) { clear(list, problemEl(e)); }
   }
   load();
 
+  /** @param {KeyboardEvent} e */
   function onKey(e) {
     const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return false;
+    if (t instanceof Element && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return false;
     if (e.key === '/' && !e.metaKey && !e.ctrlKey) { search.focus(); return true; }
     return false;
   }

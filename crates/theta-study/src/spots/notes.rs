@@ -53,7 +53,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Run, from: u64, reduced: bool) {
             g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
         }
         // (Going on by another method is one solve still: its averages are of both.)
-        if let (Some(now), Some(was)) = (algorithm, g.notes.solved_with.last().and_then(|l| l["algorithm"].as_str()).map(String::from)) {
+        if let (Some(now), Some(was)) = (algorithm, g.notes.last_stretch().algorithm) {
             if now != was && from > 0 {
                 g.notes.changed(from, "algorithm", &was, now, "solved on by another method");
             }
