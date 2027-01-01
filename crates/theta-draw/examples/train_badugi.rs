@@ -10,7 +10,6 @@ use theta_draw::solve::blueprint::{Blueprint, BlueprintError};
 use theta_draw::solve::pairs::SamplerSpec;
 use theta_draw::solve::ranges::RangeTrainer;
 use theta_draw::solve::strategy::Trainer;
-use theta_draw::solve::tree::Memory;
 
 const STACK: u32 = 200;
 const SEED: u64 = 1;
@@ -26,8 +25,7 @@ fn main() -> Result<(), BlueprintError> {
     };
     let (out, hours) = (PathBuf::from(out), hours.parse::<f64>().expect("HOURS: a number"));
     let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().expect("THREADS: a whole number"));
-    let mut spec = SamplerSpec::whole_ranges(STACK, SEED);
-    spec.cuts.merge = Some(Memory { bettor: true, older_draw: false });
+    let spec = SamplerSpec::long_training(STACK, SEED);
     std::fs::create_dir_all(&out).expect("OUT_FOLDER");
     let (state, strategy) = (out.join("state.bin"), out.join("strategy.bin"));
     let mut trainer = if state.exists() { RangeTrainer::resume(spec.clone(), &state)? } else { RangeTrainer::new(spec.clone())? };

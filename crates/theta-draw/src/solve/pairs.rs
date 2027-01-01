@@ -133,6 +133,14 @@ impl SamplerSpec {
         spec.cuts.groups = Grouping::Kinds;
         spec
     }
+
+    /// [`Self::whole_ranges`] for hours of training: who bet last in the round before is remembered, which pays once
+    /// there is time to learn it.
+    pub fn long_training(stack: u32, seed: u64) -> Self {
+        let mut spec = Self::whole_ranges(stack, seed);
+        spec.cuts.merge = Some(Memory { bettor: true, older_draw: false });
+        spec
+    }
 }
 
 #[derive(Default)]

@@ -375,11 +375,28 @@ pub enum Shared {
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared::Missing);
 
-fn shared_file(stack: u32) -> Option<PathBuf> {
+fn folder() -> Option<PathBuf> {
     if theta_runtime::cache::disabled_by_env() {
         return None;
     }
-    Some(theta_runtime::cache::cache_dir()?.join("badugi").join(format!("blueprint-v{VERSION}-{stack}-{PLAY_PASSES}.bin")))
+    Some(theta_runtime::cache::cache_dir()?.join("badugi"))
+}
+
+/// Where the strategy this computer trained for itself is kept.
+fn quick_file(stack: u32) -> String {
+    format!("blueprint-v{VERSION}-{stack}-{PLAY_PASSES}.bin")
+}
+
+/// Where a strategy of a long training is looked for. It is copied there by hand.
+pub fn long_file(stack: u32) -> String {
+    format!("long-v{VERSION}-{stack}.bin")
+}
+
+/// The best strategy `folder` has: one of a long training before the quick one.
+fn kept(folder: &Path, stack: u32) -> Option<Blueprint> {
+    [(long_file(stack), SamplerSpec::long_training(stack, 1)), (quick_file(stack), SamplerSpec::whole_ranges(stack, 1))]
+        .into_iter()
+        .find_map(|(name, spec)| Blueprint::from_bytes(spec, &std::fs::read(folder.join(name)).ok()?).ok())
 }
 
 /// The shared Play blueprint for `stack`. The first call reads it from the cache or starts
@@ -388,8 +405,8 @@ pub fn shared(stack: u32) -> Shared {
     let mut st = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     if matches!(*st, Shared::Missing) {
         let spec = SamplerSpec::whole_ranges(stack, 1);
-        let file = shared_file(stack);
-        let read = file.as_ref().and_then(|f| std::fs::read(f).ok()).and_then(|b| Blueprint::from_bytes(spec.clone(), &b).ok());
+        let folder = folder();
+        let read = folder.as_ref().and_then(|f| kept(f, stack));
         *st = match read {
             Some(b) => Shared::Ready(Arc::new(b)),
             None => {
@@ -404,8 +421,8 @@ pub fn shared(stack: u32) -> Shared {
                     let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or(Err(BlueprintError::Fault));
                     match made {
                         Ok(b) => {
-                            if let Some(f) = &file {
-                                let _ = b.save(f);
+                            if let Some(f) = &folder {
+                                let _ = b.save(&f.join(quick_file(stack)));
                             }
                             set(Shared::Ready(Arc::new(b)));
                         }
@@ -436,6 +453,21 @@ pub(super) mod tests {
     use crate::rules::Setup;
     use super::*;
     use theta_cards::badugi::parse_hand;
+
+    #[test]
+    fn a_long_training_is_read_before_the_quick_one() {
+        let dir = theta_runtime::tempdir::TempDir::new("badugi-kept");
+        let make = |spec, passes| Blueprint::train(Method::Ranges, spec, passes, 2, |_| {}).unwrap();
+        assert!(kept(dir.path(), 45).is_none());
+        make(SamplerSpec::whole_ranges(45, 1), 1).save(&dir.path().join(quick_file(45))).unwrap();
+        assert_eq!(kept(dir.path(), 45).unwrap().passes(), 1);
+        let long = dir.path().join(long_file(45));
+        make(SamplerSpec::long_training(45, 1), 2).save(&long).unwrap();
+        assert_eq!(kept(dir.path(), 45).unwrap().passes(), 2);
+        // One that cannot be read does not stand in the way.
+        std::fs::write(&long, b"THBDG002").unwrap();
+        assert_eq!(kept(dir.path(), 45).unwrap().passes(), 1);
+    }
 
     #[test]
     fn a_saved_blueprint_reads_back_and_others_are_refused() {
@@ -519,7 +551,7 @@ pub(super) mod tests {
             }
         };
         eprintln!("T {} passes", b.passes());
-        eprintln!("T file {:?}", shared_file(200));
+        eprintln!("T file {:?}", folder().map(|f| f.join(quick_file(200))));
     }
 
     /// Carry the shared blueprint's play after the third draw into the exact solver, on the
