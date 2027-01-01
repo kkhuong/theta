@@ -6101,7 +6101,7 @@ impl Session {
             } else {
                 match find(&g.root, path) {
                     Ok(n) => n,
-                    Err(NoNode::NotAPath(_)) => {
+                    Err(NoNode::NotAPath { .. }) => {
                         return Err("incorrect path".into());
                     }
                     Err(_) => return Err("incorrect node".into()),

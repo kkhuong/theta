@@ -15,7 +15,10 @@
 //! the last full raise, whether one all-in or several together put it there.
 //! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
-use theta_runtime::error::Error;
+use theta_runtime::error::{Case, Error};
+use theta_runtime::fault::Fault;
+use crate::lock_error::LockError;
+use std::fmt;
 use theta_runtime::err;
 use super::scratch::Buf;
 use crate::betting_rules::{act, most_wagers, new_street, next_to_act, plays_differ, Chips, Limits, Play, Seat, Turn, Wagers};
@@ -420,17 +423,13 @@ impl ActionNode {
     /// Puts a nodelock here (`line`), in place of an earlier one. Refused, nothing changed, where it plays suit twins apart on a
     /// reduced tree (`twins`): the tie would teach one of the two what the other learned, and the rest of the tree
     /// would be solved as if both were held.
-    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), Error> {
+    pub(super) fn set_lock(&mut self, lock: Lock, line: &str, hands: &[u16]) -> Result<(), LockError> {
         if let Some((h, twin)) = self.twins.as_ref().and_then(|t| t.parted_by(&lock)) {
             let name = |h: u32| {
                 let (a, b) = crate::multiway::showdown::combo_cards_table()[hands[h as usize] as usize];
                 format!("{}{}", crate::cards::card_str(b), crate::cards::card_str(a))
             };
-            return Err(err!(
-                "the lock at '{line}' does not treat {} as {}, and this tree solves one suit for both: build it with every suit (isomorphism off)",
-                name(h),
-                name(twin)
-            ));
+            return Err(LockError::TwinsParted { line: line.into(), hand: name(h), twin: name(twin) });
         }
         self.lock = Some(Box::new(lock));
         Ok(())
@@ -526,14 +525,49 @@ impl ActionNode {
     }
 }
 
+/// Why a line names no decision. `token`, `card`: the step that leads nowhere.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NoLine {
+    NoAction { line: String, token: String, actions: String },
+    /// Suit isomorphism left the card out; `solved` stands for it.
+    LeftOut { line: String, card: String, solved: String },
+    NotDealt { line: String, card: String },
+    PastTheEnd { line: String },
+    NotADecision { line: String },
+}
+
+impl fmt::Display for NoLine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoLine::NoAction { line, token, actions } => write!(f, "no action '{token}' in line '{line}' (actions: {actions})"),
+            NoLine::LeftOut { line, card, solved } => write!(
+                f,
+                "'{card}' in line '{line}' is solved as its suit-isomorphic card '{solved}' (same strategies with the suits swapped); \
+                 use that card, or \"isomorphism\": false"
+            ),
+            NoLine::NotDealt { line, card } => write!(f, "card '{card}' can't be dealt in line '{line}'"),
+            NoLine::PastTheEnd { line } => write!(f, "line '{line}' goes past the end of the hand"),
+            NoLine::NotADecision { line } => write!(f, "line '{line}' is not a decision"),
+        }
+    }
+}
+
+impl std::error::Error for NoLine {}
+
+impl Case for NoLine {
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
+}
+
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
-pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, Error> {
+pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, NoLine> {
     let mut cur = node;
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         cur = match cur {
             Node::Action(a) => {
                 let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
-                    err!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
+                    NoLine::NoAction { line: line.into(), token: tok.into(), actions: a.tokens(chip).join(" ") }
                 })?;
                 &mut a.children[i]
             }
@@ -545,12 +579,12 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut
                 };
                 &mut c.children[i]
             }
-            Node::Terminal(_) => return Err(err!("line '{line}' goes past the end of the hand")),
+            Node::Terminal(_) => return Err(NoLine::PastTheEnd { line: line.into() }),
         };
     }
     match cur {
         Node::Action(a) => Ok(a),
-        _ => Err(err!("line '{line}' is not a decision")),
+        _ => Err(NoLine::NotADecision { line: line.into() }),
     }
 }
 
@@ -883,14 +917,11 @@ pub fn walk<'n>(node: &'n Node, chip: i64, path: &mut Vec<String>, f: &mut dyn F
 }
 
 /// The error for a card that is not a child of a chance node: on the board or a hand already, or isomorphic.
-pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> Error {
+pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> NoLine {
+    let (line, name) = (line.into(), card.into());
     match c.iso.iter().find(|x| crate::cards::card_str(x.0) == card) {
-        Some(&(_, i, _)) => err!(
-            "'{card}' in line '{line}' is solved as its suit-isomorphic card '{}' (same strategies with the suits swapped); \
-             use that card, or \"isomorphism\": false",
-            crate::cards::card_str(c.cards[i as usize])
-        ),
-        None => err!("card '{card}' can't be dealt in line '{line}'"),
+        Some(&(_, i, _)) => NoLine::LeftOut { line, card: name, solved: crate::cards::card_str(c.cards[i as usize]) },
+        None => NoLine::NotDealt { line, card: name },
     }
 }
 

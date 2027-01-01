@@ -5,6 +5,7 @@
 //! against the others' average strategies (`exploitability`), computed exactly.
 
 use theta_runtime::error::Error;
+use crate::lock_error::LockError;
 use theta_runtime::err;
 use theta_runtime::choice::{self, Choice};
 use crate::cards::Card;
@@ -953,18 +954,18 @@ impl Game {
     /// left-out ones is locked after those too: a lock on one such card alone needs the tree with every suit.
     pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), Error> {
         let Some(hands) = self.ctx.hands.get(player).cloned() else {
-            return Err(err!("the lock at '{line}' is for player {player}: this pot has the players 0 to {}", self.ctx.n - 1));
+            return Err(LockError::NoPlayer { line: line.into(), player, last: self.ctx.n - 1 }.into());
         };
         let a = crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?;
         if a.player != player {
-            return Err(err!("line '{line}' is player {}'s decision, not player {player}'s", a.player));
+            return Err(LockError::OtherPlayer { line: line.into(), player: a.player, asked: player }.into());
         }
         let na = a.actions.len();
         if strategy.len() != na {
-            return Err(err!("line '{line}' has {na} actions, the lock gives {}", strategy.len()));
+            return Err(LockError::Actions { line: line.into(), actions: na, given: strategy.len() }.into());
         }
         if hands.iter().any(|&c| mask[c as usize] && strategy.iter().any(|s| !s[c as usize].is_finite() || s[c as usize] < 0.0)) {
-            return Err(err!("the lock at '{line}' has a weight that is negative or not a number"));
+            return Err(LockError::NoWeight { line: line.into() }.into());
         }
         let nh = hands.len();
         let mut st = vec![0f32; na * nh];
@@ -978,14 +979,14 @@ impl Game {
                 continue;
             }
             if !total.is_finite() {
-                return Err(err!("the lock at '{line}' has weights too large to add up"));
+                return Err(LockError::WeightsTooLarge { line: line.into() }.into());
             }
             m[h] = true;
             for i in 0..na {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)
+        Ok(a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)?)
     }
 
     /// Every nodelock, by its line.

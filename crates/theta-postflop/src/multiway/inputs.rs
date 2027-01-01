@@ -1,6 +1,7 @@
 //! What a pot of three or more players is built from, as far as this crate goes: as [`crate::inputs`] for two, whose hands and rake these are. A file holds
 //! [`Tree`] in its list (`theta_api::postflop::multiway::inputs`); [`Spot::game`] makes the game, of a file, a call or a program's own.
 
+use crate::tree_error::TreeError;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use super::payoff::PayoffModel;
@@ -110,13 +111,13 @@ impl Tree {
 }
 
 /// Refuses settings of a tree that cannot be, typed or read from a file.
-pub fn check(t: &TreeConfig) -> Result<(), Error> {
-    let sizes = |l: &[f64]| l.iter().all(|x| *x > 0.0 && x.is_finite());
-    if t.menus.iter().flatten().any(|m| !sizes(&m.bet) || !sizes(&m.raise)) {
-        return Err("bets and raises: % of the pot, above 0".into());
+pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
+    let sizes = t.menus.iter().flatten().flat_map(|m| m.bet.iter().chain(&m.raise));
+    if let Some(x) = sizes.copied().find(|x| !(*x > 0.0 && x.is_finite())) {
+        return Err(TreeError::Size(x));
     }
     if !(t.allin_threshold >= 0.0 && t.allin_threshold.is_finite()) {
-        return Err(err!("allin_threshold {}: 0 or more", t.allin_threshold));
+        return Err(TreeError::AllinThreshold(t.allin_threshold));
     }
     Ok(())
 }

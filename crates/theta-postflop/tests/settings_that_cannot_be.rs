@@ -11,6 +11,7 @@ use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::tree as many_tree;
 use theta_postflop::range::Range;
 use theta_postflop::tree::{RunoutRule, StreetSizes, TreeConfig};
+use theta_postflop::tree_error::TreeError;
 use theta_runtime::fault::Code;
 
 /// No size of a bet, and no amount of a cap.
@@ -65,7 +66,7 @@ fn two_players_one_setting_at_a_time() {
         assert_eq!(inputs::check(&TreeConfig { chip_unit: unit, ..two_players() }).is_ok(), fine, "a chip unit of {unit}");
         assert_eq!(inputs::too_fine(unit), unit < 0.0001, "{unit}");
     }
-    assert!(inputs::least_unit(0.00009).to_string().contains("0.00009"));
+    assert!(TreeError::UnitTooFine(0.00009).to_string().contains("0.00009"));
 }
 
 struct Chips;

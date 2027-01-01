@@ -12,7 +12,7 @@ use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
 use crate::review;
-use crate::rules::{other, AnteType, Kind, Move, Structure, Table};
+use crate::rules::{NotAllowed, other, AnteType, Kind, Move, Structure, Table};
 use crate::solve;
 use crate::tree::{self, Menu, Step};
 use serde::{Deserialize, Serialize};
@@ -827,7 +827,7 @@ impl Session {
             return Err("the hand is over: deal the next one".into());
         }
         if h.table.to_act != Some(HUMAN) {
-            return Err("it is not your turn".into());
+            return Err(NotAllowed::NotYourTurn.into());
         }
         // Check legality before any solving.
         h.table.clone().apply(mv)?;

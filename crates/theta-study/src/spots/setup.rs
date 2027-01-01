@@ -96,7 +96,7 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
         return Err("chip_unit: a positive number of chips".into());
     }
     if let Some(u) = a.chip_unit.filter(|u| resolved::too_fine(*u)) {
-        return Err(resolved::least_unit(u).into());
+        return Err(theta_postflop::tree_error::TreeError::UnitTooFine(u).into());
     }
     Ok(board)
 }

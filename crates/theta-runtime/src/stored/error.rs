@@ -25,6 +25,8 @@ pub enum FileError {
     /// `needs` of the file, which is asked before the rest.
     Needs(String),
     UnknownSetting(String),
+    /// Parts of a decision's record.
+    UnknownNumbers,
     // Another file than was asked for.
     OtherKind { is: &'static str, page: Option<&'static str>, want: &'static str },
     /// The strategies alone: nothing to solve on from. `again`: how to solve it from the start.
@@ -62,6 +64,7 @@ impl fmt::Display for FileError {
             UnknownKind(kind) => write!(f, "a kind of file this Theta does not know ({kind}): update Theta"),
             Needs(what) => write!(f, "the file needs something this Theta does not have ({what}): update Theta"),
             UnknownSetting(name) => write!(f, "the file has a setting this Theta does not know ({name}): a newer version made it, update Theta"),
+            UnknownNumbers => f.write_str("the file has numbers this Theta does not know: update Theta"),
             OtherKind { is, want, .. } => write!(f, "a .theta file of {is}, not of {want}"),
             StrategiesOnly { again } => write!(f, "this file holds the strategies only (contents \"strategy\"), without the regrets a solve goes on from: {again}"),
             DirectoryWithoutSize => f.write_str("the directory is damaged: it has no size"),
@@ -99,7 +102,7 @@ impl Case for FileError {
         Some(match self {
             NotTheta | EndsEarly(_) | VersionDamaged | SummaryLength(_) | StartDamaged | SummaryUnread(_) | NotesDamaged | DirectoryWithoutSize
             | DirectoryTooLarge { .. } | Directory(_) | DirectoryEndsEarly | DirectoryWords(_) | PartsOverlap => said::file_unreadable("This file"),
-            Newer { .. } | SomethingNew | UnknownKind(_) | Needs(_) | UnknownSetting(_) => said::file_version(Some(true)),
+            Newer { .. } | SomethingNew | UnknownKind(_) | Needs(_) | UnknownSetting(_) | UnknownNumbers => said::file_version(Some(true)),
             BeforeTheFirstRelease => said::file_version(Some(false)),
             OtherKind { is, page, .. } => said::file_kind(is, *page),
             StrategiesOnly { .. } => said::strategy_only(),

@@ -2,6 +2,8 @@
 //! every path, action, amount and pot, over 300 random menus. Where the two differ by design or history, a test of its own names both answers.
 
 use theta_runtime::error::Error;
+use theta_runtime::fault::Code;
+use theta_postflop::other_game::OtherGame;
 use theta_postflop::multiway::tree::{self as many, Act};
 use theta_postflop::tree::{Action, Builder, Node, StreetCaps, StreetSizes, TreeConfig};
 
@@ -257,7 +259,7 @@ fn a_file_solved_with_the_sizes_of_before_is_refused() {
         };
         open(&before).unwrap();
         let e = open(&now).unwrap_err();
-        assert!(e.to_string().contains("solved on another tree") && e.to_string().contains("Solve it again"), "{e}");
+        assert!(matches!(e.case(), Some(OtherGame::Tree { .. })) && e.is(Code::FileTree), "{e:?}");
     }
 }
 

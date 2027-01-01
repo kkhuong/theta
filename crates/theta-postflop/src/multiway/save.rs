@@ -29,6 +29,7 @@
 //! older program reads a record without looking past the lock, and goes on with the step started afresh.
 
 use theta_runtime::error::{Context, Error};
+use crate::other_game::{same_tree, OtherGame};
 use theta_runtime::err;
 use crate::file_words::{self, Answer, Caller, Layout, Many, ManyMethod, ManyStorage};
 use crate::multiway::solver::Game;
@@ -590,7 +591,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
     let (file, here) = (index.words.method.algorithm, game.algorithm);
     if file != here && (file.averages_apart() || here.averages_apart()) {
-        return Err(err!("the file was solved with algorithm {}, this game uses {}: averages of two weights do not mix", file.name(), here.name()));
+        return Err(OtherGame::Averages { file: file.name(), here: here.name() }.into());
     }
     if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
         return Err("the decisions are not in the order of their chunks".into());
@@ -598,24 +599,15 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Erro
     let list = decisions(&game.root, game.ctx.cfg.chip);
     let here = crate::save::with_the_list(&fingerprint(game, &list), &Caller::of(index.settings())?.inputs);
     let paths: Vec<String> = list.into_iter().map(|(p, _)| p).collect();
-    if paths.len() != index.paths.len() {
-        return Err(theta_runtime::fault::said::file_tree().error(format!(
-            "the file has {} decisions, the tree built from its settings {}: not the same game (another theta version, or bet limits or an all-in threshold saved before 2026-12-30, whose sizes were others): solve the spot again",
-            index.paths.len(),
-            paths.len()
-        )));
-    }
-    if let Some(i) = (0..paths.len()).find(|&i| paths[i] != index.paths[i]) {
-        return Err(theta_runtime::fault::said::file_tree().error(format!("decision {i} is '{}' in the file and '{}' in the tree built from its settings (a spot with bet limits or an all-in threshold saved before 2026-12-30 can have had other sizes): solve the spot again", index.paths[i], paths[i])));
-    }
+    same_tree(&index.paths, paths.iter(), " (with bet limits or an all-in threshold, and saved before 2026-12-30, its sizes can have been others)")?;
     // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
     let (theirs, ours) = (&index.words.layout.hands, &layout(game, Precision::F32).hands);
     let sorted = |l: &[String]| l.iter().map(|h| h.split(' ').map(String::from).collect::<std::collections::BTreeSet<_>>()).collect::<Vec<_>>();
     if theirs != ours && sorted(theirs) == sorted(ours) {
-        return Err(theta_runtime::fault::said::file_version(Some(true)).error("the file has its hands in another order than this Theta: update Theta"));
+        return Err(OtherGame::OrderOfHands.into());
     }
     if theirs != ours || index.words.fingerprint != here {
-        return Err(theta_runtime::fault::said::file_tree().error(theta_runtime::answers::another("game", &here, &index.words.fingerprint.as_str().into())));
+        return Err(OtherGame::Fingerprint { file: index.words.fingerprint.clone(), today: here }.into());
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;

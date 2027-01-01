@@ -137,6 +137,8 @@ pub mod kernel;
 pub mod method;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod line;
+pub mod lock_error;
+pub mod other_game;
 pub mod ladder;
 pub mod unbeaten;
 pub mod file_words;
@@ -146,6 +148,7 @@ pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+pub mod tree_error;
 /// What each solver can do: one list for the kernels, theta-study and theta-api.
 pub mod support;
 #[cfg(test)]
@@ -215,3 +218,6 @@ pub(crate) fn li_best(game: &mut Game, mut step: impl FnMut(&mut Game, u32)) -> 
     }
     (best, last)
 }
+
+// (For theta-api and theta-study, until they have `Error`: see theta-runtime's error/bridge.rs.)
+theta_runtime::as_text!(deals::NoDeal, lock_error::LockError, multiway::tree::NoLine, other_game::OtherGame, tree::NoNode, tree_error::TreeError);

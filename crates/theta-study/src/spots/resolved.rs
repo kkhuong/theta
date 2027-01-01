@@ -8,7 +8,7 @@ use super::blinds::Blinds;
 use super::*;
 use theta_postflop::inputs::Tree;
 pub use theta_postflop::inputs::{hands_of, named, range_of, read, Hands, Rake, VERSION};
-pub(super) use theta_postflop::inputs::{least_unit, too_fine};
+pub(super) use theta_postflop::inputs::too_fine;
 use theta_postflop::tree as pt;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;

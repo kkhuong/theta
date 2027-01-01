@@ -3,6 +3,7 @@
 //! (`theta_study::spots::resolved` has the whole list, with the table of a tournament and who folded); a program that solves thousands of spots of its own
 //! gives the engine's own values and goes through no text.
 
+use crate::tree_error::{TreeError, LEAST_UNIT};
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::cards::{card_str, combo_str, parse_card, Card};
@@ -153,7 +154,7 @@ fn sizes(m: &Menu) -> pt::StreetSizes {
     pt::StreetSizes { bet, raise, reraise, donk, allin }
 }
 
-const STREETS: [&str; 3] = ["flop", "turn", "river"];
+pub(crate) const STREETS: [&str; 3] = ["flop", "turn", "river"];
 
 impl Tree {
     /// The tree's settings in words.
@@ -184,37 +185,29 @@ impl Tree {
             runout_rules: runout.rules.iter().map(rule).collect::<Result<_, _>>()?,
         })
     }
+}
 
-    }
+pub fn too_fine(unit: f64) -> bool {
+    unit < LEAST_UNIT
+}
 
-    /// The smallest unit of bets: names of bets have six decimals (`crate::line`), and bets this far apart are never one to them.
-    const LEAST_UNIT: f64 = 0.0001;
-
-    pub fn least_unit(unit: f64) -> Error {
-        err!("chip_unit {unit}: {LEAST_UNIT} of a chip or more")
-    }
-
-    pub fn too_fine(unit: f64) -> bool {
-        unit < LEAST_UNIT
-    }
-
-    impl Tree {
+impl Tree {
     /// The settings for the engine.
     pub fn config(&self) -> Result<TreeConfig, Error> {
         let t = self;
         let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
         let rule = |r: &RunoutRule| {
             Ok::<_, Error>(pt::RunoutRule {
-                street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| err!("runout_rules: no street {:?} ({})", r.street, STREETS.join(", ")))?,
-                cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| err!("runout_rules: no card {c:?}"))).transpose()).collect::<Result<_, _>>()?,
+                street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| TreeError::RuleStreetName(r.street.clone()))?,
+                cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| TreeError::RuleCardName(c.into()))).transpose()).collect::<Result<_, _>>()?,
                 line: r.line.as_ref().map(|l| Ok::<_, Error>(crate::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
                 spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
                 sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
             })
         };
-        let [a, b] = t.stacks[..] else { return Err(err!("stacks: {} of them for two players", t.stacks.len())) };
+        let [a, b] = t.stacks[..] else { return Err(TreeError::Stacks(t.stacks.len()).into()) };
         if !(a.is_finite() && b.is_finite()) {
-            return Err(err!("stacks: {a} and {b}, which cannot be"));
+            return Err(TreeError::StackNoNumber(a, b).into());
         }
         let config = pt::TreeConfig {
             board: crate::cards::parse_board(&t.board)?,
@@ -235,27 +228,30 @@ impl Tree {
 }
 
 /// Refuses settings of a tree that cannot be, typed or read from a file.
-pub fn check(t: &TreeConfig) -> Result<(), Error> {
+pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
     let good = |x: f64| x.is_finite() && x >= 0.0;
     if !(t.pot > 0.0 && good(t.pot) && good(t.eff_stack) && good(t.chip_unit)) {
-        return Err(err!("pot {}, stack {}, chip_unit {}: the pot has to be above 0, the others 0 or more", t.pot, t.eff_stack, t.chip_unit));
+        return Err(TreeError::Amounts { pot: t.pot, stack: t.eff_stack, chip_unit: t.chip_unit });
     }
     if too_fine(t.chip_unit) {
-        return Err(least_unit(t.chip_unit));
+        return Err(TreeError::UnitTooFine(t.chip_unit));
     }
     // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
     let menus = || t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
     let all = |m: &pt::StreetSizes| [&m.bet, &m.raise].into_iter().chain(&m.reraise).chain(&m.donk).flatten().copied().collect::<Vec<f64>>();
     if let Some(x) = menus().flat_map(all).find(|x| !(*x > 0.0 && x.is_finite())) {
-        return Err(err!("bets and raises: {x} % of the pot; a size is above 0"));
+        return Err(TreeError::Size(x));
     }
-    if !(good(t.allin_threshold) && t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0)) {
-        return Err(err!("allin_threshold {} (0 or more) or allin_commit {:?} (0 to 1)", t.allin_threshold, t.allin_commit));
+    if !good(t.allin_threshold) {
+        return Err(TreeError::AllinThreshold(t.allin_threshold));
+    }
+    if !t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0) {
+        return Err(TreeError::AllinCommit(t.allin_commit));
     }
     let c = &t.caps;
     for (name, cap) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
         if let Some(x) = cap.filter(|x| !(*x > 0.0 && x.is_finite())) {
-            return Err(err!("caps.{name}: {x}; an amount is above 0"));
+            return Err(TreeError::Cap { name, value: x });
         }
     }
     Ok(())

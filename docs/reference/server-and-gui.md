@@ -78,7 +78,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `internal` | A bug in theta. |
 
 An error without a `code` has its text only. In the code, whoever makes an error says it:
-`Err(said::range_empty("OOP", "oop_range").error("the OOP range is empty"))` (the design: `crates/theta-runtime/src/error.rs`); every sentence is in
+`Err(said::gpu().error("gpu_share 2: between 0 and 1"))`, or it is the `fault` of a topic's own error type (`theta_postflop::deals::NoDeal`; the design: `crates/theta-runtime/src/error.rs`); every sentence is in
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 

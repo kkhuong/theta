@@ -315,7 +315,7 @@ impl Game {
         }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         if incentives.as_ref().is_some_and(|v| v.len() != a.actions.len()) {
             return Err(err!("{} incentives for {} actions", incentives.map_or(0, |v| v.len()), a.actions.len()));
@@ -332,7 +332,7 @@ impl Game {
     pub fn node_best_response(&self, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), Error> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         if a.player != player {
             return Err(err!("{path} is the other player's decision"));

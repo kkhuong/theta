@@ -13,7 +13,10 @@
 
 #[path = "fast.rs"]
 mod fast;
-use theta_runtime::error::Error;
+use theta_runtime::error::{Context, Error};
+use crate::deals::{Clash, NoDeal};
+use crate::lock_error::LockError;
+use crate::tree::NoNode;
 use theta_runtime::err;
 pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
@@ -418,12 +421,12 @@ impl Game {
                 if mirrored {
                     break;
                 }
-                return Err(crate::tree::missing(node, tok, path));
+                return Err(crate::tree::missing(node, tok, path).into());
             };
             node = match node {
                 Node::Action(a) => &mut a.children[i],
                 Node::Chance(c) => &mut c.children_mut()[i],
-                _ => return Err(err!("'{path}' steps through a terminal")),
+                _ => return Err(NoNode::PastTheEnd { path: path.into() }.into()),
             };
         }
         if mirrored {
@@ -796,8 +799,7 @@ impl Game {
         self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
-            let why = "the folded players or the two ranges themselves always hold a card they need";
-            return Err(theta_runtime::fault::said::no_deal_folded(2, why).error(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
+            return Err(NoDeal::Together { players: 2, why: Clash::FoldedOrTheRanges }).context("bunching");
         }
         let before = self.t.bunching.replace(std::sync::Arc::new(gb));
         if let Err(e) = self.verify_twins() {
@@ -1230,18 +1232,16 @@ impl Game {
     /// For a caller that solves on before it locks.
     pub fn can_lock(&self, path: &str) -> Result<(usize, usize), Error> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().error(crate::support::NO_LOCKS_IN_16_BITS));
+            return Err(LockError::SixteenBit.into());
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),
-            _ => return Err(err!("{path} is not a decision")),
+            _ => return Err(NoNode::NotADecision { path: path.into() }.into()),
         };
         // A locked hand's row is written into the strategy sums, or a parked last-iterate game's regrets
         // (`park_last_iterate`); the compact storage's 8-bit river rows have neither (before 2026-12-20: a panic).
         if packed8 {
-            return Err(theta_runtime::fault::said::storage_lock().error(format!(
-                "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
-            )));
+            return Err(LockError::EightBit { path: path.into() }.into());
         }
         Ok((player, n_act))
     }
@@ -1255,10 +1255,10 @@ impl Game {
         let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
-            return Err(err!("strategy has {} values, the node needs {} ({} actions x {} hands)", strategy.len(), n_act * n, n_act, n));
+            return Err(LockError::Values { path: path.into(), values: strategy.len(), actions: n_act, hands: n }.into());
         }
         let mask: Vec<bool> = match mask {
-            Some(m) if m.len() != n => return Err(err!("mask has {} values, the node has {} hands", m.len(), n)),
+            Some(m) if m.len() != n => return Err(LockError::Mask { path: path.into(), values: m.len(), hands: n }.into()),
             Some(m) => m.to_vec(),
             None => vec![true; n],
         };
@@ -1266,7 +1266,7 @@ impl Game {
         for h in (0..n).filter(|&h| mask[h]) {
             let sum: f32 = (0..n_act).map(|i| st[i * n + h].max(0.0)).sum();
             if !(sum > 0.0) || !sum.is_finite() {
-                return Err(err!("hand {h}: the locked row must have a positive sum"));
+                return Err(LockError::EmptyRow { path: path.into(), hand: h }.into());
             }
             for i in 0..n_act {
                 st[i * n + h] = st[i * n + h].max(0.0) / sum;
@@ -1280,7 +1280,7 @@ impl Game {
         self.park_last_iterate();
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(NoNode::NotADecision { path: path.into() }.into());
         };
         // Without sums (the last iterate, not parked) the regrets are what the readers show.
         let row = if a.strat_sum.is_empty() { &mut a.regrets } else { &mut a.strat_sum };
@@ -1446,7 +1446,7 @@ impl Game {
         }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(NoNode::NotADecision { path: path.into() }.into());
         };
         let had = a.take_strategy_lock().is_some();
         if had && self.iteration > 0 {
@@ -1557,12 +1557,12 @@ impl Game {
                         perm = Some(self.hand_maps(&map));
                         &c.children()[m.rep]
                     } else {
-                        return Err(crate::tree::missing(node, &tok, path));
+                        return Err(crate::tree::missing(node, &tok, path).into());
                     };
                     board.push(card);
                     next
                 }
-                _ => return Err(err!("'{path}' steps through a terminal")),
+                _ => return Err(NoNode::PastTheEnd { path: path.into() }.into()),
             };
         }
         Ok(PathNode { node, reach, board, perm, map })
@@ -1609,7 +1609,7 @@ impl Game {
     pub fn strategy_at(&self, path: &str) -> Result<(usize, Vec<f32>), Error> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(NoNode::NotADecision { path: path.into() }.into());
         };
         let n = self.t.hands[a.player].len();
         let mut avg = vec![0.0f32; a.actions.len() * n];

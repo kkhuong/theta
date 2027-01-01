@@ -131,7 +131,7 @@ impl Game {
         }
         let at = self.walk_path(path)?;
         let Node::Action(a) = at.node else {
-            return Err(err!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         let stays = live_pairs(&at.board[self.t.root_cards..], &self.t.sym);
         let keeps = (0..6).filter(|&k| self.t.sym[k]).all(|k| stays[k] && self.t.suit_perm[a.player][k].as_ref().is_some_and(|q| same_under(extra, q)));

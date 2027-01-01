@@ -10,7 +10,7 @@
 //! are suit-symmetric where the tree is, so the reduced tree stays exact without expanding it.
 
 use theta_runtime::error::Error;
-use theta_runtime::err;
+use crate::lock_error::LockError;
 use super::{fast, Game, Tables};
 use crate::twins::Class as Twins;
 use crate::tree::{child_id, live_pairs, ActionNode, Node, NodeLock};
@@ -81,7 +81,7 @@ impl Game {
 
     fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, Error> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().error(crate::support::NO_LOCKS_IN_16_BITS));
+            return Err(LockError::SixteenBit.into());
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -237,7 +237,7 @@ impl<T: Send> Walk<'_, '_, T> {
                     out.notes.push(note);
                     if let Some(mut st) = rows {
                         if st.len() != n_act * nh {
-                            return Err(err!("{path}: {} values for {n_act} actions x {nh} hands", st.len()));
+                            return Err(LockError::Values { path, values: st.len(), actions: n_act, hands: nh }.into());
                         }
                         for h in 0..nh {
                             let sum: f32 = (0..n_act).map(|i| st[i * nh + h].max(0.0)).sum();

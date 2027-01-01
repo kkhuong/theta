@@ -164,7 +164,7 @@ fn a_hand_that_would_come_back_otherwise_has_no_list() {
     let chips = EquityModel::ChipEv { rake: None };
     let mut setup = hand();
     setup.caps.preflop.max_bet = Some((1 << 60) + 1);
-    assert!(list_of(&setup, &chips, &[]).unwrap_err().to_string().contains("cannot be written down"));
+    assert!(list_of(&setup, &chips, &[]).unwrap_err().to_string().contains("the hand cannot be saved"));
     // And no list holds a stack of more chips than are counted.
     let whole = list_of(&hand(), &chips, &[]).unwrap().to_value().unwrap();
     let with = |stack: f64| {

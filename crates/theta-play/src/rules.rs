@@ -5,10 +5,50 @@
 //! session (0 = the human, 1 = theta); the button moves every hand. Heads-up the button posts
 //! the small blind, acts first before the flop and last after it.
 
-use theta_runtime::error::Error;
-use theta_runtime::err;
+use std::fmt;
+use theta_runtime::error::Case;
+use theta_runtime::fault::Fault;
 use serde::{Deserialize, Serialize};
 use theta_postflop::cards::Card;
+
+/// A move the rules do not allow now. Amounts in chips, of the whole bet ("to").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotAllowed {
+    HandOver,
+    NotYourTurn,
+    NothingToFoldTo,
+    FacingABet,
+    NothingToCall,
+    /// No chips beyond the call, nobody left to raise, or an all-in for less that opens nothing again.
+    NoRaise,
+    TooMuch { to: i64, most: i64 },
+    TooLittle { to: i64, least: i64, is_bet: bool },
+}
+
+impl fmt::Display for NotAllowed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotAllowed::HandOver => f.write_str("the hand is over"),
+            NotAllowed::NotYourTurn => f.write_str("it is not your turn"),
+            NotAllowed::NothingToFoldTo => f.write_str("nothing to fold to: check instead"),
+            NotAllowed::FacingABet => f.write_str("facing a bet: call, raise or fold"),
+            NotAllowed::NothingToCall => f.write_str("nothing to call: check instead"),
+            NotAllowed::NoRaise => f.write_str("raising is not allowed here"),
+            NotAllowed::TooMuch { to, most } => write!(f, "{to} is more than the stack allows (at most {most})"),
+            NotAllowed::TooLittle { to, least, is_bet } => {
+                write!(f, "{to} is too little: the smallest {} is to {least}", if *is_bet { "bet" } else { "raise" })
+            }
+        }
+    }
+}
+
+impl std::error::Error for NotAllowed {}
+
+impl Case for NotAllowed {
+    fn fault(&self) -> Option<Fault> {
+        None
+    }
+}
 
 /// Who posts an ante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -291,15 +331,15 @@ impl Table {
     }
 
     /// Apply the move of the player to act.
-    pub fn apply(&mut self, m: Move) -> Result<(), Error> {
-        let l = self.legal().ok_or("the hand is over")?;
+    pub fn apply(&mut self, m: Move) -> Result<(), NotAllowed> {
+        let l = self.legal().ok_or(NotAllowed::HandOver)?;
         let p = l.seat;
         let o = other(p);
         let before = self.max_bet();
         match m {
             Move::Fold => {
                 if !l.fold {
-                    return Err("nothing to fold to: check instead".into());
+                    return Err(NotAllowed::NothingToFoldTo);
                 }
                 self.log.push(Act {
                     seat: p,
@@ -318,7 +358,7 @@ impl Table {
             }
             Move::Check => {
                 if !l.check {
-                    return Err("facing a bet: call, raise or fold".into());
+                    return Err(NotAllowed::FacingABet);
                 }
                 self.log.push(Act {
                     seat: p,
@@ -333,7 +373,7 @@ impl Table {
             }
             Move::Call => {
                 let Some(c) = l.call else {
-                    return Err("nothing to call: check instead".into());
+                    return Err(NotAllowed::NothingToCall);
                 };
                 self.put(p, c);
                 self.log.push(Act {
@@ -349,18 +389,13 @@ impl Table {
             }
             Move::RaiseTo(to) => {
                 let Some((min_to, max_to)) = l.raise else {
-                    return Err("raising is not allowed here".into());
+                    return Err(NotAllowed::NoRaise);
                 };
                 if to > max_to {
-                    return Err(err!(
-                        "{to} is more than the stack allows (at most {max_to})"
-                    ));
+                    return Err(NotAllowed::TooMuch { to, most: max_to });
                 }
                 if to < min_to {
-                    return Err(err!(
-                        "the smallest {} is to {min_to}",
-                        if l.is_bet { "bet" } else { "raise" }
-                    ));
+                    return Err(NotAllowed::TooLittle { to, least: min_to, is_bet: l.is_bet });
                 }
                 let add = to - self.street_bet[p];
                 self.put(p, add);

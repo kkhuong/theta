@@ -34,6 +34,8 @@
 //! on as if its last iteration had predicted nothing.
 
 use theta_runtime::error::{Context, Error};
+use theta_runtime::stored::FileError;
+use crate::other_game::{same_tree, OtherGame};
 use theta_runtime::err;
 use crate::file_words::{self, Answer, Bonus, Caller, Layout, Method, Trusted, TwoPlayers};
 use crate::kernel::Aux;
@@ -913,9 +915,9 @@ pub(crate) fn entries(rec: &[u8], actions: usize, hands: usize) -> Result<usize,
 }
 
 /// A part of a record this program does not know is a newer one's, and is not left out without a word.
-pub(crate) fn known_parts(flags: u32, known: u32) -> Result<(), Error> {
+pub(crate) fn known_parts(flags: u32, known: u32) -> Result<(), FileError> {
     if flags & !known != 0 {
-        return Err(theta_runtime::fault::said::file_version(Some(true)).error("the file has numbers this Theta does not know: update Theta"));
+        return Err(FileError::UnknownNumbers);
     }
     Ok(())
 }
@@ -1095,13 +1097,10 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     // A parked low-memory game keeps its regrets in `strat_sum`: back where `install_one` looks for them.
     game.unpark_last_iterate();
     if index.words.isomorphic != game.is_isomorphic() {
-        return Err("the file was saved from a game with the other isomorphism setting".into());
+        return Err(OtherGame::Isomorphism.into());
     }
     if index.dead_rivers() != game.has_dead_rivers() {
-        return Err(err!(
-            "the file was saved from a game with dead-card rivers {} (THETA_DEAD_RIVERS=0 turns them off); build the game with them {0} (Game::with_dead_rivers)",
-            if index.dead_rivers() { "on" } else { "off" }
-        ));
+        return Err(OtherGame::DeadRivers { in_the_file: index.dead_rivers() }.into());
     }
 
     // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
@@ -1115,20 +1114,12 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         let nodes = decisions(game, &inst);
         // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
         if index.words.layout.hands != layout(game, Precision::F32).hands {
-            return Err(theta_runtime::fault::said::file_version(Some(true)).error("the file has its hands in another order than this Theta: update Theta"));
+            return Err(OtherGame::OrderOfHands.into());
         }
-        if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
-            let i = nodes.iter().zip(&index.paths).take_while(|((p, _), q)| p == *q).count();
-            let (theirs, ours) = (index.paths.get(i).map_or("none", String::as_str), nodes.get(i).map_or("none", |n| n.0.as_str()));
-            return Err(theta_runtime::fault::said::file_tree().error(format!(
-                "the file was solved on another tree ({} decisions) than its settings give today ({}): the first decision that differs is {theirs} in the file and {ours} today. Solve it again \
-                 (postflop_load with resolve: true, from its settings)",
-                index.paths.len(), nodes.len()
-            )));
-        }
+        same_tree(&index.paths, nodes.iter().map(|n| &n.0), " (postflop_load with resolve: true, from its settings)")?;
         let here = with_the_list(&fingerprint(game, &nodes), &Caller::of(index.settings())?.inputs);
         if index.words.fingerprint != here {
-            return Err(theta_runtime::fault::said::file_tree().error(theta_runtime::answers::another("game", &here, &index.words.fingerprint.as_str().into())));
+            return Err(OtherGame::Fingerprint { file: index.words.fingerprint.clone(), today: here }.into());
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
@@ -1137,7 +1128,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             for (k, d) in batch.iter().enumerate() {
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                    return Err(theta_runtime::fault::said::file_tree().error(format!("the file was solved on another tree than its settings give today: the decision at {path} has {} actions and {} hands in the file, {} and {} today", d.actions, d.hands, a.actions.len(), hands_of(a))));
+                    return Err(OtherGame::Decision { path: path.clone(), file: (d.actions, d.hands), today: (a.actions.len(), hands_of(a)) }.into());
                 }
                 // Another storage's record goes in converted (`install_one`: a 16-bit record decoded into f32 rows,
                 // an f32 one encoded into 16-bit rows), except into the compact storage's 8-bit river rows without
@@ -1146,9 +1137,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
                 // Strategy16 file, for viewing, goes in to those 4 bits.)
                 let average_file = !index.strategies_only() && (d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate()));
                 if a.packed.as_ref().is_some_and(|p| p.is_fp8() && !p.has_sums8()) && average_file {
-                    return Err(err!(
-                        "{path}: the file holds average strategies, the compact storage only a last iterate in 8 bits: open it with another storage"
-                    ));
+                    return Err(OtherGame::AveragesIntoCompact { path: path.clone() }.into());
                 }
             }
         }
