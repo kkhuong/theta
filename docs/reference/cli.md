@@ -2,7 +2,8 @@
 
 # CLI
 
-Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1.
+Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1. A command does not write over
+a file without being told: `--replace` says so for every file it writes (a solve saved over an older save needs no word).
 
     theta range  "22+, A2s+, KTo+"                      # size and canonical notation
     theta range "" --fill 0.15                          # the top 15% of hands by HRC's ranking

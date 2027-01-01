@@ -106,7 +106,9 @@ What to know about the tools:
 | `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
+| `GET /api/jobs` | what runs: `{"jobs": [..]}`, newest first, each `job`, `operation`, `state`, `started` (ms since 1970), `seconds`, `progress` and `waiting` (true: a plain `POST /api/<operation>` somebody waits for; it is listed while it runs, and ends by itself when its caller goes away) |
+| `GET /api/jobs/<n>/arguments` | `{"operation", "arguments"}`: what it was asked |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
@@ -198,6 +200,7 @@ Pio or HRC notation, `{"gtow": {...}}` or `{"combos": [1326]}`; 1326-number arra
 values are in payout units and each player's `gain` is reported. 3-way pots: `postflop_solve_multiway`.
 
     theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
+    # the next two to a running server (POST /api/<operation>), "handle":"pf1" given to the solve: `theta call` ends with its spots
     theta --json call postflop_node '{"handle":"pf1","line":"bet"}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
 
@@ -251,7 +254,7 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 
 ```json
 {"seats": ["BU", "SB", "BB"],
- "start_equity": [37.795, 35.307, 26.898], "ev": [38.216, 35.333, 26.451],
+ "start_equity": [37.795, 35.307, 26.898], "ev": [38.211, 35.332, 26.457],
  "exploitability": [2.5e-06, 3.9e-06, 4.3e-06], "iterations": 300,
  "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BU",
             "actions": [{"action": "F", "frequency": 0.638, "range": "K8o-K2o, Q5s-Q2s, .."},
