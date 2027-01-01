@@ -1,0 +1,215 @@
+{
+  "nash": {
+    "engine": "string",
+    "ev": {
+      "[]": "number"
+    },
+    "iterations": "number",
+    "leaf_net": "string",
+    "memory": {
+      "allocated_bytes": "number",
+      "bytes": "number",
+      "decisions": "number",
+      "ends": {
+        "bytes": "number",
+        "nodes": "number",
+        "size": "string"
+      },
+      "own": {
+        "bytes": "number",
+        "ends": {
+          "bytes": "number",
+          "size": "string"
+        },
+        "measured": "boolean",
+        "path_bytes": "number",
+        "size": "string",
+        "streets": {
+          "flop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "preflop": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "river": {
+            "bytes": "number",
+            "size": "string"
+          },
+          "turn": {
+            "bytes": "number",
+            "size": "string"
+          }
+        }
+      },
+      "size": "string",
+      "streets": {
+        "flop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "preflop": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "river": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        },
+        "turn": {
+          "bytes": "number",
+          "decisions": "number",
+          "size": "string"
+        }
+      },
+      "tables": {
+        "bytes": "number",
+        "parts": {
+          "[]": {
+            "bytes": "number",
+            "name": "string",
+            "size": "string"
+          }
+        },
+        "size": "string"
+      },
+      "total": {
+        "bytes": "number",
+        "size": "string"
+      }
+    },
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "frequency": "number",
+            "range": "string"
+          }
+        },
+        "led_off?": {
+          "action": "string",
+          "at": "string",
+          "frequency": "number",
+          "player": "number",
+          "seat": "string"
+        },
+        "not_a_strategy?": "boolean",
+        "path": "string",
+        "player": "number",
+        "reached": "number",
+        "reached_text": "string",
+        "seat": "string",
+        "street": "number",
+        "study?": {
+          "hook": {
+            "action": "string",
+            "flow": "string",
+            "path": "string",
+            "seat": "number",
+            "seat_name": "string"
+          },
+          "note": "string",
+          "steps": {
+            "[]": "string"
+          }
+        },
+        "type": "string",
+        "visits": "number"
+      }
+    },
+    "realization": {
+      "cache": "null",
+      "rounds": {
+        "[]": {
+          "cached": "boolean",
+          "change": "null",
+          "ends": {
+            "[]": {
+              "checkdown": {
+                "[]": "number"
+              },
+              "exploitability_pct": [
+                "null",
+                "number"
+              ],
+              "frequency": "number",
+              "node": "number",
+              "path": "string",
+              "players": {
+                "[]": "number"
+              },
+              "postflop": {
+                "[]": "number"
+              },
+              "pot": "number",
+              "realization": {
+                "[]": "null"
+              },
+              "seconds": [
+                "null",
+                "number"
+              ],
+              "source": "string",
+              "spr": "number"
+            }
+          },
+          "frequency_moved": "null",
+          "postflop_solves": "number",
+          "round": "number",
+          "sampling_seconds": "number",
+          "seconds": "number",
+          "solved": "number",
+          "solved_share": "number"
+        }
+      },
+      "settings": {
+        "accuracy_of": "string",
+        "average": "boolean",
+        "bets": {
+          "allin": "boolean",
+          "cap": "number",
+          "flop": {
+            "[]": "number"
+          },
+          "raise": {
+            "[]": []
+          },
+          "river": {
+            "[]": []
+          },
+          "turn": {
+            "[]": "number"
+          }
+        },
+        "damping": "number",
+        "floor": "number",
+        "flops": "number",
+        "leafnet": "boolean",
+        "leafnet_icm": "boolean",
+        "max_iterations": "number",
+        "max_spots": "number",
+        "min_frequency": "number",
+        "smooth": "number",
+        "target_pct": "number"
+      },
+      "text": "string"
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "start_equity": {
+      "[]": "number"
+    },
+    "warnings": {
+      "[]": {
+        "code": "string",
+        "message": "string"
+      }
+    }
+  }
+}

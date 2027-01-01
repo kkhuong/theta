@@ -1,6 +1,7 @@
 #!/bin/bash
 # The tests of a change to the app, its tests, docs and results only (public CI: ci/page-*, chosen by scripts/integrate.sh --ci-kind): all of
-# theta-server, and every test of another crate that reads the docs or the app's folder. No solver tests: nothing they read has changed.
+# theta-server, and every test of another crate that reads the docs or the app's folder,
+# and the type checker over the app (scripts/check-app-types.sh). No solver tests: nothing they read has changed.
 #
 #   scripts/page-tests.sh [--self-test | --list]     (--list: the readers this runs, "crate file")
 #
@@ -12,6 +13,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 
 READERS="
+theta-api tests/app_types.rs
 theta-api tests/golden_ranges.rs
 theta-api tests/operation_names.rs
 theta-api tests/reference.rs
@@ -28,7 +30,7 @@ theta-update src/lib.rs
 
 # "crate file" of every Rust file under CRATES that holds such a path in quotes, comments left out.
 found() {
-  (cd "$1" && grep -rnE '"(/?(\.\./)*)(docs(/[^ "]*)?|README\.md|(crates/)?theta-server/(web|tests)[^ "]*)"|join\("crates"\)' . --include='*.rs') |
+  (cd "$1" && grep -rnE '"(/?(\.\./)*)(docs(/[^ "]*)?|README\.md|(crates/)?theta-server/(web|tests|types)[^ "]*)"|join\("crates"\)' . --include='*.rs') |
     grep -vE '^[^:]+:[0-9]+: *//' | cut -d: -f1 | sed 's|^\./||' | grep -v '^theta-server/' | sort -u | sed 's|/| |'
 }
 unlisted() { found "$1" | while IFS= read -r f; do printf '%s' "$READERS$OTHERS" | grep -qxF "$f" || echo "$f"; done; }
@@ -76,4 +78,5 @@ for crate in $(printf '%s' "$READERS" | grep . | cut -d' ' -f1 | sort -u); do
   done <<< "$READERS"
   run "${args[@]}" -E "${filter# | }"
 done
+bash scripts/check-app-types.sh || rc=1
 exit $rc

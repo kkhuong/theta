@@ -15,6 +15,12 @@
 
 import { weakerSide } from './problem.js';
 
+/** @import { Arguments, Answers } from '#types/operations' */
+/** @typedef {import('./simsmodel.js').Pos} Pos */
+/** @typedef {Answers['postflop_ladder']} Ladder */
+/** A step of the ladder, or the theory it starts from. @typedef {Partial<Ladder['rows'][number]> & Ladder['theory']} Row */
+
+/** @type {Array<[string, string, string]>} */
 export const LEAKS = [
   ['overfold', 'over-folds', 'Calls become folds, lowest call EV first'],
   ['overcall', 'over-calls', 'Folds become calls, highest call EV first'],
@@ -22,9 +28,11 @@ export const LEAKS = [
   ['passive', 'bets / raises less', 'Bets and raises become checks or calls, the smallest EV gain first; +100: never'],
 ];
 
+/** @param {string | null | undefined} text */
 export function parseSteps(text) {
   const parts = String(text ?? '').split(/[\s,;]+/).map((s) => s.trim().replace(/^\+/, '').replace(/%$/, '')).filter(Boolean);
   if (!parts.length) throw new Error('steps: e.g. +5 +10 +20');
+  /** @type {number[]} */
   const out = [];
   for (const p of parts) {
     const x = Number(p);
@@ -34,12 +42,14 @@ export function parseSteps(text) {
   return out.sort((a, b) => a - b);
 }
 
+/** @param {string} who @param {Pos | null | undefined} names */
 export function playerName(who, names) {
   const k = String(who).toLowerCase() === 'oop' ? 'oop' : 'ip';
   return names?.[k] || String(who).toUpperCase();
 }
 
-/** Leaks the decision allows: overfold / overcall need a fold and a call; the others a bet or raise. */
+/** Leaks the decision allows: overfold / overcall need a fold and a call; the others a bet or raise.
+ *  @param {Array<{ action: string }> | null | undefined} actions */
 export function leaksFor(actions) {
   const kinds = new Set((actions || []).map((a) => (a.action === 'fold' ? 'fold' : a.action === 'check' || a.action === 'call' ? 'passive' : 'aggressive')));
   const facing = (actions || []).some((a) => a.action === 'call');
@@ -49,14 +59,17 @@ export function leaksFor(actions) {
   });
 }
 
-/** "OOP x, IP b33" → "BB x, BTN b33". */
+/** "OOP x, IP b33" → "BB x, BTN b33". @param {Pos | null | undefined} names @param {string | null | undefined} line */
 function lineIn(names, line) {
   return String(line ?? '').replace(/\b(OOP|IP)\b/g, (w) => playerName(w, names));
 }
 
+/** @param {string} label @param {Row} row @param {Ladder['theory']} theory @param {Pos | null | undefined} names @param {number} k */
 function column(label, row, theory, names, k) {
   // "after b10" (a token) -> "after r50" (the action's short name at the locked decision).
+  /** @param {string} tok */
   const shortOf = (tok) => (theory.node || []).find((a) => a.token === tok)?.short || tok;
+  /** @param {string} at */
   const when = (at) => (at === 'before' ? 'before' : `after ${shortOf(String(at).replace(/^after /, ''))}`);
   const ev = { oop: row.game_value?.oop ?? null, ip: row.game_value?.ip ?? null };
   const change = k === 0 ? { oop: 0, ip: 0 } : { oop: row.change?.oop ?? null, ip: row.change?.ip ?? null };
@@ -86,6 +99,7 @@ function column(label, row, theory, names, k) {
   };
 }
 
+/** @param {Ladder | null | undefined} record @param {Pos | null | undefined} names */
 export function ladderColumns(record, names) {
   if (!record?.theory) return [];
   const cols = [column('Theory', { ...record.theory, points: 0, applied: 0 }, record.theory, names, 0)];
@@ -93,32 +107,40 @@ export function ladderColumns(record, names) {
   return cols;
 }
 
+/** @param {number} x */
 export function fmtPoints(x) {
   return Number.isInteger(x) ? String(x) : String(Math.round(x * 10) / 10);
 }
 
-/** The frequency of the action the leak moves to, in the locked decision (the fold of an over-folder). */
+/** The frequency of the action the leak moves to, in the locked decision (the fold of an over-folder).
+ *  @param {{ node: Array<{ short: string, frequency: number }> }} col @param {{ to: string }} record */
 export function leakFrequency(col, record) {
   const a = col.node.find((x) => x.short === record.to);
   return a ? a.frequency : null;
 }
 
+/** @param {Ladder | null | undefined} record @param {Pos | null | undefined} names @param {number} [n] */
 export function changedLines(record, names, n = 5) {
+  /** @type {Map<string, { path: string, line: string, player: string, action: string, before: number, change: Array<number | null> }>} */
   const rows = new Map();
   const steps = record?.rows || [];
   steps.forEach((row, i) => {
     for (const l of row.lines || []) {
       const key = `${l.path}|${l.action}`;
-      if (!rows.has(key)) rows.set(key, { path: l.path, line: lineIn(names, l.line), player: playerName(l.player, names), action: l.action, before: l.before, change: new Array(steps.length).fill(null) });
-      rows.get(key).change[i] = l.change;
+      const row = rows.get(key) ?? { path: l.path, line: lineIn(names, l.line), player: playerName(l.player, names), action: l.action, before: l.before, change: new Array(steps.length).fill(null) };
+      row.change[i] = l.change;
+      rows.set(key, row);
     }
   });
+  /** @param {{ change: Array<number | null> }} r */
   const size = (r) => Math.max(...r.change.map((x) => Math.abs(x ?? 0)));
   return [...rows.values()].sort((a, b) => size(b) - size(a)).slice(0, n);
 }
 
-/** The setup the form sends: postflop_ladder's arguments. */
+/** The setup the form sends: postflop_ladder's arguments.
+ *  @param {{ handle: string, line: string, leak: Arguments['postflop_ladder']['leak'], steps: string, earlier?: boolean, accuracy?: number | string | null, maxIterations?: number | string | null, accuracyOf?: Arguments['postflop_ladder']['accuracy_of'], saveTo?: string | null }} options */
 export function ladderArgs({ handle, line, leak, steps, earlier = true, accuracy, maxIterations, accuracyOf, saveTo }) {
+  /** @type {Arguments['postflop_ladder']} */
   const args = { handle, line, leak, steps: parseSteps(steps), earlier_at_theory: !!earlier };
   if (saveTo) args.save_to = saveTo;
   if (accuracy != null && accuracy !== '') args.accuracy = Number(accuracy);

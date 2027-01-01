@@ -226,7 +226,8 @@ function potFields(line) {
   return { oopPos, ipPos };
 }
 
-/** A solve's `bunching` and `seats` as form fields (the reverse). */
+/** A solve's `bunching` and `seats` as form fields (the reverse).
+ *  @param {any} b @param {{ in_pot?: string[], oop?: string, ip?: string, players?: number, pot_type?: string, depth_bb?: number } | null | undefined} seats @returns {import('./amounts.js').Form} (any: a setting of a file of any version, or a chart's answer) */
 export function bunchingFields(b, seats) {
   const s = seats ? { ...(seats.in_pot ? {} : { oopPos: seats.oop, ipPos: seats.ip }), dealt: seats.players ?? '', potType: seats.pot_type ?? 'auto', depth: seats.depth_bb ?? '' } : {};
   if (b === 'none' || (b?.method === 'none' && !b.reason)) return { ...s, bunching: 'none' };
@@ -249,7 +250,7 @@ export function bunchingLabel(r) {
   if (!b) return null;
   if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason.replace(/: give seats.*$/, ': choose the positions')}` : 'Folded cards random' };
   const seats = (b.folded || []).map((x) => (typeof x === 'string' ? x : x.seat)).filter(Boolean);
-  const name = { marginal: 'Bunching', separable: 'Bunching, more exact', exact: 'Bunching, exact' }[b.method] || 'Bunching';
+  const name = /** @type {Record<string, string>} */ ({ marginal: 'Bunching', separable: 'Bunching, more exact', exact: 'Bunching, exact' })[b.method] || 'Bunching';
   // Folds too narrow for the cheap method (the server's measure): its own words, shown and not only in the tooltip.
   const warning = b.warning || null;
   return { label: warning ? `${name}, unsure` : name, ...(warning ? { warning } : {}), tip: [warning || b.why_exact, seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };

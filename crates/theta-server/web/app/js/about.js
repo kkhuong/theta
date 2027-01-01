@@ -7,12 +7,15 @@ import { h, dialog, fmt } from './ui.js';
 import { updateSentence, updateStatus } from './update.js';
 import { wordmark } from './brand.js';
 
+/** @param {number | null | undefined} b */
 const gb = (b) => (b == null ? '–' : b >= 1e9 ? `${fmt.num(b / 1e9, 1)} GB` : `${fmt.num(b / 1e6, 0)} MB`);
 
+/** @returns {Promise<import('#types/server').ServerStatus>} */
 export async function serverInfo() {
   return fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json());
 }
 
+/** @param {number | null | undefined} seconds */
 function since(seconds) {
   if (!seconds) return '';
   const d = Math.max(0, Date.now() / 1000 - seconds);
@@ -23,7 +26,7 @@ function since(seconds) {
 
 export async function openAbout() {
   const [s, u, ops, info] = await Promise.all([serverInfo().catch(() => null), updateStatus(), getOperations().catch(() => null), fs.info().catch(() => null)]);
-  const count = Array.isArray(ops) ? ops.length : ops?.operations?.length;
+  const count = ops?.length;
   const rows = [
     ['Version', `${s?.release != null ? `release ${s.release}` : 'unknown'}${s?.version ? ` (${s.version})` : ''}`],
     ['Updates', u ? updateSentence(u) : 'unknown'],

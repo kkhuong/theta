@@ -723,6 +723,7 @@ postflop_solve_multiway.players	app	multiwaymodel.js
 postflop_solve_multiway.folded_invested	app	multiwaymodel.js
 postflop_solve_multiway.bets	app	multiwaymodel.js
 postflop_solve_multiway.cap	app	multiwaymodel.js
+postflop_solve_multiway.round_to	app	multiwaymodel.js
 postflop_solve_multiway.rake	app	multiwaymodel.js
 postflop_solve_multiway.caps	app	multiwaymodel.js
 postflop_solve_multiway.bunching	app	multiwaymodel.js

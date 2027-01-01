@@ -1,0 +1,744 @@
+{
+  "play_act": {
+    "ended": "boolean",
+    "hand": {
+      "ante": "string",
+      "bets_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "big_blind": "number",
+      "blinds": "string",
+      "board": {
+        "[]": "string"
+      },
+      "button": "string",
+      "finished": "boolean",
+      "legal": [
+        "null",
+        {
+          "call": [
+            "null",
+            "number"
+          ],
+          "call_bb": [
+            "null",
+            "number"
+          ],
+          "check": "boolean",
+          "fold": "boolean",
+          "presets": {
+            "[]": {
+              "label": "string",
+              "to": "number",
+              "to_bb": "number"
+            }
+          },
+          "raise": {
+            "is_bet": "boolean",
+            "max": "number",
+            "max_bb": "number",
+            "min": "number",
+            "min_bb": "number"
+          }
+        }
+      ],
+      "log": {
+        "[]": {
+          "allin": "boolean",
+          "amount_bb": "number",
+          "kind": "string",
+          "street": "string",
+          "to_bb": "number",
+          "who": "string"
+        }
+      },
+      "number": "number",
+      "pot_bb": "number",
+      "result": [
+        "null",
+        {
+          "allin_equity": "null",
+          "allin_ev_bb": "number",
+          "net_bb": "number",
+          "showdown": "boolean"
+        }
+      ],
+      "settings_structure": {
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "small_blind": "number",
+        "stack": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "start_pot_bb": "number",
+      "street": "string",
+      "theta_cards": [
+        "null",
+        {
+          "[]": "string"
+        }
+      ],
+      "theta_decisions": {
+        "[]": {
+          "action": "string",
+          "ms": "number",
+          "street": "string"
+        }
+      },
+      "to_act": [
+        "null",
+        "string"
+      ],
+      "your_cards": {
+        "[]": "string"
+      }
+    },
+    "seed": "number",
+    "session": "string",
+    "settings": {
+      "accuracy_of": "string",
+      "ante": "string",
+      "ante_bb": "number",
+      "ante_mode": "string",
+      "ante_played": {
+        "ante_bb": "number",
+        "ante_type": "string",
+        "on_top": "boolean",
+        "text": "string"
+      },
+      "ante_type": "string",
+      "duplicate": "boolean",
+      "first_button": "string",
+      "iterations": "number",
+      "resolve": "string",
+      "stack_bb": "number",
+      "time_ms": "number",
+      "tournament": {
+        "level_hands": "number",
+        "preset": "string"
+      }
+    },
+    "stats": {
+      "allin_ev_bb": "number",
+      "allin_ev_bb_per_100": "number",
+      "allin_ev_bb_per_100_ci95": [
+        "null",
+        "number"
+      ],
+      "bb_per_100": "number",
+      "bb_per_100_ci95": [
+        "null",
+        "number"
+      ],
+      "biggest_mistakes": {
+        "[]": []
+      },
+      "decisions": "number",
+      "ev_loss_bb": "number",
+      "ev_loss_bb_per_100": "number",
+      "ev_loss_chips": "number",
+      "hands": "number",
+      "net_bb": "number",
+      "net_chips": "number",
+      "note": "string",
+      "theta_thinking": {
+        "flop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "preflop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "river": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "turn": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        }
+      },
+      "tournament": {
+        "by_depth": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "depth": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        },
+        "by_level": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "blinds": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "level": "number",
+            "level_blinds": "string",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        }
+      },
+      "unsettled_decisions": "number"
+    },
+    "tournament": {
+      "ante": "number",
+      "ante_type": "string",
+      "bb": "number",
+      "blinds": "string",
+      "count_thinking": "boolean",
+      "hands_to_next_level": "number",
+      "level": "number",
+      "level_hands": "number",
+      "level_length_ms": "null",
+      "level_minutes": "null",
+      "level_text": "string",
+      "levels": "number",
+      "ms_to_next_level": "null",
+      "name": "string",
+      "next_blinds": "string",
+      "over": "boolean",
+      "paused": "boolean",
+      "sb": "number",
+      "stacks": {
+        "theta": "number",
+        "you": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "starting_stack": "number",
+      "winner": "null"
+    }
+  },
+  "play_end": {
+    "deleted": "boolean",
+    "ended": "boolean",
+    "session": "string",
+    "stats": {
+      "allin_ev_bb": "number",
+      "allin_ev_bb_per_100": "number",
+      "allin_ev_bb_per_100_ci95": "number",
+      "bb_per_100": "number",
+      "bb_per_100_ci95": "number",
+      "biggest_mistakes": {
+        "[]": []
+      },
+      "decisions": "number",
+      "ev_loss_bb": "number",
+      "ev_loss_bb_per_100": "number",
+      "ev_loss_chips": "number",
+      "hands": "number",
+      "net_bb": "number",
+      "net_chips": "number",
+      "note": "string",
+      "theta_thinking": {
+        "flop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "preflop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "river": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "turn": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        }
+      },
+      "tournament": {
+        "by_depth": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "depth": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        },
+        "by_level": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "blinds": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "level": "number",
+            "level_blinds": "string",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        }
+      },
+      "unsettled_decisions": "number"
+    }
+  },
+  "play_new": {
+    "ended": "boolean",
+    "hand": {
+      "ante": "string",
+      "bets_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "big_blind": "number",
+      "blinds": "string",
+      "board": {
+        "[]": []
+      },
+      "button": "string",
+      "finished": "boolean",
+      "legal": {
+        "call": "number",
+        "call_bb": "number",
+        "check": "boolean",
+        "fold": "boolean",
+        "presets": {
+          "[]": {
+            "label": "string",
+            "to": "number",
+            "to_bb": "number"
+          }
+        },
+        "raise": {
+          "is_bet": "boolean",
+          "max": "number",
+          "max_bb": "number",
+          "min": "number",
+          "min_bb": "number"
+        }
+      },
+      "log": {
+        "[]": {
+          "allin": "boolean",
+          "amount_bb": "number",
+          "kind": "string",
+          "street": "string",
+          "to_bb": "number",
+          "who": "string"
+        }
+      },
+      "number": "number",
+      "pot_bb": "number",
+      "result": "null",
+      "settings_structure": {
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "small_blind": "number",
+        "stack": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "start_pot_bb": "number",
+      "street": "string",
+      "theta_cards": "null",
+      "theta_decisions": {
+        "[]": []
+      },
+      "to_act": "string",
+      "your_cards": {
+        "[]": "string"
+      }
+    },
+    "seed": "number",
+    "session": "string",
+    "settings": {
+      "accuracy_of": "string",
+      "ante": "string",
+      "ante_bb": "number",
+      "ante_mode": "string",
+      "ante_played": {
+        "ante_bb": "number",
+        "ante_type": "string",
+        "on_top": "boolean",
+        "text": "string"
+      },
+      "ante_type": "string",
+      "duplicate": "boolean",
+      "first_button": "string",
+      "iterations": "number",
+      "resolve": "string",
+      "stack_bb": "number",
+      "time_ms": "number",
+      "tournament": {
+        "level_hands": "number",
+        "preset": "string"
+      }
+    },
+    "stats": {
+      "allin_ev_bb": "number",
+      "allin_ev_bb_per_100": "number",
+      "allin_ev_bb_per_100_ci95": "number",
+      "bb_per_100": "number",
+      "bb_per_100_ci95": "number",
+      "biggest_mistakes": {
+        "[]": []
+      },
+      "decisions": "number",
+      "ev_loss_bb": "number",
+      "ev_loss_bb_per_100": "number",
+      "ev_loss_chips": "number",
+      "hands": "number",
+      "net_bb": "number",
+      "net_chips": "number",
+      "note": "string",
+      "theta_thinking": {
+        "flop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "preflop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "river": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "turn": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        }
+      },
+      "tournament": {
+        "by_depth": {
+          "[]": []
+        },
+        "by_level": {
+          "[]": []
+        }
+      },
+      "unsettled_decisions": "number"
+    },
+    "tournament": {
+      "ante": "number",
+      "ante_type": "string",
+      "bb": "number",
+      "blinds": "string",
+      "count_thinking": "boolean",
+      "hands_to_next_level": "number",
+      "level": "number",
+      "level_hands": "number",
+      "level_length_ms": "null",
+      "level_minutes": "null",
+      "level_text": "string",
+      "levels": "number",
+      "ms_to_next_level": "null",
+      "name": "string",
+      "next_blinds": "string",
+      "over": "boolean",
+      "paused": "boolean",
+      "sb": "number",
+      "stacks": {
+        "theta": "number",
+        "you": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "starting_stack": "number",
+      "winner": "null"
+    }
+  },
+  "play_state": {
+    "ended": "boolean",
+    "hand": {
+      "ante": "string",
+      "bets_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "big_blind": "number",
+      "blinds": "string",
+      "board": {
+        "[]": []
+      },
+      "button": "string",
+      "finished": "boolean",
+      "legal": {
+        "call": "number",
+        "call_bb": "number",
+        "check": "boolean",
+        "fold": "boolean",
+        "presets": {
+          "[]": {
+            "label": "string",
+            "to": "number",
+            "to_bb": "number"
+          }
+        },
+        "raise": {
+          "is_bet": "boolean",
+          "max": "number",
+          "max_bb": "number",
+          "min": "number",
+          "min_bb": "number"
+        }
+      },
+      "log": {
+        "[]": {
+          "allin": "boolean",
+          "amount_bb": "number",
+          "kind": "string",
+          "street": "string",
+          "to_bb": "number",
+          "who": "string"
+        }
+      },
+      "number": "number",
+      "pot_bb": "number",
+      "result": "null",
+      "settings_structure": {
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "small_blind": "number",
+        "stack": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "start_pot_bb": "number",
+      "street": "string",
+      "theta_cards": "null",
+      "theta_decisions": {
+        "[]": []
+      },
+      "to_act": "string",
+      "your_cards": {
+        "[]": "string"
+      }
+    },
+    "seed": "number",
+    "session": "string",
+    "settings": {
+      "accuracy_of": "string",
+      "ante": "string",
+      "ante_bb": "number",
+      "ante_mode": "string",
+      "ante_played": {
+        "ante_bb": "number",
+        "ante_type": "string",
+        "on_top": "boolean",
+        "text": "string"
+      },
+      "ante_type": "string",
+      "duplicate": "boolean",
+      "first_button": "string",
+      "iterations": "number",
+      "resolve": "string",
+      "stack_bb": "number",
+      "time_ms": "number",
+      "tournament": {
+        "level_hands": "number",
+        "preset": "string"
+      }
+    },
+    "stats": {
+      "allin_ev_bb": "number",
+      "allin_ev_bb_per_100": "number",
+      "allin_ev_bb_per_100_ci95": "number",
+      "bb_per_100": "number",
+      "bb_per_100_ci95": "number",
+      "biggest_mistakes": {
+        "[]": []
+      },
+      "decisions": "number",
+      "ev_loss_bb": "number",
+      "ev_loss_bb_per_100": "number",
+      "ev_loss_chips": "number",
+      "hands": "number",
+      "net_bb": "number",
+      "net_chips": "number",
+      "note": "string",
+      "theta_thinking": {
+        "flop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "preflop": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "river": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        },
+        "turn": {
+          "answer_median_ms": "number",
+          "answer_p95_ms": "number",
+          "answers": "number",
+          "median_exploitability_pct": "number",
+          "median_iterations": "number",
+          "median_ms": "number",
+          "p95_ms": "number",
+          "solves": "number"
+        }
+      },
+      "tournament": {
+        "by_depth": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "depth": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        },
+        "by_level": {
+          "[]": {
+            "allin_ev_bb": "number",
+            "blinds": "string",
+            "ev_loss_bb": "number",
+            "hands": "number",
+            "level": "number",
+            "level_blinds": "string",
+            "net_bb": "number",
+            "net_chips": "number"
+          }
+        }
+      },
+      "unsettled_decisions": "number"
+    },
+    "tournament": {
+      "ante": "number",
+      "ante_type": "string",
+      "bb": "number",
+      "blinds": "string",
+      "count_thinking": "boolean",
+      "hands_to_next_level": "number",
+      "level": "number",
+      "level_hands": "number",
+      "level_length_ms": "null",
+      "level_minutes": "null",
+      "level_text": "string",
+      "levels": "number",
+      "ms_to_next_level": "null",
+      "name": "string",
+      "next_blinds": "string",
+      "over": "boolean",
+      "paused": "boolean",
+      "sb": "number",
+      "stacks": {
+        "theta": "number",
+        "you": "number"
+      },
+      "stacks_bb": {
+        "theta": "number",
+        "you": "number"
+      },
+      "starting_stack": "number",
+      "winner": "null"
+    }
+  }
+}

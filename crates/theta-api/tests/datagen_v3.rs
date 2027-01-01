@@ -5,6 +5,7 @@
 mod datagen_common;
 
 use datagen_common::*;
+use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -366,6 +367,18 @@ fn the_chip_draw_shares_the_stage_draw_and_the_invented_draw_is_off_shape() {
 
 #[test]
 fn every_drawn_spot_keeps_its_invariants() {
+    // (The inputs of every fifth spot: they are the slow half.)
+    drawn_spots_keep_their_invariants([(6, 1_200), (7, 600), (8, 1_200)], 5);
+}
+
+#[test]
+#[ignore = "nightly: 15,000 spots and the inputs of each (ci.yml runs the nightly_ tests on its schedule)"]
+fn nightly_every_drawn_spot_of_15_000_keeps_its_invariants() {
+    drawn_spots_keep_their_invariants([(6, 6_000), (7, 3_000), (8, 6_000)], 1);
+}
+
+/// Of each mix so many spots; the inputs built of one in `inputs_of`.
+fn drawn_spots_keep_their_invariants(mixes: [(u32, u64); 3], inputs_of: u64) {
     let pool = |id: &str| {
         ladders()
             .unwrap()
@@ -374,8 +387,8 @@ fn every_drawn_spot_keeps_its_invariants() {
             .unwrap()
             .clone()
     };
-    for (m, n) in [(6u32, 1_200u64), (7, 600), (8, 1_200)] {
-        for i in 0..n {
+    for (m, n) in mixes {
+        (0..n).into_par_iter().for_each(|i| {
             let s = draw(m, 2_000_000 + i);
             let c = s.v3.clone().unwrap();
             c.check(c.table_centi.len())
@@ -420,9 +433,9 @@ fn every_drawn_spot_keeps_its_invariants() {
                 assert!(t.behind_centi.iter().all(|&x| x > 0));
                 assert_eq!(c.covering == "oop", t.behind_centi[0] > t.behind_centi[1]);
             }
-            // The inputs build and carry the context: of every fifth spot, the slow half of this test.
-            if i % 5 != 0 {
-                continue;
+            // The inputs build and carry the context.
+            if i % inputs_of != 0 {
+                return;
             }
             let inputs = Whole::new(mix(m), 2_000_000 + i).unwrap();
             assert_eq!(inputs.beside.context.as_ref(), Some(&c));
@@ -431,7 +444,7 @@ fn every_drawn_spot_keeps_its_invariants() {
             assert_eq!(s.tour.is_some().then(|| v.behind.len() + v.others.len()), s.tour.as_ref().map(|_| c.players_left as usize));
             // The ante and its payer are the spot's own.
             assert_eq!(v.ante, (c.ante_milli_bb as f64 / 1000.0, if c.ante_type == "bb" { "big_blind_ante_first" } else { "every_player" }.to_string()));
-        }
+        });
     }
 }
 

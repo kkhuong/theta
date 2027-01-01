@@ -29,6 +29,9 @@
 //! waits for it and records its answer. `"only": ["/pointer", ..]` records only those parts
 //! (for answers whose rest depends on timing, such as a sampling stopped by another call).
 //!
+//! Beside its answers a case records their shapes (`shapes/<name>.json`, `shape/mod.rs`): a field or kind no recorded answer had fails too. The app's
+//! types are made from them (`app_types.rs`).
+//!
 //! Normalisation (what is masked and why) is in [`normalise`]: timings, memory readings, paths
 //! and per-run ids are masked; numbers are rounded to 9 significant digits (so a phase that
 //! reorders an addition still passes, a real change does not); arrays longer than 48, objects
@@ -39,6 +42,8 @@
 //! the same on every machine), THETA_CACHE=off, THETA_TUNE=off, THETA_REPORT_QUEUE=off, and
 //! THETA_PLAY_DIR / THETA_MODELS_DIR / THETA_TUNING_FILE in a temporary directory.
 
+mod shape;
+
 use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -46,6 +51,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+
+/// Whether this build can solve on a GPU.
+const GPU_PATH: bool = cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"));
 
 const MAX_ARRAY: usize = 48;
 const MAX_KEYS: usize = 64;
@@ -350,7 +358,8 @@ fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-fn run_case(name: &str, case: &Value) -> Value {
+/// The recorded form of a case's answers, and their shapes.
+fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
     let guard = TempDir::new(&format!("golden-api-{name}"));
     let tmp = theta_runtime::tempdir::canonical(&guard).unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -371,6 +380,7 @@ fn run_case(name: &str, case: &Value) -> Value {
     let mut mask = strings(case.get("mask"));
     let text_mask = strings(case.get("text_mask"));
     let mut out = vec![];
+    let mut shapes = shape::Answers::new();
     let mut background: BTreeMap<String, std::thread::JoinHandle<Result<theta_api::Output, String>>> = BTreeMap::new();
     for (i, step) in case["steps"].as_array().expect("steps").iter().enumerate() {
         let op = step["op"].as_str().expect("op");
@@ -431,6 +441,12 @@ fn run_case(name: &str, case: &Value) -> Value {
         match res {
             Ok(o) => {
                 assert!(!want_error, "{name} step {i}: {op} should have failed");
+                shape::add(&mut shapes, op, &o.json);
+                for knows in [true, false] {
+                    let mut elsewhere = o.json.clone();
+                    on_a_machine_that(knows, None, &mut elsewhere);
+                    shape::add(&mut shapes, op, &elsewhere);
+                }
                 if let Some(keep) = step.get("keep").and_then(Value::as_object) {
                     for (k, p) in keep {
                         let v = o.json.pointer(p.as_str().unwrap()).unwrap_or_else(|| panic!("{name} step {i}: no {p}")).clone();
@@ -471,13 +487,76 @@ fn run_case(name: &str, case: &Value) -> Value {
         }
         mask.extend(strings(step.get("mask_after")));
     }
-    json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out})
+    (json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out}), shapes)
+}
+
+/// Something an answer tells of the machine or the build: one has it and another does not (a cloud ARM has no name for its processor, a computer without
+/// a graphics card no adapter).
+struct MachineFact {
+    /// The object it is in, where its name alone says too little.
+    inside: Option<&'static str>,
+    name: &'static str,
+    /// An example of it, and what stands there without it.
+    known: Value,
+    unknown: Value,
+}
+
+fn machine_facts() -> Vec<MachineFact> {
+    let fact = |inside, name, known, unknown| MachineFact { inside, name, known, unknown };
+    let or_null = |name, known| fact(None, name, known, Value::Null);
+    let card = |driver: Value| json!([{"vendor": "", "name": "", "driver": driver}]);
+    vec![
+        or_null("cpu", json!("")),
+        or_null("performance_cores", json!(0)),
+        or_null("gpus", json!([""])),
+        or_null("gpu_kernel", json!("")),
+        or_null("not_on_the_gpu", json!("")),
+        or_null("gpu_adapter", json!("")),
+        or_null("adapter", json!("")),
+        or_null("software", json!(false)),
+        or_null("why_unused", json!("")),
+        or_null("commit", json!("")),
+        fact(Some("gpu"), "name", json!(""), Value::Null),
+        fact(Some("gpu"), "memory_bytes", json!(0), Value::Null),
+        fact(None, "features", json!([""]), json!([])),
+        fact(None, "hardware", card(json!("")), card(Value::Null)),
+    ]
+}
+
+/// The same answer on a machine that has all of its [`machine_facts`], or none: the shapes hold wherever they were recorded. `inside`: the name of
+/// `answer` in the object around it. (A field of that name with something else in it, `cpu` as a number of flops, is left alone.)
+fn on_a_machine_that(knows: bool, inside: Option<&str>, answer: &mut Value) {
+    match answer {
+        Value::Array(items) => items.iter_mut().for_each(|v| on_a_machine_that(knows, None, v)),
+        Value::Object(fields) => {
+            for fact in machine_facts().into_iter().filter(|f| f.inside.is_none() || f.inside == inside) {
+                let same_kind = |v: &Value| v.is_null() || std::mem::discriminant(v) == std::mem::discriminant(&fact.known);
+                if let Some(v) = fields.get_mut(fact.name).filter(|v| same_kind(v)) {
+                    *v = if knows { fact.known } else { fact.unknown };
+                }
+            }
+            fields.iter_mut().for_each(|(name, v)| on_a_machine_that(knows, Some(name), v));
+        }
+        _ => {}
+    }
+}
+
+/// What of a case's answers the recorded shapes do not have. (Fields that are missing now are among the differences of the answers.)
+fn new_shapes(name: &str, got: &shape::Answers) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(shape_file(name)) else { return vec!["no recorded shapes (record with GOLDEN_UPDATE=1)".into()] };
+    let known = shape::from_json(&serde_json::from_str(&text).unwrap());
+    let is_new = |op: &str, s: &shape::Shape| !known.get(op).is_some_and(|k| s.is_in(k));
+    got.iter().filter(|(op, s)| is_new(op, s)).map(|(op, s)| format!("{op}: a field or a kind that is new: {}", s.to_json())).collect()
+}
+
+fn shape_file(name: &str) -> PathBuf {
+    golden_dir().join("shapes").join(format!("{name}.json"))
 }
 
 /// What a solve notes in `run.device_note` when this build has a GPU path and finds no device for it. The goldens are
 /// recorded without a GPU path, where there is nothing to note (null). None: the build has no GPU path, or has a device.
 fn no_device_note() -> Option<String> {
-    let built = cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"));
+    let built = GPU_PATH;
     if built { theta_study::spots::gpu_unready_reason().map(|why| format!("auto chose the CPU: {why}")) } else { None }
 }
 
@@ -661,8 +740,9 @@ fn api_golden(shard: usize) {
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");
-    let notes = GpuNotes { no_device: no_device_note(), preflop_runs: preflop_cpu_runs(), unmeasured: cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")) };
+    let notes = GpuNotes { no_device: no_device_note(), preflop_runs: preflop_cpu_runs(), unmeasured: GPU_PATH };
     std::fs::create_dir_all(&expected_dir).unwrap();
+    std::fs::create_dir_all(golden_dir().join("shapes")).unwrap();
     let mut bad = vec![];
     let mut times = vec![];
     for name in &shard_names(shard) {
@@ -672,7 +752,7 @@ fn api_golden(shard: usize) {
         let case = read_case(name);
         let t = Instant::now();
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(name, &case)));
-        let Ok(got) = ran else {
+        let Ok((got, shapes)) = ran else {
             bad.push(format!("{name}: the case did not run (see the panic above)"));
             continue;
         };
@@ -681,7 +761,12 @@ fn api_golden(shard: usize) {
         let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
         if update {
             std::fs::write(&path, &text).unwrap();
+            std::fs::write(shape_file(name), serde_json::to_string_pretty(&shape::to_json(&shapes)).unwrap() + "\n").unwrap();
             continue;
+        }
+        // (A build with a GPU path notes more about the device: `notes` lets that through in the answers.)
+        if !GPU_PATH {
+            bad.extend(new_shapes(name, &shapes).into_iter().map(|s| format!("{name}: {s}")));
         }
         match std::fs::read_to_string(&path) {
             Err(_) => bad.push(format!("{name}: no expected output (record with GOLDEN_UPDATE=1)")),

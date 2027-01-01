@@ -57,6 +57,8 @@ impl GuideTable {
     /// exactly 0.0, whatever its weight; here that draw gives the first index with
     /// a weight, which is what 0.0 stands for (no other number is used up,
     /// so every other draw is the same as HRC's).
+    // Always inlined, as `McSolver::try_branch_hands`: with calls `solve_branch` was 10 % slower.
+    #[inline(always)]
     pub(crate) fn sample(&self, rng: &mut Rng) -> usize {
         let u = rng.next_double();
         let mut x = self.guide[(u * (self.guide.len() - 1) as f64) as usize] as usize;

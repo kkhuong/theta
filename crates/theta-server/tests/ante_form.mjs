@@ -83,6 +83,9 @@ for (const [name, fresh] of Object.entries(PAGES)) {
   q.put('Ante per player', '0.25');
   eq(`${name}: a size`, [q.text().includes('needed: its size, or None'), A.sayBlinds(g, {}).ante], [false, 0.25]);
 }
+// A field that does not count (the bet sizes under a whole tree of the Advanced section) cannot be typed in, a number or a text.
+const { num, text } = await mod('ui.js');
+eq('a field that is off', [num, text].map((make) => [!!make('33', { disabled: true }).disabled, !!make('33').disabled]), [[true, false], [true, false]]);
 eq('forms drawn', drawn, 2 * 5 * 5 * 3 * 3 * 3 * 2);
 if (bad.length) { console.error(`${bad.length} failures\n${bad.slice(0, 20).join('\n')}`); process.exit(1); }
 console.log('ok');

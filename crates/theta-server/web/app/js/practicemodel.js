@@ -5,6 +5,12 @@
 // After GTOpen 1.60.0's Practice tab (github.com/MatthewPDingle/GTOpen, Apache-2.0, 52f432edd); Theta's own design
 // (the Practice board of the redesign canvas).
 
+/** @import { Arguments, Answers } from '#types/operations' */
+/** @typedef {import('./simsmodel.js').Num} Num */
+/** A hand of a round, as practice_round gives it. @typedef {Partial<Extract<Answers['practice_round']['items'], unknown[]>[number]>} Item */
+/** An answer graded. @typedef {Partial<Answers['practice_grade']>} Grade */
+/** @typedef {Partial<Answers['practice_score']>} Score */
+
 /** The leak groupings, as practice_round's `by`: [id, label, tooltip]. */
 export const GROUPS = [
   ['spot', 'Spot', 'Street and decision'],
@@ -13,9 +19,10 @@ export const GROUPS = [
   ['street', 'Street', 'Preflop, flop, turn, river'],
 ];
 
+/** @type {Record<string, string[]>} */
 const SUITS = { s: ['♠', 'spade'], h: ['♥', 'heart'], d: ['♦', 'diamond'], c: ['♣', 'club'] };
 
-/** "As4s" -> [{ rank: 'A', suit: '♠', name: 'spade' }, ...] (T shown as T). */
+/** "As4s" -> [{ rank: 'A', suit: '♠', name: 'spade' }, ...] (T shown as T). @param {string | null | undefined} text */
 export function cardFaces(text) {
   const out = [];
   const t = String(text || '');
@@ -26,10 +33,10 @@ export function cardFaces(text) {
   return out;
 }
 
-/** "As4s" -> "A♠4♠". */
+/** "As4s" -> "A♠4♠". @param {string | null | undefined} text */
 export const cardsText = (text) => cardFaces(text).map((c) => c.rank + c.suit).join('');
 
-/** Big blinds as the app writes them: "1.9bb", "36.8bb", "−0.99bb" with sign when asked. */
+/** Big blinds as the app writes them: "1.9bb", "36.8bb", "−0.99bb" with sign when asked. @param {Num} x @param {{ sign?: boolean }} [options] */
 export function bb(x, { sign = false } = {}) {
   if (x == null || !Number.isFinite(x)) return '–';
   const a = Math.abs(x);
@@ -39,13 +46,14 @@ export function bb(x, { sign = false } = {}) {
   return `${s}${n}bb`;
 }
 
-/** A share as "72.4%". */
+/** A share as "72.4%". @param {Num} x @param {number} [digits] */
 export const pct = (x, digits = 1) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(digits)}%`);
 
-/** A frequency in the owner's words: "72.4% of the time". */
+/** A frequency in the owner's words: "72.4% of the time". @param {Num} f */
 export const often = (f) => `${pct(f)} of the time`;
 
-/** The leak list: label, misses "m/d", EV lost, bar width (share of the worst), tooltip. */
+/** The leak list: label, misses "m/d", EV lost, bar width (share of the worst), tooltip.
+ *  @param {Array<{ key: string, misses: number, decisions: number, loss_bb: number, loss_per_decision: number }> | null | undefined} leaks */
 export function leakRows(leaks) {
   const list = leaks || [];
   const top = Math.max(1e-9, ...list.map((l) => l.loss_bb || 0));
@@ -59,11 +67,13 @@ export function leakRows(leaks) {
   }));
 }
 
-/** The short name of a leak for the Drill button: "Flop · facing a c-bet" -> "facing a c-bet". */
+/** The short name of a leak for the Drill button: "Flop · facing a c-bet" -> "facing a c-bet". @param {string | null | undefined} key */
 export const leakShort = (key) => String(key || '').split(' · ').slice(-1)[0];
 
-/** practice_round's arguments from the page's settings. */
+/** practice_round's arguments from the page's settings.
+ *  @param {{ review: Record<string, unknown>, by?: Arguments['practice_round']['by'], leak?: string | null, hands?: number, mixRight?: boolean, closeOnly?: boolean, closeBb?: string | number | null, seed?: number, only?: string[] | null }} options */
 export function roundArgs({ review, by = 'spot', leak = null, hands = 12, mixRight = true, closeOnly = false, closeBb = '', seed = 1, only = null }) {
+  /** @type {Arguments['practice_round']} */
   const a = { review, by, hands: Math.max(1, Math.min(200, Math.round(Number(hands) || 12))), mix_right: !!mixRight, close_only: !!closeOnly, seed: Math.max(0, Math.floor(seed)) };
   if (closeOnly && String(closeBb ?? '').trim() !== '' && Number(closeBb) > 0) a.close_bb = Number(closeBb);
   if (leak) a.leak = leak;
@@ -76,12 +86,14 @@ const STREETS = ['PREFLOP', 'FLOP', 'TURN', 'RIVER'];
 /**
  * The strip above the table, as the Sims strip: the spot card, then each street (its cards and pot) with the
  * actions on it, then the seat to act. Preflop folds before the action are left out.
+ * @param {Item | null | undefined} item
  */
 export function strip(item) {
   if (!item) return [];
   const board = cardFaces(item.board);
   const cards = [[], board.slice(0, 3), board.slice(3, 4), board.slice(4, 5)];
   const out = [];
+  /** @type {Array<Array<{ seat: string, text: string }>>} */
   const byStreet = [[], [], [], []];
   for (const l of item.line || []) {
     const st = Math.max(0, Math.min(3, Number(l.street) || 0));
@@ -96,18 +108,19 @@ export function strip(item) {
   return out;
 }
 
-/** What the seat to act faces: "facing b33", "to act". */
+/** What the seat to act faces: "facing b33", "to act". @param {Item} item */
 export function facing(item) {
   const last = (item.line || []).filter((l) => (l.street || 0) === streetNo(item.street) && l.seat !== item.seat).slice(-1)[0];
-  if (item.to_call_bb > 0 && last) return `facing ${String(last.text).split(' (')[0]}`;
+  if ((item.to_call_bb ?? 0) > 0 && last) return `facing ${String(last.text).split(' (')[0]}`;
   return 'to act';
 }
 
+/** @param {string | undefined} s */
 function streetNo(s) {
   return s === 'preflop' ? 0 : s === 'flop' ? 1 : s === 'turn' ? 2 : 3;
 }
 
-/** The spot card's lines: "BB vs BTN · 9-max", "Dec 14 · your hand". */
+/** The spot card's lines: "BB vs BTN · 9-max", "Dec 14 · your hand". @param {Item | null | undefined} item */
 export function spotCard(item) {
   if (!item) return null;
   const date = String(item.date || '').slice(0, 10);
@@ -118,18 +131,18 @@ export function spotCard(item) {
   };
 }
 
-/** The table's facts beside the cards: Pot, To call, Behind, Ante (always said, with how it is paid). */
+/** The table's facts beside the cards: Pot, To call, Behind, Ante (always said, with how it is paid). @param {Item | null | undefined} item */
 export function tableFacts(item) {
   if (!item) return [];
   const out = [];
   if (item.pot_bb != null) out.push({ t: 'Pot', v: bb(item.pot_bb), tip: 'In the middle now, every bet included' });
-  if (item.to_call_bb > 0) out.push({ t: 'To call', v: bb(item.to_call_bb), tip: 'What there is to call' });
+  if ((item.to_call_bb ?? 0) > 0) out.push({ t: 'To call', v: bb(item.to_call_bb), tip: 'What there is to call' });
   if (item.behind_bb != null) out.push({ t: 'Behind', v: bb(item.behind_bb), tip: 'Your stack' });
   out.push(anteFact(item));
   return out;
 }
 
-/** The ante, always: "none", "0.125bb each", "BB 1bb". */
+/** The ante, always: "none", "0.125bb each", "BB 1bb". @param {Item} item */
 export function anteFact(item) {
   if (item.ante == null) return { t: 'Ante', v: 'not given', tip: 'This spot does not say its ante' };
   const a = Number(item.ante);
@@ -142,12 +155,12 @@ export function anteFact(item) {
   return { t: 'Ante', v: `${x}bb each`, tip: 'The ante each player put in from the stack, as the hand history has it' };
 }
 
-/** The buttons: each choice, most aggressive first (practice_round orders them), with its key (1-9). */
+/** The buttons: each choice, most aggressive first (practice_round orders them), with its key (1-9). @param {Item | null | undefined} item */
 export function choiceButtons(item) {
   return (item?.choices || []).map((c, i) => ({ name: c.name, kind: c.kind, key: String(i + 1), index: i }));
 }
 
-/** Theta's answer as table rows: name, frequency in words, EV, cost; the best and the pick marked. */
+/** Theta's answer as table rows: name, frequency in words, EV, cost; the best and the pick marked. @param {Grade | null | undefined} g */
 export function answerRows(g) {
   return (g?.mix || []).map((m) => ({
     name: m.name,
@@ -161,7 +174,7 @@ export function answerRows(g) {
   }));
 }
 
-/** The verdict chip and its line: "Miss · −0.99bb" / "As Theta", "Theta raises ... calls ...". */
+/** The verdict chip and its line: "Miss · −0.99bb" / "As Theta", "Theta raises ... calls ...". @param {Grade | null | undefined} g */
 export function verdict(g) {
   if (!g) return null;
   const cost = g.loss_bb;
@@ -171,7 +184,7 @@ export function verdict(g) {
   return { ok: false, text: cost != null ? `Miss −${bb(cost)}` : 'Miss', line, table };
 }
 
-/** The hand's values: EV with Theta's mix, EQ, EQR (a call faced), pot odds. */
+/** The hand's values: EV with Theta's mix, EQ, EQR (a call faced), pot odds. @param {Grade | null | undefined} g */
 export function valueRows(g) {
   if (!g) return [];
   const rows = [{ t: 'EV', v: bb(g.ev_bb, { sign: true }), tip: 'The hand\'s EV here with Theta\'s mix, in bb, against folding now' }];
@@ -181,7 +194,8 @@ export function valueRows(g) {
   return rows;
 }
 
-/** The round's side panel: big number, dots (one per hand), rows. */
+/** The round's side panel: big number, dots (one per hand), rows.
+ *  @param {Score | null | undefined} score @param {number} total @param {Array<boolean | null | undefined>} results */
 export function scorePanel(score, total, results) {
   const done = score?.done ?? 0;
   const dots = [];
@@ -201,11 +215,12 @@ export function scorePanel(score, total, results) {
   };
 }
 
-/** A finished round for Lately (kept in this browser; no cards, no hand ids). */
+/** A finished round for Lately (kept in this browser; no cards, no hand ids).
+ *  @param {string} name @param {{ as_theta: number, done: number, loss_bb: number }} score */
 export function latelyEntry(name, score, when = new Date()) {
   const d = when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   return { d, t: name, s: `${score.as_theta}/${score.done}`, tip: `${score.as_theta} of ${score.done} as Theta, ${bb(score.loss_bb)} lost` };
 }
 
-/** Lately: the newest first, at most `keep`. */
+/** Lately: the newest first, at most `keep`. @template T @param {T[] | null | undefined} list @param {T} entry */
 export const addLately = (list, entry, keep = 20) => [entry, ...(list || [])].slice(0, keep);

@@ -65,17 +65,17 @@ path = "junit.xml"
 
 # Windows trouble early (results/windows_kinds_2026-12-24): what touches paths, files, processes, sockets, clocks and the system's
 # texts, and every test that has failed only on Windows. CI's `windows-first` job and scripts/wine-tests.sh run it; the shards run
-# these tests again with the rest. Solver arithmetic is not here: the shards have it. Add a test here when it fails on Windows only.
+# these tests again with the rest. Solver arithmetic is not here: the shards have it. Add a test here when it fails on Windows only, and name
+# its program (`binary`, or `kind(lib)` for a unit test): scripts/ci-part.mjs builds every program that this may choose a test of.
 [profile.windows-first]
 default-filter = """
 package(theta-update) | package(theta-runtime) | package(theta-library) | package(theta-save) | package(theta-hrc)
-| (package(theta-history) & test(/vault/))
 | (package(theta-cli) & binary(golden_cli))
 | (package(theta-server) & (kind(lib) | binary(update) | binary(http) | binary(confine) | binary(mcp)))
 | (package(theta-api) & (binary(golden_api) | binary(golden_formats) | binary(repeat_runs) | binary(reference) | binary(fast_pack) | binary(audit_models_cache)
-    | binary(leafnet_tally) | binary(icm_ev_units) | binary(study_report_queue) | test(/^cache::/) | test(/^nash::files::/) | test(/^simslib::/)
-    | test(=nash::live::mc::tests::working_file_and_limits)))
-| (package(theta-preflop) & (test(/^native::mapped::/) | binary(audit_mc_seeds)))
+    | binary(leafnet_tally) | binary(icm_ev_units) | binary(study_report_queue)
+    | (kind(lib) & (test(/^cache::/) | test(/^nash::files::/) | test(/^simslib::/) | test(=nash::live::mc::tests::working_file_and_limits)))))
+| (package(theta-preflop) & ((kind(lib) & test(/^native::mapped::/)) | binary(audit_mc_seeds)))
 | (package(theta-pio) & (binary(audit_pio) | test(/^os::/) | test(/checksum|script|save|metadata|health|out/)))
 """
 test-threads = 4

@@ -70,7 +70,7 @@
 #   scripts  scripts no gate, test or merge-path CI job runs      check-arch + their syntax (bash -n, shellcheck -S
 #            (NO_GATE_SCRIPTS)                                    error where installed, node --check, snake parse).
 #                                                                 No build, no bench wait, no CI, [skip ci].
-#   web      crates/theta-server/web/**, the app's smoke pages    check-arch, one fast-test build, stale paths, the
+#   web      crates/theta-server/{web,types}/**, the app's smoke pages    check-arch, one fast-test build, stale paths, the
 #                                                                 app smoke with every smoke page. No Rust suite, no
 #                                                                 CI before the merge (main's push runs it all).
 #   code     Rust, gate scripts, safety/, version.txt, programs   local: check-arch, script syntax, the build,
@@ -176,7 +176,7 @@ tier_of() {
       |crates/theta-desktop/gen/schemas/*|scripts/setup.sh|scripts/setup.ps1|scripts/build-native.sh|scripts/build-native.ps1)
       echo full; return ;;
     docs/operations.md|docs/USAGE.md) echo code; return ;;   # theta-api's reference test / check-docs read them
-    "$SMOKE_DIR"/*|crates/theta-server/web/*) echo web; return ;;
+    "$SMOKE_DIR"/*|crates/theta-server/web/*|crates/theta-server/types/*) echo web; return ;;
     results/*)
       top=${p#results/}; top=${top%%/*}
       case "$(results_read)" in *" $top "*) echo code ;; *) echo docs ;; esac; return ;;
@@ -249,6 +249,7 @@ pdf/theta_paper.pdf docs
 LICENSE docs
 .gitignore docs
 crates/theta-server/web/app/js/main.js web
+crates/theta-server/types/unchecked.txt web
 crates/theta-server/tests/play_model.mjs code page
 crates/theta-server/tests/data/sims_report/a.json code page
 crates/theta-server/tests/golden/x.json full
@@ -551,6 +552,11 @@ check_docs() {
   scripts/check-docs.sh "$FT/theta" >>"$LOG" 2>&1 || { gate_fail "check-docs"; return 1; }
   gate_pass "check-docs"
 }
+app_types() {
+  step "app types"
+  scripts/check-app-types.sh >>"$LOG" 2>&1 || { gate_fail "app types (see the log: scripts/check-app-types.sh)"; return 1; }
+  gate_pass "app types"
+}
 stale_paths() {
   step "stale paths"
   scripts/slot.sh verify main >>"$LOG" 2>&1 || { gate_fail "stale paths: scripts/slot.sh clean main, then --gates-only"; return 1; }
@@ -794,7 +800,7 @@ if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
     fi
     gate_pass "$1 (fake)"
   }
-  for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy_run theta_check suite server_tests; do
+  for g in check_arch build_bins check_docs app_types affected stale_paths app_smoke unsafe_heavy_run theta_check suite server_tests; do
     eval "$g() { fake_gate $g; }"
   done
   # The unsafe heavy cache runs for real over fakes: every crates/ file that says "unsafe" counts as changed and as a
@@ -814,7 +820,7 @@ gates() { # TIER [nightly]
     case $1 in
       docs) ;;
       scripts) syntax_check || rc=1 ;;
-      web) syntax_check && build_bins && stale_paths && app_smoke all || rc=1 ;;
+      web) syntax_check && app_types && build_bins && stale_paths && app_smoke all || rc=1 ;;
       full-local) build_bins && check_docs && suite && stale_paths && theta_check \
               && app_smoke "$([ "${2:-}" = nightly ] && echo all)" && unsafe_heavy || rc=1 ;;
       # theta-check is not run here: the public CI runs it (the owner 2026-12-20: no test twice).

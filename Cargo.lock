@@ -4373,6 +4373,7 @@ name = "theta-check"
 version = "0.1.0"
 dependencies = [
  "postflop-solver",
+ "serde",
  "serde_json",
  "theta-postflop",
  "theta-runtime",

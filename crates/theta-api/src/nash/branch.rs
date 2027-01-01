@@ -30,9 +30,9 @@ pub(super) struct AddBranchArgs {
     node: Selector,
     /// `F`, `X`, `C`, or `R` with the total raised to in chips.
     pub(super) action: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub(super) tree: Option<TreeArgs>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     pub(super) postflop: Option<PostflopArgs>,
     #[serde(default)]
     max_active: Option<usize>,
@@ -437,9 +437,9 @@ pub struct SubtreeFromArgs {
     round: usize,
     #[serde(default)]
     runout: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::one")]
     tree: TreeArgs,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::one")]
     postflop: PostflopArgs,
     #[serde(default)]
     check_nodes: CheckNodesArg,

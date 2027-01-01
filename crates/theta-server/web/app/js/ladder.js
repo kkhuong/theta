@@ -14,6 +14,17 @@ import { decorate } from './actions.js';
 import { CLASS_NAMES, cellOf } from './range.js';
 import { LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency } from './laddermodel.js';
 
+/** How the next ladder runs. @typedef {{ leak: string, steps: string, earlier?: boolean }} Setup */
+/**
+ * @typedef {{ record?: Ladder | null, names: import('./simsmodel.js').Pos | null, node?: { player?: string, actions?: Array<{ action: string }> } | null, picked?: string | null, reply?: number, busy?: boolean, unit?: string,
+ *   setup: Setup, saved?: Array<{ index: number, name: string }>, savedIndex?: number | null, onSetup: (s: Setup) => void, onRun: (s: Setup) => void, onExport: (kind: 'csv' | 'json') => void,
+ *   onSaved?: (index: number) => void, onPick?: (column: ReturnType<typeof ladderColumns>[number]) => void, onReply?: (index: number) => void, [more: string]: any }} Panel (any: what postflop.js passes besides)
+ */
+
+/** @typedef {import('./laddermodel.js').Ladder} Ladder */
+/** @typedef {import('./actions.js').Decorated<{ kind: string, size?: number, label: string, frequency: number }>} Deco */
+
+/** @param {string} short */
 function actKind(short) {
   if (short === 'f') return { kind: 'fold' };
   if (short === 'x') return { kind: 'check' };
@@ -22,11 +33,13 @@ function actKind(short) {
   return { kind: short?.[0] === 'r' ? 'raise' : 'bet', size: Number(String(short).slice(1)) || 0 };
 }
 
-/** The reply's actions with the app's colours, most aggressive first (each keeps its index). */
+/** The reply's actions with the app's colours, most aggressive first (each keeps its index).
+ *  @param {Array<{ short: string, frequency: number }>} actions @returns {Deco[]} */
 function colours(actions) {
   return decorate(actions.map((a) => ({ ...actKind(a.short), label: a.short, frequency: a.frequency })));
 }
 
+/** @param {Deco[]} deco @param {number} width */
 function mixBar(deco, width) {
   const b = h('span', { class: 'ld-bar', style: { width: `${width}px` } });
   for (const a of deco) if (a.frequency > 0) b.append(h('span', { style: { width: `${a.frequency * 100}%`, background: a.color }, title: `${a.label} ${fmt.pct(a.frequency)}` }));
@@ -34,7 +47,8 @@ function mixBar(deco, width) {
 }
 
 /** A 13x13 of the reply by hand class: each cell split by action, as the main grid; empty where the class is not in
- *  range. Drawn on a canvas (fixed size: ranges never scroll). */
+ *  range. Drawn on a canvas (fixed size: ranges never scroll).
+ *  @param {Deco[]} deco @param {Ladder['theory']['replies'][number]['grid']} grid @param {number} px */
 function miniGrid(deco, grid, px) {
   const c = h('canvas', { class: 'ld-grid', width: px * 2, height: px * 2, style: { width: `${px}px`, height: `${px}px` }, 'aria-label': 'Reply by hand class' });
   const ctx = c.getContext?.('2d');
@@ -63,6 +77,7 @@ function miniGrid(deco, grid, px) {
   return c;
 }
 
+/** @param {Panel} o */
 function setupRow(o) {
   const s = o.setup;
   const allowed = leaksFor(o.node?.actions);
@@ -82,6 +97,7 @@ function setupRow(o) {
     button('Run ladder', () => o.onRun({ ...s, steps: steps.value, leak: leakSel.value }), { kind: 'sm primary', disabled: !!o.busy }));
 }
 
+/** @param {Panel} o */
 export function ladderPanel(o) {
   const { record, names } = o;
   const parts = [];
@@ -113,9 +129,9 @@ export function ladderPanel(o) {
       rep ? h('span', { class: 'small ld-mix' }, deco.map((a) => h('span', null, h('span', { class: 'sw', style: { background: a.color } }), `${a.label} ${fmt.pct(a.frequency)}`))) : null,
       rep ? miniGrid(deco, rep.grid, 150) : null,
       h('dl', { class: 'kv' },
-        ['oop', 'ip'].flatMap((p) => [
+        /** @type {const} */ (['oop', 'ip']).flatMap((p) => [
           h('dt', null, `${playerName(p, names)} EV`),
-          h('dd', { title: c.exploitability != null ? `Solved to ${fmt.num(c.exploitability, 2)} % of the pot on average${c.weakerSide ? ` (${c.weakerSide})` : ''}` : '', class: c.key === 'theory' ? '' : (c.change[p] > 0 ? 'up' : c.change[p] < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
+          h('dd', { title: c.exploitability != null ? `Solved to ${fmt.num(c.exploitability, 2)} % of the pot on average${c.weakerSide ? ` (${c.weakerSide})` : ''}` : '', class: c.key === 'theory' ? '' : ((c.change[p] ?? 0) > 0 ? 'up' : (c.change[p] ?? 0) < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
     el.addEventListener('click', () => o.onPick?.(c));
     return el;
   }));
