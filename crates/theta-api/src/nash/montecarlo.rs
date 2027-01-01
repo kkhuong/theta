@@ -327,7 +327,7 @@ pub(super) fn run_subtree(a: &McOptions, args: &SubtreeArgs, called: &Called) ->
             // The settings carry the ranges as text, and the solver reads them from there.
             let text = theta_preflop::range::format_combo_range(&weights, 5);
             if text.is_empty() {
-                return Err(format!("the range of player {p} ({}) has no hand left on this board", seats_of(&setup, theta_preflop::compat::mode())[p]));
+                return Err(format!("the range of player {p} ({}) has no hand left on this board", seats_of(setup, theta_preflop::compat::mode())[p]));
             }
             Ok((active, text))
         })
