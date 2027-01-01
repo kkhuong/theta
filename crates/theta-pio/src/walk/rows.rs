@@ -118,7 +118,7 @@ pub(crate) fn each_decision(node: &mut Node, pio: &PioNodes, f: &mut impl FnMut(
     }
 }
 
-/// [`each_decision`] on all cores before the river, in no order: `f` changes nothing but its own decision.
+/// [`each_decision`] on all cores before the river, in no order: `f` changes nothing but its own decision, so what it leaves is the same to the bit on any number of cores.
 pub(crate) fn each_decision_at_once(node: &mut Node, pio: &PioNodes, f: &(impl Fn(&mut ActionNode, &mut PioSlot) + Sync)) {
     let below = |child: &mut Node| each_decision_at_once(child, pio, f);
     match node {

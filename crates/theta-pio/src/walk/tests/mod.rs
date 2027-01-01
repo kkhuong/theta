@@ -145,3 +145,30 @@ fn a_combo_lock_holds_the_lanes_whose_byte_is_set() {
         }
     }
 }
+
+/// A turn walked on one core and on four, past the iteration from which the average is written out (on all cores): the same strategy to the bit.
+#[test]
+fn a_v4_turn_is_the_same_on_any_number_of_cores() {
+    let solved = |large: bool, threads: usize| {
+        let mut cfg = TreeConfig { board: parse_board("KcQd7h4s").unwrap(), pot: 100.0, eff_stack: 300.0, ..Default::default() };
+        for player in 0..2 {
+            for street in 1..3 {
+                cfg.sizes[player][street].bet = vec![50.0, 100.0];
+                cfg.sizes[player][street].raise = vec![60.0];
+            }
+        }
+        let ranges = ["AA,KQs,QJs,98s,A7s,55", "KK,QQ,AKs,JTs,87s,44"].map(|r| Range::parse(r).unwrap());
+        let mut g = pio_game(Game::new(cfg, [&ranges[0], &ranges[1]]).unwrap());
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+        pool.install(|| (0..V4_ANCHOR_FROM + 3).for_each(|_| if large { g.iterate_v4_large() } else { g.iterate_v4_small() }));
+        let mut rows = Vec::new();
+        let (game, nodes) = g.parts();
+        each_decision(&mut game.root, nodes, &mut |a, _| rows.push((a.id, a.strat_sum.iter().map(|x| x.to_bits()).collect::<Vec<_>>())));
+        rows
+    };
+    for large in [false, true] {
+        let (one, four) = (solved(large, 1), solved(large, 4));
+        assert!(one.len() > 1000 && one.iter().any(|(_, row)| row.iter().any(|&x| x != row[0])), "{} decisions", one.len());
+        assert!(one == four, "large: {large}");
+    }
+}

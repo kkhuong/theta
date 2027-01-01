@@ -108,7 +108,8 @@ pub(crate) fn original_pio_flop_step(root: &Node, hands: &[Vec<(Card, Card)>; 2]
     mult * original_pio_flop_poly(original_pio_range_lanes(hands), original_pio_leads(root))
 }
 
-pub(crate) fn original_pio_flop_poly(lanes: i32, leads: i32) -> f32 {
+/// `0x14003f530`, by the lanes in play and [`original_pio_leads`]; `show_diff_mult` prints it.
+pub(crate) fn original_pio_flop_poly(lanes: u32, leads: i32) -> f32 {
     let x = lanes as f32;
     if leads > 1 {
         let capped = (x * f32::from_bits(0x3ada740e)).min(f32::from_bits(0x3f800000));
@@ -123,9 +124,9 @@ pub(crate) fn original_pio_flop_poly(lanes: i32, leads: i32) -> f32 {
 }
 
 /// Lanes of the two range rows that are not both `+0.0`.
-pub(crate) fn original_pio_range_lanes(hands: &[Vec<(Card, Card)>; 2]) -> i32 {
+pub(crate) fn original_pio_range_lanes(hands: &[Vec<(Card, Card)>; 2]) -> u32 {
     let mut seen = [false; 1326];
-    let mut n = 0i32;
+    let mut n = 0u32;
     for side in hands {
         for &(a, b) in side {
             let i = combo_index(a, b);

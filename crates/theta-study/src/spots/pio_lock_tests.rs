@@ -696,7 +696,7 @@ fn a_nodelock_before_the_first_iteration_is_learned_against() {
 }
 
 /// No hand of the player gets to this decision (a raise after a bet that is never made): there is no range whose share could be set. Every fit
-/// says so. ("exploit" solved on and answered "0.0 % reached, give it more max_iterations"; the others said "nodelocked" and held no hand.)
+/// says so.
 #[test]
 fn no_frequency_is_fitted_where_no_hand_gets_to() {
     let lock = |args: Value| super::lock::lock(&args);
@@ -712,8 +712,8 @@ fn no_frequency_is_fitted_where_no_hand_gets_to() {
     lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "strategy": {"AA": [0.0, 1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
 }
 
-/// A runout on which the player has no hand left is left out of `all_runouts`, and the others are nodelocked. (One such runout refused the whole call:
-/// every hand of OOP's here holds the Ah.)
+/// A runout on which the player has no hand left is left out of `all_runouts`, and the others are nodelocked. (Every hand of OOP's here
+/// holds the Ah.)
 #[test]
 fn a_runout_without_hands_is_left_out_of_all_runouts() {
     for fit in ["ev", "scale"] {
@@ -729,7 +729,7 @@ fn a_runout_without_hands_is_left_out_of_all_runouts() {
 }
 
 /// In low memory the last iterate is the strategy, and for a round it can leave a decision without a hand (here the raise that answers a bet of 125 %,
-/// three or four rounds of it): the fit goes on, as ever. (It was refused part way, the spot solved on.)
+/// three or four rounds of it): the fit goes on, as ever.
 #[test]
 fn a_fit_goes_on_over_a_round_without_hands() {
     let wide = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32";
@@ -744,7 +744,7 @@ fn a_fit_goes_on_over_a_round_without_hands() {
 }
 
 /// The last round of the fit can be the one without a hand: the decision is nodelocked as the last round with hands played it, and the answer
-/// says how near that came. (It was refused, with the advice to nodelock an earlier decision, after the spot had been solved on.)
+/// says how near that came.
 #[test]
 fn a_fit_whose_last_round_has_no_hands_locks_the_round_before() {
     let wide = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32";

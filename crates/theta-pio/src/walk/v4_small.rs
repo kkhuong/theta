@@ -176,7 +176,7 @@ pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
         let without = slot.as_ref().is_none_or(|p| p.v4.is_none());
         if (2..=16).contains(&n_act) && !a.locked && without && n > 0 && a.strat_sum.len() == n_act * n {
             slot.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-            // (What Theta's nodelock shows is in the strategy row already: until 2026-12-26 a first command wrote over it.)
+            // (What Theta's nodelock shows is in the strategy row already, and stays.)
             if a.strategy_lock().is_none() {
                 v4_equal_action(a, slot, &hands[a.player]);
             }

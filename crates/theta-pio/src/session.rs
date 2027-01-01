@@ -42,7 +42,7 @@ use theta_postflop::deals::NoDeal;
 use theta_postflop::range::Range;
 use theta_postflop::solver::{average, Game};
 use crate::walk::{
-    class_lanes, rows_on_lanes, shorts_of, Lanes,
+    class_lanes, original_pio_flop_poly, original_pio_leads, rows_on_lanes, shorts_of, Lanes,
     original_pio_diff_lane_count,
     original_pio_set_equal_tree, original_pio_strategy_pp, pio_cfr_diff_lane_count,
     pio_cfr_strategy_pp, StrategyPpStop,
@@ -2524,7 +2524,7 @@ impl Session {
         if v4_selector(flags) && !payload_qword_is_null(&g.root, g.nodes(), flags) {
             if let Node::Action(a) = &g.root {
                 if let Some(lanes) = v4_diff_lane_count(a, &g.nodes().get(a.id)) {
-                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                    return Ok(printf_f(f64::from(original_pio_flop_poly(lanes, original_pio_leads(&g.root)))));
                 }
             }
             panic!("show_diff_mult calls 0x1400b75c0 and 0x14003ee90");
@@ -2536,7 +2536,7 @@ impl Session {
             }
             if let Node::Action(a) = &g.root {
                 if let Some(lanes) = v4l_diff_lane_count(a, &g.nodes().get(a.id), &g.t.hands) {
-                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                    return Ok(printf_f(f64::from(original_pio_flop_poly(lanes, original_pio_leads(&g.root)))));
                 }
             }
         }
@@ -2545,7 +2545,7 @@ impl Session {
         if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
             if let Node::Action(a) = &g.root {
                 if let Some(lanes) = original_pio_diff_lane_count(a, &g.t.hands) {
-                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                    return Ok(printf_f(f64::from(original_pio_flop_poly(lanes, original_pio_leads(&g.root)))));
                 }
             }
         }
@@ -2554,7 +2554,7 @@ impl Session {
         if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
             if let Node::Action(a) = &g.root {
                 if let Some(lanes) = pio_cfr_diff_lane_count(a, &g.t.hands) {
-                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                    return Ok(printf_f(f64::from(original_pio_flop_poly(lanes, original_pio_leads(&g.root)))));
                 }
             }
         }
@@ -8426,73 +8426,6 @@ fn show_cpu_info() -> String {
     format!(
         "number of CPUs: {cpus}\nmax threads: 1\nthread limit is: 2147483647\naffinity policy is: 0"
     )
-}
-
-/// `0x14003f530`. `lanes` is the integer from `0x1400b75c0` and `order` is
-/// the integer from `0x14003ee90`. A return above 1 takes the f32 product.
-/// Otherwise the f32 is the rounded f64 sum.
-fn diff_mult(lanes: u32, order: i32) -> f32 {
-    let x = lanes as f32;
-    if order > 1 {
-        let m = (x * f32::from_bits(0x3ada740e)).min(1.0);
-        let t = m * f32::from_bits(0x3e4ccccd) + f32::from_bits(0x3f4ccccd);
-        t * f32::from_bits(0x3f59999a)
-    } else {
-        let m = (x * f32::from_bits(0x3b23d70a)).min(1.0);
-        let y = f64::from(m) * f64::from_bits(0x3fc99999_9999999a)
-            + f64::from_bits(0x3fe99999_a0000000);
-        y as f32
-    }
-}
-
-fn diff_chip(x: f64) -> u32 {
-    x.round().clamp(0.0, 65535.0) as u32
-}
-
-fn diff_shorts(n: &Node) -> [u32; 2] {
-    match n {
-        Node::Action(a) => [diff_chip(a.invested[0]), diff_chip(a.invested[1])],
-        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => {
-            [diff_chip(invested[0]), diff_chip(invested[1])]
-        }
-        Node::Chance(c) => c.children().first().map(diff_shorts).unwrap_or([0, 0]),
-    }
-}
-
-/// A child counts when its chip-short order is the reverse of the parent's.
-/// A tied parent counts every untied child. This is the `bet` test in
-/// `child_id`, including a fold.
-fn diff_reversed(parent: [u32; 2], child: [u32; 2]) -> bool {
-    if parent[0] <= parent[1] {
-        if child[1] < child[0] {
-            true
-        } else if parent[0] != parent[1] {
-            false
-        } else {
-            child[1] > child[0]
-        }
-    } else {
-        child[1] > child[0]
-    }
-}
-
-/// `0x14003ee90`. A decision returns the max of its reversed-child count and
-/// the same value on every child. Chance follows child 0. A terminal is 0.
-fn diff_short_order(n: &Node) -> i32 {
-    match n {
-        Node::Action(a) => {
-            let parent = [diff_chip(a.invested[0]), diff_chip(a.invested[1])];
-            let local = a
-                .children
-                .iter()
-                .filter(|c| diff_reversed(parent, diff_shorts(c)))
-                .count() as i32;
-            let below = a.children.iter().map(diff_short_order).max().unwrap_or(0);
-            local.max(below)
-        }
-        Node::Chance(c) => c.children().first().map(diff_short_order).unwrap_or(0),
-        Node::Fold { .. } | Node::Showdown { .. } => 0,
-    }
 }
 
 /// `%f`. Non-finite results (a zero denominator in `show_ticks`) print as `nan`.
