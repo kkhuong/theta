@@ -230,7 +230,8 @@ HRC's doubles are not always the double nearest to count / total: 4,468 of the 4
 place off, never more. theta's table files therefore store the counts and that one-unit
 correction per entry (see "theta data files"). The engine uses the exact quotient `count / total`;
 the correction gives HRC's doubles back bit for bit (`theta-data verify` checks every entry against
-HRC's file). A solve can so differ from HRC's in its last digits.
+HRC's file). A solve can so differ from HRC's in its last digits, and before it is
+solved by more: hrc-differences.md, "The last bit of the equity tables".
 
 ## The bunching effect (enumerated engine)
 
@@ -1226,8 +1227,8 @@ every level.
   players and with more, in reports, packs, Play and the training data). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
   answer says it (`tree.smallest_bet`, with 3+ players `smallest_bet`) and the file keeps it (`tree.caps.min_bet`). It goes by `big_blind` or the cash game's blinds;
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
-  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands, under HRC's
-  rules (`rules: "hrc"`), and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
+  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
+  and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
   with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
   counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). A file solved before opens and goes on with the tree it has,
   and is solved again so with `resolve`; its settings solved as a new spot play by the rule, and the answer says in `warnings` that sizes were lifted to it, where they

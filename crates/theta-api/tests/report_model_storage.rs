@@ -70,7 +70,7 @@ fn needs(a: &Value, storage: &str) -> f64 {
 
 /// Where f32 does not fit, the report is solved in compact_avg: the model is fitted to the average strategy there as in f32, so no note says
 /// otherwise, and its frequency holds. What the storage may not change is what the spot is worth without the model. (The EV against the model goes by
-/// which of several equally good strategies the solve found, in f32 alone too: docs/reference/models.md.)
+/// which of several equally good strategies the solve found, by 3.3 % of the pot in f32 alone: docs/reference/models.md. It has a loose bound.)
 #[test]
 fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
     let extra = |mb: Option<f64>| {
@@ -103,10 +103,16 @@ fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
         assert_eq!(row["storage"], storage);
         row
     };
-    let (x, y) = std::thread::scope(|s| {
+    let (against, x, y) = std::thread::scope(|s| {
         let y = s.spawn(|| without("f32"));
-        (without("compact_avg"), y.join().unwrap())
+        let against = s.spawn(|| run(&extra(None)).0.unwrap()["flops"][0].clone());
+        (against.join().unwrap(), without("compact_avg"), y.join().unwrap())
     });
+    // In % of the pot; the last strategy's model (compact) is further off than this.
+    const AGAINST_THE_MODEL: f64 = 4.0;
+    assert_eq!(against["storage"], "f32");
+    let (ev, want) = (f(&r["flops"][0]["oop"]["ev"]), f(&against["oop"]["ev"]));
+    assert!((ev - want).abs() < AGAINST_THE_MODEL, "against the model {ev} in compact_avg, {want} in f32");
     let (ev, want) = (f(&x["oop"]["ev"]), f(&y["oop"]["ev"]));
     // In % of the pot (100 chips): both solves' own accuracy by the worse player (`ev_bound`).
     let errors = ev_bound::of_a_row(&x) + ev_bound::of_a_row(&y);

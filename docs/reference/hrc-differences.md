@@ -456,8 +456,9 @@ HRC's own bugs that Theta does not have: what HRC does, and what Theta ("the por
 - **A hand whose every action is nodelocked** (Monte Carlo, since 2026-12-22). HRC explores it: now and then the hand takes a random action
   (0.6 % of the deals at 20,000 visits), and the others learn against that. Now it plays its nodelock.
 - **The last bit of the equity tables.** HRC's all-in tables are not always the correctly rounded quotient of the counted boards: 42 % of the three-way
-  entries are one unit in the last place off. Theta's are. EVs move in their last digits; where two actions of a hand are worth the same, fictitious
-  play can take the other one from there on (`fixtures/tree_3way_general_icm.json`).
+  entries are one unit in the last place off. Theta's are. EVs move in their last digits. Fictitious play moves only the hands that gain most in each
+  iteration; where many gain the same (everybody folds to the raise) the last bit decides which go first, and the strategies differ until they are solved
+  (`fixtures/tree_3way_general_icm.json`, 15 iterations; after 10,000 the EVs are within 0.0007 of 100: results/drop_hrc_mode_2027-01-01).
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.

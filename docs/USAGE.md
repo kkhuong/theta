@@ -451,7 +451,7 @@ ends keep the kind means; four-way ends always do.
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
   `caps.min_bet` (chips; default one big blind, and with it no-limit's smallest raise; `"none"`: neither, as every hand solved before 2026-12-30, whose
-  files say so and give it back; none under HRC's rules),
+  files say so and give it back),
   `target_pct` (2, held against `accuracy_of`: `"largest gain"` or `"mean gain"`, as `postflop_solve`'s; with `tournament` always the larger) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
   most frequent 2-way ends solved per round, the rest take the mean table of their kind; `damping` (0: each
   round's table is `(1 - damping) * new + damping * previous`); `average` (false; true: each round's table is the

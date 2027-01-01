@@ -24,8 +24,8 @@ computer: a desktop app, a web app, the command line, or AI agents.
 
 - **Postflop is exact** (CFR to a set accuracy, typically 0.3 % of the pot). On GTO Wizard's own library spots (40bb
   BTN vs BB, six rivers with the same ranges) EVs agree to 0.01–0.03bb and EQ exactly.
-- **Preflop**, asked for HRC's model (`bunching: "none"`, `runouts: 1`), gives HRC's results to the last bit where HRC is right; its bugs are
-  fixed ([the list](docs/reference/hrc-differences.md)).
+- **Preflop**, asked for HRC's model (`bunching: "none"`, `runouts: 1`), gives HRC's results where HRC is right: the same equilibrium, often
+  the same numbers but for the last digits (HRC's equity tables are off there, [measured](results/drop_hrc_mode_2027-01-01)). Its bugs are fixed ([the list](docs/reference/hrc-differences.md)).
 - **Speed:** faster than postflop-solver on its K72r flop benchmark (113 s vs 164 s on the same Mac).
 
 Good to know:
