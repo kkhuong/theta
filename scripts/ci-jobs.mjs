@@ -32,7 +32,8 @@ const KINDS = {
 };
 const MAIN = { 'linux-aarch64': 2, 'macos-arm64': 3, 'windows-msvc': 4 }, FULL = { ...MAIN, 'linux-x86_64': 3 }, ALL = { ...FULL, 'macos-x86_64': 3 };
 const EVERY = 'gpu lint satellites setup theta-check windows-gnu x86-v3';
-// The suite's systems with their parts, and the other jobs.
+const V3_TESTS = { 'ubuntu-24.04': 1, 'windows-2025': 2 };
+// The suite's systems with their parts, the other jobs, and where x86-v3 has the solver crates' tests beside its answers, their parts.
 const EXPECTED = {
   'ci/page-*': [{}, 'lint page'],
   'ci/train-*': [{ 'linux-x86_64': 14 }, 'lint saves-elsewhere theta-check windows-first'],
@@ -43,9 +44,9 @@ const EXPECTED = {
   'main, full': [{}, 'kani landed main-report perf'],
   'main, train': [MAIN, 'gpu kani landed main-report perf satellites setup windows-gnu x86-v3'],
   'pull request': [ALL, `${EVERY} kani saves-elsewhere`],
-  'nightly': [ALL, `${EVERY} main-report saves-elsewhere unsafe-checks x86-nightly`],
-  'weekly': [ALL, `${EVERY} freebsd kani main-report saves-elsewhere unsafe-checks`],
-  'on demand': [ALL, `${EVERY} freebsd kani mem-xplat perf saves-elsewhere unsafe-checks x86-nightly`],
+  'nightly': [ALL, `${EVERY} main-report saves-elsewhere unsafe-checks x86-nightly`, V3_TESTS],
+  'weekly': [ALL, `${EVERY} freebsd kani main-report saves-elsewhere unsafe-checks`, V3_TESTS],
+  'on demand': [ALL, `${EVERY} freebsd kani mem-xplat perf saves-elsewhere unsafe-checks x86-nightly`, V3_TESTS],
 };
 
 // GitHub's expressions in the part of the language this workflow uses are JavaScript's, but that '' is what a missing value equals.
@@ -170,9 +171,10 @@ let bad = 0;
 for (const [kind, github] of Object.entries(KINDS)) {
   const run = Object.keys(jobs).filter((name) => evaluate(jobs[name].if, github));
   let parts = {}, fault = '';
-  try { for (const id of run) { const its = partsOf(entries(jobs[id], github)); if (id === 'test') parts = its; } } catch (e) { fault = e.message; }
-  const words = (suite, others) => `suite: ${Object.keys(suite).sort().map((s) => `${s} in ${suite[s]}`).join(', ') || 'none'}; ${others.sort().join(' ')}`;
-  const got = words(parts, run.filter((name) => name !== 'test')), want = words(EXPECTED[kind][0], EXPECTED[kind][1].split(' '));
+  try { parts = Object.fromEntries(run.map((id) => [id, partsOf(entries(jobs[id], github))])); } catch (e) { fault = e.message; }
+  const list = (its = {}) => Object.keys(its).sort().map((s) => `${s} in ${its[s]}`).join(', ') || 'none';
+  const words = (suite, others, v3) => `suite: ${list(suite)}; x86-64-v3's tests: ${list(v3)}; ${others.sort().join(' ')}`;
+  const got = words(parts.test, run.filter((name) => name !== 'test'), parts['x86-v3']), want = words(EXPECTED[kind][0], EXPECTED[kind][1].split(' '), EXPECTED[kind][2]);
   const same = got === want && !fault;
   console.log(`${same ? 'ok ' : 'BAD'} ${kind.padEnd(13)} ${got}${fault && ` (${fault})`}`);
   if (!same) { bad = 1; console.log(`    expected      ${want}`); }
@@ -186,7 +188,7 @@ const of = (kind) => Object.entries(jobs).filter(([, j]) => evaluate(j.if, KINDS
 const list = (words) => words.split(',').filter(Boolean), full = of('ci/full-*'), sorted = (x) => [...x].sort();
 check('after a full run', sorted(passed(full)), list(AFTER_FULL));
 check('after a train', sorted(passed(of('ci/train-*'))), list(AFTER_TRAIN));
-for (const [name, id] of [['test macos-arm64 2/3', 'test'], ['gpu / gpu cubecl linux-lavapipe (solves)', 'gpu'], ['x86-64-v3 windows-2025 2/2', 'x86-v3'], ['lint', 'lint']]) {
+for (const [name, id] of [['test macos-arm64 2/3', 'test'], ['gpu / gpu cubecl linux-lavapipe (solves)', 'gpu'], ['x86-64-v3 windows-2025 answers', 'x86-v3'], ['lint', 'lint']]) {
   const without = list(AFTER_FULL).filter((x) => x !== id);
   for (const conclusion of ['failure', 'cancelled']) check(`${name}: ${conclusion}`, sorted(passed(full.map((j) => (j.name === name ? { name, conclusion } : j)))), without);
   if (!jobs[id].uses) check(`${name} is missing`, sorted(passed(full.filter((j) => j.name !== name))), without);

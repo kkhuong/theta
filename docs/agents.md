@@ -501,7 +501,7 @@ not depend on the machine.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` and `page-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
-    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
+    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3's answers against the portable build's, satellites),
     Linux arm64, macOS arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 suite and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
     macOS runners at a time). Its job `landed` asks GitHub which job groups passed on the very same commit in its `ci/full-*` or
@@ -511,7 +511,7 @@ not depend on the machine.
     cancelled by the next push (a newer pending one replaces an older pending one), so each run finishes. The
     expensive, rarely failing checks run **nightly** (the 07:40 UTC schedule) and on demand: every platform's suite
     including Intel macOS (whose runners queue for hours), macOS theta-check and satellites, the Intel Mac tune
-    check, and Miri / AddressSanitizer on
+    check, the solver crates' tests on the x86-64-v3 build (a fault of AVX2 code shows there first), and Miri / AddressSanitizer on
     every unsafe module (a train that changes such a module runs its own on the Mac). A failure there is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
     and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
     its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report

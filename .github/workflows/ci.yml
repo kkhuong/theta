@@ -360,13 +360,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `answers`: both builds and what they compute. The others: the solver crates' tests on the v3 build, in parts.
-        include:
-          - { os: ubuntu-24.04, part: answers }
-          - { os: ubuntu-24.04, part: 1/1 }
-          - { os: windows-2025, part: answers }
-          - { os: windows-2025, part: 1/2 }
-          - { os: windows-2025, part: 2/2 }
+        # `answers`, in every run: both builds and what they compute. The others, nightly, weekly and on demand: the solver crates' tests on the v3
+        # build, in parts. In two weeks they found nothing that the suite had not (the owner, 2027-01-01; results/ci_cost_2027-01-01).
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]', '
+          {"os":"ubuntu-24.04","part":"answers"},{"os":"windows-2025","part":"answers"}
+          ', (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ',
+          {"os":"ubuntu-24.04","part":"1/1"},{"os":"windows-2025","part":"1/2"},{"os":"windows-2025","part":"2/2"}
+          ' || '')) }}
     steps:
       - name: Keep LF line endings (Windows)
         if: runner.os == 'Windows'
@@ -748,4 +749,9 @@ jobs:
           if [ -n "$failed" ]; then
             echo "::error title=main's CI failed after a merge::$failed failed on main ($GITHUB_SHA). Fix it or report it (docs/agents.md section 9); \`gh run view $GITHUB_RUN_ID -R $GITHUB_REPOSITORY --log-failed\`."
             echo "**Failed: $failed.** Fix it or report it (docs/agents.md section 9)." >> "$GITHUB_STEP_SUMMARY"
+            # The solver crates' tests on that build run in no other run of main, and before no landing.
+            case "$GITHUB_EVENT_NAME $failed" in schedule*x86-v3*)
+              echo "::error title=x86-64-v3 failed in the nightly::A fault of the AVX2 build shows here first: no landing ran these tests. Read its jobs before the next landing."
+              echo "**x86-v3: a fault of the AVX2 build shows here first; no landing since the last green nightly ran these tests.**" >> "$GITHUB_STEP_SUMMARY" ;;
+            esac
           fi

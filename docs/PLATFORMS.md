@@ -187,7 +187,7 @@ Scripts (all in `scripts/`):
   tests leave a file in the checkout),
   `windows-first` (trains only, which run nothing else on Windows: the tests that meet Windows itself, in two parts),
   `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
-  x86-64-v3 build's answers against the baseline's with `THETA_X86_LEVEL=auto` under `strace`, and beside it the solver crates' tests on that build),
+  x86-64-v3 build's answers against the baseline's with `THETA_X86_LEVEL=auto` under `strace`; nightly, weekly and on demand also the solver crates' tests on that build),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
   `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
   schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (the proof harnesses spread over up to
@@ -354,7 +354,7 @@ dispatch.
   HRC's MTT method (`nash_mtt_hrc`, fdlibm `exp` in `jmath`) agrees.
 - Logs and probes: `results/xplat_phase1_2026-12-18/`.
 - In CI (the public repository's `x86-v3` job, ubuntu-24.04 and windows-2025, whose AMD / Intel processors have
-  AVX2): the same build and comparison natively, the solver crates' tests on the v3 build, and on Linux an `strace`
+  AVX2): the same build and comparison natively in every run, the solver crates' tests on the v3 build in the nightly, and on Linux an `strace`
   check that the baseline starts `x86-64-v3/theta` (unset or `auto`) and does not with `THETA_X86_LEVEL=baseline`.
 
 **Phase 2 (real x86 hardware): `scripts/x86-ab.sh OUT_DIR [--reps 5] [--skip-long]`** checks the processor, builds
