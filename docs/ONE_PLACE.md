@@ -11,7 +11,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
 - reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)", "100/200 (25)"), `readLobby` (a pasted payout table); what is not read marks its field, stays there through redraws, and nothing is asked or solved beside it: `js/refusals.js` (from a form to the server: `argumentsOf` alone)
-- what is said of a text that is no number, with how to write it (command line, API): `theta-runtime/src/number_text.rs: no_number`
+- what is said of a text that is no number, with how to write it (command line, API): `theta-runtime/src/number_text.rs: no_number`; it and `js/typed.js: readAmount` against `crates/theta-server/tests/data/numbers.json`
 - typed bet sizes, app: `js/typed.js: sizeParts, sizeIn, sizesIn` ("33", "75%", "b50"); stacks at the other tables (a 0 is out): `js/typed.js: othersIn`; to the millionth: `js/typed.js: exact`
 - bb or chips in the app's forms: `js/amounts.js: chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
 - writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`

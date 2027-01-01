@@ -24,13 +24,13 @@ export const plain = (x) => (typeof x === 'number' && !Number.isFinite(x) ? '' :
 
 /** @param {string} t @returns {Read & { why: string }} */
 const noNumber = (t) => ({ why: `"${t}" is not a number.` });
-/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t @returns {Read & { why: string }} */
-function whyNot(t) {
-  const mend = (/** @type {string} */ why) => ({ why, mend: true });
-  if (/^\d*,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replace(',', '.').replace(/^\./, '0.')}.`);
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ',')}.`);
-  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return mend(`Write ${t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ',')}.`);
-  return noNumber(t);
+/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t @param {string} [sign] before them @param {string} [many] the K or M after them @returns {Read & { why: string }} */
+function whyNot(t, sign = '', many = '') {
+  const mend = (/** @type {string} */ why, /** @type {string} */ number) => ({ why: `${why} ${sign}${number}${many}.`, mend: true });
+  if (/^\d*,\d+$/.test(t)) return mend('Use a point for decimals:', t.replace(',', '.').replace(/^\./, '0.'));
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return mend('Use a point for decimals:', t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ','));
+  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return mend('Write', t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ','));
+  return noNumber(`${sign}${t}${many}`);
 }
 
 /** One amount: "1,000", "12.5", "$1,000.50", "2.5K". @param {unknown} text @returns {Read} */
@@ -39,7 +39,7 @@ export function readAmount(text) {
   if (!t) return { value: null };
   const m = t.match(/^([-−]?)\s*[$€£]?\s*([\d.,\s'’]*[\d.])\s*([kKmM]?)\s*[$€£]?$/);
   if (!m) return noNumber(t);
-  if (!AMERICAN.test(m[2])) return whyNot(m[2]);
+  if (!AMERICAN.test(m[2])) return whyNot(m[2], m[1] && '-', m[3]);
   const value = Number(m[2].replaceAll(',', ''));
   if (value > Number.MAX_SAFE_INTEGER) return { why: `${t} is too large.`, mend: true };
   const many = MANY[/** @type {'k' | 'm'} */ (m[3].toLowerCase())];

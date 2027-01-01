@@ -15,13 +15,20 @@ const AMOUNTS = [
   ['', null], ['  ', null], ['0', 0], ['12', 12], ['12.5', 12.5], ['12.500', 12.5], ['1.000', 1], ['1.125', 1.125], ['16.667', 16.667], ['33.333', 33.333], ['250.000', 250], ['.5', 0.5], ['5.', 5], ['-3', -3], ['−3', -3],
   ['1,000', 1000], ['12,500', 12500], ['99999999999999999999', 'is too large'], ['1,234,567', 1234567], ['1,000.50', 1000.5], ['12,500.125', 12500.125], ['0.125', 0.125], ['33.3333', 33.3333],
   ['$1,000', 1000], ['$ 12.50', 12.5], ['12.50 €', 12.5], ['2.5K', 2500], ['1.500k', 1500], ['4M', 4e6], ['1,000K', 1e6],
-  ['12,5', 'Use a point for decimals: 12.5.'], ['5,5', 'Use a point for decimals: 5.5.'], [',5', 'decimals: 0.5.'], ['0,125', 'decimals: 0.125.'], ['1,25', 'decimals: 1.25.'], ['2,5k', 'decimals: 2.5.'],
+  ['12,5', 'Use a point for decimals: 12.5.'], ['5,5', 'Use a point for decimals: 5.5.'], [',5', 'decimals: 0.5.'], ['0,125', 'decimals: 0.125.'], ['1,25', 'decimals: 1.25.'], ['2,5k', 'decimals: 2.5k.'], ['-1,5', 'decimals: -1.5.'], ['-1.234.567K', 'Write -1,234,567K.'],
   ['1.000,50', 'decimals: 1,000.50.'], ['1.234,567', 'decimals: 1,234.567.'], ['1.234.567', 'Write 1,234,567.'], ['1 000', 'Write 1,000.'], ['1 000 000', 'Write 1,000,000.'], ["1'000", 'Write 1,000.'],
   ['abc', '"abc" is not a number'], ['12bb', '"12bb" is not'], ['1,23,456', 'is not a number'], ['1.2.3', 'is not a number'], ['12 5', 'is not a number'], ['1,000,50', 'is not a number'], ['-', 'is not'], ['1e3', 'is not'], ['50%', 'is not'], ['?', 'is not'],
 ];
 for (const [text, want] of AMOUNTS) {
   const r = T.readAmount(text);
   if (typeof want === 'string') { if (!r.why?.includes(want)) bad.push(`amount "${text}": ${JSON.stringify(r)}, want a refusal with "${want}"`); eq(`amountIn "${text}"`, T.amountIn(text), NaN); } else eq(`amount "${text}"`, r, { value: want });
+}
+// The table the command line and the operations are held to as well (theta-runtime's number_text.rs). `write`: the number meant, null where nobody can tell; `read`: the app reads it.
+for (const { text, read, write } of JSON.parse(fs.readFileSync(new URL('data/numbers.json', import.meta.url), 'utf8'))) {
+  const r = T.readAmount(text);
+  eq(`"${text}" is read`, r.why === undefined && r.value !== null, read);
+  if (read) eq(`"${text}"`, r.value, Number(write));
+  else if (write) eq(`"${text}" is told how to write it`, r.why, `Use a point for decimals: ${write}.`);
 }
 // What the app writes into a field is read back as it is.
 for (const x of [0, 0.125, 1.125, 12.5, 33.333, 999.999, 1000.125, 33.333333, 250, 1e6, 0.000001 * 7, -1.125]) eq(`written ${x}`, T.amountIn(T.plain(x)), x);

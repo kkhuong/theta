@@ -138,9 +138,9 @@ export function parseLevels(text) {
     if (compact) { levels.push(compact); continue; }
     // (Columns: with a space after each comma between them, a bare one stands between thousands.)
     const f = s.split(/[;\t]/.test(s) ? /[;\t]/ : /,\s/.test(s) ? /,\s+/ : ',').map((x) => x.trim());
-    const number = /^[$€£]?[\d.]/.test(f[0]);
-    if (!number && !levels.length) continue; // a header
-    if (!number) throw new Error(`"${s}": blinds are numbers`);
+    const isNumber = (/** @type {string} */ column) => /^[-−]?[$€£]?[\d.]/.test(column);
+    if (!levels.length && !f.some(isNumber)) continue; // a header
+    if (!isNumber(f[0])) throw new Error(`"${s}": blinds are numbers`);
     if (f.length < 2) readBlinds(s); // (Says what is not read in it.)
     if (f.length > LEVEL_COLUMNS) throw new Error(`"${s}": more than sb,bb,ante,ante_type. A comma stands between the columns, decimals have a point`);
     levels.push(level(`"${s}"`, f));

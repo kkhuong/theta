@@ -12,6 +12,9 @@ pub fn no_number(text: &str) -> String {
 /// The number as it is written here: a comma before every three digits stands between thousands, as in American amounts, and is left out; any other one
 /// comma was meant as the decimal point.
 pub fn how_to_write(text: &str) -> Option<String> {
+    if let Some(amount) = text.strip_prefix('-') {
+        return how_to_write(amount).filter(|_| !amount.starts_with('-')).map(|number| format!("-{number}"));
+    }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let (whole, part) = text.split_once('.').map_or((text, None), |(whole, part)| (whole, Some(part)));
     if part.is_some_and(|p| !digits(p)) {
@@ -35,13 +38,12 @@ mod tests {
 
     #[test]
     fn a_comma_is_a_decimal_point_or_stands_between_thousands() {
-        for (text, number) in [
-            ("1,5", "1.5"), (",5", "0.5"), ("0,125", "0.125"), ("12,50", "12.50"), ("1,0000", "1.0000"), ("1,000", "1000"), ("12,500", "12500"), ("1,234,567", "1234567"), ("1,000.5", "1000.5"), ("100", "100"), ("2.5", "2.5"),
-        ] {
-            assert_eq!(no_number(text), format!("\"{text}\" is no number: write {number}"));
-        }
-        for text in ["", "big", "1,2,3", "1,00,000", "1.000,50", "1.2.3", "10x", "-", "1,"] {
-            assert_eq!(no_number(text), format!("\"{text}\" is no number"));
+        // The app's reader is held to the same table (theta-server/tests/typed.mjs).
+        let table: serde_json::Value = serde_json::from_str(include_str!("../../theta-server/tests/data/numbers.json")).unwrap();
+        for row in table.as_array().unwrap() {
+            let text = row["text"].as_str().unwrap();
+            let advice = row["write"].as_str().map_or(String::new(), |number| format!(": write {number}"));
+            assert_eq!(no_number(text), format!("\"{text}\" is no number{advice}"));
         }
     }
 }
