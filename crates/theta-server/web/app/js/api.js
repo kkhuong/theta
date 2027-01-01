@@ -217,12 +217,12 @@ function clearThing(t) {
 }
 /** @type {ReturnType<typeof setTimeout> | null} */
 let looking = null;
-/** What the pages show again when they open next: the last solves. */
-const lastSolves = () => {
+/** What the pages show again when they open next: the last solves of this tab, and of any (ui.js store). */
+const lastSolves = () => [sessionStorage, localStorage].flatMap((kept) => {
   /** @param {string} key */
-  const of = (key) => { try { return JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); } catch { return null; } };
+  const of = (key) => { try { return JSON.parse(kept.getItem(`theta.${key}`) ?? 'null'); } catch { return null; } };
   return [`file:${of('multiway.last')?.file}`, `spot:${of('postflop.handle')}`];
-};
+});
 /** A window whose lock is missing may only be reloading (holders.js): look again when it had the time to come back. */
 function lookAgain() {
   if (looking || !holders.unsure()) return;

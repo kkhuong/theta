@@ -514,11 +514,23 @@ export function runJob(op, args, onProgress) {
 
 // ---------- storage ----------
 
+/** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView)|multiway\.(form|last)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath))$/;
 export const store = {
   /** What was kept, as it was kept: by an earlier version perhaps. @template T @param {string} key @param {T} fallback @returns {T} */
-  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`theta.${key}`) ?? 'null'); return v ?? fallback; } catch { return fallback; } },
+  get(key, fallback) {
+    try {
+      const own = OF_THE_TAB.test(key) ? sessionStorage.getItem(`theta.${key}`) : null;
+      return JSON.parse(own ?? localStorage.getItem(`theta.${key}`) ?? 'null') ?? fallback;
+    } catch { return fallback; }
+  },
   /** @param {string} key @param {unknown} value */
-  set(key, value) { try { localStorage.setItem(`theta.${key}`, JSON.stringify(value)); } catch { /* refused */ } },
+  set(key, value) {
+    try {
+      localStorage.setItem(`theta.${key}`, JSON.stringify(value));
+      if (OF_THE_TAB.test(key)) sessionStorage.setItem(`theta.${key}`, JSON.stringify(value));
+    } catch { /* refused */ }
+  },
 };
 
 /** A progress bar: { el, set(fraction, label), done() } */
