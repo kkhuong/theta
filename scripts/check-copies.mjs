@@ -2,7 +2,8 @@
 // No code twice (the owner, 2027-01-01: "definitely no duplicate code"). Finds copied code in the crates' src and the app's js, renamed copies too.
 //
 //   node scripts/check-copies.mjs [--base REF]        the check: no crate has more doubled lines than scripts/copies_counts.txt says, and nothing that
-//                                                     came after REF is a copy (default: where this branch left origin/main). Exit 1 with a line a fault
+//                                                     came after REF is a copy (default: where this branch left origin/main), and every place that
+//                                                     docs/ONE_PLACE.md names is there. Exit 1 with a line a fault
 //   node scripts/check-copies.mjs --against REF...    the branches that wait for a merge, this one with them: what each brings that main has already, and
 //                                                     what two of them bring. Exit 1 when there is any
 //   node scripts/check-copies.mjs --list [WORD]       today's copies, longest first (with WORD in a path or a name)
@@ -29,6 +30,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const COUNTS = 'scripts/copies_counts.txt';
 const KEPT = 'scripts/copies_kept.txt';
 const MAIN = 'origin/main';
+const INDEX = 'docs/ONE_PLACE.md';
+/** At most so many lines in the index. */
+const INDEX_LINES = 120;
 
 /** The two views: how many tokens in a row make a copy, and what a name is in it. */
 const VIEWS = [{ name: 'calls', run: 50, named: true }, { name: 'shape', run: 100, named: false }];
@@ -464,6 +468,25 @@ function countFaults(now) {
     .map(([crate, n]) => `${crate}: ${n} doubled lines, ${allowed.get(crate) ?? 0} and ${SLACK} allowed (${COUNTS}): node scripts/check-copies.mjs --list ${crate === 'app' ? 'web/app' : crate}`);
 }
 
+/** What docs/ONE_PLACE.md names and is not there: `file: names` in backquotes, a file of crates/ or of the app's js/. */
+export function indexFaults(text, sourceOf) {
+  const faults = [];
+  text.split('\n').forEach((line, i) => {
+    const places = [...line.matchAll(/`((?:theta-[a-z]+\/src|js)\/[\w/]+\.(?:rs|js))(?:: ([\w, ]+))?`/g)];
+    const at = `${INDEX}:${i + 1}`;
+    if (line.startsWith('- ') && !places.length) faults.push(`${at}: a job without its place (\`file: names\`)`);
+    for (const [, file, names] of places) {
+      const source = sourceOf(file.startsWith('js/') ? APP + file.slice(3) : `crates/${file}`);
+      if (source === undefined) { faults.push(`${at}: no file ${file}`); continue; }
+      for (const name of names?.split(', ') ?? []) {
+        if (!new RegExp(`\\b(fn|struct|enum|trait|type|const|static|mod|function|class|let)\\s+(mut )?${name}\\b`).test(source)) faults.push(`${at}: no ${name} in ${file}`);
+      }
+    }
+  });
+  if (text.split('\n').length > INDEX_LINES + 1) faults.push(`${INDEX}: more than ${INDEX_LINES} lines: nobody reads it then`);
+  return faults;
+}
+
 /** The commit this branch is compared with; '' where there is none (a clone with one commit). */
 function baseOf(ref) {
   const named = tryGit('rev-parse', '--verify', '-q', `${ref}^{commit}`);
@@ -474,7 +497,8 @@ function baseOf(ref) {
 function check(ref) {
   const units = working(workingPaths()), kept = keptPairs();
   const open = copies(units).filter((c) => !kept.has(pairKey(c.a, c.b)));
-  const faults = [...keptFaults(units), ...countFaults(counts(open))];
+  const sourceOf = (path) => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), 'utf8') : undefined);
+  const faults = [...keptFaults(units), ...countFaults(counts(open)), ...indexFaults(readFileSync(join(ROOT, INDEX), 'utf8'), sourceOf)];
   const base = baseOf(ref ?? MAIN);
   if (!base) {
     if (ref) faults.push(`no commit ${ref} to compare with`);
@@ -555,6 +579,8 @@ function selfTest() {
   const edit = (units) => units.map((u) => rs(sum(u.name, 'x').replace('/ 3.0', '/ 3.0 + seat.ante'), u.path)).flat();
   expect('two old copies changed alike are not new', newCopies([], [...f, ...g], [...edit(f), ...edit(g)]).length === 0);
   const change = (branch, before, now) => ({ branch, before, now: now.map((u) => ({ ...u, branch })) });
+  const index = (line) => indexFaults(line, (path) => (path === 'crates/theta-x/src/a.rs' ? 'pub fn one() {}\nconst TWO: u8 = 2;' : undefined)).length;
+  expect('the index', index('- a job: `theta-x/src/a.rs: one, TWO`') === 0 && index('- a job: `theta-x/src/a.rs: three`') === 1 && index('- a job: `js/b.js`') === 1 && index('- a job') === 1);
   const a = change('a', [], f), b = change('b', [], g);
   expect('two branches that bring the same', sharedCopies([a, b]).length === 1);
   expect('one change that two branches have', sharedCopies([a, change('b', [], f)]).length === 0);
