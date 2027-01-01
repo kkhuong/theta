@@ -30,7 +30,7 @@ pub struct Grader<'a> {
 
 impl<'a> Grader<'a> {
     pub fn new(trained: &'a TableStrategy, net: &Path, passes: (u32, u32)) -> Result<Self, Error> {
-        let net = Net::open_for(trained, net)?;
+        let net = Net::open_for(trained, net)?.on_card()?;
         Ok(Grader {
             trained,
             net,

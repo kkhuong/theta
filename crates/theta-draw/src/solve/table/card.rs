@@ -14,6 +14,7 @@
 
 #![allow(clippy::too_many_arguments, clippy::assign_op_pattern)]
 
+use super::super::card_groups::{group, groups};
 use super::super::hand_buckets::{BadugiHandBuckets, RANK};
 use super::duel::{fade, Duel, Way};
 use super::rest::Place;
@@ -28,8 +29,6 @@ const NODES: usize = 16;
 const CHOICES: usize = 3;
 /// Numbers of cards: none to three.
 const CARDS: usize = 4;
-/// Threads of a workgroup.
-const GROUP: u32 = 64;
 
 /// What a way of a round is, in the tables of [`Round`]: to another decision of it, to the end of the hand, or to what
 /// follows the round.
@@ -619,17 +618,6 @@ struct Batch {
     /// Which player draws first.
     first: usize,
     passes: u32,
-}
-
-/// Workgroups for `threads`, in two dimensions, as one holds no more than 65,535.
-fn groups(threads: usize) -> CubeCount {
-    let n = threads.div_ceil(GROUP as usize) as u32;
-    let wide = n.min(65_535);
-    CubeCount::Static(wide, n.div_ceil(wide), 1)
-}
-
-fn group() -> CubeDim {
-    CubeDim::new_1d(GROUP)
 }
 
 /// A decision of a spot, and the first of its rows on the card.

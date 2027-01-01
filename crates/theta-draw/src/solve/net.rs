@@ -12,6 +12,9 @@ use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
 use theta_runtime::resources::threads;
 
+#[cfg(feature = "gpu-cubecl")]
+mod card;
+
 const MAGIC: &[u8] = b"BADUGIN2";
 /// The most bets a round in the games the lessons are of.
 const BETS: u8 = 4;
@@ -78,6 +81,8 @@ pub(super) struct Net {
     told: Linear,
     layers: Vec<Layer>,
     last: Linear,
+    #[cfg(feature = "gpu-cubecl")]
+    card: Option<card::Card>,
 }
 
 /// How the buckets of one player stand in a spot.
@@ -257,6 +262,26 @@ impl Net {
         if file.take(MAGIC.len())? != MAGIC {
             return Err("not a net of badugi spots".into());
         }
+        let n = buckets.len();
+        let net = Self::parse(&mut file, buckets)?;
+        let pot = file.floats(1)?[0];
+        let ranges = [file.floats(n)?, file.floats(n)?];
+        let want = [file.floats(n)?, file.floats(n)?].concat();
+        if !file.0.is_empty() {
+            return Err("more in the file than a net".into());
+        }
+        let got = net.one(&Question { pot, ranges }).concat();
+        let far = got.iter().zip(&want).map(|(x, y)| (x - y).abs());
+        // What is no number must not pass.
+        if !far.clone().all(|x| x <= SAME) {
+            let most = far.fold(0.0, f32::max);
+            return Err(err!("the net's own example comes out {most} pots off"));
+        }
+        Ok(net)
+    }
+
+    /// The net alone, without the example that proves it.
+    fn parse(file: &mut File, buckets: Arc<BadugiHandBuckets>) -> Result<Net, Error> {
         let (print, n) = (file.word()?, file.word()? as usize);
         if (print, n) != (buckets.labels.print(), buckets.len()) {
             return Err("a net for hands grouped in another way".into());
@@ -302,7 +327,7 @@ impl Net {
             &start.by_input[..TOLD * d],
             &start.by_input[(TOLD + DRAWS + 1 + mark) * d..],
         );
-        let net = Net {
+        Ok(Net {
             parts,
             digest: digested,
             first,
@@ -323,49 +348,53 @@ impl Net {
                 })
                 .collect::<Result<_, Error>>()?,
             last: file.linear(d, 1)?,
+            #[cfg(feature = "gpu-cubecl")]
+            card: None,
             buckets,
-        };
-        let pot = file.floats(1)?[0];
-        let ranges = [file.floats(n)?, file.floats(n)?];
-        let want = [file.floats(n)?, file.floats(n)?].concat();
-        if !file.0.is_empty() {
-            return Err("more in the file than a net".into());
-        }
-        let got = net.one(&Question { pot, ranges }).concat();
-        let far = got.iter().zip(&want).map(|(x, y)| (x - y).abs());
-        // What is no number must not pass.
-        if !far.clone().all(|x| x <= SAME) {
-            let most = far.fold(0.0, f32::max);
-            return Err(err!("the net's own example comes out {most} pots off"));
-        }
-        Ok(net)
+        })
     }
 
-    /// The answers to many questions, side by side.
+    /// The same net, which answers on the graphics card from here on, where this program has one built in.
+    pub fn on_card(self) -> Result<Net, Error> {
+        #[cfg(feature = "gpu-cubecl")]
+        return Ok(Net {
+            card: Some(card::Card::new(&self)?),
+            ..self
+        });
+        #[cfg(not(feature = "gpu-cubecl"))]
+        Ok(self)
+    }
+
+    /// The answers to many questions, side by side. What a card fails to answer, the processor does.
     pub fn answers(&self, all: &[Question]) -> Vec<Answer> {
+        #[cfg(feature = "gpu-cubecl")]
+        if let Some(card) = &self.card {
+            match card.answers(self, all) {
+                Ok(said) => return said,
+                Err(e) => eprintln!("the net goes on without the card: {e:?}"),
+            }
+        }
         numbered(all.len(), threads(), |i| self.one(&all[i]))
     }
 
     fn one(&self, x: &Question) -> Answer {
-        let stands = [0, 1].map(|p| self.stand(&x.ranges[1 - p]));
-        let spot = self.spot(x, &stands);
+        let stands = self.stands(x);
+        let spot = self.spot(&self.seen(x, &stands));
         let knobs: Vec<_> = self.layers.iter().map(|l| l.knobs.of(&spot)).collect();
-        let mut out = [0, 1].map(|p| self.bucket_values(p, x, &stands[p], &knobs));
-        // What the two win together, as often as each bucket is held and can meet the other: one pot.
-        let (mut all, mut won) = (0.0, 0.0);
-        for ((values, range), stand) in out.iter().zip(&x.ranges).zip(&stands) {
-            for ((v, r), met) in values.iter().zip(range).zip(&stand.met) {
-                all += r * met / 2.0;
-                won += r * met * v;
-            }
-        }
-        let short = (1.0 - won / all) / 2.0;
-        out.iter_mut().flatten().for_each(|x| *x += short);
-        out
+        let said = [0, 1].map(|p| {
+            let told = self.told(p, x, &stands[p]);
+            self.bucket_values(p, &x.ranges[p], &told, &knobs)
+        });
+        answer(x, &stands, said)
     }
 
-    /// The spot summed up, for the nets of all buckets.
-    fn spot(&self, x: &Question, stands: &[Stand; 2]) -> Vec<f32> {
+    /// How the buckets of both players stand.
+    fn stands(&self, x: &Question) -> [Stand; 2] {
+        [0, 1].map(|p| self.stand(&x.ranges[1 - p]))
+    }
+
+    /// What the net of the spot is told.
+    fn seen(&self, x: &Question, stands: &[Stand; 2]) -> Vec<f32> {
         let (n, count) = (self.buckets.len(), &self.buckets.count[1]);
         let counted = |range: &[f32]| {
             let mut parts = vec![0.0; self.parts];
@@ -388,7 +417,12 @@ impl Net {
             let digest = self.digest.of(&self.held(range));
             seen.extend(digest.iter().map(|x| x / 8.0));
         }
-        let mut now = self.first.of(&seen);
+        seen
+    }
+
+    /// The spot summed up, for the nets of all buckets, from what is [`Self::seen`] of it.
+    fn spot(&self, seen: &[f32]) -> Vec<f32> {
+        let mut now = self.first.of(seen);
         for step in &self.middle {
             let mut up = now.clone();
             step.norm.apply(&mut up);
@@ -399,12 +433,10 @@ impl Net {
         now
     }
 
-    /// What the spot is worth to every bucket of player `p`, before the two are made to win one pot. `knobs`: of every
-    /// layer, as the spot turns them.
-    fn bucket_values(&self, p: usize, x: &Question, stand: &Stand, knobs: &[Vec<f32>]) -> Vec<f32> {
+    /// What the net of a bucket is told of the spot, for every bucket of player `p`.
+    fn told(&self, p: usize, x: &Question, stand: &Stand) -> Vec<f32> {
         let (own, other) = (&x.ranges[p], &x.ranges[1 - p]);
         let (held, others) = (self.held(own), self.held(other));
-        let d = self.told.shift.len();
         let (mut weaker, mut others_weaker) = (0.0, 0.0);
         let mut told = Vec::with_capacity(own.len() * (TOLD + 1));
         for i in 0..own.len() {
@@ -422,8 +454,14 @@ impl Net {
                 p as f32,
             ]);
         }
+        told
+    }
+
+    /// What the net of a bucket answers, for every bucket of player `p`. `knobs`: of every layer, as the spot turns them.
+    fn bucket_values(&self, p: usize, own: &[f32], told: &[f32], knobs: &[Vec<f32>]) -> Vec<f32> {
+        let d = self.told.shift.len();
         let mut y = self.begin.clone();
-        self.told.add(&told, &mut y);
+        self.told.add(told, &mut y);
         let (mut turned, mut more) = (vec![0.0; ROWS * d], vec![0.0; ROWS * d]);
         for (layer, knobs) in self.layers.iter().zip(knobs) {
             let (by, to) = knobs[2 * d * p..2 * d * (p + 1)].split_at(d);
@@ -450,9 +488,6 @@ impl Net {
         }
         let mut own = vec![0.0; own.len()];
         self.last.add(&y, &mut own);
-        let plain = stand.pat.iter().zip(&stand.draw);
-        let plain = plain.map(|(a, b)| (a + b) / 2.0);
-        own.iter_mut().zip(plain).for_each(|(x, y)| *x += y);
         own
     }
 
@@ -503,6 +538,27 @@ impl Net {
     }
 }
 
+/// From what the nets of all buckets say: that is how much more the spot is worth than if nobody bets, and then both are
+/// moved by the same, as what the two win together, as often as each bucket is held and can meet the other, is one pot.
+fn answer(x: &Question, stands: &[Stand; 2], mut said: Answer) -> Answer {
+    let (mut all, mut won) = (0.0, 0.0);
+    for ((values, range), stand) in said.iter_mut().zip(&x.ranges).zip(stands) {
+        let plain = stand.pat.iter().zip(&stand.draw);
+        for ((v, (pat, draw)), (r, met)) in values
+            .iter_mut()
+            .zip(plain)
+            .zip(range.iter().zip(&stand.met))
+        {
+            *v += (pat + draw) / 2.0;
+            all += r * met / 2.0;
+            won += r * met * *v;
+        }
+    }
+    let short = (1.0 - won / all) / 2.0;
+    said.iter_mut().flatten().for_each(|x| *x += short);
+    said
+}
+
 /// The file of a net that says nothing of its own, so that how the buckets stand is its answer, with this example.
 #[cfg(test)]
 fn silent_file(b: Arc<BadugiHandBuckets>, example: impl Fn(&Net, &Question) -> Answer) -> Vec<u8> {
@@ -544,6 +600,8 @@ fn silent_file(b: Arc<BadugiHandBuckets>, example: impl Fn(&Net, &Question) -> A
         told: nothing(TOLD + 1, d),
         layers: vec![],
         last: nothing(d, 1),
+        #[cfg(feature = "gpu-cubecl")]
+        card: None,
         buckets: b,
     };
     let answer = example(&net, &question);
@@ -607,6 +665,82 @@ mod tests {
         let refused = Net::open_for(&strategy, Path::new("no such file"));
         let why = refused.err().unwrap().to_string();
         assert!(why.contains("4 bets"), "{why}");
+    }
+
+    /// A net of every part, its weights picked blindly.
+    #[cfg(feature = "gpu-cubecl")]
+    fn blind(b: &Arc<BadugiHandBuckets>) -> Net {
+        let n = b.len();
+        let (wide, steps, parts, digest, d, layers, mark) = (20, 2, 3, 5, 24, 2, 3);
+        let linear = |inputs: usize, outputs: usize| (inputs + 1) * outputs;
+        let weights = n * mark
+            + linear(n, digest)
+            + linear(4 * parts + 6 + 2 * digest, wide)
+            + steps * (2 * wide + 2 * linear(wide, wide))
+            + linear(TOLD + DRAWS + 1 + mark + 1, d)
+            + layers * (linear(wide, 4 * d) + 2 * d + 2 * linear(d, d))
+            + linear(d, 1);
+        let mut file = MAGIC.to_vec();
+        for x in [
+            b.labels.print() as usize,
+            n,
+            wide,
+            steps,
+            parts,
+            digest,
+            d,
+            layers,
+            mark,
+        ] {
+            file.extend((x as u64).to_le_bytes());
+        }
+        let mut rng = crate::hands::draw_value::Rng::new(5);
+        let blind = (0..weights).map(|_| (rng.unit() - 0.5) as f32 / 3.0);
+        file.extend(blind.flat_map(f32::to_le_bytes));
+        // Without an example.
+        let mut rest = File(&file[8..]);
+        Net::parse(&mut rest, b.clone()).unwrap()
+    }
+
+    /// The card answers as the processor does, more spots than it takes at once.
+    #[cfg(feature = "gpu-cubecl")]
+    #[test]
+    fn a_card_answers_as_the_processor() {
+        let b = buckets(3);
+        let trained = std::env::var("NET").map(|x| Net::open(Path::new(&x), b.clone()).unwrap());
+        let net = trained.unwrap_or_else(|_| blind(&b));
+        let n = b.len();
+        let spots: Vec<Question> = (0..100)
+            .map(|i| {
+                let range = |sharp: f32| -> Vec<f32> {
+                    let of = |j: usize| b.share[j] * (sharp * j as f32 / n as f32).exp();
+                    let all: f32 = (0..n).map(of).sum();
+                    (0..n).map(|j| of(j) / all).collect()
+                };
+                Question {
+                    pot: 1.0 + i as f32 / 10.0,
+                    ranges: [range(i as f32 / 8.0), range(-(i as f32) / 20.0)],
+                }
+            })
+            .collect();
+        let want = net.answers(&spots);
+        let net = net.on_card().unwrap();
+        net.card
+            .as_ref()
+            .unwrap()
+            .answers(&net, &spots[..2])
+            .unwrap();
+        let at = std::time::Instant::now();
+        let got = net.card.as_ref().unwrap().answers(&net, &spots).unwrap();
+        eprintln!("100 answers of the card in {:?}", at.elapsed());
+        let all = |x: &[Answer]| x.iter().flatten().flatten().copied().collect::<Vec<_>>();
+        let (want, got) = (all(&want), all(&got));
+        assert_eq!(want.len(), got.len());
+        let far = want.iter().zip(&got).map(|(x, y)| (x - y).abs());
+        // What is no number must not pass.
+        assert!(far.clone().all(|x| x < 1e-4), "{}", far.fold(0.0, f32::max));
+        let spread = want.iter().fold(0.0f32, |x, y| x.max(y.abs()));
+        assert!(spread > 0.5, "{spread}");
     }
 
     /// A net made by `draw_two_net.py`, in NET.

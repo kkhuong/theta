@@ -16,6 +16,8 @@
 
 pub mod blueprint;
 mod bucket_rows;
+#[cfg(feature = "gpu-cubecl")]
+mod card_groups;
 mod checkpoint;
 pub mod draw_one;
 pub mod draw_three;
