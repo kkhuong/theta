@@ -10,47 +10,15 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use theta_postflop::cards::{rank, suit, Card, NUM_COMBOS};
+use theta_postflop::cards::{all_combos, Card, NUM_COMBOS};
 use theta_postflop::eval::eval;
+
+use crate::preflop::pio_class;
 
 const N: usize = 169;
 
 /// Boards the writer walks. `0xedf120 / 6`.
 pub const HOLDEM_BOARDS: u32 = 2_598_960;
-
-/// A 1 selects `w * w + 2 * b` as the suited class. Same table as `pio_class`.
-const SUITED_IS_BASE: [&[u8]; 12] = [
-    &[1],
-    &[1, 0],
-    &[1, 0, 0],
-    &[0, 1, 1, 1],
-    &[0, 1, 1, 1, 1],
-    &[1, 1, 1, 1, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 0, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-];
-
-fn pio_class(combo: usize, cards: &[(Card, Card)]) -> usize {
-    let (hi, lo) = cards[combo];
-    let a = 12 - rank(hi) as usize;
-    let b = 12 - rank(lo) as usize;
-    let (better, worse) = if a < b { (a, b) } else { (b, a) };
-    if better == worse {
-        return better * (better + 2);
-    }
-    let base = worse * worse + 2 * better;
-    let suited = suit(hi) == suit(lo);
-    let take_base = SUITED_IS_BASE[worse - 1][better] == 1;
-    if suited == take_base {
-        base
-    } else {
-        base + 1
-    }
-}
 
 struct Deck {
     live: Vec<bool>,
@@ -62,15 +30,10 @@ struct Deck {
 impl Deck {
     fn holdem() -> Self {
         let cards: Vec<u8> = (0..52u8).collect();
-        let mut hole = Vec::with_capacity(NUM_COMBOS);
-        for hi in 1..52u8 {
-            for lo in 0..hi {
-                hole.push((hi, lo));
-            }
-        }
+        let hole = all_combos();
         let live = vec![true; NUM_COMBOS];
         let class: Vec<u16> = (0..NUM_COMBOS)
-            .map(|i| pio_class(i, &hole) as u16)
+            .map(|i| pio_class(i) as u16)
             .collect();
         Self {
             cards,
