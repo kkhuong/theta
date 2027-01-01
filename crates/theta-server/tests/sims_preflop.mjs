@@ -75,6 +75,7 @@ eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 }
 // The end of a line: everyone folds to the raiser; a call to the flop; an all-in called.
 const win = M.preflopEnd({ path: '[F, R200, F, F]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 900], bets: [0, 200, 50, 100], folded: [true, false, true, true], all_in: [false, false, false, false], pot: 375, then: 'win' } });
 eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 2.75bb']);
+eq('end: its panels know the unit too', win.evWords.unit, 'bb');
 const fl = M.preflopEnd({ path: '[F, R200, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 800], bets: [0, 200, 50, 200], folded: [true, false, true, false], all_in: [false, false, false, false], pot: 475, then: 'street' } });
 eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB, pot 4.75bb']);
 const sd = M.preflopEnd({ path: '[F, R2500, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 1600, 1950, 0], bets: [0, 900, 50, 900], folded: [true, false, true, false], all_in: [false, false, false, true], pot: 1875, then: 'showdown' } });
