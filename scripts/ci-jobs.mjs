@@ -234,7 +234,7 @@ const night = of('nightly'), ready = (ran, { tree = 'T', count = ran.length } = 
   : what.includes('/jobs?') ? { total_count: count, jobs: ran } : { workflow_runs: what.includes('event=schedule') ? [{ id: 1, head_sha: 'S', html_url: 'a run' }] : [] }), 'T');
 for (const [what, got, want] of [['all of the nightly passed', ready(night), true], ['a run on demand, which has no main-report', ready(night.filter((j) => j.name !== 'main-report')), true], ['another version', ready(night, { tree: 'U' }), false],
   ['a full run is not enough', ready(full), false], ['more jobs than were read', ready(night, { count: 101 }), false],
-  ...['x86-64-v3 windows-2025 2/2', 'test linux-aarch64 1/2', 'gpu / gpu cubecl linux-lavapipe (suites)', 'unsafe-checks ubuntu-24.04'].map((name) => [`${name} failed`, ready(night.map((j) => (j.name === name ? { name, conclusion: 'failure' } : j))), false])])
+  ...['x86-64-v3 windows-2025 2/2', 'test linux-aarch64 1/2', 'gpu / gpu cubecl linux-lavapipe (suites)', 'unsafe-checks ubuntu-24.04 modules'].map((name) => [`${name} failed`, ready(night.map((j) => (j.name === name ? { name, conclusion: 'failure' } : j))), false])])
   check(`release: ${what}`, (await got) === '', want);
 for (const [what, parts, want] of [['all there', ['1/2', '2/2'], 2], ['one missing', ['1/3', '3/3'], null], ['the last missing', ['1/3', '2/3'], null], ['one twice', ['1/2', '1/2'], null]]) {
   let got = null;

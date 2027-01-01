@@ -87,7 +87,10 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 4 || 20 }} # (GitHub gives about 20 machines: a train that comes later finds some)
+      # main's push takes few: a train that comes later finds some. With Intel macOS, which is last in the list: its three parts wait here until others
+      # have ended, not in GitHub's queue. There they held three of the five Macs for over an hour, and GitHub gives up on a job that waits for a Mac
+      # for long (24 to 82 minutes in half of the cases): no nightly had all its Mac jobs from 21 December to the 31st.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 4 || github.event_name != 'push' && 12 || 20 }}
       matrix:
         # A code-tier train (ci/train-*) runs Linux x86_64 only (the other systems on main's push after the merge). main's push runs the systems its
         # train did not (Linux x86_64 ran on the train's exact tree, or, after a ci/page-* landing, runs in the next nightly). Intel macOS runs in the
@@ -576,7 +579,7 @@ jobs:
   freebsd:
     if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 350 # (both runs so far were cut off at 120)
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/freebsd-vm@v1
@@ -641,17 +644,20 @@ jobs:
   # on Linux by scripts/unsafe-checks.sh, as the tests are. scripts/check_unsafe.py itself (every site listed with
   # its proof) already runs in the `test` job: check-arch group 8, via `scripts/check-arch.sh --strict`.
   unsafe-checks:
-    name: unsafe-checks ${{ matrix.os }}
+    name: unsafe-checks ${{ matrix.os }} ${{ matrix.part }}
+    needs: test # (the Mac is held for hours: after the suite, see its max-parallel)
     # Nightly (both schedules) and on demand (the owner 2026-12-20: Miri / ASan on every unsafe module is expensive and
     # rarely fails: off the merge path). A train that changes a module with unsafe sites runs its Miri / ASan / Kani
     # on the Mac (scripts/integrate.sh's unsafe heavy checks).
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 350 # (GitHub's most is 360. The Metal kernels under AddressSanitizer alone took over 110 on the Mac, where the limit was 120)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
+        # `modules`: each module with unsafe sites. `suite`, weekly and on demand: the whole test suite under AddressSanitizer.
+        part: ${{ fromJSON((github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch') && '["modules","suite"]' || '["modules"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
@@ -661,15 +667,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # Miri's and ASan's build folders are target/miri and target/asan (scripts/unsafe-checks.sh).
-          key: unsafe-${{ matrix.os }}
+          key: unsafe-${{ matrix.os }}-${{ matrix.part }}
           cache-on-failure: true
       - name: Miri and AddressSanitizer, per module
+        if: matrix.part == 'modules'
         run: bash scripts/unsafe-checks.sh --all
-      - name: AddressSanitizer on the whole test suite (weekly and on demand)
-        # About 2 h on an 18 GB M3 Pro with 4 jobs (results/unsafe_gate_2026-12-17); hosted runners are slower, so
-        # the limit is just under GitHub's 6 h job maximum. Not on pushes: the per-module runs above cover them.
-        if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
-        timeout-minutes: 330
+      - name: AddressSanitizer on the whole test suite
+        # About 2 h on an 18 GB M3 Pro with 4 jobs (results/unsafe_gate_2026-12-17); hosted machines are slower.
+        if: matrix.part == 'suite'
         run: bash scripts/unsafe-checks.sh --asan-suite
 
   # Kani (CBMC) proof harnesses (.github/workflows/kani.yml: a plan job, then the harnesses spread over up to 6 jobs
