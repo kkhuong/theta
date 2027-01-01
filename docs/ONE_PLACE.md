@@ -8,7 +8,7 @@ A line: the job, then `file: names` (`theta-x/src/..` is in crates/, `js/..` is 
 a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy it, don't add a third.
 
 ## Amounts and numbers
-- an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`
+- an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`; big blinds as text: `theta-runtime/src/amount.rs: big_blinds_text`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
 - reading amounts a person typed, app: `js/payouts.js: numbersIn` (a list); `js/tourney.js: chipsOf, parseBlinds` ("2.5K", "100/200(200)"). Also in: tourney.js parseStacks, importer.js, bubble.js, icm.js
 - bb or chips in the app's forms: `js/amounts.js: exact, chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
@@ -19,7 +19,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - EV units (chips, bb, prize money): `theta-payout/src/evunits.rs: ev_units, prizes_left`, `theta-library/src/units.rs: Unit`
 
 ## Cards, boards, hands, ranges
-- cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, board_str, combo_index, combo_cards, combo_str`
+- cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, is_card_name, board_str, combo_index, combo_cards, combo_str`
 - a typed board, app: `js/boardtext.js: parseBoard`; the cards of one: `js/simsmodel.js: boardCards`; a combo's index: `js/range.js: cardIndex, comboIndex`
 - the 169 classes: `theta-cards/src/hands.rs: class_name, class_index, class_of_cards, class_weight, combos`; in the order of a 13x13 grid: `theta-cards/src/combo_range.rs: grid_class_name`; app: `js/range.js: CLASS_NAMES, classOfCombo, combosOf, classMeans`
 - a range from text, HRC's notation, strict: `theta-cards/src/range.rs: parse_whole`; what it did not read: `theta-cards/src/range_warn.rs: unread`; Pio's notation: `theta-cards/src/combo_range.rs: ComboRange`

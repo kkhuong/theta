@@ -120,21 +120,18 @@ fn is_aggressive(key: &str) -> bool {
         || ((key.starts_with('b') || key.starts_with('r')) && key[1..].parse::<f64>().is_ok())
 }
 
-/// Display order: check, fold, call, bets small to large, raises, all-in.
-fn key_order(key: &str) -> (u8, u64) {
-    let size = key
-        .get(1..)
-        .and_then(|x| x.parse::<f64>().ok())
-        .map_or(0, |x| (x * 100.0) as u64);
-    match key {
-        "check" => (0, 0),
-        "fold" => (1, 0),
-        "call" => (2, 0),
-        "allin" => (5, 0),
-        k if k.starts_with('b') && is_aggressive(k) => (3, size),
-        k if k.starts_with('r') && is_aggressive(k) => (4, size),
-        _ => (6, 0),
-    }
+/// The order of every list and chart of Theta (js/actions.js `decorate`): most aggressive first, so all-in, raises and bets from the biggest,
+/// call or check, fold.
+fn key_order(key: &str) -> (u8, std::cmp::Reverse<u64>) {
+    let size = key.get(1..).and_then(|x| x.parse::<f64>().ok()).map_or(0, |x| (x * 100.0) as u64);
+    let rank = match key {
+        "allin" => 0,
+        k if is_aggressive(k) => 1,
+        "call" | "check" => 3,
+        "fold" => 4,
+        _ => 2,
+    };
+    (rank, std::cmp::Reverse(size))
 }
 
 /// A flop's texture classes ([`crate::postflop::texture`]): its high card ("A-high" .. "T-high", "low" = 9-high or
@@ -1054,7 +1051,7 @@ mod tests {
             "r55".into(),
         ];
         k.sort_by_key(|x| key_order(x));
-        assert_eq!(k, ["check", "b33", "b75", "r55", "allin"]);
+        assert_eq!(k, ["allin", "b75", "r55", "b33", "check"]);
         assert_eq!(short_key("bet 33"), "b33");
         assert_eq!(short_key("raise 55"), "r55");
         assert_eq!(short_key("allin"), "allin");
@@ -1107,7 +1104,10 @@ mod tests {
         ];
         let (all, rows, keys) = aggregate(&pts, &CARD_KINDS);
         let (all, rows) = (json!(all), said(&rows));
-        assert_eq!(keys[0], ["check", "b50"]);
+        assert_eq!(keys[0], ["b50", "check"]);
+        let mut order = ["fold", "check", "b33", "allin", "b125", "b75"].map(String::from);
+        order.sort_by_key(|k| key_order(k));
+        assert_eq!(order, ["allin", "b125", "b75", "b33", "check", "fold"]);
         let x = rows.iter().find(|r| r["class"] == "x").unwrap();
         // (0.2 x 1 + 0.8 x 3) / 4
         assert_eq!(x["oop"]["b50"], json!(0.65));
