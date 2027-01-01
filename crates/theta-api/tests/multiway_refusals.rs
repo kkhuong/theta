@@ -145,7 +145,7 @@ fn seats_that_act_in_another_order_are_refused() {
     for good in [[2, 3, 0], [2, 0, 1], [3, 0, 1], [3, 0, 2]] {
         seated(good).unwrap_or_else(|e| panic!("{good:?}: {e}"));
     }
-    for (bad, words) in [([3, 1, 0], "seat 0 acts before seat 1 after the flop"), ([0, 1, 3], "seat 3 acts before seat 1 after the flop"), ([3, 2, 0], "seat 2 acts first after the flop")] {
+    for (bad, words) in [([3, 1, 0], "seat 0 acts before seat 1 after the flop"), ([0, 1, 3], "seat 3 acts before seat 1 after the flop"), ([3, 2, 0], "seat 2 acts before seat 3 after the flop")] {
         let e = seated(bad).unwrap_err();
         assert!(e.contains(words) && e.contains("the last seat of table_stacks is the big blind"), "{bad:?}: {e}");
     }

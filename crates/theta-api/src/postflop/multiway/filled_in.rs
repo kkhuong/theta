@@ -252,13 +252,13 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let put_in = match share {
         Some(x) => put_in::PutIn { by_player: vec![x; n], folded: vec![] },
         None if all_in => {
-            let table = if table_stacks.is_empty() {
+            let seated = if table_stacks.is_empty() {
                 places.and_then(|s| put_in::Table::named(s, &stacks))
             } else {
                 Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
             };
             let others = call.folded_invested.iter().flatten().map(|&x| units(x)).collect();
-            let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table, blinds };
+            let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table: seated, blinds };
             let chips = |u: i64| u as f64 / count as f64;
             let (live, folded, told) = put_in::read(said, &units, &chips, &|p| name_of(&players[p], p))?;
             warnings.extend(told);

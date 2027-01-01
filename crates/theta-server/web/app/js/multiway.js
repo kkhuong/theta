@@ -11,7 +11,7 @@ import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
-import { askFolds, bunchingSection } from './bunchingform.js';
+import { askFolds, bunchingSection, playersField } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament, numbersIn } from './payouts.js';
 import { POSITIONS, seatOf } from './positions.js';
@@ -98,7 +98,7 @@ export function multiwayPage() {
       field(`Folded players put in (${unitText(f)})`, text(shownList(f, f.foldedPut), { mono: true, label: `What folded players put in before the flop (${unitText(f)})`, onInput: (v) => { f.foldedPut = keptList(f, v); save(); } }), 'one number each, without the blinds'),
       tournament ? null : h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); } }), 'Dead small blind')) : null;
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
-      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, early);
+      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, playersField({ f, save, redraw }), early);
   }
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {

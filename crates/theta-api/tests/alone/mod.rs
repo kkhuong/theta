@@ -11,6 +11,10 @@ pub fn alone(name: &str, more: impl FnOnce(&mut std::process::Command)) -> bool 
     more(c.args(["--exact", name, "--nocapture"]).env(NAME, name));
     let out = c.output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success() && said.contains("1 passed"),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     false
 }

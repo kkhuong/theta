@@ -70,12 +70,16 @@ export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-be
 
 /** The players dealt in as far as the form says it: chosen, or the tournament's table; null: the charts' (8, or 9 with a U9). */
 function dealtOf(f) {
+  if (f.folded === NOBODY) return livePositions(f).length;
   if (Number(f.dealt) > 0) return Number(f.dealt);
   // Without a small blind there are names for eight; a ninth player's cards stay random.
   return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(deadSb(f) ? 8 : 9, tableSize(f)) : null;
 }
 /** Nobody sat in the small blind (a tournament's table, by its seats; a 3-way pot, by its positions). */
 const deadSb = (f) => (bySeat(f) || (!!f.live && !isTournament(f))) && !!f.deadSb;
+
+/** How many players can have been dealt in: no fewer than are in the pot. @returns {string[][]} value, label */
+export const dealtChoices = (f) => [['', 'Auto'], ...Array.from({ length: SEATS.length + 1 - livePositions(f).length }, (_, i) => String(i + livePositions(f).length)).map((n) => [n, `${n} players`])];
 
 /** Why the positions cannot say who folded, as a request to the user; null when they can. */
 export function seatsAsk(f) {
@@ -84,16 +88,21 @@ export function seatsAsk(f) {
   if (at.some((i) => i < 0)) return 'Choose every position';
   if (new Set(at).size < at.length) return 'Choose different positions';
   const n = Number(f.dealt);
+  if (n && n < at.length) return `Choose at least ${at.length} players dealt in`;
+  if (n === 2 && !(f.oopPos === 'BB' && ['BTN', 'SB'].includes(f.ipPos))) return 'With two players dealt in, choose BB and BTN';
   if (n > 2 && Math.min(...at) < SEATS.length - n - (deadSb(f) ? 1 : 0)) return `Choose positions of a ${n}-handed table`;
   return null;
 }
 
-/** The form's positions as postflop_solve's `seats` (the charts' depth goes by the question's big blind); undefined while they cannot say (seatsAsk). */
+/** The form's positions as postflop_solve's `seats` (the charts' depth goes by the question's big blind); undefined where they are not known. Positions that
+ *  cannot be are sent too: the server says what is wrong with them, and would solve another game without them. */
 export function seatsArg(f) {
-  if (seatsAsk(f)) return undefined;
+  if (f.posGuess || !livePositions(f).every((p) => SEATS.includes(p))) return undefined;
   const n = dealtOf(f);
+  // With two dealt in the button posts the small blind: the seat has one name.
+  const seat = (/** @type {string} */ p) => (n === 2 && p === 'SB' ? 'BTN' : p);
   return {
-    ...(f.live ? { in_pot: [...f.live] } : { oop: f.oopPos, ip: f.ipPos }),
+    ...(f.live ? { in_pot: [...f.live] } : { oop: seat(f.oopPos), ip: seat(f.ipPos) }),
     ...(n ? { players: n } : {}), ...(deadSb(f) ? { dead_sb: true } : {}),
     ...(Number(f.depth) > 0 ? { depth_bb: Number(f.depth) } : {}),
     ...(f.potType && f.potType !== 'auto' ? { pot_type: f.potType } : {}),
@@ -106,6 +115,8 @@ export const foldsFrom = (f) => (!f.folded ? 'charts' : f.folded.from_preflop ? 
 
 /** The folds of a line on which nobody folded (heads-up), as postflop_solve takes it: off, with that reason. */
 export const NOBODY = 'nobody folded';
+/** The same as a file and an answer have it (`bunching.reason`). */
+const NOBODY_KEPT = 'nobody folded before the flop';
 
 /** Whether the form has to ask who folded: bunching is on, and nothing says it. */
 export const asksFolds = (f) => (f.bunching || 'auto') !== 'none' && !f.folded && !bunchingOff(f) && !!seatsAsk(f);
@@ -208,7 +219,7 @@ export function bunchingArg(f) {
   if (count && count !== 'exact' && !(Number.isInteger(Number(count)) && Number(count) >= 1000)) throw Object.assign(new Error('Bunching: 1,000 deals or more, or blank.'), { arg: 'bunching.counting' });
   const how = { ...(count ? { counting: count === 'exact' ? 'exact' : { samples: Number(count) } } : {}), ...(f.bunching && f.bunching !== 'auto' ? { method: f.bunching } : {}) };
   // Without folds a method alone is an error on the server: nothing is sent, and the answer says what is missing.
-  if (!f.folded) return Object.keys(how).length && seatsArg(f) ? { method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how } : undefined;
+  if (!f.folded) return Object.keys(how).length && !seatsAsk(f) ? { method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how } : undefined;
   if (f.folded === NOBODY || f.folded.method === 'none') return f.folded;
   return { ...f.folded, method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how };
 }
@@ -219,10 +230,10 @@ export function foldArgs(f) {
   return { ...(bunching !== undefined ? { bunching } : {}), ...(seats ? { seats } : {}) };
 }
 
-/** The two in the pot as postflop order has them (the blinds first), from a line's `in_pot`. */
+/** The two in the pot as postflop order has them (`players`: dealt in), from a line's `in_pot`. */
 function potFields(line) {
   if (line?.in_pot?.length !== 2) return {};
-  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => afterFlop(a) - afterFlop(b));
+  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => afterFlop(a, line.players) - afterFlop(b, line.players));
   return { oopPos, ipPos };
 }
 
@@ -231,7 +242,8 @@ function potFields(line) {
 export function bunchingFields(b, seats) {
   const s = seats ? { ...(seats.in_pot ? {} : { oopPos: seats.oop, ipPos: seats.ip }), dealt: seats.players ?? '', potType: seats.pot_type ?? 'auto', depth: seats.depth_bb ?? '' } : {};
   if (b === 'none' || (b?.method === 'none' && !b.reason)) return { ...s, bunching: 'none' };
-  if (b === NOBODY) return seats ? { ...s, bunching: 'auto' } : { bunching: 'auto', folded: NOBODY, lineFolded: NOBODY };
+  // (Two dealt in says it by itself; without that number it is the line's word.)
+  if (b === NOBODY || b?.reason === NOBODY_KEPT) return { ...s, bunching: 'auto', ...(seats?.players ? {} : { folded: NOBODY, lineFolded: NOBODY }) };
   if (!b || typeof b !== 'object') return s;
   const { method, by_default: own, counting, ...folded } = b;
   // (Exact by the server's own choice, for narrow folds, is still the form's On.)
@@ -326,7 +338,8 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
 /** The two seats of a request that names them for its folds (`bunching.in_pot`): positions as form fields, {} for none. A table
  *  by seat has them already, but for a dead small blind: that seating fits two pairs of names, and the folds say which. */
 function potSeats(b, table) {
-  const two = [...(b?.in_pot || [])].sort((x, y) => afterFlop(x) - afterFlop(y));
+  const dealtIn = table?.table_stacks?.length ?? b?.players;
+  const two = [...(b?.in_pot || [])].sort((x, y) => afterFlop(x, dealtIn) - afterFlop(y, dealtIn));
   if (two.length !== 2 || !two.every((p) => POSITIONS.includes(p))) return {};
   const [oopPos, ipPos] = two;
   if (!table?.table_stacks) return { oopPos, ipPos };

@@ -93,6 +93,7 @@ pub use stop_rule::stop_by;
 use stop_rule::{fast_question, is_fast};
 use setup::{configure, set_up_tree, TreeSetup};
 mod upi;
+pub mod who_sits;
 pub use upi::{upi, upi_schema};
 
 mod device;
@@ -978,7 +979,9 @@ pub fn solve_schema() -> Value {
 
 /// The arguments of a `postflop_solve` call as its solve reads them.
 fn read_call(args: &Value) -> Result<SolveArgs, String> {
-    Ok(crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?)
+    let call: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
+    call.who_sits().check().map_err(|e| e.context("seats"))?;
+    Ok(call)
 }
 
 fn check_amounts(a: &SolveArgs) -> Result<(), String> {
@@ -1540,8 +1543,12 @@ impl SolveArgs {
         in_words("allin_commit", allin_commit(&self.allin_commit).map(drop))?;
         in_words("settle", crate::settle::config(self.settle.as_ref(), false).map(drop))?;
         self.equity.as_ref().map_or(Ok(()), crate::equity::EquityArgs::check).map_err(|e| format!("equity.{e}"))?;
-        in_words("seats", self.seats.as_ref().map_or(Ok(()), bunching::Seats::check))?;
+        self.who_sits().check().map_err(|e| e.context("seats"))?;
         in_words("bunching", self.bunching.as_ref().map_or(Ok(()), bunching::check))
+    }
+
+    fn who_sits(&self) -> who_sits::WhoSits {
+        who_sits::WhoSits { seats: self.seats.clone(), table: self.table.clone(), equity: self.equity.clone(), bunching: self.bunching.clone() }
     }
 }
 

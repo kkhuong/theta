@@ -5,6 +5,8 @@
 //! theta's own preflop tables ([`seat_names`]: BU, and UTG, UTG+1.. counted from the first seat) and HRC's ([`hrc_names`]). GTO Wizard
 //! counts from the first seat too, but its 6-max UTG is our LJ: such a name is read only with the table's size ([`Position::at_table`]).
 
+use std::fmt;
+
 /// Our names in the order they act before the flop.
 pub const NAMES: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 /// The positions that statistics and opponent models tell apart: EP is every seat before the LJ.
@@ -66,14 +68,178 @@ impl Position {
         Some(Self::ALL[8usize.checked_sub(back)?])
     }
 
-    /// The place in the order they act after the flop: the blinds first, the button last. (Heads-up the small blind has the button: not here.)
-    pub fn after_flop(self) -> usize {
-        (self as usize + 2) % NAMES.len()
+    /// The place in the order they act after the flop: the blinds first, the button last. Heads-up the big blind is first: the button posts the
+    /// small blind, and is called BTN or SB. `dealt_in`: players dealt in, which alone tells the two apart; not said, more than two.
+    pub fn after_flop(self, dealt_in: Option<usize>) -> usize {
+        let (n, seat) = if dealt_in == Some(2) { (2, usize::from(self == Position::BB)) } else { (NAMES.len(), self as usize) };
+        postflop_place(n, false, seat)
     }
 
     /// Its name among [`GROUPS`].
     pub fn group(self) -> &'static str {
         GROUPS[(self as usize).saturating_sub(2)]
+    }
+}
+
+/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first one left of the button. The small
+/// blind; the big blind heads-up (the small blind is the button) and with a dead small blind (`dead_sb`). With [`postflop_place`] the one place of this
+/// rule: everything that needs who is out of position asks here.
+pub fn first_after_flop(n: usize, dead_sb: bool) -> usize {
+    if n == 2 || dead_sb { n - 1 } else { n - 2 }
+}
+
+/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
+pub fn postflop_place(n: usize, dead_sb: bool, seat: usize) -> usize {
+    (seat + n - first_after_flop(n, dead_sb)) % n
+}
+
+/// A table as far as a call says it, for the seats of the players in the pot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Table {
+    /// Players dealt in; `None`: nobody said, and more than two.
+    pub dealt_in: Option<usize>,
+    /// Nobody sat in the small blind.
+    pub dead_sb: bool,
+}
+
+/// Why players cannot sit as a call says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WrongSeats {
+    /// Listed in another order than they act in after the flop.
+    OutOfOrder { first: Position, later: Position, dealt_in: Option<usize> },
+    OneSeat(Position, Position),
+    TooMany { in_the_pot: usize, dealt_in: usize },
+    NoSuchSeat { seat: Position, table: Table },
+    /// A player at one place of a table, named after the seat at another.
+    /// `after_dead_sb`: every name would be right at a table without a small blind.
+    NamedOtherwise { name: Position, place: usize, seat: Position, after_dead_sb: bool },
+    /// Nobody folded, and more were dealt in than are in the pot.
+    SomebodyFolded { in_the_pot: usize, dealt_in: usize },
+    /// With two dealt in the button posts the small blind.
+    DeadSmallBlindOfTwo,
+}
+
+impl fmt::Display for WrongSeats {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            WrongSeats::OutOfOrder { first: Position::SB, later: Position::BB, dealt_in: None } => write!(
+                f,
+                "SB acts before BB at a table of three or more. Heads-up BB acts first: say that two were dealt in (seats.players: 2)"
+            ),
+            WrongSeats::OutOfOrder { first, later, dealt_in } => {
+                let table = if dealt_in == Some(2) { ", with two dealt in" } else { "" };
+                write!(f, "{} acts before {} after the flop{table}: list them in that order, each with their own range and stack", first.name(), later.name())
+            }
+            WrongSeats::OneSeat(a, b) if a == b => write!(f, "two players in the {}", a.name()),
+            WrongSeats::OneSeat(a, b) => write!(f, "{} and {} are one seat with two dealt in: the button posts the small blind", a.name(), b.name()),
+            WrongSeats::TooMany { in_the_pot, dealt_in } => write!(f, "{in_the_pot} players in the pot, and {dealt_in} were dealt in"),
+            WrongSeats::NoSuchSeat { seat, table } => {
+                let of = table.dealt_in.map(|n| format!(" of {n}")).unwrap_or_default();
+                let dead = if table.dead_sb { " without a small blind" } else { "" };
+                write!(f, "a table{of}{dead} has no {}", seat.name())
+            }
+            WrongSeats::NamedOtherwise { name, place, seat, after_dead_sb } => {
+                let other = if after_dead_sb { ": right where nobody sat in the small blind, which has to be said (seats.dead_sb)" } else { "" };
+                write!(f, "a player called {} is in seat {place}, which is the {}{other}", name.name(), seat.name())
+            }
+            WrongSeats::SomebodyFolded { in_the_pot, dealt_in } => write!(f, "nobody folded and {in_the_pot} are in the pot, and {dealt_in} were dealt in"),
+            WrongSeats::DeadSmallBlindOfTwo => write!(f, "dead_sb: with two dealt in the button posts the small blind"),
+        }
+    }
+}
+
+impl std::error::Error for WrongSeats {}
+
+impl Table {
+    /// The seat a player is named after: ours, the button as BU too, and GTO Wizard's where it is said how many were dealt in. `None`: another name.
+    pub fn named(self, name: &str) -> Option<Position> {
+        let name = our_button(name.trim());
+        // (GTO Wizard has no table without a small blind: its names there are those of one player more.)
+        let at = |n| Position::at_table(name, n + usize::from(self.dead_sb));
+        self.dealt_in.and_then(at).or_else(|| Position::of(name))
+    }
+
+    /// Whether a name that is none of ours would be a seat (GTO Wizard's UTG, UTG+1..) were it said how many were dealt in.
+    pub fn needs_its_size(self, name: &str) -> bool {
+        self.named(name).is_none() && self.dealt_in.is_none() && (2..=NAMES.len()).any(|n| Position::at_table(name, n).is_some())
+    }
+
+    fn has(self, seat: Position) -> bool {
+        let names = self.dealt_in.map_or(NAMES.len(), |n| n + usize::from(self.dead_sb));
+        let heads_up = self.dealt_in == Some(2) && seat == Position::BTN;
+        (heads_up || seat as usize + names >= NAMES.len()) && !(self.dead_sb && seat == Position::SB)
+    }
+
+    /// Refuses more players in the pot than were dealt in.
+    pub fn check_count(self, in_the_pot: usize) -> Result<(), WrongSeats> {
+        let few = self.dealt_in.filter(|&n| n < in_the_pot);
+        few.map_or(Ok(()), |dealt_in| Err(WrongSeats::TooMany { in_the_pot, dealt_in }))
+    }
+
+    /// Refuses seats that this table does not have or that two players share, in whatever order they are named.
+    pub fn check_seats(self, seats: &[Position]) -> Result<(), WrongSeats> {
+        if self.dead_sb && self.dealt_in == Some(2) {
+            return Err(WrongSeats::DeadSmallBlindOfTwo);
+        }
+        self.check_count(seats.len())?;
+        if let Some(&seat) = seats.iter().find(|&&seat| !self.has(seat)) {
+            return Err(WrongSeats::NoSuchSeat { seat, table: self });
+        }
+        let mut by_place = seats.to_vec();
+        by_place.sort_by_key(|seat| seat.after_flop(self.dealt_in));
+        let shared = by_place.windows(2).find(|two| two[0].after_flop(self.dealt_in) == two[1].after_flop(self.dealt_in));
+        shared.map_or(Ok(()), |two| Err(WrongSeats::OneSeat(two[0], two[1])))
+    }
+
+    /// [`Table::check_seats`], and refuses players listed in another order than they act in after the flop. `in_the_pot`: with those whose seats nobody knows.
+    pub fn check_order(self, listed: &[Position], in_the_pot: usize) -> Result<(), WrongSeats> {
+        self.check_seats(listed)?;
+        let wrong = listed.windows(2).find(|two| two[0].after_flop(self.dealt_in) > two[1].after_flop(self.dealt_in));
+        // (With more than two in the pot more than two were dealt in.)
+        let dealt_in = self.dealt_in.or((in_the_pot > 2).then_some(in_the_pot));
+        wrong.map_or(Ok(()), |two| Err(WrongSeats::OutOfOrder { first: two[1], later: two[0], dealt_in }))
+    }
+
+    /// Refuses a player named after another seat than the one at their place (`places`: preflop order, the big blind last, listed as they act after the flop;
+    /// `names`: as [`Table::named`], by player). A place without a name of ours says nothing.
+    pub fn check_names(self, places: &[usize], names: &[Option<Position>]) -> Result<(), WrongSeats> {
+        let Some(n) = self.dealt_in else { return Ok(()) };
+        // (The last to act sits right before the big blind only where nobody is in the small blind.)
+        let dead_sb = self.dead_sb || n > 2 && places.last() == Some(&(n - 2));
+        let wrong = |dead_sb: bool| {
+            places.iter().zip(names).find_map(|(&place, &name)| {
+                let (name, seat) = (name?, Position::at(place, n, dead_sb)?);
+                let same = name.after_flop(self.dealt_in) == seat.after_flop(self.dealt_in);
+                (!same).then_some((name, place, seat))
+            })
+        };
+        let after_dead_sb = n > 2 && !dead_sb && wrong(true).is_none();
+        wrong(dead_sb).map_or(Ok(()), |(name, place, seat)| Err(WrongSeats::NamedOtherwise { name, place, seat, after_dead_sb }))
+    }
+}
+
+/// Two places of a table (preflop order, the big blind last) listed in another order than they act in after the flop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacesOutOfOrder {
+    first: usize,
+    later: usize,
+}
+
+impl fmt::Display for PlacesOutOfOrder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "seat {} acts before seat {} after the flop", self.first, self.later)
+    }
+}
+
+impl std::error::Error for PlacesOutOfOrder {}
+
+/// Refuses players at these places of a table of `n` who do not act in this order after the flop. The last place but one is the small blind's, or the
+/// button's after a dead small blind: either will do.
+pub fn check_places(seats: &[usize], n: usize) -> Result<(), PlacesOutOfOrder> {
+    let wrong = |dead_sb| seats.windows(2).find(|two| postflop_place(n, dead_sb, two[0]) > postflop_place(n, dead_sb, two[1]));
+    match (wrong(false), wrong(true)) {
+        (Some(two), Some(_)) => Err(PlacesOutOfOrder { first: two[1], later: two[0] }),
+        _ => Ok(()),
     }
 }
 
@@ -171,7 +337,7 @@ mod tests {
         assert_eq!((table(4, false).as_str(), table(4, true).as_str()), ("CO BTN SB BB", "HJ CO BTN BB"));
         assert_eq!((table(9, true).as_str(), Position::at(3, 3, false)), ("- U9 U8 U7 LJ HJ CO BTN BB", None));
         let mut after = Position::ALL;
-        after.sort_by_key(|p| p.after_flop());
+        after.sort_by_key(|p| p.after_flop(None));
         assert_eq!(after.map(Position::name), ["SB", "BB", "U9", "U8", "U7", "LJ", "HJ", "CO", "BTN"]);
         assert_eq!(["U9", "U7", "LJ", "BTN", "BU", "SB", "BB", "UTG+1", "MP"].map(group_of), ["EP", "EP", "LJ", "BTN", "BTN", "SB", "BB", "EP", "EP"]);
     }

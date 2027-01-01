@@ -67,7 +67,7 @@ function saidPositions(a) {
   const n = a.table_stacks?.length;
   if (n && a.players.every((/** @type {Player} */ p) => p.seat != null)) return a.players.map((/** @type {{ seat: number }} */ p) => positionOf(p.seat, n, deadSmall(a)));
   const named = (a.seats?.in_pot || []).map((/** @type {unknown} */ x) => String(x).toUpperCase());
-  return named.length === a.players.length ? named.sort((/** @type {string} */ x, /** @type {string} */ y) => afterFlop(x) - afterFlop(y)) : null;
+  return named.length === a.players.length ? named.sort((/** @type {string} */ x, /** @type {string} */ y) => afterFlop(x, a.seats?.players) - afterFlop(y, a.seats?.players)) : null;
 }
 
 /** Whether a player is all-in before the board: then what each put in before it says who can win which pot. @param {Form} f */
@@ -75,7 +75,7 @@ export const allInBefore = (f) => f.players.some((/** @type {Player} */ p) => St
 
 /** Puts the players into the order they act in after the flop and the positions where payouts and bunching read them. @param {Form} f */
 export function settle(f) {
-  f.players.sort((/** @type {Player} */ a, /** @type {Player} */ b) => afterFlop(a.pos) - afterFlop(b.pos));
+  f.players.sort((/** @type {Player} */ a, /** @type {Player} */ b) => afterFlop(a.pos, f.dealt) - afterFlop(b.pos, f.dealt));
   f.live = f.players.map((/** @type {Player} */ p) => p.pos);
   // Kept from before 2026-12-26, when nothing chosen was the CPU.
   if (!f.device) f.device = 'auto';
@@ -179,7 +179,7 @@ export function requestFields(a) {
   /** @type {Array<string | null>} */
   const names = said || a.players.map((/** @type {{ name: string }} */ p) => positionNamed(p.name));
   // Positions in another order than the one they act in are only names: sorted by them it would be another game.
-  const known = names.every((x, i) => x && (i === 0 || afterFlop(names[i - 1] ?? '') < afterFlop(x)));
+  const known = names.every((x, i) => x && (i === 0 || afterFlop(names[i - 1] ?? '', pots.dealt) < afterFlop(x, pots.dealt)));
   const free = names.length === 4 ? ['BB', 'HJ', 'CO', 'BTN'] : ['BB', 'CO', 'BTN'];
   const pos = names.map((x, i) => (known ? x : free[i]));
   // Positions that are only names say nothing of who posted what: with a player all-in before the board that is another game.

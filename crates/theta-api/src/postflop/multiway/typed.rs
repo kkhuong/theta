@@ -324,6 +324,13 @@ impl Call {
         self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))
     }
 
+    /// `super::order::WhoSits::check` of the call.
+    pub fn check_seats(&self) -> Result<(), Error> {
+        let players = self.players.iter().map(|p| super::order::Person { name: p.name.clone(), seat: p.seat }).collect();
+        let table_stacks = self.table_stacks()?.into_iter().map(Value::from).collect();
+        super::order::WhoSits { players, seats: self.seats.clone(), table_stacks: Some(table_stacks), bunching: self.bunching.clone() }.check()
+    }
+
     /// The rake's cap, by either name.
     pub fn capped_at(&self) -> Option<f64> {
         match &self.rake {

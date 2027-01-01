@@ -111,6 +111,14 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
+**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Players whose `name` is a seat (U9 to BB; BU is BTN; GTO Wizard's UTG,
+UTG+1.. where `seats.players` says the table's size), or to whom `table_stacks` gives a `seat`, are refused in another order: it would be another game. A player with any other name is taken
+where the list has them. Heads-up the big blind comes first, as the button posts the small blind and is BTN or SB; with more dealt in, or nothing said, SB comes before BB. Two were dealt in
+where `seats.players` is 2, the table has two, `bunching` is "nobody folded" with two in the pot, or FGS or continuation plays on with nobody else at the table. Refused too: more players in
+the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than the place in `table_stacks`.
+`postflop_solve` goes by the same rules for `seats`, and so do the files of both when they are opened. "Nobody folded" with more dealt in than
+are in the pot is refused as well. A name that is a seat only at a table of a known size (UTG without `seats.players`) is taken where it is listed, and the answer says so (`seats_not_known`).
+
 ## Alike suits
 
 With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
