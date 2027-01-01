@@ -1830,7 +1830,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 None => arguments.clone(),
             };
             let args: Value = serde_json::from_str(&text).map_err(|e| format!("arguments are not JSON: {e}"))?;
-            theta_api::call(operation, &args)
+            theta_api::call(operation, &args).map_err(nothing_stays_open)
         }
         Command::Ops { topic: Some(topic), .. } => theta_api::reference::topic(topic),
         Command::Ops { topic: None, markdown } => {
@@ -2329,6 +2329,19 @@ fn play_terminal(
 fn non_finite(arg: &str) -> Option<String> {
     let value = arg.split_once('=').map_or(arg, |(_, v)| v);
     value.split(',').map(str::trim).find(|w| w.parse::<f64>().is_ok_and(|x| !x.is_finite())).map(str::to_string)
+}
+
+/// A handle of an earlier call: this program ends after each call, and a solved spot ends with it.
+fn nothing_stays_open(message: String) -> String {
+    use theta_runtime::fault::{of, Code};
+    if of(&message).is_none_or(|fault| fault.code != Code::Gone) {
+        return message;
+    }
+    let server = theta_runtime::programs::WEBSITE;
+    format!(
+        "{message}: each call of this program ends with nothing open. Solve with \"save\" and give \"file\" in place of \
+         \"handle\" where the operation takes it, or call the same operations over HTTP ({server} http), which keeps solved spots"
+    )
 }
 
 fn main() {

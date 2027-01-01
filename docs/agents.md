@@ -84,7 +84,9 @@ What to know about the tools:
 
     theta --json call <operation> '<arguments as JSON>'
     theta --json call nash @args.json          # arguments from a file
-    theta ops --json                           # every operation with its JSON Schema
+    theta ops nash                             # one operation's arguments, a line each
+    theta ops nash.equity                      # one argument in full, as deep as it goes (nash.equity.bounty)
+    theta ops --json                           # every operation with its JSON Schema (hundreds of KB)
     theta ops --markdown                       # the reference, as in operations.md
 
 - `--json` prints one JSON object on stdout (it can go before or after the subcommand). Without it you
@@ -104,6 +106,7 @@ What to know about the tools:
 | Request | Answer |
 |---|---|
 | `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
+| `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
 | `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
@@ -197,9 +200,12 @@ Pio or HRC notation, `{"gtow": {...}}` or `{"combos": [1326]}`; 1326-number arra
 `nash`'s (chip_ev, icm, mtt_icm, fgs, satellite, bounties) with `table` for the stacks; under a tournament model
 values are in payout units and each player's `gain` is reported. 3-way pots: `postflop_solve_multiway`.
 
-    theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
-    theta --json call postflop_node '{"handle":"pf1","line":"bet"}'
-    theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+    curl -s http://127.0.0.1:8787/api/postflop_solve -d '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
+    curl -s http://127.0.0.1:8787/api/postflop_node -d '{"handle":"pf1","line":"bet"}'
+    curl -s http://127.0.0.1:8787/api/postflop_lock -d '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+
+(The server and MCP keep a handle between calls. The command line ends after each call and keeps none: solve with
+`save`, then read with `postflop_node`'s `file`.)
 
 **Exploits and reviews.** On an open spot: `postflop_exploit` (each hand's best response at a decision, no re-solve),
 `postflop_trust` (trust the read: the villain's locks are the read; `trust` 0-1 or `sweep: true`; a job),

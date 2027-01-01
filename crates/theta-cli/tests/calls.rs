@@ -1,4 +1,5 @@
-//! What a program that calls `theta` once per question needs: the arguments of one operation.
+//! What a program that calls `theta` once per question needs: the arguments of one operation, and a plain answer when
+//! it names a spot an earlier call solved.
 
 use std::process::{Command, Output};
 
@@ -22,4 +23,12 @@ fn ops_shows_one_operation_or_one_argument() {
     let wrong = theta(&["ops", "nash.equty"]);
     assert_eq!(wrong.status.code(), Some(1));
     assert!(String::from_utf8(wrong.stderr).unwrap().contains("equity"));
+}
+
+#[test]
+fn a_handle_of_an_earlier_call_is_refused_with_the_way_out() {
+    let refused = theta(&["call", "postflop_node", r#"{"handle": "pf1", "line": ""}"#]);
+    assert_eq!(refused.status.code(), Some(1));
+    let message = String::from_utf8(refused.stderr).unwrap();
+    assert!(message.contains("\"save\"") && message.contains("\"file\"") && message.contains("http"), "{message}");
 }
