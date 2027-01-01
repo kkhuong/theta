@@ -24,6 +24,8 @@ const COUNT: Bounds = From(0.0);
 
 /// The prizes, from first place down.
 const PAYOUTS: &str = "payouts";
+/// A satellite's prizes below its seats, from the first of them down.
+const EXTRA: &str = "extra";
 
 /// The fields' names, their range, their unit.
 type Row = (&'static [&'static str], Bounds, &'static str);
@@ -151,8 +153,10 @@ fn under(name: &str, schema: &mut Value) {
             range.write(s);
         }
     }
-    if name == PAYOUTS && list {
+    if [PAYOUTS, EXTRA].contains(&name) && list {
         s.insert(super::PRIZES.into(), json!(true));
+    }
+    if name == PAYOUTS && list {
         s.entry("minItems").or_insert(json!(1));
     }
     for part in ["items", "additionalProperties"] {

@@ -569,7 +569,7 @@ after the flop of a solved hand and a board, and the wizard sets up the calculat
 
     theta nash --stacks 2000,2000 --blinds 100,50,0 --engine mc --tree simple \
         --tree-settings '{"preflop_sizes":["2.5bb","all-in"],"allowed_flats_per_raise":[1,1]}' --postflop basic --save hand.hrcz
-    theta subtree-from hand.hrcz --node 'R250, C150' --board Ks9c7h --postflop basic --save flop.hrcz
+    theta subtree-from hand.hrcz --node 'R250, C150, X' --board Ks9c7h --postflop basic --save flop.hrcz
 
 - `--node` is the decision (its path, or its position among the decisions) and `--board` the board
   on that decision's street: three, four or five cards. The file may itself be a postflop

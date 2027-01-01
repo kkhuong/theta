@@ -67,6 +67,12 @@ fn a_value_that_means_nothing_is_refused_with_its_name() {
     assert!(refused("nash", capped).starts_with("tree.max_bet must be above 0"));
     assert_eq!(refused("nash", json!({"seed": 1.5})), "seed must be a whole number, not 1.5");
     assert!(refused("postflop_solve", spot("oop_range", json!({"gtow": {"combos": true}}))).starts_with("oop_range.gtow"));
+    let satellite = |extra: Value| json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 100, "extra": extra}});
+    assert!(refused("nash", satellite(json!([10, 20]))).starts_with("equity.extra must fall from first place down"));
+    assert!(enter("nash", &satellite(json!([20, 10]))).is_ok() && enter("nash", &satellite(json!([]))).is_ok());
+    // A word nobody knows, also where nothing would have looked it up (a hand that ends before the flop).
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "iterations": 1, "abstraction": "NaN"});
+    assert!(crate::call("nash", &hand).unwrap_err().contains("unknown abstraction \"NaN\""));
     // Fields that stand beside a choice of forms.
     assert_eq!(refused("play_new", json!({"stack_bb": 100, "ante": "live", "duplicate": "NaN"})), "duplicate must be true or false, not the text \"NaN\"");
     assert!(refused("nash", json!({"steps": [{"iterate": {"iterations": "NaN"}}]})).starts_with("steps.0.iterate.iterations must be "));
@@ -217,6 +223,23 @@ fn no_operation_has_a_limit_of_its_own() {
         }
     }
     assert!(own.is_empty(), "{}", own.join("\n"));
+}
+
+/// Bet sizes are text, a list, or one number, wherever a menu is given, and the three are one tree.
+#[test]
+fn a_bet_size_is_a_number_too() {
+    let tree = |bets: Value| {
+        let call = json!({"board": "KcQd7h4s", "pot": 10, "stack": 100, "ante": 0, "oop_range": "KK,65s", "ip_range": "QQ", "estimate_only": true, "bets": bets});
+        crate::call("postflop_solve", &call).unwrap_or_else(|e| panic!("{bets}: {e}")).json["estimate"]["nodes"].as_u64().expect("nodes")
+    };
+    let text = tree(json!({"turn": {"bet": "40", "raise": "60", "donk": "40"}, "ip": {"river": {"bet": "75", "raise": "50"}}}));
+    assert_eq!(tree(json!({"turn": {"bet": 40, "raise": 60, "donk": 40}, "ip": {"river": {"bet": 75, "raise": 50}}})), text);
+    assert_eq!(tree(json!({"turn": {"bet": [40], "raise": [60], "donk": [40]}, "ip": {"river": {"bet": [75], "raise": [50]}}})), text);
+    assert_ne!(tree(json!({"turn": {"bet": 41, "raise": 60, "donk": 40}, "ip": {"river": {"bet": [75, 150], "raise": 50}}})), text);
+    // A street that is sizes alone: its bets.
+    assert_eq!(tree(json!({"turn": 40, "river": "75"})), tree(json!({"turn": {"bet": 40}, "river": {"bet": [75]}})));
+    let report = json!({"spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA", "ip_range": "QQ", "bets": {"flop": {"bet": 33}, "oop": {"river": {"bet": 75}}}}, "flops": ["Ks7d2c"]});
+    assert!(enter("postflop_report", &report).is_ok());
 }
 
 /// The numbers of a call with the edges of what their schema takes, each by its place.

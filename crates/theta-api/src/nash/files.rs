@@ -313,7 +313,7 @@ pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
         return Ok(Output { json: value, text });
     };
     let argument: AbstractionArg = AbstractionArg::deserialize(wanted).map_err(|e| format!("abstraction: {e}"))?;
-    if matches!(&argument, AbstractionArg::Named(name) if name == "classes") {
+    if argument == AbstractionArg::Classes {
         return Err("a saved hand's abstraction can only be changed to one of HRC's precomputed ones".into());
     }
     let (_, groups) = super::abstraction_for(&argument)?.ok_or("no abstraction")?;

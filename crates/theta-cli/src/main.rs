@@ -2380,10 +2380,11 @@ fn main() {
         }
         Err(e) => {
             e.log();
+            let said = e.to_string().replace(theta_runtime::files::TO_REPLACE, "give --replace to replace it");
             if cli.json {
-                eprintln!("{}", json!({"error": e.to_string()}));
+                eprintln!("{}", json!({"error": said}));
             } else {
-                eprintln!("error: {e}");
+                eprintln!("error: {said}");
             }
             std::process::exit(1);
         }

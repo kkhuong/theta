@@ -1,5 +1,5 @@
 //! Writing over a file is asked for, by one rule for every operation: a file that is there is replaced only with `"overwrite": true` beside the field that
-//! names it. A solve may be saved over an older save without it (to save again is that), but over nothing else. Asked before anything is solved.
+//! names it. A solve may be saved over any saved solve without it (to save again is that), but over nothing else. Asked before anything is solved.
 //!
 //! Not here: a library of ranges or structures, the favourites and the like, which are added to (`theta_runtime::files::change`), and the operations
 //! whose target is not in their arguments as it stands (`rename_hand`, `duplicate_hand`, `library_edit`): they ask by the same words
