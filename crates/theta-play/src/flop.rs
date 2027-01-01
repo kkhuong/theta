@@ -1,5 +1,5 @@
 //! Depth-limited flop solving for Play vs theta: the flop's betting is solved with the matrix
-//! solver (`theta_preflop::play_matrix`) and every line that sees the turn with chips behind ends in a leaf
+//! solver (`crate::matrix`) and every line that sees the turn with chips behind ends in a leaf
 //! valued by the hands' equity over all turn and river cards, with the out-of-position
 //! player's realization discount (`FLOP_DISCOUNT`, scaled by the stack-to-pot ratio). The
 //! turn and river are solved exactly when they come (`exact.rs`).
@@ -9,7 +9,7 @@ use crate::solve;
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
 use theta_runtime::gains::{Reached, Rule};
-use theta_preflop::play_matrix::{MGame, Matrix};
+use crate::matrix::{MGame, Matrix};
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
 
@@ -181,7 +181,7 @@ pub struct FlopGame {
 }
 
 impl FlopGame {
-    /// A safe re-solve (`theta_preflop::play_matrix::Gadget`): `alt` is the gadget player's alternative value per
+    /// A safe re-solve (`crate::matrix::Gadget`): `alt` is the gadget player's alternative value per
     /// combo (1326, chips in this subgame's frame).
     // The arguments are separate inputs of one routine; a struct would only rename them.
     #[allow(clippy::too_many_arguments)]
@@ -190,7 +190,7 @@ impl FlopGame {
         ranges: [&[f32]; 2],
         tree: crate::tree::StreetTree,
         oop_seat: usize,
-        kind: theta_preflop::play_matrix::GadgetKind,
+        kind: crate::matrix::GadgetKind,
         player: usize,
         alt: &[f32],
         tremble: f32,
@@ -203,7 +203,7 @@ impl FlopGame {
         }
         let (w, e) = cached_equity(board, &h0, &h1);
         let idx = if player == 0 { &i0 } else { &i1 };
-        let g = theta_preflop::play_matrix::Gadget {
+        let g = crate::matrix::Gadget {
             kind,
             player,
             alt: idx.iter().map(|&c| alt[c]).collect(),

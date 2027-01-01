@@ -2398,7 +2398,7 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 \section{Node locking and exploit ladders}\label{sec:ladder}
-\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
+\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-study \code{spots/ladder.rs} and \code{spots/leak.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
 
 \paragraph{Node locking.} \emph{Problem:} an equilibrium says how to play against a perfect opponent; a player wants to
 know how to play against \emph{this} opponent, who, say, never bluffs the river. \emph{How it works:} a lock fixes one
@@ -2416,7 +2416,7 @@ points), keeps the player's earlier decisions at theory so the leak does not lea
 \emph{composition}, not only frequency: for an over-fold, calls become folds starting with the lowest call EV. Each step
 is solved in turn, warm-started from the previous one, on a private exact copy of the spot (spilled to a file when
 memory is short); the result lists the reply per hand class, the EVs and the lines that change most on the street.
-Engine: \code{crates/theta-postflop/src/ladder.rs} (the lock of a step); service: theta-study \code{spots/ladder.rs};
+Service: theta-study \code{spots/ladder.rs}, the lock of a step \code{spots/leak.rs};
 operations \code{postflop\_ladder} and \code{postflop\_ladders}; command \code{theta postflop ladder}; in the app a
 fourth grid view, \emph{Ladder}, with one column per step. The method follows a node-locking procedure used with GTO Wizard (lock the whole node, lock the player's earlier node at theory, lock composition, ladders of $+5/+10/+20$).
 

@@ -69,6 +69,11 @@ pub struct Output {
 
 pub(crate) use theta_runtime::objects::call as parse;
 
+/// The example of the page on the solver and its features, compiled and run.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/reference/solver-and-features.md")]
+mod solver_and_features {}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

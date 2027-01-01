@@ -36,7 +36,7 @@ theta-desktop word 12
 theta-history string-error 26
 theta-hrc string-error 81
 theta-library lookup 58
-theta-library string-error 114
+theta-library string-error 116
 theta-library word 28
 theta-payout string-error 26
 theta-pio string-error 0
@@ -45,9 +45,9 @@ theta-play string-error 0
 theta-play word 26
 theta-postflop lookup 6
 theta-postflop string-error 0
-theta-postflop word 37
+theta-postflop word 33
 theta-preflop lookup 11
-theta-preflop string-error 415
+theta-preflop string-error 413
 theta-preflop word 12
 theta-runtime lookup 36
 theta-runtime word 33
@@ -81,9 +81,9 @@ theta-hrc copied 23
 theta-library copied 274
 theta-payout copied 57
 theta-pio copied 4087
-theta-play copied 110
+theta-play copied 176
 theta-postflop copied 5160
-theta-preflop copied 1552
+theta-preflop copied 1486
 theta-runtime copied 100
 theta-save copied 133
 theta-script copied 19

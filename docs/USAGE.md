@@ -981,7 +981,7 @@ at the node, before and after):
   Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
-`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
+`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-study/src/spots/leak.rs`): "what if this player
 over-folds by 5, 10, 20 points?", the node-locking method of the coaching notes (`../poker-coach/tools/NODELOCK.md`) in
 one call:
 
