@@ -1,0 +1,10 @@
+{
+  "range": {
+    "combos": "number",
+    "fraction": "number",
+    "hands": {
+      "*": "number"
+    },
+    "notation": "string"
+  }
+}

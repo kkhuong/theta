@@ -1,0 +1,460 @@
+{
+  "postflop_load_multiway": {
+    "action_nodes": "number",
+    "algorithm": "string",
+    "build_seconds": "number",
+    "bunching": {
+      "build_seconds": "number",
+      "counting": "string",
+      "depth_bb": "number",
+      "folded": {
+        "[]": "string"
+      },
+      "method": "string",
+      "misdealt_share": "number",
+      "note": "string",
+      "source": "string",
+      "table": "string",
+      "tables_bytes": "number"
+    },
+    "compressed": "boolean",
+    "convergence": {
+      "[]": {
+        "cpu_seconds": "number",
+        "iteration": "number",
+        "max_gain": "number",
+        "max_gain_pct_pot": "number",
+        "seconds": "number"
+      }
+    },
+    "cpu_seconds": "number",
+    "evaluator": "string",
+    "file": "string",
+    "file_info": {
+      "contents": "string",
+      "solve_id": "string",
+      "solved_with": {
+        "[]": {
+          "algorithm": "null",
+          "arch": "string",
+          "commit": [
+            "null",
+            "string"
+          ],
+          "cores": "number",
+          "cpu": [
+            "null",
+            "string"
+          ],
+          "device": "string",
+          "gpu_kernel": [
+            "null",
+            "string"
+          ],
+          "gpus": [
+            "null",
+            {
+              "[]": "string"
+            }
+          ],
+          "iterations_from": "number",
+          "iterations_to": "number",
+          "memory_bytes": "number",
+          "memory_limit_bytes": "number",
+          "not_on_the_gpu": [
+            "null",
+            "string"
+          ],
+          "os": "string",
+          "peak_process_bytes": "number",
+          "performance_cores": [
+            "null",
+            "number"
+          ],
+          "seconds": "number",
+          "stretches": "number",
+          "theta": "string",
+          "threads": "number",
+          "unit": "string"
+        }
+      }
+    },
+    "iterations": "number",
+    "lines": {
+      "[]": {
+        "actions": {
+          "[]": "string"
+        },
+        "classes": {
+          "*": {
+            "combos": "number",
+            "ev": "number",
+            "strategy": {
+              "[]": "number"
+            }
+          }
+        },
+        "ev": {
+          "[]": "number"
+        },
+        "ev_weight": {
+          "*": "number"
+        },
+        "frequencies": {
+          "[]": "number"
+        },
+        "hand_ev": {
+          "*": "number"
+        },
+        "path": "string",
+        "player": "string",
+        "pot": "string",
+        "range_combos": {
+          "[]": "number"
+        },
+        "strategy": {
+          "*": {
+            "[]": "number"
+          }
+        },
+        "table": {
+          "actions": {
+            "[]": {
+              "all_in?": "boolean",
+              "pct_pot?": "number",
+              "to?": "number"
+            }
+          },
+          "behind": {
+            "[]": "number"
+          },
+          "folded": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "pot_start": "number",
+          "put": {
+            "[]": "number"
+          },
+          "spr": "number",
+          "to_call": "number"
+        }
+      }
+    },
+    "loaded": {
+      "file": "string",
+      "iteration": "number",
+      "precision": "string"
+    },
+    "memory_mb": "number",
+    "nodes": {
+      "[]": {
+        "actions": {
+          "[]": "string"
+        },
+        "classes?": {
+          "*": {
+            "combos": "number",
+            "ev": "number",
+            "strategy": {
+              "[]": "number"
+            }
+          }
+        },
+        "ev?": {
+          "[]": "number"
+        },
+        "ev_weight?": {
+          "*": "number"
+        },
+        "frequencies": {
+          "[]": "number"
+        },
+        "hand_ev?": {
+          "*": "number"
+        },
+        "path": "string",
+        "player": "string",
+        "pot": "string",
+        "range_combos": {
+          "[]": "number"
+        },
+        "strategy?": {
+          "*": {
+            "[]": "number"
+          }
+        },
+        "table": {
+          "actions": {
+            "[]": {
+              "all_in?": "boolean",
+              "pct_pot?": "number",
+              "to?": "number"
+            }
+          },
+          "behind": {
+            "[]": "number"
+          },
+          "folded": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "pot_start": "number",
+          "put": {
+            "[]": "number"
+          },
+          "spr": "number",
+          "to_call": "number"
+        }
+      }
+    },
+    "players": {
+      "[]": {
+        "best_response_gain": "number",
+        "best_response_gain_pct_pot": "number",
+        "combos": "number",
+        "ev": "number",
+        "name": "string"
+      }
+    },
+    "run?": {
+      "device": "string",
+      "device_note": "null"
+    },
+    "seconds": "number",
+    "smallest_bet": "number",
+    "spot": {
+      "ante": "number",
+      "bets": {
+        "allin": "boolean",
+        "bet": {
+          "[]": "number"
+        },
+        "raise": {
+          "[]": []
+        }
+      },
+      "big_blind": "number",
+      "board": "string",
+      "bunching": {
+        "by_default": "boolean",
+        "counting": "string",
+        "default": "string",
+        "depth_bb": "number",
+        "in_pot": {
+          "[]": "string"
+        },
+        "method": "string"
+      },
+      "cash": "string",
+      "check_every": "number",
+      "iterations": "number",
+      "lines": {
+        "[]": "string"
+      },
+      "players": {
+        "[]": {
+          "name": "string",
+          "range": "string",
+          "stack": "number"
+        }
+      },
+      "pot": "number",
+      "small_blind": "number"
+    },
+    "terminals": "number",
+    "units": "string"
+  },
+  "postflop_solve_multiway": {
+    "action_nodes": "number",
+    "algorithm?": "string",
+    "build_seconds?": "number",
+    "bunching": {
+      "build_seconds?": "number",
+      "counting?": "string",
+      "depth_bb?": "number",
+      "folded?": {
+        "[]": "string"
+      },
+      "method": "string",
+      "misdealt_share?": "number",
+      "note?": "string",
+      "reason?": "string",
+      "source?": "string",
+      "table?": "string",
+      "tables_bytes?": "number"
+    },
+    "bytes?": "number",
+    "compressed": "boolean",
+    "convergence?": {
+      "[]": {
+        "cpu_seconds": "number",
+        "iteration": "number",
+        "max_gain": "number",
+        "max_gain_pct_pot": "number",
+        "seconds": "number"
+      }
+    },
+    "cpu_seconds?": "number",
+    "est_cpu_seconds_per_iteration?": "number",
+    "est_model?": "string",
+    "est_seconds?": "number",
+    "evaluator?": "string",
+    "fits_in_memory?": "boolean",
+    "iterations?": "number",
+    "lines?": {
+      "[]": {
+        "actions": {
+          "[]": "string"
+        },
+        "classes": {
+          "*": {
+            "combos": "number",
+            "ev": "number",
+            "strategy": {
+              "[]": "number"
+            }
+          }
+        },
+        "ev": {
+          "[]": "number"
+        },
+        "ev_weight": {
+          "*": "number"
+        },
+        "frequencies": {
+          "[]": "number"
+        },
+        "hand_ev": {
+          "*": "number"
+        },
+        "path": "string",
+        "player": "string",
+        "pot": "string",
+        "range_combos": {
+          "[]": "number"
+        },
+        "strategy": {
+          "*": {
+            "[]": "number"
+          }
+        },
+        "table": {
+          "actions": {
+            "[]": {
+              "all_in?": "boolean",
+              "pct_pot?": "number",
+              "to?": "number"
+            }
+          },
+          "behind": {
+            "[]": "number"
+          },
+          "folded": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "pot_start": "number",
+          "put": {
+            "[]": "number"
+          },
+          "spr": "number",
+          "to_call": "number"
+        }
+      }
+    },
+    "memory_limit_mb?": "number",
+    "memory_mb": "number",
+    "memory_mb_compressed?": "number",
+    "nodes": [
+      "number",
+      {
+        "[]": {
+          "actions": {
+            "[]": "string"
+          },
+          "classes?": {
+            "*": {
+              "combos": "number",
+              "ev": "number",
+              "strategy": {
+                "[]": "number"
+              }
+            }
+          },
+          "ev?": {
+            "[]": "number"
+          },
+          "ev_weight?": {
+            "*": "number"
+          },
+          "frequencies": {
+            "[]": "number"
+          },
+          "hand_ev?": {
+            "*": "number"
+          },
+          "path": "string",
+          "player": "string",
+          "pot": "string",
+          "range_combos": {
+            "[]": "number"
+          },
+          "strategy?": {
+            "*": {
+              "[]": "number"
+            }
+          },
+          "table": {
+            "actions": {
+              "[]": {
+                "all_in?": "boolean",
+                "pct_pot?": "number",
+                "to?": "number"
+              }
+            },
+            "behind": {
+              "[]": "number"
+            },
+            "folded": {
+              "[]": "boolean"
+            },
+            "pot": "number",
+            "pot_start": "number",
+            "put": {
+              "[]": "number"
+            },
+            "spr": "number",
+            "to_call": "number"
+          }
+        }
+      }
+    ],
+    "players?": {
+      "[]": {
+        "best_response_gain": "number",
+        "best_response_gain_pct_pot": "number",
+        "combos": "number",
+        "ev": "number",
+        "name": "string"
+      }
+    },
+    "rivers?": "number",
+    "run?": {
+      "device": "string",
+      "device_note": "null"
+    },
+    "saved?": {
+      "bytes": "number",
+      "file": "string",
+      "format": "string",
+      "kind": "string",
+      "ms": "number",
+      "precision": "string"
+    },
+    "seconds?": "number",
+    "smallest_bet?": "number",
+    "terminals": "number",
+    "units?": "string"
+  }
+}

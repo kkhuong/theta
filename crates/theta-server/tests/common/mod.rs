@@ -1,10 +1,11 @@
-//! A call to a server of this process, and a spot to ask about.
+//! What several of these tests do with a server they started.
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
+/// The status and the JSON body of the answer to one request.
 pub fn ask(addr: SocketAddr, method: &str, path: &str, body: &Value) -> (u16, Value) {
     let body = if body.is_null() {
         String::new()
@@ -24,26 +25,4 @@ pub fn ask(addr: SocketAddr, method: &str, path: &str, body: &Value) -> (u16, Va
     let (head, body) = raw.split_once("\r\n\r\n").unwrap();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
     (status, serde_json::from_str(body).unwrap())
-}
-
-pub fn river() -> Value {
-    json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 97, "oop_range": "AK,QQ,88", "ip_range": "KQ,JJ,99", "threads": 2,
-           "max_iterations": 20, "bets": {"river": {"bet": "75"}}})
-}
-
-pub fn with(key: &str, value: Value) -> Value {
-    let mut v = river();
-    v[key] = value;
-    v
-}
-
-pub fn wait(addr: SocketAddr, path: &str, busy: &[&str]) -> Value {
-    for _ in 0..600 {
-        let v = ask(addr, "GET", path, &Value::Null).1;
-        if !busy.contains(&v["state"].as_str().unwrap()) {
-            return v;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("{path} never ended");
 }

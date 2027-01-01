@@ -9,7 +9,9 @@ use std::time::Duration;
 use theta_server::http::HttpServer;
 
 mod common;
-use common::{ask, wait, with};
+mod spot;
+use common::ask;
+use spot::{wait, with};
 
 /// An error's text without the memory free at that moment ("13667 MB available"), which moves between two calls.
 fn steady(text: &str) -> String {

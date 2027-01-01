@@ -1,0 +1,9 @@
+{
+  "spot_fingerprint": {
+    "fingerprint": "string",
+    "stale": [
+      "boolean",
+      "null"
+    ]
+  }
+}

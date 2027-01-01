@@ -13,13 +13,19 @@
 import { h } from './ui.js';
 import { CLASS_NAMES, cellClass } from './range.js';
 
+/** @import { Child } from '#types/ui' */
+/** @typedef {import('./simsmodel.js').Num} Num */
+
+/** @param {Num} t */
 const clamp = (t) => Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
 
+/** @param {Num} t */
 export function heatFill(t) {
   const p = Math.round(clamp(t) * 100);
   return { background: `color-mix(in srgb, var(--heat-hi) ${p}%, var(--heat-lo))`, color: p > 55 ? 'var(--heat-ink-hi)' : 'var(--text)' };
 }
 
+/** @param {Num} t */
 export function divergingFill(t) {
   const v = Math.max(-1, Math.min(1, Number.isFinite(t) ? t : 0));
   const p = Math.round(Math.sqrt(Math.abs(v)) * 100);
@@ -27,12 +33,14 @@ export function divergingFill(t) {
   return { background: `color-mix(in srgb, ${hue} ${p}%, var(--heat-lo))`, color: p > 60 ? 'var(--heat-ink-hi)' : 'var(--text)' };
 }
 
+/** @param {Child} lo @param {Child} hi @param {{ diverging?: boolean, label?: string, mid?: Child }} [options] */
 export function heatLegend(lo, hi, { diverging = false, label = '', mid = null } = {}) {
   const bar = h('span', { class: `heat-bar${diverging ? ' div' : ''}`, 'aria-hidden': 'true' });
   return h('div', { class: 'heat-legend small muted' }, label ? h('span', null, label) : null, h('span', { class: 'num' }, lo), bar,
     mid != null ? h('span', { class: 'num heat-mid' }, mid) : null, h('span', { class: 'num' }, hi));
 }
 
+/** @param {{ rows: Child[], cols: Child[], value: (i: number, j: number) => Num, text: (i: number, j: number) => Child, title?: (i: number, j: number) => string | null, scale: (v: number) => number, caption?: string, corner?: string, fill?: (t: Num) => { background: string, color: string } }} options */
 export function heatTable({ rows, cols, value, text, title, scale, caption, corner = '', fill = heatFill }) {
   return h('table', { class: 'tbl heat-tbl' },
     caption ? h('caption', { class: 'sr-only' }, caption) : null,
@@ -45,6 +53,7 @@ export function heatTable({ rows, cols, value, text, title, scale, caption, corn
     })))));
 }
 
+/** @param {{ value: (k: number) => Num, text: (k: number) => Child, title?: (k: number) => string | null, scale: (v: number) => number, label: string, fill?: (t: Num) => { background: string, color: string } }} options */
 export function heatGrid169({ value, text, title, scale, label, fill = heatFill }) {
   const rows = [];
   for (let i = 0; i < 13; i++) {

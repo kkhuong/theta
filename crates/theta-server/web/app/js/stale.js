@@ -12,13 +12,18 @@
 
 import { run } from './api.js';
 
+/** @param {string} operation @param {((stale: boolean) => void) | null} onChange */
 export function staleWatch(operation, onChange) {
+  /** @type {string | null} */
   let result = null; // the result's fingerprint
+  /** @type {object | null} */
   let formArgs = null;
   let stale = false;
   let solvedSeq = 0;
   let formSeq = 0;
-  const fingerprint = async (args) => (await run('spot_fingerprint', { operation, args })).fingerprint;
+  /** @param {object} args */
+  const fingerprint = async (args) => (await run('spot_fingerprint', { operation, args: { ...args } })).fingerprint;
+  /** @param {boolean} v */
   const set = (v) => { if (v !== stale) { stale = v; onChange?.(stale); } };
   async function check() {
     if (!result || !formArgs) return set(false);
@@ -30,6 +35,7 @@ export function staleWatch(operation, onChange) {
   }
   return {
     get stale() { return stale; },
+    /** @param {object} args @param {object | null} [formNow] */
     async solved(args, formNow = args) {
       const my = ++solvedSeq;
       result = null;
@@ -38,6 +44,7 @@ export function staleWatch(operation, onChange) {
       if (!args) return;
       try { const f = await fingerprint(args); if (my === solvedSeq) { result = f; await check(); } } catch { /* unknown: no flag */ }
     },
+    /** @param {object | null} args */
     form(args) { formArgs = args; return check(); },
     clear() { solvedSeq++; formSeq++; result = null; set(false); },
   };

@@ -34,7 +34,7 @@ pub struct BubbleArgs {
     skip_sb: bool,
     #[serde(default)]
     moving_button: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
     equity: Option<crate::nash::EquityArgs>,
 }
 

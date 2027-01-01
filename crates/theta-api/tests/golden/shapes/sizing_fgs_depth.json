@@ -1,0 +1,48 @@
+{
+  "fgs_depth": {
+    "auto": "boolean",
+    "defaults": {
+      "depth": "number",
+      "depth_3way": "number",
+      "enabled": "boolean",
+      "rules": "string"
+    },
+    "depth": "number",
+    "label": "string",
+    "rule": [
+      "null",
+      "number"
+    ],
+    "rules": {
+      "[]": {
+        "depth": "number",
+        "max_players": "number",
+        "min_players": "number",
+        "text": "string"
+      }
+    },
+    "rules_text": "string"
+  },
+  "sizing_notation": {
+    "postflop": {
+      "[]": {
+        "notation": [
+          "null",
+          "string"
+        ],
+        "text": "string",
+        "valid": "boolean"
+      }
+    },
+    "preflop": {
+      "[]": {
+        "notation": [
+          "null",
+          "string"
+        ],
+        "text": "string",
+        "valid": "boolean"
+      }
+    }
+  }
+}

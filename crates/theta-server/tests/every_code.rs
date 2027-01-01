@@ -9,7 +9,9 @@ use theta_runtime::tempdir::TempDir;
 use theta_server::http::HttpServer;
 
 mod common;
-use common::{ask, wait, with};
+mod spot;
+use common::ask;
+use spot::{wait, with};
 
 /// How an answer with a code is had.
 enum Shown {

@@ -107,7 +107,7 @@ export function reportActs(list, { pot, behind, unit = unitSuffix() } = {}) {
       const short = `${k === 'bet' ? 'b' : 'r'}${Math.round(size)}`;
       return { key: a.key, kind: k, size, short, label: pot != null ? `${short} (${bb((pot * size) / 100, unit)})` : short };
     }
-    const name = { check: 'Check', call: 'Call', fold: 'Fold' }[k] || a.label || k;
+    const name = /** @type {Record<string, string>} */ ({ check: 'Check', call: 'Call', fold: 'Fold' })[k] || a.label || k;
     return { key: a.key, kind: k, size: 0, short: name, label: name };
   }));
 }

@@ -1,7 +1,8 @@
 // Where a solve ran (its `run` block), as a short label and what it says on hover. Words alone: tests/page_settings.mjs.
 
 /** { text, kind, tip }: GPU, CPU and GPU, or the CPU with why where a GPU is there: not usable, being measured, measured slower, or a
- *  kind of solve this computer has not measured. null: nothing to say (a computer without a GPU). */
+ *  kind of solve this computer has not measured. null: nothing to say (a computer without a GPU).
+ *  @param {{ device?: string, device_note?: string | null, device_warning?: string | null, gpu_kernel?: string, gpu_share?: number | null } | null | undefined} run */
 export function deviceLabel(run) {
   if (!run) return null;
   const note = run.device_note || '';

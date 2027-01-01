@@ -47,7 +47,7 @@ theta-postflop lookup 6
 theta-postflop string-error 0
 theta-postflop word 37
 theta-preflop lookup 11
-theta-preflop string-error 415
+theta-preflop string-error 416
 theta-preflop word 12
 theta-runtime lookup 36
 theta-runtime word 32

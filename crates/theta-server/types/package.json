@@ -1,0 +1,8 @@
+{
+  "name": "theta-app-types",
+  "private": true,
+  "description": "The type checker of the app's code (scripts/check-app-types.sh); a development tool, nothing of it is built into Theta or served.",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

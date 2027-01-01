@@ -1,0 +1,17 @@
+{
+  "equity": {
+    "by_hand?": {
+      "*": "number"
+    },
+    "equities": {
+      "[]": "number"
+    },
+    "equity": "number",
+    "lose?": "number",
+    "outcomes": {
+      "*": "number"
+    },
+    "tie?": "number",
+    "win?": "number"
+  }
+}

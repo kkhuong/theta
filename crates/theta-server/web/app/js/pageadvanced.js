@@ -5,14 +5,17 @@
 //                                                      -> { el, refresh(), show(arg), send(args) }  send() throws the first mistake
 import { advancedSection } from './advanced.js';
 import { isChanged, sendSettings } from './advancedmodel.js';
+import { asProblem } from './problem.js';
 
+/** @param {{ id: string, settings: import('#types/settings').Setting[], more: import('./amounts.js').Form, form?: () => object, save: () => void }} options */
 export function pageAdvanced({ id, settings, more, form = () => ({}), save }) {
   const all = () => ({ ...form(), ...more });
   const list = settings.map((s) => ({ ...s, group: 'all' }));
-  const adv = advancedSection({ id, settings: list, groups: [['all', 'Settings']], form: all, onChange: (k, v) => {
+  const adv = advancedSection({ id, settings: list, groups: [['all', 'Settings']], form: all, onChange: (/** @type {string} */ k, /** @type {unknown} */ v) => {
     more[k] = v;
-    if (!isChanged(list.find((s) => s.key === k), more)) delete more[k];
+    const s = list.find((x) => x.key === k);
+    if (s && !isChanged(s, more)) delete more[k];
     save();
   } });
-  return { ...adv, send: (args) => { try { return sendSettings(list, all(), args); } catch (e) { if (e.arg) adv.show(e.arg); throw e; } } };
+  return { ...adv, send: (/** @type {object} */ args) => { try { return sendSettings(list, all(), args); } catch (e) { const { field } = asProblem(e); if (field) adv.show(field); throw e; } } };
 }

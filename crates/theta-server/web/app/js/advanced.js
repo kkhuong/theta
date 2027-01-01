@@ -10,12 +10,16 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, select, button } from './ui.js';
+import { h, select, button, marked } from './ui.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
+
+/** @import { Setting } from '#types/settings' */
+/** @typedef {import('./amounts.js').Form} Form */
 
 /** Sections opened on this page visit stay open when a form is drawn again. */
 const opened = new Set();
 
+/** @param {{ id?: string, title?: string, settings: readonly Setting[], groups: ReadonlyArray<readonly [string, string]>, form: () => Form, onChange: (key: string, value: any) => void, extra?: import('#types/ui').Child }} options (any: a value of the setting's own kind) */
 export function advancedSection({ id = 'advanced', title = 'Advanced', settings, groups, form, onChange, extra = null }) {
   const fields = settings.map((s) => settingField(s, form, (v) => { onChange(s.key, v); refresh(); }));
   const count = h('span', { class: 'pill accent', hidden: true });
@@ -37,7 +41,8 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   // Escape in the search clears it, and does not reach the page (which stops a solve with it).
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; find(); } });
 
-  /** A setting that only details another one (`under`) stays out of the way until that one is chosen; the search finds it. */
+  /** A setting that only details another one (`under`) stays out of the way until that one is chosen; the search finds it.
+   *  @param {Setting} s @param {Form} f */
   const tucked = (s, f) => !!s.under && !!reasonOff(s, f) && !isChanged(s, f);
   function find() {
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -50,7 +55,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     rest.textContent = `Show ${away.size} without effect here`;
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = !!isThere(x.s, f) && words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }
@@ -70,6 +75,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     idle.title = off.map(([s, why]) => `${s.label}: ${why}`).join('\n');
     reset.disabled = !n && !off.length;
   }
+  /** @param {string} arg */
   function show(arg) {
     const x = fields.find((y) => y.s.arg === arg);
     if (!x) return false;
@@ -85,24 +91,32 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
 
 let serial = 0;
 
-/** One setting: its label, control and line. */
+/** One setting: its label, control and line. @param {Setting} s @param {() => Form} form @param {(value: unknown) => void} set */
 function settingField(s, form, set) {
   const id = `adv-${++serial}`;
   const line = h('small', { class: 'fld-h', id: `${id}-h` });
   const err = h('small', { class: 'fld-h err', role: 'alert', hidden: true });
   const back = h('button', { type: 'button', class: 'btn ghost sm adv-back', title: `${s.label}: back to the default`, 'aria-label': `${s.label}: back to the default` }, 'Default');
   // (An amount, or rules with amounts in their lines, is shown and taken in the page's unit: amounts.js.)
-  const money = s.unit === 'bb' ? [shown, kept] : s.lines ? [shownRules, keptRules] : null;
+  /** @type {{ show: (f: Form, v: any) => any, keep: (f: Form, v: any) => unknown } | null} (any: a number, or rules as text) */
+  const money = s.unit === 'bb' ? { show: shown, keep: kept } : s.kind === 'json' && s.lines ? { show: shownRules, keep: keptRules } : null;
   const held = () => { const v = form()[s.key]; return v === undefined ? defaultsOf([s])[s.key] : v; };
-  const value = () => (money ? money[0](form(), held()) : held());
-  const put = (v) => set(money ? money[1](form(), v) : v);
+  const value = () => (money ? money.show(form(), held()) : held());
+  /** @param {unknown} v */
+  const put = (v) => set(money ? money.keep(form(), v) : v);
   const unit = h('span', { class: 'faint' }, s.unit ? ` (${s.unit})` : '');
+  /** @type {HTMLElement} */
   let control;
+  /** @type {Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>} */
   let inputs;
+  /** @type {HTMLSelectElement | null} */
+  let menu = null;
   if (s.kind === 'select') {
-    control = select(menuOf(s, value()).map(([v, l]) => [v, l]), value(), (v) => set(v), { label: s.label });
-    inputs = [control];
+    menu = select(menuOf(s, value()).map(([v, l]) => [v, l]), value(), (v) => set(v), { label: s.label });
+    control = menu;
+    inputs = [menu];
   } else if (s.kind === 'grid') {
+    /** @param {string} r @param {string} c @param {string} rl @param {string} cl */
     const cell = (r, c, rl, cl) => {
       const i = h('input', { type: 'text', class: 'mono', 'aria-label': `${rl}, ${cl}`, 'data-row': r, 'data-col': c, value: value()?.[r]?.[c] ?? '' });
       i.addEventListener('input', () => { const v = structuredClone(value() || {}); (v[r] ??= {})[c] = i.value; set(v); });
@@ -112,23 +126,27 @@ function settingField(s, form, set) {
     control = h('div', { class: 'adv-grid' }, h('table', null, h('thead', null, h('tr', null, h('td'), s.cols.map(([, cl]) => h('th', { scope: 'col' }, cl)))), h('tbody', null, rows)));
     inputs = [...control.querySelectorAll('input')];
   } else if (s.kind === 'json') {
-    control = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
-    control.addEventListener('input', () => put(control.value));
-    inputs = [control];
+    const box = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
+    box.addEventListener('input', () => put(box.value));
+    control = box;
+    inputs = [box];
   } else if (s.kind === 'text') {
-    control = h('input', { type: 'text', class: 'mono', 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
-    control.addEventListener('input', () => set(control.value));
-    inputs = [control];
+    const box = h('input', { type: 'text', class: 'mono', 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
+    box.addEventListener('input', () => set(box.value));
+    control = box;
+    inputs = [box];
   } else {
-    control = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
-    control.addEventListener('input', () => put(control.value === '' ? '' : Number(control.value)));
-    inputs = [control];
+    const box = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
+    box.addEventListener('input', () => put(box.value === '' ? '' : Number(box.value)));
+    control = box;
+    inputs = [box];
   }
   for (const i of inputs) i.setAttribute('aria-describedby', line.id);
   const el = h('div', { class: `fld adv-f${s.kind === 'grid' || s.kind === 'json' ? ' wide' : ''}`, 'data-arg': s.arg },
     h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, unit), back), control, line, err);
   back.addEventListener('click', () => { set(defaultsOf([s])[s.key]); inputs[0].focus(); });
 
+  /** @param {Form} f */
   function refresh(f) {
     const off = reasonOff(s, f);
     const v = value();
@@ -137,21 +155,23 @@ function settingField(s, form, set) {
       control.setAttribute('aria-label', `${s.label} (${unitText(f)})`);
       control.removeAttribute('max');
     }
-    const menu = s.kind === 'select' ? menuOf(s, v) : null;
-    if (menu && menu.map((o) => String(o[0])).join() !== [...control.options].map((o) => o.value).join()) {
-      control.replaceChildren(...menu.map(([x, l]) => h('option', { value: x }, l)));
-      control.value = v ?? '';
+    const choices = s.kind === 'select' ? menuOf(s, v) : [];
+    if (menu && choices.map((o) => String(o[0])).join() !== [...menu.options].map((o) => o.value).join()) {
+      menu.replaceChildren(...choices.map(([x, l]) => h('option', { value: x }, l)));
+      menu.value = v ?? '';
     }
     for (const i of inputs) {
-      i.disabled = !!off || !!(i.dataset.col && (s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f)));
-      const now = i.dataset.row ? v?.[i.dataset.row]?.[i.dataset.col] ?? '' : v ?? '';
+      const { row, col } = i.dataset;
+      const cellOff = s.kind === 'grid' && row && col ? s.colOff?.[col]?.(f) || s.rowOff?.(row, f) || '' : '';
+      i.disabled = !!off || !!cellOff;
+      const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
-      if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f) || '';
+      if (col) i.title = cellOff;
+      if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
     }
-    if (s.kind === 'num' || s.kind === 'text') control.placeholder = s.blank ?? s.defText?.(f) ?? '';
     let choice = '';
     if (s.kind === 'select') {
-      menu.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
+      choices.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = menu?.options[i]; if (!o) return; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
       const o = s.options.find((x) => String(x[0]) === String(v));
       choice = o?.[2] || '';
     }
@@ -166,21 +186,22 @@ function settingField(s, form, set) {
     err.textContent = wrong;
     for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
   }
-  return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.options ? menuOf(s, value()) : []).map((o) => o[1]).join(' ')} ${(s.cols || []).map((c) => c[1]).join(' ')}`.toLowerCase() };
+  return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.kind === 'select' ? menuOf(s, value()) : []).map((o) => o[1]).join(' ')} ${(s.kind === 'grid' ? s.cols : []).map((c) => c[1]).join(' ')}`.toLowerCase() };
 }
 
+/** @param {HTMLElement} el */
 function focusField(el) {
-  for (const x of [el, el.closest('.adv-g')]) if (x) x.hidden = false;
-  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  for (const x of [el, el.closest('.adv-g')]) if (x instanceof HTMLElement) x.hidden = false;
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
   el.scrollIntoView?.({ block: 'center' });
-  el.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button')?.focus();
+  el.querySelector(/** @type {'input'} */ ('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button'))?.focus();
 }
 
-/** Opens and focuses the field of an API argument ("equity.payouts"; else the one of its parent), in the form on screen. */
+/** Opens and focuses the field of an API argument ("equity.payouts"; else the one of its parent), in the form on screen. @param {string} arg */
 export function showArg(arg) {
   for (let at = String(arg || ''); at; at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : '') {
     // A page may keep a second form out of sight (the tournament setup and the full form): the one shown counts.
-    const all = [...document.querySelectorAll('[data-arg]')].filter((x) => x.dataset.arg.split(' ').includes(at));
+    const all = marked(document, 'arg').filter((x) => x.dataset.arg?.split(' ').includes(at));
     const el = all.find((x) => !x.closest('[hidden]')) || all[0];
     if (el) { focusField(el); return true; }
   }
