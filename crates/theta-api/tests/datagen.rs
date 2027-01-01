@@ -21,7 +21,6 @@ use theta_api::datagen::worker;
 use theta_runtime::tempdir::TempDir;
 
 fn mixes() -> &'static [Mix] {
-    fixed_rules();
     mixes::builtin()
 }
 fn draw(m: u32, n: u64) -> Spot {
@@ -95,7 +94,6 @@ fn the_draw_is_byte_identical_to_the_fixture() {
 
 #[test]
 fn drawn_spots_have_the_intended_shapes() {
-    fixed_rules();
     let (mut kinds, mut width) = (std::collections::BTreeMap::new(), 0.0);
     let combos = theta_preflop::hands::combos();
     for n in 0..400 {
@@ -214,7 +212,6 @@ fn refuses_the_wrong_block_or_slot() {
 
 #[test]
 fn refuses_inputs_that_do_not_redraw() {
-    fixed_rules();
     for m in [2, 3] {
         let mut r = good_record(m, 33);
         edit_list(&mut r.spot, |v| v["tree"]["pot"] = json!(11.0));
@@ -1235,7 +1232,6 @@ fn records_carry_each_players_own_stack() {
 /// mix, no draw, no seed) gives the same outputs.
 #[test]
 fn a_record_is_solved_again_from_its_own_fields_and_matches() {
-    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let (work, hub) = (TempDir::new("datagen-sa"), TempDir::new("datagen-sb"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
@@ -1276,7 +1272,6 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
 /// the test stays short; it is part of the inputs, so the rule still holds.
 #[test]
 fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
-    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let n = shallow_of(4, |n| draw(4, n).provenance.combo_noise);
     let mut i = form::Spot::new(mix(4), n).unwrap();
@@ -1343,7 +1338,7 @@ fn data_say_what_they_were_made_for() {
     let r = good_record(6, (0..400).find(|&n| draw(6, n).v3.unwrap().players_left > 10).unwrap());
     let l = theta_api::datagen::export::trainer_line(&r).unwrap();
     let m = &l["made_for"];
-    assert_eq!((&m["model"], &m["method"], &m["rules"], &m["ante_type"]), (&json!("mtt_icm"), &r.spot.inputs.json()["payoffs"]["model"]["method"], &json!("fixed"), &r.spot.inputs.json()["ante_type"]));
+    assert_eq!((&m["model"], &m["method"], &m["ante_type"]), (&json!("mtt_icm"), &r.spot.inputs.json()["payoffs"]["model"]["method"], &r.spot.inputs.json()["ante_type"]));
     assert!(m["method"].is_string() && m["method_chosen"].is_string(), "{m}");
 }
 
@@ -1397,7 +1392,6 @@ fn a_flat_last_quarter_is_a_stall() {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn record_size_breakdown() {
-    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let z = |b: &[u8]| zstd::encode_all(b, 9).unwrap().len() as f64;
     for m in [3u32, 4] {

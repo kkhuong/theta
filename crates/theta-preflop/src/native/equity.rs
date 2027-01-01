@@ -179,12 +179,12 @@ impl Words {
     }
 }
 
-/// [`Counts::from_bytes`] followed by [`Counts::doubles`], the same numbers to the last bit, without
+/// [`Counts::from_bytes`] followed by [`Counts::doubles`] (theta's own), the same numbers to the last bit, without
 /// the intermediate tables: the counts are read straight out of the decompressed section into the
-/// doubles (record by record), and the corrections are applied in place. Loading the three-way
+/// doubles (record by record). Loading the three-way
 /// table this way holds the decompressed section (43 MB) and the doubles (85 MB) at most, instead
 /// of the section, its byte planes, two copies of the counts, the corrections and the doubles.
-pub fn table_doubles(bytes: &[u8], hrc: bool) -> Result<Vec<f64>, String> {
+pub fn table_doubles(bytes: &[u8]) -> Result<Vec<f64>, String> {
     use super::{CODEC_RAW, FILTER_NONE, FILTER_PLANES};
     let (file, Words { outcomes, total: stated, .. }) = Words::open(bytes)?;
     let total = match outcomes {
@@ -233,33 +233,6 @@ pub fn table_doubles(bytes: &[u8], hrc: bool) -> Result<Vec<f64>, String> {
             out[(i % records) * outcomes + i / records] = v as f64 / t;
         }
     }
-    if hrc {
-        // HRC's double is the quotient's bits plus the correction.
-        let shift = |d: &mut f64, v: u32| -> Result<(), String> {
-            if v > 2 {
-                return Err("a correction is out of range".into());
-            }
-            *d = f64::from_bits((d.to_bits() as i64 + i64::from(v as i8 - 1)) as u64);
-            Ok(())
-        };
-        if let Ok(dense) = file.section(b"ULPS") {
-            if dense.count != count as u64 {
-                return Err("the corrections do not match the counts".into());
-            }
-            let mut at = 0usize;
-            dense.visit_values(|v| {
-                shift(&mut out[at], v)?;
-                at += 1;
-                Ok(())
-            })?;
-        } else if let (Ok(gaps), Ok(signs)) = (file.section(b"ULPG"), file.section(b"ULPV")) {
-            let mut at = 0usize;
-            for (g, s) in gaps.values()?.into_iter().zip(signs.values()?) {
-                at += g as usize;
-                shift(out.get_mut(at).ok_or("a correction is past the end of the table")?, s)?;
-            }
-        }
-    }
     Ok(out)
 }
 
@@ -297,7 +270,7 @@ mod tests {
         assert!(own.iter().zip(&back.counts).all(|(&d, &c)| d == c as f64 / TOTAL_2 as f64));
     }
 
-    /// [`table_doubles`] gives [`Counts::doubles`] bit for bit, both sets of numbers, for the
+    /// [`table_doubles`] gives [`Counts::doubles`] bit for bit, for the
     /// files theta ships (dense corrections in 3wh, sparse in 2wh) and the other filters.
     #[test]
     fn direct_doubles_match_counts() {
@@ -308,12 +281,10 @@ mod tests {
         let raw_file = small.to_bytes(0);
         for bytes in [&two[..], &three[..], &raw_file[..]] {
             let counts = Counts::from_bytes(bytes).unwrap();
-            for hrc in [false, true] {
-                let want = counts.doubles(hrc);
-                let got = table_doubles(bytes, hrc).unwrap();
-                assert_eq!(want.len(), got.len());
-                assert!(want.iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()), "hrc {hrc}");
-            }
+            let want = counts.doubles(false);
+            let got = table_doubles(bytes).unwrap();
+            assert_eq!(want.len(), got.len());
+            assert!(want.iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()));
         }
         let bits = Counts::from_counts(3, small.counts.iter().map(|&c| c & 0x7f).collect(), Some(small.ulps.clone())).unwrap();
         let meta = Container::parse(&raw_file).unwrap().meta;
@@ -321,12 +292,12 @@ mod tests {
             Section::build(b"CNTS", super::super::FILTER_BITS, 7, bits.counts.len() as u64, &super::super::pack_bits(columns(&bits.counts, 3), 7), 3),
         ] };
         let bytes = file.to_bytes();
-        let got = table_doubles(&bytes, false).unwrap();
+        let got = table_doubles(&bytes).unwrap();
         assert!(bits.doubles(false).iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()));
         for k in ["outcomes", "total"] {
             let mut meta = file.meta.clone();
             meta.as_object_mut().unwrap().remove(k);
-            assert!(table_doubles(&Container { kind: KIND_EQUITY, meta, sections: vec![] }.to_bytes(), false).unwrap_err().contains(k));
+            assert!(table_doubles(&Container { kind: KIND_EQUITY, meta, sections: vec![] }.to_bytes()).unwrap_err().contains(k));
         }
     }
 }

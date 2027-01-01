@@ -247,9 +247,19 @@ pub async fn desktop_open_panel(
     )?)?))
 }
 
+/// Where the Save panel's file goes.
+#[derive(Serialize)]
+pub struct SaveTarget {
+    /// Its extension is the format's.
+    path: PathBuf,
+    /// The system asked before it took a name that is there. Not where the extension was added
+    /// afterwards: then it was asked about another file, and the page asks about this one.
+    asked: bool,
+}
+
 /// The system's Save panel for a file of `kind` in `format` (theta's own choice, made in the
-/// page before), starting in the Sims folder with the name `name`. Returns the path (its
-/// extension the format's) or null; the file is let through to the server.
+/// page before), starting in the Sims folder with the name `name`. Null: closed without one;
+/// the file is let through to the server.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn desktop_save_panel(
     app: AppHandle,
@@ -259,7 +269,7 @@ pub async fn desktop_save_panel(
     format: String,
     name: String,
     title: Option<String>,
-) -> Result<Option<PathBuf>, Shown> {
+) -> Result<Option<SaveTarget>, Shown> {
     let format = store::check_format(&kind, &format)?;
     let name = store::clean_name(&name);
     let answer = state.answers.lock().unwrap().next();
@@ -293,9 +303,11 @@ pub async fn desktop_save_panel(
     if !path.is_absolute() || path.is_dir() {
         return Err(err!("{}: not a file", path.display()).into());
     }
-    Ok(Some(theta_server::files::grant_file(store::with_format(
-        &path, format,
-    ))?))
+    let named = store::with_format(&path, format);
+    Ok(Some(SaveTarget {
+        asked: named == path,
+        path: theta_server::files::grant_file(named)?,
+    }))
 }
 
 /// Where a finished solve is saved on its own: a new file in the Sims folder (never over another).

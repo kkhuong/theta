@@ -16,13 +16,13 @@ use crate::Output;
 
 /// The `equity` operation: two ranges, or three with `third`.
 pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
-    let parse = |name: &str, text: &str| range::parse_range(text, theta_preflop::compat::mode()).ok_or(format!("{name} is not a valid range"));
+    let parse = |name: &str, text: &str| range::parse_range(text).ok_or(format!("{name} is not a valid range"));
     let hero = parse("hero", &a.hero)?;
     let villain = parse("villain", &a.villain)?;
     let third = a.third.as_deref().map(|text| parse("third", text)).transpose()?;
     let (outcomes, labels): (Vec<f64>, &[u16]) = match &third {
-        None => (rangetools::two_way(&hero, &villain, theta_preflop::compat::mode()).to_vec(), &OUTCOMES_2),
-        Some(third) => (rangetools::three_way(&hero, &villain, third, theta_preflop::compat::mode())?.to_vec(), &OUTCOMES_3),
+        None => (rangetools::two_way(&hero, &villain).to_vec(), &OUTCOMES_2),
+        Some(third) => (rangetools::three_way(&hero, &villain, third)?.to_vec(), &OUTCOMES_3),
     };
     if outcomes[0].is_nan() {
         return Err("these ranges cannot be dealt against each other".into());
@@ -56,7 +56,7 @@ pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
     if a.by_hand {
         let mut rows = Vec::new();
         for class in (0..NUM_CLASSES).filter(|&c| hero[c] > 0.0) {
-            if let Some(e) = rangetools::class_equity(class, &villain, third.as_ref(), theta_preflop::compat::mode())? {
+            if let Some(e) = rangetools::class_equity(class, &villain, third.as_ref())? {
                 rows.push((class_name(class), e));
             }
         }
@@ -73,9 +73,6 @@ pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
 /// range editor brought it to a share of all hands.
 pub(crate) fn fill(a: &crate::RangeArgs, current: &range::Range) -> Result<range::Range, String> {
     let share = a.fill.expect("fill is given");
-    if !(0.0..=1.0).contains(&share) {
-        return Err("fill: a share of all hands between 0 and 1".into());
-    }
     let filler = match &a.ranking {
         None => RankedFiller::sklansky(),
         Some(values) => {
@@ -90,7 +87,7 @@ pub(crate) fn fill(a: &crate::RangeArgs, current: &range::Range) -> Result<range
         }
     };
     match a.fill_mode.as_deref() {
-        None | Some("exact") => filler.top(share as f32, theta_preflop::compat::mode()).ok_or_else(|| "fill: the share is above all hands".to_string()),
+        None | Some("exact") => filler.top(share as f32).ok_or_else(|| "fill: the share is above all hands".to_string()),
         Some("slider") => Ok(filler.slide(share as f32, current)),
         Some(other) => Err(format!("fill_mode: \"{other}\" is neither \"exact\" nor \"slider\"")),
     }
@@ -199,7 +196,7 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<PioExport, String> {
 
 fn write_out(output: &Option<String>, made: &PioExport) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(path, &made.text).map_err(|e| format!("{path}: {e}"))?;
+        theta_runtime::files::write_over(path.as_ref(), &made.text).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(())
 }
@@ -279,7 +276,7 @@ mod tests {
 
     #[test]
     fn equity_of_three() {
-        if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
+        if theta_preflop::preflop3::table().is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }

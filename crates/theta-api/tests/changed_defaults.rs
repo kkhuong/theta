@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use theta_study::defaults::use_others;
 
-/// The defaults and the rules are the whole program's: one test at a time.
+/// The defaults are the whole program's: one test at a time.
 static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
@@ -150,14 +150,15 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         a
     };
     let pay = json!([50, 30, 20]);
-    let seats = json!([{"name": "SB", "stack": 40, "range": "KK,QQ:0.5", "seat": 1}, {"name": "BB", "stack": 90, "range": "AA,KJ", "seat": 2}, {"name": "CO", "stack": 65, "range": "TT,22", "seat": 0}]);
+    // (The button folded: with three left it is the same where the button moves after one is out.)
+    let seats = json!([{"name": "SB", "stack": 40, "range": "KK,QQ:0.5", "seat": 2}, {"name": "BB", "stack": 90, "range": "AA,KJ", "seat": 3}, {"name": "CO", "stack": 65, "range": "TT,22", "seat": 0}]);
     let spots = vec![
         ("a rake with a cap", json!({"rake": {"fraction": 0.05, "cap": 1.0}})),
         ("a player who sits out", json!({"players": with("sit_out", json!(true))})),
         ("fine chips and limits", json!({"pot": 30.5, "round_to": 0.25, "allin_threshold": 0.3, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5}})),
         ("ICM with a bounty that grows", four(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15, 5, 8]}}, "others": [50]}))),
         ("a tournament with other tables", json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3, 2]}, "other_bounty": 3}, "others": [70]})),
-        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
+        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 120, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
             "equity": {"model": "fgs", "payouts": pay, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 2, "big_blind": 16, "small_blind": 8, "ante": 4}}})),
         ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
         ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
@@ -202,7 +203,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
         list.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/") + end
     };
     let (mut silent, mut tried) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
-    const NAMES: [[&str; 2]; 7] = [["fixed", "hrc"], ["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
+    const NAMES: [[&str; 2]; 6] = [["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
     for (i, (what, more)) in spots.into_iter().enumerate() {
         let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
@@ -267,19 +268,15 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
     assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
 }
 
-/// What the numbers cannot tell by themselves: hands in another order are refused; ends that are paid otherwise are said; and a file solved by HRC's rules
-/// is read by them in a program that runs by its own, and saved again as what it is.
+/// What the numbers cannot tell by themselves: hands in another order are refused; ends that are paid otherwise are said.
 #[test]
-fn a_file_says_what_does_not_fit_and_decides_its_rules() {
-    use theta_preflop::compat::{mode, set, Compat};
+fn a_file_says_what_does_not_fit() {
     std::env::set_var("THETA_CACHE", "off");
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     use_others(false);
     let d = theta_runtime::tempdir::TempDir::new("does-not-fit");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let (file, other) = (at("spot.theta"), at("other.theta"));
-    let before = mode();
-    set(Compat::Hrc);
     let spot = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 10, "accuracy": 0,
         "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 0, "save": file});
     call("postflop_solve", &spot).unwrap();
@@ -290,37 +287,8 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
         assert!(first.unwrap_err().contains("its fingerprint is"), "{f}");
         second
     };
-    let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);
-    let theirs = read(&file).unwrap();
-    set(Compat::Fixed);
-    let ours = read(&file).unwrap();
-    assert_eq!(numbers(&ours), numbers(&theirs));
-    assert!(ours["file_info"].get("notes").is_none_or(|n| n.as_array().is_none_or(Vec::is_empty)), "{}", ours["file_info"]);
-    call("postflop_save", &json!({"handle": "z", "save": at("again.theta")})).unwrap();
-    // Solved on, too, while the program runs by the other rules, beside a spot of its own: the rules are the spot's.
-    let mut own = spot.clone();
-    (own["handle"], own["save"]) = (json!("own"), Value::Null);
-    let on = |own_too: bool| {
-        read(&file).unwrap();
-        let solve_on = |h: &str| call("postflop_resolve", &json!({"handle": h, "max_iterations": 10, "accuracy": 0})).unwrap();
-        std::thread::scope(|s| {
-            let beside = own_too.then(|| s.spawn(|| call("postflop_solve", &own).unwrap()));
-            solve_on("z");
-            beside.map(|b| numbers(&b.join().unwrap()))
-        })
-    };
-    let node = || call("postflop_node", &json!({"handle": "z", "line": ""})).unwrap();
-    let alone = call("postflop_solve", &own).unwrap();
-    assert_eq!(on(true), Some(numbers(&alone)));
-    let here = node();
-    set(Compat::Hrc);
-    on(false);
-    assert_eq!(node(), here);
-    set(Compat::Fixed);
-    with_inputs(&file, &other, |v| v["rules"] = json!("fixed"));
-    assert_ne!(numbers(&mended(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
-    with_meta(&at("again.theta"), &other, |m| assert_eq!((&m["settings"]["inputs"]["rules"], &m["game"]["mode"]), (&json!("hrc"), &json!("hrc"))));
-    set(before);
+    let opened = read(&file).unwrap();
+    assert!(opened["file_info"].get("notes").is_none_or(|n| n.as_array().is_none_or(Vec::is_empty)), "{}", opened["file_info"]);
     with_meta(&file, &other, |m| {
         let hands = m["layout"]["hands"][0].as_str().unwrap().split(' ').rev().collect::<Vec<_>>().join(" ");
         m["layout"]["hands"][0] = json!(hands);

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
-use theta_preflop::play_matrix::{MGame, Matrix};
+use crate::matrix::{MGame, Matrix};
 use theta_runtime::gains::{Reached, Rule};
 use theta_runtime::registry::{self, Limits, Registry};
 
@@ -82,10 +82,9 @@ fn build(s: &Structure) -> (Table, StreetTree, MGame) {
     let mut w = vec![0.0f32; n * n];
     let mut e = vec![0.0f32; n * n];
     // The process's mode (theta-play is a service, an edge that turns it into the engine's option).
-    let compat = theta_runtime::compat::mode();
     for h in 0..n {
         for v in 0..n {
-            let m = theta_preflop::preflop::matchup(h, v, compat);
+            let m = theta_preflop::preflop::matchup(h, v);
             w[h * n + v] = m.frequency() as f32;
             e[h * n + v] = m.equity().unwrap_or(0.5) as f32;
         }

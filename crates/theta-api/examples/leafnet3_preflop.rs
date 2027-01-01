@@ -30,10 +30,9 @@ fn solve(setup: &HandSetup, three: bool, deals: u64, threads: usize) -> (McSolve
         eprintln!("round {round}: {} ends, {} valued", report.ends.len(), report.solved);
         previous = tables;
         solver.set_realization(Some(std::sync::Arc::new(table)));
-        let compat = solver.setup.compat;
         for node in &mut solver.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.reset(false, compat);
+                d.reset(false);
             }
         }
     }

@@ -4,7 +4,7 @@
 //!
 //! Each terminal is a pair (postflop investment per player, who folded). For every weak order of the
 //! players still in (who beats whom, ties included) the pots are distributed exactly as theta-preflop's
-//! `betting::end_state` does outside HRC mode: the uncalled part of the largest investment goes back
+//! `betting::end_state` does: the uncalled part of the largest investment goes back
 //! first, side pots are built from the amounts invested, each pot is raked separately with the per-hand
 //! cap shared between them (so the total rake is fraction x the contested pot, at most the cap, up to
 //! rounding), and what a pot does not divide into goes a unit each to the tied winners, the first to act first

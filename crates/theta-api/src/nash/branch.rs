@@ -96,9 +96,6 @@ impl MoreOptions {
         save_viewer: Option<String>,
         own: Option<OwnRules>,
     ) -> Result<Self, String> {
-        if target_ci.is_some_and(|t| !(t > 0.0)) {
-            return Err("target_ci must be a positive number".into());
-        }
         let add_branch = match add {
             None => None,
             Some(add) => {
@@ -174,15 +171,14 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
-/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
-/// (HRC mode rounds it, as HRC does).
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
 fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
     match setup.grain.rounded(chips) {
-        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+        Some(kept) => Err(format!(
             "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
             setup.grain.smallest()
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -244,7 +240,7 @@ fn sample_until(
     target: Option<f64>,
     interval: u64,
     phase: &str,
-    step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
 ) -> Result<(f64, bool), String> {
     let control = crate::control::current();
     let mut tell = |p: &theta_preflop::mc::Progress| {
@@ -275,23 +271,19 @@ pub(super) fn sample_more(
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    // Each chunk of a run on several threads needs random numbers of its own.
-    let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    let watched = crate::control::current().is_some();
     let mut ci = None;
-    if more.target_ci.is_some() || (watched && a.iterations > 0) {
-        let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            solver.sample_deals(deals, mc_threads(a), chunk_seed(chunk))?;
+    if more.target_ci.is_some() || a.iterations > 0 {
+        let mut stretch = theta_preflop::mc::Stretch::new(a.iterations, mc_threads(a), a.seed);
+        let mut step = |solver: &mut McSolver, deals: u64| {
+            let dealt = solver.deal_part(&mut stretch, deals)?;
             crate::control::chunk_done(solver);
-            Ok(())
+            Ok(dealt)
         };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step)?;
+        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &mut step)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
         }
-    } else {
-        sample(solver, a.iterations)?;
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
@@ -312,17 +304,16 @@ pub(super) fn sample_more(
             // Ranges that seldom fit together: a stop is seen in the middle of a chunk too.
             prepared.stop_when(control.stopped());
         }
-        let cut_short = std::cell::Cell::new(false);
-        let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            let dealt = match mc_threads(a) {
-                None => solver.run_branch(&prepared, deals),
-                Some(t) => solver.run_branch_parallel(&prepared, deals, t, chunk_seed(chunk)),
+        let mut cut_short = false;
+        let mut generators = mc_threads(a).map(|threads| solver.branch_generators(&prepared, threads, a.seed));
+        let mut step = |solver: &mut McSolver, deals: u64| {
+            let dealt = match &mut generators {
+                None => solver.run_branch(&prepared, deals).map_err(Into::into),
+                Some(each) => solver.run_branch_on(&prepared, deals, each),
             }?;
-            if dealt < deals {
-                cut_short.set(true);
-            }
+            cut_short |= dealt < deals;
             crate::control::chunk_done(solver);
-            Ok(())
+            Ok(deals)
         };
         if more.target_ci.is_none() {
             // HRC's runner on a branch takes its first snapshot when it is set up, target or
@@ -330,11 +321,11 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step)?;
+            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &mut step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }
-        if cancelled || cut_short.get() {
+        if cancelled || cut_short {
             return Ok((ci, true, warnings));
         }
     }

@@ -17,7 +17,6 @@
 
 use serde_json::Value;
 use theta_preflop::bunching::{self, BoardTable, FolderModel};
-use theta_preflop::compat::Compat;
 use theta_preflop::eval::evaluate;
 use theta_preflop::hands::{class_index, class_name, class_of_cards, NUM_CLASSES};
 use theta_preflop::preflop;
@@ -144,7 +143,7 @@ fn main() {
     let mut results = vec![0.0; N * N * 3];
     for a in 0..N {
         for b in 0..N {
-            let m = preflop::matchup(a, b, Compat::Fixed);
+            let m = preflop::matchup(a, b);
             results[(a * N + b) * 3..(a * N + b) * 3 + 3].copy_from_slice(&[m.tie, m.win, m.lose]);
         }
     }

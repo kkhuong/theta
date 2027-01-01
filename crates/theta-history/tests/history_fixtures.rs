@@ -1,6 +1,10 @@
-//! Replays the hand-history samples in `tests/data/history/samples/` and
-//! checks the import against what HRC's own parsers produced for them
-//! (`tests/data/history/hrc/`, written by `re/harness/history_fixtures.sh`).
+//! Replays the hand-history samples in `tests/data/history/samples/` and checks the import against the
+//! recorded results: HRC's own (`tests/data/history/hrc/`, written by `re/harness/history_fixtures.sh`),
+//! or theta's (`tests/data/history/theta/`) for a sample HRC gets wrong, with the names of the
+//! differences (docs/reference/hrc-differences.md) beside it.
+//!
+//! `GOLDEN_UPDATE=1` records theta's result for every sample that differs from its recording; the
+//! test then fails until the new file's `differs_from_hrc` names why HRC is wrong there.
 //!
 //! Everything HRC extracts is compared: per hand the id, date, tournament,
 //! blinds, seats in action order with stacks, bounties and hole cards, the
@@ -9,9 +13,10 @@
 //! each piece and which hands it rejected.
 
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use theta_history::{self as history, Event, Hand, PlayerAction, Site, Tournament};
 use theta_preflop::betting::ActionKind;
+use theta_runtime::recordings::{is_thetas_own, updating, DIFFERS_FROM_HRC};
 
 /// The fixtures; `re/harness/history_fuzz.py` points this at its own directory.
 fn dir(name: &str) -> PathBuf {
@@ -102,7 +107,8 @@ fn hand(h: &Hand) -> Value {
     let setup = h.setup();
     let actions = |list: Vec<PlayerAction>| -> Value { list.iter().map(action).collect() };
     json!({
-        "id": h.id,
+        // (Winamax: table, hand of the table, time. HRC keeps the time, which hands of two tables can share.)
+        "id": h.id.as_deref().map(|id| if h.site == Site::Winamax { id.rsplit('-').next().unwrap_or(id) } else { id }),
         "date": h.date,
         "tournament": tournament(&h.tournament),
         "blinds": h.blind_chips,
@@ -141,13 +147,13 @@ fn diff(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) {
     match (ours, theirs) {
         (Value::Number(a), Value::Number(b)) => {
             if a.as_f64() != b.as_f64() {
-                out.push(format!("{path}: {a} (port) != {b} (HRC)"));
+                out.push(format!("{path}: {a} (theta) != {b} (recorded)"));
             }
         }
         (Value::Array(a), Value::Array(b)) => {
             if a.len() != b.len() {
                 out.push(format!(
-                    "{path}: {} entries (port) != {} (HRC)",
+                    "{path}: {} entries (theta) != {} (recorded)",
                     a.len(),
                     b.len()
                 ));
@@ -170,7 +176,7 @@ fn diff(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) {
             if ours != theirs {
                 let short = |v: &Value| v.to_string().chars().take(120).collect::<String>();
                 out.push(format!(
-                    "{path}: {} (port) != {} (HRC)",
+                    "{path}: {} (theta) != {} (recorded)",
                     short(ours),
                     short(theirs)
                 ));
@@ -189,98 +195,48 @@ fn samples() -> Vec<String> {
     names
 }
 
-fn expected(sample: &str) -> Value {
-    let path = dir("hrc").join(format!("{sample}.json"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    serde_json::from_str::<Value>(&text).unwrap()[0].clone()
+fn read(path: &Path) -> Value {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap()
 }
 
-#[test]
-fn import_matches_hrc() {
+/// The recorded result of a sample: theta's where HRC is wrong, else HRC's.
+fn recorded(name: &str) -> Value {
+    let (theirs, own) = (dir("hrc").join(name), dir("theta").join(name));
+    if !own.exists() {
+        return read(&theirs);
+    }
+    assert!(!theirs.exists(), "{name}: recorded twice");
+    let recording = read(&own);
+    assert!(
+        is_thetas_own(&recording, name),
+        "{name}: names no difference"
+    );
+    recording["result"].clone()
+}
+
+/// Compares the results by the name of their recording. With `GOLDEN_UPDATE=1` those that differ are recorded.
+fn check(results: &[(String, Value)], compare: impl Fn(&Value, Value, &mut Vec<String>)) {
+    let update = updating();
     let mut problems = Vec::new();
-    let mut hands_checked = 0;
-    let mut per_site = std::collections::BTreeMap::<&str, usize>::new();
-    let (mut skipped, mut rejected, mut aborted) = (Vec::new(), 0, 0);
-    for sample in samples() {
-        let hrc = expected(&sample);
-        let bytes = std::fs::read(dir("samples").join(&sample)).unwrap();
-        let Some(text) = decode_like_hrc(&bytes, hrc["charset"].as_str().unwrap_or("")) else {
-            skipped.push(format!("{sample} ({})", hrc["charset"]));
-            continue;
-        };
+    for (name, ours) in results {
         let mut out = Vec::new();
-        match history::import(&text) {
-            Err(abort) => {
-                aborted += 1;
-                if !hrc["hands"].is_null() || hrc.get("chunkError").is_none() {
-                    out.push(format!("the port aborts ({}), HRC does not", abort.0));
-                }
-            }
-            Ok(mut import) => {
-                if hrc["hands"].is_null() {
-                    out.push(format!("HRC aborts ({}), the port does not", hrc["error"]));
-                } else {
-                    let ours: Vec<Value> = import.hands.iter().map(hand).collect();
-                    let mut theirs = hrc["hands"].clone();
-                    // 888 hands without a date get the time of the import in HRC and no date here.
-                    // With such a hand in the file, the order by date and the tournament's span differ too.
-                    let mut undated = false;
-                    for (o, t) in ours.iter().zip(theirs.as_array_mut().unwrap()) {
-                        if o["date"].is_null()
-                            && o["tournament"]["first"].is_null()
-                            && o["text"]
-                                .as_str()
-                                .unwrap()
-                                .contains("Blinds No Limit Holdem")
-                        {
-                            undated = true;
-                            t["date"] = Value::Null;
-                            t["tournament"]["first"] = Value::Null;
-                            t["tournament"]["last"] = Value::Null;
-                        }
-                    }
-                    diff("hands", &Value::Array(ours), &theirs, &mut out);
-                    let chunks: Vec<Value> = import
-                        .chunks
-                        .iter()
-                        .map(|c| match c.site {
-                            None => json!({"length": c.length, "parser": null}),
-                            Some(site) => json!({
-                                "length": c.length, "parser": class_name(site),
-                                "items": c.rejected.iter().map(Option::is_none).collect::<Vec<_>>(),
-                            }),
-                        })
-                        .collect();
-                    diff("chunks", &Value::Array(chunks), &hrc["chunks"], &mut out);
-                    if hrc.get("mergeError").is_none() && !undated {
-                        diff(
-                            "sorted",
-                            &json!(import.newest_first()),
-                            &hrc["sorted"],
-                            &mut out,
-                        );
-                        import.merge_tournaments();
-                        let merged: Vec<Value> = import
-                            .hands
-                            .iter()
-                            .map(|h| tournament(&h.tournament))
-                            .collect();
-                        diff("merged", &Value::Array(merged), &hrc["merged"], &mut out);
-                    }
-                    hands_checked += import.hands.len();
-                    rejected += import
-                        .chunks
-                        .iter()
-                        .flat_map(|c| &c.rejected)
-                        .filter(|r| r.is_some())
-                        .count();
-                    for h in &import.hands {
-                        *per_site.entry(h.site.id()).or_default() += 1;
-                    }
-                }
-            }
+        compare(ours, recorded(name), &mut out);
+        if update && !out.is_empty() {
+            let own = dir("theta").join(name);
+            let differs = if own.exists() {
+                read(&own)[DIFFERS_FROM_HRC].clone()
+            } else {
+                json!([])
+            };
+            std::fs::write(
+                &own,
+                format!("{}\n", json!({DIFFERS_FROM_HRC: differs, "result": ours})),
+            )
+            .unwrap();
+            let _ = std::fs::remove_file(dir("hrc").join(name));
         }
-        problems.extend(out.into_iter().map(|p| format!("{sample}: {p}")));
+        problems.extend(out.into_iter().map(|p| format!("{name}: {p}")));
     }
     assert!(
         problems.is_empty(),
@@ -288,15 +244,100 @@ fn import_matches_hrc() {
         problems.len(),
         problems.join("\n")
     );
-    println!("{hands_checked} hands identical to HRC, {rejected} rejected by both, {aborted} files aborted in both: {per_site:?}");
-    if !skipped.is_empty() {
-        println!("not compared (ICU read them in another character set): {skipped:?}");
+}
+
+/// 888 hands without a date get the time of the import in HRC and no date here.
+fn undated(hand: &Value) -> bool {
+    hand["date"].is_null()
+        && hand["tournament"]["first"].is_null()
+        && hand["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("Blinds No Limit Holdem"))
+}
+
+fn without_date(hand: &mut Value) {
+    hand["date"] = Value::Null;
+    hand["tournament"]["first"] = Value::Null;
+    hand["tournament"]["last"] = Value::Null;
+}
+
+/// An import as HRC's is recorded.
+fn result(mut import: history::Import) -> Value {
+    let hands: Vec<Value> = import.hands.iter().map(hand).collect();
+    let chunks: Vec<Value> = import
+        .chunks
+        .iter()
+        .map(|c| match c.site {
+            None => json!({"length": c.length, "parser": null}),
+            Some(site) => json!({
+                "length": c.length, "parser": class_name(site),
+                "items": c.rejected.iter().map(Option::is_none).collect::<Vec<_>>(),
+            }),
+        })
+        .collect();
+    let sorted = import.newest_first();
+    import.merge_tournaments();
+    let merged: Vec<Value> = import
+        .hands
+        .iter()
+        .map(|h| tournament(&h.tournament))
+        .collect();
+    json!({"hands": hands, "chunks": chunks, "sorted": sorted, "merged": merged})
+}
+
+#[test]
+fn imports_are_as_recorded() {
+    let mut per_site = std::collections::BTreeMap::<&str, usize>::new();
+    let mut results = Vec::new();
+    for sample in samples() {
+        let name = format!("{sample}.json");
+        // What ICU took the file for is said by HRC's recording; theirs that are recorded as theta's are plain UTF-8.
+        let theirs = dir("hrc").join(&name);
+        let charset = if theirs.exists() {
+            read(&theirs)[0]["charset"].clone()
+        } else {
+            json!("UTF-8")
+        };
+        let bytes = std::fs::read(dir("samples").join(&sample)).unwrap();
+        let text = decode_like_hrc(&bytes, charset.as_str().unwrap_or(""))
+            .unwrap_or_else(|| panic!("{sample}: ICU read it as {charset}"));
+        let import = history::import(&text).unwrap_or_else(|e| panic!("{sample}: {}", e.0));
+        for h in &import.hands {
+            *per_site.entry(h.site.id()).or_default() += 1;
+        }
+        results.push((name, result(import)));
     }
+    check(&results, |ours, mut recorded, out| {
+        // HRC's recording is a list of one file.
+        let mut theirs = if recorded.is_array() {
+            recorded[0].take()
+        } else {
+            recorded
+        };
+        let mut any_undated = false;
+        for (o, t) in ours["hands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(theirs["hands"].as_array_mut().into_iter().flatten())
+        {
+            if undated(o) {
+                any_undated = true;
+                without_date(t);
+            }
+        }
+        diff("hands", &ours["hands"], &theirs["hands"], out);
+        diff("chunks", &ours["chunks"], &theirs["chunks"], out);
+        // With an undated hand in the file, HRC's order by date and the tournament's span differ too.
+        if !any_undated {
+            diff("sorted", &ours["sorted"], &theirs["sorted"], out);
+            diff("merged", &ours["merged"], &theirs["merged"], out);
+        }
+    });
     if std::env::var("THETA_HISTORY_FIXTURES").is_ok() {
         return;
     }
-    assert!(skipped.is_empty());
-    // Every format is covered by at least three hands HRC accepts.
+    // Every format is covered by at least three hands.
     for site in Site::ALL {
         assert!(
             per_site.get(site.id()).copied().unwrap_or(0) >= 3,
@@ -346,7 +387,7 @@ fn dates_match_java() {
             if ours != theirs.as_i64() {
                 let show = |v: Option<i64>| v.map_or("rejected".to_string(), format);
                 problems.push(format!(
-                    "{pattern} {text:?}: {} (port) != {} (Java)",
+                    "{pattern} {text:?}: {} (theta) != {} (Java)",
                     show(ours),
                     show(theirs.as_i64())
                 ));
@@ -363,53 +404,30 @@ fn dates_match_java() {
 
 /// The clipboard import (`C_pV_.m2191_a`): the first hand of the first format that finds one.
 #[test]
-fn first_hand_matches_hrc() {
+fn first_hands_are_as_recorded() {
     if std::env::var("THETA_HISTORY_FIXTURES").is_ok() {
         return;
     }
-    let mut problems = Vec::new();
-    for sample in samples() {
-        let path = dir("hrc").join(format!("{sample}.clipboard.json"));
-        let hrc: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        // The harness reads the file as UTF-8 for this mode.
-        let text = String::from_utf8(std::fs::read(dir("samples").join(&sample)).unwrap()).unwrap();
-        let mut out = Vec::new();
-        match history::first_hand(&text) {
-            Err(abort) => {
-                if hrc.get("error").is_none() {
-                    out.push(format!("the port aborts ({}), HRC does not", abort.0));
-                }
-            }
-            Ok(found) => {
-                let ours = match &found {
-                    Some(Ok(h)) => hand(h),
-                    _ => Value::Null,
-                };
-                let mut theirs = hrc.get("hand").cloned().unwrap_or(Value::Null);
-                if ours["date"].is_null()
-                    && ours["text"]
-                        .as_str()
-                        .is_some_and(|t| t.contains("Blinds No Limit Holdem"))
-                {
-                    theirs["date"] = Value::Null;
-                    theirs["tournament"]["first"] = Value::Null;
-                    theirs["tournament"]["last"] = Value::Null;
-                }
-                if hrc.get("error").is_some() {
-                    out.push(format!("HRC aborts ({}), the port does not", hrc["error"]));
-                } else {
-                    diff("hand", &ours, &theirs, &mut out);
-                }
-            }
+    let results: Vec<(String, Value)> = samples()
+        .into_iter()
+        .map(|sample| {
+            // The harness reads the file as UTF-8 for this mode.
+            let text =
+                String::from_utf8(std::fs::read(dir("samples").join(&sample)).unwrap()).unwrap();
+            let first = history::first_hand(&text).unwrap_or_else(|e| panic!("{sample}: {}", e.0));
+            let first = first
+                .and_then(Result::ok)
+                .as_ref()
+                .map_or(Value::Null, hand);
+            (format!("{sample}.clipboard.json"), json!({"hand": first}))
+        })
+        .collect();
+    check(&results, |ours, mut theirs, out| {
+        if undated(&ours["hand"]) {
+            without_date(&mut theirs["hand"]);
         }
-        problems.extend(out.into_iter().map(|p| format!("{sample}: {p}")));
-    }
-    assert!(
-        problems.is_empty(),
-        "{} differences:\n{}",
-        problems.len(),
-        problems.join("\n")
-    );
+        diff("hand", &ours["hand"], &theirs["hand"], out);
+    });
 }
 
 /// Cut every sample short at many places and swap in other formats' recognizers: whatever comes

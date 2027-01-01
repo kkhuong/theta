@@ -28,8 +28,6 @@ fn cases() -> Option<&'static Value> {
     static CASES: OnceLock<Option<Value>> = OnceLock::new();
     CASES
         .get_or_init(|| {
-            // As the app runs (a test process starts in HRC mode).
-            theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
             let (out, err, ok) = node(&["--cases"])?;
             assert!(ok, "{err}");
             Some(serde_json::from_str(&out).unwrap())

@@ -7,6 +7,7 @@ use theta_preflop::hands;
 use theta_preflop::nash::{EquityModel, NodeKind, Solver};
 use theta_preflop::range;
 use theta_library::export::{self, RangeEv};
+use theta_library::own_file;
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
 use theta_library::units::Unit;
@@ -118,7 +119,7 @@ pub struct StructureArgs {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    bounty_type: Option<String>,
+    bounty_type: Option<BountyArg>,
     #[serde(default)]
     bounty: Option<f64>,
     #[serde(default)]
@@ -155,15 +156,29 @@ fn read_structure(text: &str) -> Result<TournamentStructure, String> {
     found.ok_or_else(|| format!("\"{t}\" is neither a list of prizes, JSON, nor a built-in structure (see the structures operation)"))
 }
 
+/// A structure's bounty mode as an argument names it.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum BountyArg {
+    None,
+    Ko,
+    Pko,
+}
+
+impl From<BountyArg> for BountyType {
+    fn from(a: BountyArg) -> BountyType {
+        match a {
+            BountyArg::None => BountyType::None,
+            BountyArg::Ko => BountyType::Ko,
+            BountyArg::Pko => BountyType::Pko,
+        }
+    }
+}
+
 pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     let mut s = read_structure(&a.structure)?;
-    if let Some(t) = &a.bounty_type {
-        s.bounty_type = Some(match t.as_str() {
-            "none" => BountyType::None,
-            "ko" => BountyType::Ko,
-            "pko" => BountyType::Pko,
-            _ => return Err("bounty_type must be none, ko or pko".into()),
-        });
+    if let Some(t) = a.bounty_type {
+        s.bounty_type = Some(t.into());
     }
     if a.bounty.is_some() {
         s.bounty = a.bounty;
@@ -173,11 +188,6 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     }
     if a.chips.is_some() {
         s.chips = a.chips;
-    }
-    for x in [s.bounty, s.progressive_factor, s.chips].into_iter().flatten() {
-        if !x.is_finite() || x < 0.0 {
-            return Err("bounty, progressive_factor and chips must be non-negative numbers".into());
-        }
     }
     if s.bounty_type.is_none() {
         return Err("the structure's bountyType is not one of NONE, KO, PKO".into());
@@ -229,10 +239,7 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
         if let Some(p) = &problem {
             return Err(format!("not saved: {p}"));
         }
-        let path = Path::new(file);
-        let mut lib = structure::read_library(path)?;
-        structure::add_custom_structure(&mut lib, normal)?;
-        structure::write_library(path, &lib)?;
+        own_file::change(Path::new(file), |lib| structure::add_custom_structure(lib, normal).map(|()| (true, ())))?;
         value["saved_to"] = json!(file);
         text.push_str(&format!("\nsaved to {file}"));
     }
@@ -265,20 +272,19 @@ pub struct SavedRangesArgs {
 
 pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
     let path = Path::new(&a.file);
-    let mut lib = ranges::read_library(path)?;
-    match (&a.add_name, &a.add_range) {
+    let lib = match (&a.add_name, &a.add_range) {
         (Some(name), Some(text)) => {
-            range::parse_range(text, theta_preflop::compat::mode()).ok_or("add_range is not a valid range")?;
-            ranges::add_custom_range(&mut lib, SavedRange { name: Some(name.clone()), range: Some(text.clone()) })?;
-            ranges::write_library(path, &lib)?;
+            range::parse_range(text).ok_or("add_range is not a valid range")?;
+            let new = SavedRange { name: Some(name.clone()), range: Some(text.clone()) };
+            own_file::change(path, |lib| ranges::add_custom_range(lib, new).map(|()| (true, ())))?.0
         }
-        (None, None) => {}
+        (None, None) => ranges::read_library(path)?,
         _ => return Err("add_name and add_range go together".into()),
-    }
+    };
     let mut list = Vec::new();
     let mut text = String::new();
     for (path, r) in lib.list() {
-        let parsed = r.range.as_deref().and_then(|t| range::parse_range(t, theta_preflop::compat::mode()));
+        let parsed = r.range.as_deref().and_then(range::parse_range);
         let combos: Option<f64> =
             parsed.map(|p| (0..hands::NUM_CLASSES).map(|c| p[c] as f64 * hands::class_weight(c) as f64).sum());
         text.push_str(&format!("{path:<32} {}\n", r.range.as_deref().unwrap_or("")));
@@ -426,7 +432,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),
@@ -584,7 +590,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     }
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),
@@ -622,7 +628,7 @@ mod tests {
         let file = dir.join("structures.json").to_string_lossy().to_string();
         call("structure", &json!({"structure": "50,30,20", "name": "Mine/Sit and go", "save_to": file})).unwrap();
         let list = call("structures", &json!({"library": file})).unwrap();
-        assert_eq!(list.json["structures"][0]["path"], "Mine/Sit and go");
+        assert_eq!(list.json["structures"][0]["path"], "MineSit and go", "no name has a slash: it parts the folders");
         assert_eq!(list.json["structures"][0]["payouts"], json!([50.0, 30.0, 20.0]));
 
         let file = dir.join("ranges.json").to_string_lossy().to_string();

@@ -112,7 +112,7 @@ export async function exportGrid(ctx) {
       const r = await out.resolve(file);
       if (r.download && format !== 'png') { downloadBlob(file, content, format === 'html' ? 'text/html' : 'text/csv'); toast(`Exported ${file}`); close(true); return; }
       if (r.download) { downloadBlob(file, content, 'image/png'); toast(`Exported ${file}`); close(true); return; }
-      await fs.write(r.path, content, true);
+      await fs.write(r.path, content);
       toast(`Saved ${r.path}`);
       close(true);
     }, 'primary']],
@@ -367,6 +367,6 @@ export async function handHistories(ctx) {
 /** Writes text to a file in the theta folder (a bare name) after asking for the name. */
 export async function saveText(name, content) {
   const path = await fileOut(name);
-  await fs.write(path, content, true);
+  await fs.write(path, content);
   return path;
 }

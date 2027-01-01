@@ -225,6 +225,8 @@ impl Spot {
             }
         };
         let rake = d.chance(60).then(|| ([0.03, 0.05, 0.1][d.roll(3) as usize], d.chance(60).then(|| d.chips(1, 5, parts))));
+        // (Rake is for cash games.)
+        let rake = rake.filter(|_| matches!(prizes, Prizes::Chips));
         Spot { pot, behind, share, others, rake, on_folds: d.chance(60), prizes, parts }
     }
 
@@ -320,11 +322,6 @@ fn orders(m: usize) -> Vec<Vec<u32>> {
 }
 
 // ---------------------------------------------------------------- the engines
-
-/// (`cargo test` runs in HRC's mode, which counts in hundredths of a chip and leaves its faults in.)
-fn by_the_rules() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
-}
 
 fn menu(d: &mut Dice) -> Value {
     let bet = ["50,a", "33,120,a"][d.roll(2) as usize];
@@ -440,7 +437,6 @@ fn many_players(d: &mut Dice, spot: &Spot) {
 
 #[test]
 fn two_players_are_paid_by_both_engines_and_the_gpus_as_counted_by_hand() {
-    by_the_rules();
     let mut d = Dice(20_261_227);
     for _ in 0..240 {
         let mut spot = Spot::draw(&mut d, 2);
@@ -455,7 +451,6 @@ fn two_players_are_paid_by_both_engines_and_the_gpus_as_counted_by_hand() {
 
 #[test]
 fn three_and_four_players_are_paid_as_counted_by_hand() {
-    by_the_rules();
     let mut d = Dice(3);
     for k in 0..90 {
         let mut spot = Spot::draw(&mut d, if k % 3 == 2 { 4 } else { 3 });
@@ -467,7 +462,6 @@ fn three_and_four_players_are_paid_as_counted_by_hand() {
 /// Hands before the flop, played at random by the rules (`Position` says only what may be done), every chip written down here: antes and blinds of short stacks too.
 #[test]
 fn two_to_nine_players_before_the_flop_are_paid_as_counted_by_hand() {
-    by_the_rules();
     let mut d = Dice(9);
     let (mut raked, mut spared, mut layered) = (0, 0, 0);
     for k in 0..6000 {

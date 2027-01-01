@@ -30,8 +30,10 @@
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::cards::Card;
+use crate::gpu_commands::CommandSize;
 use crate::multiway::payoff::code_of;
-use crate::multiway::run::{Check, Outcome, Plan};
+use crate::multiway::run::{Check, Outcome, Plan, Step};
+use theta_runtime::control::Control;
 use crate::multiway::showdown::Route;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{ActionNode, Node};
@@ -1185,7 +1187,8 @@ struct OnGpu<'a, S: ?Sized> {
     /// The last measurement: every player's EV and gain, and the largest gain.
     last: (Vec<f64>, Vec<f64>),
     worst: f64,
-    on_check: &'a mut dyn FnMut(&Check),
+    control: Option<Control>,
+    on_step: &'a mut dyn FnMut(&Step),
 }
 
 impl<S: Solver3 + ?Sized> OnGpu<'_, S> {
@@ -1205,13 +1208,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
     /// As many a call as the backend takes: nothing is read between them.
     fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         self.ran = true;
-        let (mut left, most) = (n as u32, self.s.most_per_call().max(1));
-        while left > 0 {
-            let now = left.min(most);
-            self.s.iterate(now)?;
-            left -= now;
-        }
-        Ok(())
+        CommandSize::Fixed(self.s.most_per_call()).run(n as u32, |now| self.s.iterate(now))
     }
     fn measure(&mut self) -> Result<f64, Error> {
         self.worst = 0.0;
@@ -1233,9 +1230,14 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
         self.s.relock(self.game)
     }
     fn progress(&mut self, now: &Now) {
-        if let Some(pct) = now.checked {
-            (self.on_check)(&Check { iteration: now.iterations as u32, max_gain: self.worst, max_gain_pct_pot: pct });
-        }
+        let check = now.checked.map(|pct| Check { iteration: now.iterations as u32, max_gain: self.worst, max_gain_pct_pot: pct });
+        (self.on_step)(&Step { iteration: now.iterations as u32, cap: now.cap as u32, check });
+    }
+    fn watched(&self) -> bool {
+        self.control.is_some()
+    }
+    fn cancelled(&self) -> bool {
+        self.control.as_ref().is_some_and(Control::is_cancelled)
     }
 }
 
@@ -1248,9 +1250,9 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
 /// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
 /// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
 /// backend's is an error too.
-pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, Error> {
+pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let norm = (0..3).map(|p| game.norm(p)).collect();
-    let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, on_check };
+    let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, control: theta_runtime::control::current(), on_step };
     let ended = crate::run::solve(&mut g, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
     if g.ran {
         g.s.write_back(g.game)?;
@@ -1260,7 +1262,7 @@ pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_fin
     }
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
     // for hand EVs walks the written-back game once more.
-    Ok(Outcome { ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })
+    Ok(Outcome { cancelled: ended.why == crate::run::Why::Cancelled, ev: g.last.0, gain: g.last.1, guard: ended.guard, root_values: vec![] })
 }
 
 /// The solve loop against backends that fail without saying so (no GPU needed).
