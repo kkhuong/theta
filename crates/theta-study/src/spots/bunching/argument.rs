@@ -45,12 +45,15 @@ pub(super) enum Word {
     Exact,
 }
 
+/// The reason of a `bunching` that is off because nobody folded ([`NOBODY`]).
+pub(super) const NOBODY_FOLDED: &str = "nobody folded before the flop";
+
 impl How {
     pub fn of(v: &Value) -> Result<How, String> {
         let off = |reason: Option<&str>| How { method: Some(Named::Off), reason: reason.map(String::from), ..How::default() };
         match v {
             Value::Null => Ok(off(None)),
-            Value::String(s) if s == NOBODY => Ok(off(Some("nobody folded before the flop"))),
+            Value::String(s) if s == NOBODY => Ok(off(Some(NOBODY_FOLDED))),
             Value::String(s) if matches!(s.as_str(), "none" | "off") => Ok(off(None)),
             Value::Object(_) => How::deserialize(v).map_err(|e| e.to_string()),
             _ => Err("bunching: \"none\", or an object naming the folded players (folded, default, from_gtow or from_preflop)".into()),

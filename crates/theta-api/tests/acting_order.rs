@@ -1,11 +1,10 @@
 //! Who acts first after the flop, wherever a player's seat comes in: the button last and the blinds first, and heads-up (two dealt in) the big
-//! blind first, as the button posts the small blind. Until 2027-01-01 a call that listed its players in another order than their seats act in
-//! was solved as listed, without a word.
+//! blind first, as the button posts the small blind. A wrong order, or seats the table does not have, would be another game without a word.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use theta_api::call;
 use theta_preflop::betting::postflop_place;
-use theta_preflop::positions::Position;
+use theta_preflop::positions::{Position, Table, check_places};
 
 /// Players dealt in, the two in the pot as they act after the flop.
 const CASES: [(usize, [&str; 2]); 3] = [(2, ["BB", "BTN"]), (8, ["BB", "BTN"]), (8, ["SB", "BB"])];
@@ -51,6 +50,90 @@ fn a_call_lists_its_players_in_the_order_they_act() {
     assert!(postflop_solve_multiway(8, &["SB", "BB", "BTN", "CO"]).is_err());
 }
 
+/// A call before `seats` say how many were dealt in, both players with the same range.
+fn two_players(more: Value) -> Result<Value, String> {
+    let mut spot = json!({
+        "board": "Kh7d2c5s9h", "pot": 5, "stack": 20, "small_blind": 0.5, "big_blind": 1, "oop_range": "QQ,AJs", "ip_range": "AA,KQs",
+        "bets": {"river": {"bet": "75", "raise": "a"}}, "max_iterations": 2, "ante": 0,
+    });
+    spot.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    call("postflop_solve", &spot).map(|answer| answer.json)
+}
+
+/// Two were dealt in where nobody folded, and where the next hands are played by the two in the pot alone: in the call, and in the file of its solve.
+#[test]
+fn two_dealt_in_is_known_without_their_number() {
+    let folder = theta_runtime::tempdir::TempDir::new("acting-order");
+    let payouts = json!({"model": "fgs", "payouts": [60, 40], "depth": 1});
+    let heads_up = [
+        json!({"bunching": "nobody folded"}),
+        json!({"equity": payouts, "table": {"stacks": [20, 20], "other_stacks": []}}),
+        json!({"equity": payouts, "table": {"table_stacks": [20, 20], "seats": [1, 0]}}),
+        json!({"equity": payouts}),
+    ];
+    for (i, more) in heads_up.into_iter().enumerate() {
+        for button in ["SB", "BTN"] {
+            let path = folder.path().join(format!("{i}-{button}.theta"));
+            let mut spot = more.clone();
+            spot["seats"] = json!({"oop": "BB", "ip": button});
+            spot["save"] = json!(path);
+            two_players(spot.clone()).unwrap_or_else(|e| panic!("{spot}: {e}"));
+            call("postflop_load", &json!({"file": path}))
+                .unwrap_or_else(|e| panic!("{spot}, its file: {e}"));
+            spot["seats"] = json!({"oop": button, "ip": "BB"});
+            assert!(two_players(spot).unwrap_err().contains("BB acts before"));
+        }
+    }
+    // Others at the table: the small blind acts first again.
+    assert!(two_players(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"other_stacks": [20]}, "seats": {"oop": "BB", "ip": "SB"}})).is_err());
+}
+
+/// More players than were dealt in, and seats that the table does not have.
+#[test]
+fn a_table_that_cannot_be_is_refused() {
+    let two = |oop: &str, ip: &str, table: Value| {
+        let mut seats = json!({"oop": oop, "ip": ip});
+        seats
+            .as_object_mut()
+            .unwrap()
+            .extend(table.as_object().unwrap().clone());
+        two_players(json!({"bunching": "none", "seats": seats}))
+    };
+    for (answer, why) in [
+        (
+            two("SB", "CO", json!({"players": 2})),
+            "a table of 2 has no CO",
+        ),
+        (
+            two("BB", "LJ", json!({"players": 5})),
+            "a table of 5 has no LJ",
+        ),
+        (two("SB", "BTN", json!({"players": 2})), "one seat"),
+        (
+            two("SB", "BTN", json!({"players": 6, "dead_sb": true})),
+            "without a small blind has no SB",
+        ),
+        (
+            two("BB", "BTN", json!({"players": 2, "dead_sb": true})),
+            "the button posts the small blind",
+        ),
+        (
+            postflop_solve_multiway(2, &["BB", "SB", "BTN"]),
+            "3 players in the pot, and 2 were dealt in",
+        ),
+        (
+            postflop_solve_multiway(3, &["BB", "CO", "BTN"]),
+            "a table of 3 has no CO",
+        ),
+    ] {
+        let error = answer.expect_err(why);
+        assert!(error.contains(why), "{why}: {error}");
+    }
+    two("BB", "LJ", json!({"players": 5, "dead_sb": true})).unwrap();
+}
+
 /// Names that are no seats say nothing of the order.
 #[test]
 fn players_named_otherwise_act_as_listed() {
@@ -61,24 +144,64 @@ fn players_named_otherwise_act_as_listed() {
     });
     call("postflop_solve_multiway", &spot).unwrap();
     // Two seats and nobody says how many were dealt in: a fuller table than heads-up.
-    spot["players"][0]["name"] = json!("BTN");
-    assert!(call("postflop_solve_multiway", &spot).is_err());
+    for button in ["BTN", "bu"] {
+        spot["players"][0]["name"] = json!(button);
+        assert!(call("postflop_solve_multiway", &spot).is_err(), "{button}");
+    }
+    // The seats among the names act in their order, and GTO Wizard's names are read where the table's size is said.
+    let named = |names: [&str; 3], dealt_in: Value| {
+        let players =
+            names.map(|name| json!({"name": name, "stack": 20, "range": "QQ,AJs,KQs,TT"}));
+        let mut spot = spot.clone();
+        (spot["players"], spot["seats"]) = (json!(players), json!({"players": dealt_in}));
+        call("postflop_solve_multiway", &spot).map(|answer| answer.json)
+    };
+    named(["Ann", "BB", "BTN"], Value::Null).unwrap();
+    assert!(named(["Ann", "BTN", "BB"], Value::Null).is_err());
+    named(["UTG", "BB", "HJ"], Value::Null).unwrap();
+    assert!(named(["UTG", "BB", "HJ"], json!(6)).is_err());
+    named(["BB", "UTG", "HJ"], json!(6)).unwrap();
 }
 
 /// The order by the seats' names is the one by their places at the table, which spots from a hand before the flop, My Hands and the hand
 /// histories go by.
 #[test]
 fn names_and_places_give_one_order() {
-    for dealt_in in 2..=9 {
+    // (Nobody's small blind is dead heads-up, and nine players without one have no name for the first.)
+    let tables = (2..=9)
+        .map(|dealt_in| (dealt_in, false))
+        .chain((3..=8).map(|dealt_in| (dealt_in, true)));
+    for (dealt_in, dead_sb) in tables {
         let mut by_place: Vec<usize> = (0..dealt_in).collect();
-        by_place.sort_by_key(|&seat| postflop_place(dealt_in, false, seat));
-        let mut by_name = by_place.clone();
-        by_name.sort_by_key(|&seat| {
-            Position::at(seat, dealt_in, false)
-                .unwrap()
-                .after_flop(Some(dealt_in))
-        });
-        assert_eq!(by_name, by_place, "{dealt_in} dealt in");
+        by_place.sort_by_key(|&seat| postflop_place(dealt_in, dead_sb, seat));
+        let name = |&seat: &usize| Position::at(seat, dealt_in, dead_sb).unwrap();
+        let table = Table {
+            dealt_in: Some(dealt_in),
+            dead_sb,
+        };
+        let by_name: Vec<Position> = by_place.iter().map(name).collect();
+        table.check_order(&by_name).unwrap();
+        check_places(&by_place, dealt_in).unwrap();
+        for i in 1..dealt_in {
+            let (mut names, mut places) = (by_name.clone(), by_place.clone());
+            (names.swap(i - 1, i), places.swap(i - 1, i));
+            assert!(
+                table.check_order(&names).is_err(),
+                "{dealt_in} dealt in, dead small blind {dead_sb}: {names:?}"
+            );
+            // (Places alone do not say whether the small blind is dead: two orders are right.)
+            let either = [false, true].map(|dead_sb| {
+                places.windows(2).all(|two| {
+                    postflop_place(dealt_in, dead_sb, two[0])
+                        < postflop_place(dealt_in, dead_sb, two[1])
+                })
+            });
+            assert_eq!(
+                check_places(&places, dealt_in).is_ok(),
+                either.contains(&true),
+                "{places:?} of {dealt_in}"
+            );
+        }
     }
     let button = Position::BTN.after_flop(Some(2));
     assert_eq!(

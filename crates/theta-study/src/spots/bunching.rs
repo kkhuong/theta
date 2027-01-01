@@ -127,6 +127,11 @@ const SOURCES: [&str; 4] = ["folded", "default", "from_gtow", "from_preflop"];
 /// The `bunching` of a spot whose preflop line nobody folded on: off, with its own reason ([`why_none`]).
 pub const NOBODY: &str = "nobody folded";
 
+/// Whether a `bunching` says that nobody folded, as a call says it ([`NOBODY`]) or as it is kept.
+pub fn nobody_folded(v: &Value) -> bool {
+    How::of(v).is_ok_and(|h| h.method().is_none() && h.reason.as_deref() == Some(argument::NOBODY_FOLDED))
+}
+
 /// A `bunching` that is off for a reason of its own, not by the user's choice.
 pub fn none_because(why: &str) -> Value {
     json!({"method": "none", "reason": why})
@@ -485,8 +490,14 @@ pub enum PotType {
 }
 
 impl Seats {
-    /// Refuses a seat no table has, and OOP and IP the wrong way round. `at_the_table`: players the spot's table has, where it has one.
-    pub(super) fn check(&self, at_the_table: Option<usize>) -> Result<(), String> {
+    /// The table they say.
+    pub fn table(&self) -> positions::Table {
+        positions::Table { dealt_in: self.players, dead_sb: self.dead_sb.unwrap_or(false) }
+    }
+
+    /// Refuses a seat the table does not have, more players than were dealt in, and OOP and IP the wrong way round. `heads_up`: nobody but the two in the pot
+    /// was dealt in.
+    pub(super) fn check(&self, heads_up: bool) -> Result<(), String> {
         let lists = [&self.in_pot, &self.left_out].into_iter().flatten().flatten();
         let all = [&self.oop, &self.ip, &self.raiser, &self.three_bettor].into_iter().flatten().chain(lists);
         let strange = all.into_iter().find_map(|s| Position::read(s).err().map(|e| (s, e)));
@@ -494,10 +505,18 @@ impl Seats {
         if let Some((s, e)) = strange {
             return Err(format!("{}: {e}", of(s)));
         }
-        match [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
-            [Some(oop), Some(ip)] => positions::check_order(&[oop, ip], self.players.or(at_the_table)).map_err(|e| format!("oop, ip: {e}")),
-            _ => Ok(()),
+        let mut table = self.table();
+        table.dealt_in = table.dealt_in.or(heads_up.then_some(2));
+        if let [Some(oop), Some(ip)] = [&self.oop, &self.ip].map(|s| Position::of(s.as_deref()?)) {
+            table.check_order(&[oop, ip]).map_err(|e| format!("oop, ip: {e}"))?;
         }
+        self.check_pot(table)
+    }
+
+    /// Refuses an `in_pot` with more players than were dealt in at `table`, or a seat it does not have.
+    pub fn check_pot(&self, table: positions::Table) -> Result<(), String> {
+        let in_pot: Vec<Position> = self.in_pot.iter().flatten().map(|s| Position::read(s)).collect::<Result<_, _>>().map_err(|e| format!("in_pot: {e}"))?;
+        table.check_seats(&in_pot).map_err(|e| format!("in_pot: {e}"))
     }
 }
 
@@ -617,7 +636,7 @@ pub(super) fn two_seats(typed: Option<&super::SolveArgs>) -> crate::worst_gain::
     let folds = a.bunching.as_ref().filter(|b| b.is_object()).and_then(|b| Who::read(b).ok()?.in_pot);
     let two: [String; 2] = [&own.in_pot, &table.in_pot, &folds].into_iter().find_map(|v| v.clone()?.try_into().ok())?;
     // The first to act after the flop is OOP.
-    let dealt_in = own.players.or(table.players);
+    let dealt_in = own.players.or(a.is_heads_up().then_some(2));
     let at = |x: &str| Some(Position::of(x)?.after_flop(dealt_in));
     let [a, b] = [at(&two[0])?, at(&two[1])?];
     Some(if a < b { two } else { let [x, y] = two; [y, x] })

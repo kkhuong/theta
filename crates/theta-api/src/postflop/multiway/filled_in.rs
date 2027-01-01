@@ -116,10 +116,13 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
     }
+    let table = places.map_or(positions::Table::default(), Seats::table);
+    table.check_count(n).map_err(|e| format!("seats.players: {e}"))?;
+    places.map_or(Ok(()), |seats| seats.check_pot(table)).map_err(|e| format!("seats.{e}"))?;
     if call.table_stacks()?.is_empty() {
-        // (With `table_stacks` the places say it: `icm::in_order`.)
-        let seats: Option<Vec<Position>> = players.iter().map(|p| Position::of(p.name.as_deref()?)).collect();
-        positions::check_order(&seats.unwrap_or_default(), places.and_then(|s| s.players)).map_err(|e| format!("players: {e}"))?;
+        // (With `table_stacks` the places say it: `icm::in_order`. A player named after no seat is taken where the list has them.)
+        let seats: Vec<Position> = players.iter().filter_map(|p| table.named(p.name.as_deref()?)).collect();
+        table.check_order(&seats).map_err(|e| format!("players: {e}"))?;
     }
     let default_menus = menus(call.bets.as_ref(), &Default::default())?;
     let mut stacks = vec![];
@@ -257,13 +260,13 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let put_in = match share {
         Some(x) => put_in::PutIn { by_player: vec![x; n], folded: vec![] },
         None if all_in => {
-            let table = if table_stacks.is_empty() {
-                places.and_then(|s| put_in::Table::named(s, &stacks))
+            let seated = if table_stacks.is_empty() {
+                places.and_then(|s| put_in::Table::named(s, table, &stacks))
             } else {
                 Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
             };
             let others = call.folded_invested.iter().flatten().map(|&x| units(x)).collect();
-            let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table, blinds };
+            let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table: seated, blinds };
             let chips = |u: i64| u as f64 / count as f64;
             let (live, folded, told) = put_in::read(said, &units, &chips, &|p| name_of(&players[p], p))?;
             warnings.extend(told);

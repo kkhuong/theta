@@ -7,7 +7,7 @@
 //   await askFolds(f)                      asks who folded; true: solve (with the folds, or without by choice)
 import { h, clear, field, num, text, select, segmented, button, dialog } from './ui.js';
 import { openDialog } from './files.js';
-import { BUNCHING, POT_TYPES, asksFolds, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
+import { BUNCHING, POT_TYPES, asksFolds, dealtChoices, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
 import { POSITIONS } from './positions.js';
 import { bunchingOff } from './postflopsettings.js';
 
@@ -37,7 +37,7 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
     if (from === 'gtow') more.push(...fileFields('from_gtow', 'line', 'The preflop line', 'GTO Wizard codes: F-F-F-F-F-R2-F-C'));
     // Rarely changed: another table than the spot's, other stacks before the flop, and how the deals are counted.
     const table = from === 'charts' ? h('div', { class: 'grid2' },
-      h('div', { 'data-arg': 'seats.players' }, field('Players at the table', select([['', 'Auto'], ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `${n} players`])], String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players dealt in' }), 'the tournament\'s table, else 8')),
+      h('div', { 'data-arg': 'seats.players' }, field('Players at the table', select(dealtChoices(f), String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players dealt in' }), 'the tournament\'s table, else 8')),
       h('div', { 'data-arg': 'seats.depth_bb' }, field('Stack before the flop (bb)', num(f.depth, { min: 1, step: 1, label: 'Stacks before the flop', placeholder: String(Math.round(depthOf({ ...f, depth: '' }))), title: 'The nearest chart of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { f.depth = v ?? ''; put(); } }), 'the effective stack'))) : null;
     more.push(h('details', { class: 'sec-more', open: [f.bunchCount, f.dealt, f.depth].some((x) => String(x || '') !== '') || null }, h('summary', null, 'Players dealt in, stacks, counting'),
       h('div', { class: 'sec-more-b' }, table, h('div', { 'data-arg': 'bunching.counting' }, field('Deals sampled', text(f.bunchCount, { label: 'Deals counted', placeholder: 'automatic', onInput: (v) => { f.bunchCount = v; save(); } }), 'blank: exact up to 3 folded players, else 500,000 deals; "exact": in groups of 3')))));
@@ -65,7 +65,7 @@ export async function askFolds(f) {
   const draw = () => {
     clear(body, h('p', { class: 'small' }, 'Bunching is on: the cards of the players who folded count. Where did the players of the pot sit?'),
       h('div', { class: 'grid3' }, seats.map(([label, get, set]) => field(label, select(POSITIONS.map((p) => [p, p]), get(), (v) => { set(v); draw(); }, { label }))),
-        field('Players dealt in', select([['', 'Auto'], ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), String(n)])], String(g.dealt || ''), (v) => { g.dealt = v; draw(); }, { label: 'Players dealt in' }))),
+        field('Players dealt in', select(dealtChoices(g), String(g.dealt || ''), (v) => { g.dealt = v; draw(); }, { label: 'Players dealt in' }))),
       said);
     const ask = seatsAsk(g);
     said.textContent = ask ? `${ask}, or solve without.` : foldsText(g);

@@ -24,6 +24,13 @@ eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet
 eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
 eq('no such seat at the table', P.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
 eq('U9 is a seat', P.seatsAsk(form({ ipPos: 'U9' })), null);
+// Two dealt in: the big blind and the button, who posts the small blind and has one name.
+eq('heads-up: no such seat', P.seatsAsk(form({ ipPos: 'CO', dealt: '2' })), 'With two players dealt in, choose BB and BTN');
+for (const ipPos of ['SB', 'BTN']) for (const x of [{ dealt: '2' }, { folded: P.NOBODY }]) eq(`heads-up, ${ipPos}`, P.seatsArg(form({ ipPos, ...x })), { oop: 'BB', ip: 'BTN', players: 2 });
+const three = (x) => form({ live: ['SB', 'BB', 'BTN'], players: [], ...x });
+eq('three in the pot, two dealt in', [P.seatsAsk(three({ dealt: '2' })), P.seatsArg(three({ dealt: '2' }))], ['Choose at least 3 players dealt in', undefined]);
+eq('three in the pot, nobody folded', P.seatsArg(three({ folded: P.NOBODY })).players, 3);
+eq('players dealt in to choose from', [form({}), three({})].map((f) => P.dealtChoices(f).map((x) => x[0]).join(' ')), [' 2 3 4 5 6 7 8 9', ' 3 4 5 6 7 8 9']);
 
 const folds = P.lineFolds([{ seat: 'CO', range: '72o' }, { seat: 'BTN', range: null }, { seat: 'SB', range: '83o' }, { seat: 'BB', range: null }], 'BTN raise, BB call');
 eq('line folds', folds.folded.map((x) => x.seat), ['CO', 'SB']);

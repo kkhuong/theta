@@ -58,10 +58,12 @@ pub struct TableArgs {
 }
 
 impl TableArgs {
-    /// How many sit at the table; `None`: it names nobody but the two in the pot, who may not be all.
-    pub(super) fn dealt_in(&self) -> Option<usize> {
-        let others = self.other_stacks.len();
-        self.table_stacks.as_ref().map(Vec::len).or((others > 0).then_some(others + 2))
+    /// Nobody sits at the table but the two in the pot. `next_hands`: the equity model plays on from the table, which then is all there is.
+    pub(super) fn is_heads_up(&self, next_hands: bool) -> bool {
+        match &self.table_stacks {
+            Some(all) => all.len() == 2,
+            None => next_hands && self.other_stacks.iter().all(|&s| s <= 0.0),
+        }
     }
 }
 
@@ -164,20 +166,9 @@ struct Seating {
     count: usize,
 }
 
-/// Refuses `seats` (places in a table of `n`, the big blind last) of players who do not act in this order after the flop. `given`: how the call lists them.
+/// [`theta_preflop::positions::check_places`] of `seats`, places in `table_stacks` of `n` players. `given`: how the call lists them.
 pub fn in_order(seats: &[usize], n: usize, given: &str) -> Result<(), String> {
-    // After the flop the small blind acts first, then the big blind, then the others in order. The last seat but
-    // one is the button instead after a dead small blind: it acts first or last (but for two players).
-    let place = |s: usize| if s == n - 1 { 0 } else { s + 1 };
-    let either = |s: usize| n > 2 && s == n - 2;
-    if let Some(k) = seats.iter().position(|&s| either(s)).filter(|&k| k > 0 && k + 1 < seats.len()) {
-        return Err(format!("table: seat {} acts first after the flop (the small blind), or last (the button after a dead small blind), not between others: {given}, and the last seat of table_stacks is the big blind", seats[k]));
-    }
-    let others: Vec<usize> = seats.iter().copied().filter(|&s| !either(s)).collect();
-    match others.windows(2).find(|w| place(w[0]) > place(w[1])) {
-        Some(w) => Err(format!("table: seat {} acts before seat {} after the flop: {given}, and the last seat of table_stacks is the big blind", w[1], w[0])),
-        None => Ok(()),
-    }
+    theta_preflop::positions::check_places(seats, n).map_err(|e| format!("table: {e}: {given}, and the last seat of table_stacks is the big blind"))
 }
 
 /// Seats the table of a spot. `next_hands`: the model plays on from the seating, and is refused without one.

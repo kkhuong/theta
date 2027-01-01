@@ -125,8 +125,7 @@ impl Inputs {
     /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
     pub fn of_call(args: &Value) -> Result<Inputs, String> {
         let (mut call, _) = crate::postflop::read_call(args)?;
-        let seats = call.seats.clone();
-        let (_, folds) = crate::postflop::who_folded(&mut call)?;
+        let crate::postflop::Before { folds, seats, .. } = crate::postflop::who_folded(&mut call)?;
         let parsed = super::parse_with(&call, &super::Beside { folds, seats, ..Default::default() })?;
         parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
         Ok(parsed.inputs)

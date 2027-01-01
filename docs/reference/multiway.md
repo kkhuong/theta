@@ -111,9 +111,11 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
-**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Where every `name` is a seat (U9 to BB), or `table_stacks` gives each a
-`seat`, another order is refused: it would be another game. Heads-up (`seats.players` 2, or a table of two) the big blind comes first, as the button posts the small blind and is BTN or SB;
-with more dealt in, or nothing said, SB comes before BB. `postflop_solve` refuses `seats` with `oop` and `ip` the wrong way round by the same rule.
+**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Players whose `name` is a seat (U9 to BB; BU is BTN; GTO Wizard's UTG,
+UTG+1.. where `seats.players` says the table's size), or to whom `table_stacks` gives a `seat`, are refused in another order: it would be another game. A player with any other name is taken
+where the list has them. Heads-up the big blind comes first, as the button posts the small blind and is BTN or SB; with more dealt in, or nothing said, SB comes before BB. Two were dealt in
+where `seats.players` is 2, the table has two, `bunching` is "nobody folded" with two in the pot, or FGS or continuation plays on with nobody else at the table. Refused too: more players in
+the pot than were dealt in, and a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`). `postflop_solve` goes by the same rules for `seats`.
 
 ## Alike suits
 

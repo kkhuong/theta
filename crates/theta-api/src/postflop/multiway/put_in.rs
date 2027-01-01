@@ -5,7 +5,7 @@
 use super::*;
 use theta_postflop::multiway::payoff::Before;
 use theta_preflop::betting::{AnteType, BettingState};
-use theta_preflop::positions::Position;
+use theta_preflop::positions::{self, Position};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::bunching::Seats;
 
@@ -53,39 +53,36 @@ impl Table {
         Table { dead_sb: last || seats.and_then(|s| s.dead_sb).unwrap_or(false), behind, seat, whole: true }
     }
 
-    /// Of the seats a call names (`seats`: `in_pot`, `players`, `dead_sb`) for players with `stacks`, who act in the order of their places. (Not told how many
+    /// Of the seats a call names (`in_pot`, at the table `said`) for players with `stacks`, who act in the order of their places. (Not told how many
     /// were dealt in, the table is the players and the blinds: a folded player's part of a regular ante is then nobody's.)
-    pub fn named(seats: &Seats, stacks: &[i64]) -> Option<Table> {
+    pub fn named(seats: &Seats, said: positions::Table, stacks: &[i64]) -> Option<Table> {
         let mut in_pot = seats.in_pot.as_ref()?.iter().map(|name| Position::of(name)).collect::<Option<Vec<Position>>>()?;
-        in_pot.sort_unstable_by_key(|p| p.after_flop(seats.players));
-        in_pot.dedup_by_key(|p| p.after_flop(seats.players));
+        in_pot.sort_unstable_by_key(|p| p.after_flop(said.dealt_in));
         if in_pot.len() != stacks.len() {
             return None;
         }
-        // (Heads-up the button posts the small blind: nobody else is there.)
-        let heads_up = seats.players == Some(2);
-        let dead_sb = !heads_up && seats.dead_sb.unwrap_or(false);
-        if dead_sb && in_pot[0] == Position::SB {
-            return None;
-        }
-        let blinds = if heads_up || dead_sb { 1 } else { 2 };
-        let is_blind = |p: &Position| *p == Position::BB || !heads_up && *p == Position::SB;
-        let others = in_pot.iter().filter(|p| !is_blind(p)).count();
-        let n = seats.players.unwrap_or(0).max(others + blinds);
-        // (Preflop the others act first: where among them who folded sat changes nothing.)
-        let mut next = 0..;
-        let seat: Vec<usize> = in_pot
-            .iter()
-            .map(|p| match p {
-                Position::BB => n - 1,
-                Position::SB if !heads_up => n - 2,
-                _ => next.next().unwrap_or(0),
-            })
-            .collect();
+        let (n, seat) = places(&in_pot, said);
         let mut behind = vec![0; n];
         seat.iter().zip(stacks).for_each(|(&s, &x)| behind[s] = x);
-        Some(Table { behind, seat, dead_sb, whole: seats.players.is_some() })
+        Some(Table { behind, seat, dead_sb: said.dead_sb, whole: said.dealt_in.is_some() })
     }
+}
+
+/// How many sit at the table `said`, at least, and the place of each player of `in_pot` there (preflop order, the big blind last).
+fn places(in_pot: &[Position], said: positions::Table) -> (usize, Vec<usize>) {
+    // (Heads-up the button posts the small blind: it is the seat before the big blind, as everybody's who is no blind.)
+    let small_blind = said.dealt_in != Some(2) && !said.dead_sb;
+    let blinds = 1 + usize::from(small_blind);
+    let others = in_pot.iter().filter(|&&p| p != Position::BB && !(small_blind && p == Position::SB)).count();
+    let n = said.dealt_in.unwrap_or(0).max(others + blinds);
+    // (Preflop the others act first: where among them who folded sat changes nothing.)
+    let mut next = 0..;
+    let place = |p: &Position| match p {
+        Position::BB => n - 1,
+        Position::SB if small_blind => n - 2,
+        _ => next.next().unwrap_or(0),
+    };
+    (n, in_pot.iter().map(place).collect())
 }
 
 /// By player, of who folded, and what the call is told.

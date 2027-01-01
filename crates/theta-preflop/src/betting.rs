@@ -158,21 +158,7 @@ impl HandSetup {
     }
 }
 
-/// The seat that acts first after the flop at a table of `n` (seats in preflop order, the big blind last): the first
-/// one left of the button. The small blind; the big blind heads-up (the small blind is the button) and with a dead
-/// small blind. The one place this rule is written: everything that needs who is out of position asks here.
-pub fn first_after_flop(n: usize, skip_sb: bool) -> usize {
-    if n == 2 || skip_sb {
-        n - 1
-    } else {
-        n - 2
-    }
-}
-
-/// `seat`'s place in the order of play after the flop: 0 acts first, `n - 1` (the button) last.
-pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
-    (seat + n - first_after_flop(n, skip_sb)) % n
-}
+pub use crate::positions::{first_after_flop, postflop_place};
 
 /// The largest bet of a street and the size of its last full raise, from the bets and raises made (totals): TDA rules 45
 /// and 49A (decided by the owner 2026-12-24). `first`: the bet the street opens with (the blind or straddle; 0 after the

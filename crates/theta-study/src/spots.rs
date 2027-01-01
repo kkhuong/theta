@@ -1547,8 +1547,13 @@ impl SolveArgs {
 
     /// Refuses seats no table has, and OOP and IP the wrong way round.
     fn check_seats(&self) -> Result<(), String> {
-        let at_the_table = self.table.as_ref().and_then(icm::TableArgs::dealt_in);
-        self.seats.as_ref().map_or(Ok(()), |seats| seats.check(at_the_table))
+        self.seats.as_ref().map_or(Ok(()), |seats| seats.check(self.is_heads_up()))
+    }
+
+    /// Nobody was dealt in but the two in the pot, as the folds or the table say it.
+    fn is_heads_up(&self) -> bool {
+        let next_hands = self.equity.as_ref().is_some_and(|e| crate::equity::EquityArgs::read(e).is_ok_and(|e| e.plays_next_hands()));
+        self.bunching.as_ref().is_some_and(bunching::nobody_folded) || self.table.as_ref().unwrap_or(&Default::default()).is_heads_up(next_hands)
     }
 }
 

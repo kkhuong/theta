@@ -17,6 +17,7 @@ pub(crate) use theta_study::spots::{
     with_cash,
 };
 use theta_study::spots as hu;
+use theta_study::spots::bunching::Seats;
 
 // The 2-way operations: theta-study's, wrapped in theta-api's `Output`.
 pub(crate) fn solve(args: &Value) -> Result<Output, String> {
@@ -160,19 +161,31 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
     Ok((multiway::Call::read(&with_cash(&given)?)?, given))
 }
 
-/// Taken out of `call`: `bunching` as asked, and where it counts.
-fn who_folded(call: &mut multiway::Call) -> Result<(Option<Value>, Option<Value>), String> {
-    (call.cash, call.seats) = (None, None);
-    let asked = call.bunching.take();
+/// What a call says of the play before the flop.
+struct Before {
+    /// `bunching` as asked.
+    asked: Option<Value>,
+    /// The same, where it counts.
+    folds: Option<Value>,
+    /// `seats`, and where nobody folded how many that makes of those in the pot.
+    seats: Option<Seats>,
+}
+
+/// Taken out of `call`.
+fn who_folded(call: &mut multiway::Call) -> Result<Before, String> {
+    call.cash = None;
+    let (asked, mut seats) = (call.bunching.take(), call.seats.take());
+    if asked.as_ref().is_some_and(crate::postflop_bunching::nobody_folded) {
+        seats.get_or_insert_default().players.get_or_insert(call.players.len());
+    }
     let counts = asked.as_ref().map(crate::postflop_bunching::method).transpose()?.flatten().is_some();
-    Ok((asked.clone(), asked.filter(|_| counts)))
+    Ok(Before { folds: asked.clone().filter(|_| counts), asked, seats })
 }
 
 /// `given`: the settings for a save, as given (cash preset, bunching). `file`: the game of a file and how it was solved, which win over what `call` names;
 /// `passed_over`: what is to be said of it.
 fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, multiway::Contents)>, passed_over: Vec<String>) -> Result<Output, String> {
-    let seats = call.seats.clone();
-    let (asked, bunching) = who_folded(&mut call)?;
+    let Before { asked, folds: bunching, seats } = who_folded(&mut call)?;
     if call.save.is_some() {
         call.save_settings = given;
     }

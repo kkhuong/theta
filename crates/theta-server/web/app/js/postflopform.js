@@ -70,12 +70,16 @@ export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-be
 
 /** The players dealt in as far as the form says it: chosen, or the tournament's table; null: the charts' (8, or 9 with a U9). */
 function dealtOf(f) {
+  if (f.folded === NOBODY) return livePositions(f).length;
   if (Number(f.dealt) > 0) return Number(f.dealt);
   // Without a small blind there are names for eight; a ninth player's cards stay random.
   return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(deadSb(f) ? 8 : 9, tableSize(f)) : null;
 }
 /** Nobody sat in the small blind (a tournament's table, by its seats; a 3-way pot, by its positions). */
 const deadSb = (f) => (bySeat(f) || (!!f.live && !isTournament(f))) && !!f.deadSb;
+
+/** How many players can have been dealt in: no fewer than are in the pot. @returns {string[][]} value, label */
+export const dealtChoices = (f) => [['', 'Auto'], ...Array.from({ length: SEATS.length + 1 - livePositions(f).length }, (_, i) => String(i + livePositions(f).length)).map((n) => [n, `${n} players`])];
 
 /** Why the positions cannot say who folded, as a request to the user; null when they can. */
 export function seatsAsk(f) {
@@ -84,6 +88,8 @@ export function seatsAsk(f) {
   if (at.some((i) => i < 0)) return 'Choose every position';
   if (new Set(at).size < at.length) return 'Choose different positions';
   const n = Number(f.dealt);
+  if (n && n < at.length) return `Choose at least ${at.length} players dealt in`;
+  if (n === 2 && !(f.oopPos === 'BB' && ['BTN', 'SB'].includes(f.ipPos))) return 'With two players dealt in, choose BB and BTN';
   if (n > 2 && Math.min(...at) < SEATS.length - n - (deadSb(f) ? 1 : 0)) return `Choose positions of a ${n}-handed table`;
   return null;
 }
@@ -92,8 +98,10 @@ export function seatsAsk(f) {
 export function seatsArg(f) {
   if (seatsAsk(f)) return undefined;
   const n = dealtOf(f);
+  // With two dealt in the button posts the small blind: the seat has one name.
+  const seat = (/** @type {string} */ p) => (n === 2 && p === 'SB' ? 'BTN' : p);
   return {
-    ...(f.live ? { in_pot: [...f.live] } : { oop: f.oopPos, ip: f.ipPos }),
+    ...(f.live ? { in_pot: [...f.live] } : { oop: seat(f.oopPos), ip: seat(f.ipPos) }),
     ...(n ? { players: n } : {}), ...(deadSb(f) ? { dead_sb: true } : {}),
     ...(Number(f.depth) > 0 ? { depth_bb: Number(f.depth) } : {}),
     ...(f.potType && f.potType !== 'auto' ? { pot_type: f.potType } : {}),
