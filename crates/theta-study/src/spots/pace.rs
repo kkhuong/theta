@@ -50,7 +50,7 @@ impl Pace {
         let every = asked.check_every.filter(|n| *n > 0).map(Every::Iterations);
         let timing = asked.check_timing.or(file.map(|p| p.check_timing));
         Ok(Pace {
-            check_every: every.or(file.map(|p| p.check_every)).unwrap_or(Every::Growing { part_of_those_done: 0.25, least: 10, most: 50 }),
+            check_every: every.or(file.map(|p| p.check_every)).unwrap_or(Every::Growing { part_of_those_done: 0.25, least: 10, most: theta_postflop::settle::MOST_BETWEEN_CHECKS }),
             check_timing: timing.unwrap_or_else(|| theta_runtime::environment::CHECK_TIMING.or(CheckTiming::Predict)),
             spike_guard: guard.on,
             spike_grace: guard.grace,
