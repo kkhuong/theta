@@ -19,6 +19,8 @@ use theta_preflop::betting::{format_path, Action, ActionKind};
 use theta_preflop::tree::preview::{preview, Decision};
 use theta_library::jfmt::{fixed, DecimalFormat};
 use serde::{Deserialize, Serialize};
+use theta_runtime::objects::placed;
+use theta_runtime::warnings::Warning;
 use serde_json::{json, Value};
 
 #[derive(Deserialize)]
@@ -134,7 +136,7 @@ pub struct Preview {
     #[serde(skip_serializing_if = "Option::is_none")]
     lines: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    warnings: Vec<Value>,
+    warnings: Vec<Warning>,
 }
 
 /// Nodes of the engine's tree.
@@ -208,7 +210,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
 }
 
 fn shown(a: PreviewArgs) -> Result<Preview, String> {
-    let mut args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let mut args: NashArgs = placed(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let rounded = super::rounding_warnings(&args);
     let super::called::Called { setup, model, rules, script, .. } = super::called::called(&mut args)?;
     let players = setup.players();
@@ -312,6 +314,37 @@ pub(crate) fn memory_schema() -> Value {
     })
 }
 
+/// The engine a call names.
+#[derive(Deserialize)]
+struct Engine {
+    #[serde(default)]
+    engine: super::EngineArg,
+}
+
+/// What `nash` answers under `estimate_only`.
+#[derive(Deserialize)]
+struct Estimated {
+    memory: Memory,
+}
+
+#[derive(Deserialize)]
+struct Memory {
+    decisions: u64,
+    ends: Ends,
+    own: Bytes,
+    tables: Bytes,
+}
+
+#[derive(Deserialize)]
+struct Ends {
+    nodes: u64,
+}
+
+#[derive(Deserialize)]
+struct Bytes {
+    bytes: u64,
+}
+
 fn gb(b: u64) -> String {
     if b >= 1 << 30 { format!("{:.1} GB", b as f64 / (1u64 << 30) as f64) } else { format!("{:.0} MB", b as f64 / (1u64 << 20) as f64) }
 }
@@ -324,14 +357,13 @@ pub(crate) fn memory_run(args: &Value) -> Result<Output, String> {
     for k in ["save", "estimate_only", "plots", "export", "pio_export", "json_export"] {
         m.remove(k);
     }
-    let engine = m.get("engine").and_then(Value::as_str).unwrap_or("enumerated").to_string();
-    let (tree_bytes, tables_bytes, detail) = if engine == "monte_carlo" {
+    let Engine { engine } = placed(&nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let monte_carlo = matches!(engine, super::EngineArg::MonteCarlo);
+    let (tree_bytes, tables_bytes, detail) = if monte_carlo {
         let mut q = nash.clone();
         q["estimate_only"] = json!(true);
-        let e = crate::call("nash", &q)?.json;
-        let tree = e["memory"]["own"]["bytes"].as_u64().unwrap_or(0);
-        let counted = e["memory"]["tables"]["bytes"].as_u64().unwrap_or(0);
-        (tree, mc_tables_peak(counted), json!({"decisions": e["memory"]["decisions"], "ends": e["memory"]["ends"]["nodes"], "method": "the tree is counted, not built (nash estimate_only): bytes as this program holds them, and the run's lookup tables"}))
+        let Estimated { memory } = theta_runtime::words::part(&crate::call("nash", &q)?.json).map_err(|e| format!("the estimate: {e}"))?;
+        (memory.own.bytes, mc_tables_peak(memory.tables.bytes), json!({"decisions": memory.decisions, "ends": memory.ends.nodes, "method": "the tree is counted, not built (nash estimate_only): bytes as this program holds them, and the run's lookup tables"}))
     } else {
         let p = of(nash, 2_000_000)?;
         let actions: usize = p.decisions.iter().map(|d| d.actions.len()).sum();
@@ -349,7 +381,7 @@ pub(crate) fn memory_run(args: &Value) -> Result<Output, String> {
     let apple = cfg!(all(target_os = "macos", target_arch = "aarch64"));
     let why_cpu = "theta's GPU (Metal) path is the postflop DCFR kernel only; the preflop engines (enumerated and Monte Carlo) solve on the CPU, so there is no GPU mode for a preflop game, whole or a part at a time";
     let value = json!({
-        "engine": engine,
+        "engine": if monte_carlo { "monte_carlo" } else { "enumerated" },
         "ram": {"needed_bytes": needed, "needed": gb(needed), "tree_bytes": tree_bytes, "tables_bytes": tables_bytes, "program_bytes": BASE_BYTES,
                 "total_bytes": total, "available_bytes": available, "limit_bytes": limit, "fits": fits},
         "gpu": {"name": gpu_name, "unified_memory": apple, "memory_bytes": if apple { total } else { None },

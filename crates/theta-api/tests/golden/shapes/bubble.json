@@ -1,0 +1,31 @@
+{
+  "bubble_export": {
+    "file?": "string",
+    "format": "string",
+    "risk_premiums": {
+      "[]": {
+        "[]": [
+          "null",
+          "number"
+        ]
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "stacks_bb": {
+      "[]": "number"
+    },
+    "text": "string"
+  },
+  "bubble_factors": {
+    "bubble_factors": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    }
+  }
+}

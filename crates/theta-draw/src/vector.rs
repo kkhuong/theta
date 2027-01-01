@@ -522,7 +522,7 @@ pub(crate) fn kinds(max_draw: u8) -> Arc<Kinds> {
 #[inline]
 fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
     let mut lanes = [0f32; 8];
-    for (a, b) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+    for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
         for l in 0..8 {
             lanes[l] += a[l] * b[l];
         }
@@ -535,7 +535,7 @@ fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
 #[inline]
 fn pass(w: &mut [f32; RANK], right: &[f32; RANK], shown: f32, left: &[f32; RANK]) -> f32 {
     let mut lanes = [0f32; 8];
-    for ((w, r), x) in w.chunks_exact_mut(8).zip(right.chunks_exact(8)).zip(left.chunks_exact(8)) {
+    for ((w, r), x) in w.as_chunks_mut::<8>().0.iter_mut().zip(right.as_chunks::<8>().0).zip(left.as_chunks::<8>().0) {
         for l in 0..8 {
             let gain = shown * r[l];
             let tie = w[l] + gain;

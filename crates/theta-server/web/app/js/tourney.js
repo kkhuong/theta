@@ -204,7 +204,7 @@ function fromNash(a, f) {
   f.sb = Number(a.small_blind ?? a.big_blind / 2);
   // (What the arguments do not say is asked: '' is no kind.)
   f.ante = a.ante == null ? '' : Number(a.ante);
-  f.anteKind = a.ante == null ? '' : !(a.ante > 0) ? 'none' : { regular: 'all', bb_blind_first: 'bb', bb_ante_first: 'bb' }[a.ante_type] ?? '';
+  f.anteKind = a.ante == null ? '' : !(a.ante > 0) ? 'none' : /** @type {Record<string, string>} */ ({ regular: 'all', bb_blind_first: 'bb', bb_ante_first: 'bb' })[a.ante_type] ?? '';
   f.bbOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   const eq = a.equity || {};
   if (eq.model !== 'icm' && eq.model !== 'mtt_icm') throw new Error(`The spot's equity model is ${eq.model || 'chip EV'}; the quick form takes ICM and MTT ICM.`);
@@ -253,7 +253,7 @@ export function formFromSpotFile(d) {
   f.sb = Number(s.small_blind);
   f.bb = Number(s.big_blind);
   f.ante = s.ante == null ? '' : Number(s.ante);
-  f.anteKind = s.ante == null ? '' : !(f.ante > 0) ? 'none' : { per_player: 'all', bb_ante: 'bb' }[s.ante_kind] ?? '';
+  f.anteKind = s.ante == null ? '' : !(f.ante > 0) ? 'none' : /** @type {Record<string, string>} */ ({ per_player: 'all', bb_ante: 'bb' })[s.ante_kind] ?? '';
   f.bbOrder = req.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.entries = Number(s.entries ?? t.entries);
   f.left = Number(s.players_left);

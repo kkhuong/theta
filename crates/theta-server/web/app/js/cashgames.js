@@ -10,13 +10,16 @@ export const CASH_GAMES = {
 /** The cap of a rake without one: the preflop solver always takes a cap (0 would mean no rake). */
 export const NO_CAP = 1e9;
 /** A cap field (dollars; blank: none) as the solver takes it, and back. */
+/** @typedef {typeof CASH_GAMES['wa-1-3'] & { increment?: number }} Game @param {number | string | null | undefined} field */
 export const capChips = (field) => (field === '' || field == null ? NO_CAP : Number(field));
+/** @param {number | null | undefined} cap */
 export const capField = (cap) => (cap == null || cap >= NO_CAP ? '' : cap);
 
-export const cashGame = (id) => (Object.hasOwn(CASH_GAMES, id) ? CASH_GAMES[id] : null);
+/** @param {string} id @returns {Game | null} */
+export const cashGame = (id) => (Object.hasOwn(CASH_GAMES, id) ? CASH_GAMES[/** @type {keyof typeof CASH_GAMES} */ (id)] : null);
 
-/** The Cash form's fields of a game (the rake in percent, its cap in dollars). */
+/** The Cash form's fields of a game (the rake in percent, its cap in dollars). @param {string} id */
 export function cashFields(id) {
-  const { rake, ...g } = CASH_GAMES[id];
+  const { rake, ...g } = CASH_GAMES[/** @type {keyof typeof CASH_GAMES} */ (id)];
   return { ...g, rake: rake.fraction * 100, rakeCap: rake.cap, rakeType: rake.type };
 }

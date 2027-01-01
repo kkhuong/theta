@@ -147,7 +147,7 @@ impl Report {
         let path = path.as_ref();
         let doc = self.document(saved_at);
         let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
-        let more: Option<stored::OfTheSpot> = words::part(more).map_err(|e| format!("summary: {e}"))?;
+        let more: Option<stored::SpotSummary> = words::part(more).map_err(|e| format!("summary: {e}"))?;
         let mut summary = stored::summary(&doc, &more.unwrap_or_default());
         summary["board"] = json!(format!("{flops} flops"));
         let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;

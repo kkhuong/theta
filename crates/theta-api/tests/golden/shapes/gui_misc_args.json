@@ -1,0 +1,478 @@
+{
+  "duplicate_hand": {
+    "name": "string",
+    "original": "string",
+    "path": "string"
+  },
+  "ev_graph": {
+    "cumulative": "boolean",
+    "hrc_shows": "boolean",
+    "points": {
+      "[]": {
+        "class": "number",
+        "cumulative": "number",
+        "hand": "string",
+        "x": "number",
+        "y": "number"
+      }
+    },
+    "x_range": {
+      "[]": "number"
+    },
+    "y_range": {
+      "[]": "number"
+    }
+  },
+  "hand_config": {
+    "nash?": {
+      "ante": "number",
+      "big_blind": "number",
+      "engine": "string",
+      "equity": {
+        "model": "string"
+      },
+      "max_active": "number",
+      "moving_button": "boolean",
+      "postflop": {
+        "type": "string"
+      },
+      "skip_sb": "boolean",
+      "small_blind": "number",
+      "stacks": {
+        "[]": "number"
+      },
+      "straddle": "string",
+      "tree": {
+        "allow_sb_complete": "boolean",
+        "allowed_flats_per_raise": {
+          "[]": "number"
+        },
+        "preflop_allin_threshold": "number",
+        "preflop_sizes": {
+          "[]": "string"
+        },
+        "type": "string"
+      }
+    },
+    "notes?": {
+      "[]": []
+    },
+    "settings": {
+      "engine": {
+        "maxactive": "number",
+        "type": "string"
+      },
+      "eqmodel": {
+        "id": "string",
+        "raked": "boolean"
+      },
+      "handdata": {
+        "*": [
+          "boolean",
+          "string",
+          {
+            "[]": "number"
+          }
+        ]
+      },
+      "treeconfig": {
+        "mode": "string",
+        "postflop": {
+          "id": "string"
+        },
+        "preflop": {
+          "id": "string",
+          "settings": {
+            "*": [
+              "boolean",
+              "number",
+              {
+                "[]": [
+                  "number",
+                  "string"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "tree_restored?": "boolean"
+  },
+  "hand_histories": {
+    "files": {
+      "[]": {
+        "hands": "number",
+        "name": "string"
+      }
+    },
+    "hands": "number",
+    "output": "string"
+  },
+  "import_hands": {
+    "hands": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "player": "number",
+            "street": "number"
+          }
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "bounties": "null",
+        "date": "string",
+        "effective_stack": "number",
+        "hero": "number",
+        "hero_hand": "string",
+        "id": "string",
+        "moving_button": "boolean",
+        "name": "string",
+        "nash": {
+          "ante": "number",
+          "ante_type": "string",
+          "big_blind": "number",
+          "moving_button": "boolean",
+          "small_blind": "number",
+          "stacks": {
+            "[]": "number"
+          }
+        },
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "push_or_fold": "boolean",
+        "site": "string",
+        "skip_sb": "boolean",
+        "small_blind": "number",
+        "text": "string",
+        "tournament": {
+          "buy_in": "number",
+          "entrants": "number",
+          "fee": "number",
+          "first_hand": "string",
+          "id": "string",
+          "last_hand": "string"
+        }
+      }
+    },
+    "rejected": {
+      "[]": []
+    },
+    "unrecognized": "number"
+  },
+  "json_export": {
+    "files": {
+      "*": "string"
+    },
+    "nodes": {
+      "[]": {
+        "file": "string",
+        "node": "string"
+      }
+    }
+  },
+  "pio_export": {
+    "export_node": "number",
+    "export_path": "string",
+    "node": "number",
+    "path": "string",
+    "replaced_model": "string",
+    "text": "string"
+  },
+  "postflop_close": {
+    "closed": {
+      "[]": "string"
+    },
+    "open": {
+      "[]": []
+    }
+  },
+  "postflop_solve": {
+    "algorithm": "string",
+    "best_response": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "board": "string",
+    "exploitability": "number",
+    "exploitability_pct": "number",
+    "gain": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "game_value": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "handle": "string",
+    "isomorphic": "boolean",
+    "iterations": "number",
+    "pot": "number",
+    "pot_value": "number",
+    "root": {
+      "actions": {
+        "[]": {
+          "action": "string",
+          "allin?": "boolean",
+          "amount?": "number",
+          "ev": "number",
+          "frequency": "number",
+          "label": "string",
+          "pct_pot?": "number",
+          "size?": "string",
+          "street_to?": "number",
+          "to?": "number",
+          "token": "string"
+        }
+      },
+      "behind": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "board": "string",
+      "eqr_pot": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev_units": "string",
+      "grid": {
+        "*": {
+          "action_ev": {
+            "[]": "number"
+          },
+          "combos": "number",
+          "eqr": "number",
+          "equity": "number",
+          "ev": "number",
+          "strategy": {
+            "[]": "number"
+          }
+        }
+      },
+      "invested": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "line": {
+        "[]": []
+      },
+      "locked": "boolean",
+      "path": "string",
+      "player": "string",
+      "players": {
+        "ip": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "null",
+            "ev": "number"
+          }
+        },
+        "oop": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        }
+      },
+      "pot": "number",
+      "pot_start": "number",
+      "pot_value": "number",
+      "spr": "number",
+      "to_call": "number",
+      "type": "string"
+    },
+    "run": {
+      "accuracy_of": "string",
+      "bunching": {
+        "method": "string",
+        "reason": "string"
+      },
+      "cancelled": "boolean",
+      "check_times": {
+        "[]": []
+      },
+      "checks": {
+        "[]": []
+      },
+      "converged": "boolean",
+      "device": "string",
+      "device_note": "null",
+      "elapsed_ms": "number",
+      "estimate": {
+        "available_memory": "number",
+        "device": "string",
+        "est_iterations": "number",
+        "est_seconds": "number",
+        "est_seconds_range": {
+          "[]": "number"
+        },
+        "fits_in_memory": "boolean",
+        "hands": {
+          "[]": "number"
+        },
+        "isomorphic": "boolean",
+        "low_memory": "boolean",
+        "memory_bytes": "number",
+        "memory_bytes_compressed": "number",
+        "memory_bytes_full_tree": "number",
+        "memory_limit": "number",
+        "memory_parts": {
+          "base": "number",
+          "metadata": "number",
+          "rows": "number",
+          "scratch": "number",
+          "tables": "number"
+        },
+        "method": "string",
+        "nodes": "number",
+        "ram_bytes": "number",
+        "seconds_per_iteration": "number",
+        "storage": "string",
+        "storage_reason": "string",
+        "threads": "number"
+      },
+      "iterate_ms": "number",
+      "iterations": "number",
+      "target_exploitability_pct": "number",
+      "total_iterations": "number"
+    },
+    "stack": "number",
+    "tree": {
+      "isomorphic": "boolean",
+      "memory_mb": "number",
+      "nodes": "number"
+    },
+    "units": "string",
+    "weaker_side": {
+      "gain_pct": "number",
+      "player": "string"
+    },
+    "worst_gain": {
+      "gain": "number",
+      "gain_pct": "number",
+      "player": "string"
+    }
+  },
+  "review_hands": {
+    "failed": "number",
+    "hands": {
+      "[]": {
+        "decision": "string",
+        "eq_diff": "number",
+        "eq_diff_percent": "number",
+        "hero": "number",
+        "hero_cards": "string",
+        "hero_hand": "string",
+        "id": "string",
+        "in_range": "boolean",
+        "played": "boolean",
+        "range": "string",
+        "seats": {
+          "[]": "number"
+        },
+        "site": "string",
+        "stage": "number",
+        "verdict": "string"
+      }
+    },
+    "mistakes": "number",
+    "reviewed": "number",
+    "skipped": "number",
+    "warnings": "number"
+  },
+  "tracker_import": {
+    "dates": {
+      "[]": {
+        "date": "number",
+        "first": "number",
+        "last": "number"
+      }
+    },
+    "hands": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "player": "number",
+            "street": "number"
+          }
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "bounties": "null",
+        "date": "string",
+        "effective_stack": "number",
+        "hero": "number",
+        "hero_hand": "string",
+        "id": "string",
+        "moving_button": "boolean",
+        "name": "string",
+        "nash": {
+          "ante": "number",
+          "ante_type": "string",
+          "big_blind": "number",
+          "moving_button": "boolean",
+          "small_blind": "number",
+          "stacks": {
+            "[]": "number"
+          }
+        },
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "push_or_fold": "boolean",
+        "site": "string",
+        "skip_sb": "boolean",
+        "small_blind": "number",
+        "text": "string",
+        "tournament": {
+          "buy_in": "number",
+          "entrants": "number",
+          "fee": "number",
+          "first_hand": "string",
+          "id": "string",
+          "last_hand": "string"
+        }
+      }
+    },
+    "log": "string",
+    "sql": "string"
+  }
+}

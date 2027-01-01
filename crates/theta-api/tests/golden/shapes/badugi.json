@@ -1,0 +1,69 @@
+{
+  "badugi_deal": {
+    "hands": {
+      "[]": {
+        "cards": "string",
+        "dead": "string",
+        "key": "number",
+        "live": "string",
+        "name": "string",
+        "pat": "boolean",
+        "ranks": {
+          "[]": "number"
+        },
+        "size": "number"
+      }
+    }
+  },
+  "badugi_draw": {
+    "cards": "string",
+    "dead": "string",
+    "key": "number",
+    "live": "string",
+    "name": "string",
+    "pat": "boolean",
+    "ranks": {
+      "[]": "number"
+    },
+    "size": "number"
+  },
+  "badugi_hand": {
+    "cards": "string",
+    "dead": "string",
+    "key": "number",
+    "live": "string",
+    "name": "string",
+    "pat": "boolean",
+    "ranks": {
+      "[]": "number"
+    },
+    "size": "number"
+  },
+  "badugi_showdown": {
+    "hero": {
+      "cards": "string",
+      "dead": "string",
+      "key": "number",
+      "live": "string",
+      "name": "string",
+      "pat": "boolean",
+      "ranks": {
+        "[]": "number"
+      },
+      "size": "number"
+    },
+    "villain": {
+      "cards": "string",
+      "dead": "string",
+      "key": "number",
+      "live": "string",
+      "name": "string",
+      "pat": "boolean",
+      "ranks": {
+        "[]": "number"
+      },
+      "size": "number"
+    },
+    "winner": "number"
+  }
+}

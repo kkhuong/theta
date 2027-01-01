@@ -1,0 +1,700 @@
+{
+  "model_from_vault": {
+    "corrections?": {
+      "cells": "number",
+      "hand_rows": "number",
+      "measured_cells": "number",
+      "measured_samples": "number",
+      "tables": "number"
+    },
+    "decisions": "number",
+    "evidence": {
+      "estimated": "number",
+      "measured": "number",
+      "measured_samples": "number"
+    },
+    "hand_corrections?": "string",
+    "hands": "number",
+    "path?": "string",
+    "profile": {
+      "corrections?": {
+        "*": {
+          "vs_3bet?": {
+            "base": {
+              "allin": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "raise": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "allin": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raise": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          },
+          "vs_open": {
+            "base": {
+              "allin": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "raise": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "allin": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raise": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            },
+            "hands?": {
+              "[]": {
+                "allin": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "hand": "string",
+                "raise": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                }
+              }
+            },
+            "hands_base?": {
+              "allin": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "raise": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            }
+          }
+        }
+      },
+      "created?": "string",
+      "description": "string",
+      "kind": "string",
+      "name": "string",
+      "postflop": {
+        "any": {
+          "bet_size_pct?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "lead": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "raise_vs_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        },
+        "flop": {
+          "bet_size_pct?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "lead": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "raise_vs_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        },
+        "turn": {
+          "bet_size_pct?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "lead?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "raise_vs_bet?": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        }
+      },
+      "preflop": {
+        "*": {
+          "rfi?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise_to_bb": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          },
+          "vs_3bet?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          },
+          "vs_open?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise_x?": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "source": {
+        "vault": {
+          "db": "string",
+          "decisions": "number",
+          "filters": {
+            "format?": "string",
+            "since?": "string"
+          },
+          "hands": "number",
+          "min_n": "number",
+          "read": "string",
+          "who": "string"
+        }
+      },
+      "updated?": "string",
+      "version?": "number"
+    },
+    "saved?": "string",
+    "unreadable": "number"
+  },
+  "model_get": {
+    "corrections": {
+      "cells": "number",
+      "hand_rows": "number",
+      "measured_cells": "number",
+      "measured_samples": "number",
+      "tables": "number"
+    },
+    "evidence": {
+      "estimated": "number",
+      "measured": "number",
+      "measured_samples": "number"
+    },
+    "profile": {
+      "corrections": {
+        "*": {
+          "vs_3bet?": {
+            "base": {
+              "allin": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "raise": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "allin": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raise": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          },
+          "vs_open": {
+            "base": {
+              "allin": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "call": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "fold": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              },
+              "raise": {
+                "evidence": "string",
+                "n": "number",
+                "value": "number"
+              }
+            },
+            "cells": {
+              "[]": {
+                "allin": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "call": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "fold": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raise": {
+                  "evidence": "string",
+                  "n": "number",
+                  "value": "number"
+                },
+                "raiser": "string",
+                "size": "string",
+                "stack": "string"
+              }
+            }
+          }
+        }
+      },
+      "created": "string",
+      "description": "string",
+      "kind": "string",
+      "name": "string",
+      "postflop": {
+        "any": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "lead": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "raise_vs_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        },
+        "flop": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "fold_to_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "lead": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "raise_vs_bet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        },
+        "turn": {
+          "bet_size_pct": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          },
+          "cbet": {
+            "evidence": "string",
+            "n": "number",
+            "value": "number"
+          }
+        }
+      },
+      "preflop": {
+        "*": {
+          "rfi?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise_to_bb": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          },
+          "vs_3bet?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          },
+          "vs_open?": {
+            "allin": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "call": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "fold": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            },
+            "raise": {
+              "evidence": "string",
+              "n": "number",
+              "value": "number"
+            }
+          }
+        }
+      },
+      "source": {
+        "vault": {
+          "db": "string",
+          "decisions": "number",
+          "filters": {},
+          "hands": "number",
+          "min_n": "number",
+          "read": "string",
+          "who": "string"
+        }
+      },
+      "updated": "string",
+      "version": "number"
+    },
+    "vocabulary": {
+      "actions": {
+        "[]": "string"
+      },
+      "corrections": {
+        "hands": {
+          "[]": {
+            "key": "string",
+            "meaning": "string"
+          }
+        },
+        "lookup": {
+          "[]": "string"
+        },
+        "meaning": "string",
+        "raiser": {
+          "[]": "string"
+        },
+        "size": {
+          "[]": "string"
+        },
+        "spots": {
+          "[]": "string"
+        },
+        "stack": {
+          "[]": "string"
+        }
+      },
+      "evidence": {
+        "equilibrium": "string",
+        "estimated": "string",
+        "measured": "string"
+      },
+      "positions": {
+        "[]": "string"
+      },
+      "sizes": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "spots": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "stats": {
+        "[]": {
+          "key": "string",
+          "meaning": "string"
+        }
+      },
+      "streets": {
+        "[]": "string"
+      }
+    }
+  }
+}

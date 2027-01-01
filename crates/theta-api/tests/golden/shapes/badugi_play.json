@@ -1,0 +1,215 @@
+{
+  "badugi_play_act": {
+    "actor": "null",
+    "bot": "null",
+    "bot_kind": "string",
+    "bot_status": "string",
+    "bunching": "string",
+    "button": "number",
+    "cap": "boolean",
+    "draw_counts": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "draw_hint": "null",
+    "drawing": "boolean",
+    "draws_done": {
+      "[]": "number"
+    },
+    "hand_no": "number",
+    "hero": {
+      "cards": "string",
+      "live": "number",
+      "name": "string",
+      "size": "number"
+    },
+    "human": "number",
+    "last_exploitability": "null",
+    "last_iterations": "number",
+    "last_pot": "number",
+    "legal": {
+      "[]": []
+    },
+    "log": {
+      "[]": "string"
+    },
+    "phase": "string",
+    "pot": "number",
+    "session": "number",
+    "stacks": {
+      "[]": "number"
+    },
+    "street": "string",
+    "your_turn": "boolean"
+  },
+  "badugi_play_new": {
+    "actor": "number",
+    "bot": "null",
+    "bot_kind": "string",
+    "bot_status": "string",
+    "bunching": "string",
+    "button": "number",
+    "cap": "boolean",
+    "draw_counts": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "draw_hint": "null",
+    "drawing": "boolean",
+    "draws_done": {
+      "[]": "number"
+    },
+    "hand_no": "number",
+    "hero": {
+      "cards": "string",
+      "live": "number",
+      "name": "string",
+      "size": "number"
+    },
+    "human": "number",
+    "last_exploitability": "null",
+    "last_iterations": "number",
+    "last_pot": "number",
+    "legal": {
+      "[]": "string"
+    },
+    "log": {
+      "[]": "string"
+    },
+    "phase": "string",
+    "pot": "number",
+    "session": "number",
+    "stacks": {
+      "[]": "number"
+    },
+    "street": "string",
+    "your_turn": "boolean"
+  },
+  "badugi_play_next": {
+    "actor": "number",
+    "bot": "null",
+    "bot_kind": "string",
+    "bot_status": "string",
+    "bunching": "string",
+    "button": "number",
+    "cap": "boolean",
+    "draw_counts": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "draw_hint": "null",
+    "drawing": "boolean",
+    "draws_done": {
+      "[]": "number"
+    },
+    "hand_no": "number",
+    "hero": {
+      "cards": "string",
+      "live": "number",
+      "name": "string",
+      "size": "number"
+    },
+    "human": "number",
+    "last_exploitability": "null",
+    "last_iterations": "number",
+    "last_pot": "number",
+    "legal": {
+      "[]": "string"
+    },
+    "log": {
+      "[]": "string"
+    },
+    "phase": "string",
+    "pot": "number",
+    "session": "number",
+    "stacks": {
+      "[]": "number"
+    },
+    "street": "string",
+    "your_turn": "boolean"
+  },
+  "badugi_play_review": {
+    "decisions": {
+      "[]": {
+        "action": "string",
+        "cards": "string",
+        "draw": "boolean",
+        "error": "number",
+        "loss": "number",
+        "options": {
+          "[]": {
+            "action": "string",
+            "freq": "number",
+            "value": "number"
+          }
+        },
+        "source": "string",
+        "street": "string",
+        "verdict": "string"
+      }
+    },
+    "total_loss": "number"
+  },
+  "badugi_play_state": {
+    "actor": "number",
+    "bot": "null",
+    "bot_kind": "string",
+    "bot_status": "string",
+    "bunching": "string",
+    "button": "number",
+    "cap": "boolean",
+    "draw_counts": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "draw_hint": "null",
+    "drawing": "boolean",
+    "draws_done": {
+      "[]": "number"
+    },
+    "hand_no": "number",
+    "hero": {
+      "cards": "string",
+      "live": "number",
+      "name": "string",
+      "size": "number"
+    },
+    "human": "number",
+    "last_exploitability": "null",
+    "last_iterations": "number",
+    "last_pot": "number",
+    "legal": {
+      "[]": "string"
+    },
+    "log": {
+      "[]": "string"
+    },
+    "phase": "string",
+    "pot": "number",
+    "session": "number",
+    "stacks": {
+      "[]": "number"
+    },
+    "street": "string",
+    "your_turn": "boolean"
+  },
+  "badugi_solve_last_round": {
+    "bunching": "string",
+    "cards": "string",
+    "exploitability": "number",
+    "hands": "number",
+    "iterations": "number",
+    "name": "string",
+    "pot": "number",
+    "strategy": {
+      "[]": {
+        "action": "string",
+        "freq": "number"
+      }
+    }
+  }
+}

@@ -10,6 +10,9 @@
 
 import { h, clear, segmented, store, problemEl } from './ui.js';
 
+/** A tool of the page: its element, what ⌘/Ctrl+Enter runs, what takes the focus. @typedef {{ el: HTMLElement, run?: () => unknown, focus?: () => unknown }} Tool */
+
+/** @type {Array<[string, string, () => Promise<Tool>]>} */
 const TOOLS = [
   ['icm', 'ICM', () => import('./icm.js').then((m) => m.icmTool())],
   ['bubble', 'Bubble factors', () => import('./bubble.js').then((m) => m.bubbleTool())],
@@ -21,11 +24,13 @@ const TOOLS = [
 
 export function toolsPage() {
   const asked = new URLSearchParams(location.hash.split('?')[1] || '').get('tool');
-  let id = TOOLS.some(([t]) => t === asked) ? asked : store.get('tools.tab', 'icm');
+  let id = asked && TOOLS.some(([t]) => t === asked) ? asked : store.get('tools.tab', 'icm');
   if (!TOOLS.some(([t]) => t === id)) id = 'icm';
   const body = h('div', { class: 'tl-body' });
+  /** @type {Tool | null} */
   let current = null;
   let seq = 0;
+  /** @param {string} t */
   async function show(t) {
     id = t;
     store.set('tools.tab', t);
@@ -34,7 +39,7 @@ export function toolsPage() {
     const mine = ++seq;
     clear(body, h('p', { class: 'small muted' }, 'Loading…'));
     try {
-      const tool = await TOOLS.find(([x]) => x === t)[2]();
+      const tool = await (TOOLS.find(([x]) => x === t) ?? TOOLS[0])[2]();
       if (mine !== seq) return;
       current = tool;
       clear(body, tool.el);
@@ -48,6 +53,7 @@ export function toolsPage() {
     h('div', { class: 'row tl-top' }, h('h1', null, 'Tools'), tabs),
     body));
   show(id);
+  /** @param {KeyboardEvent} e */
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && current?.run) { current.run(); return true; }
     return false;

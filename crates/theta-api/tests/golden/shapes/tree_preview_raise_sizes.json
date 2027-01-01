@@ -1,0 +1,72 @@
+{
+  "tree_preview": {
+    "big_blind": "number",
+    "columns": {
+      "[]": "string"
+    },
+    "counts": {
+      "decisions": "number",
+      "ends": "number",
+      "flop": "number",
+      "nodes": "number",
+      "preflop": "number",
+      "river": "number",
+      "turn": "number"
+    },
+    "decisions": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in": "boolean",
+            "amount": "number",
+            "amount_bb": "number",
+            "amount_text": "string",
+            "child": [
+              "null",
+              "number"
+            ],
+            "kind": "string",
+            "label": "string"
+          }
+        },
+        "index": "number",
+        "parent": [
+          "null",
+          {
+            "[]": "number"
+          }
+        ],
+        "path": "string",
+        "player": "number",
+        "position": "string",
+        "rows": {
+          "[]": {
+            "[]": "number"
+          }
+        },
+        "seat": "string",
+        "street": "number",
+        "street_name": "string"
+      }
+    },
+    "lines?": {
+      "[]": "string"
+    },
+    "positions": {
+      "[]": "string"
+    },
+    "preview_decisions": "number",
+    "root_rows": {
+      "[]": {
+        "[]": "number"
+      }
+    },
+    "seats": {
+      "[]": "string"
+    },
+    "start_equity": {
+      "[]": "number"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "payout_ladder": {
+    "bands": {
+      "[]": {
+        "first": "number",
+        "last": "number",
+        "places": "string",
+        "prize": "number"
+      }
+    },
+    "entries?": "number",
+    "paid_share?": "number",
+    "payouts": {
+      "[]": "number"
+    },
+    "places_paid": "number",
+    "prize_pool": "number",
+    "source": "string"
+  }
+}

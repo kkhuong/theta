@@ -699,7 +699,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
 /// Config" file. Arguments that are not part of a hand's setup (iterations,
 /// locks, save, ..) are checked and otherwise ignored.
 pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
-    let a: NashArgs = NashArgs::deserialize(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
+    let a: NashArgs = theta_runtime::objects::placed(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = hand_of_arguments(&a)?;
     let players = setup.players();
     let model = a.equity.into_model(players, setup.grain)?;
@@ -825,7 +825,7 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
         let mut value = json!({"settings": settings});
         let rounded = NashArgs::deserialize(arguments).map(|a| super::rounding_warnings(&a)).unwrap_or_default();
         if !rounded.is_empty() {
-            value["warnings"] = Value::Array(rounded);
+            value["warnings"] = json!(rounded);
         }
         let mut text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
         if let Some(file) = &a.save {
@@ -856,7 +856,7 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
         write_settings(file, &settings)?;
         value["saved"] = json!(file);
     }
-    let mut text = serde_json::to_string_pretty(&value["nash"]).map_err(|e| e.to_string())?;
+    let mut text = serde_json::to_string_pretty(&arguments).map_err(|e| e.to_string())?;
     for note in &notes {
         text.push_str(&format!("\nnote: {}", note.replace("\n\n", " ")));
     }

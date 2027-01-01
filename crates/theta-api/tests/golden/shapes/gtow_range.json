@@ -1,0 +1,13 @@
+{
+  "gtow_range": {
+    "classes": {
+      "*": "number"
+    },
+    "combo_notation": "string",
+    "combos": "number",
+    "notation": "string",
+    "weights": {
+      "[]": "number"
+    }
+  }
+}
