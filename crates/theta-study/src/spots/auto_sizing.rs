@@ -147,11 +147,7 @@ fn preset_menus(name: &str, pot_type: &str) -> Result<[StreetPreset; 3], String>
 /// "flop", "turn,river" or ["turn", "river"] as street indices (0 flop .. 2 river), sorted.
 fn street_list(v: &Value, what: &str) -> Result<Vec<usize>, String> {
     let list: Vec<String> = match v {
-        Value::String(s) => s
-            .split([',', ' '])
-            .filter(|x| !x.is_empty())
-            .map(String::from)
-            .collect(),
+        Value::String(s) => super::bets::listed(s),
         Value::Array(x) => x
             .iter()
             .filter_map(|y| y.as_str().map(String::from))

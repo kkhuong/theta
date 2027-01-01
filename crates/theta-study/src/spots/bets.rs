@@ -31,6 +31,15 @@ pub const IN_POSITION: &str = "ip";
 
 // ---------------------------------------------------------------- a list of sizes
 
+/// The entries of a typed list, which commas or spaces part.
+pub(super) fn listed(text: &str) -> Vec<String> {
+    text.split([',', ' '])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect()
+}
+
 /// A list of sizes as it was typed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SizeList {
@@ -43,12 +52,7 @@ impl SizeList {
     /// "33,75,a", 75 or [33, "a"]; null: none. `what`: its place, for the error.
     pub fn read(v: &Value, what: &str) -> Result<SizeList, Error> {
         let sizes: Vec<String> = match v {
-            Value::String(text) => text
-                .split([',', ' '])
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .collect(),
+            Value::String(text) => listed(text),
             Value::Array(list) => list
                 .iter()
                 .map(|x| match x {

@@ -35,7 +35,7 @@ crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
 crates/theta-study/src/spots.rs | game | 7 | setup | the build of every spot, its estimate, the check of a call that is put off
 crates/theta-study/src/spots.rs | payoffs | 5 | setup | from the list
 crates/theta-study/src/spots.rs | rake | 5 | setup | from the list; put_on, of the prizes too
-crates/theta-study/src/spots.rs | tree | 7 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
+crates/theta-study/src/spots.rs | tree | 4 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
 crates/theta-study/src/spots/aside.rs | game | 2 | setup | an empty engine while a spot is set aside; it comes back from its file
 crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded players of the list
 crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
@@ -59,7 +59,7 @@ crates/theta-postflop/src/solver.rs | payoffs | 4 | engine | the same
 crates/theta-postflop/src/tree.rs | tree | 1 | engine | the empty settings
 crates/theta-preflop/src/nash/rnr.rs | trust | 2 | engine | the preflop solver's own
 crates/theta-study/src/spots/engine.rs | bunching | 2 | engine | wrappers of the solver's functions
-crates/theta-study/src/spots/engine.rs | tree | 12 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | tree | 13 | engine | wrappers of the solver's functions
 crates/theta-study/src/spots/engine.rs | trust | 2 | engine | wrappers of the solver's functions
 crates/theta-pio/src/session.rs | game | 9 | pio | Pio's commands one by one; the setup builds through them too
 crates/theta-pio/src/session.rs | payoffs | 1 | pio | Pio's commands one by one; the setup builds through them too
