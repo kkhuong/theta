@@ -1,0 +1,133 @@
+# Before the flop
+
+Contents: push or fold · ICM price of a call · satellites · bounties · opening ranges and charts · a player who strays
+
+## Push or fold
+
+`nash` without more: everyone may go all-in or fold. Exact. Right up to about 12 to 15bb, and for calling an all-in at any depth. Write the spot
+to a file, here six players with ICM, the button at 12bb:
+
+```sh
+cat > jam.json <<'JSON'
+{"stacks": [300000, 400000, 900000, 240000, 600000, 180000],
+ "big_blind": 20000, "small_blind": 10000, "ante": 20000, "ante_type": "bb_blind_first",
+ "equity": {"model": "icm", "payouts": [100000, 70000, 50000, 36000, 27000, 20000]},
+ "detail": ["evs"], "nodes": {"open": ["F, F, F"], "depth": 0}, "save": "jam.theta"}
+JSON
+theta --json call nash @jam.json > jam-answer.json
+# gives: seats ev exploitability nodes[].path nodes[].seat nodes[].actions[].action nodes[].actions[].frequency nodes[].actions[].range nodes[].actions[].ev
+theta call load '{"path": "jam.theta", "nodes": {"open": ["F, F, F"], "depth": 1}}' | cut -c1-200
+# the actions are named in the answer; R240000 is all-in here, C60000 a call of 60,000 more
+```
+
+- `nodes.open` names a decision by the actions before it: `"F, F, F"` is the fourth player after three folds. The names hold the chips (`R240000`),
+  so read them from the answer first: `"open": [""], "depth": 1` shows the first decision and the ones after it. The first decision is always shown too: read the last.
+- Solve once with `save`, then read other decisions with `load`; it takes no time.
+- **One hand.** `ev` has 169 numbers, each hand's gain over the first action, which is the fold. Its place with ranks 2 = 0 to A = 12:
+  a pair 14 × rank, suited 13 × high + low, offsuit 13 × low + high. A5o is 13 × 3 + 12 = 51:
+
+```sh
+jq -c '.nodes[-1].actions[] | {action, all_hands: .frequency, A5o: .ev[51]}' jam-answer.json
+```
+
+- Run it again with `"equity": {"model": "chip_ev"}` to show what ICM changes.
+- "I'm in the big blind, he jammed": open the line that leads there, `"F, R240000, F, F"`. Answer with the calling range and the hand's EV over folding.
+  Theta gives the jammer a balanced range. If he jams tighter or wider, fix it:
+
+```sh
+theta call nash '{"stacks": [1500, 1200, 4900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
+  "locks": [{"node": "", "action": "R1500", "range": "77+, ATs+, AJo+"}], "nodes": {"open": ["R1500, F"], "depth": 0}}' | cut -c1-200
+```
+
+## ICM: which model, and the price of a call
+
+- All the players left are at this table: `icm` with `payouts`.
+- More tables: `mtt_icm` with all `payouts` from first place down (every place by itself) and `other_stacks`, one number per player elsewhere. If the player
+  knows only the average, use that many average stacks and say so. Count: stacks here + other stacks = players left.
+- Payouts copied from a lobby: `payout_ladder` with `text` reads them. Places already paid out can be left out, as long as the order stays.
+- The blinds about to hit a short stack matter: `fgs` in place of `icm` plays the next hands; slower.
+
+`bubble_factors` gives how much dearer a lost chip is than a won one, for each pair. Needed equity = F × risk / (F × risk + win), where risk is what the
+call costs, win what is in the middle before it, and F the factor of the caller's row and the jammer's column. Compare with `equity` against the jamming range:
+
+```sh
+theta call bubble_factors '{"stacks": [3000, 1000, 2000, 1500, 2500],
+  "equity": {"model": "mtt_icm", "payouts": [9000, 6000, 4000, 2000, 2000, 2000, 2000, 2000, 2000], "other_stacks": [800, 4000, 2200, 1200, 3000, 1800, 2500]}}'
+```
+
+## Satellites
+
+`satellite`: the seats left to win, each worth the same, and the other tables' stacks. An EV of 0.92 is 92 % of a seat (with `seat_value` 1).
+
+```sh
+theta call nash '{"stacks": [2500, 1800, 2000, 400, 3000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
+  "equity": {"model": "satellite", "seats": 8, "seat_value": 1, "other_stacks": [1500, 900, 2200, 1200, 600]},
+  "nodes": {"open": ["F, F"], "depth": 0}}' | cut -c1-200
+```
+
+Near the end the jamming range is wide and the calling range tiny, AK and big pairs included. Read both, and remember that real players call wider: with a strong hand
+and a safe stack, check what the jam is worth if the big blind calls too wide (`locks` on the call) before you recommend it.
+
+## Bounties
+
+`bounty` goes inside `equity`, in the unit of the payouts.
+
+- `progressive`: `bounties` is what stands on each head, in the order of the stacks; `factor` is the share paid at once, the rest goes on the winner's head.
+- `knockout`: the same `amount` on every head. Mystery bounties: the average of what is left in the pool.
+- Near the money: `icm` or `mtt_icm` with the real payouts (and `other_bounty` for the other tables).
+- **Far from the money**, payouts unknown: work in chips. One prize of all the chips makes ICM equal to chips. Turn a bounty into chips by what a
+  starting stack cost: bounty ÷ (the buy-in's part for the prize pool) × starting stack. In a $100 PKO with $50 for prizes and 5,000 chips to start, $50 on a head is 5,000 chips.
+  Say that this is chip EV with bounties:
+
+```sh
+theta --json call nash '{"stacks": [3000, 1500, 4500], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
+  "equity": {"model": "icm", "payouts": [9000], "bounty": {"type": "progressive", "bounties": [5000, 5000, 5000]}},
+  "detail": ["evs"], "nodes": {"open": ["F, R1500"], "depth": 0}}' | jq -c '.nodes[-1].actions[] | {action, K9s: .ev[150]}'
+```
+
+Solve it once without the bounty to show how much wider it makes the call. You win only the bounty of a player you cover.
+
+## Opening ranges and range charts
+
+Raises, calls and play after the flop: the sampled engine (`monte_carlo`) with a tree and `postflop` `basic`. Without `postflop` every called pot is checked down, and
+opening ranges come out wrong, with far too many all-ins.
+
+**Leave out the players who have folded**: under chip EV the button's opening range with two players behind is a hand of three. Much faster, nearly the same
+(only the folded cards are ignored; say so). Under ICM keep the whole table.
+
+```sh
+cat > open.json <<'JSON'
+{"stacks": [2500, 2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
+ "engine": "monte_carlo", "iterations": 300000, "tree": {"type": "general", "sizes_open_bu": "2bb"}, "postflop": {"type": "basic"},
+ "nodes": {"depth": 0}, "save": "open.theta"}
+JSON
+jq '. + {estimate_only: true}' open.json > open-estimate.json
+theta call nash @open-estimate.json
+theta --json call nash @open.json > open-answer.json
+# gives: seats ev nodes[].actions[].range
+```
+
+- The hands dealt here are for a first look. For an answer take ten million or more, and again with another `seed`: what moves by more than a few percent is not settled.
+- Sizes: `theta ops nash.tree` (opens, 3-bets, 4-bets by seat, flat calls). Ask what sizes the player uses.
+- **A chart**: `range` turns each action's range into every hand's share of it.
+
+```sh
+theta --json call range '{"range": "22+, A2s+, KTo+, 98s:0.5"}' | jq -c '{fraction, K9o: .hands.K9o, "98s": .hands["98s"]}'
+# gives: fraction combos hands
+```
+
+  Draw 13 × 13, aces first: pairs on the diagonal, suited above it, offsuit below. Split a mixed cell by the shares, most aggressive
+  first; never round a mix to one action. Above it: seats, stacks, ante, chip EV or ICM, and each action's share of all hands. Check before you show it: AA never folds,
+  72o folds, and the shares add up to Theta's.
+- As a range for a flop solve: a player's range after one action is that action's `range`. After a second decision (he opened, then called a
+  3-bet) take `range_reached`, which counts how he got there:
+
+```sh
+theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "depth": 0}, "detail": ["reach"]}' | jq -c '.nodes[-1] | {path, seat}'
+# gives: nodes[].actions[].range_reached nodes[].actions[].combos
+```
+
+## A player who strays
+
+- A range you know: `locks`, as above; the others answer it.
+- A type: `models` puts a player type on a seat (`theta call model_list`: station, nit, maniac ..). Push or fold only, see `theta ops nash.models`.

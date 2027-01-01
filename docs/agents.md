@@ -12,6 +12,9 @@ Every feature is one **operation**: JSON arguments in, one JSON object out. All 
 to the same function (`theta_api::call`), so an operation gives the same result whichever way you call
 it.
 
+To answer a player's questions, start from the skill [skills/theta](../skills/theta/SKILL.md) (`scripts/install-skill.sh`): which operation for which
+question, what to ask first and how to read the answer. This guide is the reference behind it.
+
 | Front end | Use it when | Start |
 |---|---|---|
 | **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-website mcp --root DIR` |

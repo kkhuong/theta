@@ -180,6 +180,7 @@ tier_of() {
     results/*)
       top=${p#results/}; top=${top%%/*}
       case "$(results_read)" in *" $top "*) echo code ;; *) echo docs ;; esac; return ;;
+    skills/*) echo code; return ;;   # theta-cli's tests/skill.rs runs its commands
     *.md|*.tex|*.pdf|*.bib|pdf/*|docs/*|LICENSE|NOTICE|.gitignore) echo docs; return ;;
     scripts/*)
       case " $(echo $NO_GATE_SCRIPTS) " in *" ${p#scripts/} "*) echo scripts ;; *) echo code ;; esac; return ;;
