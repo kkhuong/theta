@@ -408,9 +408,10 @@ fn a_hand_of_odd_amounts_comes_back_whole() {
                     solved
                 };
                 let (blinds, chips) = (solve(1.0), solve(blind));
+                // (-1: null, a hand without a strategy, the same ones in both.)
                 let played = |v: &Value| -> Vec<f64> {
                     let nodes = v["nodes"].as_array().unwrap();
-                    nodes.iter().flat_map(|n| n["actions"].as_array().into_iter().flatten()).flat_map(|a| a["strategy"].as_array().unwrap()).map(|x| x.as_f64().unwrap()).collect()
+                    nodes.iter().flat_map(|n| n["actions"].as_array().into_iter().flatten()).flat_map(|a| a["strategy"].as_array().unwrap()).map(|x| x.as_f64().unwrap_or(-1.0)).collect()
                 };
                 let ev = |v: &Value, bb: f64| v["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() / bb).collect::<Vec<_>>();
                 let far = |a: &[f64], b: &[f64]| {

@@ -720,7 +720,7 @@ fn finish_after_locks(
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
 /// stopped, HRC's warnings, why a file that was asked for is not written (`theta_runtime::unsaved`), and what became of the rare spots.
-pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>, Option<Value>);
+pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>, Option<rarespots::Done>);
 
 /// The part of [`finish_monte_carlo`] that changes the hand: locks, sampling, branches, steps,
 /// and the files asked for.

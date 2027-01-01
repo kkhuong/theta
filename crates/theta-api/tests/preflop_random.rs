@@ -49,8 +49,9 @@ fn hand(d: &mut Dice, players: usize) -> Value {
     })
 }
 
+/// (-1: null, a hand without a strategy.)
 fn floats(v: &Value) -> Vec<f64> {
-    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
+    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(-1.0)).collect()
 }
 
 fn seeds(default: u64) -> u64 {

@@ -26,6 +26,23 @@ pub(crate) fn schema() -> Value {
     })
 }
 
+/// What became of the decisions: the answer's `rare_spots`.
+#[derive(serde::Serialize)]
+pub(crate) struct Done {
+    deals_each: u64,
+    finished: usize,
+    refused: Vec<Refused>,
+    /// Not come to: it was stopped.
+    left: usize,
+}
+
+#[derive(serde::Serialize)]
+struct Refused {
+    path: String,
+    seat: String,
+    why: String,
+}
+
 /// Refused before the first deal of the call: what `rare_spots` cannot do.
 pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::Compat) -> Result<(), String> {
     match arg.is_some() && compat.is_hrc() {
@@ -35,7 +52,7 @@ pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::
 }
 
 /// The run; its part of the answer, and whether it was stopped. None: the call asks for none.
-pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Value, bool)>, String> {
+pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, bool)>, String> {
     let Some(arg) = &a.rare_spots else { return Ok(None) };
     let to = branch::find_decision(solver, &arg.node)?;
     let spots = solver.unsolved_spots(to)?;
@@ -57,27 +74,23 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Value,
     let mut aim = Aim { seed: a.seed, threads: mc_threads(a).unwrap_or(1), stop, between: &mut between };
     let aimed = solver.aim_at(&spots, &mut aim);
     let seats = seat_names(solver.setup.players(), solver.setup.skip_sb);
-    let refused: Vec<Value> = aimed
-        .refused
-        .iter()
-        .map(|(at, why)| {
-            let node = &solver.nodes[*at];
-            json!({"path": node.path_string(), "seat": node.decision().map(|d| &seats[d.actor]), "why": why})
-        })
-        .collect();
-    let answer = json!({"deals_each": AIMED_DEALS, "finished": aimed.finished.len(), "refused": refused, "left": aimed.left.len()});
-    Ok(Some((answer, !aimed.left.is_empty())))
+    let refused = aimed.refused.into_iter().filter_map(|(at, why)| {
+        let node = &solver.nodes[at];
+        node.decision().map(|d| Refused { path: node.path_string(), seat: seats[d.actor].clone(), why })
+    });
+    let done = Done { deals_each: AIMED_DEALS, finished: aimed.finished.len(), refused: refused.collect(), left: aimed.left.len() };
+    Ok(Some((done, !aimed.left.is_empty())))
 }
 
 /// The answer's `rare_spots` and its lines in the text.
-pub(super) fn say(done: Option<Value>, value: &mut Value, text: &mut String) {
+pub(super) fn say(done: Option<Done>, value: &mut Value, text: &mut String) {
     let Some(done) = done else { return };
-    let refused = done["refused"].as_array().map_or(0, Vec::len);
-    text.push_str(&format!("\nrare spots: {} solved with {} deals each, {refused} refused, {} left\n", done["finished"], done["deals_each"], done["left"]));
-    for r in done["refused"].as_array().into_iter().flatten() {
-        text.push_str(&format!("  {} {}: {}\n", r["path"].as_str().unwrap_or(""), r["seat"].as_str().unwrap_or(""), r["why"].as_str().unwrap_or("")));
+    let Done { deals_each, finished, refused, left } = &done;
+    text.push_str(&format!("\nrare spots: {finished} solved with {deals_each} deals each, {} refused, {left} left\n", refused.len()));
+    for Refused { path, seat, why } in refused {
+        text.push_str(&format!("  {path} {seat}: {why}\n"));
     }
-    value["rare_spots"] = done;
+    value["rare_spots"] = json!(done);
 }
 
 #[cfg(test)]
