@@ -4,7 +4,7 @@ WSOP Badugi engine (layer 1). Rules first: deal, blinds, limit betting, raise ca
 
 - `rules/`: one hand, dealt and played by the rules.
 - `hands/`: hands by number, suit twins (`classes`), what a hand is worth to draw to (`draw_value`), ranges.
-- `solve/`: the public tree (`tree`), the exact last round (`last_round`, `showdown`), a whole hand by dealt pairs (`pairs`) or by whole ranges (`ranges`), two to six players with whole ranges (`table`, saved by `table_file`, found by `library`), three players by dealing (`multiway`, kept to compare with), a saved strategy (`blueprint`), and a tiny game solved exactly to grade them (`referee`, tests only).
+- `solve/`: the public tree (`tree`), the exact last round (`last_round`, `showdown`), a whole hand by dealt pairs (`pairs`) or by whole ranges (`ranges`), two to six players with whole ranges (`table/`: the game, what a decision looks like, the trainer, its strategy, and both on disk), the trained strategies a computer has (`library`), a saved strategy (`blueprint`), and a tiny game solved exactly to grade them (`referee`, tests only).
 
 Play against a bot is `theta-play`'s `badugi`. File names in the notes below are those of their day.
 
@@ -265,3 +265,9 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 4. **What could change that should not?** Trainings under way: files with short sums (`THBDTT05`) are read and go on with the same regrets and guesses (`a_training_with_shorter_sums_goes_on`). A real 2-max training of 109,660 passes, gone on with by both programs for 1,600 more, plays alike within 0.002 chips a hand.
 5. **Regrets stay `f32`:** where a choice is close they swing around 0 and stay small beside what a pass adds.
 
+## Think-through, one solver for larger tables, in parts (2027-01-01)
+
+1. **Who else uses this?** `multiway.rs` (three players, by dealing) was used by its own tests alone; `table` plays any number of players, was checked against counting by hand and by two reviews, and is what is trained. It is gone, and with it the exact best response on tiny three-player decks: what a responder wins (`grade_table`) is the measure on the full deck.
+2. **`table.rs` is a folder** by what its parts know: a view knows nothing of training, a strategy nothing of trainers. `BlueprintError` was the error of every kept file and is `StoreError`.
+3. **What could change that should not?** The bytes of files and views: `a_file_says_what_it_is_of`, `views_are_made_as_they_always_were` and the strategies of trainings under way, which still open.
+4. **A strategy stays in its file** in Study (`open_filed`): it is checked whole once, then read a decision at a time. Trainers and matches hold it in memory (`open`).

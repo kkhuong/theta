@@ -1,7 +1,8 @@
-//! Why a solver refuses a game or a question.
+//! Why a solver refuses a game or a question, and why a strategy is not kept.
 
 use crate::rules::RuleError;
 use std::fmt;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SolveError {
@@ -117,5 +118,60 @@ impl std::error::Error for SolveError {
 impl From<RuleError> for SolveError {
     fn from(e: RuleError) -> Self {
         SolveError::Rules(e)
+    }
+}
+
+/// Why a strategy or a training is not made, saved or read.
+#[derive(Clone, Debug)]
+pub enum StoreError {
+    Solve(SolveError),
+    /// Settings that no file can be kept of.
+    Unsuited,
+    NotOne,
+    EndsEarly,
+    Damaged,
+    OtherGame,
+    Misfit,
+    File(Arc<std::io::Error>),
+    /// The training panicked.
+    Fault,
+}
+
+impl StoreError {
+    pub(super) fn file(e: std::io::Error) -> Self {
+        Self::File(Arc::new(e))
+    }
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use StoreError::*;
+        match self {
+            Solve(e) => e.fmt(f),
+            Unsuited => f.write_str("a kept strategy needs the full deck, groups of hands, merged lines and the two-choice menu, and plays for every seat"),
+            NotOne => f.write_str("not a Badugi strategy or training"),
+            EndsEarly => f.write_str("the file ends early"),
+            Damaged => f.write_str("the file is damaged"),
+            OtherGame => f.write_str("the file was made for another game"),
+            Misfit => f.write_str("a row of the file does not fit the tree"),
+            File(e) => write!(f, "the file: {e}"),
+            Fault => f.write_str("training stopped on a fault"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            StoreError::Solve(e) => Some(e),
+            StoreError::File(e) => Some(&**e),
+            _ => None,
+        }
+    }
+}
+
+impl From<SolveError> for StoreError {
+    fn from(e: SolveError) -> Self {
+        Self::Solve(e)
     }
 }

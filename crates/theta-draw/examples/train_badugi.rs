@@ -6,10 +6,11 @@
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use theta_draw::solve::blueprint::{Blueprint, BlueprintError};
+use theta_draw::solve::blueprint::Blueprint;
 use theta_draw::solve::pairs::SamplerSpec;
 use theta_draw::solve::ranges::RangeTrainer;
 use theta_draw::solve::strategy::Trainer;
+use theta_draw::solve::StoreError;
 
 const STACK: u32 = 200;
 const SEED: u64 = 1;
@@ -17,7 +18,7 @@ const SAVE_EVERY: Duration = Duration::from_secs(15 * 60);
 /// Between looks at the clock.
 const STEP: u64 = 100;
 
-fn main() -> Result<(), BlueprintError> {
+fn main() -> Result<(), StoreError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [out, hours, rest @ ..] = &args[..] else {
         eprintln!("train_badugi OUT_FOLDER HOURS [THREADS]");

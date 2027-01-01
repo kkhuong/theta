@@ -3,10 +3,13 @@
 //! A file says what it is of ([`TableSpec::describe`]) and brings the draw each hand was offered, from which the kinds
 //! of hands follow. So it can be read by a later program and on another computer.
 
-use super::blueprint::BlueprintError;
-use super::checkpoint::Sums;
-use super::kinds::{kinds_with, Labels};
-use super::table::{Chances, Guess, Row, TableSpec, TableStrategy, TableTrainer, View, VIEW_BYTES};
+use super::super::checkpoint::Sums;
+use super::super::error::StoreError;
+use super::super::kinds::{kinds_with, Labels};
+use super::spec::TableSpec;
+use super::strategy::{Chances, TableStrategy};
+use super::trainer::{Guess, Row, TableTrainer};
+use super::view::{View, VIEW_BYTES};
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::Rng;
 use std::collections::HashMap;
@@ -35,8 +38,8 @@ fn write(
     labels: &Labels,
     numbers: &[u64],
     rows: impl FnOnce(&mut Output) -> std::io::Result<()>,
-) -> Result<(), BlueprintError> {
-    theta_runtime::files::write_whole_with(path, true, BlueprintError::file, |out| {
+) -> Result<(), StoreError> {
+    theta_runtime::files::write_whole_with(path, true, StoreError::file, |out| {
         let mut out = Sums { file: out, sum: 0 };
         (|| {
             out.put(&magic)?;
@@ -53,7 +56,7 @@ fn write(
             let sum = out.sum;
             out.file.write_all(&sum.to_le_bytes())
         })()
-        .map_err(BlueprintError::file)
+        .map_err(StoreError::file)
     })
 }
 
@@ -64,8 +67,8 @@ fn open(
     path: &Path,
     magics: &[Magic],
     spec: &TableSpec,
-) -> Result<(Input, Arc<Labels>, Magic), BlueprintError> {
-    let file = std::fs::File::open(path).map_err(BlueprintError::file)?;
+) -> Result<(Input, Arc<Labels>, Magic), StoreError> {
+    let file = std::fs::File::open(path).map_err(StoreError::file)?;
     let mut file = Sums {
         file: BufReader::with_capacity(1 << 20, file),
         sum: 0,
@@ -73,42 +76,42 @@ fn open(
     let mut found = Magic::default();
     file.take(&mut found)?;
     if !magics.contains(&found) {
-        return Err(BlueprintError::NotOne);
+        return Err(StoreError::NotOne);
     }
     let words = file.word()? as usize;
     if words > MOST_WORDS {
-        return Err(BlueprintError::Damaged);
+        return Err(StoreError::Damaged);
     }
     let mut game = vec![0u8; words];
     file.take(&mut game)?;
     if game != spec.describe().as_bytes() {
-        return Err(BlueprintError::OtherGame);
+        return Err(StoreError::OtherGame);
     }
     let mut second = vec![[0u8; 4]; Classes::get().count()];
     file.take(second.as_flattened_mut())?;
     if second.as_flattened().iter().any(|&m| m > 15) {
-        return Err(BlueprintError::Damaged);
+        return Err(StoreError::Damaged);
     }
     let labels = Labels::with(second);
     // The ranking of hands or the numbering of suit classes changed: the rows would belong to other hands.
     if file.word()? != labels.print() {
-        return Err(BlueprintError::OtherGame);
+        return Err(StoreError::OtherGame);
     }
     file.word()?;
     file.word()?;
     Ok((file, Arc::new(labels), found))
 }
 
-fn view<F: Read>(file: &mut Sums<F>) -> Result<View, BlueprintError> {
+fn view<F: Read>(file: &mut Sums<F>) -> Result<View, StoreError> {
     let mut b = [0u8; VIEW_BYTES];
     file.take(&mut b)?;
     Ok(View::from_bytes(&b))
 }
 
-fn sums(file: &mut Input, most: usize) -> Result<Vec<f64>, BlueprintError> {
+fn sums(file: &mut Input, most: usize) -> Result<Vec<f64>, StoreError> {
     let n = file.word()? as usize;
     if n > most {
-        return Err(BlueprintError::Damaged);
+        return Err(StoreError::Damaged);
     }
     let mut bytes = vec![0u8; 8 * n];
     file.take(&mut bytes)?;
@@ -120,12 +123,12 @@ fn sums(file: &mut Input, most: usize) -> Result<Vec<f64>, BlueprintError> {
         .collect())
 }
 
-fn check(mut file: Input) -> Result<std::fs::File, BlueprintError> {
+fn check(mut file: Input) -> Result<std::fs::File, StoreError> {
     let sum = file.sum;
     if file.word()? == sum {
         Ok(file.file.into_inner())
     } else {
-        Err(BlueprintError::Damaged)
+        Err(StoreError::Damaged)
     }
 }
 
@@ -141,13 +144,13 @@ fn sorted<'a, T: 'a>(
 impl TableTrainer {
     /// Write everything learned. The file at `path` is replaced only once the new one is whole. A responder is not
     /// kept: read back, it would pass for a strategy of its own.
-    pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
         self.save_as(path, TRAINING)
     }
 
-    fn save_as(&self, path: &Path, magic: Magic) -> Result<(), BlueprintError> {
+    fn save_as(&self, path: &Path, magic: Magic) -> Result<(), StoreError> {
         if self.against.is_some() {
-            return Err(BlueprintError::Unsuited);
+            return Err(StoreError::Unsuited);
         }
         write(
             path,
@@ -179,7 +182,7 @@ impl TableTrainer {
     }
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
-    pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
+    pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
         let (mut file, labels, magic) = open(path, &[TRAINING, SHORT_TRAINING], &spec)?;
         let mut t = TableTrainer::with(spec, kinds_with(&labels))?;
         t.iters = file.word()?;
@@ -227,10 +230,10 @@ impl TableTrainer {
 }
 
 impl TableStrategy {
-    pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
         // One that lies in a file is there already.
         let Chances::Held(rows) = &self.rows else {
-            return Err(BlueprintError::Unsuited);
+            return Err(StoreError::Unsuited);
         };
         write(
             path,
@@ -250,7 +253,7 @@ impl TableStrategy {
     }
 
     /// Read a strategy of `spec`. A file from another game or grouping is refused.
-    pub fn open(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
+    pub fn open(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
         let mut rows = HashMap::new();
         let (s, _) = Self::read(spec, path, |view, _, row| {
             rows.insert(view, row.to_vec());
@@ -262,7 +265,7 @@ impl TableStrategy {
     }
 
     /// The same, leaving the chances in the file: for one who looks at few decisions. The file is still checked whole.
-    pub fn open_filed(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
+    pub fn open_filed(spec: TableSpec, path: &Path) -> Result<Self, StoreError> {
         let mut at = HashMap::new();
         let (s, file) = Self::read(spec, path, |view, start, row| {
             at.insert(view, (start, row.len()));
@@ -281,7 +284,7 @@ impl TableStrategy {
         spec: TableSpec,
         path: &Path,
         mut each: impl FnMut(View, u64, &[u8]),
-    ) -> Result<(Self, std::fs::File), BlueprintError> {
+    ) -> Result<(Self, std::fs::File), StoreError> {
         let (mut file, labels, _) = open(path, &[STRATEGY], &spec)?;
         let kinds = labels.len();
         let s = TableStrategy {
@@ -295,9 +298,9 @@ impl TableStrategy {
             let view = view(&mut file)?;
             let n = file.word()? as usize;
             if n == 0 || !n.is_multiple_of(kinds) || n > MOST_ACTIONS * kinds {
-                return Err(BlueprintError::Damaged);
+                return Err(StoreError::Damaged);
             }
-            let start = file.file.stream_position().map_err(BlueprintError::file)?;
+            let start = file.file.stream_position().map_err(StoreError::file)?;
             row.resize(n, 0);
             file.take(&mut row)?;
             each(view, start, &row);
@@ -369,11 +372,11 @@ mod tests {
         };
         assert!(matches!(
             TableTrainer::resume(other, &a),
-            Err(BlueprintError::OtherGame)
+            Err(StoreError::OtherGame)
         ));
         assert!(matches!(
             TableStrategy::open(spec.clone(), &a),
-            Err(BlueprintError::NotOne)
+            Err(StoreError::NotOne)
         ));
         let mut bytes = std::fs::read(&kept).unwrap();
         let at = bytes.len() - 100;
@@ -381,12 +384,12 @@ mod tests {
         std::fs::write(&kept, &bytes).unwrap();
         assert!(matches!(
             TableStrategy::open(spec.clone(), &kept),
-            Err(BlueprintError::Damaged)
+            Err(StoreError::Damaged)
         ));
         std::fs::write(&kept, &bytes[..bytes.len() / 2]).unwrap();
         assert!(matches!(
             TableStrategy::open(spec, &kept),
-            Err(BlueprintError::EndsEarly)
+            Err(StoreError::EndsEarly)
         ));
     }
 

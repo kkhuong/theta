@@ -7,14 +7,14 @@
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use theta_draw::solve::blueprint::BlueprintError;
 use theta_draw::solve::table::{TableSpec, TableTrainer};
+use theta_draw::solve::StoreError;
 
 const SAVE_EVERY: Duration = Duration::from_secs(30 * 60);
 /// Between looks at the clock.
 const STEP: u64 = 20;
 
-fn main() -> Result<(), BlueprintError> {
+fn main() -> Result<(), StoreError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [out, hours, players, rest @ ..] = &args[..] else {
         usage()
@@ -33,7 +33,7 @@ fn main() -> Result<(), BlueprintError> {
         Some(Err(_)) => usage(),
     };
     let out = PathBuf::from(out);
-    std::fs::create_dir_all(&out).map_err(|e| BlueprintError::File(e.into()))?;
+    std::fs::create_dir_all(&out).map_err(|e| StoreError::File(e.into()))?;
     let state = out.join("state.bin");
     let mut trainer = if state.exists() {
         TableTrainer::resume(spec, &state)?
@@ -67,8 +67,8 @@ fn main() -> Result<(), BlueprintError> {
 }
 
 /// The training to go on from, the one before it, the strategy, and what they are of.
-fn save(trainer: &TableTrainer, out: &Path) -> Result<(), BlueprintError> {
-    let io = |e: std::io::Error| BlueprintError::File(e.into());
+fn save(trainer: &TableTrainer, out: &Path) -> Result<(), StoreError> {
+    let io = |e: std::io::Error| StoreError::File(e.into());
     let state = out.join("state.bin");
     if state.exists() {
         let before = out.join("state-before.bin");

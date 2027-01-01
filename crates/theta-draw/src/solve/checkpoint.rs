@@ -1,7 +1,8 @@
 //! The whole state of a [`RangeTrainer`] in a file, so that a long training goes on where it stopped, with the same
 //! bits as if it never had.
 
-use super::blueprint::{checksum, fingerprint, BlueprintError};
+use super::blueprint::{checksum, fingerprint};
+use super::error::StoreError;
 use super::pairs::SamplerSpec;
 use super::ranges::RangeTrainer;
 use crate::hands::draw_value::Rng;
@@ -39,24 +40,24 @@ impl<F: Write> Sums<F> {
 }
 
 impl<F: Read> Sums<F> {
-    pub fn take(&mut self, bytes: &mut [u8]) -> Result<(), BlueprintError> {
+    pub fn take(&mut self, bytes: &mut [u8]) -> Result<(), StoreError> {
         self.file
             .read_exact(bytes)
-            .map_err(|_| BlueprintError::EndsEarly)?;
+            .map_err(|_| StoreError::EndsEarly)?;
         self.add(bytes);
         Ok(())
     }
 
-    pub fn word(&mut self) -> Result<u64, BlueprintError> {
+    pub fn word(&mut self) -> Result<u64, StoreError> {
         let mut b = [0u8; 8];
         self.take(&mut b)?;
         Ok(u64::from_le_bytes(b))
     }
 
-    pub fn take_list(&mut self, most: usize) -> Result<Vec<f32>, BlueprintError> {
+    pub fn take_list(&mut self, most: usize) -> Result<Vec<f32>, StoreError> {
         let n = self.word()? as usize;
         if n > most {
-            return Err(BlueprintError::Damaged);
+            return Err(StoreError::Damaged);
         }
         let mut bytes = vec![0u8; 4 * n];
         self.take(&mut bytes)?;
@@ -71,8 +72,8 @@ impl<F: Read> Sums<F> {
 
 impl RangeTrainer {
     /// Write everything learned. The file at `path` is replaced only once the new one is whole.
-    pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
-        theta_runtime::files::write_whole_with(path, true, BlueprintError::file, |out| {
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+        theta_runtime::files::write_whole_with(path, true, StoreError::file, |out| {
             let mut out = Sums { file: out, sum: 0 };
             (|| {
                 out.put(MAGIC)?;
@@ -89,14 +90,14 @@ impl RangeTrainer {
                 let sum = out.sum;
                 out.file.write_all(&sum.to_le_bytes())
             })()
-            .map_err(BlueprintError::file)
+            .map_err(StoreError::file)
         })
     }
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
-    pub fn resume(spec: SamplerSpec, path: &Path) -> Result<Self, BlueprintError> {
+    pub fn resume(spec: SamplerSpec, path: &Path) -> Result<Self, StoreError> {
         let mut t = RangeTrainer::new(spec)?;
-        let file = std::fs::File::open(path).map_err(BlueprintError::file)?;
+        let file = std::fs::File::open(path).map_err(StoreError::file)?;
         let mut file = Sums {
             file: BufReader::with_capacity(1 << 20, file),
             sum: 0,
@@ -104,10 +105,10 @@ impl RangeTrainer {
         let mut magic = [0u8; 8];
         file.take(&mut magic)?;
         if &magic != MAGIC {
-            return Err(BlueprintError::NotOne);
+            return Err(StoreError::NotOne);
         }
         if file.word()? != fingerprint(&t.s.g) {
-            return Err(BlueprintError::OtherGame);
+            return Err(StoreError::OtherGame);
         }
         t.iters = file.word()?;
         t.s.rng = Rng::new(file.word()?);
@@ -121,7 +122,7 @@ impl RangeTrainer {
         }
         let sum = file.sum;
         if file.word()? != sum {
-            return Err(BlueprintError::Damaged);
+            return Err(StoreError::Damaged);
         }
         Ok(t)
     }
@@ -157,7 +158,7 @@ mod tests {
         other.cuts.merge = Some(Memory::default());
         assert!(matches!(
             RangeTrainer::resume(other, &path),
-            Err(BlueprintError::OtherGame)
+            Err(StoreError::OtherGame)
         ));
         let mut bytes = std::fs::read(&path).unwrap();
         let at = bytes.len() - 100;
@@ -165,12 +166,12 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
         assert!(matches!(
             RangeTrainer::resume(spec.clone(), &path),
-            Err(BlueprintError::Damaged)
+            Err(StoreError::Damaged)
         ));
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
         assert!(matches!(
             RangeTrainer::resume(spec, &path),
-            Err(BlueprintError::EndsEarly)
+            Err(StoreError::EndsEarly)
         ));
     }
 }

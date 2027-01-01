@@ -4,7 +4,6 @@
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`table`]: two to six players, with whole ranges.
-//! - [`multiway`]: three players, by dealing.
 //! - [`strategy`]: what a trainer makes, small and read-only, and the one face of all trainers.
 //! - [`library`]: the strategies of larger tables this computer has.
 //! - [`blueprint`]: a strategy for a whole hand, saved and read. [`spot`]: one decision of it, for study.
@@ -15,7 +14,6 @@ mod error;
 mod kinds;
 pub mod last_round;
 pub mod library;
-pub mod multiway;
 pub mod pairs;
 pub mod ranges;
 #[cfg(test)]
@@ -24,7 +22,6 @@ pub mod showdown;
 pub mod spot;
 pub mod strategy;
 pub mod table;
-mod table_file;
 pub mod tree;
 
-pub use error::SolveError;
+pub use error::{SolveError, StoreError};

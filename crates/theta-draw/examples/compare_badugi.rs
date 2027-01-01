@@ -4,13 +4,14 @@
 
 use theta_draw::hands::draw_value::Rng;
 use theta_draw::rules::{Hand, Setup};
-use theta_draw::solve::blueprint::{Blueprint, BlueprintError, PLAY_STACK};
+use theta_draw::solve::blueprint::{Blueprint, PLAY_STACK};
 use theta_draw::solve::pairs::SamplerSpec;
 use theta_draw::solve::table::{play, Player};
+use theta_draw::solve::StoreError;
 
 /// A strategy of either way of training.
-fn read(path: &str) -> Result<Blueprint, BlueprintError> {
-    let bytes = std::fs::read(path).map_err(|e| BlueprintError::File(e.into()))?;
+fn read(path: &str) -> Result<Blueprint, StoreError> {
+    let bytes = std::fs::read(path).map_err(|e| StoreError::File(e.into()))?;
     Blueprint::from_bytes(SamplerSpec::long_training(PLAY_STACK, 1), &bytes)
         .or_else(|_| Blueprint::from_bytes(SamplerSpec::whole_ranges(PLAY_STACK, 1), &bytes))
 }
