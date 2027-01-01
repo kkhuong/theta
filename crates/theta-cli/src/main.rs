@@ -1107,7 +1107,7 @@ struct NashArgs {
     /// Which pots without a showdown are raked.
     #[arg(long, value_parser = ["nfnd", "gg", "full"], default_value = "full")]
     rake_type: String,
-    /// Solver iterations (default 300), or dealt hands with --engine mc (left out: until the hand has settled, 30 million at least).
+    /// Solver iterations (default 300), or dealt hands with --engine mc (left out: until the hand has settled).
     #[arg(long)]
     iterations: Option<usize>,
     /// Study mode: default (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;

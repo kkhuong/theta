@@ -133,7 +133,7 @@ theta --json call nash @open.json > open-answer.json
 # gives: seats ev nodes[].actions[].range
 ```
 
-- The hands dealt here are for a first look, and `quality` says so. For an answer leave `iterations` out: it then deals until the hand has settled (30 million hands at least: seconds for two players, many minutes for a big table; `--progress` shows how far it is), or take ten million or more. See "Not good enough" below. Border hands go on moving from run to run
+- The hands dealt here are for a first look, and `quality` says so. For an answer leave `iterations` out: it then deals until the hand has settled (seconds for two players, many minutes for a big table; `--progress` shows how far it is), or take ten million or more. See "Not good enough" below. Border hands go on moving from run to run
   (one all raise, the next all fold) because both are worth the same: show them by the longest run, and call them optional.
 - Sizes: `theta ops nash.tree` (opens, 3-bets, 4-bets by seat, flat calls). Ask what sizes the player uses.
 - **A chart**: `range` turns each action's range into every hand's share of it.

@@ -8,23 +8,23 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 - One place says whether a hand has settled: `mc/settled.rs` (`Look`). It asks the two measures that were there, `measure` (the gain on new deals) and `learnt`
   (how far each decision moved), and measures nothing of its own.
 - One sampling loop, `McSolver::sample_until`, with three ends (`Until`): a number of deals, HRC's indicator, settled.
-- The strategies are remembered at 30 million hands, its doublings and halvings (they were at powers of two), so at a look the older copy is that of exactly half
+- The strategies are remembered at `MIN_DEALS` hands, its doublings and halvings (they were at powers of two), so at a look the older copy is that of exactly half
   the hands. Two copies, as before.
 
 ## What was settled by measurement
 
 - **"No frequency moved"**: how often the range takes an action, at every decision the hand comes to at least 1 % of the time.
 - **The gain is an interval.** The lower bound reads too small (up to a third; with play after the flop five times: 0.04bb from 20,000 new deals, 0.21bb from
-  2 million), the upper one holds the noise of the new deals. The upper one must be under 0.01bb.
-  20,000 new deals a player leave it far too wide on a big table, so more are taken, sixteen times as many at a try, only while 0.01bb lies between the bounds
-  (the lower one less two errors), up to 1 % of the hands dealt for each player. Undecided at the end is not settled.
+  2 million), the upper one holds the noise of the new deals. The upper one must be under the limit.
+  20,000 new deals a player leave it far too wide on a big table, so more are taken, four times as many at a try, only once the play stands still and while the limit lies between the bounds
+  (the lower one less two errors), up to 3 % of the hands dealt for each player. Undecided at the end is not settled.
 
 ## What the change could break, looked at before
 
 | Place | What could go wrong without an error | What notices |
 |---|---|---|
 | a call that gives its own number | it deals another number | `preflop_settles.rs: a_number_is_dealt_exactly` |
-| the rounds before exact flop values took the call's number | 30 million and more in every round | `realize::round_deals`: a call without a number gives them the old default |
+| the rounds before exact flop values took the call's number | `MIN_DEALS` and more in every round | `realize::round_deals`: a call without a number gives them the old default |
 | calculations that begin after the flop | the rule is about hands before the flop | they keep their number; the engine refuses `Settled` there |
 | who stops it | another answer than a solve asked for as many | `it_stops_by_itself_with_the_answer_of_as_many_hands` (one thread) |
 | a file, a session, `.hrcz` | a settled hand is solved again; or a rough one counts as settled | the same test; a file without a measure is measured first |
@@ -36,7 +36,8 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 
 GPU kernels: not touched. They deal in batches, so a copy may be taken some thousand hands after a doubling; how far it moved is scaled by the true ratio.
 
-## Open: big tables with play after the flop
+## Two limits for the gain
 
-Eight players with 20bb and one bet size after the flop: 0.21 to 0.29bb after 30 million hands, 0.12 to 0.19bb after 120 million. It halves for four times the hands, so 0.01bb is
-tens of billions of hands away. No limit was invented: such a solve goes on until somebody stops it, and says what is missing. The owner decides.
+The owner decided (2027-01-01, after the first measurements): a hand that is checked down after its first street and one that is played on have limits of their own. Eight players with
+20bb and one bet size after the flop could gain 0.21 to 0.29bb after 30 million hands and 0.12 to 0.19bb after 120 million: it halves for four times the hands, so the limit of the
+other hands would be tens of billions of hands away.

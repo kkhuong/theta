@@ -59,11 +59,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 1.30555246,
+                "pp": 1.49488896,
                 "target_pp": 3.0,
                 "line": "[]"
               },
-              "about_equal_ev": 2.71468591,
+              "about_equal_ev": 3.53276436,
               "to_do": {
                 "do": "solve_on",
                 "text": "<masked>",
@@ -116,11 +116,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 4.98567901,
+                "pp": 6.04155123,
                 "target_pp": 3.0,
                 "line": "[F]"
               },
-              "about_equal_ev": 2.49351147,
+              "about_equal_ev": 3.47908001,
               "to_do": {
                 "do": "solve_on",
                 "text": "<masked>",
@@ -169,11 +169,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 1.36666954,
+                "pp": 1.31228209,
                 "target_pp": 3.0,
                 "line": "[F, C0.5]"
               },
-              "about_equal_ev": 2.54618714,
+              "about_equal_ev": 3.04472808,
               "not_good": [
                 {
                   "what": "decision",
@@ -237,11 +237,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 20.3969346,
+                "pp": 24.1883906,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3]"
               },
-              "about_equal_ev": 13.0533159,
+              "about_equal_ev": 20.0055012,
               "not_good": [
                 {
                   "what": "decision",
@@ -296,7 +296,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 1.21280266,
+                "pp": 1.40520418,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R7.8]"
               },
@@ -350,7 +350,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 15.2771469,
+                "pp": 16.064884,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
@@ -404,7 +404,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 2.427116,
+                "pp": 2.00955866,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R20]"
               },
@@ -454,11 +454,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 2.41074227,
+                "pp": 1.56180152,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R20]"
               },
-              "about_equal_ev": 11.4471471,
+              "about_equal_ev": 14.2011549,
               "not_good": [
                 {
                   "what": "decision",
@@ -513,7 +513,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 1.59071513,
+                "pp": 0.651062631,
                 "target_pp": 3.0,
                 "line": "[F, R3.5]"
               },
@@ -563,11 +563,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 6.97938514,
+                "pp": 7.03774718,
                 "target_pp": 3.0,
                 "line": "[F, R3.5, R20]"
               },
-              "about_equal_ev": 15.7073193,
+              "about_equal_ev": 0.369686226,
               "not_good": [
                 {
                   "what": "decision",
@@ -613,11 +613,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 7.71136082,
+                "pp": 8.0139915,
                 "target_pp": 3.0,
                 "line": "[F, R20]"
               },
-              "about_equal_ev": 6.51974897,
+              "about_equal_ev": 7.1321748,
               "not_good": [
                 {
                   "what": "decision",
@@ -673,11 +673,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 12.2227143,
+                "pp": 12.9471391,
                 "target_pp": 3.0,
                 "line": "[R2.3]"
               },
-              "about_equal_ev": 7.78679737,
+              "about_equal_ev": 11.7428641,
               "not_good": [
                 {
                   "what": "decision",
@@ -732,11 +732,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 7.91822568,
+                "pp": 8.23055428,
                 "target_pp": 3.0,
                 "line": "[R2.3, F]"
               },
-              "about_equal_ev": 4.18530888,
+              "about_equal_ev": 3.8094651,
               "not_good": [
                 {
                   "what": "decision",
@@ -782,11 +782,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 6.67427805,
+                "pp": 7.23675167,
                 "target_pp": 3.0,
                 "line": "[R2.3, F, R15]"
               },
-              "about_equal_ev": 53.7575333,
+              "about_equal_ev": 0.369686226,
               "not_good": [
                 {
                   "what": "decision",
@@ -841,7 +841,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 3.35808184,
+                "pp": 1.9114075,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8]"
               },
@@ -891,7 +891,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 15.8712767,
+                "pp": 16.4598762,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20]"
               },
@@ -945,11 +945,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 0.848772445,
+                "pp": 3.79027006,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20, F]"
               },
-              "about_equal_ev": 25.3335854,
+              "about_equal_ev": 49.3938353,
               "not_good": [
                 {
                   "what": "decision",
@@ -999,7 +999,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 4.63399106,
+                "pp": 3.17980828,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
@@ -1053,7 +1053,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 10.3871619,
+                "pp": 12.1736485,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59]"
               },
@@ -1112,11 +1112,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 8.25536052,
+                "pp": 11.0812734,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, F]"
               },
-              "about_equal_ev": 54.6030626,
+              "about_equal_ev": 0.369686226,
               "not_good": [
                 {
                   "what": "decision",
@@ -1166,11 +1166,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 17.1238629,
+                "pp": 16.2010673,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, F, R15]"
               },
-              "about_equal_ev": 13.4472538,
+              "about_equal_ev": 22.8760382,
               "not_good": [
                 {
                   "what": "decision",
@@ -1220,7 +1220,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 15.2461044,
+                "pp": 16.1394388,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, R20]"
               },
@@ -1274,7 +1274,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 8.48535581,
+                "pp": 7.68204735,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, R20, F]"
               },
@@ -1400,7 +1400,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 10.0056354,
+                "pp": 9.82542714,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20]"
               },
@@ -1450,7 +1450,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 4.50293975,
+                "pp": 5.69324992,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20, F]"
               },
@@ -1504,7 +1504,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 6.00268992,
+                "pp": 8.41285692,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20, C19]"
               },
@@ -1559,11 +1559,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 7.89202357,
+                "pp": 8.67975738,
                 "target_pp": 3.0,
                 "line": "[R15]"
               },
-              "about_equal_ev": 8.3336363,
+              "about_equal_ev": 10.1849575,
               "not_good": [
                 {
                   "what": "decision",
@@ -1609,11 +1609,11 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 7.32443336,
+                "pp": 7.82871792,
                 "target_pp": 3.0,
                 "line": "[R15, F]"
               },
-              "about_equal_ev": 5.34563501,
+              "about_equal_ev": 6.29118601,
               "not_good": [
                 {
                   "what": "decision",
@@ -1668,7 +1668,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 14.828138,
+                "pp": 17.0434941,
                 "target_pp": 3.0,
                 "line": "[R15, C14.5]"
               },
@@ -1722,7 +1722,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 15.3781706,
+                "pp": 17.2154585,
                 "target_pp": 3.0,
                 "line": "[R15, C14.5, R24]"
               },
@@ -1776,7 +1776,7 @@
                 "error_pct": 0.26096542
               },
               "moved": {
-                "pp": 7.48785124,
+                "pp": 7.86462517,
                 "target_pp": 3.0,
                 "line": "[R15, R20]"
               },
@@ -1894,7 +1894,7 @@
             "error_pct": 0.26096542
           },
           "moved": {
-            "pp": 20.3969346,
+            "pp": 24.1883906,
             "target_pp": 3.0,
             "line": "[F, C0.5, R3]"
           },
@@ -1904,12 +1904,12 @@
             "gain_at_least_bb": 0.160861177,
             "gain_at_most_bb": 0.189949524,
             "missing": [
-              "fewer than 30 million hands",
+              "fewer than 35 million hands",
               "all seats together can still gain 0.16 to 0.19bb",
-              "SB after SB limp, BB iso to 3bb moved 20.4 points"
+              "SB after SB limp, BB iso to 3bb moved 24.2 points"
             ]
           },
-          "about_equal_ev": 2.71468591,
+          "about_equal_ev": 3.53276436,
           "not_good": [
             {
               "what": "decision",
@@ -2183,10 +2183,10 @@
       },
       "text": {
         "$text_lines": 166,
-        "$sha": "429b3be227425729",
+        "$sha": "8e3983b8cc19d428",
         "$head": [
           "<masked line>",
-          "quality: not converged: a player could still win about 3% of the pot by playing otherwise; frequencies moved up to 20 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain 0.16 to 0.19bb, SB after SB limp, BB iso to 3bb moved 20.4 points; too few deals came by at [F, C0.5] and 14 more. Solve on: about 360000 more deals",
+          "quality: not converged: a player could still win about 3% of the pot by playing otherwise; frequencies moved up to 24 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.16 to 0.19bb, SB after SB limp, BB iso to 3bb moved 24.2 points; too few deals came by at [F, C0.5] and 14 more. Solve on: about 360000 more deals",
           "BU    start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -2260,11 +2260,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 4.59933548,
+                "pp": 5.64270242,
                 "target_pp": 3.0,
                 "line": "[]"
               },
-              "about_equal_ev": 3.19901137,
+              "about_equal_ev": 4.19938547,
               "to_do": {
                 "do": "solve_on",
                 "text": "<masked>",
@@ -2317,11 +2317,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.54282268,
+                "pp": 6.82425283,
                 "target_pp": 3.0,
                 "line": "[F]"
               },
-              "about_equal_ev": 2.61421993,
+              "about_equal_ev": 3.63450903,
               "to_do": {
                 "do": "solve_on",
                 "text": "<masked>",
@@ -2378,11 +2378,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 6.85473909,
+                "pp": 8.07290406,
                 "target_pp": 3.0,
                 "line": "[F, C0.5]"
               },
-              "about_equal_ev": 3.3774833,
+              "about_equal_ev": 3.74909022,
               "not_good": [
                 {
                   "what": "decision",
@@ -2446,7 +2446,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 9.38012593,
+                "pp": 10.8810676,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3]"
               },
@@ -2505,11 +2505,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.85241706,
+                "pp": 6.89474082,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R7.8]"
               },
-              "about_equal_ev": 58.5835291,
+              "about_equal_ev": 0.342099463,
               "not_good": [
                 {
                   "what": "decision",
@@ -2559,7 +2559,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 8.09228212,
+                "pp": 9.12944632,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R7.8, R20]"
               },
@@ -2613,7 +2613,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 1.24310277,
+                "pp": 1.34144539,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R3, R20]"
               },
@@ -2663,11 +2663,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 1.52347652,
+                "pp": 0.762785213,
                 "target_pp": 3.0,
                 "line": "[F, C0.5, R20]"
               },
-              "about_equal_ev": 8.58781878,
+              "about_equal_ev": 13.2050342,
               "not_good": [
                 {
                   "what": "decision",
@@ -2718,7 +2718,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 7.89734804,
+                "pp": 7.7690627,
                 "target_pp": 3.0,
                 "line": "[F, R3.5]"
               },
@@ -2768,7 +2768,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 8.7412652,
+                "pp": 9.14391249,
                 "target_pp": 3.0,
                 "line": "[F, R3.5, R20]"
               },
@@ -2818,7 +2818,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.40072728,
+                "pp": 5.41046047,
                 "target_pp": 3.0,
                 "line": "[F, R20]"
               },
@@ -2878,11 +2878,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 14.4923292,
+                "pp": 15.5132049,
                 "target_pp": 3.0,
                 "line": "[R2.3]"
               },
-              "about_equal_ev": 4.41530763,
+              "about_equal_ev": 5.75266533,
               "not_good": [
                 {
                   "what": "decision",
@@ -2937,11 +2937,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 10.6871746,
+                "pp": 11.1248454,
                 "target_pp": 3.0,
                 "line": "[R2.3, F]"
               },
-              "about_equal_ev": 3.73134037,
+              "about_equal_ev": 4.02038677,
               "not_good": [
                 {
                   "what": "decision",
@@ -2987,11 +2987,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.29654028,
+                "pp": 6.92121959,
                 "target_pp": 3.0,
                 "line": "[R2.3, F, R15]"
               },
-              "about_equal_ev": 33.7068144,
+              "about_equal_ev": 0.342099463,
               "not_good": [
                 {
                   "what": "decision",
@@ -3046,11 +3046,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 4.85004552,
+                "pp": 5.64156764,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8]"
               },
-              "about_equal_ev": 28.3740788,
+              "about_equal_ev": 0.342099463,
               "not_good": [
                 {
                   "what": "decision",
@@ -3096,7 +3096,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.32609564,
+                "pp": 2.78512792,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20]"
               },
@@ -3150,11 +3150,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 8.0763935,
+                "pp": 8.1245533,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20, F]"
               },
-              "about_equal_ev": 19.1266782,
+              "about_equal_ev": 23.7691196,
               "not_good": [
                 {
                   "what": "decision",
@@ -3204,11 +3204,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 1.28408491,
+                "pp": 2.63814374,
                 "target_pp": 3.0,
                 "line": "[R2.3, C1.8, R20, C12.7]"
               },
-              "about_equal_ev": 20.99333,
+              "about_equal_ev": 32.6794822,
               "not_good": [
                 {
                   "what": "decision",
@@ -3258,7 +3258,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 9.9922045,
+                "pp": 10.9269979,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59]"
               },
@@ -3317,11 +3317,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 4.0683457,
+                "pp": 6.03288703,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, F]"
               },
-              "about_equal_ev": 15.1806036,
+              "about_equal_ev": 23.6566025,
               "not_good": [
                 {
                   "what": "decision",
@@ -3371,11 +3371,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 21.2126837,
+                "pp": 18.2434281,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, F, R15]"
               },
-              "about_equal_ev": 7.14817113,
+              "about_equal_ev": 11.470663,
               "not_good": [
                 {
                   "what": "decision",
@@ -3425,7 +3425,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 6.41483225,
+                "pp": 7.24154063,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, R20]"
               },
@@ -3479,11 +3479,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 11.3192137,
+                "pp": 8.74925791,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, R20, F]"
               },
-              "about_equal_ev": 23.8383233,
+              "about_equal_ev": 45.1459323,
               "not_good": [
                 {
                   "what": "decision",
@@ -3533,7 +3533,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 13.3809662,
+                "pp": 15.5423158,
                 "target_pp": 3.0,
                 "line": "[R2.3, R7.59, R20, C12.7]"
               },
@@ -3587,7 +3587,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 9.49210875,
+                "pp": 10.2603408,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20]"
               },
@@ -3641,7 +3641,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.58299654,
+                "pp": 6.71528967,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20, F]"
               },
@@ -3695,7 +3695,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 10.2533489,
+                "pp": 9.0409528,
                 "target_pp": 3.0,
                 "line": "[R2.3, R20, C19]"
               },
@@ -3750,11 +3750,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 5.98160942,
+                "pp": 6.13025584,
                 "target_pp": 3.0,
                 "line": "[R15]"
               },
-              "about_equal_ev": 7.07567912,
+              "about_equal_ev": 10.412957,
               "not_good": [
                 {
                   "what": "decision",
@@ -3800,11 +3800,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 7.02144728,
+                "pp": 6.39339814,
                 "target_pp": 3.0,
                 "line": "[R15, F]"
               },
-              "about_equal_ev": 6.54532817,
+              "about_equal_ev": 9.56492985,
               "not_good": [
                 {
                   "what": "decision",
@@ -3859,11 +3859,11 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 15.2141132,
+                "pp": 16.883281,
                 "target_pp": 3.0,
                 "line": "[R15, C14.5]"
               },
-              "about_equal_ev": 35.4371169,
+              "about_equal_ev": 0.342099463,
               "not_good": [
                 {
                   "what": "decision",
@@ -3913,7 +3913,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 11.2602404,
+                "pp": 11.5155588,
                 "target_pp": 3.0,
                 "line": "[R15, C14.5, R24]"
               },
@@ -3967,7 +3967,7 @@
                 "error_pct": 0.208466438
               },
               "moved": {
-                "pp": 9.64243589,
+                "pp": 10.2467477,
                 "target_pp": 3.0,
                 "line": "[R15, R20]"
               },
@@ -4100,7 +4100,7 @@
             "error_pct": 0.208466438
           },
           "moved": {
-            "pp": 15.2141132,
+            "pp": 16.883281,
             "target_pp": 3.0,
             "line": "[R15, C14.5]"
           },
@@ -4110,12 +4110,12 @@
             "gain_at_least_bb": 0.163249118,
             "gain_at_most_bb": 0.197316863,
             "missing": [
-              "fewer than 30 million hands",
+              "fewer than 35 million hands",
               "all seats together can still gain 0.16 to 0.20bb",
-              "BB after BTN open to 15bb, SB call moved 15.2 points"
+              "BB after BTN open to 15bb, SB call moved 16.9 points"
             ]
           },
-          "about_equal_ev": 3.19901137,
+          "about_equal_ev": 4.19938547,
           "not_good": [
             {
               "what": "decision",
@@ -4389,10 +4389,10 @@
       },
       "text": {
         "$text_lines": 168,
-        "$sha": "e37019aa7198f09e",
+        "$sha": "239f9db7f0baf003",
         "$head": [
           "<masked line>",
-          "quality: not converged: a player could still win about 2.7% of the pot by playing otherwise; frequencies moved up to 15 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain 0.16 to 0.20bb, BB after BTN open to 15bb, SB call moved 15.2 points; too few deals came by at [F, C0.5] and 15 more. Solve on: about 360000 more deals",
+          "quality: not converged: a player could still win about 2.7% of the pot by playing otherwise; frequencies moved up to 17 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.16 to 0.20bb, BB after BTN open to 15bb, SB call moved 16.9 points; too few deals came by at [F, C0.5] and 15 more. Solve on: about 360000 more deals",
           "BU    start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",

@@ -18,7 +18,7 @@
 //! What it does not see: play after the flop of a hand with betting there. Only the decisions of the street the hand begins on are played otherwise; later
 //! ones are as the solve has them. Nor whether the values at the ends (check-down, flop values, a leaf net, ICM) are right.
 
-use super::settled::{AllSeats, MIN_DEALS};
+use super::settled::{gain_limit_bb, AllSeats, Look};
 use super::*;
 use crate::hands::class_weight;
 use serde::{Deserialize, Serialize};
@@ -49,7 +49,7 @@ pub struct Gain {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accuracy {
-    /// The deals the strategies were learnt from, and the new ones they were measured with, for each player.
+    /// The deals the strategies were learnt from, and the new ones they were measured with: for each player, and fewer for one who was known sooner.
     pub learnt_from: u64,
     pub deals_each: u64,
     /// Whether the hand is played on after its first street. Then the deals are far too few: with [`MOST`] of them
@@ -63,11 +63,12 @@ pub struct Accuracy {
 
 /// One new deal for each player measures this many the solve learnt from: a few % of its time.
 const SOLVED_PER_DEAL: u64 = 1000;
-/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]): with six
-/// players then about half as long as the dealing since the look before (results/preflop_stop_2027-01-01).
-const SOLVED_PER_DEAL_TO_DECIDE: u64 = 100;
-/// So many times the new deals at each further try. Each deals anew, so small steps would be time lost.
-const MORE_TO_DECIDE: u64 = 16;
+/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]).
+const SOLVED_PER_DEAL_TO_DECIDE: u64 = 33;
+/// So many times the new deals at each further try.
+const MORE_TO_DECIDE: u64 = 4;
+/// A seat whose two bounds lie nearer than this share of the limit, divided by the seats, is known well enough: it is not measured again.
+const KNOWN_WELL_ENOUGH: f64 = 0.1;
 /// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
 const FEWEST: u64 = 5_000;
 const MOST: u64 = 20_000;
@@ -137,17 +138,37 @@ impl McSolver {
         self.accuracy = None;
         if learnt > 0 {
             // (With betting after the flop a deal shows fewer hands, and the solve itself takes longer.)
-            let mut deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
+            let deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
             let seed = Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure);
-            let mut gains = self.gains(deals_each, threads, seed)?;
-            let most = if care == Care::UntilDecided && learnt >= MIN_DEALS { learnt / SOLVED_PER_DEAL_TO_DECIDE } else { deals_each };
-            let big_blind = self.big_blind_value()?;
-            while deals_each < most && AllSeats::of(&gains, big_blind).undecided() {
-                deals_each = (deals_each * MORE_TO_DECIDE).min(most);
-                gains = self.gains(deals_each, threads, seed)?;
+            let gains = self.gains(deals_each, threads, seed)?;
+            let mut accuracy = Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), gains, decisions: self.learnt() };
+            if care == Care::UntilDecided {
+                self.measure_until_decided(&mut accuracy, threads, seed)?;
             }
-            let whole = gains.iter().all(|g| [g.at_least, g.error, g.at_most].iter().all(|x| x.is_finite()));
-            self.accuracy = whole.then(|| Accuracy { learnt_from: learnt, deals_each, plays_on: self.plays_on(), gains, decisions: self.learnt() });
+            let whole = accuracy.gains.iter().all(|g| [g.at_least, g.error, g.at_most].iter().all(|x| x.is_finite()));
+            self.accuracy = whole.then_some(accuracy);
+        }
+        Ok(())
+    }
+
+    /// More and more new deals while only the gain keeps the hand from being settled, and its limit lies between the two bounds. Most of a large table's
+    /// measuring is here, so a hand that goes on anyway (too few deals, or its play still moves) is spared it.
+    fn measure_until_decided(&self, accuracy: &mut Accuracy, threads: usize, seed: u64) -> Result<(), Error> {
+        let big_blind = self.big_blind_value()?;
+        let look = Look::of(accuracy, big_blind);
+        if !look.enough_deals() || !look.stands_still() {
+            return Ok(());
+        }
+        let limit_bb = gain_limit_bb(accuracy.plays_on);
+        let near_enough = KNOWN_WELL_ENOUGH * limit_bb * big_blind / accuracy.gains.len() as f64;
+        let most = accuracy.learnt_from / SOLVED_PER_DEAL_TO_DECIDE;
+        while accuracy.deals_each < most && AllSeats::of(&accuracy.gains, big_blind).undecided(limit_bb) {
+            accuracy.deals_each = (accuracy.deals_each * MORE_TO_DECIDE).min(most);
+            let open = |gain: &Gain| gain.at_most - gain.at_least > near_enough;
+            let seats: Vec<usize> = (0..accuracy.gains.len()).filter(|&seat| open(&accuracy.gains[seat])).collect();
+            for (&seat, gain) in seats.iter().zip(self.gains_of(&seats, accuracy.deals_each, threads, seed)?) {
+                accuracy.gains[seat] = gain;
+            }
         }
         Ok(())
     }
@@ -155,6 +176,12 @@ impl McSolver {
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.
     /// The result depends on `seed` and `deals`, not on `threads`. An error when it was stopped.
     pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
+        let everybody: Vec<usize> = (0..self.setup.players()).collect();
+        self.gains_of(&everybody, deals, threads, seed)
+    }
+
+    /// [`Self::gains`] of some of the players.
+    fn gains_of(&self, players: &[usize], deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let plays: Vec<Vec<f64>> = self
             .nodes
@@ -166,8 +193,9 @@ impl McSolver {
                 _ => Vec::new(),
             })
             .collect();
-        (0..self.setup.players())
-            .map(|player| self.gain_of(player, street, &plays, deals, threads, seed))
+        players
+            .iter()
+            .map(|&player| self.gain_of(player, street, &plays, deals, threads, seed))
             .collect()
     }
 

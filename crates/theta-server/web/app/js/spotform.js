@@ -405,7 +405,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return more('Engine', mc ? `Monte Carlo, ${f.deals ? `${fmt.num(f.deals / 1e6, 0)}M hands` : 'until it has settled'}` : `enumerated, ${f.iterations || SOLVER.iterations} iterations`, false,
       h('div', { class: 'row', style: { alignItems: 'center' } }, field('Engine', eng), helpLink('engines', 'the engines')),
       mc ? h('div', { class: 'grid2' },
-        field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' }), 'settled: nobody can gain much and the frequencies stand still; 30 million hands at least'),
+        field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' }), 'settled: nobody can gain much and the frequencies stand still'),
         field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'with a number of hands: HRC suggests 1-10; blank: all of them'))
         : field('Iterations', num(f.iterations || SOLVER.iterations, { min: 10, step: 50, label: 'Iterations', onInput: (v) => { f.iterations = v; saveForms(); } }), 'enumerated solver iterations'),
       h('p', { class: 'small faint' }, mc ? 'Monte Carlo: any tree, betting after the flop, sampled (noise shrinks with samples).' : 'Enumerated: exact, deterministic, preflop only, at most three players a pot.'));

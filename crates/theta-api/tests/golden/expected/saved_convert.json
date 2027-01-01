@@ -474,7 +474,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 17% of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: a player could still win about 17% of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 35 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "hand",
             "pct": 16.3514412,
@@ -487,7 +487,7 @@
             "gain_at_least_bb": 0.418006928,
             "gain_at_most_bb": 0.436832686,
             "missing": [
-              "fewer than 30 million hands",
+              "fewer than 35 million hands",
               "all seats together can still gain 0.42 to 0.44bb",
               "nobody knows yet how far the play still moves"
             ]
@@ -541,9 +541,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "ea5d0b528129e7bd",
+        "$sha": "d42f856b1e953f26",
         "$head": [
-          "quality: not converged: a player could still win about 17% of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: a player could still win about 17% of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 35 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",

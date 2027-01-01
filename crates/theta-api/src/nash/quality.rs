@@ -288,7 +288,7 @@ fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
         Some(f) => format!("{} moved {:.1} points", spot_in_words(&f.line, setup), f.points),
         None => "nobody knows yet how far the play still moves".into(),
     };
-    [(!look.enough_deals()).then(too_few), (!look.gain.is_small()).then(to_gain), (!look.stands_still()).then(moved)].into_iter().flatten().collect()
+    [(!look.enough_deals()).then(too_few), (!look.gain_is_small()).then(to_gain), (!look.stands_still()).then(moved)].into_iter().flatten().collect()
 }
 
 /// Where a solve that goes on until its hand has settled stands: how many hands, what its last look missed, and about how long it will take.
@@ -297,6 +297,7 @@ pub(super) fn settling(p: &theta_preflop::mc::Progress, learnt_before: u64, setu
     let settled = p.look.as_ref().is_some_and(Look::settled);
     said.extend(p.look.as_ref().filter(|l| !l.settled()).map(|l| format!("At the look at {}: {}", rounded(l.deals), missing(l, setup).join("; "))));
     match p.time_left_ms {
+        _ if p.measuring => said.push("Measuring what can still be gained".into()),
         _ if settled => said.push("Settled".into()),
         _ if p.cancelled => said.push("Stopped before it had settled".into()),
         Some(ms) => {

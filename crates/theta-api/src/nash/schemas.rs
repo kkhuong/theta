@@ -1,5 +1,6 @@
 //! The JSON schemas of `nash` (with its tree arguments) and `load`.
 
+use theta_preflop::mc::settled as rule;
 use super::*;
 
 pub(super) fn tree_schema() -> Value {
@@ -202,9 +203,10 @@ pub(super) fn nash_schema() -> Value {
             },
             "iterations": {
                 "type": "integer", "minimum": 0,
-                "description": "Enumerated: solver iterations (default 300). Monte Carlo: dealt hands, exactly this many; left out, it deals until the hand has settled: at least 30,000,000 hands, \
-                                all seats together can gain less than 0.01bb, and no common decision's frequencies moved by 2 points or more the last time the hands doubled (it looks at 30, 60, 120 million hands and so on, \
-                                and has no limit of its own: stop it, or give a number). With subtree or target_ci: 1,000,000 if left out. What is missing is in quality.settled."
+                "description": format!("Enumerated: solver iterations (default 300). Monte Carlo: dealt hands, exactly this many; left out, it deals until the hand has settled: at least {} million hands, all seats together can gain \
+                                less than {}bb ({}bb with play after the flop), and no common decision's frequencies moved by {} points or more the last time the hands doubled. It looks at that many hands and at every doubling, \
+                                and has no limit of its own: stop it, or give a number. With subtree or target_ci: {} if left out. What is missing is in quality.settled.",
+                                rule::MIN_DEALS / 1_000_000, rule::SETTLED_GAIN_BB, rule::SETTLED_GAIN_PLAYED_ON_BB, rule::SETTLED_MOVE_POINTS, theta_study::mode::MC_DEALS)
             },
             "threads": {
                 "type": "integer", "default": 0, "minimum": 0,

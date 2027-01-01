@@ -278,6 +278,8 @@ pub struct Progress {
     pub status: String,
     /// What the last look found, for a run that goes on until the hand has settled; None before the first.
     pub look: Option<Look>,
+    /// It deals no hands now: it measures what can still be gained, which takes minutes on a large table with play after the flop.
+    pub measuring: bool,
     /// The run has ended: target reached, all deals sampled, or stopped.
     pub done: bool,
     /// It was stopped by the cancel flag.
@@ -395,7 +397,7 @@ impl McSolver {
                 cancelled = !self.look_in(&mut run, control)?;
             }
             if !cancelled && run.dealt < run.total && !reached(&convergence) {
-                run.report(control, None);
+                run.report(control, At::Dealing);
             }
         }
         if let Some(c) = &mut convergence {
@@ -404,15 +406,18 @@ impl McSolver {
                 run.time_left.ci = c.ci;
             }
         }
-        run.report(control, Some(cancelled));
+        run.report(control, if cancelled { At::Stopped } else { At::Done });
         Ok(RunReport { deals: run.dealt, ci: convergence.map_or(f64::NAN, |c| c.ci), look: run.look, cancelled })
     }
 
     /// Looks whether the hand has settled; if not, the run goes on to the next look. False: it was stopped meanwhile.
-    fn look_in(&mut self, run: &mut Run, control: &RunControl) -> Result<bool, Error> {
+    fn look_in(&mut self, run: &mut Run, control: &mut RunControl) -> Result<bool, Error> {
         let learnt = self.learnt_from();
         // (Too few hands: whatever a look would find, the run goes on.)
         if learnt >= MIN_DEALS {
+            if self.accuracy.is_none() {
+                run.report(control, At::Measuring);
+            }
             // (A look takes seconds on a large table: it must see a stop too.)
             let before = interrupt::set(control.cancel.clone().map(|stop| Watch { stop, phase: None }));
             let look = self.look(control.threads.max(1));
@@ -432,9 +437,18 @@ impl McSolver {
     }
 }
 
+/// What a run is at when it reports.
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    Dealing,
+    Measuring,
+    Done,
+    Stopped,
+}
+
 impl Run {
-    /// Tells who watches where the run stands. `ended`: it is over, and whether it was stopped.
-    fn report(&self, control: &mut RunControl, ended: Option<bool>) {
+    /// Tells who watches where the run stands.
+    fn report(&self, control: &mut RunControl, at: At) {
         let Some(progress) = control.progress.as_mut() else { return };
         let now = clock_ms();
         let elapsed_ms = self.started.elapsed().as_millis() as u64;
@@ -452,8 +466,9 @@ impl Run {
             deals_per_second: overall,
             status: String::new(),
             look: self.look.clone(),
-            done: ended.is_some(),
-            cancelled: ended == Some(true),
+            measuring: at == At::Measuring,
+            done: matches!(at, At::Done | At::Stopped),
+            cancelled: at == At::Stopped,
         };
         let t = &self.time_left;
         progress(&match self.until {
@@ -472,10 +487,10 @@ impl Run {
                 // (Where it should have settled by what is known; before the first look that is the first look, the earliest there is.)
                 let learnt = self.learnt_before + self.dealt;
                 let expected = self.look.as_ref().map_or_else(|| next_look(learnt), |l| l.expected_deals().max(next_look(learnt)));
-                let more = if ended == Some(false) { 0 } else { expected - learnt };
+                let more = if at == At::Done { 0 } else { expected - learnt };
                 Progress {
                     fraction: share(self.dealt + more),
-                    time_left_ms: (overall > 0.0 && ended.is_none()).then_some((more as f64 / overall * 1000.0) as u64),
+                    time_left_ms: (overall > 0.0 && at == At::Dealing).then_some((more as f64 / overall * 1000.0) as u64),
                     ..state
                 }
             }
@@ -535,8 +550,9 @@ mod tests {
         assert_eq!((report.deals, report.cancelled), (3 * MIN_DEALS, true));
         assert!(!report.look.unwrap().settled());
         let ends: Vec<u64> = told.iter().map(|t| t.1 / MIN_DEALS).collect();
-        assert_eq!(ends, [1, 2, 2, 4, 4, 4, 4], "{told:?}");
-        assert_eq!(told.iter().map(|t| t.2).collect::<Vec<_>>(), [false, true, true, true, true, true, true]);
+        // (Twice where it looks: it measures, then it deals on.)
+        assert_eq!(ends, [1, 1, 2, 2, 2, 4, 4, 4, 4], "{told:?}");
+        assert_eq!(told.iter().map(|t| t.2).collect::<Vec<_>>(), [false, false, true, true, true, true, true, true, true]);
     }
 
     #[test]

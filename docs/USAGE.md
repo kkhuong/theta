@@ -390,8 +390,8 @@ simple postflop bet rules.
       "tree":{"type":"simple","preflop_sizes":["2bb","3x","all-in"]},"postflop":{"type":"basic"},
       "engine":"monte_carlo","save":"spot.theta","nodes":{"depth":0}}'
 
-- Without `iterations` it deals until the hand has settled: 30 million hands at least, all seats together can gain less than 0.01bb, and no common
-  decision moved by 2 points or more the last time the hands doubled. That takes from seconds (heads-up) to many minutes (a big table), with no limit of its
+- Without `iterations` it deals until the hand has settled: enough hands, nobody can gain much, and no common decision moved much the last time the hands
+  doubled (the numbers of the rule: [`nash`, `iterations`](operations.md)). That takes from seconds (heads-up) to many minutes (a big table), with no limit of its
   own: stop it, or give `iterations`, which deals exactly that many. `quality.settled` says what is missing
   ([solver reference](reference/solver.md), "Until the hand has settled"). `load` with `"until_settled": true` goes on with a saved hand.
 - `threads` (0 = all cores), `seed` for repeatable

@@ -1,17 +1,18 @@
 //! When a sampled solve before the flop stops by itself: once its hand has settled.
 //!
-//! The rule (the owner, 2027-01-01) has three parts, and all three must hold:
+//! The rule is the owner's (2027-01-01). Its numbers are the four constants below, and nowhere else: to change the rule, change them. All three must hold:
 //!
 //! 1. at least [`MIN_DEALS`] hands are dealt;
-//! 2. all seats together can gain less than [`SETTLED_GAIN_BB`] by playing otherwise;
+//! 2. all seats together can gain less than [`gain_limit_bb`] by playing otherwise;
 //! 3. no common decision's frequencies moved by [`SETTLED_MOVE_POINTS`] or more the last time the number of hands doubled.
 //!
 //! The solve looks at [`MIN_DEALS`] hands and at every doubling of it. A look measures nothing of its own: the gain is [`McSolver::measure`]'s, how far
 //! the decisions moved is [`McSolver::learnt`]'s. The loop that asks is [`McSolver::sample_until`].
 //!
-//! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a
-//! third without play after the flop, five times with it (results/preflop_stop_2027-01-01). So a hand passes only when even the upper one, [`Gain::at_most`](super::Gain::at_most), is small enough. With few new deals the upper one is mostly their
-//! noise: while the limit lies between the two, the measure deals more of them ([`AllSeats::undecided`]).
+//! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a third
+//! without play after the flop, five times with it (results/preflop_stop_2027-01-01). So a hand passes only when even the upper one,
+//! [`Gain::at_most`], is small enough. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
+//! between the two, the measure deals more of them ([`AllSeats::undecided`]).
 //!
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
 
@@ -19,11 +20,22 @@ use super::{Accuracy, Care, Gain, McSolver};
 use theta_runtime::error::Error;
 
 /// A solve that stops by itself deals at least this many hands, and looks whether it has settled here and at every doubling.
-pub const MIN_DEALS: u64 = 30_000_000;
-/// All seats together can gain less than this, big blinds.
+pub const MIN_DEALS: u64 = 35_000_000;
+/// All seats together can gain less than this, big blinds: a hand that is checked down after its first street.
 pub const SETTLED_GAIN_BB: f64 = 0.01;
+/// The same for a hand that is played on after the flop. Its gain only halves for four times the hands: 0.01 would take days.
+pub const SETTLED_GAIN_PLAYED_ON_BB: f64 = 0.1;
 /// No common decision's frequencies moved this far over the last doubling of the hands, points.
-pub const SETTLED_MOVE_POINTS: f64 = 2.0;
+pub const SETTLED_MOVE_POINTS: f64 = 1.5;
+
+/// What all seats together may still gain in a hand that has settled, big blinds.
+pub fn gain_limit_bb(plays_on: bool) -> f64 {
+    if plays_on {
+        SETTLED_GAIN_PLAYED_ON_BB
+    } else {
+        SETTLED_GAIN_BB
+    }
+}
 
 /// The common decision whose frequencies moved the most.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,16 +58,16 @@ impl AllSeats {
     /// `big_blind`: what one is worth in the unit of the gains.
     pub(super) fn of(gains: &[Gain], big_blind: f64) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
-        AllSeats { at_least: sum(|g| g.at_least) / big_blind, error: sum(|g| g.error * g.error).sqrt() / big_blind, at_most: sum(|g| g.at_most) / big_blind }
+        AllSeats {
+            at_least: sum(|g| g.at_least) / big_blind,
+            error: sum(|g| g.error * g.error).sqrt() / big_blind,
+            at_most: sum(|g| g.at_most) / big_blind,
+        }
     }
 
-    pub fn is_small(&self) -> bool {
-        self.at_most < SETTLED_GAIN_BB
-    }
-
-    /// The limit lies between the two bounds: more new deals may tell.
-    pub(super) fn undecided(&self) -> bool {
-        !self.is_small() && self.at_least - 2.0 * self.error < SETTLED_GAIN_BB
+    /// The limit (big blinds) lies between the two bounds: more new deals may tell.
+    pub(super) fn undecided(&self, limit_bb: f64) -> bool {
+        self.at_most >= limit_bb && self.at_least - 2.0 * self.error < limit_bb
     }
 }
 
@@ -65,6 +77,8 @@ pub struct Look {
     /// The hands dealt so far, those before the hand came out of its file too.
     pub deals: u64,
     pub gain: AllSeats,
+    /// What the gain has to be under ([`gain_limit_bb`]).
+    pub gain_limit_bb: f64,
     /// None: of some common decision nobody knows how far it moved.
     pub farthest: Option<Farthest>,
 }
@@ -75,7 +89,11 @@ impl Look {
         Look {
             deals: accuracy.learnt_from,
             gain: AllSeats::of(&accuracy.gains, big_blind),
-            farthest: accuracy.farthest().map(|(d, points)| Farthest { line: d.line.clone(), points }),
+            gain_limit_bb: gain_limit_bb(accuracy.plays_on),
+            farthest: accuracy.farthest().map(|(d, points)| Farthest {
+                line: d.line.clone(),
+                points,
+            }),
         }
     }
 
@@ -83,19 +101,30 @@ impl Look {
         self.deals >= MIN_DEALS
     }
 
+    pub fn gain_is_small(&self) -> bool {
+        self.gain.at_most < self.gain_limit_bb
+    }
+
     pub fn stands_still(&self) -> bool {
-        self.farthest.as_ref().is_some_and(|f| f.points < SETTLED_MOVE_POINTS)
+        self.farthest
+            .as_ref()
+            .is_some_and(|f| f.points < SETTLED_MOVE_POINTS)
     }
 
     /// All three parts of the rule hold.
     pub fn settled(&self) -> bool {
-        self.enough_deals() && self.gain.is_small() && self.stands_still()
+        self.enough_deals() && self.gain_is_small() && self.stands_still()
     }
 
     /// The look at which the hand should have settled, hands: an estimate. A gain falls about as the hands grow, a movement about as their square root.
     pub fn expected_deals(&self) -> u64 {
-        let too_far = self.farthest.as_ref().map_or(1.0, |f| f.points / SETTLED_MOVE_POINTS);
-        let times = (too_far * too_far).max(self.gain.at_least / SETTLED_GAIN_BB).max(1.0);
+        let too_far = self
+            .farthest
+            .as_ref()
+            .map_or(1.0, |f| f.points / SETTLED_MOVE_POINTS);
+        let times = (too_far * too_far)
+            .max(self.gain.at_least / self.gain_limit_bb)
+            .max(1.0);
         let needed = (self.deals as f64 * times) as u64;
         next_look(needed.saturating_sub(1).max(self.deals))
     }
@@ -103,7 +132,10 @@ impl Look {
 
 /// The first look after `dealt` hands.
 pub fn next_look(dealt: u64) -> u64 {
-    (0..u64::BITS - MIN_DEALS.ilog2()).map(|doublings| MIN_DEALS << doublings).find(|&at| at > dealt).unwrap_or(u64::MAX)
+    (0..u64::BITS - MIN_DEALS.ilog2())
+        .map(|doublings| MIN_DEALS << doublings)
+        .find(|&at| at > dealt)
+        .unwrap_or(u64::MAX)
 }
 
 impl McSolver {
@@ -119,7 +151,11 @@ impl McSolver {
 
     /// What a big blind is worth in the unit of the hand's EVs.
     pub fn big_blind_value(&self) -> Result<f64, Error> {
-        Ok(value_of_chips(&self.setup, &self.start_equity()?, self.setup.big_blind))
+        Ok(value_of_chips(
+            &self.setup,
+            &self.start_equity()?,
+            self.setup.big_blind,
+        ))
     }
 }
 
@@ -138,12 +174,27 @@ mod tests {
     use crate::tree::TreeRules;
 
     fn measured(deals: u64, at_most: &[f64], decisions: &[(f64, Option<f64>)]) -> Accuracy {
-        let decision = |&(reached, points): &(f64, Option<f64>)| Learnt { line: format!("[{reached}]"), reached, visited_enough: true, moved: points.map(|points| Moved { points, ev_noise: None }) };
+        let decision = |&(reached, points): &(f64, Option<f64>)| Learnt {
+            line: format!("[{reached}]"),
+            reached,
+            visited_enough: true,
+            moved: points.map(|points| Moved {
+                points,
+                ev_noise: None,
+            }),
+        };
         Accuracy {
             learnt_from: deals,
             deals_each: 20_000,
             plays_on: false,
-            gains: at_most.iter().map(|&at_most| Gain { at_least: at_most, error: 0.0, at_most }).collect(),
+            gains: at_most
+                .iter()
+                .map(|&at_most| Gain {
+                    at_least: at_most,
+                    error: 0.0,
+                    at_most,
+                })
+                .collect(),
             decisions: decisions.iter().map(decision).collect(),
         }
     }
@@ -151,39 +202,111 @@ mod tests {
     /// Each part of the rule alone keeps a hand from being settled, at its limit too.
     #[test]
     fn all_three_parts_must_hold() {
-        let still = [(1.0, Some(1.9)), (COMMON / 2.0, Some(40.0))];
-        let settled = |deals, gains: &[f64], decisions: &[_]| Look::of(&measured(deals, gains, decisions), 100.0).settled();
-        assert!(settled(MIN_DEALS, &[0.4, 0.5], &still), "a rare decision has no say");
-        assert!(!settled(MIN_DEALS - 1, &[0.4, 0.5], &still));
-        assert!(!settled(MIN_DEALS, &[0.5, 0.5], &still), "0.005bb each are 0.01bb in all");
-        assert!(!settled(MIN_DEALS, &[0.4, 0.5], &[(1.0, Some(0.1)), (COMMON, Some(2.0))]));
-        assert!(!settled(MIN_DEALS, &[0.4, 0.5], &[(1.0, Some(0.1)), (0.5, None)]), "nobody knows how far it moved");
+        let still = [
+            (1.0, Some(0.9 * SETTLED_MOVE_POINTS)),
+            (COMMON / 2.0, Some(40.0)),
+        ];
+        // (In units of which a big blind is worth 100: two seats under the limit together, and at it.)
+        let (under, at_the_limit) = (
+            [40.0 * SETTLED_GAIN_BB, 50.0 * SETTLED_GAIN_BB],
+            [50.0 * SETTLED_GAIN_BB; 2],
+        );
+        let settled = |deals, gains: &[f64], decisions: &[_]| {
+            Look::of(&measured(deals, gains, decisions), 100.0).settled()
+        };
+        assert!(
+            settled(MIN_DEALS, &under, &still),
+            "a rare decision has no say"
+        );
+        assert!(!settled(MIN_DEALS - 1, &under, &still));
+        assert!(
+            !settled(MIN_DEALS, &at_the_limit, &still),
+            "the seats' gains count together"
+        );
+        let played_on = Accuracy {
+            plays_on: true,
+            ..measured(MIN_DEALS, &at_the_limit, &still)
+        };
+        assert!(
+            Look::of(&played_on, 100.0).settled(),
+            "a hand with play after the flop has a limit of its own"
+        );
+        assert!(!settled(
+            MIN_DEALS,
+            &under,
+            &[(1.0, Some(0.1)), (COMMON, Some(SETTLED_MOVE_POINTS))]
+        ));
+        assert!(
+            !settled(MIN_DEALS, &under, &[(1.0, Some(0.1)), (0.5, None)]),
+            "nobody knows how far it moved"
+        );
     }
 
     #[test]
     fn it_looks_at_every_doubling() {
-        let looks: Vec<u64> = std::iter::successors(Some(next_look(0)), |&at| Some(next_look(at))).take(4).map(|x| x / 1_000_000).collect();
-        assert_eq!(looks, [30, 60, 120, 240]);
-        assert_eq!(next_look(45_000_000), 2 * MIN_DEALS);
-        let expected = |points, gain| Look::of(&measured(MIN_DEALS, &[gain], &[(1.0, Some(points))]), 1.0).expected_deals() / MIN_DEALS;
-        assert_eq!([expected(2.0, 0.0), expected(3.9, 0.0), expected(4.1, 0.0), expected(0.0, 0.07)], [2, 4, 8, 8]);
+        let looks: Vec<u64> = std::iter::successors(Some(next_look(0)), |&at| Some(next_look(at)))
+            .take(4)
+            .map(|x| x / MIN_DEALS)
+            .collect();
+        assert_eq!(looks, [1, 2, 4, 8]);
+        assert_eq!(next_look(MIN_DEALS * 3 / 2), 2 * MIN_DEALS);
+        let expected = |points, gain| {
+            Look::of(&measured(MIN_DEALS, &[gain], &[(1.0, Some(points))]), 1.0).expected_deals()
+                / MIN_DEALS
+        };
+        let (moved, gain) = (SETTLED_MOVE_POINTS, SETTLED_GAIN_BB);
+        assert_eq!(
+            [
+                expected(moved, 0.0),
+                expected(1.9 * moved, 0.0),
+                expected(2.1 * moved, 0.0),
+                expected(0.0, 7.0 * gain)
+            ],
+            [2, 4, 8, 8]
+        );
     }
 
     /// A big blind in chips is its chips (the setup counts hundredths, the EVs do not); under prizes those chips at the payouts' average.
     #[test]
     fn what_a_big_blind_is_worth() {
         let setup = || HandSetup::new(vec![100_000, 300_000], 10_000, 5_000, 0);
-        let new = |model| McSolver::new(setup(), model, 2, &TreeRules::PushFold, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap().big_blind_value().unwrap();
+        let new = |model| {
+            McSolver::new(
+                setup(),
+                model,
+                2,
+                &TreeRules::PushFold,
+                Sampling::Pruned,
+                Rng::for_worker(1, 0),
+            )
+            .unwrap()
+            .big_blind_value()
+            .unwrap()
+        };
         assert!((new(EquityModel::ChipEv { rake: None }) - 100.0).abs() < 1e-9);
-        assert!((new(EquityModel::Icm { payouts: vec![70.0, 30.0], bounty: None }) - 2.5).abs() < 1e-9);
+        assert!(
+            (new(EquityModel::Icm {
+                payouts: vec![70.0, 30.0],
+                bounty: None
+            }) - 2.5)
+                .abs()
+                < 1e-9
+        );
     }
 
     /// More new deals are worth their time only while the limit lies between the bounds.
     #[test]
     fn when_more_new_deals_may_tell() {
-        let undecided = |at_least, error, at_most| AllSeats { at_least, error, at_most }.undecided();
-        assert!(undecided(0.004, 0.001, 0.02) && undecided(0.011, 0.001, 0.02));
-        assert!(!undecided(0.004, 0.001, 0.009), "it is small");
-        assert!(!undecided(0.013, 0.001, 0.02), "it is not");
+        let undecided = |at_least, error, at_most| {
+            AllSeats {
+                at_least,
+                error,
+                at_most,
+            }
+            .undecided(1.0)
+        };
+        assert!(undecided(0.4, 0.1, 2.0) && undecided(1.1, 0.1, 2.0));
+        assert!(!undecided(0.4, 0.1, 0.9), "it is small");
+        assert!(!undecided(1.3, 0.1, 2.0), "it is not");
     }
 }
