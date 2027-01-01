@@ -206,13 +206,13 @@ pub struct Estimate {
 pub const UNIT_SECONDS: f64 = 2.9e-9;
 
 /// The prices of this file are set against iterations as they come in a solve, where hands drop out and ends share sweeps:
-/// results/multiway_walk_2027-01-01, "The estimate before a solve".
+/// results/multiway_walk_2027-01-01, "The estimate before a solve"; the two for three players: results/three_way_pairs_2027-01-01.
 ///
 /// An end with three players in under ICM and bounties (`showdown::semi`), in parts of the 2026-12-14 model.
-const SEMI_SCALE: f64 = 0.3;
+const SEMI_SCALE: f64 = 0.16;
 
 /// `showdown::fast` (chip EV, 2 or 3 players), for each card and hand.
-const CHIPS: f64 = 0.38;
+const CHIPS: f64 = 0.27;
 /// An end where the traverser's payoff is one number, in parts of a showdown.
 const FOLD: f64 = 0.4;
 

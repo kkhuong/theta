@@ -96,6 +96,11 @@ And for prizes, with the sweep of `lanes.rs` that counts four ends at once (chip
 - Rows aligned to a cache line and all tables in one block made it 1.5 and 1.3 times as quick. Tried without gain: the traverser's hands read four at once, or in runs where no opponent ties; a walk of its own
   that lets each tied hand in once and reads at every stage, in place of the four players' walk that lets it in by parts (chips the same, prizes 10 % quicker: not worth a second walk).
 
+## The estimate before a solve
+
+21 spots, one core: rivers and turns with 6 to 9, 28 to 44, 124 to 176 and 309 to 448 hands each, flops up to 127 to 180, for chips and for prizes. The estimate was 1.1 to 2.2 times the
+measured time of a round; with `CHIPS` at 0.27 (0.38 before) and `SEMI_SCALE` at 0.16 (0.3) it is 0.8 to 1.4 times.
+
 ## The same answers
 
 - Every value against the kernels before, on 120 random rivers: within 2e-7 of the scale, blocked hands exactly 0 (`three_way::tests`).
