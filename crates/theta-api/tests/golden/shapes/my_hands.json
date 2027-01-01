@@ -124,9 +124,9 @@
         "quality?": {
           "about_equal_ev": "number",
           "gain": {
+            "good_pct": "number",
             "of": "string",
-            "pct": "number",
-            "target_pct": "number"
+            "pct": "number"
           },
           "text": "string",
           "to_do": {
@@ -358,11 +358,17 @@
       "gain": [
         "null",
         {
+          "good_pct": "number",
           "of": "string",
-          "pct": "number",
-          "target_pct": "number"
+          "pct": "number"
         }
       ],
+      "not_good?": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
       "text": "string",
       "to_do?": {
         "accuracy": "number",

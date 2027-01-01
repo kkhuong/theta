@@ -52,7 +52,6 @@
       "exploitability_pct": "number",
       "iterations": "number",
       "max_exploitability": "number",
-      "pot_value": "number",
       "reached": "null",
       "stopped_by": "string",
       "target_pct": "null",
@@ -81,6 +80,7 @@
         "quality": {
           "about_equal_ev": "number",
           "gain": {
+            "good_pct": "number",
             "of": "string",
             "pct": "number"
           },
@@ -96,6 +96,7 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },
@@ -182,15 +183,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
-      },
-      "not_good?": {
-        "[]": {
-          "text": "string",
-          "what": "string"
-        }
+        "pct": "number"
       },
       "text": "string",
       "to_do": {

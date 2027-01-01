@@ -59,6 +59,12 @@
         "quality": {
           "about_equal_ev": "null",
           "gain": "null",
+          "not_good": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
           "text": "string",
           "verdict": "string"
         },
@@ -181,10 +187,17 @@
         "gain": [
           "null",
           {
+            "good_pct": "number",
             "of": "string",
             "pct": "number"
           }
         ],
+        "not_good?": {
+          "[]": {
+            "text": "string",
+            "what": "string"
+          }
+        },
         "text": "string",
         "verdict": "string"
       },
@@ -270,6 +283,12 @@
         "quality": {
           "about_equal_ev": "null",
           "gain": "null",
+          "not_good": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
           "text": "string",
           "verdict": "string"
         },
@@ -356,10 +375,17 @@
           "gain": [
             "null",
             {
+              "good_pct": "number",
               "of": "string",
               "pct": "number"
             }
           ],
+          "not_good?": {
+            "[]": {
+              "text": "string",
+              "what": "string"
+            }
+          },
           "text": "string",
           "verdict": "string"
         },

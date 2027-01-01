@@ -1314,11 +1314,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0928745109
         }
@@ -1335,7 +1335,7 @@
         "OOP 235.0 combos, EV 10.125, equity 0.528   IP 227.0 combos, EV 9.875, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {
@@ -2157,11 +2157,11 @@
         ],
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0928745109
         }
@@ -2176,7 +2176,7 @@
         "OOP buckets:  Strong ≥ 75% 31.1%  Good 50%–75% 23.0%  Weak 25%–50% 25.5%  Trash < 25% 20.4%",
         "IP buckets:  Strong ≥ 75% 28.2%  Good 50%–75% 17.2%  Weak 25%–50% 24.7%  Trash < 25% 30.0%",
         "",
-        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {
@@ -2967,10 +2967,11 @@
         ],
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.10 % of the pot here by playing otherwise",
+          "text": "quality: good: a player could still win 0.1% of the pot here by playing otherwise",
           "gain": {
             "of": "decision",
-            "pct": 0.104345281
+            "pct": 0.104345281,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0626071689
         }
@@ -2985,7 +2986,7 @@
         "OOP buckets:  Equity ≥ 80% 19.6%  Equity 20%–80% 72.2%  Equity < 20% 8.3%",
         "IP buckets:  Equity ≥ 80% 30.8%  Equity 20%–80% 46.3%  Equity < 20% 22.9%",
         "",
-        "quality: good: a player could still win 0.10 % of the pot here by playing otherwise"
+        "quality: good: a player could still win 0.1% of the pot here by playing otherwise"
       ]
     },
     {
@@ -3008,18 +3009,18 @@
         ],
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0928745109
         }
       },
       "text": [
         "OOP on Ks9d5c2h2d: AhQc (ace_high). Actions: Check, Bet 10 (50%), Bet 20 (100%)",
-        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {
@@ -3061,11 +3062,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0928745109
         }
@@ -3073,7 +3074,7 @@
       "text": [
         "OOP on Ks9d5c2h2d: KhKd (full_house). Actions: Check, Bet 10 (50%), Bet 20 (100%)",
         "You: Check -> mistake (solver plays it 0%, EV loss 1.73). Solver: Check 0% (EV 27.97), Bet 10 (50%) 99% (EV 29.70), Bet 20 (100%) 1% (EV 29.17)",
-        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {

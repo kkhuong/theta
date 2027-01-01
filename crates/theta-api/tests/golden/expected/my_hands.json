@@ -7,17 +7,17 @@
       "json": {
         "quality": {
           "verdict": "not_converged",
-          "text": "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+          "text": "quality (the least good: 300000000002): not converged: a player could still win 5.7% of the pot by playing otherwise. Solve on to 0.05% of the pot",
           "gain": {
             "of": "hand",
             "pct": 5.74469023,
-            "target_pct": 10.0
+            "good_pct": 0.05
           },
           "about_equal_ev": 4.09309179,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
-            "accuracy": 0.2
+            "text": "Solve on to 0.05% of the pot",
+            "accuracy": 0.05
           }
         },
         "hands": 3,
@@ -296,17 +296,17 @@
             },
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+              "text": "quality: not converged: a player could still win 5.7% of the pot by playing otherwise. Solve on to 0.05% of the pot",
               "gain": {
                 "of": "hand",
                 "pct": 5.74469023,
-                "target_pct": 10.0
+                "good_pct": 0.05
               },
               "about_equal_ev": 4.09309179,
               "to_do": {
                 "do": "solve_on",
-                "text": "Solve on to 0.20 % of the pot",
-                "accuracy": 0.2
+                "text": "Solve on to 0.05% of the pot",
+                "accuracy": 0.05
               }
             },
             "too_close": false,
@@ -1193,7 +1193,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
-        "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+        "quality (the least good: 300000000002): not converged: a player could still win 5.7% of the pot by playing otherwise. Solve on to 0.05% of the pot",
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.43 bb lost in all (14.50 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.43 bb",
         "  3-bet          you  50.0%  solve -",
@@ -1208,9 +1208,15 @@
       "json": {
         "quality": {
           "verdict": "not_measured",
-          "text": "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
+          "text": "quality (the least good: 300000000003): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
           "gain": null,
-          "about_equal_ev": null
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+            }
+          ]
         },
         "hands": 3,
         "duplicates": 0,
@@ -1932,7 +1938,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
-        "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
+        "quality (the least good: 300000000003): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
         "3 hands, 1 decisions graded (0 postflop spots solved), 1 mistakes, 1.17 bb lost in all (39.13 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 1.17 bb",
         "  3-bet          you  50.0%  solve -",

@@ -804,21 +804,22 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+          "text": "quality: not converged: a player could still win 4.1% of the pot by playing otherwise. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
-            "pct": 4.11124853
+            "pct": 4.11124853,
+            "good_pct": 0.2
           },
           "about_equal_ev": 2.46674912,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+        "quality: not converged: a player could still win 4.1% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "g-from-here: Ks9d5c2h pot 20 stack 40",
         "EV OOP 10.018  IP 9.982 chips  exploitable for 0.6833 chips (3.416% of the pot on average; weaker side: in position, 4.111%) after 20 iterations",
         "",
@@ -881,21 +882,22 @@
         "can_solve_on": true,
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+          "text": "quality: not converged: a player could still win 4.1% of the pot by playing otherwise. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
-            "pct": 4.11124853
+            "pct": 4.11124853,
+            "good_pct": 0.2
           },
           "about_equal_ev": 2.46674912,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+        "quality: not converged: a player could still win 4.1% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "r:0: 3.416% of the pot here (weaker side: in position, 4.111%); the betting comes here 100.0% of the time"
       ]
     },
@@ -953,21 +955,22 @@
         "can_solve_on": true,
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 3.3 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+          "text": "quality: not converged: a player could still win 3.3% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
           "gain": {
             "of": "decision",
-            "pct": 3.29884469
+            "pct": 3.29884469,
+            "good_pct": 0.2
           },
           "about_equal_ev": 1.97930681,
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "text": "Solve on from this decision, to 0.1% of the pot here",
             "accuracy": 0.1
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 3.3 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+        "quality: not converged: a player could still win 3.3% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
         "r:0:c:c:7c: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time"
       ]
     },
@@ -1856,21 +1859,22 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+          "text": "quality: rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
           "gain": {
             "of": "decision",
-            "pct": 0.318688287
+            "pct": 0.318688287,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.191212972,
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "text": "Solve on from this decision, to 0.1% of the pot here",
             "accuracy": 0.1
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+        "quality: rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
         "r:0:c:c:7c: Solved on from here. The rest of the hand is as it was.",
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
@@ -2762,21 +2766,22 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+          "text": "quality: rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
           "gain": {
             "of": "decision",
-            "pct": 0.318688287
+            "pct": 0.318688287,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.191212972,
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "text": "Solve on from this decision, to 0.1% of the pot here",
             "accuracy": 0.1
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+        "quality: rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
         "r:0:c:c:7c: This decision is as exact as that already: nothing to solve.",
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
@@ -2952,21 +2957,22 @@
         ],
         "quality": {
           "verdict": "rough",
-          "text": "quality (the least good: the solved hand): rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+          "text": "quality (the least good: the solved hand): rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
           "gain": {
             "of": "decision",
-            "pct": 0.318688287
+            "pct": 0.318688287,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.191212972,
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "text": "Solve on from this decision, to 0.1% of the pot here",
             "accuracy": 0.1
           }
         }
       },
       "text": [
-        "quality (the least good: the solved hand): rough: a player could still win 0.32 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+        "quality (the least good: the solved hand): rough: a player could still win 0.32% of the pot here by playing otherwise. Solve on from this decision, to 0.1% of the pot here",
         "OOP at r:0:c:c:7c, pot 20",
         "with the sizes of the tree: EV OOP 10.795, IP 9.205",
         "  Check                  59.5%   EV 7.781",
@@ -2976,7 +2982,7 @@
         "  Bet 10 (50%)            0.7%   EV 14.746",
         "  Bet 5 (25%)            11.3%   EV 12.480   new",
         "  Bet 24 (120%)          35.7%   EV 16.208   new",
-        "no verdict between the sizes: for that the two solves and the hand have to be exact to 1% of the pot, and hands have to come here",
+        "no verdict between the sizes: for that the two solves and the hand have to be exact to 2% of the pot, and hands have to come here",
         "With the sizes of the tree a player could still win 0.05% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.06% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time.",

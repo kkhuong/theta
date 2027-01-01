@@ -358,9 +358,15 @@
         "output": "{TMP}/histories.zip",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -387,13 +393,19 @@
             "$sha": "5973aa9c759b4f34",
             "$head": "{\"player\":1,\"street\":0,\"children\":3,\"sequence\":[{\"player\":0,\"type\":\"R\",\"amount\":25000,\"street\":0}],\"actions\":[{\"type\":\"F\",\"amount\":0},{\"type\":\"C\",\"amount\":15000},{\"type\":\"R\",\"amount\":200000}],\"hands\":{\"22\":{\"weight\":1.0,\"played\":[0.2704,0.5007,0.2289],\"evs\":[0.0,2.67244,4.95995]},\"32o\":{\"weight\":1.0"
           },
-          "quality.json": "{\"verdict\":\"not_measured\",\"text\":\"quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then\",\"gain\":null,\"about_equal_ev\":null,\"to_do\":{\"do\":\"measure\",\"text\":\"Open the whole hand (load without lazy): it is measured then\"}}"
+          "quality.json": "{\"verdict\":\"not_measured\",\"text\":\"quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then\",\"gain\":null,\"about_equal_ev\":null,\"not_good\":[{\"what\":\"unknown\",\"text\":\"nobody has measured how much a player could still win\"}],\"to_do\":{\"do\":\"measure\",\"text\":\"Open the whole hand (load without lazy): it is measured then\"}}"
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -401,7 +413,7 @@
         }
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+        "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
         "1 decisions exported"
       ]
     },
@@ -420,9 +432,15 @@
         "replaced_model": "chip EV without rake",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -640,9 +658,15 @@
       "json": {
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win",
+          "text": "quality: not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
           "gain": null,
-          "about_equal_ev": null
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+            }
+          ]
         },
         "hands": [
           {
@@ -672,7 +696,7 @@
         "warnings": 0
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win",
+        "quality: not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
         "200000000001       AKo  hero call     call range has it: 88+, ATs+, AJo+  EQDiff +1.61%  good",
         "1 hands reviewed (0 mistakes, 0 warnings), 0 skipped"
       ]
@@ -1007,7 +1031,7 @@
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; nothing was solved yet: every hand takes every action equally often. Solve on to 0.20 % of the pot",
+          "text": "quality: not measured: nothing was solved yet: every hand takes every action equally often. Solve on to 0.2% of the pot",
           "gain": null,
           "about_equal_ev": null,
           "not_good": [
@@ -1018,13 +1042,13 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win; nothing was solved yet: every hand takes every action equally often. Solve on to 0.20 % of the pot",
+        "quality: not measured: nothing was solved yet: every hand takes every action equally often. Solve on to 0.2% of the pot",
         "gui-memory-check: Kh7d2c5s9h pot 10 stack 20",
         "EV OOP 12.306  IP -2.306 chips  exploitable for 5.0461 chips (50.461% of the pot on average; weaker side: in position, 68.605%) after 0 iterations",
         "",

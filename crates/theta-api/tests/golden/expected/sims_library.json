@@ -107,10 +107,11 @@
             "expl_text": "0.05% pot",
             "quality": {
               "verdict": "good",
-              "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+              "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.05
+                "pct": 0.05,
+                "good_pct": 0.2
               },
               "about_equal_ev": null
             },
@@ -167,7 +168,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",
@@ -227,7 +234,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",
@@ -393,7 +406,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",
@@ -490,7 +509,13 @@
             "verdict": "not_measured",
             "text": "quality: not measured: nobody has measured how much a player could still win",
             "gain": null,
-            "about_equal_ev": null
+            "about_equal_ev": null,
+            "not_good": [
+              {
+                "what": "unknown",
+                "text": "nobody has measured how much a player could still win"
+              }
+            ]
           },
           "ante": {
             "type": "none",
@@ -736,7 +761,13 @@
             "verdict": "not_measured",
             "text": "quality: not measured: nobody has measured how much a player could still win",
             "gain": null,
-            "about_equal_ev": null
+            "about_equal_ev": null,
+            "not_good": [
+              {
+                "what": "unknown",
+                "text": "nobody has measured how much a player could still win"
+              }
+            ]
           },
           "ante": {
             "type": "none",
@@ -950,10 +981,11 @@
           "expl_text": "0.05% pot",
           "quality": {
             "verdict": "good",
-            "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+            "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
             "gain": {
               "of": "hand",
-              "pct": 0.05
+              "pct": 0.05,
+              "good_pct": 0.2
             },
             "about_equal_ev": null
           },
@@ -1095,7 +1127,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",
@@ -1265,7 +1303,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",
@@ -1328,7 +1372,13 @@
               "verdict": "not_measured",
               "text": "quality: not measured: nobody has measured how much a player could still win",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "nobody has measured how much a player could still win"
+                }
+              ]
             },
             "ante": {
               "type": "none",

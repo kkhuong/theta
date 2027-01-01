@@ -45,10 +45,11 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "good",
-              "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0
+                "pct": 0.0,
+                "good_pct": 0.2
               },
               "about_equal_ev": 0.0
             }
@@ -69,10 +70,11 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "good",
-              "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+              "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
               "gain": {
                 "of": "hand",
-                "pct": 0.0
+                "pct": 0.0,
+                "good_pct": 0.2
               },
               "about_equal_ev": 0.0
             }
@@ -121,33 +123,30 @@
             },
             "quality": {
               "verdict": "rough",
-              "text": "quality: rough: a player could still win 0.00 % of the pot by playing otherwise; the hand hardly ever comes here: solved for ranges that are no more than a guess. Solve on: about 100 more iterations",
+              "text": "quality: rough: a player could still win 0% of the pot by playing otherwise; hardly any hand comes here: solved for ranges that are no more than a guess",
               "gain": {
                 "of": "hand",
-                "pct": 0.0
+                "pct": 0.0,
+                "good_pct": 0.2
               },
               "about_equal_ev": 0.0,
               "not_good": [
                 {
                   "what": "rare_line",
-                  "text": "the hand hardly ever comes here: solved for ranges that are no more than a guess",
+                  "text": "hardly any hand comes here: solved for ranges that are no more than a guess",
                   "line": "[R10]"
                 }
-              ],
-              "to_do": {
-                "do": "solve_on",
-                "text": "Solve on: about 100 more iterations",
-                "iterations": 100
-              }
+              ]
             }
           }
         ],
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0
+            "pct": 0.0,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0
         }
@@ -166,7 +165,7 @@
         "[R10] BB to act",
         "  F         99.5%  KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  C9         0.5%  AA",
-        "quality: good: a player could still win 0.00 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0% of the pot by playing otherwise"
       ]
     }
   ]

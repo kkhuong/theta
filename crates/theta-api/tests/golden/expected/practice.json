@@ -7,9 +7,15 @@
       "json": {
         "quality": {
           "verdict": "not_measured",
-          "text": "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
+          "text": "quality (the least good: 300000000003): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
           "gain": null,
-          "about_equal_ev": null
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+            }
+          ]
         },
         "hands": 3,
         "duplicates": 0,
@@ -731,7 +737,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
-        "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
+        "quality (the least good: 300000000003): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
         "3 hands, 1 decisions graded (0 postflop spots solved), 1 mistakes, 1.17 bb lost in all (39.13 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 1.17 bb",
         "  3-bet          you  50.0%  solve -",
@@ -825,9 +831,15 @@
             "key": "Preflop · push or fold",
             "quality": {
               "verdict": "not_measured",
-              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "text": "quality: not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
               "gain": null,
-              "about_equal_ev": null
+              "about_equal_ev": null,
+              "not_good": [
+                {
+                  "what": "unknown",
+                  "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+                }
+              ]
             }
           }
         ],
@@ -835,13 +847,19 @@
         "skipped": 0,
         "quality": {
           "verdict": "not_measured",
-          "text": "quality (the least good: 300000000003:0): not measured: nobody has measured how much a player could still win",
+          "text": "quality (the least good: 300000000003:0): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
           "gain": null,
-          "about_equal_ev": null
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+            }
+          ]
         }
       },
       "text": [
-        "quality (the least good: 300000000003:0): not measured: nobody has measured how much a player could still win",
+        "quality (the least good: 300000000003:0): not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
         "1 leaks by spot; 1 hands dealt",
         "  Preflop · push or fold               1/1 1.174 bb"
       ]
@@ -896,13 +914,19 @@
         "too_close": false,
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win",
+          "text": "quality: not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
           "gain": null,
-          "about_equal_ev": null
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)"
+            }
+          ]
         }
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win",
+        "quality: not measured: the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)",
         "KsJd: All-in 7bb (as Theta) · Theta: All-in 7bb 100.0% of the time · EV +1.17 bb"
       ]
     },

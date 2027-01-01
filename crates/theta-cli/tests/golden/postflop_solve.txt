@@ -12,6 +12,6 @@ OOP to act on Ks9d5c2h2d, pot 20, to call 0
 OOP 235.0 combos, EV 10.130, equity 0.528   IP 227.0 combos, EV 9.870, equity 0.472
 EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)
 bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching
-quality: good: a player could still win 0.17 % of the pot by playing otherwise
+quality: good: a player could still win 0.17% of the pot by playing otherwise
 --- stderr
 

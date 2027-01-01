@@ -959,11 +959,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.15% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.149357634,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0896145804
         }
@@ -980,7 +980,7 @@
         "OOP 253.0 combos, EV 10.035, equity 0.528   IP 236.0 combos, EV 9.965, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.0% (P 20)   IP 105.6% (P 20)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.15% of the pot by playing otherwise"
       ]
     },
     {
@@ -1090,31 +1090,31 @@
           }
         },
         "quality": {
-          "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.18 % of the pot by playing otherwise; the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on to 0.20 % of the pot",
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win 0.18% of the pot by playing otherwise; how far the EVs against player model are off is not measured. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.177252175,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
-          "about_equal_ev": 0.6,
+          "about_equal_ev": null,
           "not_good": [
             {
               "what": "model",
-              "text": "the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far"
+              "text": "how far the EVs against player model are off is not measured"
             }
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.18 % of the pot by playing otherwise; the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on to 0.20 % of the pot",
+        "quality: not measured: a player could still win 0.18% of the pot by playing otherwise; how far the EVs against player model are off is not measured. Solve on to 0.2% of the pot",
         "IP plays as inline: 3 decisions locked, 2 left free (no number); solved again",
-        "solved to 0.2 % for each player: the call's"
+        "solved to 0.2% for each player: the call's"
       ]
     },
     {
@@ -1928,28 +1928,29 @@
           }
         },
         "quality": {
-          "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.18 % of the pot here by playing otherwise; the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on from this decision, to 0.10 % of the pot here",
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against player model are off is not measured. Solve on from this decision, to 0.1% of the pot here",
           "gain": {
             "of": "decision",
-            "pct": 0.178530112
+            "pct": 0.178530112,
+            "good_pct": 0.2
           },
-          "about_equal_ev": 0.6,
+          "about_equal_ev": null,
           "not_good": [
             {
               "what": "model",
-              "text": "the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far"
+              "text": "how far the EVs against player model are off is not measured"
             }
           ],
           "to_do": {
             "do": "solve_spot",
-            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "text": "Solve on from this decision, to 0.1% of the pot here",
             "accuracy": 0.1
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.18 % of the pot here by playing otherwise; the EVs against player model are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on from this decision, to 0.10 % of the pot here",
+        "quality: not measured: a player could still win 0.18% of the pot here by playing otherwise; how far the EVs against player model are off is not measured. Solve on from this decision, to 0.1% of the pot here",
         "r:0:c  (OOP Check)",
         "IP to act on Ks9d5c2h2d, pot 20, to call 0",
         "  Check                  10.0%   EV 7.498",
@@ -2011,28 +2012,22 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 65 % of the pot by playing otherwise; it was to get to 0.20 %, and ended before. Solve on to 0.20 % of the pot",
+          "text": "quality: not converged: a player could still win 65% of the pot by playing otherwise. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
             "pct": 65.0910204,
-            "target_pct": 0.2
+            "good_pct": 0.2
           },
           "about_equal_ev": 39.0546123,
-          "not_good": [
-            {
-              "what": "stopped",
-              "text": "it was to get to 0.20 %, and ended before"
-            }
-          ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 65 % of the pot by playing otherwise; it was to get to 0.20 %, and ended before. Solve on to 0.20 % of the pot",
+        "quality: not converged: a player could still win 65% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "model off: 3 decisions unlocked"
       ]
     },
@@ -2128,31 +2123,31 @@
           }
         },
         "quality": {
-          "verdict": "rough",
-          "text": "quality: rough: a player could still win under 0.01 % of the pot by playing otherwise; the EVs against station are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on to 0.20 % of the pot",
+          "verdict": "not_measured",
+          "text": "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against station are off is not measured. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
             "pct": 1.4300536e-6,
-            "target_pct": 0.5
+            "good_pct": 0.2
           },
-          "about_equal_ev": 0.6,
+          "about_equal_ev": null,
           "not_good": [
             {
               "what": "model",
-              "text": "the EVs against station are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far"
+              "text": "how far the EVs against station are off is not measured"
             }
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win under 0.01 % of the pot by playing otherwise; the EVs against station are good to about 3.0 % of the pot: which of many equally good strategies the model was fitted to moves them so far. Solve on to 0.20 % of the pot",
+        "quality: not measured: a player could still win <0.001% of the pot by playing otherwise; how far the EVs against station are off is not measured. Solve on to 0.2% of the pot",
         "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again",
-        "exact, as nothing was left to solve: the spot is solved again to 0.5 % for each player"
+        "exact, as nothing was left to solve: the spot is solved again to 0.5% for each player"
       ]
     },
     {

@@ -99,8 +99,9 @@
     "pot_start": "number",
     "pot_value": "number",
     "quality": {
-      "about_equal_ev": "number",
+      "about_equal_ev": "null",
       "gain": {
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },
@@ -179,13 +180,16 @@
       "player_index": "number"
     },
     "quality": {
-      "about_equal_ev": "number",
+      "about_equal_ev": [
+        "null",
+        "number"
+      ],
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
+        "pct": "number"
       },
-      "not_good": {
+      "not_good?": {
         "[]": {
           "text": "string",
           "what": "string"
@@ -287,9 +291,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
+        "pct": "number"
       },
       "text": "string",
       "verdict": "string"
