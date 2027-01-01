@@ -1322,10 +1322,15 @@ seeded Monte Carlo run on one thread repeat exactly.
 the selected subtree). `solve_branch` on a line some player hardly ever takes (none of his hands
 gets there more than 0.5% of the time) returns `warnings: [{"code": "rarely_reached",
 "players", "message"}]` where HRC asks whether to go on; if a player's reach over all hands is
-below 0.0001 it is refused with HRC's "never reached" text. Ranges that (nearly) never fit together, such as three
-players on only AA, are refused too, by `line_stats` and `hand_histories` as well: 2 million trial draws with random
+below 0.0001 it is refused with HRC's "never reached" text. Ranges that never fit together, such as three
+players on only AA, are refused too, by `line_stats` and `hand_histories` as well: 2 million trial deals with random
 numbers of their own come first, and the error names the fewest players whose ranges collide (HRC, and Theta until
-2026-12-30, looks for a deal without end). Where a deal comes seldom, the run is slow but can be stopped at any time.
+2026-12-30, looks for a deal without end). Ranges that fit seldom (fewer than one draw in 100) are dealt looking ahead: up to
+five players with the tightest ranges get each hand as often as the others can still be dealt beside it. The deals come in
+the same shares as drawing until no two players share a card, only sooner (`theta-preflop/src/mc/lookahead.rs`; proof and times:
+`results/rare_dealing_2026-12-31`). So three players on AA with a trace of other hands are dealt, and the answer rests on
+those traces. HRC mode deals such ranges the same way, so there it does not repeat HRC's own draws. With six or more very
+tight ranges a run can still be slow; it can be stopped at any time.
 
 **`filter_by_edge`** (`ev`, `edge`, `factor`): the range editor's "Filter by Edge" on the `ev` of
 an action: the hands whose EV is at least the edge (`RangeWithEv.m2241_a`), as `notation`,

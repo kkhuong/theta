@@ -609,7 +609,7 @@ impl<'a> LineSampler<'a> {
         }
         let unreachable = "This line can't be reached, sampling is not available.";
         let (dealing, strategy) = if d.street == 0 {
-            let branch = solver.class_branch(node).map_err(|_| unreachable.to_string())?;
+            let mut branch = solver.class_branch(node).map_err(|_| unreachable.to_string())?;
             branch.check_fits(&[None], boards.last().copied().unwrap_or(0), &solver.seats())?;
             let strategy = (0..NUM_CLASSES).map(|class| Some(d.average(class))).collect();
             (Dealing::Classes(branch), strategy)
@@ -734,7 +734,6 @@ impl Shared<'_> {
         let d = solver.nodes[self.node].decision().expect("a decision");
         let n = stream.hands.len();
         let table = combos();
-        let dead = self.boards.last().copied().unwrap_or(0);
         let Stream { rng, hands, tally } = stream;
         // One deal, filled anew for every hand: its lists keep their memory.
         let mut deal =
@@ -742,7 +741,7 @@ impl Shared<'_> {
         for done in 0..count {
             let boards = match &self.dealing {
                 Dealing::Classes(branch) => {
-                    let used = match McSolver::deal_branch_hands(branch, rng, hands, None, dead) {
+                    let used = match McSolver::deal_branch_hands(branch, &branch.dealings[0], rng, hands) {
                         Ok(used) => used,
                         Err(NoDeal::Stopped) => return Ok(done),
                         Err(NoDeal::NeverFits) => return Err(NEVER_FITS.into()),
