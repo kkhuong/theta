@@ -12,6 +12,7 @@ Runpod secret HF_TOKEN_BADUGI, a token that can write to the dataset.
 import argparse
 import base64
 import datetime
+import hashlib
 import json
 import os
 import pathlib
@@ -59,7 +60,8 @@ def train(a):
 
 
 def solve(a):
-    launch(f"badugi-{a.name}", "runpod_solve.sh", a.hours, 30, {"gpu": {"id": a.gpu, "count": 1}}, {"NAME": a.name})
+    launch(f"badugi-{a.name}", "runpod_solve.sh", a.hours, 30, {"gpu": {"id": a.gpu, "count": 1}},
+           {"NAME": a.name, "PROGRAM_SHA": hashlib.sha256((pathlib.Path(__file__).parent / "draw_two_gpu.py").read_bytes()).hexdigest()})
 
 
 def log(a):

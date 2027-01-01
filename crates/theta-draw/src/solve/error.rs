@@ -66,6 +66,8 @@ pub enum SolveError {
     StrategyFile,
     AfterOwnDraw,
     NeverPlayed,
+    /// Someone could be all in, where that is left out.
+    StacksCount,
 }
 
 impl fmt::Display for SolveError {
@@ -102,6 +104,7 @@ impl fmt::Display for SolveError {
             StrategyFile => f.write_str("the strategy's file cannot be read"),
             AfterOwnDraw => f.write_str("values are only estimated before the player's first draw"),
             NeverPlayed => f.write_str("the strategy never plays this line"),
+            StacksCount => f.write_str("someone could be all in, which is left out here"),
         }
     }
 }

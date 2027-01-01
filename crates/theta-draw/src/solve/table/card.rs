@@ -1,0 +1,1138 @@
+//! [`super::duel`] for many spots at once on a graphics card, in CubeCL (feature `gpu-cubecl`): one source for CUDA, Vulkan
+//! and Metal, on the device `theta_runtime::cubecl_device` chooses.
+//!
+//! The lines and what they pay are read off the trees of [`Duel`], and each pass does what [`Duel::pass`] does, in the same
+//! order. Spots differ in ranges and chips alone. A tree falls into a few shapes that repeat: the round after draw 2 once,
+//! the draws of the first and of the second to draw, and the round after draw 3 once for every way to get there. All of one
+//! shape are worked on side by side. A row is a number for every kind, and the work on rows is of few sorts:
+//!
+//! - [`bet_down`] and [`bet_up`], a thread for each kind and round: a whole round of betting, first what the other player
+//!   brings to each decision, then what everything is worth.
+//! - [`settle`], a thread for each row: what a range meets and beats (`Kinds::clear`, `Kinds::settle`).
+//! - [`draw_other`] with [`arrive`] and [`kept`], and [`draw_own`]: the other player's draw and the player's own.
+//! - [`gather`]: the other's numbers of cards added up.
+
+#![allow(clippy::too_many_arguments, clippy::assign_op_pattern)]
+
+use super::super::kinds::{Kinds, RANK};
+use super::duel::{fade, Duel, Way};
+use super::rest::Place;
+use super::spec::TableSpec;
+use cubecl::prelude::*;
+use theta_runtime::cubecl_device::{device, CubeBuf};
+
+/// Decisions of a round at most, and choices of one.
+const NODES: usize = 16;
+const CHOICES: usize = 3;
+/// Numbers of cards: none to three.
+const CARDS: usize = 4;
+/// Threads of a workgroup.
+const GROUP: u32 = 64;
+
+/// What a way of a round is, in the tables of [`Round`]: to another decision of it, to the end of the hand, or to what
+/// follows the round.
+const ON: u32 = 1;
+const OVER: u32 = 2;
+const OUT: u32 = 3;
+
+/// What a walk is for (`duel::Walk`).
+const LEARN: u32 = 0;
+const AVERAGE: u32 = 1;
+const BEST: u32 = 2;
+
+/// What is known of a few choices (regrets, or sums), made a strategy. Where nothing is, every choice alike.
+#[cube]
+fn scale(policy: &mut Array<f32>, choices: u32) {
+    let mut sum = 0.0f32;
+    for c in 0..choices {
+        policy[c as usize] = max(policy[c as usize], 0.0f32);
+        sum += policy[c as usize];
+    }
+    for c in 0..choices {
+        if sum > 0.0f32 {
+            policy[c as usize] = policy[c as usize] / sum;
+        } else {
+            policy[c as usize] = 1.0f32 / f32::cast_from(choices);
+        }
+    }
+}
+
+/// From the other's range at the start of each round to what it brings to every decision. `settled` takes, for each
+/// decision, the chips that are sure there times the range (the range itself where the player acts), `shown` those the
+/// better hand wins. `out` takes the range at each way out. A range of `reach` serves `share` rounds.
+#[cube(launch)]
+fn bet_down(
+    reach: &[f32],
+    regrets: &[f32],
+    sums: &mut [f32],
+    actor: &[u32],
+    ways: &[u32],
+    pays: &[f32],
+    settled: &mut [f32],
+    shown: &mut [f32],
+    out: &mut [f32],
+    rounds: u32,
+    nodes: u32,
+    kinds: u32,
+    share: u32,
+    outs: u32,
+    player: u32,
+    walk: u32,
+    average: f32,
+) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < rounds as usize * k {
+        let round = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let mut held = Array::<f32>::new(NODES);
+        let mut policy = Array::<f32>::new(CHOICES);
+        held[0] = reach[round / share as usize * k + kind];
+        for n in 0..nodes {
+            let node = n as usize;
+            let here = held[node];
+            let first = round * nodes as usize + node;
+            let choices = actor[NODES + node];
+            let mut sure = 0.0f32;
+            let mut even = 0.0f32;
+            if actor[node] == player {
+                sure = here;
+                even = here;
+                for c in 0..choices {
+                    let way = node * CHOICES + c as usize;
+                    let to = ways[way * 2 + 1] as usize;
+                    if ways[way * 2] == ON {
+                        held[to] = here;
+                    }
+                    if ways[way * 2] == OUT {
+                        out[(round * outs as usize + to) * k + kind] = here;
+                    }
+                }
+            } else {
+                for c in 0..choices {
+                    let at = (first * CHOICES + c as usize) * k + kind;
+                    policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
+                }
+                scale(&mut policy, choices);
+                for c in 0..choices {
+                    let way = node * CHOICES + c as usize;
+                    let part = here * policy[c as usize];
+                    let to = ways[way * 2 + 1] as usize;
+                    let what = ways[way * 2];
+                    if what == ON {
+                        held[to] = part;
+                    }
+                    if what == OUT {
+                        out[(round * outs as usize + to) * k + kind] = part;
+                    }
+                    if what == OVER {
+                        let pay = (first * CHOICES + c as usize) * 3;
+                        sure += part * pays[pay + player as usize];
+                        even += part * pays[pay + 2];
+                    }
+                    if walk == LEARN {
+                        let at = (first * CHOICES + c as usize) * k + kind;
+                        sums[at] = sums[at] * average + part;
+                    }
+                }
+            }
+            settled[first * k + kind] = sure;
+            shown[first * k + kind] = even;
+        }
+    }
+}
+
+/// From what the ways of each round are worth to its start, and what the player learns. `after`: the worth of each way out.
+#[cube(launch)]
+fn bet_up(
+    settled: &[f32],
+    shown: &[f32],
+    after: &[f32],
+    regrets: &mut [f32],
+    sums: &[f32],
+    actor: &[u32],
+    ways: &[u32],
+    pays: &[f32],
+    worth: &mut [f32],
+    rounds: u32,
+    nodes: u32,
+    kinds: u32,
+    outs: u32,
+    player: u32,
+    walk: u32,
+    gains: f32,
+    losses: f32,
+) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < rounds as usize * k {
+        let round = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let mut value = Array::<f32>::new(NODES);
+        let mut policy = Array::<f32>::new(CHOICES);
+        let mut each = Array::<f32>::new(CHOICES);
+        // From the last decision to the first, by a list. (Mesa's lavapipe crashes on an index counted down.)
+        for n in 0..nodes {
+            let node = actor[2 * NODES + n as usize] as usize;
+            let first = round * nodes as usize + node;
+            let sure = settled[first * k + kind];
+            let even = shown[first * k + kind];
+            let choices = actor[NODES + node];
+            let own = actor[node] == player;
+            let mut all = 0.0f32;
+            for c in 0..choices {
+                let way = node * CHOICES + c as usize;
+                let to = ways[way * 2 + 1] as usize;
+                let what = ways[way * 2];
+                let mut v = 0.0f32;
+                if what == ON {
+                    v = value[to];
+                }
+                if what == OUT {
+                    v = after[(round * outs as usize + to) * k + kind];
+                }
+                if what == OVER && own {
+                    let pay = (first * CHOICES + c as usize) * 3;
+                    v = sure * pays[pay + player as usize] + even * pays[pay + 2];
+                }
+                each[c as usize] = v;
+                all += v;
+            }
+            if own {
+                if walk == BEST {
+                    all = each[0];
+                    for c in 1..choices {
+                        all = max(all, each[c as usize]);
+                    }
+                } else {
+                    for c in 0..choices {
+                        let at = (first * CHOICES + c as usize) * k + kind;
+                        policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
+                    }
+                    scale(&mut policy, choices);
+                    all = 0.0f32;
+                    for c in 0..choices {
+                        all += policy[c as usize] * each[c as usize];
+                    }
+                }
+                if walk == LEARN {
+                    for c in 0..choices {
+                        let at = (first * CHOICES + c as usize) * k + kind;
+                        let was = regrets[at];
+                        let was = select(was > 0.0f32, was * gains, was * losses);
+                        regrets[at] = was + each[c as usize] - all;
+                    }
+                }
+            } else {
+                // What ended here was added up before it was settled.
+                all += sure + even;
+            }
+            value[node] = all;
+        }
+        worth[round * k + kind] = value[0];
+    }
+}
+
+/// Of each row, in place: the part of `settled` every kind shares no card with, and with a `showdown` what every kind beats
+/// of `shown` less what beats it. Neighbours of one strength make a group (`groups`: where each starts, and the end).
+#[cube(launch)]
+fn settle(
+    settled: &mut [f32],
+    shown: &mut [f32],
+    left: &[f32],
+    right: &[f32],
+    groups: &[u32],
+    rows: u32,
+    strengths: u32,
+    kinds: u32,
+    showdown: u32,
+) {
+    if ABSOLUTE_POS < rows as usize {
+        let at = ABSOLUTE_POS * kinds as usize;
+        let mut all = Array::<f32>::new(RANK);
+        for f in 0..RANK {
+            all[f] = 0.0f32;
+        }
+        for i in 0..kinds {
+            let j = i as usize;
+            let x = settled[at + j];
+            if x != 0.0f32 {
+                for f in 0..RANK {
+                    all[f] += x * right[j * RANK + f];
+                }
+            }
+        }
+        for i in 0..kinds {
+            let j = i as usize;
+            let mut sum = 0.0f32;
+            for f in 0..RANK {
+                sum += left[j * RANK + f] * all[f];
+            }
+            settled[at + j] = sum;
+        }
+        if showdown == 1u32 {
+            // Weaker kinds come first: start by losing to everything, and win each strength once passed.
+            let mut won = Array::<f32>::new(RANK);
+            let mut gain = Array::<f32>::new(RANK);
+            for f in 0..RANK {
+                won[f] = 0.0f32;
+            }
+            for i in 0..kinds {
+                let j = i as usize;
+                let x = shown[at + j];
+                if x != 0.0f32 {
+                    for f in 0..RANK {
+                        won[f] -= x * right[j * RANK + f];
+                    }
+                }
+            }
+            for g in 0..strengths {
+                let from = groups[g as usize];
+                let to = groups[g as usize + 1];
+                for f in 0..RANK {
+                    gain[f] = 0.0f32;
+                }
+                for i in from..to {
+                    let x = shown[at + i as usize];
+                    for f in 0..RANK {
+                        gain[f] += x * right[i as usize * RANK + f];
+                    }
+                }
+                // No longer lost to, then tied with, then won against.
+                for f in 0..RANK {
+                    won[f] += gain[f];
+                }
+                for i in from..to {
+                    let mut sum = 0.0f32;
+                    for f in 0..RANK {
+                        sum += left[i as usize * RANK + f] * won[f];
+                    }
+                    shown[at + i as usize] = sum;
+                }
+                for f in 0..RANK {
+                    won[f] += gain[f];
+                }
+            }
+        }
+    }
+}
+
+/// The other's draw: the part of its range that throws each number of cards, still holding them. A range of `reach` serves
+/// `share` draws.
+#[cube(launch)]
+fn draw_other(
+    reach: &[f32],
+    regrets: &[f32],
+    sums: &mut [f32],
+    throws: &[u32],
+    held: &mut [f32],
+    draws: u32,
+    kinds: u32,
+    share: u32,
+    walk: u32,
+    average: f32,
+) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < draws as usize * k {
+        let draw = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let here = reach[draw / share as usize * k + kind];
+        let mut policy = Array::<f32>::new(CHOICES);
+        // A hand with nothing to throw has one choice.
+        let choices = select(throws[kind] == 0u32, 1u32, 2u32);
+        policy[1] = 0.0f32;
+        for c in 0..choices {
+            let at = (draw * 2 + c as usize) * k + kind;
+            policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
+        }
+        scale(&mut policy, choices);
+        for c in 0..4u32 {
+            let mut part = 0.0f32;
+            if c == 0u32 {
+                part = here * policy[0];
+            } else if c == throws[kind] {
+                part = here * policy[1];
+            }
+            held[(draw * CARDS + c as usize) * k + kind] = part;
+        }
+        if walk == LEARN {
+            for c in 0..choices {
+                let at = (draw * 2 + c as usize) * k + kind;
+                sums[at] = sums[at] * average + here * policy[c as usize];
+            }
+        }
+    }
+}
+
+/// What was held, after the replacements: `from[to[j]..to[j + 1]]` are the kinds that draw to `j`, with their chances.
+#[cube(launch)]
+fn arrive(
+    held: &[f32],
+    to: &[u32],
+    from: &[u32],
+    chance: &[f32],
+    now: &mut [f32],
+    draws: u32,
+    kinds: u32,
+) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < draws as usize * CARDS * k {
+        let row = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let mut sum = 0.0f32;
+        if row % CARDS == 0 {
+            sum = held[ABSOLUTE_POS];
+        } else {
+            for e in to[kind]..to[kind + 1] {
+                sum += held[row * k + from[e as usize] as usize] * chance[e as usize];
+            }
+        }
+        now[ABSOLUTE_POS] = sum;
+    }
+}
+
+/// In `before`, the chance to meet the other's range before its draw, over that `after` it.
+#[cube(launch)]
+fn kept(before: &mut [f32], after: &[f32], cells: u32) {
+    if ABSOLUTE_POS < cells as usize {
+        let met = after[ABSOLUTE_POS];
+        let was = before[ABSOLUTE_POS];
+        before[ABSOLUTE_POS] = select(met > 0.0f32, was / max(met, 1.0e-30f32), 1.0f32);
+    }
+}
+
+/// The other's numbers of cards added up: each row of `worth` times that of `share`.
+#[cube(launch)]
+fn gather(worth: &[f32], share: &[f32], sum: &mut [f32], rows: u32, kinds: u32) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < rows as usize * k {
+        let row = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let mut all = 0.0f32;
+        for c in 0..4u32 {
+            let at = (row * CARDS + c as usize) * k + kind;
+            all += worth[at] * share[at];
+        }
+        sum[ABSOLUTE_POS] = all;
+    }
+}
+
+/// The player's own draw (`Kinds::before_draw`). `clear`: the part of the other's range each kind can meet.
+/// `into[to[i]..to[i + 1]]` are the kinds that kind `i` draws to, with their chances.
+#[cube(launch)]
+fn draw_own(
+    worth: &[f32],
+    clear: &[f32],
+    regrets: &mut [f32],
+    sums: &[f32],
+    throws: &[u32],
+    to: &[u32],
+    into: &[u32],
+    chance: &[f32],
+    value: &mut [f32],
+    draws: u32,
+    kinds: u32,
+    walk: u32,
+    gains: f32,
+    losses: f32,
+) {
+    let k = kinds as usize;
+    if ABSOLUTE_POS < draws as usize * k {
+        let draw = ABSOLUTE_POS / k;
+        let kind = ABSOLUTE_POS % k;
+        let throw = throws[kind] as usize;
+        let pat = worth[draw * CARDS * k + kind];
+        let mut all = pat;
+        if throw > 0 {
+            let mut sum = 0.0f32;
+            let mut met = 0.0f32;
+            for e in to[kind]..to[kind + 1] {
+                let j = into[e as usize] as usize;
+                sum += chance[e as usize] * worth[(draw * CARDS + throw) * k + j];
+                met += chance[e as usize] * clear[draw * k + j];
+            }
+            let drawn = select(
+                met > 0.0f32,
+                sum * clear[draw * k + kind] / max(met, 1.0e-30f32),
+                0.0f32,
+            );
+            if walk == BEST {
+                all = max(pat, drawn);
+            } else {
+                let mut policy = Array::<f32>::new(CHOICES);
+                for c in 0..2u32 {
+                    let at = (draw * 2 + c as usize) * k + kind;
+                    policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
+                }
+                scale(&mut policy, 2u32);
+                all = policy[0] * pat + policy[1] * drawn;
+                if walk == LEARN {
+                    for c in 0..2u32 {
+                        let at = (draw * 2 + c as usize) * k + kind;
+                        let was = regrets[at];
+                        let was = select(was > 0.0f32, was * gains, was * losses);
+                        regrets[at] = was + select(c == 0u32, pat, drawn) - all;
+                    }
+                }
+            }
+        }
+        value[ABSOLUTE_POS] = all;
+    }
+}
+
+#[cube(launch)]
+fn copy(from: &[f32], to: &mut [f32], cells: u32) {
+    if ABSOLUTE_POS < cells as usize {
+        to[ABSOLUTE_POS] = from[ABSOLUTE_POS];
+    }
+}
+
+/// What is known of the decisions of one shape: regrets and sums, a row for each choice.
+struct Known {
+    regrets: CubeBuf,
+    sums: CubeBuf,
+}
+
+/// All rounds of one shape, and room for a walk through them.
+struct Round {
+    rounds: u32,
+    nodes: u32,
+    outs: u32,
+    showdown: bool,
+    /// Who acts at each decision, from [`NODES`] on between how many choices, and then the decisions from last to first.
+    actor: CubeBuf,
+    /// What each way is, and to which decision or way out.
+    ways: CubeBuf,
+    /// What each way that ends the hand pays: the two players for sure, and the better hand.
+    pays: CubeBuf,
+    known: Known,
+    settled: CubeBuf,
+    shown: CubeBuf,
+    worth: CubeBuf,
+}
+
+/// The draws of the first or of the second to draw.
+struct Draw {
+    draws: u32,
+    known: Known,
+    /// By number of cards: the range that throws them, and then what its draw does to the chance to meet it.
+    held: CubeBuf,
+    now: CubeBuf,
+    value: CubeBuf,
+}
+
+/// The kinds on the card.
+struct Tables {
+    left: CubeBuf,
+    right: CubeBuf,
+    groups: CubeBuf,
+    strengths: u32,
+    throws: CubeBuf,
+    /// The draw, row by row: where each kind's row starts, the kinds it draws to, and their chances.
+    from: [CubeBuf; 3],
+    /// The same by the kind it ends in.
+    into: [CubeBuf; 3],
+}
+
+/// Spots solved side by side.
+struct Batch {
+    client: Client,
+    kinds: u32,
+    tables: Tables,
+    /// After draw 2 and after draw 3.
+    rounds: [Round; 2],
+    /// Who draws first and who second.
+    draws: [Draw; 2],
+    ranges: [CubeBuf; 2],
+    /// The other's range at the ways out of the round after draw 2, and what they are worth.
+    out: CubeBuf,
+    after: CubeBuf,
+    spare: CubeBuf,
+    /// Which player draws first.
+    first: usize,
+    passes: u32,
+}
+
+fn floats(c: &Client, x: &[f32]) -> CubeBuf {
+    CubeBuf::from_words(c, x.len(), |i| x[i].to_bits())
+}
+
+fn words(c: &Client, x: &[u32]) -> CubeBuf {
+    CubeBuf::from_words(c, x.len(), |i| x[i])
+}
+
+/// Workgroups for `threads`, in two dimensions, as one holds no more than 65,535.
+fn groups(threads: usize) -> CubeCount {
+    let n = threads.div_ceil(GROUP as usize) as u32;
+    let wide = n.min(65_535);
+    CubeCount::Static(wide, n.div_ceil(wide), 1)
+}
+
+fn group() -> CubeDim {
+    CubeDim::new_1d(GROUP)
+}
+
+/// The nodes of a [`Duel`] by shape: the rounds as lists of their nodes, parents first, and the draws.
+struct Shapes {
+    rounds: [Vec<Vec<usize>>; 2],
+    draws: [Vec<usize>; 2],
+}
+
+impl Shapes {
+    fn of(duel: &Duel) -> Shapes {
+        let on = |way: &Way| match way {
+            Way::On(node) => Some(*node),
+            Way::Over(_) => None,
+        };
+        let draws = |n: &usize| duel.nodes[*n].view.draw;
+        let ways = |nodes: &[usize]| -> Vec<usize> {
+            let ways = nodes.iter().flat_map(|&n| &duel.nodes[n].ways);
+            ways.filter_map(on).collect()
+        };
+        let round = |root: usize| {
+            let (mut nodes, mut at) = (vec![root], 0);
+            while let Some(&n) = nodes.get(at) {
+                nodes.extend(ways(&[n]).into_iter().filter(|x| !draws(x)));
+                at += 1;
+            }
+            nodes
+        };
+        let top = round(0);
+        let first: Vec<usize> = ways(&top).into_iter().filter(draws).collect();
+        let second = ways(&first);
+        let last = ways(&second).into_iter().map(round).collect();
+        Shapes {
+            rounds: [vec![top], last],
+            draws: [first, second],
+        }
+    }
+}
+
+impl Known {
+    fn nothing(c: &Client, words: usize) -> Known {
+        let zeros = || CubeBuf::from_words(c, words, |_| 0);
+        Known {
+            regrets: zeros(),
+            sums: zeros(),
+        }
+    }
+}
+
+impl Round {
+    /// The rounds after draw 2 (`r` 0) or after draw 3 (1) of all `duels`, whose trees are alike.
+    fn new(c: &Client, duels: &[Duel], shapes: &[Shapes], r: usize, kinds: usize) -> Round {
+        let one = &shapes[0].rounds[r][0];
+        let (mut actor, mut ways) = (vec![0; 3 * NODES], vec![0; 2 * NODES * CHOICES]);
+        let mut outs = 0;
+        for (i, &n) in one.iter().enumerate() {
+            let node = &duels[0].nodes[n];
+            actor[i] = node.actor as u32;
+            actor[NODES + i] = node.ways.len() as u32;
+            actor[2 * NODES + i] = (one.len() - 1 - i) as u32;
+            for (w, way) in node.ways.iter().enumerate() {
+                let (what, to) = match way {
+                    Way::Over(_) => (OVER, 0),
+                    Way::On(x) => match one.iter().position(|y| y == x) {
+                        Some(to) => (ON, to as u32),
+                        None => {
+                            outs += 1;
+                            (OUT, outs - 1)
+                        }
+                    },
+                };
+                let at = 2 * (i * CHOICES + w);
+                ways[at..at + 2].copy_from_slice(&[what, to]);
+            }
+        }
+        let nodes = one.len();
+        let every = duels.iter().zip(shapes);
+        let every: Vec<(&Duel, &Vec<usize>)> = every
+            .flat_map(|(d, s)| s.rounds[r].iter().map(move |x| (d, x)))
+            .collect();
+        let mut pays = vec![0.0; every.len() * nodes * CHOICES * 3];
+        for (x, (duel, round)) in every.iter().enumerate() {
+            for (i, &n) in round.iter().enumerate() {
+                for (w, way) in duel.nodes[n].ways.iter().enumerate() {
+                    if let Way::Over(end) = way {
+                        let at = ((x * nodes + i) * CHOICES + w) * 3;
+                        pays[at..at + 3].copy_from_slice(&[end.sure[0], end.sure[1], end.even]);
+                    }
+                }
+            }
+        }
+        let cells = every.len() * nodes * kinds;
+        Round {
+            rounds: every.len() as u32,
+            nodes: nodes as u32,
+            outs,
+            showdown: r == 1,
+            actor: words(c, &actor),
+            ways: words(c, &ways),
+            pays: floats(c, &pays),
+            known: Known::nothing(c, cells * CHOICES),
+            settled: CubeBuf::empty(c, cells),
+            shown: CubeBuf::empty(c, cells),
+            worth: CubeBuf::empty(c, every.len() * kinds),
+        }
+    }
+}
+
+impl Draw {
+    fn new(c: &Client, draws: usize, kinds: usize) -> Draw {
+        let room = |rows: usize| CubeBuf::empty(c, draws * rows * kinds);
+        Draw {
+            draws: draws as u32,
+            known: Known::nothing(c, draws * 2 * kinds),
+            held: room(CARDS),
+            now: room(CARDS),
+            value: room(1),
+        }
+    }
+}
+
+impl Tables {
+    fn new(c: &Client, kinds: &Kinds) -> Tables {
+        // One draw is left.
+        let draws = &kinds.draws[1];
+        let meets = kinds.meets();
+        let mut starts = Vec::new();
+        for run in &kinds.runs {
+            let all = run.kinds.clone().map(|i| i as u32);
+            starts.extend(all.take(if run.tied { 1 } else { usize::MAX }));
+        }
+        let strengths = starts.len() as u32;
+        starts.push(kinds.len() as u32);
+        let mut back = vec![Vec::new(); kinds.len()];
+        for (i, row) in draws.iter().enumerate() {
+            for &(j, p) in row {
+                back[j as usize].push((i as u16, p));
+            }
+        }
+        let rows = |rows: &[Vec<(u16, f32)>]| {
+            let mut at = vec![0];
+            for r in rows {
+                at.push(at[at.len() - 1] + r.len() as u32);
+            }
+            let all = rows.iter().flatten().map(|&(j, p)| (u32::from(j), p));
+            let (who, chance): (Vec<u32>, Vec<f32>) = all.unzip();
+            [words(c, &at), words(c, &who), floats(c, &chance)]
+        };
+        let throws: Vec<u32> = kinds.count[1].iter().map(|&c| u32::from(c)).collect();
+        Tables {
+            left: floats(c, &meets.left.concat()),
+            right: floats(c, &meets.right.concat()),
+            groups: words(c, &starts),
+            strengths,
+            throws: words(c, &throws),
+            from: rows(draws),
+            into: rows(&back),
+        }
+    }
+}
+
+impl Batch {
+    /// Room on the card for `duels`, at least one, all of one game.
+    fn new(duels: &[Duel]) -> Result<Batch, String> {
+        let (client, _) = device()?;
+        let c = &client;
+        let k = duels[0].kinds.len();
+        let shapes: Vec<Shapes> = duels.iter().map(Shapes::of).collect();
+        let draws = [0, 1].map(|d| {
+            let all = shapes.iter().map(|s| s.draws[d].len()).sum();
+            Draw::new(c, all, k)
+        });
+        let ranges = [0, 1].map(|p| {
+            let all: Vec<f32> = duels
+                .iter()
+                .flat_map(|d| d.ranges[p].iter().copied())
+                .collect();
+            floats(c, &all)
+        });
+        let outs = draws[0].draws as usize * k;
+        Ok(Batch {
+            kinds: k as u32,
+            tables: Tables::new(c, &duels[0].kinds),
+            rounds: [0, 1].map(|r| Round::new(c, duels, &shapes, r, k)),
+            ranges,
+            out: CubeBuf::empty(c, outs),
+            after: CubeBuf::empty(c, outs),
+            spare: CubeBuf::empty(c, draws[1].draws as usize * CARDS * k),
+            first: duels[0].nodes[shapes[0].draws[0][0]].actor,
+            passes: 0,
+            draws,
+            client,
+        })
+    }
+
+    fn settle(&self, settled: &CubeBuf, shown: Option<&CubeBuf>, rows: u32) {
+        let t = &self.tables;
+        settle::launch(
+            &self.client,
+            groups(rows as usize),
+            group(),
+            settled.arg(),
+            shown.unwrap_or(&self.after).arg(),
+            t.left.arg(),
+            t.right.arg(),
+            t.groups.arg(),
+            rows,
+            t.strengths,
+            self.kinds,
+            u32::from(shown.is_some()),
+        );
+    }
+
+    /// A round from its start, where each range of `reach` serves `share` rounds, to what the other brings everywhere.
+    fn down(&self, r: usize, reach: &CubeBuf, share: u32, player: usize, walk: u32, average: f32) {
+        let x = &self.rounds[r];
+        bet_down::launch(
+            &self.client,
+            groups((x.rounds * self.kinds) as usize),
+            group(),
+            reach.arg(),
+            x.known.regrets.arg(),
+            x.known.sums.arg(),
+            x.actor.arg(),
+            x.ways.arg(),
+            x.pays.arg(),
+            x.settled.arg(),
+            x.shown.arg(),
+            self.out.arg(),
+            x.rounds,
+            x.nodes,
+            self.kinds,
+            share,
+            x.outs,
+            player as u32,
+            walk,
+            average,
+        );
+        let shown = x.showdown.then_some(&x.shown);
+        self.settle(&x.settled, shown, x.rounds * x.nodes);
+    }
+
+    fn up(&self, r: usize, player: usize, walk: u32, [gains, losses, _]: [f32; 3]) {
+        let x = &self.rounds[r];
+        bet_up::launch(
+            &self.client,
+            groups((x.rounds * self.kinds) as usize),
+            group(),
+            x.settled.arg(),
+            x.shown.arg(),
+            self.after.arg(),
+            x.known.regrets.arg(),
+            x.known.sums.arg(),
+            x.actor.arg(),
+            x.ways.arg(),
+            x.pays.arg(),
+            x.worth.arg(),
+            x.rounds,
+            x.nodes,
+            self.kinds,
+            x.outs,
+            player as u32,
+            walk,
+            gains,
+            losses,
+        );
+    }
+
+    /// The other draws, each range of `reach` in `share` places: its ranges after it in `now`, and in `held` what that does
+    /// to the chance to meet it.
+    fn other(&self, d: usize, reach: &CubeBuf, share: u32, walk: u32, average: f32) {
+        let (x, t, c) = (&self.draws[d], &self.tables, &self.client);
+        let rows = x.draws * CARDS as u32;
+        let cells = (rows * self.kinds) as usize;
+        draw_other::launch(
+            c,
+            groups((x.draws * self.kinds) as usize),
+            group(),
+            reach.arg(),
+            x.known.regrets.arg(),
+            x.known.sums.arg(),
+            t.throws.arg(),
+            x.held.arg(),
+            x.draws,
+            self.kinds,
+            share,
+            walk,
+            average,
+        );
+        let [to, from, chance] = &t.into;
+        arrive::launch(
+            c,
+            groups(cells),
+            group(),
+            x.held.arg(),
+            to.arg(),
+            from.arg(),
+            chance.arg(),
+            x.now.arg(),
+            x.draws,
+            self.kinds,
+        );
+        self.copy(&x.now, &self.spare, cells);
+        self.settle(&x.held, None, rows);
+        self.settle(&self.spare, None, rows);
+        kept::launch(
+            c,
+            groups(cells),
+            group(),
+            x.held.arg(),
+            self.spare.arg(),
+            cells as u32,
+        );
+    }
+
+    /// The player draws: from the worth of each number of cards to that of the draw, in `value`.
+    fn own(
+        &self,
+        d: usize,
+        worth: &CubeBuf,
+        clear: &CubeBuf,
+        walk: u32,
+        [gains, losses, _]: [f32; 3],
+    ) {
+        let (x, t) = (&self.draws[d], &self.tables);
+        let [to, into, chance] = &t.from;
+        draw_own::launch(
+            &self.client,
+            groups((x.draws * self.kinds) as usize),
+            group(),
+            worth.arg(),
+            clear.arg(),
+            x.known.regrets.arg(),
+            x.known.sums.arg(),
+            t.throws.arg(),
+            to.arg(),
+            into.arg(),
+            chance.arg(),
+            x.value.arg(),
+            x.draws,
+            self.kinds,
+            walk,
+            gains,
+            losses,
+        );
+    }
+
+    fn gather(&self, worth: &CubeBuf, share: &CubeBuf, sum: &CubeBuf, rows: u32) {
+        gather::launch(
+            &self.client,
+            groups((rows * self.kinds) as usize),
+            group(),
+            worth.arg(),
+            share.arg(),
+            sum.arg(),
+            rows,
+            self.kinds,
+        );
+    }
+
+    fn copy(&self, from: &CubeBuf, to: &CubeBuf, cells: usize) {
+        copy::launch(
+            &self.client,
+            groups(cells),
+            group(),
+            from.arg(),
+            to.arg(),
+            cells as u32,
+        );
+    }
+
+    /// As [`Duel::pass`] walks for one player, for every spot: what they are worth is left in the first round.
+    fn walk(&self, player: usize, walk: u32, fade: [f32; 3]) {
+        let [first, second] = &self.draws;
+        let last = &self.rounds[1];
+        let cards = CARDS as u32;
+        self.down(0, &self.ranges[1 - player], 1, player, walk, fade[2]);
+        if player == self.first {
+            // The other sees how many cards the player throws, and has an answer to each number.
+            self.other(1, &self.out, cards, walk, fade[2]);
+            self.down(1, &second.now, 1, player, walk, fade[2]);
+            self.up(1, player, walk, fade);
+            self.gather(&last.worth, &second.held, &self.spare, second.draws);
+            self.settle(&self.out, None, first.draws);
+            self.own(0, &self.spare, &self.out, walk, fade);
+            let cells = (first.draws * self.kinds) as usize;
+            self.copy(&first.value, &self.after, cells);
+        } else {
+            self.other(0, &self.out, 1, walk, fade[2]);
+            self.down(1, &first.now, cards, player, walk, fade[2]);
+            self.up(1, player, walk, fade);
+            self.settle(&first.now, None, second.draws);
+            self.own(1, &last.worth, &first.now, walk, fade);
+            self.gather(&second.value, &first.held, &self.after, first.draws);
+        }
+        self.up(0, player, walk, fade);
+    }
+
+    /// Both players learn once.
+    fn pass(&mut self) {
+        self.passes += 1;
+        (0..2).for_each(|p| self.walk(p, LEARN, fade(self.passes)));
+    }
+
+    /// What every spot is worth to each kind of both players, a row a spot (`Duel::worth`).
+    fn worth(&self, walk: u32) -> Result<[Vec<f32>; 2], String> {
+        let of = |p: usize| {
+            self.walk(p, walk, [1.0; 3]);
+            let worth = self.rounds[0].worth.read_f32(&self.client);
+            worth.map_err(String::from)
+        };
+        Ok([of(0)?, of(1)?])
+    }
+}
+
+/// [`super::duel::worth`] of many spots of one game at once, after `passes` passes: what each is worth to every kind of its
+/// two players, and what a perfect opponent still wins on average, as a share of the pot.
+pub(in crate::solve) fn worth_all(
+    spec: &TableSpec,
+    spots: &[&Place],
+    passes: u32,
+) -> Result<Vec<([Vec<f32>; 2], f64)>, String> {
+    let duels: Result<Vec<Duel>, _> = spots.iter().map(|at| Duel::new(spec, at)).collect();
+    let duels = duels.map_err(|e| e.to_string())?;
+    let mut batch = Batch::new(&duels)?;
+    (0..passes).for_each(|_| batch.pass());
+    let (played, best) = (batch.worth(AVERAGE)?, batch.worth(BEST)?);
+    let kinds = batch.kinds as usize;
+    let of =
+        |all: &[Vec<f32>; 2], s: usize| [0, 1].map(|p| all[p][s * kinds..(s + 1) * kinds].to_vec());
+    let solved = duels.iter().zip(spots).enumerate().map(|(s, (duel, at))| {
+        let played = of(&played, s);
+        let off = duel.loss_by(&played, &of(&best, s)) / f64::from(at.hand.pot());
+        (played, off)
+    });
+    Ok(solved.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::{BetAction, Hand, Street};
+    use crate::solve::kinds::kinds;
+    use crate::solve::table::spec::{after, bets};
+    use crate::solve::tree::Act;
+
+    /// Two spots after draw 2: one where nobody bet before, and one with more chips where one range is strong.
+    fn spots() -> (TableSpec, Vec<Place>) {
+        let spec = TableSpec::whole_hand(2, 400, 1);
+        let kinds = kinds(spec.max_draw);
+        let n = kinds.len() as f32;
+        let spot = |raise: bool, strong: bool| {
+            let mut hand = Hand::start(spec.setup.clone()).unwrap();
+            while hand.street() != Street::Draw2 {
+                let b = bets(&hand, &spec);
+                let quiet = |b: &&BetAction| matches!(b, BetAction::Check | BetAction::Call);
+                let act = if b.is_empty() {
+                    Act::Draw(1)
+                } else if raise && hand.bets_made() < 2 {
+                    Act::Bet(*b.last().unwrap())
+                } else {
+                    Act::Bet(*b.iter().find(quiet).unwrap())
+                };
+                hand = after(&hand, act);
+            }
+            let tilt = |i: usize| if strong { i as f32 / n } else { 1.0 };
+            let range = |t: &dyn Fn(usize) -> f32| -> Vec<f32> {
+                let all: Vec<f32> = kinds
+                    .share
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| x * t(i))
+                    .collect();
+                let sum: f32 = all.iter().sum();
+                all.iter().map(|x| x / sum).collect()
+            };
+            Place {
+                hand,
+                ranges: vec![range(&tilt), range(&|_| 1.0)],
+                kinds: kinds.clone(),
+            }
+        };
+        (spec.clone(), vec![spot(false, false), spot(true, true)])
+    }
+
+    #[test]
+    fn a_card_learns_what_the_processor_learns() {
+        let (spec, spots) = spots();
+        let duels =
+            || -> Vec<Duel> { spots.iter().map(|x| Duel::new(&spec, x).unwrap()).collect() };
+        let mut batch = match Batch::new(&duels()) {
+            Ok(x) => x,
+            Err(e) => {
+                assert!(!theta_runtime::environment::GPU_TEST.on(), "no card: {e}");
+                eprintln!("skipped: no card ({e})");
+                return;
+            }
+        };
+        // The card walks every way, and so must the processor to know the same.
+        let mut same = duels();
+        same.iter_mut().for_each(|d| d.skips = -1.0);
+        for pass in 1..=4 {
+            batch.pass();
+            same.iter().for_each(|d| d.pass(pass));
+        }
+        let kinds = spots[0].kinds.len();
+        for (walk, best) in [(AVERAGE, false), (BEST, true)] {
+            let got = batch.worth(walk).unwrap();
+            for (s, duel) in same.iter().enumerate() {
+                for (got, want) in got.iter().zip(duel.worth(best)) {
+                    let got = &got[s * kinds..(s + 1) * kinds];
+                    for (i, (x, y)) in got.iter().zip(&want).enumerate() {
+                        assert!(
+                            (x - y).abs() < 0.005,
+                            "best {best}, spot {s}, kind {i}: {x}, not {y} chips"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_batch_is_solved_as_well_as_one_by_one() {
+        let (spec, spots) = spots();
+        let Ok(solved) = worth_all(&spec, &spots.iter().collect::<Vec<_>>(), 60) else {
+            return;
+        };
+        for (at, ([a, b], off)) in spots.iter().zip(solved) {
+            let pot = f64::from(at.hand.pot());
+            assert!(off < 0.012, "{off}");
+            let (want, _) = super::super::duel::worth(&spec, at, 0.0, 60).unwrap();
+            for (got, want) in [a, b].iter().zip(&want) {
+                let far = got
+                    .iter()
+                    .zip(want)
+                    .map(|(x, y)| (x - y).abs())
+                    .sum::<f32>();
+                assert!(f64::from(far) / got.len() as f64 / pot < 0.01, "{far}");
+            }
+        }
+    }
+
+    /// How fast: SPOTS side by side, PASSES.
+    #[test]
+    #[ignore = "timing"]
+    fn card_times() {
+        let set = |name: &str, or: u32| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+        let (spec, spots) = spots();
+        let many: Vec<Place> = (0..set("SPOTS", 64) as usize)
+            .map(|i| spots[i % 2].clone())
+            .collect();
+        let duels: Vec<Duel> = many.iter().map(|x| Duel::new(&spec, x).unwrap()).collect();
+        let mut batch = Batch::new(&duels).unwrap();
+        let passes = set("PASSES", 20);
+        batch.pass();
+        batch.worth(AVERAGE).unwrap();
+        let at = std::time::Instant::now();
+        (0..passes).for_each(|_| batch.pass());
+        batch.worth(AVERAGE).unwrap();
+        let took = at.elapsed().as_secs_f64();
+        let each = 1000.0 * took / f64::from(passes + 1) / many.len() as f64;
+        eprintln!(
+            "{} spots: {each:.3} ms a spot and pass, {:.0} spots of 60 passes an hour",
+            many.len(),
+            3.6e6 / each / 60.0
+        );
+    }
+}

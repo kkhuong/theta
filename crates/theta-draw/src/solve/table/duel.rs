@@ -14,36 +14,51 @@ use crate::rules::{side_pots, Hand};
 use std::sync::{Arc, Mutex};
 use theta_runtime::resources::threads;
 
+/// Every kind is held at least this much of the time. An average strategy counts only what a player brings, so without it
+/// a kind nobody holds would play every choice alike, and be worth what that earns. Far below what moves anything else.
+const TRACE: f32 = 1e-9;
+
 /// Passes between two looks at how far the answer still is.
 const LOOK: u32 = 10;
 
 /// How a way ends for each player, in chips against every hand of the other it can meet: `sure` whatever they hold,
 /// and `even` more for the better hand and less for the worse.
 #[derive(Clone, Copy)]
-struct End {
-    sure: [f32; 2],
-    even: f32,
+pub(super) struct End {
+    pub sure: [f32; 2],
+    pub even: f32,
 }
 
-enum Way {
+pub(super) enum Way {
     On(usize),
     Over(End),
 }
 
-struct Node {
-    view: View,
-    actor: usize,
+pub(super) struct Node {
+    pub view: View,
+    pub actor: usize,
     /// A way for each bet, or for each number of cards.
-    ways: Vec<Way>,
+    pub ways: Vec<Way>,
     /// Bets, or standing pat and drawing.
     choices: usize,
-    learned: Mutex<Learned>,
+    pub learned: Mutex<Learned>,
 }
 
 /// One row of kinds a choice.
-struct Learned {
-    regrets: Vec<f32>,
-    sums: Vec<f32>,
+pub(super) struct Learned {
+    pub regrets: Vec<f32>,
+    pub sums: Vec<f32>,
+}
+
+/// How much of what was known is left in pass `pass` (from 1): where a choice did well, where it did badly, and in the
+/// average.
+pub(super) fn fade(pass: u32) -> [f32; 3] {
+    let t = pass as f32;
+    [
+        t.powf(1.5) / (t.powf(1.5) + 1.0),
+        0.5,
+        (t / (t + 1.0)).powi(2),
+    ]
 }
 
 /// What a walk is for.
@@ -58,13 +73,15 @@ enum Walk {
     Best,
 }
 
-struct Duel {
-    kinds: Arc<Kinds>,
+pub(super) struct Duel {
+    pub kinds: Arc<Kinds>,
     spec: TableSpec,
-    nodes: Vec<Node>,
+    pub nodes: Vec<Node>,
     /// The players as the hand seats them, and their ranges.
     seats: [usize; 2],
-    ranges: [Vec<f32>; 2],
+    pub ranges: [Vec<f32>; 2],
+    /// Ways the other's whole range takes no more than this are not walked. What is known of them does not fade then.
+    pub skips: f32,
 }
 
 /// A strategy for the rest of the hand at `at`, of whom a perfect opponent wins no more than `target` of the pot on
@@ -88,8 +105,7 @@ pub(in crate::solve) fn worth(
     most: u32,
 ) -> Result<([Vec<f32>; 2], f64), SolveError> {
     let (duel, _, off) = solved(spec, at, target, most)?;
-    let of = |p: usize| duel.walk(0, p, &duel.ranges[1 - p], Walk::Average);
-    Ok(([of(0), of(1)], off))
+    Ok((duel.worth(false), off))
 }
 
 /// The solved rest, after how many passes, and what a perfect opponent still wins of the pot.
@@ -102,16 +118,7 @@ fn solved(
     let duel = Duel::new(spec, at)?;
     let pot = f64::from(at.hand.pot());
     for pass in 1..=most {
-        let t = pass as f32;
-        let gains = t.powf(1.5) / (t.powf(1.5) + 1.0);
-        for p in 0..2 {
-            duel.walk(
-                0,
-                p,
-                &duel.ranges[1 - p],
-                Walk::Learn([gains, 0.5, (t / (t + 1.0)).powi(2)]),
-            );
-        }
+        duel.pass(pass);
         if pass % LOOK == 0 || pass == most {
             let off = duel.loss() / pot;
             if off <= target || pass == most {
@@ -123,7 +130,7 @@ fn solved(
 }
 
 impl Duel {
-    fn new(spec: &TableSpec, at: &Place) -> Result<Duel, SolveError> {
+    pub fn new(spec: &TableSpec, at: &Place) -> Result<Duel, SolveError> {
         let live: Vec<usize> = (0..at.hand.n()).filter(|&s| !at.hand.folded(s)).collect();
         let &[a, b] = &live[..] else {
             return Err(SolveError::PlayersLeft {
@@ -145,12 +152,26 @@ impl Duel {
             },
             nodes: Vec::new(),
             seats: [a, b],
-            ranges: [at.ranges[a].clone(), at.ranges[b].clone()],
+            skips: NEVER,
+            ranges: [a, b].map(|s| at.ranges[s].iter().map(|x| x.max(TRACE)).collect()),
         };
         match duel.lay(&at.hand) {
             Way::On(_) => Ok(duel),
             Way::Over(_) => Err(SolveError::NoDecision),
         }
+    }
+
+    /// Both players learn once.
+    pub fn pass(&self, pass: u32) {
+        for p in 0..2 {
+            self.walk(0, p, &self.ranges[1 - p], Walk::Learn(fade(pass)));
+        }
+    }
+
+    /// What the average strategy is worth to every kind of each player, or what each wins at `best` from the other's.
+    pub fn worth(&self, best: bool) -> [Vec<f32>; 2] {
+        let walk = if best { Walk::Best } else { Walk::Average };
+        [0, 1].map(|p| self.walk(0, p, &self.ranges[1 - p], walk))
     }
 
     /// Lays out everything from `h` on.
@@ -263,7 +284,7 @@ impl Duel {
             let left = node.view.left as usize;
             let drawn = self.each(node, |c, way| {
                 let held = kinds.sent(&took, left, c);
-                if held.iter().sum::<f32>() <= NEVER {
+                if held.iter().sum::<f32>() <= self.skips {
                     return Vec::new();
                 }
                 let now = kinds.replaced(&held, left, c);
@@ -283,7 +304,7 @@ impl Duel {
                 to.iter_mut().zip(part).for_each(|(t, x)| *t += chips * x);
             };
             for (way, part) in node.ways.iter().zip(took.chunks(k)) {
-                if part.iter().sum::<f32>() <= NEVER {
+                if part.iter().sum::<f32>() <= self.skips {
                     continue;
                 }
                 match way {
@@ -374,16 +395,17 @@ impl Duel {
 
     /// What a perfect opponent wins on average by leaving the average strategy, in chips.
     fn loss(&self) -> f64 {
+        self.loss_by(&self.worth(false), &self.worth(true))
+    }
+
+    /// The same from what the strategy is worth to both players, and what each wins at best.
+    pub fn loss_by(&self, played: &[Vec<f32>; 2], best: &[Vec<f32>; 2]) -> f64 {
         let gain = |p: usize| {
-            let (mine, other) = (&self.ranges[p], &self.ranges[1 - p]);
             let sum = |v: &[f32]| {
-                v.iter()
-                    .zip(mine)
-                    .map(|(v, w)| f64::from(v * w))
-                    .sum::<f64>()
+                let all = v.iter().zip(&self.ranges[p]);
+                all.map(|(v, w)| f64::from(v * w)).sum::<f64>()
             };
-            let of = |walk| sum(&self.walk(0, p, other, walk));
-            (of(Walk::Best) - of(Walk::Average)) / sum(&self.kinds.clear(other))
+            (sum(&best[p]) - sum(&played[p])) / sum(&self.kinds.clear(&self.ranges[1 - p]))
         };
         (gain(0) + gain(1)) / 2.0
     }
@@ -399,5 +421,62 @@ impl Duel {
             .collect();
         let sums = sums.iter().map(|(view, sums)| (*view, &sums[..]));
         TableStrategy::of_sums(&self.spec, &self.kinds.labels, passes, sums)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::{BetAction, Street};
+    use crate::solve::kinds::kinds;
+
+    /// A spot after draw 2 with nobody having bet, where each player lacks every third kind, not the same ones.
+    fn with_gaps() -> (TableSpec, Place) {
+        let spec = TableSpec::whole_hand(2, 400, 1);
+        let kinds = kinds(spec.max_draw);
+        let mut hand = Hand::start(spec.setup.clone()).unwrap();
+        while hand.street() != Street::Draw2 {
+            let bets = bets(&hand, &spec);
+            let quiet = |b: &BetAction| matches!(b, BetAction::Check | BetAction::Call);
+            let quiet = bets.into_iter().find(quiet);
+            hand = after(&hand, quiet.map_or(Act::Draw(1), Act::Bet));
+        }
+        let range = |lacks: usize| -> Vec<f32> {
+            let held = kinds.share.iter().enumerate();
+            let held: Vec<f32> = held
+                .map(|(i, &x)| if i % 3 == lacks { 0.0 } else { x })
+                .collect();
+            let all: f32 = held.iter().sum();
+            held.iter().map(|x| x / all).collect()
+        };
+        let ranges = vec![range(0), range(1)];
+        (
+            spec,
+            Place {
+                hand,
+                ranges,
+                kinds,
+            },
+        )
+    }
+
+    /// A kind the player does not hold is worth what it would win by playing well, as it may be held next time.
+    #[test]
+    fn kinds_nobody_holds_are_played_well_too() {
+        let (spec, at) = with_gaps();
+        let duel = Duel::new(&spec, &at).unwrap();
+        (1..=100).for_each(|pass| duel.pass(pass));
+        let (played, best) = (duel.worth(false), duel.worth(true));
+        let pot = at.hand.pot() as f32;
+        for p in 0..2 {
+            let met = at.kinds.clear(&at.ranges[1 - p]);
+            for i in 0..met.len() {
+                let gap = (best[p][i] - played[p][i]) / met[i] / pot;
+                assert!(
+                    gap < 0.05,
+                    "player {p}, kind {i}: gives up {gap} of the pot"
+                );
+            }
+        }
     }
 }

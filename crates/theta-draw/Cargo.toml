@@ -5,6 +5,19 @@ version = "0.1.0"
 edition = "2021"
 description = "WSOP Badugi engine: rules, draws, reshuffle, raise cap, showdown. Heads-up last-round solver, approximate earlier rounds, Play bot."
 
+[features]
+# Draw 2 solved on a graphics card (`solve::table::card`), one source in CubeCL: CUDA on NVIDIA, Vulkan elsewhere, Metal on a
+# Mac, on the device `theta_runtime::cubecl_device` chooses. Off by default.
+gpu-cubecl = ["dep:cubecl", "theta-runtime/cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
+
 [dependencies]
 theta-cards = { path = "../theta-cards" }
 theta-runtime = { path = "../theta-runtime" }
+
+# Pinned as in theta-postflop (never write `cubecl/wgpu` in a feature: a Mac build has no wgpu, scripts/check-mac-gpu.sh).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "metal-native"] }

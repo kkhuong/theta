@@ -15,8 +15,11 @@
 //! - `trainer`: learns ([`TableTrainer`]).
 //! - `strategy`: what came of it ([`TableStrategy`]), and anyone who can be asked what to do ([`Player`]).
 //! - `file`: both on disk.
-//! - `rest`: the rest of a hand from a point on played out whole, to grade a strategy. `duel`: solves it for two.
+//! - `rest`: the rest of a hand from a point on played out whole, to grade a strategy. `duel`: solves it for two, and `card` a
+//!   batch of such on a graphics card.
 
+#[cfg(feature = "gpu-cubecl")]
+mod card;
 mod duel;
 mod file;
 mod rest;
@@ -27,6 +30,8 @@ mod tests;
 mod trainer;
 mod view;
 
+#[cfg(feature = "gpu-cubecl")]
+pub(super) use card::worth_all;
 pub(super) use duel::{solve, worth};
 pub(super) use rest::{loss, Place};
 pub(super) use spec::{after, bets};

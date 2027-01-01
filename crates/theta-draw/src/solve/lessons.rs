@@ -7,10 +7,15 @@
 use super::error::SolveError;
 use super::kinds::{kinds_with, Kinds, RANK};
 use super::spot::Reached;
+#[cfg(feature = "gpu-cubecl")]
+use super::table::worth_all;
 use super::table::{after, bets, worth, Place, TableStrategy};
 use super::tree::Act;
+use crate::hands::combos;
 use crate::hands::draw_value::Rng;
 use crate::rules::{BetAction, Street};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use theta_cards::badugi::evaluate;
 
 /// A spot at the start of the betting after draw 2, the first to act first.
 pub struct Lesson {
@@ -18,8 +23,8 @@ pub struct Lesson {
     pub pot: f32,
     /// Each player's range by kind, 1 in all.
     pub ranges: [Vec<f32>; 2],
-    /// What the spot is worth to each kind, in pots won from here on, against the part of the other's range it can
-    /// meet. 0 where it meets none.
+    /// What the spot is worth to each kind, held or not, in pots won from here on, against the part of the other's range
+    /// it can meet.
     pub values: [Vec<f32>; 2],
     /// What a perfect opponent still wins of the pot on average. Infinite, with all values 0, when nobody solved it yet.
     pub off: f32,
@@ -67,17 +72,35 @@ pub fn tables(strategy: &TableStrategy) -> Tables {
     }
 }
 
-/// The most passes a lesson takes.
-const PASSES: u32 = 200;
+/// The smallest part of a range that every kind must be able to meet.
+const LEAST_MET: f32 = 0.2;
 
-/// A lesson made up from `rng`, solved to `target` of the pot, or left for another solver. None when the line it began
-/// with ended, or left more than two players.
-pub fn lesson(
-    strategy: &TableStrategy,
-    rng: &mut Rng,
-    target: Option<f64>,
-) -> Result<Option<Lesson>, SolveError> {
-    let Some(mut place) = to_draw_one(strategy, rng)? else {
+/// The most passes a lesson takes when it is solved alone.
+const PASSES: u32 = 400;
+
+/// A spot to solve, made up by [`question`].
+pub struct Question {
+    place: Place,
+    /// The two players' seats, the first to act first.
+    seats: [usize; 2],
+    /// The part of the other's range each kind of the two can meet.
+    met: [Vec<f32>; 2],
+}
+
+/// A spot made up from `rng`. None when the line it began with ended, left more than two players, or led to a range of
+/// hardly more than one kind. Only for deep tables.
+pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Question>, SolveError> {
+    if !strategy.spec().never_all_in() {
+        return Err(SolveError::StacksCount);
+    }
+    // Some lessons are of the strategy's own play to the end, and most are made up from draw 1 on.
+    let made_up = rng.below(4) > 0;
+    let until = if made_up {
+        Street::Draw1
+    } else {
+        Street::Draw2
+    };
+    let Some(mut place) = played(strategy, until, rng)? else {
         return Ok(None);
     };
     play_on(strategy, &mut place, rng);
@@ -85,49 +108,106 @@ pub fn lesson(
     let Some(first) = hand.actor().filter(|_| hand.street() == Street::Draw2) else {
         return Ok(None);
     };
-    let live: Vec<usize> = (0..hand.n()).filter(|&s| !hand.folded(s)).collect();
-    let (mut values, off) = match target {
-        Some(target) => worth(strategy.spec(), &place, target, PASSES)?,
-        None => ([0, 1].map(|_| vec![0.0; place.kinds.len()]), 0.0),
-    };
-    let pot = hand.pot() as f32;
-    for (p, v) in values.iter_mut().enumerate() {
-        let met = place.kinds.clear(&place.ranges[live[1 - p]]);
-        let paid = hand.contrib(live[p]) as f32;
-        for (v, m) in v.iter_mut().zip(met) {
-            *v = if target.is_some() && m > 0.0 {
-                (*v / m + paid) / pot
-            } else {
-                0.0
-            };
-        }
-    }
-    let mut ranges = [live[0], live[1]].map(|s| place.ranges[s].clone());
-    if first == live[1] {
-        ranges.reverse();
-        values.reverse();
-    }
-    Ok(Some(Lesson {
-        pot: pot / hand.stakes().big_bet() as f32,
-        ranges,
-        values,
-        off: if target.is_some() {
-            off as f32
-        } else {
-            f32::INFINITY
-        },
-    }))
+    let other = (0..hand.n()).find(|&s| s != first && !hand.folded(s));
+    let seats = [first, other.ok_or(SolveError::NotADecision)?];
+    // The table of who meets whom is a close fit, and fails against a range of hardly more than one kind.
+    let met = [1, 0].map(|p: usize| place.kinds.clear(&place.ranges[seats[p]]));
+    let enough = met.iter().flatten().all(|&m| m >= LEAST_MET);
+    Ok(enough.then_some(Question { place, seats, met }))
 }
 
-/// A spot at the start of the betting after draw 1 with two players left. Of its actions some are picked blindly, in
-/// some lessons all and in others none.
-fn to_draw_one(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Place>, SolveError> {
-    let (blind, mut line) = (rng.unit(), Vec::new());
-    while strategy.until(&line, Street::Draw1).is_none() {
+impl Question {
+    /// The pot in big bets, and the ranges.
+    fn pot(&self) -> f32 {
+        let hand = &self.place.hand;
+        hand.pot() as f32 / hand.stakes().big_bet() as f32
+    }
+
+    fn ranges(&self) -> [Vec<f32>; 2] {
+        self.seats.map(|s| self.place.ranges[s].clone())
+    }
+
+    /// The same number for the same spot: common lines are made up again and again, and one of each is enough.
+    pub fn print(&self) -> u64 {
+        let mut hash = DefaultHasher::new();
+        self.pot().to_bits().hash(&mut hash);
+        let ranges = self.ranges();
+        ranges
+            .iter()
+            .flatten()
+            .for_each(|x| x.to_bits().hash(&mut hash));
+        hash.finish()
+    }
+
+    /// The lesson, from what the spot is worth to the lower and to the higher seat (`duel::worth`).
+    fn answered(&self, (mut worth, off): ([Vec<f32>; 2], f64)) -> Lesson {
+        if self.seats[0] > self.seats[1] {
+            worth.reverse();
+        }
+        let hand = &self.place.hand;
+        let pot = hand.pot() as f32;
+        for ((v, met), &seat) in worth.iter_mut().zip(&self.met).zip(&self.seats) {
+            let paid = hand.contrib(seat) as f32;
+            v.iter_mut()
+                .zip(met)
+                .for_each(|(v, m)| *v = (*v / m + paid) / pot);
+        }
+        Lesson {
+            pot: self.pot(),
+            ranges: self.ranges(),
+            values: worth,
+            off: off as f32,
+        }
+    }
+
+    /// The lesson, solved on the processor to `target` of the pot.
+    pub fn solve(&self, strategy: &TableStrategy, target: f64) -> Result<Lesson, SolveError> {
+        let solved = worth(strategy.spec(), &self.place, target, PASSES)?;
+        Ok(self.answered(solved))
+    }
+
+    /// The lesson left for a solver outside this program.
+    pub fn open(&self) -> Lesson {
+        Lesson {
+            pot: self.pot(),
+            ranges: self.ranges(),
+            values: self.ranges().map(|r| vec![0.0; r.len()]),
+            off: f32::INFINITY,
+        }
+    }
+}
+
+/// The lessons of many spots, solved side by side on the graphics card with `passes` passes.
+#[cfg(feature = "gpu-cubecl")]
+pub fn solve_on_card(
+    strategy: &TableStrategy,
+    questions: &[Question],
+    passes: u32,
+) -> Result<Vec<Lesson>, String> {
+    let places: Vec<&Place> = questions.iter().map(|q| &q.place).collect();
+    let solved = worth_all(strategy.spec(), &places, passes)?;
+    Ok(questions
+        .iter()
+        .zip(solved)
+        .map(|(q, x)| q.answered(x))
+        .collect())
+}
+
+/// A spot at the start of the betting after a draw (`until`) with two players left, by the strategy. Of its actions some
+/// are picked blindly, in some lessons many and in half of them none.
+fn played(
+    strategy: &TableStrategy,
+    until: Street,
+    rng: &mut Rng,
+) -> Result<Option<Place>, SolveError> {
+    let blind = if rng.below(2) == 0 { 0.0 } else { rng.unit() };
+    let mut line = Vec::new();
+    while strategy.until(&line, until).is_none() {
         let Ok(Reached::Decision(spot)) = strategy.line(&line).map(|x| x.reached) else {
             return Ok(None);
         };
-        if spot.street != Street::PreDraw {
+        // More than two are left at that round.
+        if spot.street.index() >= until.index() {
             return Ok(None);
         }
         let often = |i: usize| {
@@ -168,7 +248,14 @@ fn play_on(strategy: &TableStrategy, place: &mut Place, rng: &mut Rng) {
         let range = &place.ranges[seat];
         let some = taste(kinds, rng);
         let (act, next) = if bets.is_empty() {
-            // `some` of each kind stands pat, and the rest draws.
+            // `some` of each kind stands pat, and the rest draws. Mostly those who have a badugi, as in good play.
+            let some: Vec<f32> = if rng.below(2) == 0 {
+                let (pat, snow) = (1.0 - rng.unit().powi(4), rng.unit().powi(4));
+                let pick = |&badugi: &bool| if badugi { pat as f32 } else { snow as f32 };
+                badugis(kinds).iter().map(pick).collect()
+            } else {
+                some
+            };
             let pat = range.iter().zip(&some).map(|(r, s)| r * s);
             let draws = range.iter().zip(&some).map(|(r, s)| r * (1.0 - s));
             let took: Vec<f32> = pat.chain(draws).collect();
@@ -190,13 +277,21 @@ fn play_on(strategy: &TableStrategy, place: &mut Place, rng: &mut Rng) {
     }
 }
 
+/// Which kinds are four cards that count.
+fn badugis(kinds: &Kinds) -> Vec<bool> {
+    let mut out = vec![false; kinds.len()];
+    for (hand, &kind) in combos().iter().zip(&kinds.labels.of) {
+        out[kind as usize] = evaluate(hand.cards).is_pat();
+    }
+    out
+}
+
 /// How much of each kind does something: more of the strong or of the weak, or of both ends, with some noise.
 fn taste(kinds: &Kinds, rng: &mut Rng) -> Vec<f32> {
-    let (middle, steep, noise) = (
-        rng.unit(),
-        16.0 * (rng.unit() - 0.5),
-        rng.unit() * rng.unit(),
-    );
+    // From all alike to a sharp line between those who do and those who do not.
+    let steep = (5.0 * rng.unit()).exp() - 1.0;
+    let steep = if rng.below(2) == 0 { steep } else { -steep };
+    let (middle, noise) = (rng.unit(), rng.unit() * rng.unit());
     let (floor, both) = (rng.unit() * rng.unit(), rng.below(4) == 0);
     let n = kinds.len() as f64;
     (0..kinds.len())
@@ -226,8 +321,8 @@ mod tests {
         t.train(40, 2);
         let (s, mut rng) = (t.strategy(), Rng::new(3));
         let x = loop {
-            if let Some(x) = lesson(&s, &mut rng, Some(0.05)).unwrap() {
-                break x;
+            if let Some(x) = question(&s, &mut rng).unwrap() {
+                break x.solve(&s, 0.05).unwrap();
             }
         };
         let kinds = kinds_with(&s.labels);

@@ -4409,6 +4409,7 @@ dependencies = [
 name = "theta-draw"
 version = "0.1.0"
 dependencies = [
+ "cubecl",
  "theta-cards",
  "theta-runtime",
 ]

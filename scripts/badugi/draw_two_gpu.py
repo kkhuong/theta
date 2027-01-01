@@ -4,11 +4,12 @@
     python3 scripts/badugi/draw_two_gpu.py solve SPOTS OUT [--hours H]     answers for spots that have none; goes on
                                                                            where OUT ends
 
-It is `solve/table/duel.rs` with every line of a round and every spot side by side: discounted CFR (1.5, 0.5, 2), two
-deep players in turn, one strategy for each line. Nearly all of it is products with four tables of kinds by kinds.
+It is `solve/table/duel.rs` with every line of a round and every spot side by side: discounted CFR, two deep players in
+turn, one strategy for each line. Nearly all of it is products with four tables of kinds by kinds.
 Chips are in big bets here. LESSONS is a file of the example `draw_two_lessons`, with its .json and .tables.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -18,6 +19,10 @@ import numpy as np
 import torch
 
 DRAWS = 4  # none to three cards
+TRACE = 1e-9  # every kind is held this much at least, or its average strategy is none (`duel::TRACE`)
+# What `check` lets pass, in pots: the mean gap to the program's values over held kinds and over all, and what the worst
+# kind of the worst spot still gives up.
+LIMITS = {"held": 0.006, "all": 0.01, "worst": 0.15}
 
 
 class Kinds:
@@ -27,15 +32,15 @@ class Kinds:
         about = json.load(open(path + ".json"))
         k, f = about["kinds"], about["factors"]
         flat = torch.from_numpy(np.fromfile(path + ".tables", "<f4"))
-        left, right, strength, one, _two, draw, _ = flat.split([k * f, k * f, k, k, k, k * k, k * k])
+        left, right, strength, count_last, _, draw_last, _ = flat.split([k * f, k * f, k, k, k, k * k, k * k])
         self.n, self.about = k, about
         self.left, self.right = left.view(k, f).to(device), right.view(k, f).to(device)
         beats = torch.sign(strength[:, None] - strength[None, :]).to(device)
         # Row times table: what a range holds, seen from every kind.
         self.better = ((self.left @ self.right.T) * beats).T.contiguous()
-        self.draw = draw.view(k, k).to(device)
+        self.draw = draw_last.view(k, k).to(device)
         # throws[c]: the kinds whose draw throws c cards.
-        self.throws = torch.stack([one == c for c in range(DRAWS)]).float().to(device)
+        self.throws = torch.stack([count_last == c for c in range(DRAWS)]).float().to(device)
 
     def clear(self, ranges):
         """The part of a range each kind shares no card with."""
@@ -91,7 +96,7 @@ class Duels:
     """A batch of spots: pots [spots], ranges [spots, kinds] of the first to act and of the other."""
 
     def __init__(self, kinds, pots, ranges):
-        self.k, self.ranges = kinds, ranges
+        self.k, self.ranges = kinds, [x.clamp(min=TRACE) for x in ranges]
         device, spots, n = pots.device, pots.shape[0], kinds.n
         self.pots = pots
         self.round = Betting(kinds.about["description"]["bets_a_round"])
@@ -110,9 +115,9 @@ class Duels:
         """Chips won from `sure` whatever is held, and from `even` by the better hand."""
         return self.k.clear(sure) + even @ self.k.better
 
-    def betting(self, last, p, reach, paid, worth, mode):
+    def betting(self, last, p, reach, paid, go_on, mode):
         """Values of player `p` at the start of a round. `reach`: the other's range. `paid`: chips each has put in since
-        draw 2 before the round. `worth`: after draw 2 alone, from the ranges at every end to their values."""
+        draw 2 before the round. `go_on`: after draw 2 alone, from the ranges at every end to their values."""
         b, pots = self.round, self.pots.view(-1, *[1] * (reach.dim() - 1))
         learned = self.bets[last]
         policy = learned.policy(mode == "learn")
@@ -124,7 +129,7 @@ class Duels:
                     held[to] = part
                 elif what == "end":
                     arrive[to] = part
-        after = None if last else worth(torch.stack(arrive, 1))
+        after = None if last else go_on(torch.stack(arrive, 1))
         values = {}
         for i in reversed(range(len(b.nodes))):
             node = b.nodes[i]
@@ -211,7 +216,7 @@ class Duels:
         ends, n = len(self.round.ends), self.k.n
         paid = self.paid.view(1, ends, 1, 1, 1)
 
-        def worth(reach):  # [spots, ends, kinds]
+        def go_on(reach):  # [spots, ends, kinds]
             first, second = self.drawn
             if p == 1:
                 now, kept = self.other_draws(first, reach, mode)
@@ -220,7 +225,7 @@ class Duels:
             now, kept = self.other_draws(second, reach.unsqueeze(2).expand(-1, -1, DRAWS, -1), mode)
             last = self.betting(1, p, now, paid, None, mode)
             return self.own_draw(first, reach, (last * kept).sum(3), mode)
-        return self.betting(0, p, self.ranges[1 - p], 0.0, worth, mode)
+        return self.betting(0, p, self.ranges[1 - p], 0.0, go_on, mode)
 
     def solve(self, passes):
         for _ in range(passes):
@@ -231,16 +236,17 @@ class Duels:
                 self.walk(p, "learn")
 
     def worth(self):
-        """Values in pots against the part of the other's range each kind can meet, and the share of the pot that a
-        perfect opponent still wins on average."""
-        off, out = 0, []
+        """Values in pots against the part of the other's range each kind can meet, the share of the pot that a perfect
+        opponent still wins on average, and the most any kind gives up, held or not."""
+        off, out, most = 0, [], 0
         for p in (0, 1):
             met = self.k.clear(self.ranges[1 - p])
             value, best = self.walk(p, "average"), self.walk(p, "best")
             mine = self.ranges[p]
             off = off + ((best - value) * mine).sum(-1) / (met * mine).sum(-1) / self.pots / 2
-            out.append(torch.where(met > 0, value / met.clamp(min=1e-30), 0.0) / self.pots.unsqueeze(-1))
-        return torch.stack(out, 1), off
+            out.append(value / met / self.pots.unsqueeze(-1))
+            most = torch.maximum(torch.as_tensor(most, device=met.device), ((best - value) / met / self.pots.unsqueeze(-1)).amax(-1))
+        return torch.stack(out, 1), off, most
 
 
 def read_lessons(path, n, count=-1, first=0):
@@ -268,43 +274,75 @@ def wait(device):
         torch.mps.synchronize()
 
 
+def duels_of(kinds, pots, ranges, device):
+    return Duels(kinds, pots.to(device), [ranges[:, p].to(device) for p in (0, 1)])
+
+
 @torch.no_grad()
 def check(a):
     kinds = Kinds(a.lessons, a.device)
     pots, off, ranges, values = read_lessons(a.lessons, kinds.n, a.count)
-    duels = Duels(kinds, pots.to(a.device), [ranges[:, p].to(a.device) for p in (0, 1)])
-    meet = torch.stack([kinds.clear(ranges[:, 1 - p].to(a.device)) * ranges[:, p].to(a.device) for p in (0, 1)], 1).cpu()
+    duels = duels_of(kinds, pots, ranges, a.device)
     for passes in a.passes:
         at = time.time()
         duels.solve(passes - duels.passes)
         wait(a.device)
         took = time.time() - at
-        got, lost = duels.worth()
-        gap = ((got.cpu() - values).abs() * meet).sum(-1) / meet.sum(-1)
-        print(f"{passes} passes of {len(pots)} spots in {took:.1f} s more: off by {100 * lost.mean():.3f}% of the pot, the worst {100 * lost.max():.3f}%; "
-              f"values {100 * gap.mean():.2f}% of the pot from the program's, which are off by {100 * off.mean():.2f}%", flush=True)
+        got, lost, most = duels.worth()
+        gap = (got.cpu() - values).abs()
+        found = {"held": ((gap * ranges).sum(-1) / ranges.sum(-1)).mean(), "all": gap.mean(), "worst": most.max()}
+        print(f"{passes} passes of {len(pots)} spots in {took:.1f} s more: off by {100 * lost.mean():.3f}% of the pot, the worst "
+              f"{100 * lost.max():.3f}%; the worst kind by {100 * found['worst']:.2f}%; values {100 * found['held']:.2f}% of the pot from "
+              f"the program's where held and {100 * found['all']:.2f}% over all, which are off by {100 * off.mean():.2f}%", flush=True)
+    wrong = [f"{k}: {float(x):.4f}" for k, x in found.items() if not x <= LIMITS[k]]
+    if wrong:
+        raise SystemExit(f"not the program's answers: {wrong}, and {LIMITS} is allowed")
+
+
+def settings_of(a):
+    """What answers are made of: the spots, the passes and this program."""
+    about = json.load(open(a.spots + ".json"))
+    print_of = lambda path: hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+    return {**about, "solved_by": "draw_two_gpu", "passes": a.passes, "program": print_of(__file__), "tables": print_of(a.spots + ".tables")}
+
+
+def solved_before(a, n, settings):
+    """How many spots OUT answers, after a look that it is of the same spots and settings. A torn end is cut off."""
+    if not os.path.exists(a.out):
+        json.dump(settings, open(a.out + ".json", "w"))
+        shutil.copy(a.spots + ".tables", a.out + ".tables")
+        return 0
+    if json.load(open(a.out + ".json")) != settings:
+        raise SystemExit(f"{a.out} was made with other settings or spots; give another OUT")
+    size = 4 * (2 + 4 * n)
+    done = os.path.getsize(a.out) // size
+    os.truncate(a.out, done * size)
+    if done:
+        for x, y in zip(read_lessons(a.spots, n, 1, done - 1)[::2], read_lessons(a.out, n, 1, done - 1)[::2]):
+            if not torch.equal(x, y):
+                raise SystemExit(f"{a.out} answers other spots than {a.spots}")
+    return done
 
 
 @torch.no_grad()
 def solve(a):
     kinds = Kinds(a.spots, a.device)
-    size = 4 * (2 + 4 * kinds.n)
-    done = os.path.getsize(a.out) // size if os.path.exists(a.out) else 0
+    done = solved_before(a, kinds.n, settings_of(a))
+    begun, made = time.time(), 0
     with open(a.out, "ab") as to:
-        to.truncate(done * size)  # a lesson is whole or not there
-        shutil.copy(a.spots + ".json", a.out + ".json")
-        begun, made = time.time(), 0
         while time.time() - begun < a.hours * 3600:
             pots, _, ranges, _ = read_lessons(a.spots, kinds.n, a.batch, done + made)
             if not len(pots):
                 break
-            duels = Duels(kinds, pots.to(a.device), [ranges[:, p].to(a.device) for p in (0, 1)])
+            duels = duels_of(kinds, pots, ranges, a.device)
             duels.solve(a.passes)
-            values, off = duels.worth()
+            values, off, most = duels.worth()
+            if not (torch.isfinite(values).all() and torch.isfinite(off).all()):
+                raise SystemExit(f"no number after {done + made} lessons")
             write_lessons(to, pots, off.cpu(), ranges, values.cpu())
             made += len(pots)
-            print(f"{done + made} lessons, {made / (time.time() - begun) * 3600:.0f} an hour, the last off by "
-                  f"{100 * off.mean():.3f}% of the pot, the worst {100 * off.max():.3f}%", flush=True)
+            print(f"{done + made} lessons, {made / (time.time() - begun) * 3600:.0f} an hour, the last off by {100 * off.mean():.3f}% "
+                  f"of the pot, the worst {100 * off.max():.3f}%, the worst kind {100 * most.max():.1f}%", flush=True)
 
 
 def main():
@@ -313,14 +351,14 @@ def main():
     c = sub.add_parser("check")
     c.add_argument("lessons")
     c.add_argument("--count", type=int, default=-1)
-    c.add_argument("--passes", type=int, nargs="+", default=[10, 50, 100])
+    c.add_argument("--passes", type=int, nargs="+", default=[20, 60, 100])
     c.set_defaults(run=check)
     s = sub.add_parser("solve")
     s.add_argument("spots")
     s.add_argument("out")
     s.add_argument("--hours", type=float, default=1e9)
     s.add_argument("--batch", type=int, default=64, help="spots side by side")
-    s.add_argument("--passes", type=int, default=60)
+    s.add_argument("--passes", type=int, default=100)
     s.set_defaults(run=solve)
     for x in (c, s):
         x.add_argument("--device", default=best_device())
