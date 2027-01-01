@@ -7,18 +7,18 @@ use super::*;
 /// all the same.
 pub(crate) struct Lanes {
     pub width: usize,
-    by_strength: Option<[u16; NUM_COMBOS]>,
+    river: Option<std::sync::Arc<RiverEntry>>,
 }
 
 impl Lanes {
     pub fn on(board: &[Card]) -> Lanes {
-        Lanes { width: hand_width(board).max(0) as usize, by_strength: (board.len() == 5).then(|| river_strength_pos(board)) }
+        Lanes { width: hand_width(board).max(0) as usize, river: (board.len() == 5).then(|| river_cached(board)) }
     }
 
     /// None: a hand without a lane (blocked by the board).
     pub fn of(&self, hand: (Card, Card)) -> Option<usize> {
         let combo = combo_index(hand.0, hand.1);
-        let at = self.by_strength.as_ref().map_or(combo, |place| usize::from(place[combo]));
+        let at = self.river.as_ref().map_or(combo, |river| usize::from(river.pos[combo]));
         (at < self.width).then_some(at)
     }
 }
@@ -47,6 +47,46 @@ impl HeldLanes {
     /// Whether the hand on the lane keeps its strategy: its byte is not 0, or there is none.
     pub fn holds(&self, lane: usize) -> bool {
         self.0.as_deref().is_some_and(|bytes| bytes.get(lane).copied().unwrap_or(1) != 0)
+    }
+}
+
+/// What a v4 walk learns from at a decision at time `t`: the value of each action for every hand, and the matchups (`gate`).
+#[derive(Clone, Copy)]
+pub(crate) struct Lesson<'a> {
+    pub vals: &'a [Vec<f64>],
+    pub g: &'a Tables,
+    pub gate: &'a [f64],
+    pub t: f32,
+}
+
+impl<'a> Lesson<'a> {
+    /// The number of actions and of hands; None where it is no lesson for `a`, or the update takes another number of actions.
+    pub fn size(&self, a: &ActionNode, actions: std::ops::RangeInclusive<usize>) -> Option<(usize, usize)> {
+        let (n_act, n) = (self.vals.len(), self.g.hands[a.player].len());
+        let fits = actions.contains(&n_act) && self.vals.iter().all(|v| v.len() == n) && self.gate.len() == n && a.strat_sum.len() == n_act * n;
+        fits.then_some((n_act, n))
+    }
+
+    /// What hand `h` has with the strategy `played`.
+    #[inline]
+    pub fn value(&self, h: usize, played: &[f32]) -> f32 {
+        let mut value = 0.0;
+        for (k, x) in played.iter().enumerate() {
+            value += x * self.vals[k][h] as f32;
+        }
+        value
+    }
+
+    /// The hands that learn: those that meet a hand of the other player (a matchup above 0; not a NaN) and that no combo lock holds. (A lock's byte that
+    /// is not 0 skips the hand: `cmpb` at `0x14032fbfc` and `0x14031d6b8`.) With each, whether Pio's loop of eight lanes at once takes it (the last
+    /// `width % 8` go one by one, with other roundings); None: it has no lane.
+    pub fn hands(&self, a: &ActionNode, slot: &PioSlot) -> impl Iterator<Item = (usize, Option<bool>)> + use<'a> {
+        let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(slot));
+        let met = self.g.hands[a.player].iter().zip(self.gate).enumerate().filter(|(_, (_, &matchup))| matchup > 0.0);
+        met.filter_map(move |(h, (&hand, _))| {
+            let lane = lanes.of(hand);
+            lane.is_none_or(|lane| !held.holds(lane)).then(|| (h, lane.map(|lane| lane < lanes.width & !7)))
+        })
     }
 }
 

@@ -1556,10 +1556,7 @@ fn v4_small_lane_splits_on_width() {
         v4_update(
             &mut a,
             &mut None,
-            &[vec![1.0f64], vec![5.0]],
-            &g,
-            &[1.0],
-            1.0,
+            &Lesson { vals: &[vec![1.0f64], vec![5.0]], g: &g, gate: &[1.0], t: 1.0 },
         );
         a.strat_sum[0].to_bits()
     };
@@ -1724,7 +1721,6 @@ fn incentive_scalar_newton_matches_the_inline_body() {
     let ip = Range::parse("QQ").unwrap();
     let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let n = g.game.t.hands[0].len();
-    let n_opp = g.game.t.hands[1].len();
     let Node::Action(root) = &mut g.game.root else {
         panic!("root")
     };
@@ -1733,7 +1729,6 @@ fn incentive_scalar_newton_matches_the_inline_body() {
         root.strat_sum = vec![0.0; n * 2].into();
     }
     let gate = vec![1.0; n];
-    let reach = vec![1.0; n_opp];
     let share = 0.5f32;
     let scale = f32::from_bits(0x3e75c28f);
     let c08 = f32::from_bits(0x3f4ccccd);
@@ -1776,11 +1771,7 @@ fn incentive_scalar_newton_matches_the_inline_body() {
         v4l_update_over(
             root,
             &mut g.nodes.slot(root_id),
-            &vals,
-            &g.game.t,
-            &reach,
-            1.0,
-            &gate,
+            &Lesson { vals: &vals, g: &g.game.t, gate: &gate, t: 1.0 },
         );
         let dot = share * c0 + share * c1;
         let mut sum = 0.0f32;

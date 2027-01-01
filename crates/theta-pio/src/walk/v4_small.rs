@@ -20,6 +20,26 @@ pub struct V4Small {
     pub g: f32,
 }
 
+/// 0.8, 0.2 (a bit below), 0.99, 0.01, 1e-6 and 1e-12 as Pio's v4 updates have them.
+pub(crate) const V4_08: f32 = f32::from_bits(0x3f4ccccd);
+pub(crate) const V4_02: f32 = f32::from_bits(0x3e4ccccc);
+pub(crate) const V4_099: f32 = f32::from_bits(0x3f7d70a4);
+pub(crate) const V4_001: f32 = f32::from_bits(0x3c23d70a);
+pub(crate) const V4_1E_6: f32 = f32::from_bits(0x358637bd);
+pub(crate) const V4_1E_12: f32 = f32::from_bits(0x2b8cbccc);
+
+/// A decision's packed rows, fresh ones where it has none.
+fn v4_row(slot: &mut PioSlot, n_act: usize, n: usize) -> &mut V4Small {
+    slot.get_or_insert_with(Default::default).v4.get_or_insert_with(|| Box::new(v4_fresh(n, n_act)))
+}
+
+/// What both v4_small updates begin with: the hands that learn ([`Lesson::hands`], those with a lane), the mix and the scale of `v4_slots`, and what is added under the
+/// square root: about 1e-6 on the river (street byte 5), 0.01 before.
+fn v4_start(a: &ActionNode, slot: &PioSlot, lesson: &Lesson) -> (Vec<(usize, bool)>, f32, f32, f32) {
+    let (mix, scale) = v4_slots(lesson.t);
+    (lesson.hands(a, slot).filter_map(|(h, eights)| Some((h, eights?))).collect(), mix, scale, if a.board.len() == 5 { V4_1E_6 } else { V4_001 })
+}
+
 /// `0x140360d20`. The expand is `0.5 * (C * word)^2`, not `(word / 65535)^2`.
 pub(crate) const V4_SET_C: f32 = f32::from_bits(0x3780_0080);
 
@@ -351,11 +371,8 @@ impl Algorithm for V4SmallAt {
 
     fn learn(&self, pass: &Pass, a: &mut ActionNode, actions: &[Vec<f64>], _value: &[f64], matchups: &[f64]) {
         let mut slot = pass.pio.slot(a.id);
-        match actions.len() {
-            2 => v4_update(a, &mut slot, actions, pass.g, matchups, self.0),
-            n_act @ 3..=16 => v4_update_wide(a, &mut slot, actions, pass.g, matchups, self.0, n_act),
-            _ => {}
-        }
+        let update = if actions.len() == 2 { v4_update } else { v4_update_wide };
+        update(a, &mut slot, &Lesson { vals: actions, g: pass.g, gate: matchups, t: self.0 });
     }
 }
 
@@ -431,93 +448,21 @@ pub(crate) fn v4_slots(t: f32) -> (f32, f32) {
     }
 }
 
-/// A nonzero combo-lock byte skips that hand. `cmpb` at `0x14032fbfc`
-/// and `0x14031d6b8` go to the next hand and store no front. No mask is
-/// the null pointer, which does not skip. The byte is addressed by the
-/// combo on a flop or a turn, and by the strength position on a river.
-/// The mask is passed in so the caller can keep a mutable borrow of the
-/// strategy row.
-pub(crate) fn v4_hand_frozen(
-    mask: Option<&[u8]>,
-    hands: &[(u8, u8)],
-    h: usize,
-    strength: Option<&[u16; NUM_COMBOS]>,
-) -> bool {
-    let Some(mask) = mask else {
-        return false;
-    };
-    let (c1, c2) = hands[h];
-    let combo = combo_index(c1, c2);
-    let i = strength.map(|pos| pos[combo] as usize).unwrap_or(combo);
-    mask.get(i).is_some_and(|b| *b != 0)
-}
-
 // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub(crate) fn v4_update(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &mut PioSlot,
-    vals: &[Vec<f64>],
-    g: &Tables,
-    gate: &[f64],
-    t: f32,
-) {
-    // The combo lock, held apart from the v4 row this walk writes (both are in `a_pio`).
-    let frozen_mask = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let n = g.hands[a.player].len();
-    if vals.len() != 2
-        || vals[0].len() != n
-        || vals[1].len() != n
-        || gate.len() != n
-        || a.strat_sum.len() != 2 * n
-    {
-        return;
-    }
-    if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) {
-        a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, 2)));
-    }
-    let (mix, scale) = v4_slots(t);
-    // Street byte 5 stores ~1e-6 into the rsqrt addend. Every other street stores 0.01.
-    let c_street = if a.board.len() == 5 {
-        f32::from_bits(0x358637bd)
-    } else {
-        f32::from_bits(0x3c23d70a)
-    };
-    let c08 = f32::from_bits(0x3f4ccccd);
-    let c02 = f32::from_bits(0x3e4ccccc);
-    let c099 = f32::from_bits(0x3f7d70a4);
-    let c001 = f32::from_bits(0x3c23d70a);
-    let eps = f32::from_bits(0x358637bd);
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let width = hand_width(&a.board) as usize;
-    let lane_of = |h: usize| -> usize {
-        let (c1, c2) = g.hands[a.player][h];
-        strength
-            .as_ref()
-            .map(|pos| pos[combo_index(c1, c2)] as usize)
-            .unwrap_or_else(|| combo_index(c1, c2))
-    };
+pub(crate) fn v4_update(a: &mut ActionNode, a_pio: &mut PioSlot, lesson: &Lesson) {
+    let Some((n_act, n)) = lesson.size(a, 2..=2) else { return };
+    let (learning, mix, scale, c_street) = v4_start(a, a_pio, lesson);
 
     let shown = {
-        let row = a_pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
+        let row = v4_row(a_pio, n_act, n);
         let mut sum_sq = 0.0f64;
         let mut count = 0u32;
         let mut saved: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
+        for &(h, _) in &learning {
             let (fw0, fw1) = decode_pair(row.front_word[h], row.front_byte[h]);
-            let p0 = vals[0][h] as f32;
-            let p1 = vals[1][h] as f32;
+            let p0 = lesson.vals[0][h] as f32;
+            let p1 = lesson.vals[1][h] as f32;
             let dot = fw0 * p0 + fw1 * p1;
             let d0 = p0 - dot;
             let d1 = p1 - dot;
@@ -525,22 +470,10 @@ pub(crate) fn v4_update(
             sum_sq += f64::from(d0 * d0) + f64::from(d1 * d1);
             count = count.wrapping_add(2);
         }
-        let recip = v4_recip(row, t, sum_sq, count);
-        let use_front_for_anchor = t <= 1.0;
+        let recip = v4_recip(row, lesson.t, sum_sq, count);
+        let use_front_for_anchor = lesson.t <= 1.0;
         let mut shown = vec![None; n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
-            let at = lane_of(h);
+        for &(h, vector) in &learning {
             let (d0, d1, fw0, fw1) = saved[h];
             let (aw0, aw1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
             let (qw0, qw1) = if use_front_for_anchor {
@@ -550,24 +483,23 @@ pub(crate) fn v4_update(
             };
             let bf0 = unpack_half(row.bf[h]);
             let bf1 = unpack_half(row.bf[n + h]);
-            let x0 = bf0 * row.g * c08 + c02 * d0 * d0;
-            let x1 = bf1 * row.g * c08 + c02 * d1 * d1;
+            let x0 = bf0 * row.g * V4_08 + V4_02 * d0 * d0;
+            let x1 = bf1 * row.g * V4_08 + V4_02 * d1 * d1;
             row.bf[h] = pack_half(x0 * recip);
             row.bf[n + h] = pack_half(x1 * recip);
             // Lanes below `width & !7` are the 8-wide body: raw `vrsqrtps`,
             // then `0.5 * vrcpps(q)`, then `vrcpps` of the sum. The tail is
             // the scalar loop: one Newton step on `vrsqrtss`, exact `0.5 / q`,
             // and one exact `1 / sum`. A river lane is the strength position.
-            let vector = at < (width & !7);
             let (y0, y1) = if vector {
                 (rsqrt_raw(x0 + c_street), rsqrt_raw(x1 + c_street))
             } else {
                 (rsqrt_newton(x0 + c_street), rsqrt_newton(x1 + c_street))
             };
-            let mut q0 = c099 * fw0 * (1.0 + scale * d0 * y0) + c001 * qw0;
-            let mut q1 = c099 * fw1 * (1.0 + scale * d1 * y1) + c001 * qw1;
+            let mut q0 = V4_099 * fw0 * (1.0 + scale * d0 * y0) + V4_001 * qw0;
+            let mut q1 = V4_099 * fw1 * (1.0 + scale * d1 * y1) + V4_001 * qw1;
             let floor = if vector {
-                eps
+                V4_1E_6
             } else {
                 f32::from_bits(0x358f0343)
             };
@@ -638,60 +570,18 @@ pub(crate) fn v4_update(
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 // Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
 #[allow(clippy::needless_range_loop)]
-pub(crate) fn v4_update_wide(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &mut PioSlot,
-    vals: &[Vec<f64>],
-    g: &Tables,
-    gate: &[f64],
-    t: f32,
-    n_act: usize,
-) {
-    // The combo lock, held apart from the v4 row this walk writes (both are in `a_pio`).
-    let frozen_mask = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let n = g.hands[a.player].len();
-    if !(3..=16).contains(&n_act)
-        || vals.len() != n_act
-        || vals.iter().any(|v| v.len() != n)
-        || gate.len() != n
-        || a.strat_sum.len() != n_act * n
-    {
-        return;
-    }
-    if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) {
-        a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-    }
-    let (mix, scale) = v4_slots(t);
-    let c_street = if a.board.len() == 5 {
-        f32::from_bits(0x358637bd)
-    } else {
-        f32::from_bits(0x3c23d70a)
-    };
-    let c08 = f32::from_bits(0x3f4ccccd);
-    let c02 = f32::from_bits(0x3e4ccccc);
-    let c099 = f32::from_bits(0x3f7d70a4);
-    let c001 = f32::from_bits(0x3c23d70a);
-    let eps = f32::from_bits(0x358637bd);
+pub(crate) fn v4_update_wide(a: &mut ActionNode, a_pio: &mut PioSlot, lesson: &Lesson) {
+    let Some((n_act, n)) = lesson.size(a, 3..=16) else { return };
     let div = f32::from_bits(if n_act == 3 { 0x3eaaaaab } else { 0x3e800000 });
     // `vdivss` of `0x140360d00` by `float(A)` at `0x140172968`, then
     // `vmulps` of that broadcast by `vrcpps(q)` at `0x140173e9c`.
     let div_a = 1.0 / n_act as f32;
     let a_f = n_act as f32;
     let n_word = n_act - 1;
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let width = hand_width(&a.board) as usize;
-    let lane_of = |h: usize| -> usize {
-        let (c1, c2) = g.hands[a.player][h];
-        strength
-            .as_ref()
-            .map(|pos| pos[combo_index(c1, c2)] as usize)
-            .unwrap_or_else(|| combo_index(c1, c2))
-    };
+    let (learning, mix, scale, c_street) = v4_start(a, a_pio, lesson);
 
     let shown = {
-        let Some(row) = a_pio.as_mut().and_then(|p| p.v4.as_mut()) else {
-            return;
-        };
+        let row = v4_row(a_pio, n_act, n);
         if row.front_word.len() != n_word * n
             || row.front_byte.len() != n
             || row.anchor_word.len() != n_word * n
@@ -703,18 +593,7 @@ pub(crate) fn v4_update_wide(
         let mut sum_sq = 0.0f64;
         let mut count = 0u32;
         let mut saved: Vec<Option<([f32; 16], [f32; 16])>> = vec![None; n];
-        for h in 0..n {
-            if !(gate[h] > 0.0)
-                || v4_hand_frozen(
-                    frozen_mask.as_deref(),
-                    &g.hands[a.player],
-                    h,
-                    strength.as_ref(),
-                )
-                || lane_of(h) >= width
-            {
-                continue;
-            }
+        for &(h, _) in &learning {
             let mut words = [0u16; 15];
             for k in 0..n_word {
                 words[k] = row.front_word[k * n + h];
@@ -724,7 +603,7 @@ pub(crate) fn v4_update_wide(
             let mut p = [0.0f32; 16];
             let mut dot = 0.0f32;
             for k in 0..n_act {
-                p[k] = vals[k][h] as f32;
+                p[k] = lesson.vals[k][h] as f32;
                 dot += w[k] * p[k];
             }
             let mut d = [0.0f32; 16];
@@ -735,10 +614,10 @@ pub(crate) fn v4_update_wide(
             count = count.wrapping_add(n_act as u32);
             saved[h] = Some((d, w));
         }
-        let recip = v4_recip(row, t, sum_sq, count);
-        let use_front = t <= 1.0;
+        let recip = v4_recip(row, lesson.t, sum_sq, count);
+        let use_front = lesson.t <= 1.0;
         let mut shown: Vec<Option<[f32; 16]>> = vec![None; n];
-        for h in 0..n {
+        for &(h, aligned) in &learning {
             let Some((d, w)) = saved[h] else {
                 continue;
             };
@@ -749,11 +628,6 @@ pub(crate) fn v4_update_wide(
             let mut anchor = [0.0f32; 16];
             decode_wide(&awords[..n_word], row.anchor_byte[h], &mut anchor[..n_act]);
             let slot = if use_front { w } else { anchor };
-            let at = lane_of(h);
-            if at >= width {
-                continue;
-            }
-            let aligned = at < (width & !7);
             let vector = n_act <= 4 && aligned;
             // Aligned lanes of `0x1401728e0`. The tail
             // (`at >= width & !7`) stays on the Newton step below.
@@ -762,7 +636,7 @@ pub(crate) fn v4_update_wide(
             let mut q = [0.0f32; 16];
             for k in 0..n_act {
                 let bf = unpack_half(row.bf[k * n + h]);
-                let x = bf * row.g * c08 + c02 * d[k] * d[k];
+                let x = bf * row.g * V4_08 + V4_02 * d[k] * d[k];
                 row.bf[k * n + h] = pack_half(x * recip);
                 let y = if vector || bulk {
                     rsqrt_raw(x + c_street)
@@ -772,12 +646,12 @@ pub(crate) fn v4_update_wide(
                     // `0x14017677c`, `0x1401783fe`).
                     rsqrt_newton(x + c_street)
                 };
-                q[k] = c099 * w[k] * (1.0 + scale * d[k] * y) + c001 * slot[k];
+                q[k] = V4_099 * w[k] * (1.0 + scale * d[k] * y) + V4_001 * slot[k];
                 if q[k] == 0.0 && d[k] > 0.0 {
                     q[k] = if !vector && n_act == 3 {
                         f32::from_bits(0x358eb78d)
                     } else {
-                        eps
+                        V4_1E_6
                     };
                 }
             }

@@ -42,7 +42,7 @@ use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
 use crate::iso::{board_swaps, image_card, suit_iso, SuitIso};
-use crate::river_order::{river_lock_scatter, river_published_order, river_removal_on, river_strength_pos};
+use crate::river_order::{river_cached, river_lock_scatter, RiverEntry, river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::cards::{combo_index, Card, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
@@ -912,18 +912,8 @@ pub(crate) fn v4_show_anchor(
                 && ((2..=16).contains(&n_act) || (large && n_act > 16))
             {
                 let slot = pio.slot(a.id);
-                let mask = slot.as_ref().and_then(|p| p.combo_lock.as_deref());
-                let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-                let width = hand_width(&a.board) as usize;
-                let hands = &g.hands[a.player];
-                let lane_ok = |h: usize| {
-                    let combo = combo_index(hands[h].0, hands[h].1);
-                    let lane = strength
-                        .as_ref()
-                        .map(|pos| pos[combo] as usize)
-                        .unwrap_or(combo);
-                    lane < width && !v4_hand_frozen(mask, hands, h, strength.as_ref())
-                };
+                let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(&slot));
+                let free: Vec<usize> = (0..n).filter(|&h| lanes.of(g.hands[a.player][h]).is_some_and(|lane| !held.holds(lane))).collect();
                 let mut shown = false;
                 if large {
                     if let Some(row) = slot
@@ -932,7 +922,7 @@ pub(crate) fn v4_show_anchor(
                         .filter(|r| r.planes.len() == (3 * n_act - 2) * n)
                     {
                         let at = (2 * n_act - 1) * n;
-                        for h in (0..n).filter(|&h| lane_ok(h)) {
+                        for h in free.iter().copied() {
                             let mut sum = 0.0f32;
                             for k in 0..n_act - 1 {
                                 let v = row.planes[at + k * n + h];
@@ -947,7 +937,7 @@ pub(crate) fn v4_show_anchor(
                     let n_word = n_act - 1;
                     if row.anchor_word.len() == n_word * n && row.anchor_byte.len() == n {
                         let mut out = [0.0f32; 16];
-                        for h in (0..n).filter(|&h| lane_ok(h)) {
+                        for h in free.iter().copied() {
                             if n_act == 2 {
                                 let (w0, w1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
                                 out[0] = w0;

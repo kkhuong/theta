@@ -128,7 +128,7 @@ The crate answers as Pio does, command by command, and was checked against Pio a
 | P6 | A combo's class in Pio's order | `pio_class` and its table were in preflop.rs and pf_tables.rs | preflop.rs | 35, done |
 | P7 | The strategy printed by class, per algorithm | `append_v4l_strats`, `append_v4_strats`, `append_fresh_strats`, `append_check_strats` (session.rs:7406 to :7682) | one, with the lanes as an argument | 90 |
 | P8 | Per algorithm: the count of differing lanes, loaded rows, equal strategies, the river mask, played rows, the quotient of a line | were four or five of each in walk/ | walk/rows.rs: `Lanes`, `HeldLanes`, `each_decision`, `play_equally`, `played_rows`, `rows_by_lane`. The five `*_line_quotient` are gone: only their tests called them since `calc_line_freq` was mended (audit-pio bug 7) | 1,300, done |
-| P9 | `rebuild_tree` and its estimate; `v4l_update` with its `_wide` and `_over` | session.rs:4680 and :4721; v4_large.rs; (the iterations of walk/mod.rs: one `both_learn`, done) | the estimate is the first half of the rebuild; for the updates only the frame around the arithmetic, whose order of operations is Pio's | 90 |
+| P9 | `rebuild_tree` and its estimate | session.rs:4680 and :4721 (the iterations of walk/mod.rs, and the frame of the five v4 updates: `Lesson`, `v4_start`, `v4l_start`, done) | the estimate is the first half of the rebuild | 40 |
 
 ## C. Two on purpose
 
@@ -143,4 +143,4 @@ compares it with its twin; they are in the counts (`copied` in `scripts/repeats_
 2. B4 before the format is frozen: done.
 3. A2, A4, A7 and A8 with or right after theta-fixes-app; B3 inside theta-size-models, before it lands.
 4. B1 and B2 when both HRC branches have landed.
-5. Free, in no open branch: what is left of P9, and P2 to P5 and P7 where session.rs is free again.
+5. P2 to P5, P7 and what is left of P9 where session.rs is free again.

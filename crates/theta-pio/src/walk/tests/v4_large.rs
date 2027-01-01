@@ -972,11 +972,7 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
         v4l_update(
             &mut a,
             &mut a_pio,
-            &[vec![f64::from(v0)], vec![f64::from(v1)]],
-            &g,
-            &[1.0],
-            1.0,
-            &[1.0],
+            &Lesson { vals: &[vec![f64::from(v0)], vec![f64::from(v1)]], g: &g, gate: &[1.0], t: 1.0 },
         );
         a.strat_sum[0].to_bits()
     }
@@ -1085,7 +1081,7 @@ fn v4_large_wide_lane_splits_on_width() {
         };
         let g = Tables::of_hands([vec![oop], vec![(3, 2)]]);
         let cols: Vec<Vec<f64>> = vals.iter().map(|&v| vec![f64::from(v)]).collect();
-        v4l_update_wide(&mut a, &mut a_pio, &cols, &g, &[1.0], 1.0, &[1.0]);
+        v4l_update_wide(&mut a, &mut a_pio, &Lesson { vals: &cols, g: &g, gate: &[1.0], t: 1.0 });
         a.strat_sum[0].to_bits()
     };
     let flop = parse_board("Kc Qd 7h").unwrap();
