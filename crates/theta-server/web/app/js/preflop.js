@@ -371,10 +371,11 @@ export function preflopPage() {
       const mini = progressBar();
       mini.set(f, '');
       setStatus(h('span', { class: 'small muted' }, run.spot?.name || 'Solving'), mini.el);
-      // A full tree's strategy on screen follows the sampling, every few seconds.
-      if (what === 'progress' && run.state === 'running' && run.spot.engine === 'monte_carlo' && last && path && Date.now() - lastLive > 5000) {
+      // A full tree's strategy on screen follows the sampling, every few seconds; the first time it is the first decision's.
+      if (what === 'progress' && run.state === 'running' && run.spot.engine === 'monte_carlo' && Date.now() - lastLive > 5000) {
         lastLive = Date.now();
-        solver.view(path, 'main', { fresh: true }).then((v) => { if (solver.busy() && v.nodes.has(path)) { last = v; draw(); } }).catch(() => {});
+        if (!last || !path) show(null, { fresh: true });
+        else solver.view(path, 'main', { fresh: true }).then((v) => { if (solver.busy() && v.nodes.has(path)) { last = v; draw(); } }).catch(() => {});
       }
     } else {
       setStatus();
