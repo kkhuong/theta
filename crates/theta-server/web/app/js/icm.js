@@ -228,7 +228,7 @@ export function icmTool() {
 
   draw();
   drawLost();
-  calculate();
   const el = h('div', { class: 'tl-cols' }, h('div', { class: 'tl-left' }, form), out);
+  calculate();
   return { el, run: calculate };
 }
