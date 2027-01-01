@@ -100,8 +100,8 @@ pub struct CutOut {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GainsAt {
     /// What each player could still win from here on by his best response to the other's strategy, per deal that comes here, in the
-    /// payoffs' units. Rounding can put it just below 0.
-    pub gain: [f64; 2],
+    /// payoffs' units. Rounding can put it just below 0. None: no two hands of the ranges come here together, so there is nothing to win.
+    pub gain: Option<[f64; 2]>,
     /// The share of each player's hands that come here: those that can be held on this board, by their starting weights.
     pub comes: [f64; 2],
     /// Chips in the pot, bets of this street too.
@@ -111,7 +111,7 @@ pub struct GainsAt {
 impl GainsAt {
     /// How often the betting comes here, the cards given: both players' shares multiplied.
     pub fn reached(&self) -> f64 {
-        self.comes[0] * self.comes[1]
+        if self.gain.is_some() { self.comes[0] * self.comes[1] } else { 0.0 }
     }
 }
 
@@ -150,31 +150,34 @@ impl Game {
     pub fn gains_at(&self, path: &str) -> Result<GainsAt, Error> {
         let v = self.walk_path(path)?;
         let a = decision(&v, path)?;
+        let pot = a.pot + a.invested[0] + a.invested[1];
         let comes = [0, 1].map(|p| {
             let held = held_on(&self.t.hands[p], &self.t.weights[p], &v.board);
             let sum = |of: &[f32]| of.iter().zip(&held).map(|(&w, &k)| (w * k) as f64).sum::<f64>();
             sum(&v.reach[p]) / sum(&self.t.weights[p])
         });
-        let mut gain = [0.0; 2];
-        for (p, gain) in gain.iter_mut().enumerate() {
+        let mut gains = [0.0; 2];
+        for (p, gain) in gains.iter_mut().enumerate() {
             let ((best, weights), (now, _)) = (self.node_hand_values(path, p, true)?, self.node_hand_values(path, p, false)?);
             let met = || weights.iter().enumerate().filter(|(_, &w)| w > 0.0);
             let deals: f64 = met().map(|(_, &w)| w).sum();
             if deals <= 0.0 {
-                return Err(err!("no two hands of the ranges come to {path} together"));
+                return Ok(GainsAt { gain: None, comes, pot });
             }
             *gain = met().map(|(h, &w)| w * (best[h] - now[h])).sum::<f64>() / deals;
         }
-        Ok(GainsAt { gain, comes, pot: a.pot + a.invested[0] + a.invested[1] })
+        Ok(GainsAt { gain: Some(gains), comes, pot })
     }
 
-    /// Makes the decision at `path` and all below it nodes of their own, where the storage shares them (`crate::rivers`): before its numbers are
-    /// copied or written.
-    pub fn open_from(&mut self, path: &str) -> Result<(), Error> {
+    /// The way in for who cuts a part out or writes into it: the path in this tree of what `path` names ([`Self::own_path`]), that decision and all below it made
+    /// nodes of their own, where the storage shares them (`crate::rivers`).
+    pub fn open_from(&mut self, path: &str) -> Result<String, Error> {
         if self.t.fast_iso {
             self.sync_isomorphic();
         }
-        self.unshare_from(path)
+        let own = self.own_path(path)?;
+        self.unshare_from(&own)?;
+        Ok(own)
     }
 
     /// The path in this tree of what `path` names: below a card the tree left out, its twin's. What is solved there is solved for both.

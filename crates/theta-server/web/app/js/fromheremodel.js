@@ -14,6 +14,7 @@ const WHY_MARKED = { not_solved_yet: 'Almost nobody gets here, so the solver har
 
 /** "Accurate to 0.12% of the pot here (weaker side: BB, 0.2%)", and what it means. @param {Here} here */
 export function exactText(here) {
+  if (here.exploitability_pct == null) return { text: 'How exact this is cannot be said: in the solution nobody gets here.', tip: '' };
   return {
     text: `Accurate to ${potPct(here.exploitability_pct)} of the pot here${weakerBeside(here, 2)}`,
     tip: 'What a player could still win on average from this decision on by playing otherwise, in % of the pot at this decision, against the ranges that come here. The number of the whole solve is another one.',
@@ -28,7 +29,7 @@ export function solvedOnLines(r) {
   const whole = `The whole hand: ${potPct(r.whole_before.exploitability_pct)} before, ${potPct(r.whole_after.exploitability_pct)} now. Everything before this decision is as it was.`;
   switch (r.ending) {
     case 'put_in': return [
-      `Solved on from here: accurate to ${potPct(r.before.exploitability_pct)} of the pot before, ${potPct(r.after.exploitability_pct)} now.`,
+      `Solved on from here: accurate to ${potPct(r.before.exploitability_pct ?? NaN)} of the pot before, ${potPct(r.after.exploitability_pct ?? NaN)} now.`,
       r.reached ? null : r.ran_out ? 'It ran out of iterations before it was as exact as it can be.' : 'The rest stays open on purpose: closing it would let a player win more by coming here with other hands.',
       whole,
     ].filter((t) => t != null);

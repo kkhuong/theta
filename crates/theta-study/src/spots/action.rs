@@ -5,7 +5,6 @@ use super::engine::NodeKind;
 use super::{fmt_num, fmt_pct, mean, street_chips, Spot, CHIPS_APART};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use theta_runtime::err;
 use theta_runtime::error::Error;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,7 +209,8 @@ impl Spot {
     pub(super) fn decision_at(&mut self, path: &str) -> Result<DecisionAt, Error> {
         match self.node(path)? {
             NodeKind::Decision { player, pot, invested, .. } => Ok(DecisionAt { player, pot, invested }),
-            _ => Err(err!("{path} is not a decision")),
+            NodeKind::Chance { .. } => Err("nobody acts at the end of this line: a card comes here. Add it to the line, such as 7c".into()),
+            NodeKind::End { .. } => Err("nobody acts at the end of this line: the hand is over there (a fold, a showdown or an all-in that was called). End the line one step earlier".into()),
         }
     }
 

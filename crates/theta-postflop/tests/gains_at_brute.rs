@@ -213,13 +213,11 @@ fn gains_at_a_decision_are_those_of_a_count_by_hand() {
         let mut largest = 0.0f64;
         for path in if r.board.len() == 10 { &rivers[..] } else { &turns[..] } {
             let want = count.gains(path);
-            let got = match g.gains_at(path) {
-                Ok(at) => at.gain,
+            let at = g.gains_at(path).unwrap();
+            let Some(got) = at.gain else {
                 // (The player model never goes there.)
-                Err(e) => {
-                    assert!(want[0].is_nan() && e.to_string().contains("come"), "{name}, {path}: {e}");
-                    continue;
-                }
+                assert!(want[0].is_nan() && at.reached() == 0.0, "{name}, {path}: {at:?}");
+                continue;
             };
             for p in 0..2 {
                 assert!((got[p] - want[p]).abs() < 2e-6 * worth, "{name}, {path}, player {p}: {} and by hand {}", got[p], want[p]);

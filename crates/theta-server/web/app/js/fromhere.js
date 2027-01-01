@@ -17,8 +17,8 @@ import { markLine, noteClass } from './rarenote.js';
 export function createFromHere({ handle, off, onSolved }) {
   /** @type {Map<string, Promise<At>>} */
   const read = new Map(); // by path: postflop_accuracy_at's answer
-  /** @type {Map<string, import('./fromheremodel.js').SolvedOn>} */
-  const did = new Map(); // by path: the last answer
+  /** The last answer and where: another one changes the decisions before and after it too. @type {{ path: string, answer: import('./fromheremodel.js').SolvedOn } | null} */
+  let last = null;
   /** @type {{ cancel: () => unknown } | null} */
   let job = null;
 
@@ -32,38 +32,41 @@ export function createFromHere({ handle, off, onSolved }) {
     return p;
   }
 
-  /** @param {string} path @param {HTMLElement} el */
-  async function solveOn(path, el) {
-    const why = off();
+  /** @param {{ path: string }} node @param {HTMLElement} el @param {At} at */
+  async function solveOn(node, el, at) {
+    const why = job ? 'Another solve is running.' : off();
     if (why) { toast(why); return; }
-    const solve = runJob('postflop_solve_on', { handle, line: path });
+    const solve = runJob('postflop_solve_on', { handle, line: node.path });
     job = solve;
     clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => solve.cancel() }, 'Stop'));
     try {
-      const r = await solve.promise;
-      did.set(path, r);
-      if (r.ending === 'put_in') read.clear();
+      const answer = await solve.promise;
+      last = { path: node.path, answer };
+      if (answer.ending === 'put_in') read.clear();
       job = null;
-      await onSolved(r);
+      await onSolved(answer);
     } catch (e) {
       job = null;
-      clear(el, problemEl(e, { small: true }));
+      draw(el, node, at);
+      el.append(problemEl(e, { small: true }));
     }
   }
 
   /** @param {HTMLElement} el @param {{ path: string }} node @param {At} at */
-  function draw(el, node, { here, can_solve_on: canSolveOn }) {
-    const exact = exactText(here);
-    const mark = markHere(here);
-    const r = did.get(node.path);
+  function draw(el, node, at) {
+    const exact = exactText(at.here);
+    const mark = markHere(at.here);
+    const r = last?.path === node.path ? last.answer : null;
     el.className = noteClass(mark);
-    const moved = r && r.ending === 'put_in' ? movedActions(r) : [];
+    const moved = r?.ending === 'put_in' ? movedActions(r) : [];
+    // (What was put in says its accuracy itself.)
     clear(el,
       markLine(mark),
-      r ? solvedOnLines(r).map((t) => h('p', null, t)) : h('p', { title: exact.tip }, exact.text),
+      r ? solvedOnLines(r).map((t) => h('p', null, t)) : null,
+      r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
       moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
-      canSolveOn && !r ? h('p', null, h('button', {
-        type: 'button', class: 'rare-btn', onclick: () => solveOn(node.path, el),
+      at.can_solve_on && (!r || r.ending === 'cancelled') ? h('p', null, h('button', {
+        type: 'button', class: 'rare-btn', onclick: () => solveOn(node, el, at),
         title: 'Makes the play from this decision on very exact, usually in about a second. Everything before it stays as it is.',
       }, 'Solve on from here')) : null);
   }

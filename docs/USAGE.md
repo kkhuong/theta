@@ -961,7 +961,7 @@ at the node, before and after):
 - `postflop_accuracy_at`: how exact the solution is at one decision of a 2-way spot (the number of a solve is of the whole hand). `here`: `gain` (what each player
   could still win from this decision on by his best response, in the EVs' unit), `exploitability_pct` (the mean, % of the pot **here**), `worst_gain` and `weaker_side` as a solve has
   them, `comes` (the share of each player's hands that come here), `reached` (both multiplied, the cards given) and `mark`: null, `"not_solved_yet"` (the betting comes
-  here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy) or `"rare_line"` (solved, for ranges that hardly ever come). It holds
+  here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy; where no two hands come at all the numbers are null) or `"rare_line"` (solved, for ranges that hardly ever come). It holds
   against the ranges that come here; `whole` is the hand's own number, `can_solve_on` whether postflop_solve_on takes this decision (a turn or a river). Payouts, rake, nodelocks, player models and folded players' cards count as solved. Not with a trusted read.
 - `postflop_solve_on`: a turn or river solved on from one decision alone (default to 0.1 % of the pot there; a river in well under a second, a turn in a few seconds), put into
   the hand; every other decision stays as it was, bit for bit. Each player's play is solved against one who may also come with other hands than he does now, so nobody
@@ -972,11 +972,13 @@ at the node, before and after):
   Why it is done so: [docs/design/solve_on_from_here_2027-01-01.md](design/solve_on_from_here_2027-01-01.md).
 - `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision, without solving the hand again; the spot is not changed. The part from the decision on is solved
   twice to the same accuracy (default 0.1 % of the pot there): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
-  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there); `within_accuracy`: no more than the two
-  solves are exact to. **The ranges that come to the decision are those of the hand without the new sizes** (`notes` says it every time). Against whole hands solved with the size in the
-  tree the EVs were within 2 % of the pot, but the new size was used up to twice as often here (26 % against 13 % on a turn; within 4 points on rivers), and with ranges of a few hands the
-  answer can be far off. To know how often, solve the hand with the size. At the first decision of the spot
-  there is no such difference. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
+  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there), and `verdict`: `better`,
+  `worse`, `about_the_same` (no more apart than the two solves are exact to) or `not_solved_enough` (a menu's `largest_gain_pct` or the hand's own accuracy is above 1 % of the pot, or the
+  decision is marked `not_solved_yet`: no verdict). `solved` says in sentences how well each menu is solved, whether its iterations ran out (`ran_out`), and how exact the hand is (`here` and
+  `whole`, as postflop_accuracy_at). **Before the decision both players still play as if the new sizes did not exist** (`notes`), so a size can look better or worse than in a hand solved with it.
+  Against whole hands solved with the size a player's EV was off by up to about 3 % of the pot and how often the size is used by up to 23 points; with ranges of a few hands by up to 11 % and
+  39 points ([measured](design/solve_on_from_here_2027-01-01.md)). To be sure, solve the hand with the size. At the first decision of the spot there is no such difference. Refused where nobody
+  gets to the decision. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain

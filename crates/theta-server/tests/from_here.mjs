@@ -34,13 +34,15 @@ eq('another ending in the words of the server', M.solvedOnLines({ ...on, ending:
 
 const rare = (mark) => M.markHere({ ...here, mark, reached_text: '<0.1%' });
 eq('leftovers', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy. The hand gets here <0.1% of the time.']);
+eq('nobody gets here', M.exactText({ ...here, gain: null, exploitability_pct: null }).text, 'How exact this is cannot be said: in the solution nobody gets here.');
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
 
 eq('sizes typed', ['33, 125', 'b50 200%', '25, 33,125', '33 %', '33;33', '', 'x', '-5'].map((t) => S.typedSizes(t).sizes || null), [[33, 125], [50, 200], [25, 33, 125], [33], [33], null, null, null]);
 const rows = S.sizeRows(sizes, 40);
 eq('the rows, most aggressive first', rows.map((a) => [a.label.replace(/ .*/, ''), a.isNew, !!a.tree]), [['b120', true, false], ['b50', false, true], ['b25', true, false], ['Check', false, true]]);
 eq('every row has its numbers', rows.every((a) => Number.isFinite(a.tried.freq) && Number.isFinite(a.tried.ev)), true);
-const worth = (worth_pct, within_accuracy) => S.worthText({ worth: worth_pct / 5, worth_pct, within_accuracy }, 'BB', (x) => `${x}bb`);
-eq('worth', [worth(1.5, false), worth(0.05, true)], ['With the new sizes BB has 0.3bb more (1.50% of the pot here).', "The new sizes change BB's EV by no more than the two solves are exact to (0.05% of the pot here): about the same."]);
+const worth = (worth_pct, verdict) => S.worthText({ worth: worth_pct / 5, worth_pct, verdict }, 'BB', (x) => `${x}bb`);
+eq('worth', [worth(1.5, 'better'), worth(0.05, 'about_the_same'), worth(9, 'not_solved_enough')], ['With the new sizes BB has 0.3bb more (1.50% of the pot here).', "The new sizes change BB's EV by no more than the two solves are exact to (0.05% of the pot here): about the same.", 'Not solved well enough to tell the sizes apart: the numbers below are no verdict. What is open is said under them.']);
+eq('how well it is solved is said', sizes.solved.length, 3);
 
 console.log(JSON.stringify({ checks }));

@@ -4,6 +4,8 @@
 import { h, clear, dialog, runJob, problemEl } from './ui.js';
 import { APP } from './defaults.js';
 import { pct } from './simsmodel.js';
+import { markHere } from './fromheremodel.js';
+import { markLine } from './rarenote.js';
 import { typedSizes, sizeRows, worthText } from './othersizesmodel.js';
 
 /**
@@ -30,7 +32,9 @@ export async function tryOtherSizes({ handle, node, amount }) {
           h('tr', null, h('th', null, 'Action'), h('th', null, 'Freq'), h('th', null, 'EV'), h('th', null, 'Freq'), h('th', null, 'EV'))),
         h('tbody', null, sizeRows(r, node.behind[node.actorKey]).map((a) => h('tr', { class: a.isNew ? 'os-new' : '' },
           h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label, a.isNew ? ' (new)' : ''), cells(a.tree), cells(a.tried))))),
-      r.notes.map((t) => h('p', { class: 'sm-note' }, t)));
+      markLine(markHere(r.here)),
+      r.solved.map((t) => h('p', null, t)),
+      r.notes.map((t) => h('p', null, t)));
   }
 
   /** @param {Event} e */

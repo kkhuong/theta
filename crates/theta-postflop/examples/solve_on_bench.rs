@@ -4,7 +4,8 @@
 //! `cargo run --release -p theta-postflop --example solve_on_bench -- [spot] [iterations of the hand] [every n-th card]`
 //!
 //! With `sizes` first: another bet size for OOP tried at one decision after a deal (the ranges those of the hand without it), against the whole hand solved
-//! with the size at that decision on every card: how often the size is bet, and OOP's EV there.
+//! with the size at that decision on every card, `-- sizes [spot] [iterations] [every n-th card] [size] [everywhere] [one-size]` (everywhere: the
+//! whole hand has the size at every bet of that street, for both players, as somebody adds it to the sizes; one-size: the tree has one river bet, 66 %, not two): how often the size is bet, and OOP's EV there.
 
 use std::time::Instant;
 use theta_postflop::cards::parse_board;
@@ -26,6 +27,8 @@ struct Spot {
 }
 
 const WIDE: [&str; 2] = ["22-JJ,A2s-AJs,K8s-KQs,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo-AJo,KTo+,QJo", "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"];
+const CALLER: [&str; 2] = ["22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+"];
+const RIVER: [f64; 2] = [33.0, 75.0];
 const TIGHT: [&str; 2] = ["QQ-88,AQs-ATs,KQs,KJs,QJs,JTs,T9s,AQo", "AA-TT,AKs-AJs,A5s,A4s,KQs,AKo,AQo"];
 
 const SPOTS: &[Spot] = &[
@@ -35,14 +38,19 @@ const SPOTS: &[Spot] = &[
     Spot { name: "turn-river-short", board: "As9d5d2c", pot: 200.0, stack: 150.0, ranges: WIDE, icm: None, lines: &["r:0:c:c"] },
     Spot { name: "turn-river-icm", board: "Jh8s4s2d", pot: 100.0, stack: 250.0, ranges: WIDE, icm: Some((&[400.0, 120.0], &[50.0, 30.0, 20.0])), lines: &["r:0:c:c", "r:0:b66:c"] },
     Spot { name: "turn-river-small", board: "AhKdQs7c", pot: 100.0, stack: 200.0, ranges: ["JTs,AKs,QQ,A5s,98s", "AA,KQs,JJ,T9s,A4s"], icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
+    Spot { name: "turn-river-flushes", board: "Kh9h5d2d", pot: 100.0, stack: 250.0, ranges: CALLER, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
+    Spot { name: "turn-river-low", board: "7s6s2hQd", pot: 100.0, stack: 400.0, ranges: WIDE, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
+    Spot { name: "turn-river-tight", board: "Ac8d3hJs", pot: 100.0, stack: 150.0, ranges: TIGHT, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
+    Spot { name: "turn-river-paired", board: "TdTs4c6h", pot: 100.0, stack: 300.0, ranges: CALLER, icm: None, lines: &["r:0:c:c", "r:0:b66:c"] },
 ];
 
-fn game(s: &Spot, runout: RunoutSizes) -> Game {
+/// `river`: the bets of the river, % of the pot.
+fn game(s: &Spot, river: &[f64], runout: RunoutSizes) -> Game {
     let mut cfg = TreeConfig { board: parse_board(s.board).unwrap(), pot: s.pot, eff_stack: s.stack, cap: 3, runout, ..Default::default() };
     for sizes in &mut cfg.sizes {
         for (st, at) in sizes.iter_mut().enumerate().skip(s.board.len() / 2 - 3) {
-            let river = [vec![33.0, 75.0], vec![66.0]];
-            *at = StreetSizes { bet: river[usize::from(st < 2)].clone(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
+            let bets = if st < 2 { &[66.0] } else { river };
+            *at = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
         }
     }
     let r = s.ranges.map(|t| Range::parse(t).unwrap());
@@ -76,23 +84,27 @@ fn bet_and_ev(g: &Game, path: &str, token: &str, unit: f64) -> (f64, f64) {
     (100.0 * bet, met().map(|(e, d)| e * d).sum::<f64>() / met().map(|(_, d)| d).sum::<f64>() / unit * 100.0)
 }
 
-fn sizes(only: &str, iterations: u32, every: usize) {
+fn sizes(only: &str, iterations: u32, every: usize, asked: Option<f64>, everywhere: bool, river: &[f64]) {
     println!("spot | line:card | size | bet %: tried, in the whole hand | OOP's EV % of the pot: without, tried, in the whole hand | the two hands exact to %");
     for s in SPOTS.iter().filter(|s| only == "all" || s.name == only) {
         let line = s.lines[0];
         // (Nothing was put in on the way: the pot is the starting pot. A short stack would be all-in with the larger size.)
-        let size = if s.stack < 1.5 * s.pot { 50.0 } else { 125.0 };
+        let size = asked.unwrap_or(if s.stack < 1.5 * s.pot { 50.0 } else { 125.0 });
         let street = s.board.len() / 2 - 2;
         let menu = |bets: &[f64]| StreetSizes { bet: bets.to_vec(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
-        let base: &[f64] = if street < 2 { &[66.0] } else { &[33.0, 75.0] };
-        let rule = RunoutRule { street, cards: vec![], line: Some(vec!["c".into(), "c".into()]), spr: None, sizes: [Some(menu(&[base, &[size]].concat())), None] };
-        let mut hands = [RunoutSizes::default(), RunoutSizes { rules: vec![rule] }].map(|r| game(s, r));
+        let base: &[f64] = if street < 2 { &[66.0] } else { river };
+        let rule = RunoutRule { street, cards: vec![], line: (!everywhere).then(|| vec!["c".into(), "c".into()]), spr: None, sizes: [true, everywhere].map(|has| has.then(|| menu(&[base, &[size]].concat()))) };
+        let mut hands = [RunoutSizes::default(), RunoutSizes { rules: vec![rule] }].map(|r| game(s, river, r));
         hands.iter_mut().for_each(|g| (0..iterations).for_each(|_| g.iterate()));
         let [without, with] = &hands;
         let unit = worth(without, s);
         let exact = [without, with].map(|g| g.exploitability_per_player().into_iter().fold(0.0, f64::max) / unit * 100.0);
+        let mut apart = [vec![], vec![]];
         for card in without.children_at(line).unwrap().iter().step_by(every) {
             let path = format!("{line}:{card}");
+            if without.own_path(&path).unwrap() != path {
+                continue; // (As its twin.)
+            }
             let mut part = without.cut_out(&path, &[size], Entrance::AsTheyCome).unwrap();
             if let Some((others, payouts)) = s.icm {
                 part.game.set_icm([s.stack, s.stack], others, payouts).unwrap();
@@ -102,8 +114,16 @@ fn sizes(only: &str, iterations: u32, every: usize) {
             let (tried, ev) = bet_and_ev(&part.game, "r:0", &token, unit);
             let (whole, ev_whole) = bet_and_ev(with, &path, &token, unit);
             let (_, ev_without) = bet_and_ev(without, &path, "c", unit);
+            apart[0].push((ev - ev_whole).abs());
+            apart[1].push((tried - whole).abs());
             println!("{} | {line}:{card} | {size} | {tried:.1} {whole:.1} | {ev_without:.2} {ev:.2} {ev_whole:.2} | {:.2} {:.2}", s.name, exact[0], exact[1]);
         }
+        let cards = apart[0].len();
+        let [ev, used] = apart.map(|mut x| {
+            x.sort_by(f64::total_cmp);
+            format!("{:.1} at the middle card, {:.1} at the worst", x[x.len() / 2], x[x.len() - 1])
+        });
+        println!("{} | {} cards | apart: EV {ev}, % of the pot; how often the size is bet {used}, points", s.name, cards);
     }
 }
 
@@ -112,7 +132,8 @@ fn main() {
     if args.first().is_some_and(|a| a == "sizes") {
         args.remove(0);
         let number = |i: usize, other: usize| args.get(i).map_or(other, |x| x.parse().unwrap());
-        return sizes(args.first().map_or("all", |s| s.as_str()), number(1, 400) as u32, number(2, 8));
+        let has = |word: &str| args.iter().any(|a| a == word);
+        return sizes(args.first().map_or("all", |s| s.as_str()), number(1, 400) as u32, number(2, 8), args.get(3).map(|x| x.parse().unwrap()), has("everywhere"), if has("one-size") { &[66.0] } else { &RIVER });
     }
     let only = args.first().map_or("", |s| s.as_str());
     let its: Vec<u32> = args.get(1).map_or(vec![20, 100, 400], |x| vec![x.parse().unwrap()]);
@@ -120,7 +141,7 @@ fn main() {
     println!("spot | its | line | entrance | whole before oop ip % | whole after oop ip % | here before (mean of cards) | here after | largest more for a hand, % | its, ms a card");
     for s in SPOTS.iter().filter(|s| only.is_empty() || only == "all" || s.name == only) {
         for &n in &its {
-            let mut g = game(s, RunoutSizes::default());
+            let mut g = game(s, &RIVER, RunoutSizes::default());
             (0..n).for_each(|_| g.iterate());
             let unit = worth(&g, s) / 100.0;
             for line in s.lines {
@@ -134,7 +155,7 @@ fn main() {
                         let path = format!("{line}:{c}");
                         let at = g.gains_at(&path).unwrap();
                         let pot = at.pot * unit / s.pot; // one percent of the pot here
-                        here += at.gain.iter().cloned().fold(0.0, f64::max) / pot;
+                        here += at.gain.unwrap().iter().cloned().fold(0.0, f64::max) / pot;
                         let t = Instant::now();
                         let target = 0.05 * pot;
                         let list = if guards {
@@ -167,7 +188,7 @@ fn main() {
                         list.iter().for_each(|piece| g.put_back(path, piece).unwrap());
                     }
                     for ((path, _, pot), was) in pieces.iter().zip(&was) {
-                        after += g.gains_at(path).unwrap().gain.iter().cloned().fold(0.0, f64::max) / pot;
+                        after += g.gains_at(path).unwrap().gain.unwrap().iter().cloned().fold(0.0, f64::max) / pot;
                         for (x, y) in worst(&g, path).iter().flatten().zip(was.iter().flatten()).filter(|(x, y)| x.is_finite() && y.is_finite()) {
                             more = more.max((x - y) / pot);
                         }

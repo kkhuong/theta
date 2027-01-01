@@ -18,7 +18,7 @@ use theta_postflop::solver::cut_out::{CutOut, Entrance, GainsAt};
 use theta_preflop::rare::{reached_text, Mark};
 
 /// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
-const SOLVED_PCT: f64 = 1.0;
+pub(super) const SOLVED_PCT: f64 = 1.0;
 /// What a decision is solved on to, % of the pot there, where the call names nothing.
 pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
 pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
@@ -31,9 +31,10 @@ const ROUNDING_PCT: f64 = 1e-3;
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub(super) struct Exactness {
     /// What each player could still win from here on, in the EVs' unit.
-    gain: PerPlayer,
+    /// Null, as the numbers below, where no two hands of the ranges come here together.
+    gain: Option<PerPlayer>,
     /// The mean of the two, % of the pot here; the larger and whose strategy leaves it open are beside it, as a solve has them of the whole hand.
-    exploitability_pct: f64,
+    exploitability_pct: Option<f64>,
     #[serde(flatten)]
     sides: Sides,
     /// The pot here, chips and in the EVs' unit.
@@ -43,18 +44,18 @@ pub(super) struct Exactness {
     comes: PerPlayer,
     reached: f64,
     reached_text: String,
-    mark: Option<Mark>,
+    pub mark: Option<Mark>,
 }
 
 impl Exactness {
     fn of(at: &GainsAt, spot: &Spot) -> Exactness {
         let pot_value = spot.worth_of(at.pot);
-        let sides = Sides::of(at.gain, pot_value, &bunching::two_seats(spot.kept.typed.as_deref()));
+        let sides = at.gain.map_or(Sides::default(), |gain| Sides::of(gain, pot_value, &bunching::two_seats(spot.kept.typed.as_deref())));
         let solved = sides.worst_gain.as_ref().is_some_and(|w| w.gain_pct <= SOLVED_PCT);
         let reached = at.reached();
         Exactness {
-            gain: at.gain.into(),
-            exploitability_pct: (at.gain[0] + at.gain[1]) / 2.0 / pot_value * 100.0,
+            gain: at.gain.map(PerPlayer::from),
+            exploitability_pct: at.gain.map(|[oop, ip]| (oop + ip) / 2.0 / pot_value * 100.0),
             sides,
             pot: at.pot,
             pot_value,
@@ -65,24 +66,36 @@ impl Exactness {
         }
     }
 
+    /// (No number where nobody comes.)
     fn largest_pct(&self) -> f64 {
         self.sides.worst_gain.as_ref().map_or(f64::NAN, |w| w.gain_pct)
     }
 
-    fn text(&self) -> String {
-        let (mean, mark) = (self.exploitability_pct, match self.mark {
+    /// Refuses a decision nobody comes to, where there are no ranges to solve for.
+    pub fn refuse_if_nobody_comes(&self) -> Result<(), Error> {
+        match self.gain {
+            Some(_) => Ok(()),
+            None => Err("nobody gets to this decision by the play of the solved hand: there are no ranges to solve it for, and the numbers shown there are leftovers. A nodelock that takes this line gives it ranges".into()),
+        }
+    }
+
+    pub fn text(&self) -> String {
+        let Some(mean) = self.exploitability_pct else {
+            return "nobody gets here by the play of the solved hand: the numbers here are leftovers, not a strategy".into();
+        };
+        let mark = match self.mark {
             None => "",
             Some(Mark::NotSolvedYet) => "; not solved yet: hardly any hand comes here, so the solver hardly worked on it",
             Some(Mark::RareLine) => "; rare line: solved, for ranges that hardly ever come here",
-        });
+        };
         format!("{mean:.3}% of the pot here{}; the betting comes here {} of the time{mark}", self.sides.beside(mean, 3), self.reached_text)
     }
 }
 
 /// How exact the whole hand is.
 #[derive(Serialize, Deserialize, Clone, Debug)]
-struct Whole {
-    exploitability_pct: f64,
+pub(super) struct Whole {
+    pub exploitability_pct: f64,
     #[serde(flatten)]
     sides: Sides,
     /// What each player can win at most against the other's strategy, in the EVs' unit.
@@ -90,7 +103,7 @@ struct Whole {
 }
 
 impl Whole {
-    fn of(spot: &Spot) -> Whole {
+    pub fn of(spot: &Spot) -> Whole {
         Whole { exploitability_pct: spot.exploitability_pct(), sides: spot.sides(), best_response: spot.results.mes.into() }
     }
 }
@@ -111,6 +124,14 @@ pub(super) fn of_one_solve(spot: &Spot) -> Result<(), Error> {
 pub(super) fn accuracy_asked(accuracy: Option<f64>) -> Result<f64, Error> {
     let accuracy = accuracy.unwrap_or(DEFAULT_ACCURACY_PCT);
     if accuracy.is_finite() && accuracy > 0.0 { Ok(accuracy) } else { Err("accuracy: a % of the pot above 0".into()) }
+}
+
+/// The most iterations a call asks for.
+pub(super) fn iterations_asked(most: Option<u32>) -> Result<u32, Error> {
+    match most.unwrap_or(DEFAULT_ITERATIONS) {
+        0 => Err("max_iterations: at least 1".into()),
+        n => Ok(n),
+    }
 }
 
 /// Whether the part from `path` on can be solved by itself: on a flop it is nearly the whole hand.
@@ -151,7 +172,7 @@ struct AccuracyAt {
     line: Vec<String>,
     here: Exactness,
     whole: Whole,
-    /// postflop_solve_on takes this decision: it is on a turn or a river.
+    /// postflop_solve_on takes this decision: it is on a turn or a river, and hands come there.
     can_solve_on: bool,
 }
 
@@ -165,10 +186,10 @@ pub fn accuracy_at(args: &Value) -> Result<Output, Error> {
     let here = exactness(&spot, &path)?;
     spot.engine.release_pool();
     let text = format!("{path}: {}", here.text());
-    Ok(Output { json: json!(AccuracyAt { can_solve_on: past_the_flop(&spot, &path), handle, path, line, here, whole: Whole::of(&spot) }), text })
+    Ok(Output { json: json!(AccuracyAt { can_solve_on: past_the_flop(&spot, &path) && here.gain.is_some(), handle, path, line, here, whole: Whole::of(&spot) }), text })
 }
 
-fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
+pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, Error> {
     let at = spot.engine.with_game_on(spot.threads, |g| g.unshare_along(path).and_then(|()| g.gains_at(path)))??;
     Ok(Exactness::of(&at, spot))
 }
@@ -189,7 +210,7 @@ struct SolveOnArgs {
 pub fn solve_on_schema() -> Value {
     let mut properties = place();
     properties["accuracy"] = json!({"type": "number", "default": DEFAULT_ACCURACY_PCT, "description": "Solve until neither player's mistake from here on is above this % of the pot here."});
-    properties["max_iterations"] = json!({"type": "integer", "default": DEFAULT_ITERATIONS, "description": "Most iterations."});
+    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "default": DEFAULT_ITERATIONS, "description": "Most iterations."});
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "line"], "properties": properties})
 }
 
@@ -278,7 +299,7 @@ impl Reading {
 
 pub fn solve_on(args: &Value) -> Result<Output, Error> {
     let a: SolveOnArgs = crate::parse(args)?;
-    let accuracy = accuracy_asked(a.accuracy)?;
+    let (accuracy, cap) = (accuracy_asked(a.accuracy)?, iterations_asked(a.max_iterations)?);
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     of_one_solve(&spot)?;
@@ -291,11 +312,12 @@ pub fn solve_on(args: &Value) -> Result<Output, Error> {
     }
     let started = Instant::now();
     let before = Reading::of(&mut spot, &path, &line)?;
+    before.here.refuse_if_nobody_comes()?;
     let Attempt { ending, iterations, ran_out } = if before.here.largest_pct() <= accuracy {
         Attempt { ending: Ending::ExactAlready, iterations: 0, ran_out: false }
     } else {
         refuse_if_too_big(&spot, &path, &[], 2)?;
-        try_to_solve_on(&mut spot, &path, accuracy, a.max_iterations.unwrap_or(DEFAULT_ITERATIONS), &before.here)?
+        try_to_solve_on(&mut spot, &path, accuracy, cap, &before.here)?
     };
     spot.engine.release_pool();
     spots().set_bytes(&a.handle, spot.resident_bytes());
@@ -344,12 +366,11 @@ fn both_halves(g: &theta_postflop::Game, own: &str, target: f64, cap: u32, stop:
 fn try_to_solve_on(spot: &mut Spot, path: &str, accuracy: f64, cap: u32, before: &Exactness) -> Result<Attempt, Error> {
     let (stop, target) = (stopped(), accuracy / 100.0 * before.pot_value);
     let done = spot.engine.with_game_on(spot.threads, |g| -> Result<_, Error> {
-        let own = g.own_path(path)?;
+        let own = g.open_from(path)?;
         let (halves, ran_out) = both_halves(g, &own, target, cap, &*stop)?;
         if stop() {
             return Ok(None);
         }
-        g.open_from(&own)?;
         let was = g.numbers_from(&own)?;
         halves.iter().try_for_each(|half| g.put_back(&own, half))?;
         Ok(Some((own, was, halves[0].iterations().max(halves[1].iterations()), ran_out)))

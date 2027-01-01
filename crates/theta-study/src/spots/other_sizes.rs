@@ -4,21 +4,26 @@
 //! asked ones beside them, and the two are compared. Nothing is put into the hand.
 //!
 //! **What it does not know:** the ranges that come here are those of the hand without the new sizes. In a hand that has them, both players would come with
-//! somewhat other ranges; how far off that is was measured (docs/design/solve_on_from_here_2027-01-01.md), and every answer says it.
+//! other ranges; how far off that is was measured (docs/design/solve_on_from_here_2027-01-01.md), and every answer says it.
+//!
+//! **How well it is solved** stands in every answer, in words too (`solved`): each menu's gain and whether its iterations ran out, and how exact the hand itself is,
+//! here and on the whole. Where that is not enough to tell sizes apart there is no verdict.
 
 use super::action::DecisionAt;
-use super::from_here::{accuracy_asked, of_one_solve, place, refuse_if_too_big, stopped, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY};
+use super::from_here::{accuracy_asked, exactness, iterations_asked, of_one_solve, place, refuse_if_too_big, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY, SOLVED_PCT};
 use super::*;
 use crate::postflop::{PerPlayer, PLAYERS};
 use theta_postflop::settle::range_frequencies;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
+use theta_preflop::rare::Mark;
 
 /// More sizes at once make a tree nobody reads.
 const MOST_SIZES: usize = 8;
 
-const RANGES: &str = "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little.";
+/// Measured with `solve_on_bench sizes` and by a second count of the review (docs/design/solve_on_from_here_2027-01-01.md).
+const RANGES: &str = "Before this decision both players still play as if the new sizes did not exist, so a size can look better or worse here than in a hand solved with it. Against whole hands solved with the size, a player's EV was off by up to about 3% of the pot and how often the size is used by up to 23 points; with ranges of only a few hands by up to about 11% and 39 points. A smaller difference than that says little: solve the hand with the size to be sure.";
 const HELD: &str = "Decisions from here on are nodelocked or played by a player model. After a new size nobody is held to that: both play their best there.";
 
 #[derive(Deserialize)]
@@ -38,7 +43,7 @@ pub fn schema() -> Value {
     properties["sizes"] = json!({"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 1, "maxItems": MOST_SIZES,
         "description": "The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets."});
     properties["accuracy"] = json!({"type": "number", "default": DEFAULT_ACCURACY_PCT, "description": "Solve both until neither player's mistake from here on is above this % of the pot here."});
-    properties["max_iterations"] = json!({"type": "integer", "default": DEFAULT_ITERATIONS, "description": "Most iterations of each."});
+    properties["max_iterations"] = json!({"type": "integer", "minimum": 1, "default": DEFAULT_ITERATIONS, "description": "Most iterations of each."});
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "line", "sizes"], "properties": properties})
 }
 
@@ -60,6 +65,8 @@ struct Menu {
     /// The larger of what the two could still win, % of the pot here.
     largest_gain_pct: f64,
     iterations: u32,
+    /// The iterations ended before it was as exact as asked.
+    ran_out: bool,
 }
 
 #[derive(Serialize)]
@@ -75,14 +82,58 @@ struct OtherSizes {
     /// What the new sizes are worth to the player who acts: his EV with them less his EV without; % of the pot here.
     worth: f64,
     worth_pct: f64,
-    /// Less than what the two solves are exact to: no difference can be told.
-    within_accuracy: bool,
+    verdict: Verdict,
+    /// How exact the hand is at this decision and on the whole, as postflop_accuracy_at has them.
+    here: Exactness,
+    whole: Whole,
+    /// How well all of it is solved, in sentences.
+    solved: Vec<String>,
     notes: Vec<&'static str>,
+}
+
+/// What can be said of the new sizes.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Verdict {
+    Better,
+    Worse,
+    /// Less apart than what the two solves are exact to.
+    AboutTheSame,
+    /// A solve, the hand or the play that leads here is not exact enough to tell sizes apart: `worth` means nothing.
+    NotSolvedEnough,
+}
+
+impl Verdict {
+    fn of(worth_pct: f64, menus: [&Menu; 2], here: &Exactness, whole: &Whole) -> Verdict {
+        let open = menus.map(|m| m.largest_gain_pct);
+        if open.iter().any(|&x| x > SOLVED_PCT) || whole.exploitability_pct > SOLVED_PCT || here.mark == Some(Mark::NotSolvedYet) {
+            Verdict::NotSolvedEnough
+        } else if worth_pct.abs() <= open[0] + open[1] {
+            Verdict::AboutTheSame
+        } else if worth_pct > 0.0 {
+            Verdict::Better
+        } else {
+            Verdict::Worse
+        }
+    }
+}
+
+/// How well the two menus and the hand are solved.
+fn how_solved(in_tree: &Menu, with_sizes: &Menu, accuracy: f64, here: &Exactness, whole: &Whole) -> Vec<String> {
+    let menu = |name: &str, m: &Menu| {
+        let end = if m.ran_out { format!(": its {} iterations ran out before the {accuracy}% asked for", m.iterations) } else { String::new() };
+        format!("With {name} a player could still win {:.2}% of the pot here by playing otherwise{end}.", m.largest_gain_pct)
+    };
+    vec![
+        menu("the sizes of the tree", in_tree),
+        menu("the new sizes", with_sizes),
+        format!("The solved hand, whose ranges come here: {:.2}% of the pot on average; at this decision {}.", whole.exploitability_pct, here.text()),
+    ]
 }
 
 pub fn run(args: &Value) -> Result<Output, Error> {
     let a: Args = crate::parse(args)?;
-    let accuracy = accuracy_asked(a.accuracy)?;
+    let (accuracy, cap) = (accuracy_asked(a.accuracy)?, iterations_asked(a.max_iterations)?);
     if a.sizes.is_empty() || a.sizes.len() > MOST_SIZES || a.sizes.iter().any(|s| !(s.is_finite() && *s > 0.0)) {
         return Err(err!("sizes: 1 to {MOST_SIZES} sizes above 0, in % of the pot"));
     }
@@ -92,9 +143,11 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     spot.engine.may_edit_locks()?;
     let (path, line) = super::resolve(&mut spot, &a.line)?;
     let at = spot.decision_at(&path)?;
+    let (here, whole) = (exactness(&spot, &path)?, Whole::of(&spot));
+    here.refuse_if_nobody_comes()?;
     refuse_if_too_big(&spot, &path, &a.sizes, 1)?;
     let (pot, pot_value) = (at.pot_now(), spot.worth_of(at.pot_now()));
-    let solve = Solve { path: &path, at: &at, target: accuracy / 100.0 * pot_value, cap: a.max_iterations.unwrap_or(DEFAULT_ITERATIONS), pot_value };
+    let solve = Solve { path: &path, at: &at, target: accuracy / 100.0 * pot_value, cap, pot_value };
     let (in_tree, held) = solve.with(&spot, &[], &[])?;
     let known: Vec<&str> = in_tree.actions.iter().map(|p| p.action.action.token.as_str()).collect();
     let (with_sizes, _) = solve.with(&spot, &a.sizes, &known)?;
@@ -103,8 +156,12 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     let worth = of(&with_sizes) - of(&in_tree);
     let worth_pct = worth / pot_value * 100.0;
     let done = OtherSizes {
-        within_accuracy: worth_pct.abs() <= in_tree.largest_gain_pct + with_sizes.largest_gain_pct,
-        notes: if held { vec![RANGES, HELD] } else { vec![RANGES] },
+        verdict: Verdict::of(worth_pct, [&in_tree, &with_sizes], &here, &whole),
+        solved: how_solved(&in_tree, &with_sizes, accuracy, &here, &whole),
+        here,
+        whole,
+        // (At the first decision the ranges are the real ones.)
+        notes: [(!line.is_empty(), RANGES), (held, HELD)].into_iter().filter_map(|(says, note)| says.then_some(note)).collect(),
         handle: a.handle, path, line, player: PLAYERS[at.player], pot, pot_value, in_tree, with_sizes, worth, worth_pct,
     };
     let text = done.text();
@@ -127,8 +184,8 @@ impl Solve<'_> {
     fn with(&self, spot: &Spot, sizes: &[f64], known: &[&str]) -> Result<(Menu, bool), Error> {
         let stop = stopped();
         let (part, held) = spot.engine.with_game_on(spot.threads, |g| -> Result<_, Error> {
-            g.open_from(self.path)?;
-            let mut part = g.cut_out(self.path, sizes, Entrance::AsTheyCome)?;
+            let own = g.open_from(self.path)?;
+            let mut part = g.cut_out(&own, sizes, Entrance::AsTheyCome)?;
             if let (false, Some(payoffs)) = (sizes.is_empty(), &spot.payoffs) {
                 payoffs.put_on(&mut part.game)?;
             } else if !sizes.is_empty() && spot.general {
@@ -163,8 +220,8 @@ impl Solve<'_> {
                 new: !known.is_empty() && !known.contains(&token.as_str()),
             })
         });
-        let gains = part.gains();
-        Ok(Menu { ev: game.ev_fast().into(), actions: actions.collect::<Result<_, Error>>()?, largest_gain_pct: gains[0].max(gains[1]).max(0.0) / self.pot_value * 100.0, iterations: part.iterations() })
+        let gain = theta_runtime::gains::worst_gain(&part.gains())?;
+        Ok(Menu { ev: game.ev_fast().into(), actions: actions.collect::<Result<_, Error>>()?, largest_gain_pct: gain / self.pot_value * 100.0, iterations: part.iterations(), ran_out: gain > self.target })
     }
 }
 
@@ -177,10 +234,15 @@ impl OtherSizes {
             });
             format!("EV OOP {:.3}, IP {:.3}\n{}", m.ev.of(0), m.ev.of(1), rows.collect::<String>())
         };
-        let verdict = if self.within_accuracy { "no more than the two solves are exact to: no difference can be told" } else { "of the pot here" };
+        let worth = format!("{:+.3} to {} ({:+.2}% of the pot here)", self.worth, self.player, self.worth_pct);
+        let verdict = match self.verdict {
+            Verdict::Better | Verdict::Worse => format!("the new sizes are worth {worth}"),
+            Verdict::AboutTheSame => format!("the new sizes are worth {worth}: no more than the two solves are exact to, so about the same"),
+            Verdict::NotSolvedEnough => format!("no verdict between the sizes: for that the two solves and the hand have to be exact to {SOLVED_PCT}% of the pot, and hands have to come here"),
+        };
         format!(
-            "{} at {}, pot {}\nwith the sizes of the tree: {}with the new sizes: {}worth {:+.3} to {} ({:+.2}%), {verdict}\n{}",
-            self.player, self.path, fmt_num(self.pot), menu(&self.in_tree), menu(&self.with_sizes), self.worth, self.player, self.worth_pct, self.notes.join("\n")
+            "{} at {}, pot {}\nwith the sizes of the tree: {}with the new sizes: {}{verdict}\n{}\n{}",
+            self.player, self.path, fmt_num(self.pot), menu(&self.in_tree), menu(&self.with_sizes), self.solved.join("\n"), self.notes.join("\n")
         )
     }
 }

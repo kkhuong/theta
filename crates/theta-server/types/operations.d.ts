@@ -4467,6 +4467,18 @@ export interface Answers {
   };
   postflop_other_sizes: {
     handle: string;
+    here: {
+      comes: { ip: number; oop: number; };
+      exploitability_pct: number;
+      gain: { ip: number; oop: number; };
+      mark: null;
+      pot: number;
+      pot_value: number;
+      reached: number;
+      reached_text: string;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
     in_tree: {
       actions: Array<{
         action: string;
@@ -4485,6 +4497,7 @@ export interface Answers {
       ev: { ip: number; oop: number; };
       iterations: number;
       largest_gain_pct: number;
+      ran_out: boolean;
     };
     line: Array<string>;
     notes: Array<string>;
@@ -4492,6 +4505,14 @@ export interface Answers {
     player: string;
     pot: number;
     pot_value: number;
+    solved: Array<string>;
+    verdict: string;
+    whole: {
+      best_response: { ip: number; oop: number; };
+      exploitability_pct: number;
+      weaker_side: { gain_pct: number; player: string; };
+      worst_gain: { gain: number; gain_pct: number; player: string; };
+    };
     with_sizes: {
       actions: Array<{
         action: string;
@@ -4510,8 +4531,8 @@ export interface Answers {
       ev: { ip: number; oop: number; };
       iterations: number;
       largest_gain_pct: number;
+      ran_out: boolean;
     };
-    within_accuracy: boolean;
     worth: number;
     worth_pct: number;
   };

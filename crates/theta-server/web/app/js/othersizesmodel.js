@@ -22,9 +22,10 @@ export function sizeRows(r, behind) {
   })));
 }
 
-/** What the new sizes are worth, in a sentence. `who`: the player who acts; `amount`: writes an EV. @param {Pick<Tried, 'worth' | 'worth_pct' | 'within_accuracy'>} r @param {string} who @param {(ev: number) => string} amount */
+/** What the new sizes are worth, in a sentence. `who`: the player who acts; `amount`: writes an EV. @param {Pick<Tried, 'worth' | 'worth_pct' | 'verdict'>} r @param {string} who @param {(ev: number) => string} amount */
 export function worthText(r, who, amount) {
   const pct = `${Math.abs(r.worth_pct).toFixed(2)}% of the pot here`;
-  if (r.within_accuracy) return `The new sizes change ${who}'s EV by no more than the two solves are exact to (${pct}): about the same.`;
-  return `With the new sizes ${who} has ${amount(Math.abs(r.worth))} ${r.worth > 0 ? 'more' : 'less'} (${pct}).`;
+  if (r.verdict === 'not_solved_enough') return 'Not solved well enough to tell the sizes apart: the numbers below are no verdict. What is open is said under them.';
+  if (r.verdict === 'about_the_same') return `The new sizes change ${who}'s EV by no more than the two solves are exact to (${pct}): about the same.`;
+  return `With the new sizes ${who} has ${amount(Math.abs(r.worth))} ${r.verdict === 'better' ? 'more' : 'less'} (${pct}).`;
 }

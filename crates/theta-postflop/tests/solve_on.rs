@@ -104,7 +104,7 @@ fn the_decision_gets_exact_and_the_hand_no_worse() {
                 solve_on(&mut g, path, 0.02 * pot);
                 let (after, now) = (can_win(&g), g.gains_at(path).unwrap());
                 let what = format!("{name}, {iterations} iterations, {path}: the hand {before:?} -> {after:?}, here {:?} -> {:?}, one % {one}", here.gain, now.gain);
-                assert!(largest(now.gain) < (0.5 * largest(here.gain)).max(0.15 * pot), "{what}");
+                assert!(largest(now.gain.unwrap()) < (0.5 * largest(here.gain.unwrap())).max(0.15 * pot), "{what}");
                 assert!((0..2).all(|p| after[p] <= before[p] + 2e-4 * one), "{what}");
                 assert!(elsewhere(&g, path) == rest, "{what}: another decision was changed");
             }
@@ -170,11 +170,11 @@ fn every_storage_takes_the_answer() {
         let mut g = make();
         (0..20).for_each(|_| g.iterate());
         g.park_last_iterate();
-        let before = largest(g.gains_at(path).unwrap().gain);
+        let before = largest(g.gains_at(path).unwrap().gain.unwrap());
         let mut piece = g.cut_out(path, &[], Entrance::AsTheyCome).unwrap();
         piece.solve(0.02, 2000, 25, &|| false).unwrap();
         g.put_back(path, &piece).unwrap();
-        let (own, here) = (largest(piece.gains()), largest(g.gains_at(path).unwrap().gain));
+        let (own, here) = (largest(piece.gains()), largest(g.gains_at(path).unwrap().gain.unwrap()));
         assert!(before > 3.0 && own <= 0.02 && here < within, "{name}: {before} before, {own} in the cut-out, {here} in the hand");
         // And the hand can be solved on from it.
         (0..50).for_each(|_| g.iterate());

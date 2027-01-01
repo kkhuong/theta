@@ -60,6 +60,7 @@ fn raises_and_what_is_said() {
         let all: f64 = v[menu]["actions"].as_array().unwrap().iter().map(|a| a["frequency"].as_f64().unwrap()).sum();
         assert!((all - 1.0).abs() < 1e-5, "{menu}: {all}");
         assert!(v[menu]["largest_gain_pct"].as_f64().unwrap() <= 0.1);
+        assert_eq!(v[menu]["ran_out"], false);
     }
     lock(&json!({"handle": h, "line": "check, check, 7c, bet 66", "partial": true, "strategy": {"AA": [0, 1, 0]}, "max_iterations": 10})).unwrap();
     assert_eq!(tried(json!({"handle": h, "line": "check, check, 7c", "sizes": [150]})).unwrap()["notes"], json!([RANGES, HELD]));
@@ -67,6 +68,23 @@ fn raises_and_what_is_said() {
     assert!(refused("check, check, 7c, bet 66", json!([150])).contains("nodelocked"));
     assert!(refused("check, check, 7c, check", json!([66])).contains("has them already"));
     assert!(refused("check", json!([])).contains("sizes"));
-    assert!(refused("check, check", json!([50])).contains("not a decision"));
+    assert!(refused("check, check", json!([50])).contains("a card comes here"));
+    spots().remove(&h);
+}
+
+/// An answer says how well it is solved, and where that is not well it compares no sizes.
+#[test]
+fn a_poor_solve_gives_no_verdict() {
+    let h = spot("sizes-poor", json!({"accuracy": 1}));
+    let ask = |most: u32| run(&json!({"handle": h, "line": "check, check, 7c", "sizes": [30], "max_iterations": most}));
+    let poor = ask(3).unwrap();
+    assert_eq!((&poor.json["verdict"], &poor.json["with_sizes"]["ran_out"]), (&json!("not_solved_enough"), &json!(true)), "{}", poor.text);
+    for says in ["no verdict", "its 3 iterations ran out", "The solved hand, whose ranges come here"] {
+        assert!(poor.text.contains(says), "{says}: {}", poor.text);
+    }
+    let good = ask(3000).unwrap();
+    assert_ne!(good.json["verdict"], "not_solved_enough", "{}", good.text);
+    assert!(good.json["here"]["exploitability_pct"].is_number() && good.json["whole"]["exploitability_pct"].is_number());
+    assert!(ask(0).err().unwrap().to_string().contains("at least 1"));
     spots().remove(&h);
 }
