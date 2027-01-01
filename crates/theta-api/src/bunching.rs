@@ -89,7 +89,7 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
         Err(_) => Selector::Label(text.to_string()),
     };
     let decisions = saved_line::decisions(save);
-    let decision = saved_line::find(&decisions, &selector)?;
+    let decision = saved_line::find(&theta_hrc::settings::hand_of(&save.settings)?.0, &decisions, &selector)?;
     let mut path = decision.path.clone();
     let node = match a.action {
         None => decision.id,

@@ -67,6 +67,9 @@ operation directly. Add `--json` for machine-readable output.
 - **Cards and boards:** rank then suit, no spaces: `"AsKd"`, board `"As9c7h"`.
 - **Actions** (preflop solver): `F` fold, `X` check, `C<chips>` call, `R<chips>` raise *to* that total for the street.
   A decision is named by the actions before it: `"[]"` is the first, `"[R1200, C1150]"` after a raise and a call.
+  An all-in is named by what can be called: with 1,100 behind against 900 it is `R900`, and the 200 nobody can call stay out of the pot and of `eqr`; in
+  the `table` that player's `all_in` is false, as 200 are left. Files from before 2027-01-01 (and HRC's) may say `R1100`. Both names, and any amount
+  between, mean the same all-in wherever an action is named: `locks`, `nodes`, `add_branch`, `plots`, exports.
 - **Hand classes:** 169 per-hand arrays use cell order `pair = 14*rank`, `suited = 13*high + low`,
   `offsuit = 13*low + high`, ranks 2=0 .. A=12 (22 is 0, AA is 168). Per-combo arrays have 1326 entries, cards
   `rank*4 + suit` (c d h s), combo `hi*(hi-1)/2 + lo` (the same order as GTO Wizard's).

@@ -261,6 +261,69 @@ impl fmt::Display for Action {
     }
 }
 
+impl Action {
+    /// The same action of the same player at one decision: the amounts are equal, or both are all-ins. One all-in can go by two amounts, the whole
+    /// stack or what can be called (`[Position::raise_to]`), and no decision has two all-ins. Every comparison of actions that may come from
+    /// different hands (a file, an older program, somebody's line) goes through this or [`Named`].
+    pub fn is(&self, other: &Action) -> bool {
+        let at = |a: &Action| (a.street, a.player, a.kind);
+        at(self) == at(other) && (self.amount == other.amount || (self.kind == ActionKind::Raise && self.all_in && other.all_in))
+    }
+}
+
+/// Actions named by text ("R250, C150", with or without brackets), to be looked up in a tree.
+pub struct Named(Vec<String>);
+
+impl Named {
+    pub fn new(text: &str) -> Named {
+        Named(plain(text).split(',').filter(|t| !t.is_empty()).map(String::from).collect())
+    }
+
+    /// The path among `paths` that has this name, each as the actions before it and the named ones. The very text comes first; else an all-in may be
+    /// named by any amount from what can be called up to the whole stack.
+    pub fn find<'a, T>(&self, setup: &HandSetup, paths: impl Iterator<Item = (T, &'a [Action], &'a [Action])> + Clone) -> Option<T> {
+        let first = |exact| paths.clone().find(|(_, before, named)| named.len() == self.0.len() && self.begins(setup, before, named, exact));
+        first(true).or_else(|| first(false)).map(|(found, ..)| found)
+    }
+
+    /// The same for the way down to the named decision: the child of `children` the name goes on with.
+    pub fn next<'a, T>(&self, setup: &HandSetup, children: impl Iterator<Item = (T, &'a [Action])> + Clone) -> Option<T> {
+        let first = |exact| children.clone().find(|(_, path)| self.begins(setup, &[], path, exact));
+        first(true).or_else(|| first(false)).map(|(found, _)| found)
+    }
+
+    /// Whether the name is all of `path`, once the way there was found with [`Self::next`].
+    pub fn ends_at(&self, path: &[Action]) -> bool {
+        self.0.len() == path.len()
+    }
+
+    /// Whether the name begins with the actions `named`, which follow those in `before`.
+    fn begins(&self, setup: &HandSetup, before: &[Action], named: &[Action], exact: bool) -> bool {
+        named.len() <= self.0.len()
+            && named.iter().zip(&self.0).enumerate().all(|(i, (a, text))| a.to_string() == *text || (!exact && a.is_all_in_named(setup, before, &named[..i], text)))
+    }
+}
+
+/// A path without brackets and spaces.
+fn plain(path: &str) -> String {
+    path.chars().filter(|c| !c.is_whitespace() && !"[]".contains(*c)).collect()
+}
+
+impl Action {
+    /// Whether this action, after `before` and `then`, is an all-in that `text` names by another amount.
+    fn is_all_in_named(&self, setup: &HandSetup, before: &[Action], then: &[Action], text: &str) -> bool {
+        let typed = || text.strip_prefix('R')?.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| setup.grain.units(x));
+        let (true, ActionKind::Raise, Some(total)) = (self.all_in, self.kind, typed()) else { return false };
+        let Ok(mut pos) = before.iter().chain(then).try_fold(Position::new(setup), |pos, &a| pos.replay(a)) else { return false };
+        while pos.state.street < self.street && pos.actor.is_none() {
+            pos = pos.next_street();
+        }
+        let player = usize::from(self.player);
+        let whole = pos.state.bets[player] + pos.state.stacks[player];
+        (whole.min(pos.state.max_opponent_total(player))..=whole).contains(&total)
+    }
+}
+
 /// Formats an action sequence like Java's `List.toString`: `[R1000, C900]`.
 pub fn format_path(actions: &[Action]) -> String {
     let parts: Vec<String> = actions.iter().map(|a| a.to_string()).collect();
@@ -1020,6 +1083,21 @@ mod tests {
             assert_eq!((a.actor, b.actor), (None, None));
             assert_eq!(end_states(&a, None), end_states(&b, None));
         }
+        // One action, whichever name it has, and no other raise.
+        let (new, old) = (new.actions, old.actions);
+        let other = Action { amount: 85_000, all_in: false, ..new[2] };
+        assert!(new[2].is(&old[2]) && old[2].is(&new[2]) && !new[2].is(&other) && !new[2].is(&new[1]));
+        let find = |paths: &[&[Action]], text: &str| Named::new(text).find(&setup, paths.iter().enumerate().map(|(i, p)| (i, &[][..], *p)));
+        for text in ["[R700, F, R900]", "R700,F,R1000", "R700, F, R1100"] {
+            assert_eq!((find(&[&new[..2], &new], text), find(&[&old], text)), (Some(1), Some(0)), "{text}");
+            assert_eq!(Named::new(text.trim_end_matches(']')).next(&setup, [(7, &old[..])].into_iter()), Some(7));
+        }
+        for text in ["R700, F, R850", "R700, F, R1101", "R700, F", "R700, F, C", "R900, F, R900", ""] {
+            assert_eq!(find(&[&new, &old], text), None, "{text}");
+        }
+        assert_eq!(find(&[&new, &old], "R700, F, R1100"), Some(1), "the very name comes first");
+        let last = |text: &str| Named::new(text).find(&setup, [((), &old[..2], &old[2..])].into_iter());
+        assert!(last("R900").is_some() && last("R850").is_none());
     }
 
     /// TDA rule 49A (2026): several short all-ins that together make a full raise reopen the betting only for those who face

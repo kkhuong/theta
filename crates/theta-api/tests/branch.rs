@@ -183,3 +183,24 @@ fn viewer_save_views() {
     let steps = json!({"path": viewer, "steps": [{"reset": "sums"}]});
     assert!(theta_api::call("load", &steps).unwrap_err().contains("viewer save"));
 }
+
+/// An all-in may be named by the whole stack, as programs and files from before 2027-01-01 do, or by what can be called: one action.
+#[test]
+fn an_all_in_by_its_old_name() {
+    let call = |engine: &str, more: Value| {
+        let mut args = json!({"stacks": [700, 1100, 900, 800], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": engine, "threads": 1, "iterations": 200, "detail": ["locks"]});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call("nash", &args)
+    };
+    let lock = |name: &str| json!({"locks": [{"node": "R700", "action": name, "range": "AA,KK"}]});
+    for engine in ["enumerated", "monte_carlo"] {
+        let (new, old) = (call(engine, lock("R900")).unwrap(), call(engine, lock("R1100")).unwrap());
+        assert_eq!(new.json["nodes"], old.json["nodes"], "{engine}");
+        assert_ne!(new.json["nodes"], call(engine, json!({})).unwrap().json["nodes"], "{engine}: the lock does something");
+        assert!(call(engine, lock("R850")).unwrap_err().contains("no action \"R850\""), "{engine}");
+        // (HRC mode, which the tests run in, names the whole stack in this tree.)
+        let shown = |name: &str| call(engine, json!({"nodes": {"open": [format!("R700, {name}")], "depth": 0}})).unwrap().json["nodes"].clone();
+        assert_eq!(shown("R900"), shown("R1100"), "{engine}");
+        assert_eq!((shown("R900").as_array().unwrap().len(), shown("R850").as_array().unwrap().len()), (2, 1), "{engine}");
+    }
+}

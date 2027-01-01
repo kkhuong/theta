@@ -198,39 +198,6 @@ fn over_reach(range: &mut [f32; NUM_CLASSES], reach: &[f64]) {
 // Enumerated engine
 // ---------------------------------------------------------------------------
 
-fn nash_decision(solver: &Solver, selector: &Selector) -> Result<usize, String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    match selector {
-        Selector::Index(i) => decisions.get(*i).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            decisions
-                .iter()
-                .copied()
-                .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
-        }
-    }
-}
-
-fn nash_action(solver: &Solver, node: usize, selector: &Selector) -> Result<usize, String> {
-    let children = &solver.nodes[node].decision().unwrap().children;
-    let action = match selector {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
-        }
-    };
-    if action >= children.len() {
-        return Err(format!("the decision has {} actions", children.len()));
-    }
-    Ok(action)
-}
-
 fn nash_lock(solver: &mut Solver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), String> {
     let target: Vec<f64> = range.iter().map(|&x| f64::from(x)).collect();
     solver.lock(node, action, &target)
@@ -283,8 +250,8 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 if s.board.is_some() || s.buckets.is_some() {
                     return Err("lock.board and lock.buckets are for the monte_carlo engine".into());
                 }
-                let node = nash_decision(solver, &s.node)?;
-                let action = nash_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 let mut range = parse(&s.range, &solver.setup)?;
                 if s.of == LockOf::Range {
                     let actor = solver.nodes[node].decision().unwrap().actor;
@@ -293,15 +260,15 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 nash_lock(solver, node, action, &range)?;
             }
             Step::Unlock(s) => {
-                let node = nash_decision(solver, &s.node)?;
-                let action = nash_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 solver.unlock(node, action)?;
             }
             Step::SetStrategy(s) => {
                 if s.board.is_some() {
                     return Err("set_strategy.board is for the monte_carlo engine".into());
                 }
-                let node = nash_decision(solver, &s.node)?;
+                let node = selection::decision(solver, &s.node)?;
                 let n = solver.nodes[node].decision().unwrap().children.len();
                 if s.ranges.len() != n {
                     return Err(format!("set_strategy: {} ranges for a decision with {n} actions", s.ranges.len()));
@@ -321,8 +288,8 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 }
             }
             Step::BestResponse(s) => {
-                let node = nash_decision(solver, &s.node)?;
-                let action = nash_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 if action == 0 {
                     return Err("best_response: the first action of a decision has no EVs (HRC fails on it too)".into());
                 }
@@ -349,39 +316,6 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
 // ---------------------------------------------------------------------------
 // Monte Carlo engine
 // ---------------------------------------------------------------------------
-
-fn mc_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    match selector {
-        Selector::Index(i) => decisions.get(*i).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            decisions
-                .iter()
-                .copied()
-                .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
-        }
-    }
-}
-
-fn mc_action(solver: &McSolver, node: usize, selector: &Selector) -> Result<usize, String> {
-    let children = &solver.nodes[node].decision().unwrap().children;
-    let action = match selector {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
-        }
-    };
-    if action >= children.len() {
-        return Err(format!("the decision has {} actions", children.len()));
-    }
-    Ok(action)
-}
 
 fn mc_lock(solver: &mut McSolver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), String> {
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
@@ -471,21 +405,21 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 if s.buckets.is_some() || s.board.is_some() {
                     return Err("lock with of \"range\" is for decisions before the flop (no board or buckets)".into());
                 }
-                let node = mc_decision(solver, &s.node)?;
-                let action = mc_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 let mut range = parse(&s.range, &solver.setup)?;
                 let actor = solver.nodes[node].decision().unwrap().actor;
                 over_reach(&mut range, &solver.reach_classes(node, actor));
                 mc_lock(solver, node, action, &range)?;
             }
             Step::Unlock(s) => {
-                let node = mc_decision(solver, &s.node)?;
-                let action = mc_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
                 decision.unlock(action);
             }
             Step::SetStrategy(s) => {
-                let node = mc_decision(solver, &s.node)?;
+                let node = selection::decision(solver, &s.node)?;
                 let d = solver.nodes[node].decision().unwrap();
                 let n = d.children.len();
                 if s.ranges.len() != n {
@@ -507,8 +441,8 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 }
             }
             Step::BestResponse(s) => {
-                let node = mc_decision(solver, &s.node)?;
-                let action = mc_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 let d = solver.nodes[node].decision().unwrap();
                 if d.street > 0 || d.buckets() != NUM_CLASSES {
                     return Err("best_response is for preflop decisions".into());
@@ -526,13 +460,13 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
             Step::FrequencyLock(lock) => apply_frequency_lock(solver, lock)?,
             Step::Reset(kind) => reset_all(solver, *kind),
             Step::Prune(s) => {
-                let node = mc_decision(solver, &s.node)?;
-                let action = mc_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 solver.prune_action(node, action, sampled)?;
             }
             Step::PruneChildren(s) => {
-                let node = mc_decision(solver, &s.node)?;
-                let action = mc_action(solver, node, &s.action)?;
+                let node = selection::decision(solver, &s.node)?;
+                let action = selection::action(solver, node, &s.action)?;
                 solver.prune_children(node, action, sampled)?;
             }
         }

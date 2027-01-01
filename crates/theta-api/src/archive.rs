@@ -355,16 +355,13 @@ pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let normal = |path: &str| path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "");
     let decision = |text: &str| -> Result<usize, String> {
         let text = text.trim();
         match text.parse::<usize>() {
             Ok(index) => decisions.get(index).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
             Err(_) if text.is_empty() => Ok(0),
-            Err(_) => decisions
-                .iter()
-                .copied()
-                .find(|&i| normal(&solver.nodes[i].path_string()) == normal(text))
+            Err(_) => theta_preflop::betting::Named::new(text)
+                .find(&solver.setup, decisions.iter().map(|&i| (i, &[][..], &solver.nodes[i].path[..])))
                 .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
         }
     };

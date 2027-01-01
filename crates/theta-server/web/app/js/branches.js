@@ -74,7 +74,9 @@ export async function addBranch(ctx) {
   const top = table?.bet || 0;
   const call = table?.to_call || 0;
   const facing = call > 0;
-  const allIn = table ? table.bets[me] + table.stacks[me] : 0;
+  // All-in is the whole stack, or as much as anybody left can call.
+  const totals = table ? table.bets.map((b, p) => b + table.stacks[p]) : [];
+  const allIn = table ? Math.min(totals[me], Math.max(...totals.filter((_, p) => p !== me && !table.folded[p]))) : 0;
   const existing = d.node.actions.map((a, i) => ({ token: a.action.split(',')[0].trim(), label: d.acts[i].label }));
   const type = select([['F', 'Fold'], ['X', 'Check'], ['C', 'Call'], ['R', d.street > 0 && !facing ? 'Bet' : 'Raise']], 'R', null, { label: 'Action type' });
   for (const o of type.options) { if (o.value === 'X') o.disabled = facing; if (o.value === 'C') o.disabled = !facing; }
@@ -82,13 +84,14 @@ export async function addBranch(ctx) {
   const chips = num('', { min: 0, step: 'any', label: 'Chips (total raised to on this street)' });
   const inBb = h('p', { class: 'small muted', role: 'status' });
   const note = h('p', { class: 'small' });
-  const token = () => (type.value === 'R' ? `R${Number(chips.value)}` : type.value);
+  // (A file may name an all-in by the whole stack.)
+  const same = (e) => e.token[0] === type.value && (type.value !== 'R' || Math.min(Number(e.token.slice(1)), allIn) === Math.min(Number(chips.value), allIn));
   const sync = () => {
     chips.disabled = sizing.disabled = type.value !== 'R';
     const amount = Number(chips.value);
     inBb.textContent = type.value === 'R' && chips.value !== '' && Number.isFinite(amount) ? `= ${fmt.num(amount / bb, 2)} bb in total on this street (all-in is ${fmt.num(allIn, 0)} chips, ${fmt.num(allIn / bb, 2)} bb)` : `All-in is ${fmt.num(allIn, 0)} chips (${fmt.num(allIn / bb, 2)} bb).`;
-    const same = existing.find((e) => e.token === token() || (type.value !== 'R' && e.token[0] === type.value));
-    note.textContent = same ? `This replaces the existing ${same.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.';
+    const old = existing.find(same);
+    note.textContent = old ? `This replaces the existing ${old.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.';
   };
   sizing.addEventListener('input', () => {
     const total = sizingToChips(sizing.value, { bb, top, call, pot: table?.pot || 0, allIn });

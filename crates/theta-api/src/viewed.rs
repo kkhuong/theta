@@ -8,7 +8,7 @@
 //! in a `NullPointerException` there and this returns an error.
 
 use crate::nash::saved_line;
-use theta_preflop::betting::{format_path, Action, HandSetup};
+use theta_preflop::betting::{format_path, Action, HandSetup, Named};
 use theta_preflop::cards::CardSet;
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::mc::{Decision, Subtree};
@@ -77,15 +77,11 @@ impl<'a> ViewerTree<'a> {
     /// order they are listed, or its path; the first one if empty.
     pub(crate) fn decision_named(&self, text: &str) -> Result<usize, String> {
         let text = text.trim();
-        let normal = |path: &str| path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "");
         match text.parse::<usize>() {
             Ok(index) => self.order.get(index).copied().ok_or_else(|| format!("there are only {} decisions", self.order.len())),
             Err(_) if text.is_empty() => Ok(0),
-            Err(_) => self
-                .order
-                .iter()
-                .copied()
-                .find(|&id| normal(&format_path(&self.paths[id])) == normal(text))
+            Err(_) => Named::new(text)
+                .find(&self.setup, self.order.iter().map(|&id| (id, &[][..], &self.paths[id][..])))
                 .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
         }
     }

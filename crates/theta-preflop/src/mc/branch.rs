@@ -13,7 +13,7 @@
 use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
-use crate::betting::{Action, ActionKind, Compat, Position};
+use crate::betting::{ActionKind, Compat, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
@@ -680,18 +680,16 @@ impl McSolver {
             ActionKind::Call => 2,
             ActionKind::Raise => 3,
         };
-        let same = |a: &Action| a.kind == action.kind && a.all_in == action.all_in && a.amount == action.amount && a.player == action.player;
         let mut plan: Vec<Option<usize>> = d.children.iter().map(|&c| Some(c)).collect();
         // For each new action, the old action it was (`None` for an inserted one).
         let mut origin: Vec<Option<usize>> = (0..d.children.len()).map(Some).collect();
-        let mut placed = false;
-        for (i, &child) in d.children.iter().enumerate() {
+        let there = d.children.iter().position(|&child| self.nodes[child].edge[0].is(&action));
+        if let Some(i) = there {
+            plan[i] = None;
+        }
+        let mut placed = there.is_some();
+        for (i, &child) in d.children.iter().enumerate().filter(|_| there.is_none()) {
             let first = self.nodes[child].edge[0];
-            if same(&first) {
-                plan[i] = None;
-                placed = true;
-                break;
-            }
             if rank(first.kind) >= rank(action.kind) && (first.kind != action.kind || first.amount >= action.amount) {
                 plan.insert(i, None);
                 origin.insert(i, None);
@@ -913,6 +911,30 @@ mod seed_tests {
     use crate::mc::{ClassBuckets, McSolver, Rng, Sampling};
     use crate::nash::EquityModel;
     use crate::tree::{BasicPostflop, CheckRules, PostflopRules, SimpleRules, Sizings, TreeRules};
+
+    /// A tree from a file of before 2027-01-01 (or HRC's) names an all-in by the whole stack, 11bb, where a new one names what can be called, 9bb:
+    /// replacing it by any of its names leaves one all-in there, with the locks of the decision.
+    #[test]
+    fn an_all_in_by_another_name_is_replaced() {
+        let setup = HandSetup::new(vec![70_000, 110_000, 90_000, 80_000], 10_000, 5_000, 0);
+        let (rules, postflop, check) = (TreeRules::PushFold, PostflopRules::Basic(BasicPostflop::default()), CheckRules::default());
+        for to in [90_000, 100_000, 110_000, 150_000] {
+            let (model, seed) = (EquityModel::ChipEv { rake: None }, Rng::new([3, 1, 4, 1]));
+            let mut mc = McSolver::with_postflop(setup.clone(), model, 4, &rules, &postflop, check, Box::new(ClassBuckets), Sampling::Explore, seed).unwrap();
+            let jam = |mc: &McSolver| (0..mc.nodes.len()).find(|&i| mc.nodes[i].decision().is_some() && mc.nodes[i].path_string() == "[R700]").unwrap();
+            let node = jam(&mc);
+            for a in mc.nodes.iter_mut().flat_map(|n| n.path.iter_mut().chain(&mut n.edge)).filter(|a| a.player == 1 && a.amount == 90_000) {
+                a.amount = 110_000;
+            }
+            let crate::mc::NodeKind::Decision(d) = &mut mc.nodes[node].kind else { unreachable!() };
+            d.lock(1, &[0.25; crate::hands::NUM_CLASSES]).unwrap();
+            mc.replace_branch(node, ActionKind::Raise, to, 4, &rules, &postflop, check).unwrap();
+            let d = mc.nodes[jam(&mc)].decision().unwrap();
+            let named: Vec<String> = d.children.iter().map(|&c| mc.nodes[c].edge[0].to_string()).collect();
+            assert_eq!(named, ["F", "R900"], "R{to}");
+            assert!(d.locks[1].is_some() && d.locks[0].is_none());
+        }
+    }
 
     /// The buckets (hand classes) of the node whose regrets or sums `f` changes: the hands dealt to its player.
     fn touched(mc: &mut McSolver, node: usize, f: impl FnOnce(&mut McSolver)) -> Vec<usize> {

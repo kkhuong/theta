@@ -14,6 +14,7 @@
 
 use super::*;
 use std::collections::BTreeSet;
+use theta_preflop::betting::{Action, HandSetup, Named};
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -51,7 +52,33 @@ pub(crate) trait Shape {
     fn len(&self) -> usize;
     /// The nodes the actions of a decision lead to; `None` for an end.
     fn children(&self, index: usize) -> Option<&[usize]>;
-    fn path_of(&self, index: usize) -> String;
+    fn setup(&self) -> &HandSetup;
+    fn path(&self, index: usize) -> &[Action];
+    /// The actions that lead to a node from the one above it.
+    fn edge(&self, index: usize) -> &[Action];
+}
+
+/// Index of the decision a selector names: its position among the decisions in the order they are listed, or its path.
+pub(crate) fn decision(tree: &dyn Shape, selector: &Selector) -> Result<usize, String> {
+    let mut decisions = (0..tree.len()).filter(|&i| tree.children(i).is_some());
+    match selector {
+        Selector::Index(i) => decisions.nth(*i).ok_or_else(|| format!("there are only {} decisions", (0..tree.len()).filter(|&i| tree.children(i).is_some()).count())),
+        Selector::Label(label) => Named::new(label)
+            .find(tree.setup(), decisions.clone().map(|i| (i, &[][..], tree.path(i))))
+            .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.map(|i| format_path(tree.path(i))))),
+    }
+}
+
+/// Position of the action of the decision `node` a selector names.
+pub(crate) fn action(tree: &dyn Shape, node: usize, selector: &Selector) -> Result<usize, String> {
+    let children = tree.children(node).unwrap_or(&[]);
+    match selector {
+        Selector::Index(i) if *i < children.len() => Ok(*i),
+        Selector::Index(_) => Err(format!("the decision has {} actions", children.len())),
+        Selector::Label(label) => Named::new(label)
+            .find(tree.setup(), children.iter().enumerate().map(|(k, &c)| (k, tree.path(node), tree.edge(c))))
+            .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(tree.edge(c))))),
+    }
 }
 
 impl Shape for theta_preflop::mc::McSolver {
@@ -61,8 +88,14 @@ impl Shape for theta_preflop::mc::McSolver {
     fn children(&self, index: usize) -> Option<&[usize]> {
         self.nodes[index].decision().map(|d| d.children.as_slice())
     }
-    fn path_of(&self, index: usize) -> String {
-        self.nodes[index].path_string()
+    fn setup(&self) -> &HandSetup {
+        &self.setup
+    }
+    fn path(&self, index: usize) -> &[Action] {
+        &self.nodes[index].path
+    }
+    fn edge(&self, index: usize) -> &[Action] {
+        &self.nodes[index].edge
     }
 }
 
@@ -73,8 +106,14 @@ impl Shape for Solver {
     fn children(&self, index: usize) -> Option<&[usize]> {
         self.nodes[index].decision().map(|d| d.children.as_slice())
     }
-    fn path_of(&self, index: usize) -> String {
-        self.nodes[index].path_string()
+    fn setup(&self) -> &HandSetup {
+        &self.setup
+    }
+    fn path(&self, index: usize) -> &[Action] {
+        &self.nodes[index].path
+    }
+    fn edge(&self, index: usize) -> &[Action] {
+        &self.nodes[index].edge
     }
 }
 
@@ -97,30 +136,23 @@ impl Chosen {
     pub fn json(&self, tree: &dyn Shape) -> Value {
         let decisions = (0..tree.len()).filter(|&i| tree.children(i).is_some()).count();
         json!({
-            "root": self.root.map(|r| tree.path_of(r)),
+            "root": self.root.map(|r| format_path(tree.path(r))),
             "decisions": decisions,
             "missing": self.missing,
         })
     }
 }
 
-fn plain(path: &str) -> String {
-    strip(path).replace(' ', "")
-}
-
 /// The decision at a path and the nodes on the way to it, found from the root down.
 fn walk(tree: &dyn Shape, root: usize, wanted: &str) -> Option<Vec<usize>> {
-    let wanted = plain(wanted);
+    let wanted = Named::new(wanted);
     let mut way = vec![root];
     let mut at = root;
     loop {
-        if plain(&tree.path_of(at)) == wanted {
+        if wanted.ends_at(tree.path(at)) {
             return tree.children(at).is_some().then_some(way);
         }
-        let next = tree.children(at)?.iter().copied().find(|&child| {
-            let path = plain(&tree.path_of(child));
-            path == wanted || wanted.starts_with(&format!("{path},"))
-        })?;
+        let next = wanted.next(tree.setup(), tree.children(at)?.iter().map(|&child| (child, tree.path(child))))?;
         way.push(next);
         at = next;
     }
@@ -133,7 +165,7 @@ fn find(tree: &dyn Shape, root: usize, selector: &Selector) -> Option<Vec<usize>
         // The position among the decisions: a count through the nodes up to it.
         Selector::Index(i) => {
             let index = (0..tree.len()).filter(|&n| tree.children(n).is_some()).nth(*i)?;
-            walk(tree, root, &tree.path_of(index))
+            walk(tree, root, &format_path(tree.path(index)))
         }
     }
 }

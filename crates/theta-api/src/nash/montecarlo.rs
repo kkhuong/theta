@@ -44,17 +44,7 @@ pub(super) struct McOptions {
 
 /// Puts a frequency lock on a decision of the Monte Carlo solver.
 pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, lock: &FrequencyLockArgs) -> Result<(), String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
+    let node = selection::decision(solver, &lock.node)?;
     let compat = solver.setup.compat;
     // An edge is a value: under chip EV the caller's chips, which the hand may count finer.
     let edge_scale = if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain } else { Default::default() };
@@ -74,31 +64,8 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
 /// Locks an action of the Monte Carlo solver. Unlike the enumerated engine's
 /// workflow, nothing is reset: the regrets learned so far stay, as in HRC.
 pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &LockArgs) -> Result<(), String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
-    let children = solver.nodes[node].decision().unwrap().children.clone();
-    let action = match &lock.action {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
-        }
-    };
-    if action >= children.len() {
-        return Err(format!("the decision has {} actions", children.len()));
-    }
+    let node = selection::decision(solver, &lock.node)?;
+    let action = selection::action(solver, node, &lock.action)?;
     let target = match &lock.buckets {
         Some(_) if !lock.range.trim().is_empty() || lock.board.is_some() => {
             return Err("a lock takes either range (with board after the flop) or buckets".into())
@@ -516,14 +483,10 @@ pub(super) fn subtree_nodes(
 /// by this path, as far as its size goes: [`apply_frequency_lock`] and
 /// [`apply_mc_lock`] before they happen. Two locks naming one action in
 /// different ways (by number and by label) count as two.
-pub(super) fn planned_locks(a: &McOptions, index: usize, path: &[theta_preflop::betting::Action]) -> theta_preflop::mc::PlannedLocks {
-    let mut label = None;
-    let mut here = |node: &Selector| match node {
+pub(super) fn planned_locks(a: &McOptions, setup: &theta_preflop::betting::HandSetup, index: usize, path: &[theta_preflop::betting::Action]) -> theta_preflop::mc::PlannedLocks {
+    let here = |node: &Selector| match node {
         Selector::Index(i) => *i == index,
-        Selector::Label(wanted) => {
-            let label = label.get_or_insert_with(|| strip(&format_path(path)).replace(' ', ""));
-            strip(wanted).replace(' ', "") == *label
-        }
+        Selector::Label(wanted) => theta_preflop::betting::Named::new(wanted).find(setup, std::iter::once(((), &[][..], path))).is_some(),
     };
     let mut actions: Vec<String> = Vec::new();
     for lock in &a.locks {
@@ -575,7 +538,7 @@ pub(super) fn tree_sizes(
     let control = crate::control::current();
     let cancel = control.as_ref().map(|c| &*c.cancel);
     let limit = a.estimate_only.unwrap_or_else(default_estimate_limit);
-    let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, index, path);
+    let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, setup, index, path);
     let locks: Option<theta_preflop::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
     McSolver::tree_sizes(setup, rules.players_in_a_pot, &rules.before, &rules.after, rules.check, abstraction, start, stores, limit, cancel, locks)
 }

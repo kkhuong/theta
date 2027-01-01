@@ -8,7 +8,7 @@
 //! fails there (a null array) and this returns an error.
 
 use super::Selector;
-use theta_preflop::betting::{format_path, Action};
+use theta_preflop::betting::{format_path, Action, HandSetup, Named};
 use theta_preflop::cards::CardSet;
 use theta_preflop::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::mc::{mask_range, saved_strategy, Subtree};
@@ -39,17 +39,12 @@ pub(crate) fn decisions(save: &Save) -> Vec<SavedDecision> {
     out
 }
 
-fn normal(path: &str) -> String {
-    path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "")
-}
-
 /// The decision a selector names: its position among [`decisions`], or its path.
-pub(crate) fn find<'a>(decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, String> {
+pub(crate) fn find<'a>(setup: &HandSetup, decisions: &'a [SavedDecision], selector: &Selector) -> Result<&'a SavedDecision, String> {
     match selector {
         Selector::Index(i) => decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-        Selector::Label(label) => decisions
-            .iter()
-            .find(|d| normal(&format_path(&d.path)) == normal(label))
+        Selector::Label(label) => Named::new(label)
+            .find(setup, decisions.iter().map(|d| (d, &[][..], &d.path[..])))
             .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|d| format_path(&d.path)))),
     }
 }
