@@ -71,7 +71,10 @@ def main():
             print(time.strftime("%H:%M"), "uploaded", flush=True)
         if over:
             return
-        time.sleep(60 * a.every)
+        # The end of a training is seen at once: a rented computer must not wait for the next turn.
+        until = time.time() + 60 * a.every
+        while time.time() < until and not (a.folder / "done").exists():
+            time.sleep(10)
 
 
 if __name__ == "__main__":

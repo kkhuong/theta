@@ -44,7 +44,7 @@ def start(a):
     minutes = int(a.hours * 60) + SPARE_MINUTES
     stop = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
     env = {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "PLAYERS": str(a.players), "HOURS": str(a.hours), "THREADS": str(a.cores),
-           "BUILD": "v3", "STATE_EVERY": "180", "README": f"From here on trained on a Runpod {a.cpu} pod of {a.cores} cores."}
+           "BUILD": "v3", "README": f"From here on trained on a Runpod {a.cpu} pod of {a.cores} cores."}
     pod = call("POST", "/pods", {
         "name": f"badugi-{a.players}max", "image": "python:3.13-slim", "cloud": "SECURE", "disk": DISK_GB, "entrypoint": ["/bin/bash", "-c"],
         "cmd": [f'timeout --kill-after=60 {minutes * 60} bash -c "echo {job} | base64 -d > /root/job.sh; bash /root/job.sh"'],

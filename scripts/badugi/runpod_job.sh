@@ -10,7 +10,7 @@ snapshot_download('kkhuong/theta-badugi',repo_type='dataset',allow_patterns=['bi
 (cd bin && sha256sum -c SHA256SUMS) || exit 3
 chmod +x bin/train_table_v*; T=training/${PLAYERS}max-deep; mkdir -p $T; rm -f $T/done
 echo "$README" >> $T/README.md; ls -la $T; free -g | sed -n 2p
-( while :; do python3 bin/upload_training.py $T ${PLAYERS}max-deep --every 30 --state-every $STATE_EVERY && break; echo "upload failed, again"; sleep 60; done; echo UPLOADED ) &
+( while :; do python3 bin/upload_training.py $T ${PLAYERS}max-deep --every 120 && break; echo "upload failed, again"; sleep 60; done; echo UPLOADED ) &
 up=$!
 bin/train_table_$BUILD $T $HOURS $PLAYERS $THREADS 2>&1 | tee -a $T/log.txt
 touch $T/done; echo "TRAINED, last upload"
