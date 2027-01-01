@@ -17,7 +17,7 @@ import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot, livePlayers } from './multiwaymodel.js';
 import { h, clear, toast, store, kv, problemEl } from './ui.js';
 import { settings } from './settings.js';
-import { createSimScreen, seg, handPanel } from './simscreen.js';
+import { createSimScreen, seg, evText, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
 import { preflopNode, preflopEnd, preflopStrip, pressureRows, pressureColor, lastEdge, nodelockText } from './simspremodel.js';
 import { blindsText } from './tourney.js';
@@ -47,8 +47,6 @@ export function preflopSims({ edit, save, classic, flop }) {
   seats0.forEach((p, i) => { stacks[p] = startBb[i]; });
   const compareReady = () => solver.current?.compare?.state === 'idle';
   const which = () => (tournament && mode === 'cev' && compareReady() ? 'compare' : 'main');
-  /** The EVs of a decision under payouts are chip-scaled tournament equity, in bb; those of a target stack that wins a seat stay as they are. */
-  const evWords = ({ icmUnits }) => (icmUnits ? { evLabel: 'CSTE', evTip: `Chip-scaled tournament equity: EV × chips in play (${bb(icmUnits.chips_in_play / chip)}) ÷ prizes left. Bounties are in the EV, not in the prizes` } : { evLabel: 'EV' });
 
   /** The tree and the decision at `path` of a view (main or the chip EV comparison). */
   async function at(path, w = which()) {
@@ -73,7 +71,7 @@ export function preflopSims({ edit, save, classic, flop }) {
     return preflopNode({
       path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      icmUnits: view.result?.icm_units, locked: !!nodelockText(node), reachedText: node.reached_text,
+      icmUnits: view.result?.icm_units, unit: view.result?.unit?.symbol, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
   }
   async function nodeAt(path) {
@@ -167,7 +165,7 @@ export function preflopSims({ edit, save, classic, flop }) {
     ] : []),
     streetTools: (c) => (c.street === 'FLOP' && c.live?.length >= 2 && c.live.length <= 4 ? [{ label: 'Study the flop', title: c.live.length === 2 ? 'Postflop with these two ranges, the pot and the stacks' : `${c.live.length}-way with these ranges, the pot and the stacks`, run: () => studyFlop(c) }] : []),
     panels: [
-      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, evWords(c.node)) },
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: c.node.evWords.label, evTip: c.node.evWords.tip, ev: evText(c.node.evWords.unit) }) },
       { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },
       { id: 'icm', title: 'ICM pressure', tab: 'ICM', column: 'side', when: () => tournament, draw: (c) => pressurePanel(c) },
       { id: 'both', title: 'cEV vs ICM', tab: 'Both', column: 'mid', when: (nd) => tournament && mode === 'both' && nd.type === 'decision', draw: (c) => bothPanel(c) },

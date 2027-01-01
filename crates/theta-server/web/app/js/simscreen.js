@@ -41,7 +41,7 @@ import { fitNumbersIn } from './gridnumber.js';
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
 export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}${unitSuffix()}`);
 /** EVs of a spot in another unit than big blinds: prizes have none ("12.40"). */
-export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => (x == null || !Number.isFinite(x) ? '–' : `${bare(ev2(x))}${unit}`));
+export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => (x == null || !Number.isFinite(x) ? '–' : unit === '$' ? bare(ev2(x)).replace(/^(−?)/, (sign) => `${sign}$`) : `${bare(ev2(x))}${unit}`));
 export const pc1 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`);
 
 const VIEWS = [['ev', 'EV'], ['equity', 'Equity'], ['eqr', 'EQR'], ['strategy', 'Strategy']];

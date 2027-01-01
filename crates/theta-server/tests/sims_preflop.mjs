@@ -63,6 +63,11 @@ eq('node: only classes in range', Object.keys(node.cells).sort(), ['AA', 'AKs', 
 eq('node: combos weighted by reach', [node.cells.AA.combos, node.cells.AKs.combos, node.cells.T2o.combos], [6, 2, 12]);
 eq('node: range height share', node.cells.AKs.share, 0.5);
 near('node: EV of the class in bb (mix x each action)', node.cells.AKs.ev, 0.4 * 1.2 + 0.6 * 1.5, 1e-12);
+eq('node: its EVs are CSTE in bb', [node.evWords.label, node.evWords.unit], ['CSTE', 'bb']);
+{
+  const words = (unit) => M.preflopNode({ path: '[]', seats: ['SB', 'BB'], actor: 0, bb: 1, state: { ...state, stacks: [10, 10], bets: [0, 0], folded: [false, false] }, acts: [], unit }).evWords;
+  eq('node: the EVs of a target stack stay in dollars or percent', ['$', '%', 'BB', undefined].map((u) => words(u).unit), ['$', '%', 'bb', 'bb']);
+}
 eq('node: action EVs scaled', node.cells.AA.actionEv, [0, 3, 5]);
 eq('node: the players still to act', node.pending, ['SB', 'BB']);
 eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 });

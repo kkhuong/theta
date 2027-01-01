@@ -22,7 +22,7 @@ import { bb, orderActions } from './simsmodel.js';
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   icmUnits?: { chips_in_play: number, prizes_left: number, cste_bb_per_ev: number } | null, locked?: unknown, reachedText?: string }} PreflopInput
+ *   icmUnits?: { chips_in_play: number, prizes_left: number, cste_bb_per_ev: number } | null, unit?: string, locked?: unknown, reachedText?: string }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */
@@ -47,13 +47,22 @@ export function preflopLabel({ kind, amount }) {
   return `Raise ${bb(amount)}`;
 }
 
+/** What the EVs of a decision are called, their unit, and what it means. Under a payout ladder they are chip-scaled tournament equity; a satellite
+ *  with a target stack has none, and its EVs stay in the unit of the answer ($ or %).
+ *  @param {PreflopInput['icmUnits']} icmUnits @param {string | undefined} unit @param {number} bigBlind */
+function evWordsOf(icmUnits, unit, bigBlind) {
+  if (!icmUnits) return { label: 'EV', unit: !unit || unit === 'BB' ? 'bb' : unit, tip: null };
+  return { label: 'CSTE', unit: 'bb', tip: `Chip-scaled tournament equity: EV × chips in play (${bb(icmUnits.chips_in_play / bigBlind)}) ÷ prizes left. Bounties are in the EV, not in the prizes` };
+}
+
 /**
  * A preflop decision as the Sims screen's node.
  * d: { path, seats: [pos], actor (seat index), names: [name] (optional), bb: chips in a big blind,
  *      state: the table at the decision, in chips (detail "table" of nash),
  *      acts: [{ token, kind: allin|raise|call|check|fold, amount (bb, raise-to), frequency, strategy[169] (server
  *              order), ev[169] (the solve's unit) }],
- *      reach[169], eq[169] | null, eqr[169] | null, icmUnits (nash's `icm_units`: the EVs in bb as CSTE; without it they are in bb already), locked, reachedText }
+ *      reach[169], eq[169] | null, eqr[169] | null, icmUnits (nash's `icm_units`: what writes the EVs as CSTE in bb; without it they stay in `unit`, the
+ *      symbol of nash's `unit`), locked, reachedText }
  * @param {PreflopInput} d
  */
 export function preflopNode(d) {
@@ -90,7 +99,7 @@ export function preflopNode(d) {
     pot: st.pot / chip, potStart: st.pot / chip, toCall, behind,
     stacks: live.map((i) => [pos[i], st.stacks[i] / chip]), spr: null,
     actions, cells, hands: [], values: {}, combos,
-    icmUnits: d.icmUnits ?? null, locked: !!d.locked, reachedText: d.reachedText || '',
+    evWords: evWordsOf(d.icmUnits, d.unit, chip), locked: !!d.locked, reachedText: d.reachedText || '',
     // The players still to act after this decision (the dashed cards of the strip).
     pending: st.still_to_act.map((i) => pos[i]),
     seats: pos, state: st,
