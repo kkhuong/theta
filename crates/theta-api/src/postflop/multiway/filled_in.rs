@@ -112,8 +112,9 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let mut warnings = theta_study::equity::rounding_warnings(&unheld, grain);
     let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();
-    if !(2..=theta_postflop::multiway::tree::MAX_PLAYERS).contains(&n) {
-        return Err("2 to 4 players".into());
+    let most = theta_postflop::multiway::tree::MAX_PLAYERS;
+    if !(2..=most).contains(&n) {
+        return Err(format!("2 to {most} players"));
     }
     let default_menus = menus(call.bets.as_ref(), &Default::default())?;
     let mut stacks = vec![];

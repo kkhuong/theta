@@ -149,7 +149,7 @@ pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, range
     let mut cfg = config(&cards, pot, behind, Some(bets));
     cfg.iso_swaps = crate::multiway::solver::range_swaps(&cfg, &ranges);
     let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?, &Build::without_bunching(Kind::Fast, max_memory, Some(true)))?;
-    Ok((e.needed_bytes(), e.cpu_seconds_per_iteration))
+    Ok((e.needed_bytes, e.cpu_seconds_per_iteration))
 }
 
 #[cfg(test)]

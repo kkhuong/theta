@@ -188,25 +188,16 @@ pub struct Estimate {
     pub bytes_packed: usize,
     /// Whether it is built with those.
     pub packed: bool,
-    /// Whether what it needs ([`Self::needed_bytes`]) is there.
+    /// The bytes of the game as it is built.
+    pub needed_bytes: usize,
+    /// Whether there is memory for them.
     pub fits: bool,
     /// Bytes of kept all-ins there was no memory for: the answer is the same, the solve slower.
     pub not_kept_bytes: usize,
     pub(super) keep: kept::Plan,
-    /// Work units per iteration (see `UNIT_SECONDS`).
+    /// Work units per iteration (see `UNIT_SECONDS`) with the quick evaluator: the two it is checked against take far longer.
     pub work: f64,
     pub cpu_seconds_per_iteration: f64,
-}
-
-impl Estimate {
-    /// The bytes of the game as it is built.
-    pub fn needed_bytes(&self) -> usize {
-        if self.packed {
-            self.bytes_packed
-        } else {
-            self.bytes
-        }
-    }
 }
 
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
@@ -316,6 +307,7 @@ fn estimate_built(built: &Built, hands: &[Vec<u16>], payoff: &PayoffModel, board
     let (keep, not_kept_bytes) = if wanted <= max_memory { (plan, 0) } else { (kept::Plan::default(), plan.bytes) };
     let (bytes, bytes_packed) = (rows + rest + keep.bytes, rows / 2 + rest + keep.bytes);
     let packed = compress.unwrap_or(bytes > max_memory && bytes_packed <= max_memory);
+    let needed_bytes = if packed { bytes_packed } else { bytes };
     let payoffs = if !payoff.value.chip_ev() {
         Payoffs::Prizes
     } else if bunching {
@@ -331,7 +323,8 @@ fn estimate_built(built: &Built, hands: &[Vec<u16>], payoff: &PayoffModel, board
         bytes,
         bytes_packed,
         packed,
-        fits: if packed { bytes_packed } else { bytes } <= max_memory,
+        needed_bytes,
+        fits: needed_bytes <= max_memory,
         not_kept_bytes,
         keep,
         work,
@@ -718,7 +711,7 @@ impl Game {
         let mut cfg = cfg;
         cfg.iso_swaps = range_swaps(&cfg, ranges);
         let est = estimate_built(&built, &hands, payoff, board_mask, how);
-        let (packed, mem) = (est.packed, est.needed_bytes());
+        let (packed, mem) = (est.packed, est.needed_bytes);
         if !est.fits {
             return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).error(format!(
                 "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
