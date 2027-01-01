@@ -272,7 +272,7 @@ export function multiwayNode(raw, ctx) {
     ...at, type: 'decision', actorKey: key(i), actor, other: others.map((j) => ctx.players[j].pos).join(', '),
     toCall: t.to_call, behind: Object.fromEntries(t.behind.map((x, j) => [key(j), x])),
     stacks: [i, ...others].map((j) => [ctx.players[j].pos, t.behind[j]]), spr: t.spr,
-    locked: (ctx.locks || []).some((l) => (l.line || '') === raw.path),
+    aboutEqual: raw.quality?.about_equal_ev ?? null, locked: (ctx.locks || []).some((l) => (l.line || '') === raw.path),
     actions, cells, hands, combos: raw.range_combos?.[i] ?? 0,
     values: Object.fromEntries(ctx.players.map((p, j) => [key(j), { ev: raw.ev?.[j] ?? null, combos: raw.range_combos?.[j] ?? null, folded: t.folded[j] }])),
   };

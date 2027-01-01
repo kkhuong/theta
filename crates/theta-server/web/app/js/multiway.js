@@ -355,7 +355,7 @@ export function multiwayPage() {
       if (solved === before) showSetup(); else showSims(path);
     };
     const adapter = {
-      note: (n) => (job ? solvingOnNote(() => job?.cancel()) : n?.type === 'decision' ? qualityNote(r.quality, { help: fileHolds(r) ? null : solveOn }) : null),
+      note: (n) => (job ? solvingOnNote(() => job?.cancel()) : n?.type === 'decision' ? qualityNote(n.raw.quality || r.quality, { help: fileHolds(r) ? null : solveOn }) : null),
       // The 3-way solver gives a hand's EV, not its equity, and none per action.
       views: ['ev', 'strategy'],
       root: () => '',

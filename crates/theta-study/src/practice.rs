@@ -138,7 +138,7 @@ struct Item {
 }
 
 fn not_measured() -> Quality {
-    Quality::of_pct(None)
+    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
 }
 
 /// An action before the decision, in the app's words.

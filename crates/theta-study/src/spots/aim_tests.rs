@@ -34,7 +34,7 @@ fn went(what: &str, out: &Output, run: &Value, target: f64) {
     }
     let reached = run["converged"] == true;
     assert!(reached || out.text.contains("before the target"), "{what}: {}", out.text);
-    assert!(out.text.contains(&format!("solved to {target} %")), "{what}: {}", out.text);
+    assert!(out.text.contains(&format!("solved to {target}%")), "{what}: {}", out.text);
 }
 
 fn in_file(h: &str, path: &str) -> Value {
@@ -184,9 +184,9 @@ fn trust_says_every_level_that_stopped_before_its_target() {
         assert_eq!(point["converged"], false);
         assert!(sweep.text.contains(&format!("{level}: iteration limit reached before the target")), "{}", sweep.text);
     }
-    assert_eq!(sweep.text.matches("solved to 0.0000001 %").count(), 1, "{}", sweep.text);
+    assert_eq!(sweep.text.matches("solved to 0.0000001%").count(), 1, "{}", sweep.text);
     let off = call("postflop_trust", "aim-t", json!({"accuracy": 1e-6, "max_iterations": 30}));
-    assert!(off.json["run"]["converged"] == false && off.text.contains("solved to 0.000001 %") && off.text.contains("iteration limit reached before"), "{}", off.text);
+    assert!(off.json["run"]["converged"] == false && off.text.contains("solved to 0.000001%") && off.text.contains("iteration limit reached before"), "{}", off.text);
     // Off without a solve has no target to say.
     assert_eq!(call("postflop_trust", "aim-t", json!({})).text, "trust the read: off");
     shut(&["aim-t"]);
@@ -205,7 +205,7 @@ fn an_exact_answer_sets_no_target() {
     };
     let exact = station(json!({"accuracy": 0}));
     assert_eq!((&exact.json["run"]["exact_best_response"], &exact.json["run"]["target_stays_pct"]), (&json!(true), &json!(0.05)), "{}", exact.json["run"]);
-    assert!(exact.text.contains("the spot is solved again to 0.05 %"), "{}", exact.text);
+    assert!(exact.text.contains("the spot is solved again to 0.05%"), "{}", exact.text);
     let off = call("postflop_play_as_model", "aim-e", json!({"off": true}));
     went("off", &off, &off.json["run"], 0.05);
     // A number the call names is the spot's, exact or not.

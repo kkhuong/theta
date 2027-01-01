@@ -938,22 +938,22 @@
         "method": "Per slot (street, player, bet / donk / first raise): solve with the rich menu, drop sizes one at a time by the EV their player loses when the slot's decisions are nodelocked to the strategy without the size (its share moved to the nearest kept size) and the opponent best-responds; re-solve with the kept sizes and their neighbours until two rounds agree; bets first (raises r55 and all-in), then raises. ev_lost: EV in the first rich tree minus EV in the simplified tree, per player (positive = that player is worse off).",
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.30 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+          "text": "quality: rough: a player could still win 0.3% of the pot by playing otherwise. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.295508786,
-            "target_pct": 0.3
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.177305272,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.30 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+        "quality: rough: a player could still win 0.3% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "Auto sizing (chip EV)",
         "street  player  kind   sizes            use",
         "river   OOP     bet    b33 allin        allin 5%, b33 29%",
@@ -1789,22 +1789,22 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.30 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+          "text": "quality: rough: a player could still win 0.3% of the pot by playing otherwise. Solve on to 0.2% of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.295508786,
-            "target_pct": 0.3
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.177305272,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.20 % of the pot",
+            "text": "Solve on to 0.2% of the pot",
             "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.30 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
+        "quality: rough: a player could still win 0.3% of the pot by playing otherwise. Solve on to 0.2% of the pot",
         "r:0",
         "OOP to act on Kh7d2c5s9h, pot 20, to call 0",
         "  Check                  66.7%   EV 8.262",

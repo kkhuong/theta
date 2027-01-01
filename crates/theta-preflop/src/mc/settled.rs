@@ -16,6 +16,7 @@
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
 
 use super::{Accuracy, Care, Gain, McSolver};
+use theta_runtime::error::Error;
 
 /// A solve that stops by itself deals at least this many hands, and looks whether it has settled here and at every doubling.
 pub const MIN_DEALS: u64 = 30_000_000;
@@ -108,7 +109,7 @@ pub fn next_look(dealt: u64) -> u64 {
 impl McSolver {
     /// Whether the hand has settled. What was measured of it is used when it still holds, else it is measured now.
     /// None: nothing is learnt yet, or a number of the measure is none. An error when it was stopped.
-    pub fn look(&mut self, threads: usize) -> Result<Option<Look>, String> {
+    pub fn look(&mut self, threads: usize) -> Result<Option<Look>, Error> {
         if self.accuracy.is_none() {
             self.measure(threads, Care::UntilDecided)?;
         }
@@ -117,7 +118,7 @@ impl McSolver {
     }
 
     /// What a big blind is worth in the unit of the hand's EVs.
-    pub fn big_blind_value(&self) -> Result<f64, String> {
+    pub fn big_blind_value(&self) -> Result<f64, Error> {
         Ok(value_of_chips(&self.setup, &self.start_equity()?, self.setup.big_blind))
     }
 }
@@ -141,6 +142,7 @@ mod tests {
         Accuracy {
             learnt_from: deals,
             deals_each: 20_000,
+            plays_on: false,
             gains: at_most.iter().map(|&at_most| Gain { at_least: at_most, error: 0.0, at_most }).collect(),
             decisions: decisions.iter().map(decision).collect(),
         }

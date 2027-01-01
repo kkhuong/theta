@@ -96,6 +96,7 @@
           "about_equal_ev": "number",
           "gain": {
             "error_pct": "number",
+            "good_pct": "number",
             "of": "string",
             "pct": "number"
           },
@@ -131,6 +132,7 @@
       "about_equal_ev": "number",
       "gain": {
         "error_pct": "number",
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },

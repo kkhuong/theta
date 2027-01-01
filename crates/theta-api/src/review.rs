@@ -210,8 +210,7 @@ pub fn run(a: ReviewArgs) -> Result<Output, String> {
         "{reviewed} hands reviewed ({mistakes} mistakes, {warnings} warnings), {skipped} skipped{}",
         if failed > 0 { format!(", {failed} failed") } else { String::new() }
     ));
-    // (The ranges are solved by a fixed number of steps, as HRC's Quick Analyze, and nobody measures them.)
-    let quality = Quality::of_pct(None);
+    let quality = Quality::not_measured(theta_study::myhands::answer::PUSH_OR_FOLD);
     let mut text = text.join("\n");
     quality.say(&mut text);
     Ok(Output {

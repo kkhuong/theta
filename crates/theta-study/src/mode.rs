@@ -232,17 +232,7 @@ pub fn accuracy_text(pct: f64) -> String {
     if !pct.is_finite() {
         return "accuracy unknown".into();
     }
-    format!("accurate to {pct:.*}% of the pot", digits(pct))
-}
-
-fn digits(pct: f64) -> usize {
-    if pct < 0.1 {
-        3
-    } else if pct < 1.0 {
-        2
-    } else {
-        1
-    }
+    format!("accurate to {} of the pot", theta_runtime::quality::pct(pct))
 }
 
 /// Adds `mode` and `accuracy` to the result of a mode call (`json`, `text` as the operation returned them).
@@ -250,10 +240,8 @@ fn digits(pct: f64) -> usize {
 /// `accuracy` = `{exploitability_pct (the average), worst_gain, target_pct, accuracy_of (what the target is held against), reached, stopped_by, text, exact_available, default_from_cache}`
 /// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
-/// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
-/// first action, in the result's unit (chips, bb or the tournament unit of `start_equity`); Monte Carlo has no
-/// exploitability and says so.
-pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json: &mut Value, text: &mut String) -> Result<(), String> {
+/// worth); `nash` from its `quality` (docs/reference/quality.md), with the largest exploitability of a player in the result's unit where the engine counts it.
+pub fn describe(operation: &str, mode: Mode, source: Source, json: &mut Value, text: &mut String) -> Result<(), String> {
     if !json.is_object() {
         return Ok(());
     }
@@ -267,8 +255,7 @@ pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json:
         "postflop_solve" => of(AccuracyOf::Postflop(postflop_accuracy(Postflop::deserialize(&*json).map_err(unread)?))),
         "nash" => {
             let out = Preflop::deserialize(&*json).map_err(unread)?;
-            let pot = nash_pot_value(args, out.start_equity.as_deref());
-            of(AccuracyOf::Preflop(nash_accuracy(out, pot)?))
+            of(AccuracyOf::Preflop(nash_accuracy(out)?))
         }
         _ => return Ok(()),
     };
@@ -339,10 +326,12 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
         _ => StoppedBy::Iterations,
     });
     let mut text = accuracy_text(pct);
+    // (As many digits as the average before it.)
+    let decimals = (1.0 - pct.max(0.001).log10().floor()).clamp(1.0, 3.0) as usize;
     let sides = Sides { worst_gain, weaker_side };
     if pct.is_finite() {
         text.push_str(" on average");
-        text.push_str(&sides.beside(pct, digits(pct)));
+        text.push_str(&sides.beside(pct, decimals));
     }
     if let Some(s) = &run.simplified {
         text.push_str(&format!(" (simpler tree: {})", s.text));
@@ -363,62 +352,18 @@ fn postflop_accuracy(Postflop { exploitability_pct, worst_gain, weaker_side, run
     }
 }
 
-/// The pot before the first action (blinds, antes, straddles, a splash pot) in the unit of the result's `start_equity` and
-/// `exploitability`: chips under chip EV; under a tournament model the chips times the table's average value of
-/// a chip (the sum of the start equities over the sum of the stacks), an approximation that says what share of
-/// the pot a player's exploitability is. None with `display` (another unit) or when the setup cannot be read.
-fn nash_pot_value(args: &Value, start_equity: Option<&[Option<f64>]>) -> Option<f64> {
-    #[derive(Deserialize)]
-    struct Table {
-        display: Option<Value>,
-        stacks: Vec<f64>,
-        big_blind: f64,
-        small_blind: Option<f64>,
-        skip_sb: Option<bool>,
-        ante: Option<f64>,
-        ante_type: Option<String>,
-        straddle: Option<String>,
-        splash: Option<f64>,
-    }
-    // (`nash` has refused what is wrong with them; what it takes in another form has no pot here.)
-    let t = Table::deserialize(args).ok().filter(|t| t.display.is_none())?;
-    let bb = t.big_blind;
-    let sb = if t.skip_sb == Some(true) { 0.0 } else { t.small_blind? };
-    let ante = t.ante.unwrap_or(0.0);
-    let antes = match t.ante_type.as_deref().unwrap_or("regular") {
-        "regular" => ante * t.stacks.len() as f64,
-        _ => ante,
-    };
-    let straddle = match t.straddle.as_deref().unwrap_or("off") {
-        "single" | "button" => 2.0 * bb,
-        "double" => 6.0 * bb,
-        _ => 0.0,
-    };
-    let chips = sb + bb + antes + straddle + t.splash.unwrap_or(0.0);
-    let start: f64 = start_equity?.iter().flatten().sum();
-    let total: f64 = t.stacks.iter().sum();
-    (chips > 0.0 && total > 0.0 && start > 0.0).then(|| chips * start / total)
-}
-
 /// What is read of a preflop solve's answer. (JSON writes a NaN as null.)
 #[derive(Deserialize)]
 struct Preflop {
     #[serde(default)]
     iterations: Value,
-    start_equity: Option<Vec<Option<f64>>>,
     exploitability: Option<Vec<Option<f64>>>,
-    unit: Option<Unit>,
-}
-
-#[derive(Deserialize)]
-struct Unit {
-    symbol: Option<String>,
+    quality: theta_runtime::quality::Quality,
 }
 
 #[derive(Serialize)]
 struct PreflopAccuracy {
     iterations: Value,
-    pot_value: Option<f64>,
     max_exploitability: Option<f64>,
     exploitability_pct: Option<f64>,
     text: String,
@@ -428,29 +373,14 @@ struct PreflopAccuracy {
     stopped_by: StoppedBy,
 }
 
-fn nash_accuracy(out: Preflop, pot: Option<f64>) -> Result<PreflopAccuracy, String> {
+fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     let iterations = out.iterations;
     // (A NaN is an error here, not a player left out.)
     let gains = out.exploitability.map(|v| v.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect::<Vec<f64>>());
     let worst = gains.map(|v| theta_runtime::gains::worst_gain(&v)).transpose()?;
-    let pct = worst.zip(pot.filter(|p| *p > 0.0)).map(|(w, p)| w / p * 100.0);
-    let unit = out.unit.and_then(|u| u.symbol).unwrap_or_default();
-    let text = match (worst, pct) {
-        (Some(w), Some(p)) => format!("{} (a player gains at most {} {unit} by deviating; {iterations} iterations)", accuracy_text(p), fmt_num(w)).replace("  ", " "),
-        (Some(w), None) => format!("a player gains at most {} {unit} by deviating ({iterations} iterations)", fmt_num(w)).replace("  ", " "),
-        (None, _) => format!("Monte Carlo: {iterations} dealt hands; sampling noise, no exploitability measured"),
-    };
-    Ok(PreflopAccuracy { iterations, pot_value: pot, max_exploitability: worst, exploitability_pct: pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
-}
-
-fn fmt_num(x: f64) -> String {
-    if x.abs() >= 100.0 {
-        format!("{x:.1}")
-    } else if x.abs() >= 1.0 {
-        format!("{x:.3}")
-    } else {
-        format!("{x:.5}")
-    }
+    let text = out.quality.text.strip_prefix("quality: ").unwrap_or(&out.quality.text).to_string();
+    let exploitability_pct = out.quality.gain.map(|g| g.pct);
+    Ok(PreflopAccuracy { iterations, max_exploitability: worst, exploitability_pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
 }
 
 /// One level of Fast's tree simplification: at most `bets[street]` bet (and donk) sizes on the flop, turn and
@@ -619,7 +549,7 @@ mod tests {
         let run = json!(Run { iterations: 40, converged: true, target_exploitability_pct: 0.5, accuracy_of: Rule::Average, ..Run::default() });
         let tell = |run: Value| {
             let (mut answer, mut text) = (json!({"exploitability_pct": 0.4, "run": run}), String::new());
-            describe("postflop_solve", Mode::Default, Source::Asked, &json!({}), &mut answer, &mut text).map(|()| answer)
+            describe("postflop_solve", Mode::Default, Source::Asked, &mut answer, &mut text).map(|()| answer)
         };
         let good = tell(run.clone()).unwrap();
         assert_eq!((&good["accuracy"]["reached"], &good["accuracy"]["stopped_by"]), (&json!(true), &json!("target")));
@@ -646,17 +576,18 @@ mod tests {
     /// JSON has no NaN (it is null): a player's exploitability that is null is an error, not a player left out.
     #[test]
     fn an_exploitability_that_is_not_a_number_is_an_error() {
+        let unknown = || json!(theta_runtime::quality::Quality::not_measured("nobody did"));
         let run = |gains: Value| {
-            let mut out = json!({"exploitability": gains, "iterations": 100});
-            describe("nash", Mode::Fast, Source::Asked, &json!({}), &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
+            let mut out = json!({"exploitability": gains, "iterations": 100, "quality": unknown()});
+            describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).map(|()| out["accuracy"]["max_exploitability"].clone())
         };
         assert_eq!(run(json!([0.5, 2.0])), Ok(json!(2.0)));
         for bad in [json!([null, null]), json!([null, 0.5]), json!([0.5, f64::NAN])] {
             assert!(run(bad.clone()).is_err(), "{bad}");
         }
         // Monte Carlo has no exploitability: still a result.
-        let mut out = json!({"iterations": 100});
-        describe("nash", Mode::Fast, Source::Asked, &json!({}), &mut out, &mut String::new()).unwrap();
+        let mut out = json!({"iterations": 100, "quality": unknown()});
+        describe("nash", Mode::Fast, Source::Asked, &mut out, &mut String::new()).unwrap();
         assert_eq!(out["accuracy"]["max_exploitability"], Value::Null);
     }
 }

@@ -8,7 +8,7 @@
 
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
-use theta_runtime::quality::Quality;
+use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality};
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
@@ -80,7 +80,7 @@ pub struct Settings {
 }
 
 fn not_measured() -> Quality {
-    Quality::of_pct(None)
+    Quality::not_measured("the hand was reviewed by a Theta that did not say it")
 }
 
 fn yes() -> bool {
@@ -1542,7 +1542,15 @@ impl Session {
             verdict,
             settled,
             movement_pp: movement,
-            quality: Quality::of_a_pot(gain_pct, pot / bbf),
+            quality: {
+                let limit = match t.street {
+                    0 => Limit::Counted,
+                    1 => Limit::Flop,
+                    _ => Limit::TurnOrRiver,
+                };
+                let gain = gain_pct.map_or_else(|| Known::NotMeasured("nobody has measured how much a player could still win".into()), |x| Known::Gain(Gain::new(GainOf::Hand, limit, x)));
+                Quality::of(Measured { pot_value: Some(pot / bbf), ..gain.into() })
+            },
             source,
             grid,
         })

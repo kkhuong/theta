@@ -17,9 +17,15 @@
         "replaced_model": "chip EV without rake",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -141,9 +147,15 @@
         "replaced_model": "chip EV without rake",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -431,9 +443,15 @@
         ],
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"
@@ -628,9 +646,15 @@
         ],
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "text": "quality: not measured: how far the frequencies still move is not measured; nobody has measured how much a player could still win. Open the whole hand (load without lazy): it is measured then",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nobody has measured how much a player could still win"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "Open the whole hand (load without lazy): it is measured then"

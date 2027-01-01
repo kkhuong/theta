@@ -421,15 +421,15 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
 }
 
 /// [`call`] without how good the answer is, where that is added to what the operation gives.
-fn answer(name: &str, args: &Value) -> Result<Output, String> {
+fn answer(name: &str, args: &Value) -> Result<Output, theta_runtime::error::Error> {
     study_host::install();
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
     // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
     if let Some(m) = theta_study::mode::Mode::of_call(name, args)? {
-        return mode::call(name, args, m);
+        return Ok(mode::call(name, args, m)?);
     }
-    cache::through(name, args, |args| call_uncached(name, args))
+    Ok(cache::through(name, args, |args| call_uncached(name, args))?)
 }
 
 /// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.

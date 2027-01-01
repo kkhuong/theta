@@ -157,13 +157,17 @@ theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "dept
 
 ## Not good enough
 
-Push or fold is `good` as it comes. A sampled hand is often not, and a small `gain` is not enough there: where several plays are worth nearly the same, nobody can win much against any mix, and the mix is
-still far off. So `moved` counts too: how many points the frequencies still moved.
+Push or fold is `good` as it comes. A sampled hand is often not: it needs a small `gain`, and frequencies that hardly moved any more (`moved`, in points).
+A hand with six players and raises takes tens of millions of deals.
+
+**With play after the flop (`postflop`) it is mostly `not_measured`**: where `gain` is null, nobody knows how much a player could still win. Go by `moved` then:
+once its `pp` is at most `target_pp` and `not_good` names nothing else, say which hands raise, call and fold and the rough frequencies, and that how good they are is not checked. No EVs, and no
+"this hand is better raised" where a hand mixes.
 
 ```sh
 jq -c '.quality | {verdict, gain, moved, to_do}' open-answer.json
 theta --json call load '{"path": "open.theta", "iterations": 500000, "save": "open.theta", "nodes": {"depth": 0}}' > open-more.json
-# gives: quality.verdict quality.text quality.gain.pct quality.gain.error_pct quality.moved.pp quality.moved.line quality.to_do.iterations nodes[].quality.verdict nodes[].quality.about_equal_ev
+# gives: quality.verdict quality.text quality.gain.pct quality.gain.error_pct quality.moved.pp quality.moved.target_pp quality.moved.line quality.to_do.iterations nodes[].quality.verdict nodes[].quality.about_equal_ev
 jq -c '.nodes[0].quality | {verdict, moved, about_equal_ev}' open-more.json
 ```
 

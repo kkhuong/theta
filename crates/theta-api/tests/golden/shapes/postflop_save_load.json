@@ -125,9 +125,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct?": "number"
+        "pct": "number"
       },
       "text": "string",
       "verdict": "string"
@@ -409,6 +409,7 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },
@@ -480,6 +481,7 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },

@@ -41,7 +41,7 @@ Look at `quality` first, of the solve and of the decision you answer about:
 ```sh
 jq '. + {max_iterations: 20, save: "rough.theta", small_blind: 50, big_blind: 100, ante: 100, ante_type: "bb_blind_first"}' river.json > rough.json
 theta --json call postflop_solve @rough.json | jq -c '.quality | {verdict, gain, to_do}'
-# gives: quality.verdict quality.gain.pct quality.text quality.to_do.do quality.to_do.accuracy quality.not_good[].what
+# gives: quality.verdict quality.gain.pct quality.text quality.to_do.do quality.to_do.accuracy
 jq 'del(.max_iterations) + {accuracy: 0.1, save: "better.theta"}' rough.json > better.json
 theta --json call postflop_solve @better.json | jq -c '.quality | {verdict, about_equal_ev}'
 # gives: quality.verdict quality.about_equal_ev

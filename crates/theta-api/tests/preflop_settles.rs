@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use theta_api::call;
 use theta_api::control::{call_with, Control};
-use theta_runtime::quality::{Quality, Settled};
+use theta_runtime::quality::{Quality, StopRule};
 use theta_runtime::tempdir::TempDir;
 
 /// The first look.
@@ -19,7 +19,7 @@ fn hand(more: Value) -> Value {
     h
 }
 
-fn settled(answer: &Value) -> Settled {
+fn settled(answer: &Value) -> StopRule {
     let q: Quality = serde_json::from_value(answer["quality"].clone()).unwrap();
     q.settled.unwrap_or_else(|| panic!("{}", answer["quality"]))
 }

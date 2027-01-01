@@ -414,10 +414,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0499302952
+            "pct": 0.0499302952,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.149790886
         }
@@ -433,7 +434,7 @@
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "quality: good: a player could still win 0.05 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.05% of the pot by playing otherwise"
       ]
     },
     {
@@ -889,10 +890,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0499302952
+            "pct": 0.0499302952,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.149790886
         }
@@ -907,7 +909,7 @@
         "  Bet 50 (50%)          100.0%   EV 82.923",
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
-        "quality: good: a player could still win 0.05 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.05% of the pot by playing otherwise"
       ]
     },
     {
@@ -1416,10 +1418,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.01 % of the pot here by playing otherwise",
+          "text": "quality: good: a player could still win 0.011% of the pot here by playing otherwise",
           "gain": {
             "of": "decision",
-            "pct": 0.0109476578
+            "pct": 0.0109476578,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.04926446
         }
@@ -1432,7 +1435,7 @@
         "  Raise 170 (60%)         0.0%   EV 120.470",
         "OOP 64.0 combos, EV 82.923, equity 0.759   IP 137.0 combos, EV 17.077, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 116.7% (P 150)   IP 70.9% (P 100)",
-        "quality: good: a player could still win 0.01 % of the pot here by playing otherwise"
+        "quality: good: a player could still win 0.011% of the pot here by playing otherwise"
       ]
     },
     {
@@ -1888,10 +1891,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0499314122
+            "pct": 0.0499314122,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.149794237
         }
@@ -1906,7 +1910,7 @@
         "  Bet 50 (50%)          100.0%   EV 82.923",
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
-        "quality: good: a player could still win 0.05 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.05% of the pot by playing otherwise"
       ]
     },
     {
@@ -2233,10 +2237,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.05% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.0499302952
+            "pct": 0.0499302952,
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.149790886
         }
@@ -2248,7 +2253,7 @@
         "  Bet 50 (50%)          100.0%   EV 82.923",
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
-        "quality: good: a player could still win 0.05 % of the pot by playing otherwise"
+        "quality: good: a player could still win 0.05% of the pot by playing otherwise"
       ]
     },
     {
@@ -2779,11 +2784,11 @@
         },
         "quality": {
           "verdict": "good",
-          "text": "quality: good: a player could still win 0.03 % of the pot by playing otherwise",
+          "text": "quality: good: a player could still win 0.027% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.0268573926,
-            "target_pct": 0.0499302952
+            "good_pct": 0.2
           },
           "about_equal_ev": 0.0805721777
         }
@@ -2798,8 +2803,8 @@
         "  Bet 50 (50%)          100.0%   EV 82.924",
         "OOP 64.0 combos, EV 82.923, equity 0.759   IP 137.0 combos, EV 17.077, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
-        "solved to 0.05 % for each player: what the solve had reached",
-        "quality: good: a player could still win 0.03 % of the pot by playing otherwise"
+        "solved to 0.05% for each player: what the solve had reached",
+        "quality: good: a player could still win 0.027% of the pot by playing otherwise"
       ]
     },
     {

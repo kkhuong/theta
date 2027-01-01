@@ -958,11 +958,12 @@
           }
         },
         "quality": {
-          "verdict": "good",
-          "text": "quality (the least good: As8s3d): good: a player could still win 0.13 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality (the least good: As8s3d): rough: a player could still win 0.13% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.133649491
+            "pct": 0.133649491,
+            "good_pct": 0.05
           },
           "about_equal_ev": null
         },
@@ -1585,11 +1586,12 @@
           }
         },
         "quality": {
-          "verdict": "good",
-          "text": "quality (the least good: As8s3d): good: a player could still win 0.13 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality (the least good: As8s3d): rough: a player could still win 0.13% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.133649491
+            "pct": 0.133649491,
+            "good_pct": 0.05
           },
           "about_equal_ev": null
         },

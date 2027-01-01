@@ -656,7 +656,13 @@ export function postflopPage() {
         noLock: () => noLock(),
         noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: (r) => solvedFromHere(r),
-        solveOn: async (todo) => { await resolveAgain(todo.accuracy); showSims(sims?.node?.path || 'r:0'); },
+        solveOn: async (todo) => {
+          const going = resolveAgain(todo.accuracy);
+          sims?.refresh();
+          await going;
+          showSims(sims?.node?.path || 'r:0');
+        },
+        solving: () => (job ? () => job?.cancel() : null),
         classic: (q) => { showSetup(); go(q); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
@@ -1105,7 +1111,7 @@ export function postflopPage() {
     if (!handle || job) return;
     const started = Date.now();
     setBusy(true);
-    pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
+    pb.set(null, noLock() ? 'Solving from the start…' : 'Solving on…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
     job = runJob('postflop_resolve', { handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }, (p) => progress(p, started));

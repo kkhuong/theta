@@ -34,6 +34,7 @@
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
 import { NOT_SOLVED_HAND } from './rarespots.js';
+import { tooNear } from './qualitymodel.js';
 import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
 import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 import { fitNumbersIn } from './gridnumber.js';
@@ -480,6 +481,7 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
   if (cell.unsolved) return h('div', null, head, h('p', { class: 'sm-note' }, `${NOT_SOLVED_HAND}.`));
   const acts = n.actions;
   const best = Math.max(...acts.map((a) => (cell.strategy[a.index] > 0 ? cell.actionEv[a.index] ?? -Infinity : -Infinity)));
+  const near = actionEv ? tooNear(cell.actionEv, n.aboutEqual, ev) : '';
   const eqrOk = cell.eqr != null && cell.equity > 0;
   const combos = (n.hands || []).filter((x) => x.cls === cls).sort((a, b) => (b.ev ?? 0) - (a.ev ?? 0));
   return h('div', null, head,
@@ -491,6 +493,7 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
         const e = cell.actionEv[a.index];
         return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '', 'data-num': e, 'data-unit': ev(0).replace('0.00', '') }, ev(e)) : null);
       }))),
+    near ? h('p', { class: 'sm-note' }, near) : null,
     h('div', { class: 'sm-tiles' },
       h('div', null, h('span', null, evLabel), h('b', null, ev(cell.ev))),
       equity ? h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))) : null,

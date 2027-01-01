@@ -39,7 +39,7 @@ pub fn words(rule: Rule) -> &'static str {
     }
 }
 
-/// "iteration limit reached before the target 0.5 % for each player": a solve that ended above its target, from its `run`, so that no text reads as if it
+/// "iteration limit reached before the target 0.5% for each player": a solve that ended above its target, from its `run`, so that no text reads as if it
 /// had arrived. None where it did, and where nothing was to be reached (accuracy 0, no iterations).
 pub fn not_reached(run: &Run) -> Option<String> {
     let target = run.target_exploitability_pct;
@@ -52,7 +52,7 @@ pub fn not_reached(run: &Run) -> Option<String> {
         Some(StoppedBy::Time) => "time limit reached",
         _ => "iteration limit reached",
     };
-    Some(format!("{why} before the target {} %{}", pct(target), words(run.accuracy_of)))
+    Some(format!("{why} before the target {}%{}", pct(target), words(run.accuracy_of)))
 }
 
 /// A target as people write it, in plain decimals: three of them, or two digits that count (the one a solve had reached has all its digits).
@@ -66,10 +66,10 @@ fn pct(x: f64) -> String {
 pub fn went_to(run: &Run) -> Vec<String> {
     let rule = words(run.accuracy_of);
     if let Some(stays) = run.target_stays_pct {
-        return vec![format!("exact, as nothing was left to solve: the spot is solved again to {} %{rule}", pct(stays))];
+        return vec![format!("exact, as nothing was left to solve: the spot is solved again to {}%{rule}", pct(stays))];
     }
     let from = run.target_from.as_ref().filter(|_| run.target_exploitability_pct > 0.0);
-    from.map(|from| format!("solved to {} %{rule}: {from}", pct(run.target_exploitability_pct))).into_iter().chain(not_reached(run)).collect()
+    from.map(|from| format!("solved to {}%{rule}: {from}", pct(run.target_exploitability_pct))).into_iter().chain(not_reached(run)).collect()
 }
 
 #[cfg(test)]
@@ -84,9 +84,9 @@ mod tests {
     #[test]
     fn a_solve_above_its_target_says_so() {
         let short = Run { target_exploitability_pct: 0.5, iterations: 40, accuracy_of: Rule::Worst, ..Run::default() };
-        assert_eq!(not_reached(&short).unwrap(), "iteration limit reached before the target 0.5 % for each player");
-        assert_eq!(not_reached(&Run { accuracy_of: Rule::Average, stopped_by: Some(StoppedBy::Time), ..short.clone() }).unwrap(), "time limit reached before the target 0.5 % on average");
-        assert_eq!(not_reached(&Run { cancelled: true, ..short.clone() }).unwrap(), "stopped before the target 0.5 % for each player");
+        assert_eq!(not_reached(&short).unwrap(), "iteration limit reached before the target 0.5% for each player");
+        assert_eq!(not_reached(&Run { accuracy_of: Rule::Average, stopped_by: Some(StoppedBy::Time), ..short.clone() }).unwrap(), "time limit reached before the target 0.5% on average");
+        assert_eq!(not_reached(&Run { cancelled: true, ..short.clone() }).unwrap(), "stopped before the target 0.5% for each player");
         for arrived in [Run { converged: true, ..short.clone() }, Run { target_exploitability_pct: 0.0, ..short.clone() }, Run { iterations: 0, ..short }] {
             assert_eq!(not_reached(&arrived), None);
         }

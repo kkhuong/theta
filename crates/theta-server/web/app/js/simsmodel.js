@@ -42,7 +42,7 @@ import { ruleWords } from './stoprule.js';
 /** @typedef {import('./actions.js').Decorated<ShownAction>} NodeAction */
 /**
  * @typedef {{ path: string, board: string[], street: string, raw: any }} At (any: the answer it was made from, of a 2-way or a 3-way node)
- * @typedef {At & { type: 'decision', actorKey: Side, otherKey: Side, actor: string, other: string, pot: number, potStart: number, toCall: number, locked: boolean,
+ * @typedef {At & { type: 'decision', actorKey: Side, otherKey: Side, actor: string, other: string, pot: number, potStart: number, toCall: number, locked: boolean, aboutEqual: number | null,
  *   behind: Record<Side, number>, stacks: Array<[string, number]>, spr: Num, actions: NodeAction[], values: Record<Side, Record<string, Num>>,
  *   cells: Record<string, Cell>, hands: Combo[], combos: number, cards?: undefined }} DecisionNode
  * @typedef {At & { type: 'chance' | 'end', cards: string[], actions?: undefined }} OtherNode a card to come, or the end of the hand
@@ -263,7 +263,7 @@ export function postflopNode(raw, ctx) {
   const hands = (raw.hands || []).filter((x) => x.weight > 0).map((x) => ({ combo: x.hand, cls: classOf(x.hand), weight: x.weight, strategy: x.strategy || [], ev: x.ev, equity: x.equity, eqr: x.eqr, actionEv: x.action_ev || [] }));
   return {
     ...at, type: 'decision', actorKey, otherKey, actor: pos[actorKey], other: pos[otherKey],
-    pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked,
+    pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked, aboutEqual: raw.quality?.about_equal_ev ?? null,
     behind, stacks: [[pos[actorKey], behind[actorKey]], [pos[otherKey], behind[otherKey]]], spr,
     actions, cells, hands, values: { oop: valuesOf('oop'), ip: valuesOf('ip') }, combos: Object.values(cells).reduce((s, c) => s + c.combos, 0),
   };

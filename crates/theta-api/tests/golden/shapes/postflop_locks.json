@@ -233,9 +233,9 @@
       "gain": [
         "null",
         {
+          "good_pct": "number",
           "of": "string",
-          "pct": "number",
-          "target_pct": "number"
+          "pct": "number"
         }
       ],
       "not_good?": {
@@ -245,7 +245,7 @@
         }
       },
       "text": "string",
-      "to_do": {
+      "to_do?": {
         "accuracy": "number",
         "do": "string",
         "text": "string"
@@ -414,9 +414,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct?": "number"
+        "pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -465,9 +465,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
+        "pct": "number"
       },
       "text": "string",
       "to_do": {
@@ -559,9 +559,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
+        "pct": "number"
       },
       "text": "string",
       "verdict": "string"

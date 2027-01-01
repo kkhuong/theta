@@ -108,9 +108,10 @@
         "path": "string",
         "player": "number",
         "quality": {
-          "about_equal_ev": "number",
+          "about_equal_ev": "null",
           "gain": {
             "error_pct": "number",
+            "good_pct": "number",
             "of": "string",
             "pct": "number"
           },
@@ -138,9 +139,10 @@
       }
     },
     "quality": {
-      "about_equal_ev": "number",
+      "about_equal_ev": "null",
       "gain": {
         "error_pct": "number",
+        "good_pct": "number",
         "of": "string",
         "pct": "number"
       },

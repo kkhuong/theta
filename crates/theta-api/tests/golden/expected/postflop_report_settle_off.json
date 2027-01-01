@@ -803,11 +803,12 @@
           }
         },
         "quality": {
-          "verdict": "good",
-          "text": "quality (the least good: Kh7d2c): good: a player could still win 0.20 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality (the least good: Kh7d2c): rough: a player could still win 0.2% of the pot by playing otherwise",
           "gain": {
             "of": "hand",
-            "pct": 0.198074301
+            "pct": 0.198074301,
+            "good_pct": 0.05
           },
           "about_equal_ev": null
         },

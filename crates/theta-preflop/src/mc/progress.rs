@@ -27,6 +27,7 @@ use super::{Convergence, McSolver};
 use crate::jmath;
 use std::collections::VecDeque;
 use crate::interrupt::{self, Watch};
+use theta_runtime::error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -408,7 +409,7 @@ impl McSolver {
     }
 
     /// Looks whether the hand has settled; if not, the run goes on to the next look. False: it was stopped meanwhile.
-    fn look_in(&mut self, run: &mut Run, control: &RunControl) -> Result<bool, String> {
+    fn look_in(&mut self, run: &mut Run, control: &RunControl) -> Result<bool, Error> {
         let learnt = self.learnt_from();
         // (Too few hands: whatever a look would find, the run goes on.)
         if learnt >= MIN_DEALS {

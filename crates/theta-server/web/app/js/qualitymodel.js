@@ -1,22 +1,20 @@
 // theta app: how good an answer is, in everyday words, from its `quality` (the server makes the verdict: theta_runtime::quality). No DOM
 // (crates/theta-server/tests/quality.mjs).
 
-/** @import { Answers } from '#types/operations' */
+import { potPct as pct } from './problem.js';
+
 /** @typedef {'solve_on' | 'solve_spot' | 'measure'} Do */
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
- * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision', pct: number, error_pct?: number | null, target_pct?: number | null } | null,
+ * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision', pct: number, good_pct: number, error_pct?: number | null } | null,
  *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
 const WORDS = {
   rough: ['Rough', 'This shows which hands do what, not exactly how often.'],
   not_converged: ['Not solved far enough', 'Don\'t go by these numbers yet.'],
-  not_measured: ['Not checked', 'Nobody has measured how good these numbers are.'],
+  not_measured: ['Not checked', 'How good these numbers are is not known.'],
 };
-
-/** A share of the pot: two digits that count. @param {number} x */
-const pct = (x) => `${x >= 10 ? Math.round(x) : Number(Math.max(0, x).toPrecision(2))}%`;
 
 /** What the limits go by: a sampled gain counts with two of its errors. @param {NonNullable<Quality['gain']>} g */
 const held = (g) => g.pct + 2 * (g.error_pct ?? 0);
@@ -30,15 +28,22 @@ export function measuredText(q) {
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`;
 }
 
+/** What the mark of a rare decision says (rarespots.js), in the server's words. */
+const OF_THE_MARK = ['rare_line', 'decision'];
+
 /**
  * The note of an answer that is not good: { kind, title, text, more: what else is not good, todo }; null where it is, and where the server said nothing.
  * @param {Quality | null | undefined} q
+ * @param {{ marked?: boolean, gain?: boolean }} [beside] what stands beside the note: the mark of a rare decision; `gain` false: how much can still be won
  */
-export function qualityWords(q) {
+export function qualityWords(q, { marked = false, gain = true } = {}) {
   if (!q || q.verdict === 'good') return null;
+  const others = (q.not_good || []).filter((n) => !(marked && OF_THE_MARK.includes(n.what)));
+  const measured = q.gain && held(q.gain) <= q.gain.good_pct && !(q.moved && q.moved.pp > q.moved.target_pp);
+  if (marked && measured && !others.length) return null;
   const [title, lead] = WORDS[q.verdict];
-  const more = (q.not_good || []).map((n) => `${n.text[0].toUpperCase()}${n.text.slice(1)}.`);
-  return { kind: q.verdict, title, text: [lead, measuredText(q)].filter(Boolean).join(' '), more, todo: q.to_do || null };
+  const more = others.map((n) => `${n.text[0].toUpperCase()}${n.text.slice(1)}.`);
+  return { kind: q.verdict, title, text: [lead, gain ? measuredText(q) : ''].filter(Boolean).join(' '), more, todo: q.to_do || null };
 }
 
 /** What the button that helps is called; '' where nothing on this page does. @param {ToDo | null} todo @param {boolean} [sampled] */
@@ -50,4 +55,12 @@ export function helpLabel(todo, sampled = false) {
   const n = todo.iterations;
   const count = n >= 1e6 ? `${Number((n / 1e6).toPrecision(2))} million` : `${Number(n.toPrecision(2))}`;
   return sampled ? `Sample ${count} more` : `Solve ${count} more rounds`;
+}
+
+/** What to say of a hand whose two best actions are too near each other to tell apart; '' where they are not, or nobody knows.
+ *  @param {Array<number | null | undefined>} evs of its actions @param {number | null | undefined} aboutEqual the decision's, in their unit @param {(x: number) => string} text */
+export function tooNear(evs, aboutEqual, text) {
+  const [best, second] = evs.filter((x) => x != null && Number.isFinite(x)).map(Number).sort((a, b) => b - a);
+  if (aboutEqual == null || second == null || !(best - second <= aboutEqual)) return '';
+  return `Its two best actions are about equal: this solve tells EVs apart from ${text(aboutEqual)} on. How often it takes each is not settled.`;
 }

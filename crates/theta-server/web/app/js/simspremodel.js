@@ -24,7 +24,7 @@ import { bb, orderActions } from './simsmodel.js';
 /**
  * What a preflop decision is drawn from.
  * @typedef {{ path: string, seats: string[], actor: number, names?: string[] | null, bb?: number, state: TableState, acts: PreflopAct[], reach?: number[] | null, eq?: Num[] | null, eqr?: Num[] | null,
- *   scale?: number, locked?: unknown, reachedText?: string, unsolved?: ArrayLike<number> | null }} PreflopInput
+ *   scale?: number, shown?: { quality?: { about_equal_ev: number | null } | null }, locked?: unknown, reachedText?: string, unsolved?: ArrayLike<number> | null }} PreflopInput
  * @typedef {ReturnType<typeof preflopNode> | ReturnType<typeof preflopEnd>} PreflopNode
  */
 /** A seat's weights by class. @typedef {ArrayLike<number>} Weights */
@@ -98,6 +98,7 @@ export function preflopNode(d) {
   const combos = Object.values(cells).reduce((s, c) => s + c.combos, 0);
   return {
     type: /** @type {const} */ ('decision'), path: d.path, street: 'preflop', board: [],
+    aboutEqual: d.shown?.quality?.about_equal_ev != null ? d.shown.quality.about_equal_ev * scale : null,
     actorKey: pos[actor], actor: pos[actor], actorIndex: actor, other: null, name: d.names?.[actor] || '',
     pot: st.pot / chip, potStart: st.pot / chip, toCall, behind,
     stacks: live.map((i) => [pos[i], st.stacks[i] / chip]), spr: null,

@@ -129,21 +129,19 @@
         "path": "string",
         "player": "number",
         "quality?": {
-          "about_equal_ev": [
-            "null",
-            "number"
-          ],
+          "about_equal_ev": "null",
           "gain": [
             "null",
             {
               "error_pct": "number",
+              "good_pct": "number",
               "of": "string",
               "pct": "number"
             }
           ],
           "not_good?": {
             "[]": {
-              "line": "string",
+              "line?": "string",
               "text": "string",
               "what": "string"
             }
@@ -172,19 +170,17 @@
       }
     },
     "quality": {
-      "about_equal_ev": [
-        "null",
-        "number"
-      ],
+      "about_equal_ev": "null",
       "gain": [
         "null",
         {
           "error_pct": "number",
+          "good_pct": "number",
           "of": "string",
           "pct": "number"
         }
       ],
-      "not_good?": {
+      "not_good": {
         "[]": {
           "line?": "string",
           "text": "string",

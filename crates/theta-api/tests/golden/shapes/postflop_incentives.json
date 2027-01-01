@@ -18,12 +18,8 @@
       }
     },
     "quality": {
-      "about_equal_ev": "number",
-      "gain": {
-        "of": "string",
-        "pct": "number",
-        "target_pct": "number"
-      },
+      "about_equal_ev": "null",
+      "gain": "null",
       "not_good": {
         "[]": {
           "text": "string",
@@ -31,11 +27,6 @@
         }
       },
       "text": "string",
-      "to_do": {
-        "accuracy": "number",
-        "do": "string",
-        "text": "string"
-      },
       "verdict": "string"
     },
     "stale": "string"
@@ -65,9 +56,9 @@
     "quality": {
       "about_equal_ev": "number",
       "gain": {
+        "good_pct": "number",
         "of": "string",
-        "pct": "number",
-        "target_pct": "number"
+        "pct": "number"
       },
       "text": "string",
       "verdict": "string"
