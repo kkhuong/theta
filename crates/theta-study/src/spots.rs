@@ -32,6 +32,7 @@ use theta_runtime::gains::Rule;
 use theta_postflop::check_timing::CheckTiming;
 mod head_start;
 mod ladder_record;
+mod leak;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
 pub mod icm;
@@ -54,7 +55,8 @@ use aside::{make_room, Aside};
 mod caps;
 pub mod min_bet;
 mod contents;
-pub use contents::unread;
+pub use contents::{board_as_kept, unread};
+pub use runout::sizes_of;
 use contents::{Kept, Target};
 mod cfr_locks;
 pub mod cfr_parked;
@@ -65,7 +67,8 @@ mod opening;
 mod pace;
 #[cfg(test)]
 use opening::{load_native, own};
-pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub(crate) use lock::values_of_hand;
 use lock::{action_index, LockArgs};
 mod preset;
 /// What a spot is built from, everything filled in: what a file holds.
@@ -95,7 +98,7 @@ pub use upi::{upi, upi_schema};
 mod device;
 use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
-pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{any_gpu, gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::worst_gain::Sides;
 use crate::Output;
@@ -333,7 +336,7 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     found.ok_or_else(|| {
         let open = open_handles();
         said::spot_gone().text(format!(
-            "no postflop spot \"{handle}\" is open{}",
+            "no postflop spot \"{handle}\" is open in this program{}. A spot is open in the program that solved it until that ends: give its saved file, or ask the server that has it",
             if open.is_empty() { String::new() } else { format!(" (open: {})", open.join(", ")) }
         ))
     })
@@ -865,16 +868,17 @@ impl CapsArgs {
     }
 }
 
-fn sizes_schema(what: &str) -> Value {
-    json!({"type": ["string", "array"], "items": {"type": ["number", "string"]},
-           "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\"; \"a\" adds an all-in; \"\" for none.")})
+pub fn sizes_schema(what: &str) -> Value {
+    json!({"type": ["string", "number", "array"], "items": {"type": ["number", "string"]},
+           "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.")})
 }
 
 fn street_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "properties": {
+    json!({"type": ["object", "string", "number", "array"], "items": {"type": ["number", "string"]}, "additionalProperties": false,
+           "description": "The street's sizes by kind; given as sizes alone, they are its bets.", "properties": {
         "bet": sizes_schema("Bets in % of the pot"),
-        "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
-                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street."},
+        "raise": {"type": ["string", "number", "array"], "items": {"type": ["number", "string", "array"]},
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too."},
         "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
     }})
 }
@@ -902,7 +906,7 @@ pub fn solve_schema() -> Value {
                      "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then re-raises; the last level repeats). Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
                      "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema(),
                                     "oop": player_schema(), "ip": player_schema()}},
-            "cap": {"type": "integer", "minimum": 1, "description": "Bets and raises per street, the first bet included (engine default 4)."},
+            "cap": {"type": "integer", "minimum": 0, "description": "Bets and raises per street, the first bet included (engine default 4; 0: checked down)."},
             "allin_threshold": {"type": "number", "description": "A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0)."},
             "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
                              "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
@@ -916,7 +920,7 @@ pub fn solve_schema() -> Value {
                             "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
-                     "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
+                     "properties": {"fraction": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "e.g. 0.05"},
                                     "cap": {"type": "number", "description": "Largest rake per hand, in chips (default none)."},
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,
@@ -1022,6 +1026,16 @@ fn read_inputs(e: &mut Engine, a: &SolveArgs, fast: bool, seated: Option<&icm::S
     Ok((tree, inputs))
 }
 
+/// Whether `postflop_solve` takes this call: everything it reads, before a tree is built.
+pub fn check(args: &Value) -> Result<(), theta_runtime::error::Error> {
+    let a = read_call(args)?;
+    check_amounts(&a)?;
+    let (seated, _) = seat_and_pay(&a)?;
+    let bunching = folded_of(&a)?;
+    read_inputs(&mut Engine::new(), &a, a.thetas(), seated.as_ref(), bunching)?;
+    Ok(())
+}
+
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Info), String> {
     check_amounts(a)?;
@@ -1053,7 +1067,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     let (TreeSetup { board, isomorphic }, inputs) = read_inputs(&mut e, a, fast, seated.as_ref(), bunching)?;
     let (tree, ranges) = inputs.tree()?;
     e.set_tree_inputs(tree, ranges);
-    let board_len = board.split_whitespace().collect::<String>().len() / 2;
+    let board_len = crate::mode::board_cards(&board);
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| storage::default_limit_mb(available_mb));
@@ -1111,7 +1125,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         if !fast && kernel != Default::default() {
             return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
         }
-        let board_cards = board.split_whitespace().collect::<String>().len() / 2;
+        let board_cards = crate::mode::board_cards(&board);
         // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
         let theta_postflop::kernel::KernelOptions { variant, prune, last_iterate } = kernel;
         let made_of = Ask {
@@ -1244,7 +1258,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         estimate.method.push_str(&format!(" Time scaled by {x:.2}: this machine's measured speed (theta tune)."));
     }
     if let Some(b) = bunching {
-        let cards = board.split_whitespace().collect::<String>().len() / 2;
+        let cards = crate::mode::board_cards(&board);
         estimate.bunching = bunching::estimate(b, est.hands, cards)?;
         if let Some(n) = narrow.as_ref().filter(|_| a.estimate_only) {
             n.report(&mut estimate.bunching);
@@ -1299,6 +1313,18 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     device.strict |= gpu_only;
     estimate.device = Some(device.name().to_string());
     let _building = theta_runtime::control::building();
+    theta_runtime::interrupt::phase("tree")?;
+    // What the solve takes is known before the tree is there, which on a wide flop is seconds.
+    if let Some(told) = theta_runtime::control::current().and_then(|c| c.progress) {
+        let before = crate::progress::Solving {
+            iterations: 0, cap: max_iterations, from: 0, elapsed: std::time::Duration::ZERO, status: "Building the tree".into(), done: false, cancelled: false,
+        };
+        let mut report = before.report();
+        report["phase"] = json!("tree");
+        report["building"] = json!(true);
+        report["estimate"] = json!(estimate);
+        told(&report);
+    }
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
         tp_build_compact_with(levers, || e.cmd("build_tree"))?
@@ -1310,6 +1336,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     } else {
         e.cmd("build_tree")?
     };
+    theta_runtime::interrupt::check()?;
     // "build_tree ok! nodes N memory X MB"
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
@@ -1326,6 +1353,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if fast && kernel != Default::default() {
         e.set_kernel_options(kernel)?;
     }
+    theta_runtime::interrupt::check()?;
     drop(_building);
     theta_runtime::control::building_done();
     // The stack the tree was built with: exact on theta's kernel (`configure`); Pio's walks read `set_eff_stack` as a
@@ -1351,7 +1379,15 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     if let Some(n) = &narrow {
         used.doubt = n.doubt();
     }
+    let stopped = || Err(theta_runtime::interrupt::STOPPED.to_string());
+    if theta_runtime::control::cancelled() {
+        return stopped();
+    }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+    if run.cancelled && run.iterations == 0 && limits.start_at == 0 {
+        // Nothing was solved: to read the tree's first decision would only take longer than the solve did.
+        return stopped();
+    }
     spot.aimed(accuracy, max_iterations, time_limit, run.iterations > 0);
     (run.bunching, run.head_start) = (Some(used), Some(head_start).filter(|h| !h.is_null()));
     let tree = Tree { nodes, memory_mb, isomorphic: spot.engine.is_isomorphic().unwrap_or(false), smallest_bet: a.caps.as_ref().and_then(CapsArgs::smallest_bet) };
@@ -1376,7 +1412,7 @@ fn tree_stack_of(stack: f64) -> f64 {
 /// Sizes of the first street that whole chips would move by more than 3% of themselves; when
 /// there are any, the spot is built in hundredths of a chip so every size is exact.
 fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let street = ["flop", "turn", "river"][cards.clamp(3, 5) - 3];
     let mut out = Vec::new();
     for line in bet_commands(&a.bets, cards.clamp(3, 5))? {
@@ -1463,6 +1499,7 @@ impl SolveArgs {
         // (The FGS depth as the number it is solved with, whatever is the default by the time a file is opened.)
         Box::new(SolveArgs {
             equity: crate::equity::with_fgs_depth(&self.equity, ("table", json!(self.table))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
             runout_bets: runout::as_saved(&self.runout_bets),
             prune: self.prune.map(|p| p && weight::asked_in_vain(self).is_none()),
@@ -1566,7 +1603,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let cost = bunching::expected_cost(a.bunching.as_ref(), &a.board, &mut e, est.hands, cards)?;
     Ok(cost.seconds + per * scale * cost.time_factor * est.iterations as f64)
 }
@@ -1585,7 +1622,7 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
     if budget <= 0.0 || full <= budget / 3.0 {
         return Ok((a.clone(), None));
     }
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let streets = &STREETS[cards.clamp(3, 5) - 3..];
     let default = json!({"bet": "33,75", "raise": "60"});
     let mut last = None;
@@ -2533,6 +2570,23 @@ pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<O
     let node = read_node(&mut spot, path, vec![], hand.is_some())?;
     let hand = hand.and_then(|h| node.hands.into_iter().find(|x| same_combo(&spot.hands[x.at], h))).map(|x| (spot.hands[x.at].clone(), x));
     Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
+}
+
+/// The steps of `path` after the root: the path each is made at, and its token.
+fn steps(path: &str) -> Vec<(String, &str)> {
+    let tokens: Vec<&str> = path.split(':').collect();
+    (2..tokens.len()).map(|at| (tokens[..at].join(":"), tokens[at])).collect()
+}
+
+/// The decisions on the way to `path`, from the first; not `path` itself.
+fn decisions_before(spot: &mut Spot, path: &str) -> Result<Vec<String>, theta_runtime::error::Error> {
+    let mut decisions = Vec::new();
+    for (before, _) in steps(path) {
+        if matches!(spot.node(&before)?, NodeKind::Decision { .. }) {
+            decisions.push(before);
+        }
+    }
+    Ok(decisions)
 }
 
 /// "AhKd" and "KdAh" are one combo.

@@ -585,6 +585,10 @@ jobs:
         env:
           BASE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || 'origin/main' }}
         run: node scripts/check-copies.mjs --self-test && node scripts/check-copies.mjs --base "$BASE"
+      - name: No new feature in the solver, against main's list (scripts/check-solver-features.sh)
+        env:
+          BASE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || 'origin/main' }}
+        run: bash scripts/check-solver-features.sh --base "$BASE"
       - name: Each kind of branch runs the jobs it should (scripts/ci-jobs.mjs, this file's own conditions evaluated)
         run: node scripts/ci-jobs.mjs
       - name: The home-path check's cases (scripts/path-scan.sh --self-test)

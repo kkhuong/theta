@@ -262,7 +262,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
         done += part;
         let Some(control) = &control else { continue };
-        if done < a.samples && control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if done < a.samples && control.is_cancelled() {
             cancelled = true;
             break;
         }
@@ -277,8 +277,6 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
     }
     let (mut value, text) = render(&bunching);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

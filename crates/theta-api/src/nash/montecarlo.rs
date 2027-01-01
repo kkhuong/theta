@@ -916,10 +916,10 @@ pub(super) fn report_monte_carlo(
     // Each node's entry is made on its own, on every core, and the entries are put together
     // in tree order: the same result as making them one after another.
     let indices: Vec<usize> = every.filter(|_| view.is_none()).collect();
-    let stop = theta_preflop::interrupt::flag();
+    let stopped = theta_preflop::interrupt::asker();
     let full = a.full;
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
-        if stop.as_ref().is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed)) {
+        if stopped() {
             return Err(theta_preflop::interrupt::STOPPED.to_string());
         }
         let mut text = String::new();
@@ -972,9 +972,7 @@ pub(super) fn report_monte_carlo(
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(solver);
     }
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = solver.run_block() {
         value["run"] = run.to_json();
     }

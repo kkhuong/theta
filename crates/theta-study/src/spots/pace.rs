@@ -67,7 +67,7 @@ impl Pace {
 mod tests {
     use super::*;
 
-    /// With the default pace the iterations between two checks are one command of a GPU (`gpu_need::MOST_IN_A_COMMAND`) and the spacing theta-postflop
+    /// With the default pace the iterations between two checks fit one command of a GPU (`gpu_commands::MOST_IN_A_COMMAND`) and the spacing theta-postflop
     /// plans checks by.
     #[test]
     fn the_default_pace_is_one_command_between_checks() {
@@ -75,7 +75,7 @@ mod tests {
             let pace = Pace::of(&RunLimits::default(), None, last_iterate).unwrap();
             for done in 0..2000 {
                 let next = pace.check_every.after(done);
-                assert!(next <= theta_postflop::gpu_need::MOST_IN_A_COMMAND as u64, "after {done}: {next}");
+                assert!(next <= theta_postflop::gpu_commands::MOST_IN_A_COMMAND as u64, "after {done}: {next}");
                 assert_eq!(next, theta_postflop::settle::spacing(done), "after {done}");
             }
         }

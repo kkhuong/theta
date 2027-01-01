@@ -48,6 +48,7 @@ pub mod jmath;
 /// Commits Metal command buffers and waits for them, status and error checked: the only place that does (feature `metal`).
 #[cfg(all(feature = "metal", target_os = "macos"))]
 pub mod metal_submit;
+pub mod part_size;
 pub mod programs;
 /// Which poker game a file is of.
 pub mod poker;
@@ -56,6 +57,7 @@ pub mod recordings;
 pub mod registry;
 pub mod resources;
 pub mod rules;
+pub mod running;
 pub mod scoped;
 pub mod stored;
 pub mod run_id;

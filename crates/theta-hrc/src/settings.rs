@@ -30,7 +30,7 @@ use theta_preflop::abstraction::{
     AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig,
 };
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Position, Rake, RakeType, Straddle};
-use theta_preflop::cards::Board;
+use theta_preflop::cards::{parse_card_hrc, Board};
 use theta_preflop::grain::Grain;
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::mc::{mask_range, Subtree};
@@ -487,10 +487,11 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
             };
             Some(SubtreeConfig {
                 street: s["street"].as_u64().ok_or("the subtree has no street")? as usize,
+                // (Theta's own way from here on; one that is not read is refused by its text.)
                 board: s["board"]
                     .as_str()
-                    .ok_or("the subtree has no board")?
-                    .to_string(),
+                    .map(|text| board_of_file(text).map_or(text.to_string(), |b| b.to_string_by_street()))
+                    .ok_or("the subtree has no board")?,
                 players: (0..players.len()).map(player).collect::<Result<_, _>>()?,
                 river_suits: match s[RIVER_SUITS_KEY].as_str() {
                     Some("canonical") => RiverSuits::Canonical,
@@ -504,6 +505,13 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
         streets: list.iter().map(street).collect(),
         subtree,
     }))
+}
+
+/// A board as HRC's files have it, read as HRC reads it: commas between the cards or not, suits in lower case only, a card twice counts once.
+pub fn board_of_file(text: &str) -> Option<Board> {
+    let chars: Vec<char> = text.chars().filter(|c| *c != ' ' && *c != ',').collect();
+    let cards: Option<Vec<u8>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
+    Board::of(&cards?)
 }
 
 /// The board and the ranges of a postflop calculation (`qa.a(JsonObject,
@@ -521,7 +529,7 @@ pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, S
     let text = subtree["board"]
         .as_str()
         .ok_or("the subtree has no board")?;
-    let board = Board::parse(text)
+    let board = board_of_file(text)
         .filter(|b| b.streets.len() > 1)
         .ok_or_else(|| format!("cannot read the board {text:?}"))?;
     let dead = board.cards();
@@ -756,6 +764,19 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HRC's files may have commas between the cards of a board; nothing else of Theta's reads them.
+    #[test]
+    fn a_board_with_commas_is_read_from_an_hrc_file() {
+        let of = |board: &str| {
+            let player = serde_json::json!({"active": true, "range": "AA"});
+            let settings = serde_json::json!({"engine": {"configuration": {"abstractions": []}}, "subtree": {"street": 1, "board": board, "players": {"0": player, "1": player}}});
+            (subtree_of(&settings, 2).unwrap().unwrap().boards, abstraction_config(&settings).unwrap().unwrap().subtree.unwrap().parse().unwrap().boards)
+        };
+        let plain = of("AsKd2c");
+        assert_eq!(plain.0, plain.1);
+        assert_eq!((of("As, Kd, 2c"), of("As,Kd,2c")), (plain.clone(), plain));
+    }
 
     /// An ante, now or at the raised level, that the file does not say who posts is refused by the field's name; without an ante nothing is missing.
     #[test]

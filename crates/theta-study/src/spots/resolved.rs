@@ -271,22 +271,27 @@ pub(super) fn through_a_file(t: &icm::Seated) -> Result<icm::Seated, String> {
 
 // ---------------------------------------------------------------- all of it
 
-/// Refuses a call whose `rake` and `equity.rake` (fraction, cap) are not the same.
-pub fn two_rakes(rake: (f64, Option<f64>), equity: (f64, Option<f64>)) -> Result<(), String> {
-    if rake != equity {
-        return Err(theta_runtime::fault::said::rake().text("rake and equity.rake say different rakes: give one of them"));
+/// A share of the pot, and the most it takes.
+pub type Share = (f64, Option<f64>);
+
+/// The rake of a call that can say it in `rake` and in `equity.rake`. `prizes`: the spot is a tournament's, which has none.
+pub fn rake_of(rake: Option<Share>, equity: Option<Share>, prizes: bool) -> Result<Option<Share>, theta_runtime::error::Error> {
+    if rake.is_some() && equity.is_some() && rake != equity {
+        return Err(said::rake().error("rake and equity.rake say different rakes: give one of them"));
     }
-    Ok(())
+    let one = rake.or(equity);
+    if prizes && one.is_some_and(|(fraction, _)| fraction != 0.0) {
+        return Err(said::rake_and_prizes());
+    }
+    Ok(one)
 }
 
 /// Everything the spot of the call `a` is built from. `payoffs`: its table as seated (None: chip EV).
 pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, bunching: Option<&Value>) -> Result<Inputs, String> {
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(crate::equity::rake_of);
     // nash's chip_ev rake (equity.rake) is the same rake.
-    if let (Some(a), Some(b)) = (&a.rake, &equity_rake) {
-        two_rakes((a.fraction, a.cap), (b.fraction, b.cap))?;
-    }
-    let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
+    let share = |r: &RakeArgs| (r.fraction, r.cap);
+    let equity_rake = a.equity.as_ref().and_then(crate::equity::rake_of);
+    let rake = rake_of(a.rake.as_ref().map(share), equity_rake.as_ref().map(share), payoffs.is_some())?.map(|(fraction, cap)| Rake { fraction, cap, on_folds: crate::defaults::now().rake_folds });
     let rake = if a.thetas() { rake } else { rake.map(Rake::as_pio_reads) };
     let (cfg, ranges) = e.tree_inputs();
     Inputs::of_parts(Parts {

@@ -306,7 +306,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
             postflop_done += 1;
         }
     }
+    let mut cancelled = false;
     for (k, h) in hands.iter().enumerate() {
+        if theta_runtime::control::cancelled() {
+            cancelled = true;
+            notes.push(format!("stopped: {k} of {} hands reviewed", hands.len()));
+            break;
+        }
         let Some(hero) = h.hero else { continue };
         let n = h.count();
         let bb = h.big_blind.max(crate::tolerances::NOT_ZERO);
@@ -438,14 +444,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let solve = solve_stats.get(k).and_then(|s| share(*s)).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
         text.push_str(&format!("  {k:<14} you {:>5.1}%  solve {solve}\n", share(*you).unwrap_or(0.0) * 100.0));
     }
-    Ok(Output {
-        json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
+    let mut json = json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, replays.len())), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
-                     "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
-        text,
-    })
+                     "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"});
+    theta_runtime::control::mark_stopped(&mut json, cancelled);
+    Ok(Output { json, text })
 }
 
 /// Why a hand is not graded: its pot is not known.
@@ -703,6 +708,9 @@ fn postflop_review(
     let mut last_bet: Option<(usize, f64, bool, f64)> = None;
     let result = (|| -> Result<(), String> {
         for (at, act) in h.actions.iter().enumerate().filter(|(_, x)| x.street >= 1) {
+            if theta_runtime::control::cancelled() {
+                return Err("stopped before the end of the hand".into());
+            }
             let st = act.street;
             while street < st {
                 let card = board.get(street).ok_or("missing card")?.clone();
@@ -746,11 +754,7 @@ fn postflop_review(
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 if let Some((name, x)) = &node.hand {
-                    let mut evs = x.action_ev.clone();
-                    // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
-                    if evs.iter().any(|e| e.is_nan()) {
-                        evs = crate::spots::best_values(&handle, &path, name)?;
-                    }
+                    let evs = crate::spots::values_of_hand(&handle, &path, name, &x.action_ev, actions)?;
                     let freqs = &x.strategy;
                     if evs.len() == actions.len() {
                         let g = grade(&evs, freqs, i, 0.5 * bb * rate);
@@ -1190,8 +1194,8 @@ fn other_of(hero: usize, oop: usize, ip: usize) -> usize {
 }
 
 /// WHY against every other choice (GTOpen 1.52.0's idea, re-implemented): the hero's action `i` against every other
-/// action `j` the solve has at the decision that is solved (a fold, or one the range takes at least `PLAYED` of
-/// the time), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
+/// action `j` the solve has at the decision that is solved (a fold, or one the range takes often enough
+/// for it), each the split of the louder action's gain over the quieter one's for the hero's combo (`why_for`
 /// with both), with the indices of the louder and the quieter action. `yours`: which of the two the hero played; `edge_bb`: EV(yours) - EV(other) for the combo, in bb.
 /// Order: where the hero's action is not the best, the best first (`best`); then by how often the solve plays each
 /// with the combo, most first.
@@ -1204,7 +1208,7 @@ fn whys_for(d: &Graded) -> Vec<(usize, usize, Why)> {
         b(y).cmp(&b(x)).then(freqs.get(y).copied().unwrap_or(0.0).total_cmp(&freqs.get(x).copied().unwrap_or(0.0))).then(x.cmp(&y))
     });
     let mut out = Vec::new();
-    for j in others {
+    for j in others.into_iter().take_while(|_| !theta_runtime::control::cancelled()) {
         let (quiet, loud) = if loudness(&actions[i].action) < loudness(&actions[j].action) { (i, j) } else { (j, i) };
         let Some(w) = why_for(d.handle, d.path, Some(&actions[quiet].action), Some(&actions[loud].action), d.hero_cards, per_bb) else {
             continue;
@@ -1235,7 +1239,7 @@ struct Graded<'a> {
 impl Graded<'_> {
     /// Whether the play after action `j` is solved: a fold, or one the range takes often enough.
     fn solved(&self, j: usize) -> bool {
-        self.actions[j].action.action == Kind::Fold || self.actions[j].frequency.unwrap_or(0.0) >= theta_postflop::solver::why::PLAYED
+        self.actions[j].is_solved()
     }
 }
 

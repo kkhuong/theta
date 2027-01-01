@@ -313,9 +313,8 @@ fn a_run_can_be_stopped() {
     assert_eq!(last["fraction"], 50_000.0 / 100_000_000.0);
     assert_eq!(last["time_left_ms"], Value::Null);
 
-    // What was sampled is what 50000 deals give, in the same two parts: each part draws the extra boards of its showdowns (`runouts`) anew.
-    args["iterations"] = json!(25_000);
-    args["steps"] = json!([{"iterate": {"iterations": 25_000}}]);
+    // What was sampled is what 50000 deals give.
+    args["iterations"] = json!(50_000);
     let plain = theta_api::call("nash", &args).unwrap();
     assert_eq!(plain.json["nodes"], out.json["nodes"]);
     assert!(plain.json.get("cancelled").is_none());
