@@ -329,7 +329,7 @@ the last has no hands.
 - **Numbers.** To learn in f32: about 1e-7 of the pot times what the opponents hold, far below the 16 bits the regrets are kept in, and 0 where a hand
   is blocked. To measure (EVs, gains) in f64: today's values but for the last digit of an f32. So a solve with wide ranges is no longer the same to the
   last bit as before 2027-01-01, nor between phases on and off.
-- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* that a hand can be read in a fixed number of steps is GTOpen's method (`crates/solver/src/multiway/pairs.rs`, read; written anew).
+- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* `pairs.rs` is made from GTOpen's `crates/solver/src/multiway/pairs.rs` (github.com/MatthewPDingle/GTOpen, Apache-2.0; `NOTICE`).
 
 ### Four players
 
