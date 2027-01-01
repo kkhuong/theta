@@ -1033,7 +1033,7 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "Metal")]
     fn a_gpu_failure_never_makes_a_label() {
-        use crate::gpu_fault::{inject, Fault};
+        use crate::gpu_fault::{inject, inject_when, Fault, When::*};
         if flop_gpu_ready().is_err() {
             return;
         }
@@ -1044,14 +1044,21 @@ mod tests {
         let good = solve(FlopDevice::Gpu);
         assert!(good.device == FlopDevice::Gpu && good.gpu_refused.is_none(), "{:?}", good.gpu_refused);
         let cpu = solve(FlopDevice::Cpu);
-        // 60 iterations: three steps of 20.
-        for (skip, fault) in [(0, Fault::Error), (1, Fault::LateError), (1, Fault::Silent), (2, Fault::Silent), (2, Fault::Error), (2, Fault::CopyBack)] {
-            inject(Some((skip, fault)));
+        // At the start, midway and in the last of the 60 iterations.
+        for (when, fault) in [
+            (AfterSteps(0), Fault::Error),
+            (InIteration(30), Fault::LateError),
+            (InIteration(30), Fault::Silent),
+            (InIteration(60), Fault::Silent),
+            (InIteration(60), Fault::Error),
+            (InIteration(60), Fault::CopyBack),
+        ] {
+            inject_when(Some((when, fault)));
             let s = solve(FlopDevice::Gpu);
-            assert_eq!(inject(None), None, "{fault:?} after {skip} was never reached");
-            assert_eq!(s.device, FlopDevice::Cpu, "{fault:?} after {skip}");
-            assert!(s.gpu_refused.is_some(), "{fault:?} after {skip}");
-            assert_eq!((bits(&s), s.evs.iterations), (bits(&cpu), cpu.evs.iterations), "{fault:?} after {skip}");
+            assert_eq!(inject(None), None, "{fault:?} {when:?} was never reached");
+            assert_eq!(s.device, FlopDevice::Cpu, "{fault:?} {when:?}");
+            assert!(s.gpu_refused.is_some(), "{fault:?} {when:?}");
+            assert_eq!((bits(&s), s.evs.iterations), (bits(&cpu), cpu.evs.iterations), "{fault:?} {when:?}");
         }
     }
 }

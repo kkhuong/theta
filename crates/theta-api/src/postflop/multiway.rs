@@ -478,14 +478,14 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     // into the pool's thread, and what is left of it comes back.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     {
-        use theta_postflop::gpu_fault::inject;
+        use theta_postflop::gpu_fault::{inject, inject_when};
         let carried = inject(None);
         let (r, left) = pool.install(theta_runtime::files::carry(|| {
-            inject(carried);
+            inject_when(carried);
             let r = run();
             (r, inject(None))
         }));
-        inject(left);
+        inject_when(left);
         r
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
