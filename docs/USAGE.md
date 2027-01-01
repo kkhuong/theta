@@ -928,7 +928,8 @@ at the node, before and after):
     theta --json call postflop_resolve '{"handle":"pf1","accuracy":0.3}'           # solve further as it stands
 
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
-  locks included), without solving again: `hands[]` (`best` action index, `values` per action, `ev` solved,
+  locks included), without solving again: `hands[]` (`best` action index, `values` per action, `worth` the same but the solve's EV
+  where the range takes the action under 5 % of the time: what the quizzes and My Hands compare; `ev` solved,
   `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`), `actions`
   (`solved_frequency`, `best_frequency`) and `totals` (`ev`, `best_ev`, `gain` per hand). Weights are the solved reach.
 - `postflop_trust` (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007): the villain's node locks are the
@@ -960,15 +961,19 @@ at the node, before and after):
   kind `the same hand` in `who` / `from`, a fold of it is `denial`, a call of it that gains is the ninth part `split`,
   one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
-  parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
+  parts add up to `gain` = what the target is worth to the hand over the base, each by the hand's best play afterwards (`postflop_exploit`'s values;
+  `check.max_parts_minus_gain`). For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
-  betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
+  betting combo, `from`). After an action a hand plays on as solved where that is worth as much as the best it can do there (to 0.2 % of the pot), else by the best reply to
+  the other's solved range, the same way against each of his hands: the play of a hand after an action it never takes was never trained (with
+  `bunching` exact or separable it is used all the same, and `notes` says so); where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
   second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
+  Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
 `crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
