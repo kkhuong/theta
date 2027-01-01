@@ -64,7 +64,7 @@ Rules that hold everywhere:
 | Constant | Value | Why |
 |---|---|---|
 | `ROUGH_GAIN_PCT` | 2 % | after the flop 6.4 points on average, 9.4 at worst: which hands bet, not how often. Above it up to 14 points |
-| `ROUGH_TIMES_SETTLED` | 4 | a sampled hand is rough up to 0.04bb, or 0.4bb; from good to rough it was 4 times when both were measured (0.5 and 2 % of the pot for one player) |
+| `ROUGH_TIMES_SETTLED` | 4 | a sampled hand is rough up to 0.04bb, or 0.4bb, but never above 2 % of the pot for each player (in a small pot 0.4bb would be 27 %); from good to rough it was 4 times when both were measured (0.5 and 2 % of the pot for one player) |
 | `ROUGH_MOVED_PP` | 10 points | sampled, with a gain up to 2 %: 3.1 points on average, 11 for 19 of 20, 23 at worst. Above it up to 55 |
 | `SELDOM` (three players) | 1 % | a decision reached less often was up to 18 points off in a hand that is good, under 0.1 % up to 62. What can be won from one decision on is not measured there, so such a decision is `not_measured` |
 | `rare::SOLVED_VISITS` | the one number of the rare spots, with its measurement beside it | fewer visits at a common decision: not converged, whatever it moved |

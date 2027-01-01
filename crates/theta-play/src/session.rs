@@ -8,7 +8,7 @@
 
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
-use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality};
+use theta_runtime::quality::{GainOf, Known, Limit, Measured, Quality};
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};

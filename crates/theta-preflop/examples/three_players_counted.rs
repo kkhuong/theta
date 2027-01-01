@@ -267,7 +267,7 @@ fn main() {
                     let hands: [u64; PLAYERS] = std::array::from_fn(|_| draw(2));
                     let board = draw(5);
                     let deal = Deal {
-                        class: hands.map(|h| class_of(h)),
+                        class: hands.map(class_of),
                         strength: hands.map(|h| evaluate(h | board)),
                     };
                     for (who, sums) in sums.iter_mut().enumerate() {

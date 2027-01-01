@@ -25,7 +25,7 @@ exports, the Library.
 | gain on a flop, % of the pot | up to 0.05 | up to 2 |
 | on a turn or river, and push or fold | up to 0.2 | up to 2 |
 | with three players and more after the flop | up to 0.3 | up to 2 |
-| of a sampled hand before the flop, all players together, big blinds | up to 0.01, with play after the flop 0.1 | up to 0.04, 0.4 |
+| of a sampled hand before the flop, all players together, big blinds | up to 0.01, with play after the flop 0.1 | up to 0.04, 0.4, and at most 2 % of the pot for each player |
 | and there: frequencies moved, points | up to 1.5 | up to 10 |
 
 And a common decision of a sampled hand needs as many deals as one that is not marked "not solved yet" (`rare::SOLVED_VISITS`). At those limits the frequencies of a range were 2 points off on average and 4 at worst after the flop when good, 6 and 9 when rough. Before the flop "good" is the rule by which a sampled solve is done (`mc/settled.rs`). **One hand

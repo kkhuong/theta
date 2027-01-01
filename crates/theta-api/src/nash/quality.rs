@@ -123,6 +123,7 @@ fn what_is_proven(
         in_pct(all.at_least - ERRORS_TO_BE_SURE * all.error),
         in_pct(all.at_most),
         in_pct(measured.settled_gain_bb() * big_blind),
+        measured.gains.len(),
     );
     let one = measured.gains.iter().map(|g| g.at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
@@ -448,7 +449,7 @@ mod tests {
     use theta_runtime::quality::Bound::{AtLeast, AtMost};
 
     /// The gain of a hand of two whose second player could win so much, % of the pot. A big blind is 40 % of it: settled is 4 % with play after the flop and
-    /// 0.4 % without, rough four times as much.
+    /// 0.4 % without; rough is 4 % and 1.6 %, for it is at most 2 % for each of them.
     fn told(
         plays_on: bool,
         at_least: f64,
@@ -476,9 +477,9 @@ mod tests {
 
     #[test]
     fn only_what_a_bound_proves_counts() {
-        // Eight players with play after the flop, 20,000 new deals and 10 million (results/answer_quality_2027-01-01).
+        // With play after the flop, from few new deals and from many.
         assert_eq!(told(true, 0.9, 0.5, 100.6), None);
-        assert_eq!(told(true, 9.2, 0.03, 9.9), Some((9.9, AtMost)));
+        assert_eq!(told(true, 2.2, 0.03, 2.9), Some((2.9, AtMost)));
         assert_eq!(told(true, 20.0, 1.0, 90.0), Some((18.0, AtLeast)));
         assert_eq!(told(false, 0.2, 0.02, 0.3), Some((0.3, AtMost)));
         // The lower bound alone never says that a hand is good, however small its error.

@@ -46,8 +46,8 @@ impl Limit {
 
 /// Up to here a solve is rough: 6 points off on average, 9 at worst, a wrong main action for up to 10 % of hands. Above it up to 14 points.
 pub const ROUGH_GAIN_PCT: f64 = 2.0;
-/// A sampled hand is rough up to this many times the gain of a settled one. (From good to rough it was 4 times when both were measured, by the largest gain of
-/// a player.)
+/// A sampled hand is rough up to this many times the gain of a settled one, and at most up to [`ROUGH_GAIN_PCT`] for each player. (From good to rough it was 4
+/// times when both were measured, by the largest gain of a player.)
 pub const ROUGH_TIMES_SETTLED: f64 = 4.0;
 /// A sampled solve is rough while no common decision's frequencies moved more than this for the last doubling of the deals, points: then it is 3 points off on
 /// average, 11 for 19 decisions of 20, 23 at worst. Above it up to 55.
@@ -134,9 +134,12 @@ impl Gain {
     }
 
     /// What is known of a sampled hand, all its players together, from a gain that is surely `at_least` and `at_most`; `settled`: the gain of a hand that is
-    /// settled. Only what a bound proves counts. None: the limits lie between the two, and more new deals would have to tell.
-    pub fn of_all_seats(at_least: f64, at_most: f64, settled: f64) -> Option<Gain> {
-        let rough = ROUGH_TIMES_SETTLED * settled;
+    /// settled, of `players`. Only what a bound proves counts. None: the limits lie between the two, and more new deals would have to tell.
+    pub fn of_all_seats(at_least: f64, at_most: f64, settled: f64, players: usize) -> Option<Gain> {
+        // (A settled hand is never less than good: in a small pot its gain can be more than that.)
+        let rough = (ROUGH_TIMES_SETTLED * settled)
+            .min(ROUGH_GAIN_PCT * players as f64)
+            .max(settled);
         let proven = |pct, bound| Gain {
             of: GainOf::AllSeats,
             pct,
@@ -703,7 +706,7 @@ mod tests {
     #[test]
     fn a_sampled_gain_counts_where_a_bound_proves_it() {
         let of = |at_least, at_most| {
-            let gain = Gain::of_all_seats(at_least, at_most, 0.4)?;
+            let gain = Gain::of_all_seats(at_least, at_most, 0.4, 2)?;
             Some(Quality::of(Known::Gain(gain).into()))
         };
         let verdict = |at_least, at_most| of(at_least, at_most).map(|q| q.verdict);
@@ -713,6 +716,12 @@ mod tests {
         assert_eq!(
             (verdict(0.1, 1.7), verdict(f64::NAN, f64::NAN)),
             (None, None)
+        );
+        // In a small pot 4 times the settled gain would be 27 %.
+        let in_a_small_pot = Gain::of_all_seats(7.0, 9.0, 6.7, 3).unwrap();
+        assert_eq!(
+            (in_a_small_pot.rough_pct, in_a_small_pot.bound),
+            (6.7, Some(Bound::AtLeast))
         );
         let text = of(1.7, 9.0).unwrap().text;
         assert!(
