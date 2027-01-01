@@ -112,7 +112,7 @@ pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize)
 /// The weight of each combo in `player`'s range at the decision `node` on
 /// `boards` (`ReachRanges.m1739_a`), as `McSolver::reach_combos` has it for
 /// a complete hand. `own` is the board and ranges of a postflop calculation.
-/// Outside HRC mode every card of the board at the node is removed
+/// Every card of the board at the node is removed
 /// ([`theta_preflop::mc::remove_known_board`]).
 pub(crate) fn reach_combos(
     save: &Save,
@@ -124,7 +124,7 @@ pub(crate) fn reach_combos(
     buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
 ) -> Result<Vec<f64>, String> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
-    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards, theta_hrc::settings::hand_of(&save.settings)?.0.compat))
+    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
 }
 
 fn reach_combos_as_hrc(

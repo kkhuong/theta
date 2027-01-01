@@ -231,14 +231,13 @@ fn kind(is: Kind, wanted: Kind, planes: bool) -> Result<(), Error> {
     if planes { Ok(()) } else { Err("planes: false".into()) }
 }
 
-/// What the caller of a save says beside what goes into the file as `settings`: the payoffs, the table and the mode, which the game's words take, and the
+/// What the caller of a save says beside what goes into the file as `settings`: the payoffs and the table, which the game's words take, and the
 /// parts of the summary only it knows. (Fixtures say none of it.)
 #[derive(Deserialize, Default)]
 #[serde(default)]
 pub struct Caller {
     pub payoffs: Option<Value>,
     pub table: Option<Value>,
-    pub mode: Value,
     pub summary: Option<theta_runtime::stored::SpotSummary>,
     /// What was typed.
     spot: Option<Typed>,
@@ -262,10 +261,10 @@ enum TypedAlgorithm {
 
 impl Caller {
     /// `kept`, what goes into the file, with these beside it, as a save takes them.
-    pub fn beside(kept: &impl Serialize, payoffs: Option<Value>, table: Option<Value>, mode: &str, summary: impl Serialize) -> Value {
+    pub fn beside(kept: &impl Serialize, payoffs: Option<Value>, table: Option<Value>, summary: impl Serialize) -> Value {
         let mut v = serde_json::json!(kept);
         if let Some(m) = v.as_object_mut() {
-            let beside = [("payoffs", payoffs), ("table", table), ("mode", Some(mode.into())), ("summary", Some(serde_json::json!(summary)))];
+            let beside = [("payoffs", payoffs), ("table", table), ("summary", Some(serde_json::json!(summary)))];
             m.extend(beside.into_iter().filter_map(|(k, x)| Some((k.to_string(), x?))));
         }
         v
@@ -278,7 +277,7 @@ impl Caller {
     /// The words that do not go into the file as they are.
     pub fn taken_out(mut settings: Value) -> Value {
         if let Some(s) = settings.as_object_mut() {
-            ["payoffs", "table", "mode", "summary"].iter().for_each(|k| drop(s.remove(*k)));
+            ["payoffs", "table", "summary"].iter().for_each(|k| drop(s.remove(*k)));
         }
         settings
     }

@@ -6,10 +6,10 @@
 // devices' iterations differ by more than a check step is marked `uneven`: its times are of different work, no ratio. Nothing is read from or written to the user's tuning file
 // or solve cache. Runs anywhere node and theta-website do.
 //
-//   node scripts/device-times.mjs THETA_WEBSITE OUT.jsonl [--only REGEX] [--street LIST] [--minutes N] [--reps N] [--hrc] [--tiny]
+//   node scripts/device-times.mjs THETA_WEBSITE OUT.jsonl [--only REGEX] [--street LIST] [--minutes N] [--reps N] [--tiny]
 //
 // Rivers run first, then turns, preflop and flops (the longest). --street river,turn: those only. --only: cells whose name matches. --minutes: no new cell after N minutes (default 120); a second run with the same OUT goes on
-// where it stopped. --hrc: HRC mode's cells instead. --tiny: a few iterations each, to check this script; its times mean nothing.
+// where it stopped. --tiny: a few iterations each, to check this script; its times mean nothing.
 // Spots: postflop chips with a pot of 1000 and 2000 behind unless named (no ante: dead money in the pot); preflop blinds 50/100, a BB
 // ante of 1bb posted first, from the stack. Times are ms: `solve` the run's own loop where the answer has one, `wall` the whole call.
 import { spawn } from 'node:child_process';
@@ -18,10 +18,10 @@ import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [bin, out, ...rest] = process.argv.slice(2);
-if (!out) { console.error('usage: node scripts/device-times.mjs THETA_WEBSITE OUT.jsonl [--only REGEX] [--minutes N] [--reps N] [--hrc] [--tiny]'); process.exit(2); }
+if (!out) { console.error('usage: node scripts/device-times.mjs THETA_WEBSITE OUT.jsonl [--only REGEX] [--minutes N] [--reps N] [--tiny]'); process.exit(2); }
 const opt = (n, d) => (rest.includes(`--${n}`) ? rest[rest.indexOf(`--${n}`) + 1] : d);
 const has = (n) => rest.includes(`--${n}`);
-const [only, reps, tiny, hrc] = [new RegExp(opt('only', '.')), Number(opt('reps', 3)), has('tiny'), has('hrc')];
+const [only, reps, tiny] = [new RegExp(opt('only', '.')), Number(opt('reps', 3)), has('tiny')];
 const ORDER = ['river', 'turn', 'preflop', 'flop'];
 const streets = opt('street', ORDER.join(',')).split(',');
 const CHECK_STEP = 10; // a 2-way solve's shortest distance between two exploitability checks
@@ -67,86 +67,82 @@ const mc = (n, stack, more = {}) => pre(n, stack, { engine: 'monte_carlo', seed:
 const cells = {};
 const street = (args) => { const b = args.board || args.flops?.[0]; return b ? { 6: 'flop', 8: 'turn', 10: 'river' }[b.length] : 'preflop'; };
 const cell = (name, op, args, more = {}) => { cells[name] = { op, args, street: street(args), devices: ['cpu', 'gpu'], ...more }; };
-if (hrc) {
-  cell('preflop enumerated, HRC mode, 6 players push/fold', 'nash', pre(6, 1200));
-} else {
-  // Table A: what is solved.
-  cell('2-way river', 'postflop_solve', two(RIVER));
-  cell('2-way turn', 'postflop_solve', two(TURN));
-  cell('2-way turn, big menu', 'postflop_solve', two(TURN, { stack: 5000, cap: 3, bets: menu('33,66,125,a', '60,a') }));
-  cell('2-way flop', 'postflop_solve', two(FLOP));
-  const report = (device) => ({ spot: { ...two(FLOP, { accuracy: 1.5 }), board: undefined, settle: false }, flops: ['Kh7d2c', '9s8s4d', 'AhJc5d', 'Qc6c3s'], refresh: true, lead_raise: '', device });
-  cell('report of 4 flops', 'postflop_report', report('cpu'), { devices: ['cpu', 'gpu', 'both'] });
-  cell('report of 4 flops, player model', 'postflop_report', { ...report('cpu'), villain_model: { model, player: 'ip' } }, { devices: ['cpu', 'gpu', 'both'], base: 'report of 4 flops' });
-  cell('3-way river', 'postflop_solve_multiway', multi('Ks8d4c7h2s'));
-  cell('3-way turn', 'postflop_solve_multiway', multi('Qh9c5d2s'));
-  cell('3-way flop', 'postflop_solve_multiway', multi('Kc7h4s'));
-  cell('4-way river', 'postflop_solve_multiway', multi('Ks8d4c7h2s', { iterations: tiny ? 1 : 3 }, 4), { devices: ['cpu'], reps: 1 });
-  for (const n of [3, 6, 9]) cell(`preflop enumerated, ${n} players push/fold`, 'nash', pre(n, 1200));
-  cell('preflop enumerated, 6 players raise tree, CFR+', 'nash', pre(6, 2500, { ...raise, algorithm: 'cfr_plus', iterations: tiny ? 2 : 100 }));
-  for (const n of [3, 6, 9]) cell(`preflop Monte Carlo, ${n} players push/fold`, 'nash', mc(n, 1200));
-  // Table B: a feature against the same solve without it.
-  for (const [at, board] of [['river', RIVER], ['turn', TURN], ['flop', FLOP]]) {
-    const base = `2-way ${at}`;
-    // On a flop only what may differ from a turn: a flop takes seconds to minutes.
-    for (const [name, e] of Object.entries(EQUITY)) if (at !== 'flop' || name === 'ICM') cell(`${base}, ${name}`, 'postflop_solve', two(board, e), { base });
-    for (const m of at === 'flop' ? ['marginal'] : ['marginal', 'separable', 'exact']) cell(`${base}, bunching ${m}`, 'postflop_solve', two(board, fold(m)), { base });
-    if (at !== 'flop') cell(`${base}, exact bunching with ICM`, 'postflop_solve', two(board, { ...fold('exact'), ...EQUITY.ICM }), { base });
-    for (const [name, s] of [['low memory', { low_memory: true }], ['16-bit', { storage: '16bit' }], ['compact', { storage: 'compact' }], ['compact, averaged', { storage: 'compact_avg' }]]) cell(`${base}, ${name}`, 'postflop_solve', two(board, s), { base });
-    cell(`${base}, averaging t^2`, 'postflop_solve', two(board, { cfr_variant: 'dcfr' }), { base });
-    cell(`${base}, averaging t^4`, 'postflop_solve', two(board, { cfr_variant: 'dcfr-g4' }), { base });
-    // After the solve: only the solve after the change is timed.
-    const lock = (l) => ['postflop_lock', { line: '', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000, ...l }];
-    cell(`${base}, one nodelock`, 'postflop_solve', two(board), { base, after: lock({ strategy: { all: at === 'flop' ? [0.5, 0.25, 0.25] : [0.4, 0.2, 0.2, 0.2] } }) });
-    cell(`${base}, frequency target`, 'postflop_solve', two(board), { base, after: lock({ frequency: { action: 'check', frequency: 0.5 } }) });
-    cell(`${base}, player model`, 'postflop_solve', two(board), { base, after: ['postflop_play_as_model', { model, player: 'ip', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000 }] });
-  }
-  // Suit symmetry: the same board with and without the reduced tree. Dead-card rivers: ranges that leave whole ranks out.
-  for (const [name, b] of [['rainbow', 'Kh7d2c'], ['two-tone', 'Kh7h2c'], ['paired', 'KhKd7c'], ['monotone', 'Kh7h2h']]) {
-    cell(`2-way flop ${name}, every suit written out`, 'postflop_solve', two(b, { isomorphic: false }));
-    cell(`2-way flop ${name}, suit symmetry`, 'postflop_solve', two(b), { base: `2-way flop ${name}, every suit written out` });
-  }
-  cell('2-way flop monotone, suit symmetry, 16-bit', 'postflop_solve', two('Kh7h2h', { storage: '16bit' }), { base: '2-way flop monotone, suit symmetry' });
-  // 3-way features.
-  for (const [at, b, sizes] of [['river', 'Ks8d4c7h2s', 'b6'], ['turn', 'Qh9c5d2s', 'b8']]) {
-    const [base, o] = [`3-way ${at}`, { base: `3-way ${at}` }];
-    const add = (name, more, extra = {}) => cell(`${base}, ${name}`, 'postflop_solve_multiway', multi(b, more), { ...o, ...extra });
-    const icm = { model: 'icm', payouts: PAY };
-    add('rake', { rake: { fraction: 0.05, cap: 3 } });
-    add('ICM', { equity: icm, ...others });
-    add('satellite', { equity: { model: 'satellite', seats: 2, seat_value: 100 }, ...others });
-    add('bounty, plain', { equity: { ...icm, bounty: { type: 'knockout', amount: 10 } }, ...others });
-    add('bounty, progressive', { equity: { ...icm, bounty: { type: 'progressive', bounties: [10, 15, 10, 20, 5], factor: 0.5 } }, ...others });
-    add('MTT ICM, 200 others', { equity: { model: 'mtt_icm', payouts: LONG, other_stacks: field }, ...others });
-    for (const d of [1, 2, 3]) cell(`${base}, FGS depth ${d}`, 'postflop_solve_multiway', seats3(multi(b, { equity: { model: 'fgs', payouts: PAY, depth: d } })), o);
-    add('bunching marginal', { bunching: { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 40 } });
-    add('32-bit', { compress: false });
-    add('low memory', { low_memory: true });
-    add('averaging t^4', { algorithm: 'dcfr-g4' });
-    add('nodelock', { locks: [{ line: '', player: 'BB', strategy: { x: BTN, [sizes]: '22+' } }] });
-  }
-  cell('3-way turn two-tone, every suit written out', 'postflop_solve_multiway', multi('Qh9h5d2s', { isomorphism: false }));
-  cell('3-way turn two-tone, suit symmetry', 'postflop_solve_multiway', multi('Qh9h5d2s'), { base: '3-way turn two-tone, every suit written out' });
-  cell('3-way flop, ICM', 'postflop_solve_multiway', multi('Kc7h4s', { equity: { model: 'icm', payouts: PAY }, ...others }), { base: '3-way flop' });
-  cell('2-way turn two-tone, every suit written out', 'postflop_solve', two('Kh7h2c5s', { isomorphic: false }));
-  cell('2-way turn two-tone, suit symmetry', 'postflop_solve', two('Kh7h2c5s'), { base: '2-way turn two-tone, every suit written out' });
-  // Preflop features.
-  const [b6, m6] = ['preflop enumerated, 6 players push/fold', 'preflop Monte Carlo, 6 players push/fold'];
-  cell(`${b6}, bunching off`, 'nash', pre(6, 1200, { bunching: 'none' }), { base: b6 });
-  for (const [name, e] of [['ICM', { model: 'icm', payouts: PAY }], ['bounty, progressive', { model: 'icm', payouts: PAY, bounty: { type: 'progressive', bounties: [10, 15, 10, 20, 5, 10], factor: 0.5 } }], ['satellite', { model: 'satellite', seats: 3, seat_value: 100 }], ['MTT ICM, 200 others', { model: 'mtt_icm', payouts: LONG, other_stacks: field }]]) {
-    cell(`${b6}, ${name}`, 'nash', pre(6, 1200, { equity: e }), { base: b6 });
-    cell(`${m6}, ${name}`, 'nash', mc(6, 1200, { equity: e }), { base: m6 });
-  }
-  for (const [n, d] of [[3, 1], [3, 2], [3, 3], [3, 6], [4, 3], [6, 1], [6, 2], [6, 3], [9, 1], [9, 2]]) {
-    const p = Array.from({ length: Math.min(n, 5) }, (_, i) => [50, 30, 20, 12, 8][i]).slice(0, n);
-    cell(`preflop enumerated, ${n} players push/fold, FGS depth ${d}`, 'nash', pre(n, 1200, { equity: { model: 'fgs', payouts: p, depth: d } }), { base: `preflop enumerated, ${n} players push/fold`, reps: d * n >= 15 ? 1 : reps });
-  }
-  cell(`${b6}, FGS depth 2, bounty`, 'nash', pre(6, 1200, { equity: { model: 'fgs', payouts: PAY, depth: 2, bounty: { type: 'knockout', amount: 10 } } }), { base: b6 });
+// Table A: what is solved.
+cell('2-way river', 'postflop_solve', two(RIVER));
+cell('2-way turn', 'postflop_solve', two(TURN));
+cell('2-way turn, big menu', 'postflop_solve', two(TURN, { stack: 5000, cap: 3, bets: menu('33,66,125,a', '60,a') }));
+cell('2-way flop', 'postflop_solve', two(FLOP));
+const report = (device) => ({ spot: { ...two(FLOP, { accuracy: 1.5 }), board: undefined, settle: false }, flops: ['Kh7d2c', '9s8s4d', 'AhJc5d', 'Qc6c3s'], refresh: true, lead_raise: '', device });
+cell('report of 4 flops', 'postflop_report', report('cpu'), { devices: ['cpu', 'gpu', 'both'] });
+cell('report of 4 flops, player model', 'postflop_report', { ...report('cpu'), villain_model: { model, player: 'ip' } }, { devices: ['cpu', 'gpu', 'both'], base: 'report of 4 flops' });
+cell('3-way river', 'postflop_solve_multiway', multi('Ks8d4c7h2s'));
+cell('3-way turn', 'postflop_solve_multiway', multi('Qh9c5d2s'));
+cell('3-way flop', 'postflop_solve_multiway', multi('Kc7h4s'));
+cell('4-way river', 'postflop_solve_multiway', multi('Ks8d4c7h2s', { iterations: tiny ? 1 : 3 }, 4), { devices: ['cpu'], reps: 1 });
+for (const n of [3, 6, 9]) cell(`preflop enumerated, ${n} players push/fold`, 'nash', pre(n, 1200));
+cell('preflop enumerated, 6 players raise tree, CFR+', 'nash', pre(6, 2500, { ...raise, algorithm: 'cfr_plus', iterations: tiny ? 2 : 100 }));
+for (const n of [3, 6, 9]) cell(`preflop Monte Carlo, ${n} players push/fold`, 'nash', mc(n, 1200));
+// Table B: a feature against the same solve without it.
+for (const [at, board] of [['river', RIVER], ['turn', TURN], ['flop', FLOP]]) {
+  const base = `2-way ${at}`;
+  // On a flop only what may differ from a turn: a flop takes seconds to minutes.
+  for (const [name, e] of Object.entries(EQUITY)) if (at !== 'flop' || name === 'ICM') cell(`${base}, ${name}`, 'postflop_solve', two(board, e), { base });
+  for (const m of at === 'flop' ? ['marginal'] : ['marginal', 'separable', 'exact']) cell(`${base}, bunching ${m}`, 'postflop_solve', two(board, fold(m)), { base });
+  if (at !== 'flop') cell(`${base}, exact bunching with ICM`, 'postflop_solve', two(board, { ...fold('exact'), ...EQUITY.ICM }), { base });
+  for (const [name, s] of [['low memory', { low_memory: true }], ['16-bit', { storage: '16bit' }], ['compact', { storage: 'compact' }], ['compact, averaged', { storage: 'compact_avg' }]]) cell(`${base}, ${name}`, 'postflop_solve', two(board, s), { base });
+  cell(`${base}, averaging t^2`, 'postflop_solve', two(board, { cfr_variant: 'dcfr' }), { base });
+  cell(`${base}, averaging t^4`, 'postflop_solve', two(board, { cfr_variant: 'dcfr-g4' }), { base });
+  // After the solve: only the solve after the change is timed.
+  const lock = (l) => ['postflop_lock', { line: '', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000, ...l }];
+  cell(`${base}, one nodelock`, 'postflop_solve', two(board), { base, after: lock({ strategy: { all: at === 'flop' ? [0.5, 0.25, 0.25] : [0.4, 0.2, 0.2, 0.2] } }) });
+  cell(`${base}, frequency target`, 'postflop_solve', two(board), { base, after: lock({ frequency: { action: 'check', frequency: 0.5 } }) });
+  cell(`${base}, player model`, 'postflop_solve', two(board), { base, after: ['postflop_play_as_model', { model, player: 'ip', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000 }] });
 }
+// Suit symmetry: the same board with and without the reduced tree. Dead-card rivers: ranges that leave whole ranks out.
+for (const [name, b] of [['rainbow', 'Kh7d2c'], ['two-tone', 'Kh7h2c'], ['paired', 'KhKd7c'], ['monotone', 'Kh7h2h']]) {
+  cell(`2-way flop ${name}, every suit written out`, 'postflop_solve', two(b, { isomorphic: false }));
+  cell(`2-way flop ${name}, suit symmetry`, 'postflop_solve', two(b), { base: `2-way flop ${name}, every suit written out` });
+}
+cell('2-way flop monotone, suit symmetry, 16-bit', 'postflop_solve', two('Kh7h2h', { storage: '16bit' }), { base: '2-way flop monotone, suit symmetry' });
+// 3-way features.
+for (const [at, b, sizes] of [['river', 'Ks8d4c7h2s', 'b6'], ['turn', 'Qh9c5d2s', 'b8']]) {
+  const [base, o] = [`3-way ${at}`, { base: `3-way ${at}` }];
+  const add = (name, more, extra = {}) => cell(`${base}, ${name}`, 'postflop_solve_multiway', multi(b, more), { ...o, ...extra });
+  const icm = { model: 'icm', payouts: PAY };
+  add('rake', { rake: { fraction: 0.05, cap: 3 } });
+  add('ICM', { equity: icm, ...others });
+  add('satellite', { equity: { model: 'satellite', seats: 2, seat_value: 100 }, ...others });
+  add('bounty, plain', { equity: { ...icm, bounty: { type: 'knockout', amount: 10 } }, ...others });
+  add('bounty, progressive', { equity: { ...icm, bounty: { type: 'progressive', bounties: [10, 15, 10, 20, 5], factor: 0.5 } }, ...others });
+  add('MTT ICM, 200 others', { equity: { model: 'mtt_icm', payouts: LONG, other_stacks: field }, ...others });
+  for (const d of [1, 2, 3]) cell(`${base}, FGS depth ${d}`, 'postflop_solve_multiway', seats3(multi(b, { equity: { model: 'fgs', payouts: PAY, depth: d } })), o);
+  add('bunching marginal', { bunching: { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 40 } });
+  add('32-bit', { compress: false });
+  add('low memory', { low_memory: true });
+  add('averaging t^4', { algorithm: 'dcfr-g4' });
+  add('nodelock', { locks: [{ line: '', player: 'BB', strategy: { x: BTN, [sizes]: '22+' } }] });
+}
+cell('3-way turn two-tone, every suit written out', 'postflop_solve_multiway', multi('Qh9h5d2s', { isomorphism: false }));
+cell('3-way turn two-tone, suit symmetry', 'postflop_solve_multiway', multi('Qh9h5d2s'), { base: '3-way turn two-tone, every suit written out' });
+cell('3-way flop, ICM', 'postflop_solve_multiway', multi('Kc7h4s', { equity: { model: 'icm', payouts: PAY }, ...others }), { base: '3-way flop' });
+cell('2-way turn two-tone, every suit written out', 'postflop_solve', two('Kh7h2c5s', { isomorphic: false }));
+cell('2-way turn two-tone, suit symmetry', 'postflop_solve', two('Kh7h2c5s'), { base: '2-way turn two-tone, every suit written out' });
+// Preflop features.
+const [b6, m6] = ['preflop enumerated, 6 players push/fold', 'preflop Monte Carlo, 6 players push/fold'];
+cell(`${b6}, bunching off`, 'nash', pre(6, 1200, { bunching: 'none' }), { base: b6 });
+for (const [name, e] of [['ICM', { model: 'icm', payouts: PAY }], ['bounty, progressive', { model: 'icm', payouts: PAY, bounty: { type: 'progressive', bounties: [10, 15, 10, 20, 5, 10], factor: 0.5 } }], ['satellite', { model: 'satellite', seats: 3, seat_value: 100 }], ['MTT ICM, 200 others', { model: 'mtt_icm', payouts: LONG, other_stacks: field }]]) {
+  cell(`${b6}, ${name}`, 'nash', pre(6, 1200, { equity: e }), { base: b6 });
+  cell(`${m6}, ${name}`, 'nash', mc(6, 1200, { equity: e }), { base: m6 });
+}
+for (const [n, d] of [[3, 1], [3, 2], [3, 3], [3, 6], [4, 3], [6, 1], [6, 2], [6, 3], [9, 1], [9, 2]]) {
+  const p = Array.from({ length: Math.min(n, 5) }, (_, i) => [50, 30, 20, 12, 8][i]).slice(0, n);
+  cell(`preflop enumerated, ${n} players push/fold, FGS depth ${d}`, 'nash', pre(n, 1200, { equity: { model: 'fgs', payouts: p, depth: d } }), { base: `preflop enumerated, ${n} players push/fold`, reps: d * n >= 15 ? 1 : reps });
+}
+cell(`${b6}, FGS depth 2, bounty`, 'nash', pre(6, 1200, { equity: { model: 'fgs', payouts: PAY, depth: 2, bounty: { type: 'knockout', amount: 10 } } }), { base: b6 });
 
 // ---------------------------------------------------------------- running them
 const scratch = mkdtempSync(join(tmpdir(), 'theta-times-'));
-const env = { ...process.env, THETA_TUNE: 'off', THETA_CACHE: 'off', THETA_HEAD_START: '0', THETA_TUNING_FILE: join(scratch, 'tuning.json'), THETA_COMPAT: hrc ? 'hrc' : 'fixed', THETA_NO_UPDATE_CHECK: '1' };
+const env = { ...process.env, THETA_TUNE: 'off', THETA_CACHE: 'off', THETA_HEAD_START: '0', THETA_TUNING_FILE: join(scratch, 'tuning.json'), THETA_NO_UPDATE_CHECK: '1' };
 for (const k of ['THETA_DEVICE', 'THETA_BATCH_DEVICE', 'THETA_THREADS']) delete env[k];
 const port = 20000 + (process.pid % 20000);
 const server = spawn(bin, ['http', '--addr', `127.0.0.1:${port}`, '--root', scratch], { env, stdio: 'ignore' });
@@ -189,7 +185,7 @@ async function timedRun(c, device, handle) {
 }
 const [, about] = await call('tune', { show: true });
 const done = new Set(existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.cell).map((x) => x.cell) : []);
-const machine = { cpu: cpus()[0]?.model, threads: about.limits.threads, gpu: about.gpu.adapter, load: about.limits.load_1m, theta: about.fingerprint.theta_version, compat: env.THETA_COMPAT, tiny, at: new Date().toISOString() };
+const machine = { cpu: cpus()[0]?.model, threads: about.limits.threads, gpu: about.gpu.adapter, load: about.limits.load_1m, theta: about.fingerprint.theta_version, tiny, at: new Date().toISOString() };
 appendFileSync(out, `${JSON.stringify({ machine })}\n`);
 console.log(JSON.stringify(machine));
 let left = 0;

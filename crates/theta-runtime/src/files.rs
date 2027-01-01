@@ -416,6 +416,20 @@ pub fn portable_name(name: &str) -> String {
     }
 }
 
+/// The files under `dir`, in its folders too, whose name ends with one of `extensions`. None where there is no such folder.
+#[cfg(test)]
+pub(crate) fn all_under(dir: &Path, extensions: &[&str]) -> Vec<PathBuf> {
+    let mut found = vec![];
+    for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
+        if path.is_dir() {
+            found.extend(all_under(&path, extensions));
+        } else if path.extension().is_some_and(|x| extensions.iter().any(|e| x == *e)) {
+            found.push(path);
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

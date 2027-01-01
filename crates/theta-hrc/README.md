@@ -23,12 +23,6 @@ HRC's recorded answers (`tests/data/`). Left with their crates, because they sha
 theta-preflop's `abstraction_dump` example and `abstraction_fixtures` test (their helper also serves the engine's
 `mc_fixtures`), theta-library's `lib_cases` (theta-library sits above this crate) and theta-script's `script_tree`.
 
-**Not here, on purpose:** HRC mode inside the engines and foundations (`THETA_COMPAT=hrc`, HRC's own bugs reproduced):
-because engines may not depend on a compatibility crate, they take it as an explicit option
-(`theta_runtime::compat::Compat`, the hand's `HandSetup::compat` or an argument; refactor phase 6), which the
-programs and the API set from the process-wide mode. The 34 checks, file by file, and where each takes the mode from:
-[results/refactor_phase6_hrc_option_2026-12-17](../../results/refactor_phase6_hrc_option_2026-12-17/README.md).
-
 Tests: `cargo test --profile fast-test -p theta-hrc` (files written by HRC's own save code read into a solver that
 matches what HRC held and written back with the same nodes; `.hrcz -> .theta -> .hrcz` byte-identical; the viewer;
 the harness replays). The file-format goldens are theta-api's `golden_formats` (`.hrcz` / `.hrcv` among them).

@@ -50,6 +50,7 @@ pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;
 use schemas::*;
+pub(crate) use selection::decision_typed;
 
 fn strip(path: &str) -> &str {
     path.trim().trim_start_matches('[').trim_end_matches(']').trim()
@@ -61,7 +62,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     }
     let node = selection::decision(solver, &lock.node)?;
     let action = selection::action(solver, node, &lock.action)?;
-    let range = theta_preflop::range::parse_whole(&lock.range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
+    let range = theta_preflop::range::parse_whole(&lock.range).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -284,7 +285,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<theta_runtime::d
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device)?;
     let class = solver.gpu_class();
-    let d = nash_gpu::decide(requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
+    let d = nash_gpu::decide(requested, &class, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }
@@ -402,7 +403,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     };
     let list = called.list(None, None, None)?;
     let json_settings = exact::with_the_list(json_settings, &list)?;
-    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal(called.setup.compat))?;
+    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal())?;
     let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
     rules_error(called.script.as_deref())?;
     let mut solver = solver?;

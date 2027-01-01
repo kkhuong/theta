@@ -12,13 +12,9 @@ use theta_runtime::choice::{self, Asked};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::support::{refusal, Ask, Method, Solver};
 
-/// What `cfr_variant` auto runs in a solve with averages. HRC mode keeps t^2 on every flop, as before 2026-12-24.
+/// What `cfr_variant` auto runs in a solve with averages.
 fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
-    let cards = crate::mode::board_cards(board);
-    if cards == 3 && theta_runtime::compat::hrc() {
-        return CfrVariant::Dcfr;
-    }
-    CfrVariant::automatic(cards, pot, stack)
+    CfrVariant::automatic(crate::mode::board_cards(board), pot, stack)
 }
 
 /// What is said where `variant` was asked to prune, by a call or by a file, and does not: the engine's rule (`KernelOptions::as_run`).
@@ -179,7 +175,7 @@ mod tests {
     use super::*;
 
     /// What a saved spot runs when it is opened again: the weight it was built with, named only where today's rule differs.
-    /// (Turns and rivers here: flops depend on the process-wide HRC mode, theta-api's tests/flop_default_weight*.rs.)
+    /// (Turns and rivers; flops: theta-api's tests/flop_default_weight.rs.)
     #[test]
     fn a_saved_solve_keeps_its_weight() {
         let spec = |board: &str, more: Value| {

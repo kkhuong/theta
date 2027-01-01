@@ -370,20 +370,10 @@ mod tests {
             // A refusal: fictitious play on a raise tree, whose answers differ (`nash_gpu::exact`).
             ("theta-preflop/src/nash_gpu.rs", 1),
         ];
-        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    files(&p, out);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    out.push(p);
-                }
-            }
-        }
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut all = Vec::new();
         for c in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
-            files(&c.path().join("src"), &mut all);
+            all.extend(crate::files::all_under(&c.path().join("src"), &["rs"]));
         }
         if all.is_empty() {
             eprintln!("no source tree here: skipped");

@@ -69,6 +69,18 @@ pub(crate) fn decision(tree: &dyn Shape, selector: &Selector) -> Result<usize, S
     }
 }
 
+/// The decision a text names, of `order`, the decisions as they are listed: its position among them, or its path; the first node if empty.
+pub(crate) fn decision_typed<'a>(text: &str, setup: &HandSetup, order: &[usize], path: impl Fn(usize) -> &'a Vec<Action> + Copy) -> Result<usize, String> {
+    let text = text.trim();
+    match text.parse::<usize>() {
+        Ok(index) => order.get(index).copied().ok_or_else(|| format!("there are only {} decisions", order.len())),
+        Err(_) if text.is_empty() => Ok(0),
+        Err(_) => Named::new(text)
+            .find(setup, order.iter().map(|&i| (i, &[][..], &path(i)[..])))
+            .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
+    }
+}
+
 /// Position of the action of the decision `node` a selector names.
 pub(crate) fn action(tree: &dyn Shape, node: usize, selector: &Selector) -> Result<usize, String> {
     let children = tree.children(node).unwrap_or(&[]);

@@ -20,7 +20,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   RUST_BACKTRACE: "1"
-  THETA_COMPAT: hrc
   # A missing adapter fails the tests instead of skipping them.
   THETA_GPU_TEST: "1"
 

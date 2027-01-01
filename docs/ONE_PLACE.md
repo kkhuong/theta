@@ -61,7 +61,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
-- a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
+- a decision or an action of a hand before the flop by its name or number: `theta-api/src/nash/selection.rs: decision, action`; the rule for names and for two actions being the same: `theta-preflop/src/betting.rs: Named, is`
 
 ## Small, equal, exact enough
 - small numbers of the study services (nothing to divide by, worth a sentence, a mistake): `theta-study/src/tolerances.rs: NOT_ZERO, WORTH_SAYING, LOSES`

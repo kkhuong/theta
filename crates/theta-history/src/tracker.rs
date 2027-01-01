@@ -21,7 +21,6 @@ use super::sites::State;
 use super::{parser, Hand, Import, Site, Tournament};
 use theta_preflop::hands::class_name;
 use theta_preflop::range::Range;
-use theta_runtime::compat;
 
 /// The filter of HRC's tracker import (`HandQueryFilter`). `None` means
 /// "not used". Hold'em Manager 2 only honours `since`, `until`,
@@ -319,72 +318,30 @@ pub struct Converted {
 const HOUR_MS: i64 = 3_600_000;
 
 /// Hold'em Manager 2 rows to hands (the loop of `C_pQ_.m2182_a`). Every
-/// parser of the row's site is tried; in HRC mode ([`theta_runtime::compat`]) each
-/// one that fails is logged with the hand's text, also when a later one
-/// reads it; fixed, a hand is logged once, when no parser reads it. With a time offset the dates of the hand and of its
+/// parser of the row's site is tried; a hand none of them reads is logged with its text.
+/// With a time offset the dates of the hand and of its
 /// tournament are shifted. Hands of one tournament (same number) share one
-/// record spanning all of them, as after a file import.
-///
-/// In HRC mode, `Err` where HRC's import dies: a hand without a date (with
-/// a time offset) or without a tournament. Otherwise such a hand is
-/// imported with the date or tournament left empty, as a file import does.
-pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, String> {
-    let shift = HOUR_MS * i64::from(time_offset);
-    let mut state = State::default();
+/// record spanning all of them, as after a file import. A hand without a date or a
+/// tournament is imported with those left empty, as a file import does.
+pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Converted {
+    let mut reader = Reader::new(time_offset);
     let mut out = Import::default();
-    let mut log = String::new();
     for row in rows {
-        let mut found = None;
-        for &site in hem2_sites(row.pokersite_id) {
-            match crate::antes::settled(parser(site).parse(&row.handhistory, &mut state)) {
-                Ok(hand) => {
-                    found = Some(hand);
-                    break;
-                }
-                Err(_) if compat::hrc() => {
-                    log.push_str("Failed to parse hand:\n");
-                    log.push_str(java_trim(&row.handhistory));
-                    log.push_str("\n\n");
-                }
-                Err(_) => {}
-            }
-        }
-        if found.is_none() && !compat::hrc() {
-            log.push_str("Failed to parse hand:\n");
-            log.push_str(java_trim(&row.handhistory));
-            log.push_str("\n\n");
-        }
-        let Some(mut hand) = found else { continue };
-        if time_offset != 0 {
-            hand.date = match hand.date {
-                Some(date) => Some(date + shift),
-                None if compat::hrc() => {
-                    return Err("a hand without a date (HRC's import fails here)".into())
-                }
-                None => None,
-            };
-            if let Some(t) = &mut hand.tournament {
-                t.first_hand = t.first_hand.map(|d| d + shift);
-                t.last_hand = t.last_hand.map(|d| d + shift);
-            }
-        }
-        match &hand.tournament {
-            Some(t) if t.first_hand.is_some() && t.last_hand.is_some() => {}
-            _ if !compat::hrc() => {}
-            _ => {
-                return Err(
-                    "a hand without a tournament or tournament dates (HRC's import fails here)"
-                        .into(),
-                )
-            }
+        let sites = hem2_sites(row.pokersite_id);
+        let Some(mut hand) = reader.read(sites, &row.handhistory, "") else {
+            continue;
+        };
+        if let Some(t) = &mut hand.tournament {
+            t.first_hand = t.first_hand.map(|d| d + reader.shift);
+            t.last_hand = t.last_hand.map(|d| d + reader.shift);
         }
         out.hands.push(hand);
     }
     out.merge_tournaments();
-    Ok(Converted {
+    Converted {
         hands: out.hands,
-        log,
-    })
+        log: reader.log,
+    }
 }
 
 /// PokerTracker 4 rows to hands (the loop of `C_pR_.m2182_a`). The first
@@ -393,45 +350,26 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
 /// tournament comes from the row, not from the hand's text, one record per
 /// `id_tourney` (that of its first row).
 ///
-/// The query already adds the time offset to the tournament's dates and
-/// HRC adds it once more; so does HRC mode. Fixed, the tournament's dates
-/// are taken as the query gives them (the hand's own date, read from its
-/// text, is shifted once in both modes). A hand without a date is an `Err`
-/// in HRC mode, where HRC's import dies; otherwise its date stays empty.
-pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, String> {
-    let shift = HOUR_MS * i64::from(time_offset);
-    let tournament_shift = if compat::hrc() { shift } else { 0 };
-    let mut state = State::default();
+/// The query already adds the time offset to the tournament's dates, so they
+/// are taken as it gives them; the hand's own date is read from its
+/// text and shifted here. A hand without a date keeps it empty.
+pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Converted {
+    let mut reader = Reader::new(time_offset);
     let mut hands = Vec::new();
-    let mut log = String::new();
     let mut tournaments: Vec<(i32, Tournament)> = Vec::new();
     for row in rows {
-        let found = pt4_sites(row.id_site)
-            .iter()
-            .find_map(|&site| crate::antes::settled(parser(site).parse(&row.history, &mut state)).ok());
-        let Some(mut hand) = found else {
-            log.push_str(&format!(
-                "Failed to parse hand (PT4 site id: {}):\n",
-                row.id_site
-            ));
-            log.push_str(java_trim(&row.history));
-            log.push_str("\n\n");
+        let named = format!(" (PT4 site id: {})", row.id_site);
+        let sites = pt4_sites(row.id_site);
+        let Some(mut hand) = reader.read(sites, &row.history, &named) else {
             continue;
-        };
-        hand.date = match hand.date {
-            Some(date) => Some(date + shift),
-            None if compat::hrc() => {
-                return Err("a hand without a date (HRC's import fails here)".into())
-            }
-            None => None,
         };
         if !tournaments.iter().any(|(id, _)| *id == row.id_tourney) {
             tournaments.push((
                 row.id_tourney,
                 Tournament {
                     id: row.tourney_no.clone(),
-                    first_hand: Some(row.date_start + tournament_shift),
-                    last_hand: Some(row.date_end + tournament_shift),
+                    first_hand: Some(row.date_start),
+                    last_hand: Some(row.date_end),
                     buy_in: row.amt_buyin,
                     fee: row.amt_fee,
                     entrants: row.tourneysize,
@@ -444,7 +382,46 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, Strin
             .map(|(_, t)| t.clone());
         hands.push(hand);
     }
-    Ok(Converted { hands, log })
+    Converted {
+        hands,
+        log: reader.log,
+    }
+}
+
+/// Reads the texts of a query's rows, one after the other.
+struct Reader {
+    /// What the time offset adds to a date, in milliseconds.
+    shift: i64,
+    state: State,
+    /// HRC's log: an entry for each hand no parser reads.
+    log: String,
+}
+
+impl Reader {
+    fn new(time_offset: i32) -> Reader {
+        Reader {
+            shift: HOUR_MS * i64::from(time_offset),
+            state: State::default(),
+            log: String::new(),
+        }
+    }
+
+    /// The hand of a row's text, by the first of its site's parsers that reads it, its date
+    /// shifted. None: it is logged, with the site as `named`.
+    fn read(&mut self, sites: &[Site], history: &str, named: &str) -> Option<Hand> {
+        let hand = sites.iter().find_map(|&site| {
+            crate::antes::settled(parser(site).parse(history, &mut self.state)).ok()
+        });
+        let Some(mut hand) = hand else {
+            self.log.push_str(&format!(
+                "Failed to parse hand{named}:\n{}\n\n",
+                java_trim(history)
+            ));
+            return None;
+        };
+        hand.date = hand.date.map(|d| d + self.shift);
+        Some(hand)
+    }
 }
 
 /// `String.trim()`: characters up to U+0020 are cut from both ends.

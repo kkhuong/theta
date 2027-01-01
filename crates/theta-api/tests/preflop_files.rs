@@ -1,9 +1,8 @@
 //! A `.theta` file of a hand before the flop holds what the hand is built from (`settings.inputs`, theta-save's `inputs`): it opens as the same hand
-//! whatever the program fills in by then and by whichever rules it runs, solved again from its own list it gives the same numbers, and a setting that is
-//! lost or another is noticed. A program of its own: the defaults and the rules are the whole program's.
+//! whatever the program fills in by then, solved again from its own list it gives the same numbers, and a setting that is
+//! lost or another is noticed. A program of its own: the defaults are the whole program's.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 use theta_study::defaults::use_others;
 
 static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -58,28 +57,24 @@ fn a_file_opens_the_same_whatever_the_program_fills_in() {
     let d = theta_runtime::tempdir::TempDir::new("preflop-defaults");
     let file = d.join("x.theta").to_string_lossy().into_owned();
     let mut wrong = vec![];
-    for rules in [Compat::Fixed, Compat::Hrc] {
-        for (what, a) in hands() {
-            compat::set(rules);
-            use_others(false);
-            let solved = call("nash", &with(a, &json!({"save": file, "full": true}))).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let read = || {
-                let opened = call("load", &json!({"path": file, "full": true}))?;
-                let on = if what.starts_with("flops") { Value::Null } else { numbers(&call("load", &json!({"path": file, "full": true, "iterations": 500, "threads": 1}))?) };
-                let lazy = call("load", &json!({"path": file, "lazy": true, "nodes": {"open": ["[]"], "depth": 1}})).map_or(Value::Null, |v| numbers(&v));
-                Ok::<_, String>((json!([numbers(&opened), on, lazy]), notes(&opened)))
-            };
-            let (same, said) = read().unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(said, "", "{what}");
-            // (What was sampled is in the file in single precision, the starting values are as they were.)
-            assert_eq!(same[0][0], solved["start_equity"], "{what}");
-            use_others(true);
-            compat::set(if rules == Compat::Fixed { Compat::Hrc } else { Compat::Fixed });
-            match read() {
-                Ok((v, said)) if v == same && said.is_empty() => {}
-                Ok((_, said)) => wrong.push(format!("{what}, {rules:?}: other numbers ({said})")),
-                Err(e) => wrong.push(format!("{what}, {rules:?}: {e}")),
-            }
+    for (what, a) in hands() {
+        use_others(false);
+        let solved = call("nash", &with(a, &json!({"save": file, "full": true}))).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let read = || {
+            let opened = call("load", &json!({"path": file, "full": true}))?;
+            let on = if what.starts_with("flops") { Value::Null } else { numbers(&call("load", &json!({"path": file, "full": true, "iterations": 500, "threads": 1}))?) };
+            let lazy = call("load", &json!({"path": file, "lazy": true, "nodes": {"open": ["[]"], "depth": 1}})).map_or(Value::Null, |v| numbers(&v));
+            Ok::<_, String>((json!([numbers(&opened), on, lazy]), notes(&opened)))
+        };
+        let (same, said) = read().unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(said, "", "{what}");
+        // (What was sampled is in the file in single precision, the starting values are as they were.)
+        assert_eq!(same[0][0], solved["start_equity"], "{what}");
+        use_others(true);
+        match read() {
+            Ok((v, said)) if v == same && said.is_empty() => {}
+            Ok((_, said)) => wrong.push(format!("{what}: other numbers ({said})")),
+            Err(e) => wrong.push(format!("{what}: {e}")),
         }
     }
     use_others(false);
@@ -95,42 +90,39 @@ fn a_file_is_solved_again_from_its_own_list() {
     let file = d.join("x.theta").to_string_lossy().into_owned();
     let schema = theta_api::operations().into_iter().find(|o| o.name == "nash").unwrap().input_schema;
     let mut wrong = vec![];
-    for rules in [Compat::Fixed, Compat::Hrc] {
-        for (what, a) in hands() {
-            compat::set(rules);
-            use_others(false);
-            let first = call("nash", &with(a.clone(), &json!({"save": file, "full": true}))).unwrap();
-            let config = call("hand_config", &json!({"path": file})).unwrap();
-            assert_eq!(config["tree_restored"], true, "{what}: {}", config["notes"]);
-            let again = &config["nash"];
-            for part in ["tree", "postflop"] {
-                let named = again[part].as_object().unwrap();
-                let known = schema["properties"][part]["oneOf"].as_array().unwrap().iter().find(|v| v["properties"]["type"]["const"] == named["type"]);
-                for k in known.unwrap()["properties"].as_object().unwrap().keys() {
-                    // (A cap that is not there is none; where the tables are kept is this machine's; exact solves are not the leaf net's.)
-                    let left = !named.contains_key(k) && !["max_bet", "max_raises", "bet_increment", "min_bet", "cache_dir"].iter().any(|n| k.contains(n));
-                    if left {
-                        wrong.push(format!("{what}: {part}.{k} is not named"));
-                    }
+    for (what, a) in hands() {
+        use_others(false);
+        let first = call("nash", &with(a.clone(), &json!({"save": file, "full": true}))).unwrap();
+        let config = call("hand_config", &json!({"path": file})).unwrap();
+        assert_eq!(config["tree_restored"], true, "{what}: {}", config["notes"]);
+        let again = &config["nash"];
+        for part in ["tree", "postflop"] {
+            let named = again[part].as_object().unwrap();
+            let known = schema["properties"][part]["oneOf"].as_array().unwrap().iter().find(|v| v["properties"]["type"]["const"] == named["type"]);
+            for k in known.unwrap()["properties"].as_object().unwrap().keys() {
+                // (A cap that is not there is none; where the tables are kept is this machine's; exact solves are not the leaf net's.)
+                let left = !named.contains_key(k) && !["max_bet", "max_raises", "bet_increment", "min_bet", "cache_dir"].iter().any(|n| k.contains(n));
+                if left {
+                    wrong.push(format!("{what}: {part}.{k} is not named"));
                 }
             }
-            let mut call_again = with(again.clone(), &json!({"iterations": a["iterations"], "seed": 3, "threads": 1, "device": "cpu", "full": true}));
-            if what.starts_with("flops") {
-                call_again["postflop"]["cache_dir"] = json!("");
-            }
-            // (A method that was automatic is so again for a hand taken from a file, which may be changed: left out there. The file says which it was.)
-            if again["equity"]["model"] == "mtt_icm" {
-                assert!(again["equity"].get("method").is_none(), "{what}");
-                let list = theta_hrc::files::settings_of_file(&file).unwrap()["inputs"].clone();
-                assert_eq!(list["payoffs"]["method_chosen"], "auto", "{list}");
-                call_again["equity"]["method"] = list["payoffs"]["method"].clone();
-            }
-            use_others(true);
-            match call("nash", &call_again) {
-                Ok(v) if numbers(&v) == numbers(&first) => {}
-                Ok(_) => wrong.push(format!("{what}, {rules:?}: other numbers from {call_again}")),
-                Err(e) => wrong.push(format!("{what}, {rules:?}: {e} from {call_again}")),
-            }
+        }
+        let mut call_again = with(again.clone(), &json!({"iterations": a["iterations"], "seed": 3, "threads": 1, "device": "cpu", "full": true}));
+        if what.starts_with("flops") {
+            call_again["postflop"]["cache_dir"] = json!("");
+        }
+        // (A method that was automatic is so again for a hand taken from a file, which may be changed: left out there. The file says which it was.)
+        if again["equity"]["model"] == "mtt_icm" {
+            assert!(again["equity"].get("method").is_none(), "{what}");
+            let list = theta_hrc::files::settings_of_file(&file).unwrap()["inputs"].clone();
+            assert_eq!(list["payoffs"]["method_chosen"], "auto", "{list}");
+            call_again["equity"]["method"] = list["payoffs"]["method"].clone();
+        }
+        use_others(true);
+        match call("nash", &call_again) {
+            Ok(v) if numbers(&v) == numbers(&first) => {}
+            Ok(_) => wrong.push(format!("{what}: other numbers from {call_again}")),
+            Err(e) => wrong.push(format!("{what}: {e} from {call_again}")),
         }
     }
     use_others(false);
@@ -163,7 +155,6 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
 fn a_lost_setting_is_noticed() {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
-    compat::set(Compat::Fixed);
     use_others(false);
     let d = theta_runtime::tempdir::TempDir::new("preflop-lost");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
@@ -242,13 +233,12 @@ fn every_field_of_a_hand_is_in_its_fingerprint() {
             _ => f.push(at.into()),
         }
     }
-    const NAMES: [[&str; 2]; 8] = [["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["none", "single"], ["every_pot", "at_a_showdown"], ["hrc", "de"], ["fixed", "hrc"],
+    const NAMES: [[&str; 2]; 7] = [["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["none", "single"], ["every_pot", "at_a_showdown"], ["hrc", "de"],
         ["dealt", "in_the_deck"], ["leafnet", "realization"]];
     // What the hand as built is asked for itself: a change there has to be refused too.
     const BUILT: [&str; 5] = ["table", "start", "hands", "rake", "poker_game"];
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
-    compat::set(Compat::Fixed);
     use_others(false);
     let d = theta_runtime::tempdir::TempDir::new("preflop-fields");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
@@ -295,7 +285,6 @@ fn every_field_of_a_hand_is_in_its_fingerprint() {
 fn files_of_others_are_refused_in_words() {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
-    compat::set(Compat::Fixed);
     use_others(false);
     let d = theta_runtime::tempdir::TempDir::new("preflop-refused");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
@@ -367,7 +356,6 @@ fn files_of_others_are_refused_in_words() {
 fn a_hand_of_odd_amounts_comes_back_whole() {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
-    compat::set(Compat::Fixed);
     use_others(false);
     let d = theta_runtime::tempdir::TempDir::new("preflop-odd");
     let file = d.join("x.theta").to_string_lossy().into_owned();

@@ -180,11 +180,6 @@ pub(crate) fn steps_schema() -> Value {
     })
 }
 
-/// A range text as single-precision frequencies per class, read by the rules of the hand (its file's), whatever this program runs by.
-fn parse(range: &str, hand: &HandSetup) -> Result<[f32; NUM_CLASSES], String> {
-    theta_preflop::range::parse_whole(range, hand.compat)
-}
-
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.
 fn over_reach(range: &mut [f32; NUM_CLASSES], reach: &[f64]) {
     for h in 0..NUM_CLASSES {
@@ -252,7 +247,7 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 }
                 let node = selection::decision(solver, &s.node)?;
                 let action = selection::action(solver, node, &s.action)?;
-                let mut range = parse(&s.range, &solver.setup)?;
+                let mut range = theta_preflop::range::parse_whole(&s.range)?;
                 if s.of == LockOf::Range {
                     let actor = solver.nodes[node].decision().unwrap().actor;
                     over_reach(&mut range, &solver.reach_classes(node, actor));
@@ -276,7 +271,7 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Res
                 let before: Vec<bool> = (0..n).map(|a| solver.is_locked(node, a)).collect();
                 for (action, range) in s.ranges.iter().enumerate() {
                     if let Some(range) = range {
-                        nash_lock(solver, node, action, &parse(range, &solver.setup)?)?;
+                        nash_lock(solver, node, action, &theta_preflop::range::parse_whole(range)?)?;
                     }
                 }
                 if !s.lock {
@@ -349,10 +344,9 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
         return;
     }
     solver.changed_without_deals("reset without deals: the EVs are of the strategies before it; deal on");
-    let compat = solver.setup.compat;
     for node in &mut solver.nodes {
         if let theta_preflop::mc::NodeKind::Decision(decision) = &mut node.kind {
-            decision.reset(reset == ResetArg::All, compat);
+            decision.reset(reset == ResetArg::All);
         }
     }
     if reset == ResetArg::All {
@@ -365,11 +359,10 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
     if reset == ResetArg::None {
         return;
     }
-    let compat = solver.setup.compat;
     let mut stack = vec![node];
     while let Some(index) = stack.pop() {
         if let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[index].kind {
-            decision.reset(reset == ResetArg::All, compat);
+            decision.reset(reset == ResetArg::All);
             stack.extend(decision.children.iter().copied());
         }
     }
@@ -407,7 +400,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                 }
                 let node = selection::decision(solver, &s.node)?;
                 let action = selection::action(solver, node, &s.action)?;
-                let mut range = parse(&s.range, &solver.setup)?;
+                let mut range = theta_preflop::range::parse_whole(&s.range)?;
                 let actor = solver.nodes[node].decision().unwrap().actor;
                 over_reach(&mut range, &solver.reach_classes(node, actor));
                 mc_lock(solver, node, action, &range)?;

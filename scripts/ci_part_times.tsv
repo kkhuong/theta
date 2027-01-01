@@ -82,21 +82,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 0	0	0	2	theta-api::blinds	nothing_about_an_ante_is_guessed
 1	1	1	2	theta-api::blinds	the_next_hands_are_played_at_them
 5	6	10	4	theta-api::branch	viewer_save
-15	12	21	12	theta-api::bunching_default_fixed	a_default_turn_with_the_seats_folds
-0	0	0	1	theta-api::bunching_default_fixed	a_line_of_a_partial_tree_is_not_taken_for_closed
-1	1	1	1	theta-api::bunching_default_fixed	a_resolve_keeps_the_folds
-2	2	3	1	theta-api::bunching_default_fixed	a_save_keeps_what_was_used
-1	1	1	1	theta-api::bunching_default_fixed	auto_sizing_takes_bunching
-11	9	15	10	theta-api::bunching_default_fixed	every_operation_on_a_spot_follows_the_seats
-6	5	10	5	theta-api::bunching_default_fixed	every_operation_over_flops_names_the_doubtful_ones
-61	42	78	61	theta-api::bunching_default_fixed	my_hands_models_the_players_who_folded
-26	17	34	31	theta-api::bunching_default_fixed	narrow_folds_are_warned_of
-1	1	1	1	theta-api::bunching_default_fixed	resolving_twice_changes_nothing
-2	1	2	1	theta-api::bunching_default_fixed	seats_of_every_table_and_pot
-1	1	1	2	theta-api::bunching_default_fixed	seats_turn_bunching_on
-0	0	1	2	theta-api::bunching_default_fixed	the_ranges_line_says_who_folded
-2	2	3	1	theta-api::bunching_default_fixed	three_players_know_who_folded
-0	0	0	1	theta-api::bunching_default_fixed	two_typed_ranges_solve_without
 7	8	11	11	theta-api::bunching_exact_refused	a_refused_exact_is_kept_as_what_was_solved
 0	0	1	3	theta-api::bunching_exact_refused	why_explains_the_method_that_was_solved
 3	2	3	5	theta-api::cache_device_env	a_cached_answer_is_of_the_same_device_setting
@@ -107,7 +92,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 0	0	1	1	theta-api::cancel	the_enumerated_engine_can_be_stopped_before_it_iterates
 6	7	15	4	theta-api::cash_presets	presets_are_valid
 28	17	24	36	theta-api::changed_defaults	a_file_opens_the_same_whatever_the_defaults_are
-6	3	5	5	theta-api::changed_defaults	a_file_says_what_does_not_fit_and_decides_its_rules
 118	120	117	199	theta-api::changed_defaults	every_field_of_a_file_is_needed_and_used
 136	133	119	188	theta-api::changed_defaults	every_field_of_a_file_of_many_players_is_needed_and_used
 1	1	4	2	theta-api::check_timing	fixed_and_own_spacing_check_every_chunk
@@ -280,7 +264,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 9	7	6	5	theta-api::finer_unit	a_satellite_in_big_blinds_is_the_one_in_chips
 0	0	1	1	theta-api::finer_unit	a_two_way_file_keeps_its_grain
 5	3	3	5	theta-api::finer_unit	an_exact_file_keeps_its_grain
-5	4	12	6	theta-api::fixed_river_suits	files_keep_the_river_rule_they_were_solved_with
 5	4	7	6	theta-api::flop_default_weight	a_cached_t2_answer_is_not_the_new_default
 13	11	12	16	theta-api::flop_default_weight	a_cfr_of_another_variant_notes_no_weight
 61	43	71	79	theta-api::flop_default_weight	a_cfr_without_a_note_is_solved_with_the_default
@@ -294,7 +277,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 51	40	78	55	theta-api::flop_default_weight	nodelock_and_bunching_agree_with_t2
 33	26	45	47	theta-api::flop_default_weight	one_pot_behind_is_the_line
 21	18	35	29	theta-api::flop_default_weight	the_rest_is_as_it_was
-11	7	13	8	theta-api::flop_default_weight_hrc	hrc_mode_keeps_t2_on_flops
 60	45	55	27	theta-api::golden_api	api_golden_0
 79	49	159	37	theta-api::golden_api	api_golden_1
 96	66	117	74	theta-api::golden_api	api_golden_2
@@ -336,7 +318,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 32	25	26	192	theta-api::merged_pairs	a_seated_table_in_fine_amounts
 22	15	30	13	theta-api::merged_pairs	an_all_in_half_a_hundredth_short_does_not_reopen
 84	42	42	41	theta-api::merged_pairs	folders_with_every_payoff_in_fine_amounts
-0	0	1	2	theta-api::min_bet	a_file_of_before_solved_as_a_new_spot_says_what_changed
 42	38	74	59	theta-api::min_bet	no_bet_is_below_a_big_blind
 192	134	234	148	theta-api::min_bet	no_recipe_of_the_data_has_a_bet_below_a_big_blind
 0	0	0	1	theta-api::min_bet	the_answer_and_the_file_say_it
@@ -364,12 +345,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 9	10	12	14	theta-api::models_ops	report_against_a_player_model
 1	0	0	0	theta-api::models_ops	sweep_trades_exploit_for_safety
 1	1	1	1	theta-api::models_ops	trust_one_is_the_locked_solve_and_zero_the_unlocked
-1	1	1	1	theta-api::mtt_method_fixed	a_file_without_the_name_keeps_its_method
-15	16	35	9	theta-api::mtt_method_fixed	a_solve_goes_on_by_its_files_method
-11	9	18	7	theta-api::mtt_method_fixed	an_opened_hand_is_automatic_again
-17	11	18	12	theta-api::mtt_method_fixed	one_tournament_has_one_method_on_every_street
-2	1	1	3	theta-api::mtt_method_fixed	stacks_a_billion_apart_are_refused_in_plain_words
-2	1	2	1	theta-api::mtt_method_fixed	the_values_stay
 68	39	76	31	theta-api::multiway_bunching	cards_the_folded_players_must_hold_are_out_of_the_game
 10	6	11	5	theta-api::multiway_bunching	random_folds_are_the_identity
 21	10	21	8	theta-api::multiway_bunching	river_checkdown_matches_the_definition
@@ -567,7 +542,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 1	0	1	0	theta-api::reports	raise_sizes_follow_the_action_in_the_tree
 1	1	5	2	theta-api::research_methods	a_hidden_method_solves_and_its_file_goes_on_with_it
 19	12	52	14	theta-api::review_suit_twins	the_reduced_answer_holds_on_the_full_tree
-0	1	1	1	theta-api::rules_of_a_file	settings_of_other_rules_are_not_solved_by_these
 2	2	1	1	theta-api::satellite	milestone_satellite
 1	1	1	1	theta-api::satellite	satellite_shorthand_is_flat_icm
 1	0	1	1	theta-api::saved_files	a_field_that_would_be_passed_over_in_silence_is_decided_on
@@ -579,8 +553,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 8	4	4	5	theta-api::saved_files	three_and_four_players_round_trip_in_every_storage
 0	0	1	1	theta-api::saved_without_vulkan	a_save_opens_for_gpu_only_without_a_gpu_and_solving_on_says_why
 6	3	4	4	theta-api::seeds	mccfr_goes_on_with_its_own_numbers
-5	3	6	3	theta-api::selfplay	raked_cash_game_with_postflop_play
-4	2	4	2	theta-api::selfplay_fixed	written_hands_read_back_and_balance
 3	1	2	3	theta-api::settled_root	a_spot_that_does_not_settle_is_flagged
 1	0	1	1	theta-api::settled_root	a_spot_that_settles
 2	1	2	2	theta-api::settled_root	every_storage
@@ -964,7 +936,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 1	1	1	1	theta-preflop::bet_caps	capped_monte_carlo_settles
 10	10	13	16	theta-preflop::bet_caps	every_decision_keeps_the_caps
 13	11	15	21	theta-preflop::bet_caps	preset_games_bet_in_steps
-10	8	4	5	theta-preflop::compat_one_process	hrc_and_fixed_mode_in_one_process
 7	8	8	12	theta-preflop::dealt	values_and_folds_are_those_of_dealt_cards
 81	62	53	88	theta-preflop::fgs_batch	eight_and_nine_players
 70	61	49	84	theta-preflop::fgs_batch	five_and_six_players
@@ -974,12 +945,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 9	8	4	31	theta-preflop::fgs_batch	three_and_four_players_deep
 1	1	0	2	theta-preflop::fgs_seating	short_stacks_share_out_the_prizes
 1	1	0	1	theta-preflop::fgs_seating	the_next_hand_is_seated_by_the_rules
-0	1	0	0	theta-preflop::fixed_branch_sampling	every_deal_below_a_node_updates_it
-233	247	97	210	theta-preflop::fixed_enumerated	equal_blinds_are_solved
-2	1	1	1	theta-preflop::fixed_mc_runouts	runouts_are_repeatable_and_closer_to_the_exact_answer
-30	16	67	19	theta-preflop::fixed_river_relaxed	bucket_counts_shrink_never_grow
-5	2	9	3	theta-preflop::fixed_river_relaxed	choice_of_rule_in_a_calculation
-2	1	3	1	theta-preflop::fixed_river_relaxed	isomorphic_runouts_share_buckets
 1	0	1	0	theta-preflop::fuzz_findings	a_long_solve_survives_rounding
 1	1	1	0	theta-preflop::fuzz_findings	a_short_straddler_stays_in_a_pot_checked_down
 1	2	3	1	theta-preflop::fuzz_findings	an_unreached_nodelock_leaves_the_exploitability_a_number
@@ -1012,7 +977,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 7	7	3	17	theta-preflop::splash	enumerated_fp_and_cfr_solve_the_big_blind_ante_game
 1	1	0	7	theta-preflop::splash	fgs_values_the_splash_in_this_hand_only
 2	3	1	9	theta-preflop::splash	ranges_widen_with_more_to_win
-2	1	1	2	theta-preflop::tda_raises	hrc_mode_measures_as_hrc
 2	1	1	2	theta-preflop::tda_raises	legal_raises_by_a_dealers_ledger
 5	9	7	5	theta-runtime::compiler	the_compiler_makes_the_right_program_in_every_setting
 1	1	1	1	theta-script::errors	runaway_scripts_are_stopped
@@ -1152,7 +1116,6 @@ linux-x86_64	linux-aarch64	macos-arm64	windows-msvc	program	test
 4	4	6	4	theta-study	spots::tests::reports_patterns_and_auto_sizing_say_that_linear_does_not_prune
 1	0	0	1	theta-study	spots::ways_in_tests::every_way_to_a_spot_from_a_file_gives_the_same_spot
 29	35	29	20	theta-study	spots::words_tests::a_wrong_word_is_refused_by_its_name
-16	19	20	24	theta-study::fixed_review	review_of_imported_hands
 6	10	15	12	theta-study::pinned_answers	the_apps_loop
 10	5	5	3	theta-study::review_fixtures	review_matches_hrc
 1	1	4	13	theta-update::publish	keeps_every_other_file_of_the_shared_repository_byte_for_byte

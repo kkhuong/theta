@@ -11,14 +11,13 @@
 use std::time::Instant;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bunching::Bunching;
-use theta_preflop::compat::Compat;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 
 fn run(players: usize, iterations: usize, bunching: Bunching) -> (f64, f64, usize) {
     let t = Instant::now();
     // Engine units are 1/100 chip; 1bb = 100 chips.
     let setup =
-        HandSetup::new(vec![200_000; players], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        HandSetup::new(vec![200_000; players], 10_000, 5_000, 1_250);
     let mut s = Solver::new(
         setup,
         EquityModel::ChipEv { rake: None },
@@ -43,7 +42,7 @@ fn general() {
     use theta_preflop::nash::{EndKind, NodeKind};
     use theta_preflop::tree::{CheckRules, GeneralRules, TreeRules};
     let solve = |bunching| {
-        let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0);
         let rules = TreeRules::General(GeneralRules::default());
         let mut s = Solver::with_rules(
             setup,

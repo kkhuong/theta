@@ -124,7 +124,7 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             let ante = a.ante.unwrap_or(0.0);
             let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, ante, 0.0);
             amounts.extend(equity.amounts());
-            let grain = grain_of(&amounts, Some(a.big_blind), theta_preflop::compat::mode());
+            let grain = grain_of(&amounts, Some(a.big_blind));
             // The blinds are optional here: only the stacks count.
             check_table(&a.stacks, 1.0, 0.0, ante, 0.0, grain)?;
             amount("big_blind", a.big_blind, grain)?;
@@ -132,7 +132,6 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             warnings = rounding_warnings(&amounts, grain);
             let units = |chips: f64| grain.units(chips);
             let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(ante))
-                .with_compat(theta_preflop::compat::mode())
                 .with_grain(grain);
             setup.ante_type = a.ante_type.unwrap_or_default().into();
             setup.skip_sb = a.skip_sb;
@@ -233,8 +232,7 @@ fn option_properties() -> Value {
                                                     calculation, extends its own board to later streets."},
         "display": {"type": "string", "enum": ["table_equity", "regular_prizes"], "default": "table_equity",
                     "description": "The unit of the EVs of a tournament hand: percent of the table's equity before the hand \
-                                    or of the regular prizes (named in equity.json's equityUnit). HRC, and HRC mode \
-                                    (THETA_COMPAT=hrc), always export table equity."},
+                                    or of the regular prizes (named in equity.json's equityUnit). HRC always exports table equity."},
         "format": {"type": "string", "enum": ["json", "text"], "default": "json",
                    "description": "json: the archive (settings.json, equity.json, nodes/N.json). text: HRC's plain-text \
                                    list of the ranges of every action before the flop."}
@@ -355,16 +353,7 @@ pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let decision = |text: &str| -> Result<usize, String> {
-        let text = text.trim();
-        match text.parse::<usize>() {
-            Ok(index) => decisions.get(index).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-            Err(_) if text.is_empty() => Ok(0),
-            Err(_) => theta_preflop::betting::Named::new(text)
-                .find(&solver.setup, decisions.iter().map(|&i| (i, &[][..], &solver.nodes[i].path[..])))
-                .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
-        }
-    };
+    let decision = |text: &str| crate::nash::decision_typed(text, &solver.setup, &decisions, |i| &solver.nodes[i].path);
     let mut buckets =
         |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, String> { Err("a hand of the enumerated engine has no board".into()) };
     if a.board.is_some() {

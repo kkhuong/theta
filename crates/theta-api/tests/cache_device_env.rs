@@ -1,7 +1,6 @@
 //! The solve cache and `THETA_DEVICE`: an answer solved without it, or under another value of it, is not the answer of
 //! `THETA_DEVICE=gpu_only`, which refuses what the GPU does not run. The variable is read once per process, so every call
-//! is a process of its own (this test program again, [`one_call`]) on one cache folder. HRC's mode (`cargo test`
-//! sets it) keeps the preflop hands off the GPU on every machine. BB ante of 1 bb posted first, from the stacks; no ante on the river.
+//! is a process of its own (this test program again, [`one_call`]) on one cache folder. BB ante of 1 bb posted first, from the stacks; no ante on the river.
 
 use serde_json::{json, Value};
 use theta_runtime::tempdir::TempDir;
@@ -65,12 +64,12 @@ fn a_cached_answer_is_of_the_same_device_setting() {
             !cached(&strict),
             "{name}: gpu_only answered from another setting's solve: {strict}"
         );
-        // The Monte Carlo engine without its GPU path does not read the variable; the other two refuse.
+        // Refused where no GPU takes it, else solved now, on the GPU.
         let refused = strict["error"]
             .as_str()
             .is_some_and(|e| e.starts_with(theta_runtime::device::DEVICE_REFUSED));
         assert!(
-            refused || args["engine"] == json!("monte_carlo"),
+            refused || strict["run"]["device"] == json!("gpu"),
             "{name}: {strict}"
         );
         // Under each setting the question is its own, and is still answered from the cache.

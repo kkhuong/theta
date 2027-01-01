@@ -1,96 +1,30 @@
-//! Replays HRC's "Create hand histories": for saved hands in `re/harness/fixtures/` the
-//! text HRC's own classes wrote from a fixed generator state is kept next to them
-//! (`re/harness/compare_selfplay.py --save`), and the `hand_histories` operation must
-//! write the same text.
+//! Replays HRC's "Create hand histories": `fixtures/selfplay.jsonl` holds, for saved hands beside it (two of them saved by HRC), the text HRC's own
+//! classes wrote from a fixed generator state (`re/harness/compare_selfplay.py --save`), and the `hand_histories` operation must write the same:
+//! whole hands, hands from a later decision or on a given board, and hands of a postflop calculation.
 
 use theta_runtime::tempdir::TempDir;
 use serde_json::json;
 use std::path::PathBuf;
+use theta_runtime::recordings::Cases;
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
-/// The arguments `compare_selfplay.py` gives both sides.
-fn replay(name: &str, hands: u64, seed: u64, format: &str, prefix: &str, postfix: &str) {
-    let expected = std::fs::read_to_string(fixture(&format!("{name}.txt"))).unwrap();
-    let out = theta_api::call(
-        "hand_histories",
-        &json!({
-            "path": fixture(&format!("{name}.hrcz")).to_str().unwrap(),
-            "hands": hands, "batch_size": hands, "rng_state": [seed, 2, 3, 4], "format": format,
-            "prefix": prefix, "postfix": postfix,
-            "first_hand": 7000000001u64, "tournament": 1700000000000u64, "date": "2026/01/02 03:04:05 UTC",
-        }),
-    )
-    .unwrap();
-    assert_eq!(out.json["hands"], hands);
-    let text = out.json["text"].as_str().unwrap();
-    for (i, (want, got)) in expected.lines().zip(text.lines()).enumerate() {
-        assert_eq!(want, got, "{name}, line {}", i + 1);
-    }
-    assert_eq!(expected, text, "{name}");
-}
-
 #[test]
-fn progressive_knockout_with_side_pots() {
-    replay("selfplay_3way_pko", 40, 21, "tournament", "HRC|", "");
-}
-
-#[test]
-fn raked_cash_game_with_postflop_play() {
-    replay("selfplay_hu_raked_postflop", 40, 22, "cash", "", "#1");
-}
-
-#[test]
-fn a_file_saved_by_hrc() {
-    // The save file is `mc_hu_simple_tree.hrcz`, written by HRC itself.
-    let expected = std::fs::read_to_string(fixture("selfplay_mc_hu_simple_tree.txt")).unwrap();
-    let out = theta_api::call(
-        "hand_histories",
-        &json!({
-            "path": fixture("mc_hu_simple_tree.hrcz").to_str().unwrap(),
-            "hands": 30, "batch_size": 30, "rng_state": [23, 2, 3, 4], "format": "tournament",
-            "first_hand": 7000000001u64, "tournament": 1700000000000u64, "date": "2026/01/02 03:04:05 UTC",
-        }),
-    )
-    .unwrap();
-    assert_eq!(out.json["text"].as_str().unwrap(), expected);
-}
-
-/// Hands that start at a later decision, on a given board, or in a postflop calculation
-/// (`compare_selfplay.py --node N --board CARDS --save`).
-fn replay_from(file: &str, expected: &str, hands: u64, seed: u64, from: &str, board: Option<&str>) {
-    let expected = std::fs::read_to_string(fixture(expected)).unwrap();
-    let mut args = json!({
-        "path": fixture(file).to_str().unwrap(),
-        "hands": hands, "batch_size": hands, "rng_state": [seed, 2, 3, 4], "format": "tournament", "from": from,
-        "first_hand": 7000000001u64, "tournament": 1700000000000u64, "date": "2026/01/02 03:04:05 UTC",
+fn hands_are_written_as_hrc_writes_them() {
+    let cases = Cases::read(fixture("selfplay.jsonl"));
+    let texts = cases.check(|case, _| {
+        let mut args = case["args"].clone();
+        args["path"] = json!(fixture(case["file"].as_str().unwrap()));
+        let out = theta_api::call("hand_histories", &args).unwrap().json;
+        assert_eq!(out["hands"], args["hands"], "{}", case["name"]);
+        out["text"].clone()
     });
-    if let Some(board) = board {
-        args["board"] = json!(board);
-    }
-    let out = theta_api::call("hand_histories", &args).unwrap();
-    assert_eq!(out.json["text"].as_str().unwrap(), expected, "{file} from {from}");
-}
-
-#[test]
-fn after_a_selected_sequence() {
-    // The fourth decision: the big blind after a raise and a fold. Every hand starts with those.
-    replay_from("selfplay_3way_pko.hrcz", "selfplay_3way_pko_from_node.txt", 30, 31, "4", None);
-    let text = std::fs::read_to_string(fixture("selfplay_3way_pko_from_node.txt")).unwrap();
-    assert_eq!(text.matches("*** HOLE CARDS ***").count(), 30);
-    assert_eq!(text.matches("HRC|BU: raises").count(), 30);
-}
-
-#[test]
-fn on_a_fixed_board() {
-    replay_from("selfplay_3way_pko.hrcz", "selfplay_3way_pko_board.txt", 30, 32, "3", Some("Ks9c7h"));
-}
-
-#[test]
-fn a_postflop_calculation_saved_by_hrc() {
-    replay_from("subtree_hu_river.hrcz", "selfplay_subtree_hu_river.txt", 30, 33, "", None);
+    // (The fourth starts at the big blind's decision after a raise and a fold: every hand has those.)
+    let from_there = texts[3].as_str().unwrap();
+    assert_eq!(from_there.matches("*** HOLE CARDS ***").count(), 30);
+    assert_eq!(from_there.matches("HRC|BU: raises").count(), 30);
 }
 
 #[test]

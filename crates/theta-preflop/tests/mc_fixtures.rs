@@ -1,12 +1,12 @@
 //! Replays Monte Carlo runs recorded from HRC (`re/harness/compare_mc.py
 //! --save`): one thread, fixed generator state. The port deals the same
-//! cards and makes the same updates, so everything must match.
+//! cards and makes the same updates, so everything must match. (Recordings of theta's own: tests/nash_fixtures.rs.)
 
 mod common;
 #[path = "common/abstraction_dump.rs"]
 mod abstraction_dump;
 
-use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
+use common::{check_rules, close, fixture, floats, hand_for, ints, is_named, tree_rules};
 use theta_preflop::abstraction::Registry;
 use theta_preflop::betting::{format_path, Position};
 use theta_preflop::cards::Board;
@@ -157,7 +157,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             let wanted: Vec<Option<f64>> = target["wanted"].as_array().unwrap().iter().map(Value::as_f64).collect();
             let edge = target.get("edge").map_or_else(|| vec![0.0; wanted.len()], floats);
-            d.set_targets(&wanted, &edge, theta_preflop::compat::mode()).unwrap();
+            d.set_targets(&wanted, &edge).unwrap();
         }
         for lock in input["locks"].as_array().into_iter().flatten() {
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
@@ -165,7 +165,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             match lock["range"].as_str() {
                 Some(range) => {
-                    let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap();
+                    let range = theta_preflop::range::parse_range(range).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
                 None => d.lock_current(action).unwrap(),
@@ -174,7 +174,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
         if let Some(reset) = input["reset"].as_str() {
             for node in &mut solver.nodes {
                 if let NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(reset == "all", theta_preflop::compat::mode());
+                    d.reset(reset == "all");
                 }
             }
         }
@@ -225,14 +225,16 @@ fn check(name: &str) {
     assert_eq!(solver.nodes.len(), nodes.len(), "{name}: node count");
     for (node, want) in solver.nodes.iter().zip(nodes) {
         let path = node.path_string();
-        assert_eq!(path, want["path"].as_str().unwrap(), "{name}: path");
+        is_named(&solver.setup, &[], &node.path, want["path"].as_str().unwrap(), &format!("{name}: path"));
         match &node.kind {
             NodeKind::Decision(d) => {
                 assert_eq!(want["type"], "decision", "{name} {path}");
                 assert_eq!(d.actor as i64, want["player"].as_i64().unwrap(), "{name} {path}: actor");
-                let actions: Vec<String> = d.children.iter().map(|&c| format_path(&solver.nodes[c].edge)).collect();
-                let wanted: Vec<&str> = want["actions"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-                assert_eq!(actions, wanted, "{name} {path}: actions");
+                let wanted = want["actions"].as_array().unwrap();
+                assert_eq!(d.children.len(), wanted.len(), "{name} {path}: actions");
+                for (&child, action) in d.children.iter().zip(wanted) {
+                    is_named(&solver.setup, &node.path, &solver.nodes[child].edge, action.as_str().unwrap(), &format!("{name} {path}: actions"));
+                }
                 assert_eq!(d.visits() as f64, want["visits"].as_f64().unwrap(), "{name} {path}: visits");
                 if let Some(want) = want["checksum"].as_f64() {
                     let mut checksum = 0.0;
@@ -382,15 +384,17 @@ fn compare_subtree_nodes(name: &str, solver: &McSolver, expected: &Value) {
     assert_eq!(solver.nodes.len(), nodes.len(), "{name}: node count");
     for (node, want) in solver.nodes.iter().zip(nodes) {
         let path = node.path_string();
-        assert_eq!(path, want["path"].as_str().unwrap(), "{name}: path");
+        is_named(&solver.setup, &[], &node.path, want["path"].as_str().unwrap(), &format!("{name}: path"));
         match &node.kind {
             NodeKind::Decision(d) => {
                 assert_eq!(want["type"], "decision", "{name} {path}");
                 assert_eq!(d.actor as i64, want["player"].as_i64().unwrap(), "{name} {path}: actor");
                 assert_eq!(d.street as i64, want["street"].as_i64().unwrap(), "{name} {path}: street");
-                let actions: Vec<String> = d.children.iter().map(|&c| format_path(&solver.nodes[c].edge)).collect();
-                let wanted: Vec<&str> = want["actions"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-                assert_eq!(actions, wanted, "{name} {path}: actions");
+                let wanted = want["actions"].as_array().unwrap();
+                assert_eq!(d.children.len(), wanted.len(), "{name} {path}: actions");
+                for (&child, action) in d.children.iter().zip(wanted) {
+                    is_named(&solver.setup, &node.path, &solver.nodes[child].edge, action.as_str().unwrap(), &format!("{name} {path}: actions"));
+                }
                 assert_eq!(i64::from(d.store_kind()), want["store"].as_i64().unwrap(), "{name} {path}: store type");
                 assert_eq!(d.buckets() as i64, want["buckets"].as_i64().unwrap(), "{name} {path}: buckets");
                 let values = d.values();
@@ -441,7 +445,7 @@ fn subtree_from_the_flop() {
 }
 
 /// The "relaxed" river from the flop on a paired flop, where HRC's rule splits runouts that
-/// are the same up to suits (README "HRC bugs fixed"): HRC's rule in HRC mode.
+/// are the same up to suits: files of HRC keep its rule (docs/reference/hrc-differences.md).
 #[test]
 fn subtree_from_the_flop_relaxed_river() {
     check_subtree("subtree_hu_flop_relaxed_river", false);

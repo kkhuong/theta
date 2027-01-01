@@ -2250,12 +2250,13 @@ impl GpuSolver {
         unsafe { slice(&mut self.b.cfv, len) }
     }
 
-    /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
+    /// `count` iterations in one command buffer, [`crate::gpu_need::MOST_IN_A_COMMAND`] at most ([`crate::gpu_need::in_commands`]): DCFR, or DCFR+ without sums in the last-iterate mode. An error (a
     /// command failed, or left no trace of having run: `crate::gpu_fault`) leaves the rows unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         if count == 0 {
             return Ok(());
         }
+        debug_assert!(count <= crate::gpu_need::MOST_IN_A_COMMAND, "{count} iterations in one command: gpu_need::in_commands");
         self.root_values().fill(crate::gpu_fault::UNWRITTEN);
         let mut cb = command_buffer(&self.queue)?;
         let mut enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;

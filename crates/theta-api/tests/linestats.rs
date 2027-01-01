@@ -5,13 +5,15 @@
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use theta_runtime::recordings::Cases;
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
-fn replay(file: &str, expected: &str, display: &str) -> usize {
-    let expected: Value = serde_json::from_str(&std::fs::read_to_string(fixture(expected)).unwrap()).unwrap();
+fn replay(file: &str, recorded: &str, display: &str) -> usize {
+    let recorded = fixture(recorded);
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(&recorded).unwrap()).unwrap();
     let mut args = json!({
         "path": fixture(file).to_str().unwrap(), "node": expected["node"].to_string(),
         "rng_state": expected["seed"], "hands": expected["hands"], "display": display,
@@ -19,17 +21,15 @@ fn replay(file: &str, expected: &str, display: &str) -> usize {
     if !expected["board"].is_null() {
         args["board"] = expected["board"].clone();
     }
-    let texts = expected["texts"].as_array().unwrap();
-    for t in texts {
+    let answers = Cases::among(recorded, "texts").check(|case, _| {
         let mut one = args.clone();
-        one["player"] = t["player"].clone();
-        if t["scope"].as_i64().unwrap() >= 0 {
-            one["scope"] = t["scope"].clone();
+        one["player"] = case["player"].clone();
+        if case["scope"].as_i64().unwrap() >= 0 {
+            one["scope"] = case["scope"].clone();
         }
-        let out = theta_api::call("line_stats", &one).unwrap();
-        assert_eq!(out.json["text"], t["text"], "{file}: player {} scope {}", t["player"], t["scope"]);
-    }
-    texts.len()
+        theta_api::call("line_stats", &one).unwrap().json["text"].clone()
+    });
+    answers.len()
 }
 
 #[test]
