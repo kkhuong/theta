@@ -4,14 +4,15 @@
 //     as typed, marked, through every redraw that leaves the field there (each switch and choice of the form);
 //   button, and key on a solved spot: what starts work with good numbers starts nothing beside a refused text, whichever field has it.
 // A page, field or button that comes later is in it by itself. What starts work is seen at the network, and is not sent.
+// The dialogs of a solved full tree are in the Hand menu: pages/refused-hand.mjs solves one and goes through that menu with the same eyes (`lookingAt`).
 // refused/: screen.mjs (what is there), work.mjs (the network), fields.mjs, buttons.mjs. pages/refused-*.mjs share the pages out: a new page of the app is among the others.
 //   REFUSED_SAY=FILE   writes what was found: fields, buttons, faults
 import fs from 'node:fs';
 import path from 'node:path';
 import { buttonsOf } from './refused/buttons.mjs';
-import { DIGITS, fieldsOf } from './refused/fields.mjs';
+import { fieldsOf } from './refused/fields.mjs';
 import { ANOTHER_FORM, screenOf } from './refused/screen.mjs';
-import { digitsOf, watchWork } from './refused/work.mjs';
+import { DIGITS, digitsOf, watchWork } from './refused/work.mjs';
 
 /** Pages that solve a spot in seconds: their solved spot is looked at too, its panels have fields and buttons of their own. */
 const SOLVES_A_SPOT = ['postflop', 'multiway'];
@@ -22,6 +23,7 @@ const MOST_VARIANTS = 40;
 /** Every page is there, those of paused features too, and the form of Postflop has a spot that is solved in seconds. */
 export async function before(t) {
   await t.setPaused({ myHands: false, playerModels: false });
+  localStorage.setItem('theta.tracker.offered', 'true');
   keepSmallSpot();
 }
 function keepSmallSpot() {
@@ -42,9 +44,9 @@ function pagesOfTheApp(t) {
   return [...fs.readFileSync(main, 'utf8').matchAll(/^ {2}(\w+): \{ title: '/gm)].map((m) => m[1]).filter((page) => page !== 'help');
 }
 
-/** @param {(page: string) => boolean} isMyPage the pages of main.js this run looks at */
-export default async function refused(t, isMyPage) {
-  const { text, go, until, check, sleep, input } = t;
+/** What looks at the screen, presses and watches the network, and what it found. `report` says it. */
+export function lookingAt(t) {
+  const { check } = t;
   const found = {
     fields: new Set(), others: new Set(), // those that refuse a text, and those that take any
     works: new Set(), pressed: new Set(), away: new Set(), // buttons: that start work, that were pressed, that were not there again
@@ -54,8 +56,26 @@ export default async function refused(t, isMyPage) {
   const screen = screenOf(t);
   const work = watchWork(t);
   work.isOnScreen = () => screen.fields().some((field) => !screen.isMarked(field) && digitsOf(screen.typedIn(field)) === DIGITS);
+  work.isBeside = () => screen.fields().some(screen.isMarked);
   const mine = inPart(t.part);
   const act = buttonsOf(t, screen, work, fieldsOf(t, screen, work, found, mine), found, mine);
+  const many = (set) => [...set].slice(0, 12).join('; ') + (set.size > 12 ? ` … ${set.size} in all` : '');
+  /** @param {{ fields: number, redraws: number, beside: number }} least as many are found in all parts together */
+  function report({ fields, redraws, beside }) {
+    act.closeAll();
+    work.stop();
+    if (process.env.REFUSED_SAY) fs.writeFileSync(process.env.REFUSED_SAY, Object.entries(found).flatMap(([kind, set]) => (set instanceof Set ? [...set].map((x) => `${kind}\t${x}`) : [`${kind}\t${set}`])).join('\n'));
+    check('fields that refuse a text, and redraws, are found', found.fields.size * t.part.of > fields && found.redraws * t.part.of > redraws && found.beside * t.part.of > beside, `${found.fields.size} ${found.redraws} ${found.beside}`);
+    check('a refused text stays as typed and marked, through every redraw', !found.lost.size, many(found.lost));
+    check('beside a refused text nothing starts work', !found.sent.size, many(found.sent));
+  }
+  return { found, screen, work, act, mine, many, report };
+}
+
+/** @param {(page: string) => boolean} isMyPage the pages of main.js this run looks at */
+export default async function refused(t, isMyPage) {
+  const { text, go, until, check, sleep } = t;
+  const { found, screen, work, act, many, report } = lookingAt(t);
 
   async function open(page) {
     act.closeAll();
@@ -109,14 +129,7 @@ export default async function refused(t, isMyPage) {
     await solve(page);
     await lookAtVariants(`${page}, solved`, true);
   }
-  act.closeAll();
-  work.stop();
-
-  const many = (set) => [...set].slice(0, 12).join('; ') + (set.size > 12 ? ` … ${set.size} in all` : '');
-  if (process.env.REFUSED_SAY) fs.writeFileSync(process.env.REFUSED_SAY, Object.entries(found).flatMap(([kind, set]) => (set instanceof Set ? [...set].map((x) => `${kind}\t${x}`) : [`${kind}\t${set}`])).join('\n'));
-  check('fields that refuse a text, and redraws, are found', found.fields.size * t.part.of > 20 && found.redraws * t.part.of > 100 && found.beside * t.part.of > 20, `${found.fields.size} ${found.redraws} ${found.beside}`);
   check('buttons are found and pressed', found.pressed.size > 2, many(found.pressed));
   check('the buttons are there when the page is drawn again', found.away.size < found.pressed.size / 2, `${found.away.size} of ${found.away.size + found.pressed.size} were not: ${many(found.away)}`);
-  check('a refused text stays as typed and marked, through every redraw', !found.lost.size, many(found.lost));
-  check('beside a refused text nothing starts work', !found.sent.size, many(found.sent));
+  report({ fields: 20, redraws: 100, beside: 20 });
 }

@@ -34,12 +34,15 @@ export const ROOT = path.resolve(here, '../../..');
 export const WEB = (process.env.SMOKE_WEB || path.join(ROOT, 'crates/theta-server/web')).replace(/\/?$/, '/');
 export const SERVER = (process.env.SMOKE_SERVER || 'http://127.0.0.1:8799/').replace(/\/?$/, '/');
 
+/** A refusal that nobody took is no fault: refusals.js ends it there, beside the marked field. */
+const isRefusal = (e) => e?.constructor?.name === 'Refusal';
+
 export async function setup() {
   const realFetch = globalThis.fetch;
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: SERVER + 'app/', pretendToBeVisual: true });
   const w = dom.window;
   const errors = [];
-  w.addEventListener('error', (e) => errors.push(e.message));
+  w.addEventListener('error', (e) => { if (!isRefusal(e.error)) errors.push(e.message); });
   for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'Element', 'HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'HTMLDialogElement', 'SVGSVGElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
     if (!(k in w)) continue;
     try { globalThis[k] = w[k]; } catch { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); }
@@ -90,7 +93,7 @@ export async function setup() {
     return realFetch(u, init);
   };
   w.fetch = globalThis.fetch;
-  process.on('unhandledRejection', (e) => errors.push('unhandled: ' + (e?.stack || e)));
+  process.on('unhandledRejection', (e) => isRefusal(e) || errors.push('unhandled: ' + (e?.stack || e)));
   const origError = console.error;
   console.error = (...a) => { errors.push('console.error: ' + a.map((x) => (x?.stack || String(x))).join(' ').slice(0, 600)); origError(...a); };
 

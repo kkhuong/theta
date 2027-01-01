@@ -261,17 +261,21 @@ export function postflopPage() {
 
   // ---------- memory: shown live, asked before a big tree ----------
   let memTimer = null;
+  let memAsked = 0; // the newest question: an older one that is answered later says nothing
   let memInfo = null; // treeMemory's answer
   function memoryCheck() {
     clearTimeout(memTimer);
     memTimer = setTimeout(async () => {
+      const mine = ++memAsked;
       try {
         const args = argsOf();
         stale.form(args);
-        memInfo = await treeMemory(args);
+        const info = await treeMemory(args);
+        if (mine !== memAsked) return;
+        memInfo = info;
         memEl.className = `small ${treeFits(memInfo, 0.7) ? 'muted' : 'err'}`;
         memEl.textContent = `Tree ≈ ${fmtMb(memInfo.storageMb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} ${args.memory_mb ? 'allowed' : 'free on this machine'}` : ''}`;
-      } catch (e) { memInfo = null; memEl.textContent = ''; }
+      } catch { if (mine === memAsked) { memInfo = null; memEl.textContent = ''; } }
     }, 500);
   }
 
@@ -1468,7 +1472,7 @@ export function postflopPage() {
       try {
         shares();
         const all = shownShares(now, typed, fit());
-        inputs.forEach((y, j) => { if (typed[j] == null && j !== at) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
+        inputs.forEach((y, j) => { if (typed[j] == null && j !== at && y.dataset.unread === undefined) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
         clear(says);
       } catch (e) { clear(says, problemEl(e, { small: true })); }
     };

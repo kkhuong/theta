@@ -12,6 +12,7 @@ import { run } from './api.js';
 import { settings, stopRule } from './settings.js';
 import { STOP_RULE_HELP, STOP_RULES } from './stoprule.js';
 import { h, clear, field, num, text, select, segmented, button, dialog, toast, showProblem } from './ui.js';
+import { readable } from './refusals.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
 import { tuneSection } from './tunesection.js';
@@ -50,7 +51,10 @@ function fgsSection(saves) {
     fallback.value = last && isElse(last) ? last.depth : depth;
     draw();
   }
-  const rulesText = () => [...rules.map((r) => `${r.min},${r.max},${r.depth}`), `2,10,${Number(fallback.value) || 0}`].join(';');
+  const rulesText = () => {
+    readable(body);
+    return [...rules.map((r) => `${r.min},${r.max},${r.depth}`), `2,10,${Number(fallback.value) || 0}`].join(';');
+  };
   function draw() {
     clear(body);
     rules.forEach((rule, i) => {
@@ -127,7 +131,7 @@ function trackerSection(saves) {
   const database = text(now.database, { label: 'Database name' });
   const command = h('pre', { class: 'mono sh-pre', tabindex: 0, 'aria-label': 'theta-tracker command' });
   const read = () => ({ type: type.value, host: host.value.trim() || 'localhost', port: Number(port.value) || 5432, username: user.value.trim() || 'postgres', database: database.value.trim() });
-  const drawCmd = () => { command.textContent = `theta-tracker databases '${JSON.stringify({ ...read(), password: 'YOUR PASSWORD' })}'`; };
+  const drawCmd = () => { try { command.textContent = `theta-tracker databases '${JSON.stringify({ ...read(), password: 'YOUR PASSWORD' })}'`; } catch (e) { command.textContent = e.message; } };
   for (const el of [type, host, port, user, database]) { el.addEventListener('input', drawCmd); el.addEventListener('change', drawCmd); }
   drawCmd();
   saves.push(() => {

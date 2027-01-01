@@ -39,7 +39,16 @@ export default async function (t) {
   input(d.querySelector('textarea'), '50\n30\n20');
   input(d.querySelector('select'), 'ko');
   await sleep(100);
-  input([...d.querySelectorAll('input.num-in')][0], '5');
+  const [bounty] = [...d.querySelectorAll('input.num-in')].filter((x) => !x.closest('[hidden]') && x.closest('.fld').textContent.startsWith('Bounty'));
+  const asked = () => t.requests.filter((r) => /structure$/.test(r)).length;
+  await sleep(400);
+  const before = asked();
+  input(bounty, '1,5');
+  input(d.querySelector('textarea'), '50\n30\n10');
+  await sleep(400);
+  check('a structure is not described with a bounty that is not read', asked() === before && /Use a point for decimals: 1.5/.test(text(d)), text(d).slice(-160));
+  input(d.querySelector('textarea'), '50\n30\n20');
+  input(bounty, '5');
   await sleep(400);
   check('structure summary', /paid|place|prize/i.test(text(d)), text(d).slice(-120));
   click('Create', d.querySelector('footer'));

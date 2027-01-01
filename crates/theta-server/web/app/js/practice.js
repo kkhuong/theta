@@ -12,6 +12,7 @@
 
 import { h, clear, segmented, button, num, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
+import { argumentsOf } from './refusals.js';
 import * as M from './practicemodel.js';
 import { solveSpotFields, spotForm } from './postflopform.js';
 
@@ -80,7 +81,7 @@ export function practicePage() {
 
   async function start(name, extra) {
     try {
-      const r = await call('practice_round', M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, closeBb: pref.closeBb, seed: Date.now() % 1e9, ...extra }));
+      const r = await call('practice_round', argumentsOf(leftBody, () => M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, closeBb: pref.closeBb, seed: Date.now() % 1e9, ...extra })));
       if (!r.items?.length) { toast(pref.closeOnly ? 'No close hands in this leak.' : 'No hands to deal in this leak.'); return; }
       round = { name, items: r.items, i: 0, answers: new Map(), results: [], score: null };
       graded = null;
@@ -216,7 +217,7 @@ export function practicePage() {
         h('div', { class: 'pr-vals' }, M.valueRows(graded).map((x) => h('div', { title: x.tip }, h('span', null, x.t), h('b', null, x.v))))),
       h('div', { class: 'row pr-end' },
         item.open?.spot ? button('Open in Sims', () => openInSims(item), { title: 'This flop in Postflop, ranges assumed as My hands assumed them' }) : null,
-        button(round.i + 1 < round.items.length ? 'Next hand' : 'Round score', () => next(), { kind: 'primary', keys: 'Space' })));
+        button(round.i + 1 < round.items.length ? 'Next hand' : 'Round score', () => next(), { kind: 'primary', idle: true, keys: 'Space' })));
   }
 
   function drawEnd() {

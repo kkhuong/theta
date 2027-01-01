@@ -447,8 +447,9 @@ export function importPage() {
     const errEl = h('p', { class: 'err', hidden: true, role: 'alert' });
     const describe = () => {
       let list;
-      try { list = prizesIn(prizes.value, 'Prizes'); } catch (e) { label.textContent = e.message; return; }
-      label.textContent = list.length ? `${list.length} places paid, ${plain(list.reduce((a, b) => a + b, 0))} in prizes${Number(bounty.value) > 0 ? ', KO' : ''}` : 'Enter the prizes.';
+      let knockout;
+      try { list = prizesIn(prizes.value, 'Prizes'); knockout = Number(bounty.value) > 0; } catch (e) { label.textContent = e.message; return; }
+      label.textContent = list.length ? `${list.length} places paid, ${plain(list.reduce((a, b) => a + b, 0))} in prizes${knockout ? ', KO' : ''}` : 'Enter the prizes.';
     };
     prizes.addEventListener('input', describe);
     bounty.addEventListener('input', describe);

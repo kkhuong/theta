@@ -64,13 +64,15 @@ export async function trackerImportDialog() {
         players_min: value(playersMin), players_max: value(playersMax), hero: value(hero), range: range.value.trim() || undefined, marked_only: marked.checked || undefined,
       });
     }
-    for (const k of Object.keys(f)) if (f[k] === undefined || Number.isNaN(f[k])) delete f[k];
+    for (const k of Object.keys(f)) if (f[k] === undefined) delete f[k];
     return f;
   }
-  const remember = () => store.set('import.trackerFilter', {
-    since: since.value, until: until.value, minBuyin: minBuyin.value, maxBuyin: maxBuyin.value, effectiveBb: effectiveBb.value, minBb: minBb.value, maxBb: maxBb.value,
-    playersMin: playersMin.value, playersMax: playersMax.value, hero: hero.value, range: range.value, limit: limit.value, timeOffset: timeOffset.value, marked: marked.checked,
-  });
+  /** The filter for the next time; a number that is refused when the dialog is closed leaves the one before it. */
+  const remember = () => {
+    const numbers = { minBuyin, maxBuyin, effectiveBb, minBb, maxBb, playersMin, playersMax, hero, limit, timeOffset };
+    const read = Object.entries(numbers).filter(([, field]) => field.dataset.unread === undefined).map(([name, field]) => [name, field.value]);
+    store.set('import.trackerFilter', { ...saved, since: since.value, until: until.value, range: range.value, marked: marked.checked, ...Object.fromEntries(read) });
+  };
   let seq = 0;
   let timer = null;
   const refresh = () => {
@@ -106,9 +108,9 @@ export async function trackerImportDialog() {
     h('label', { class: 'chk small' }, marked, ' Only marked hands (a note or a tag)'),
     h('div', { class: 'sec-t' }, '2. Run the query'),
     h('p', { class: 'small muted' }, 'With theta-tracker (put your password in the command; its output is what step 3 takes):'), command,
-    h('div', { class: 'row' }, button('Copy command', () => copyText(command.textContent, 'Command copied'), { kind: 'sm', ico: 'copy' })),
+    h('div', { class: 'row' }, button('Copy command', () => copyText(command.textContent, 'Command copied'), { kind: 'sm', ico: 'copy', starts: true })),
     h('p', { class: 'small muted' }, 'Or run the SQL in a PostgreSQL client and export the rows as JSON:'), sql,
-    h('div', { class: 'row' }, button('Copy SQL', () => copyText(sql.textContent, 'SQL copied'), { kind: 'sm', ico: 'copy' })),
+    h('div', { class: 'row' }, button('Copy SQL', () => copyText(sql.textContent, 'SQL copied'), { kind: 'sm', ico: 'copy', starts: true })),
     h('div', { class: 'sec-t' }, '3. What the database returned'),
     pasted,
     h('div', { class: 'row' }, fileIn, button('From this computer…', () => fileIn.click(), { kind: 'sm' }),

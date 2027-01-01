@@ -78,15 +78,19 @@ export async function createPostflopCalc(ctx) {
   let derived = null;
   let areas = [];
 
+  let located = 0; // the newest choice: an older one that is answered later says nothing
   async function locate() {
-    target = await postflopTarget(ctx, Number(actSel.value));
+    const mine = ++located;
+    const found = await postflopTarget(ctx, Number(actSel.value));
+    if (mine !== located) return;
+    target = found;
     if (!target) {
       where.textContent = 'This action does not lead to a postflop pot when the players still to act check or fold: choose the last call or check before the flop, or any action after it.';
       return;
     }
     const street = target.street;
     const fixed = boardCards(subtreeOf(ctx)?.board || '').slice(0, street + 2).join('');
-    if (boardCards(board.input.value).length !== street + 2) board.set(fixed || boardCards(ctx.board).slice(0, street + 2).join(''));
+    if (board.input.dataset.unread === undefined && boardCards(board.input.value).length !== street + 2) board.set(fixed || boardCards(ctx.board).slice(0, street + 2).join(''));
     name.value ||= `${nameOf(ctx)} ${STREET_NAMES[street]}`.slice(0, 100);
     kinds.forEach((k, i) => { k.value = i + 1 < street ? 'strict' : DEFAULT_KINDS[street][i]; fKinds[i].hidden = i + 1 < street; for (const o of k.options) o.disabled = o.value === 'ir' && !(street === 1 && i > 0); });
     where.textContent = `Starts on the ${STREET_NAMES[street]} after ${lineText(ctx, target.path)} (${STREET_NAMES[street]} board: ${street + 2} cards).`;

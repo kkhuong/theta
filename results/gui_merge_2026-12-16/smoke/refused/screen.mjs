@@ -21,11 +21,11 @@ export function screenOf({ $$, text, dialog, sleep, w, input }) {
   const buttons = () => $$('button, [role=switch]', page()).filter((b) => shown(b) && b.getAttribute('role') !== 'radio' && !LEAVE.test(label(b)));
   /** The choices that show another part of the page. */
   const views = () => $$('[role=radio], [role=tab], summary', page()).filter((c) => shown(c) && !isOn(c) && !ANOTHER_FORM.test(groupOf(c)));
-  const fields = () => $$('input[type=text]:not([readonly])', page()).filter(shown);
+  const fields = () => $$('input[type=text]:not([readonly]), textarea:not([readonly])', page()).filter(shown);
   const nameOf = (field) => field.dataset.key || (field.getAttribute('aria-label') || text(field.closest('.fld')?.querySelector('.fld-l')) || '').replace(/ \((bb|chips|Big blinds)\)$/, '');
   const isNumber = (field) => field.classList.contains('num-in');
   const isMarked = (field) => field.dataset.unread !== undefined || field.getAttribute('aria-invalid') === 'true' || field.classList.contains('bad');
-  const typedIn = (field) => Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').get.call(field);
+  const typedIn = (field) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').get.call(field);
   /** Types what the field does not read. True: it says so. */
   async function refuse(field) {
     const wrong = isNumber(field) ? NO_NUMBER : NO_TEXT;

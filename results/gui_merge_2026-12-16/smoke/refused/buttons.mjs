@@ -1,6 +1,6 @@
 // Every button and key of a page: what starts work with good numbers starts nothing beside a refused one. For refused.mjs.
 
-import { DIGITS } from './fields.mjs';
+import { DIGITS } from './work.mjs';
 
 /** How many buttons of one dialog are pressed, how deep dialogs over dialogs are followed, and how many buttons behind one another. */
 const MOST_IN_A_DIALOG = 60;
@@ -67,14 +67,15 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
   /** Fields that refuse a text, found while no button to press beside them was there. @type {Array<[string, number]>} */
   const untried = [];
   async function isStarter(where, name, below) {
-    starters.add(name);
     found.works.add(`${where}: ${name}`);
     if (fields()[0]) await beside(where, name, keyOf(fields().find(screen.isNumber) ?? fields()[0]), below);
   }
   /** Looks at the fields on screen, and presses one button that starts work beside each that refuses something. */
   async function lookAtForm(where) {
-    const below = dialog();
     untried.push(...await lookAtFields(where));
+    await tryUntried(where, dialog());
+  }
+  async function tryUntried(where, below) {
     for (const key of untried.filter(at)) {
       const name = [...starters].find((x) => press(x));
       if (!name) break;
@@ -86,9 +87,10 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
 
   /** The forms that the menus and checkboxes on screen make, and those that come up behind one. @param {Set<string>} met the menus that were followed already */
   async function lookThroughMenus(where, met, depth = 0) {
-    for (const { name, now, others, set } of screen.menus()) {
-      if (met.has(name) || others.length > MOST_OPTIONS) continue;
-      met.add(name);
+    // (Those on screen now are followed from the form as it is; behind a choice only those that came up with it.)
+    const here = screen.menus().filter(({ name, others }) => !met.has(name) && others.length <= MOST_OPTIONS);
+    for (const { name } of here) met.add(name);
+    for (const { now, others, set } of here) {
       for (const option of others) {
         set(option);
         await work.quiet(20);
@@ -112,10 +114,13 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
       if (!b) break;
       const name = label(b);
       met.add(kindOf(b));
+      // (What a main button asks for is there: the looks at the fields leave some empty.)
+      if (b.matches('.primary')) for (const field of fields().filter((x) => screen.isNumber(x) && !typedIn(x))) input(field, '10');
       const works = (await work.startedBy(() => b.click())).length > 0;
+      if (works) starters.add(name); // (A dialog that closes when it starts is opened again by whoever wants to press it beside its fields: tryUntried.)
       await lookAtDialog(`${where} > ${name}`, d, depth + 1);
       closeAbove(d);
-      if (works && d.isConnected) await isStarter(where, name, d);
+      if (works && d.isConnected) { await isStarter(where, name, d); await tryUntried(where, d); }
     }
   }
 
@@ -146,7 +151,7 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
       found.pressed.add(`${where}: ${way.join(' > ')}`);
       const page = location.hash;
       work.watchFrom();
-      if ((await pressAndSee(name)).length) { closeAbove(below); await walk(); await isStarter(where, name, below); continue; }
+      if ((await pressAndSee(name)).length) { starters.add(name); closeAbove(below); await walk(); await isStarter(where, name, below); continue; }
       // What asks the server something, or goes to another page, does neither with a number that is no longer on the screen.
       if ((work.askedSomething() || location.hash !== page) && fields().some(screen.isNumber)) {
         await walk();
@@ -185,5 +190,5 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
       await nothingLate(`${where}, key ${key} beside ${screen.nameOf(field)}`, () => input(field, '1'));
     }
   }
-  return { choose, closeAll, returnTo, lookAtForm, pressAll, pressKeys };
+  return { choose, closeAll, returnTo, lookAtForm, lookAtDialog, lookThroughMenus, tryUntried, pressAll, pressKeys };
 }

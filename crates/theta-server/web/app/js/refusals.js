@@ -1,6 +1,7 @@
 // theta app: what is typed and cannot be read. One rule for every field, form and button of the app:
 //   - a text that is not read stays in its field, marked with the reason, and changes nothing: no listener of a number field hears of it;
 //   - it stays through every redraw (`clear`, `replace`), until it is mended or `startOver` says that the form begins anew;
+//   - its `value` is not to be had: who reads it is given the refusal instead, so no dialog, preview or stored setting goes by a default in its place (`Number(x.value) || 50`);
 //   - what starts work (a main button, ⌘↵) goes to the first such field of its form, or to an empty one that needs a number, and starts nothing (`guard`).
 //   - what a form says goes to the server, and to another page, through `argumentsOf` alone: numbers, or the refusal. A form keeps the last good number of each
 //     field, so who reads it any other way asks with numbers that are no longer on the screen.
@@ -120,13 +121,16 @@ export const clearRefusalToasts = () => { for (const shown of document.querySele
 export function readable(scope) {
   const here = (/** @type {HTMLElement} */ x) => !x.matches(':disabled') && !x.closest('[hidden]');
   const el = marked(scope, 'unread').find(here) || marked(scope, 'needs').find((x) => here(x) && !typedIn(/** @type {HTMLInputElement} */ (x)).trim());
-  if (!el) return;
+  if (el) throw refusalOf(el);
+}
+/** The refusal of one field, by its name and with the reason. @param {HTMLElement} el */
+export function refusalOf(el) {
   const arg = el.closest('[data-arg]');
   const name = nameOf(el);
   // (A field without a name of the API's gets one for showProblem.)
-  for (const x of marked(scope, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
+  for (const x of marked(document, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
   if (!(arg instanceof HTMLElement)) el.dataset.arg = UNREAD;
-  throw new Refusal(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
+  return new Refusal(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
 }
 /** What holds a form: a dialog, the pane of a spot, the tournament set-up, Play, the tools and Auto sizes. */
 const FORMS = 'dialog, .pane-body, .ts-page, .pl-form, .tl-cols, .tl-one, .as-page';
@@ -165,6 +169,19 @@ function guard(e, from) {
     say(why, line, scope);
   }
 }
+/** Whether the last thing done was a press, not typing. */
+let pressed = false;
+for (const kind of ['click', 'input', 'change']) globalThis.document?.addEventListener?.(kind, () => { pressed = kind === 'click'; }, true);
+/** A refusal that nobody took: the edit of one field looked at another that is refused. What was to follow does not, and the mark says why; who pressed something is told.
+ *  @param {Event} e @param {unknown} why */
+function untaken(e, why) {
+  if (!(why instanceof Refusal)) return;
+  e.preventDefault();
+  const scope = formOf(document.activeElement);
+  if (pressed && scope) say(why, null, scope);
+}
+globalThis.window?.addEventListener?.('error', (e) => untaken(e, e.error));
+globalThis.window?.addEventListener?.('unhandledrejection', (e) => untaken(e, e.reason));
 globalThis.document?.addEventListener?.('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button') : null;
   if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);
