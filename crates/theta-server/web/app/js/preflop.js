@@ -1308,7 +1308,7 @@ export function preflopPage() {
     if (e.metaKey || e.ctrlKey || e.key === 'Escape') return onKey(e);
     return false;
   }
-  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { offs.forEach((f) => f()); sims?.dispose(); setup?.dispose(); setStatus(); } };
+  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { clearTimeout(memTimer); offs.forEach((f) => f()); sims?.dispose(); setup?.dispose(); setStatus(); } };
 }
 
 /** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */

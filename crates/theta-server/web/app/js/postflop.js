@@ -1775,7 +1775,7 @@ export function postflopPage() {
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { clearTimeout(memTimer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------

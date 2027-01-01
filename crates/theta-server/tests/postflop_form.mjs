@@ -215,7 +215,7 @@ eq('both pages ask', pages.map((t) => t.includes('treeFits(')), [true, true]);
   eq('and stays, the file\'s limit does not', how(spotForm(opened, { board: 'Qh7d2c' })), [0.3, '', '']);
   const page = pages[0];
   eq('the page: opening fills the form', page.includes('...targetFields(r.target)'), true);
-  const solves = [...page.matchAll(/runJob\((?:op|'postflop_(?:resolve|lock)'), \{[^\n]*/g)].map((m) => m[0]);
+  const solves = [...page.matchAll(/(?:run|solve)Job\((?:op|'postflop_(?:resolve|lock)'), \{[^\n]*/g)].map((m) => m[0]);
   eq('the page: every solve again goes by it', [solves.length, solves.every((s) => s.includes('...again()'))], [5, true]);
 }
 

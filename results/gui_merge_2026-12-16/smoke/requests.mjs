@@ -8,12 +8,17 @@ import path from 'node:path';
 const [before, after, again] = process.argv.slice(2);
 const level = (line) => {
   const [url, body] = JSON.parse(line);
-  return `${url.replace(/\/jobs\/\d+/, '/jobs/N')} ${body}`
+  return `${decodeURIComponent(url)} ${body}`
+    .replace(/\/(jobs|play)\/\d+/g, '/$1/N')
+    .replace(/\blive([/:])[0-9a-f]{16}\b/g, 'live$1ID')
     .replace(/\b(pf|ph|ex|mw|job)\d+-[a-z0-9]+/g, '$1-N')
-    .replace(/"(\/[^"]*)\/(root|data|home)(?=[/"])/g, '"ROOT/$2')
+    .replace(/\/[^\s"&=]*?\/(root|data|home)(?=[/"&\s])/g, 'ROOT/$1')
     .replace(/"seed":\d+/g, '"seed":N')
     .replace(/\d{4}-\d\d-\d\d([T_ ]\d\d[-:.]?\d\d([-:.]?\d\d)?)?/g, 'DATE')
-    .replace(/\b1[789]\d{8,11}\b/g, 'TIME');
+    .replace(/\b1[789]\d{8,11}\b(-[a-z0-9]{4,8}\b)?/g, 'TIME')
+    .replace(/\b(smoke|new|dir)(-[a-z0-9]+)*-[a-z0-9]{8}\b/g, '$1-NAME')
+    .replace(/"p[0-9a-f]{12}"/g, '"SESSION"')
+    .replace(/\s+/g, ' ');
 };
 const asked = (dir, page) => {
   const file = path.join(dir, page, 'requests');
