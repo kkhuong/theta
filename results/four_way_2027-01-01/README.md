@@ -88,6 +88,12 @@ Seconds, 4 threads, medians of 7, before and after in turn:
 
 Ranges under 50 hands go the other way and take the same time. Half to two thirds of a wide end is now spent on hands that enter.
 
+Again with main of 1 January merged in, on a busier computer (4 threads, 7 to 9 runs in turn, the quickest and the median): river of 124-175 hands -16 and -7 %,
+river of 350-590 -23 and -25 %, turn of 350-590 -15 and -22 %. Under ICM the quickest run was 12 % slower and the median 7 % quicker: no difference that can be told.
+
+Tried and dropped: hands of equal strength enter all at once, as they share cards (12 hands A K have 7 cards). The values were the same. The time was not better on the river of 350-590
+hands, and 5 and 20 % worse on the river of 124-175 and the turn: on average 2 to 4 tied hands enter together, too few to pay for sorting them by card.
+
 ### Few deals
 
 Under ICM and bounties, ends with few ways to give everybody a hand are gone through deal by deal. The limit, seconds for 100 iterations of an ICM river on one thread, by hands a player
