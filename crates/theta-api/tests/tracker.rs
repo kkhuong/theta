@@ -30,9 +30,11 @@ fn tracker_import_matches_hrc() {
             let stacks: Vec<i64> =
                 have["players"].as_array().unwrap().iter().map(|p| (p["stack"].as_f64().unwrap() * 100.0).round() as i64).collect();
             let t = &want["tournament"];
+            // (Winamax: table, hand of the table, time. HRC keeps the time, which hands of two tables can share.)
+            let id = have["id"].as_str().map(|id| if have["site"] == "winamax" { id.rsplit('-').next().unwrap_or(id) } else { id });
             assert_eq!(
                 json!([want["id"], want["date"], t["id"], t["first"], t["last"], want["stacks"]]),
-                json!([have["id"], dates["date"], have["tournament"]["id"], dates["first"], dates["last"], stacks]),
+                json!([id, dates["date"], have["tournament"]["id"], dates["first"], dates["last"], stacks]),
                 "hand {i}"
             );
             assert_eq!(t["buyIn"].as_f64(), have["tournament"]["buy_in"].as_f64(), "hand {i}");

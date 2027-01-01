@@ -28,7 +28,7 @@ impl Winamax {
         let f = DOTALL | MULTILINE;
         Winamax {
             head: Pattern::new(
-                r"()Winamax Poker - Tournament .*? HandId: #(?:\d+\-)*(\d+) - Holdem no limit \((?:(\d+)\/)?(\d+)\/(\d+)\) - (.*?) UTC\s+Table: \'[^\(]*\((\d+)\)(?:#\d+)?\' [^#]*? Seat #(\d+) is the button",
+                r"()Winamax Poker - Tournament .*? HandId: #((?:\d+\-)*\d+) - Holdem no limit \((?:(\d+)\/)?(\d+)\/(\d+)\) - (.*?) UTC\s+Table: \'[^\(]*\((\d+)\)(?:#\d+)?\' [^#]*? Seat #(\d+) is the button",
                 f,
             ),
             seat: Pattern::new(
