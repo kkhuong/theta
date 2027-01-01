@@ -1059,14 +1059,14 @@
                 "frequency": 0.8723,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0549,
-                  "denial": 0.0545,
+                  "value": 0.0444,
+                  "denial": 0.0512,
                   "bluff": 0.0,
-                  "draw": 0.002,
-                  "lost": -0.009,
+                  "draw": 0.0059,
+                  "lost": -0.023,
                   "pays": -0.0109,
                   "bloat": 0.0,
-                  "raised": -0.0899,
+                  "raised": -0.0673,
                   "split": 0.0
                 }
               },
@@ -1127,14 +1127,14 @@
                 "frequency": 1.0,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0351,
-                  "denial": 0.0901,
-                  "bluff": 0.0639,
-                  "draw": 0.0313,
-                  "lost": 0.0,
+                  "value": 0.0023,
+                  "denial": 0.0542,
+                  "bluff": 0.0637,
+                  "draw": 0.0043,
+                  "lost": -0.0261,
                   "pays": 0.0,
                   "bloat": 0.0,
-                  "raised": 0.0,
+                  "raised": -0.0102,
                   "split": 0.0
                 }
               }
@@ -1743,36 +1743,36 @@
                     "combos": 6.0,
                     "frequency": 0.87232,
                     "parts": {
-                      "value": 0.05522,
-                      "denial": 0.05339,
+                      "value": 0.04433,
+                      "denial": 0.04998,
                       "bluff": 0.0,
-                      "draw": 0.0021,
-                      "lost": -0.00939,
+                      "draw": 0.00613,
+                      "lost": -0.02389,
                       "pays": -0.01051,
                       "bloat": 0.0,
-                      "raised": -0.08914,
+                      "raised": -0.06568,
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.05492,
-                      "denial": 0.05448,
+                      "value": 0.04441,
+                      "denial": 0.05119,
                       "bluff": 0.0,
-                      "draw": 0.00202,
-                      "lost": -0.00904,
+                      "draw": 0.0059,
+                      "lost": -0.02302,
                       "pays": -0.0109,
                       "bloat": 0.0,
-                      "raised": -0.08991,
+                      "raised": -0.06728,
                       "split": 0.0
                     },
                     "from": {
                       "value": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.48608
+                          "amount": 0.44338
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.06311
+                          "amount": 0.00074
                         },
                         {
                           "kind": "Nothing",
@@ -1782,7 +1782,7 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.33204
+                          "amount": 0.29915
                         },
                         {
                           "kind": "Nothing",
@@ -1806,17 +1806,21 @@
                       "draw": [
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.02017
+                          "amount": 0.05902
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": 0.0
+                          "amount": 0.00001
                         }
                       ],
                       "lost": [
                         {
                           "kind": "Nothing",
-                          "amount": -0.09039
+                          "amount": -0.2171
+                        },
+                        {
+                          "kind": "Pocket pair below top pair",
+                          "amount": -0.01312
                         }
                       ],
                       "pays": [
@@ -1829,11 +1833,20 @@
                           "amount": -0.00001
                         }
                       ],
-                      "bloat": [],
+                      "bloat": [
+                        {
+                          "kind": "Flush draw",
+                          "amount": -0.00002
+                        },
+                        {
+                          "kind": "Nothing",
+                          "amount": 0.0
+                        }
+                      ],
                       "raised": [
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.66833
+                          "amount": -0.44208
                         },
                         {
                           "kind": "Flush draw",
@@ -1845,7 +1858,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -0.00005
+                          "amount": -0.00004
                         }
                       ],
                       "split": []
@@ -1953,36 +1966,36 @@
                     "combos": 1.0,
                     "frequency": 1.0,
                     "parts": {
-                      "value": 0.03508,
-                      "denial": 0.09011,
-                      "bluff": 0.06394,
-                      "draw": 0.03129,
-                      "lost": 0.0,
+                      "value": 0.00233,
+                      "denial": 0.05423,
+                      "bluff": 0.0637,
+                      "draw": 0.00428,
+                      "lost": -0.02607,
                       "pays": 0.0,
-                      "bloat": 0.0,
-                      "raised": 0.0,
+                      "bloat": -0.00001,
+                      "raised": -0.01016,
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.03508,
-                      "denial": 0.09011,
-                      "bluff": 0.06394,
-                      "draw": 0.03129,
-                      "lost": 0.0,
+                      "value": 0.00233,
+                      "denial": 0.05423,
+                      "bluff": 0.0637,
+                      "draw": 0.00428,
+                      "lost": -0.02607,
                       "pays": 0.0,
-                      "bloat": 0.0,
-                      "raised": 0.0,
+                      "bloat": -0.00001,
+                      "raised": -0.01016,
                       "split": 0.0
                     },
                     "from": {
                       "value": [
                         {
-                          "kind": "Flush draw",
-                          "amount": 0.28389
+                          "kind": "Pocket pair below top pair",
+                          "amount": 0.01988
                         },
                         {
-                          "kind": "Pocket pair below top pair",
-                          "amount": 0.06694
+                          "kind": "Flush draw",
+                          "amount": 0.00347
                         },
                         {
                           "kind": "Nothing",
@@ -1992,21 +2005,13 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.58932
-                        },
-                        {
-                          "kind": "Nothing",
-                          "amount": 0.31181
-                        },
-                        {
-                          "kind": "Flush draw",
-                          "amount": 0.0
+                          "amount": 0.54228
                         }
                       ],
                       "bluff": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.63937
+                          "amount": 0.63703
                         },
                         {
                           "kind": "Top pair, top kicker",
@@ -2020,22 +2025,48 @@
                       "draw": [
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.157
+                          "amount": 0.04275
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": 0.15588
+                          "amount": 0.00001
                         }
                       ],
-                      "lost": [],
+                      "lost": [
+                        {
+                          "kind": "Nothing",
+                          "amount": -0.26065
+                        },
+                        {
+                          "kind": "Flush draw",
+                          "amount": 0.0
+                        }
+                      ],
                       "pays": [
                         {
                           "kind": "Pocket pair below top pair",
                           "amount": 0.0
                         }
                       ],
-                      "bloat": [],
+                      "bloat": [
+                        {
+                          "kind": "Flush draw",
+                          "amount": -0.00007
+                        },
+                        {
+                          "kind": "Nothing",
+                          "amount": 0.0
+                        }
+                      ],
                       "raised": [
+                        {
+                          "kind": "Top pair, top kicker",
+                          "amount": -0.1016
+                        },
+                        {
+                          "kind": "Top pair, good kicker",
+                          "amount": -0.00001
+                        },
                         {
                           "kind": "Pocket pair below top pair",
                           "amount": 0.0

@@ -529,7 +529,7 @@ fn add_up_to_one(rows: &mut [f32], n_hands: usize) {
 }
 
 /// The suit twins among `player`'s hands on `board`.
-fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
+pub(super) fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
     t.twins()
         .class(player, &live_pairs(&board[t.root_cards..], &t.sym))
 }
