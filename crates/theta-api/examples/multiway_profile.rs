@@ -4,7 +4,8 @@
 //! by kind (not sampled). The terminals' share of an iteration is their total over the iteration's time; the rest is
 //! the walk (regret matching, 16-bit decode / encode, the regret update, dealing cards, buffers).
 //!
-//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS] [THREADS]`
+//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS] [THREADS] [times]`
+//! (`times`: the iterations and a check, without the walk that times the terminals one by one)
 //!
 //! Prints the iterations' times, the terminal counts and microseconds per evaluation by kind, the kernels' total
 //! per walk and their share, and a fingerprint of the regrets after the iterations (to check that two builds agree).
@@ -151,6 +152,9 @@ fn main() {
         let t0 = Instant::now();
         let (ev, gain) = g.exploitability();
         println!("exploitability check {:.3} s; ev {:?}; gain {:?}", t0.elapsed().as_secs_f64(), ev, gain);
+        if std::env::args().nth(4).as_deref() == Some("times") {
+            return;
+        }
         let mut acc = Acc { count: [0; 4], secs: [0.0; 4], hands: [0; 4] };
         let mut out = vec![];
         let t0 = Instant::now();

@@ -25,15 +25,25 @@
   }
  ],
  "bets": {
-  "bet": [
-   50
-  ],
-  "raise": [],
-  "allin": false
+  "flop": {
+   "bet": [],
+   "raise": [],
+   "allin": true
+  },
+  "turn": {
+   "bet": [],
+   "raise": [],
+   "allin": false
+  },
+  "river": {
+   "bet": [],
+   "raise": [],
+   "allin": false
+  }
  },
  "cap": 1,
- "isomorphism": false,
- "compress": false,
+ "isomorphism": true,
+ "compress": true,
  "iterations": 50,
  "check_every": 50
 }

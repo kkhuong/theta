@@ -149,3 +149,24 @@ fn four_players_for_chips() {
 fn four_players_for_prizes_and_bounties() {
     counted_deal_by_deal(1_500, Arc::new(Prizes), 20_000);
 }
+
+/// Cards that players who folded before the board are likely to hold (bunching): the weights reach both kernels as they
+/// reach the count, for chips and for prizes.
+#[test]
+fn four_players_with_bunching_weights() {
+    use crate::multiway::bunching::{eval, BoardWeights, Weights};
+    for value in [Arc::new(Chips) as Arc<dyn EndValue>, Arc::new(Prizes)] {
+        let mut s = 0xb04c_u64;
+        judge(if cfg!(miri) { 2 } else { 100 }, value, |t, _, _, _, scale| {
+            let q = t.hands.iter().map(|h| h.iter().map(|_| (rng(&mut s) >> 40) as f32 / (1 << 23) as f32).collect()).collect();
+            let weights = Weights { boards: [(t.board, BoardWeights { rb: 0.5, q })].into(), folded: 2 };
+            let (mut got, mut want) = (vec![0f32; t.hands[t.trav].len()], vec![0f32; t.hands[t.trav].len()]);
+            eval(Some(&weights), t, Kind::Fast, &mut got);
+            eval(Some(&weights), t, Kind::Brute, &mut want);
+            for (g, w) in got.iter().zip(&want) {
+                // (f32 results; the weights are at most 2 a player.)
+                assert!((g - w).abs() as f64 <= 1e-6 * scale + 1e-6 * w.abs() as f64, "{g} against {w}");
+            }
+        });
+    }
+}

@@ -9,7 +9,7 @@
 //! crates/solver/src/multiway4/ordered.rs).
 
 use super::four::{ByClass, OPPONENTS};
-use super::{combo_cards_table, snap, Terminal, SNAP};
+use super::{combo_cards_table, Terminal};
 use crate::simd::v::{add, mul, sub, V};
 use std::cell::RefCell;
 
@@ -256,23 +256,24 @@ fn nearer(way: Way) -> usize {
 }
 
 /// What a thread keeps from one terminal to the next (buffers only).
-struct Scratch {
+struct Cut {
     pairs: Pairs,
     ranges: [Range; PLAYERS],
     total: Vec<f64>,
 }
 
 thread_local! {
-    static SCRATCH: RefCell<Option<Box<Scratch>>> = const { RefCell::new(None) };
+    static CUT: RefCell<Cut> = RefCell::new(Cut { pairs: Pairs::new(), ranges: Default::default(), total: vec![] });
 }
 
 impl Terminal<'_> {
     /// Any payoff: its part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that
     /// by pairs.
-    pub(super) fn any_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
-        let mut scratch =
-            SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch { pairs: Pairs::new(), ranges: Default::default(), total: vec![] }));
-        let Scratch { pairs, ranges, total } = &mut *scratch;
+    pub(super) fn any_four(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
+        CUT.with_borrow_mut(|buffers| self.any_four_in(buffers, u, emit));
+    }
+
+    fn any_four_in(&self, Cut { pairs, ranges, total }: &mut Cut, u: &ByClass, emit: impl FnMut(usize, f64)) {
         total.clear();
         total.resize(self.hands[self.trav].len(), 0.0);
         self.sweep_four(u, |h, v| total[h] = v);
@@ -330,12 +331,7 @@ impl Terminal<'_> {
                 pairs.clear(&ranges[r].hands, &ranges[s].hands);
             }
         }
-        let size = self.table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
-        let scale = opponents.iter().map(|&p| ranges[p].hands.iter().map(|h| h.reach).sum::<f64>()).product::<f64>();
-        for (h, &v) in total.iter().enumerate() {
-            emit(h, snap(v, SNAP * size * scale));
-        }
-        SCRATCH.with(|s| *s.borrow_mut() = Some(scratch));
+        self.emit_snapped(total, emit);
     }
 
     /// The strength a hand counts with here: a player who folded is below everybody, whatever he holds.

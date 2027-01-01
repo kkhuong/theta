@@ -14,7 +14,7 @@ use theta_postflop::support::{untested, Ask, Method, Payoff, Rows};
 
 const NAMES: [&str; 4] = ["SB", "BB", "CO", "BTN"];
 const RANGES: [&str; 4] = ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88", "KK,AJ,T9"];
-/// Ten hands each. Four players under anything but chip EV run the showdown that goes through every combination of hands (`Route::Brute`): too slow with more.
+/// Ten hands each, for four players.
 const NARROW: [&str; 4] = ["AA,KQs", "99,QJs", "88,AQs", "KK,T9s"];
 /// Four to six hands each, for hundreds of solves; and for four players whose answer is measured on both trees: the time goes there, not into the solve.
 const TINY: [&str; 4] = ["AA", "QJs", "99", "T9s"];

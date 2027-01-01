@@ -10,7 +10,7 @@
 //! where `u_i` depends only on the weak order of the hands of the players still in (who beats whom).
 //! The evaluators:
 //!
-//! - `brute`: the sum as written, any number of players: O(n^(N-1)) per hand. Tests only.
+//! - `brute`: the sum as written, any number of players: O(n^(N-1)) per hand. Tests, and 4 players when `general` is asked for.
 //! - `fast` (2 or 3 players): when `u_i` depends only on how `h` compares with each opponent (always
 //!   true for chip EV, with side pots and rake: a player's winnings only depend on the pots they win),
 //!   the value is `sum_{a,c} U[a][c] * mass(b in a, c in c)` over the classes (weaker, tied, stronger

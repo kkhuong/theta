@@ -8,8 +8,8 @@
 //!   action and child lists are in the tree's node arena and the regrets / strategy sums are rows of the
 //!   engine's arenas (`crate::arena`), as in the 2-way mode.
 //! - `payoff`: side pots, rake and the hand-end valuation.
-//! - `showdown`: terminal values with exact card removal (O(n * 52) chip-EV path, O(n^2) general path,
-//!   brute force for tests and 4-way); sums in f64.
+//! - `showdown`: terminal values with exact card removal for 2 to 4 players (chip EV, any payoff, brute force for tests);
+//!   sums in f64.
 //! - `lanes`: `showdown`'s 3-player kernels for several terminals of one river at once, one per SIMD lane.
 //! - `river`: the solver's walk over a river subtree in phases, so that its terminals can be valued in lanes.
 //! - `solver`: Discounted CFR and the other CFR variants with vectors over hands; per-player best-response

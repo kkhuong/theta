@@ -161,7 +161,7 @@ struct Held {
 }
 
 /// What a thread keeps from one terminal to the next (buffers only).
-struct Scratch {
+struct Sweep {
     triples: Triples,
     held: [Vec<Held>; OPPONENTS],
     /// The traverser's hands in strength order.
@@ -170,16 +170,16 @@ struct Scratch {
 }
 
 thread_local! {
-    static SCRATCH: RefCell<Option<Box<Scratch>>> = const { RefCell::new(None) };
+    static SWEEP: RefCell<Sweep> = RefCell::new(Sweep { triples: Triples::new(), held: Default::default(), mine: vec![], total: vec![] });
 }
 
 impl Terminal<'_> {
     /// `u`'s value of every hand of the traverser (`emit(hand, value)`), `u` by the classes of the opponents in order.
-    pub(super) fn sweep_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
-        let mut scratch = SCRATCH.with(|s| s.borrow_mut().take()).unwrap_or_else(|| {
-            Box::new(Scratch { triples: Triples::new(), held: Default::default(), mine: vec![], total: vec![] })
-        });
-        let Scratch { triples, held, mine, total } = &mut *scratch;
+    pub(super) fn sweep_four(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
+        SWEEP.with_borrow_mut(|buffers| self.sweep_four_in(buffers, u, emit));
+    }
+
+    fn sweep_four_in(&self, Sweep { triples, held, mine, total }: &mut Sweep, u: &ByClass, emit: impl FnMut(usize, f64)) {
         let cards = combo_cards_table();
         let hands = &self.hands[self.trav];
         let strength = |h: u32| self.strength[hands[h as usize] as usize];
@@ -245,12 +245,17 @@ impl Terminal<'_> {
                 }
             }
         }
-        let size = u.iter().flatten().flatten().fold(0f64, |m, x| m.max(x.abs() as f64));
-        let scale = held.iter().map(|held| held.iter().map(|h| h.reach).sum::<f64>()).product::<f64>();
+        self.emit_snapped(total, emit);
+    }
+
+    /// The values, with what is noise next to the terminal's scale as exactly 0 (`SNAP`).
+    pub(super) fn emit_snapped(&self, total: &[f64], mut emit: impl FnMut(usize, f64)) {
+        let size = self.table.iter().skip(self.trav).step_by(self.n()).fold(0f64, |m, x| m.max(x.abs() as f64));
+        let mass = |p: &usize| self.reach[*p].iter().map(|&x| x as f64).sum::<f64>();
+        let within = SNAP * size * self.opponents().iter().map(mass).product::<f64>();
         for (h, &v) in total.iter().enumerate() {
-            emit(h, snap(v, SNAP * size * scale));
+            emit(h, snap(v, within));
         }
-        SCRATCH.with(|s| *s.borrow_mut() = Some(scratch));
     }
 
     /// Player `p`'s hands from the weakest to the strongest.
