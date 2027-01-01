@@ -1721,11 +1721,13 @@ impl End {
                 if let Some(share) = self.shifted_total() {
                     return WeightedEv { ev: share.iter().zip(&self.equity[player]).map(|(s, e)| s * e).sum(), weight };
                 }
-                let mut sum = 0.0;
-                for k in 0..self.outcomes() {
-                    sum += self.outcome_total[k] * self.equity[player][k];
-                }
-                WeightedEv { ev: sum / self.total, weight }
+                let ev = |outcomes: &[f64], total: f64| outcomes.iter().zip(&self.equity[player]).map(|(o, e)| o * e).sum::<f64>() / total;
+                let ev = if self.total > EPS {
+                    ev(&self.outcome_total, self.total)
+                } else {
+                    self.plain_outcomes().map_or(f64::NAN, |(outcomes, total)| ev(&outcomes, total))
+                };
+                WeightedEv { ev, weight }
             }
         }
     }
@@ -1760,9 +1762,8 @@ impl End {
                 let mut evs = match local {
                     // Not in the node: every class has the node's average EV.
                     None => {
-                        let reached = self.total > EPS;
-                        let ev = if reached { self.ev(player).ev } else { f64::NAN };
-                        HandEvs::uniform(vec![ev; N], if reached { self.weight() } else { 0.0 })
+                        let ev = self.ev(player).ev;
+                        HandEvs::uniform(vec![ev; N], if ev.is_nan() { 0.0 } else { self.weight() })
                     }
                     Some(local) => {
                         let k = self.outcomes();
