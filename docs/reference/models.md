@@ -1,5 +1,7 @@
 # Player models
 
+Paused since January 2027: player models have known faults, and the app hides them for now.
+
 A player model is a saved opponent profile: how often he folds, calls, raises and goes all-in before the flop, by
 position and spot, and his tendencies after the flop, by street. theta uses models three ways: on seats of a preflop
 solve (locked, or with *trust the read*), locked onto one player of a postflop solve (*play as model*), and in

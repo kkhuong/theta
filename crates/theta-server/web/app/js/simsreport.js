@@ -27,6 +27,7 @@ import { about, problemOf } from './problem.js';
 import { boardCards } from './boardtext.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { isPaused } from './paused.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
 const RANKS = 'AKQJT98765432';
@@ -402,7 +403,7 @@ export function createReports(o) {
       const n = SETS.find(([id]) => id === set)?.[2];
       const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : queue.running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
       out.push(runBtn, set === 'cur' ? null : h('span', { class: 'sm-note', title: 'The bets of the trees this report solves; Settings… has the choice' }, `with ${menuName(reportPrefs(pos).sizes)}`));
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, player model, device, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: `Accuracy, sizes, ${isPaused('playerModels') ? '' : 'player model, '}device, Insights, best size, compare, CSV`, onclick: () => o.settings?.() }, 'Settings…'));
       out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);

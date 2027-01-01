@@ -56,6 +56,13 @@ export function fileNotes(r) {
   // (The storage's note is among a 3-way file's notes too.)
   return [...new Set([r?.storage_note, r?.last_iterate_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
 }
+/** What the page knows of an opened spot (`info`) once it is solved again: nothing that was said of the file, its notes, its warnings and
+ *  what it holds. Of a spot solved here all stays. @param {Any} info @returns {Any} */
+export function solvedOverFile(info) {
+  if (!info?.file_info) return info;
+  const { file_info: _file, warnings: _warnings, ...kept } = info;
+  return kept;
+}
 /** What an opened file holds, where that is less than a solve ('' it is all there). @param {Any} r */
 export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
 

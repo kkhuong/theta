@@ -791,6 +791,7 @@ dialog > .toasts { position: absolute; }
 .ev-b.es { background: var(--surface-3); color: var(--text-2); }
 .ev-b.eq { background: transparent; color: var(--text-3); border: 1px dashed var(--line); }
 .md-seats { display: flex; flex-direction: column; gap: 4px; }
+.md-on { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--text); }
 .md-seat { display: grid; grid-template-columns: 56px 1fr; gap: 6px; align-items: center; }
 .lk-chip.lk-model { border-color: var(--accent); }
 .trust-drop { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: var(--s2) var(--s3); margin: 0 var(--s3) var(--s2); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }

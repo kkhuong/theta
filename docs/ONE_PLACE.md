@@ -42,6 +42,9 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - what an action of an answer is: `theta-study/src/spots/action.rs: Action, Taken, Node`; in the words of a report ("bets b75"): `theta-study/src/report_summary.rs: short_key, verb`; on the Sims screen: `js/simsmodel.js: postflopLabel, postflopShort`
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`
 
+## Hidden for now
+- features the app does not offer, and what their pages say: `js/paused.js: PAUSED_FEATURES, isPaused, pausedPageText`
+
 ## Betting, pots, payoffs
 - what may be bet and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Limits, act, new_street, next_to_act`
 - the same before the flop and in HRC's trees: `theta-preflop/src/betting.rs: BettingState, Position, least_raise`; Play, two players: `theta-play/src/rules.rs: Table`

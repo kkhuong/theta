@@ -257,7 +257,8 @@ directory's `index.html`.
 
 The app's pages (hash routes; keys in brackets): Start (`#/`), Preflop (`#/preflop`, P), Postflop (`#/postflop`,
 F), Ranges (`#/ranges`, R), Play (`#/play`, G), My hands (`#/hands`, M), Models (`#/models`, O), Tools
-(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). How to use them:
+(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). My hands, Practice and Models are paused
+(`js/paused.js`). How to use them:
 [USAGE.md §14](../USAGE.md#14-gui-http-api-and-mcp-server); design and screens: [GUI.md](../GUI.md).
 
 Its modules (plain ES modules, no build step, nothing from the network):

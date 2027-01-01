@@ -250,6 +250,11 @@ eq('used: the smallest bet', U.usedRows({ tree: { smallest_bet: 1 } }).find((x) 
 const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
 eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
 eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+// Solved again, nothing of it stands any more, whatever the file had said; how the spot is stored does, and a solve's own warnings.
+const fromFile = { ...withNotes, file_info: { notes: ['to study', 'IP plays as the player model "nit" here'], contents: 'strategy', solved_with: [{}], accuracy_of: 'average' } };
+const again = U.solvedOverFile(fromFile);
+eq('solved over a file', [U.usedRows(again).filter((x) => x[0] !== 'Accuracy' && x[0] !== 'Payouts').map((x) => x[1]).slice(0, 1), U.fileNotes(again), U.fileHolds(again), U.answerSays(again).map((w) => w.text)], [['rounded'], ['rounded'], '', ['Rounded.']]);
+eq('solved over a solve', U.solvedOverFile({ warnings: ['x'], run: {} }), { warnings: ['x'], run: {} });
 // A solve's own stand there too, once, the serious ones out; not those with a badge.
 const warned = { exploitability_pct: 1, warnings: ['stack 10.5: rounded', 'on the CPU', 'not saved: no room'], run: { device_warning: 'on the CPU' }, spot: {} };
 eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['Note', 'Not saved: no room.', '', true], ['Note', 'Stack 10.5: rounded.', '', false]]);

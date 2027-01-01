@@ -8,7 +8,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function before() {
+/** Every page is there, those of paused features too, and the form of Postflop has a spot that is solved in seconds. */
+export async function before(t) {
+  await t.setPaused({ myHands: false, playerModels: false });
+  keepSmallSpot();
+}
+function keepSmallSpot() {
   const keep = (key, value) => localStorage.setItem(`theta.${key}`, JSON.stringify(value));
   const spot = { anteType: 'none', board: 'Kh7d2c', pot: 10, stack: 10, preset: 'simple', bunching: 'none', oop: 'AA,KQs', ip: 'QQ,AJs', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, maxIterations: 50, accuracy: 5 };
   keep('preflop.view', 'classic');
@@ -251,7 +256,7 @@ export default async function refused(t, mine) {
     // Where a page solves a spot in seconds, the solved spot too: its panels have fields and buttons of their own.
     for (const solved of ['postflop', 'multiway'].includes(p) ? [false, true] : [false]) {
       if (solved) {
-        before();
+        keepSmallSpot();
         await open();
         letThrough = true;
         const done = () => t.requests.filter((r) => /DELETE \/api\/jobs/.test(r)).length;

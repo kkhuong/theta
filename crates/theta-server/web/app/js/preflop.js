@@ -38,7 +38,8 @@ import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile, spotF
 import { settingsStrip, resolveSpot } from './simslibrary.js';
 import * as desktop from './desktop.js';
 import { run as call } from './api.js';
-import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
+import { seatModelsSection, seatModelsNote, modelsArg, preflopModelsPanel } from './models.js';
+import { isPaused } from './paused.js';
 import { menuButton, popupMenu } from './menu.js';
 import { handMenuItems, nodeMenuItems as toolItems, handToolKey } from './handtools.js';
 import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
@@ -416,6 +417,16 @@ export function preflopPage() {
       draw();
     } catch (e) { toast(e, 'error'); } finally { pb.el.hidden = true; }
   }
+  /** Solves the spot on screen again without the player models it was solved with. */
+  async function takeModelsOff() {
+    if (solver.busy() || !(await keepUnsaved())) return;
+    const { spot } = solver.current;
+    const { models, ...args } = spot.args;
+    const summary = `${args.stacks.length} players, without the player models`;
+    toSims = !simHost.hidden;
+    store.set('preflop.lastSpot', { name: spot.name, summary, at: Date.now() });
+    solver.solve({ ...spot, args, summary, open: null, file: null, work: null });
+  }
   // "How to study this line" asks for a player model: point at the seats' models in the setup.
   const onModelHook = (e) => {
     e.preventDefault();
@@ -491,7 +502,8 @@ export function preflopPage() {
       h('b', null, `Not a strategy: reached ${node.reached_text}. `),
       l.seat ? `The solution leaves this line when ${l.seat} takes ${l.action} (${fmt.pct1(l.frequency)} of the hands that get there). ` : '',
       'Two solves can disagree completely here. ',
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
+      // (The way to study it is a player model.)
+      isPaused('playerModels') ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
   }
 
   const mc = () => (solver.current?.spot?.engine || solver.current?.engine) === 'monte_carlo';
@@ -782,7 +794,7 @@ export function preflopPage() {
     const lockedHere = !!nodelockText(node);
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
-      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv) }),
+      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv), takeOff: takeModelsOff }),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'nodelocked') : null),
         lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
@@ -1192,6 +1204,8 @@ export function preflopPage() {
         sims.below = () => settingsStrip(lib, { resolve: () => resolveSpot(lib) });
         sims.back = { href: '#/library', label: 'Library', title: 'Back to the Library' };
       }
+      const strip = sims.below;
+      sims.below = () => [seatModelsNote(last?.result, takeModelsOff), strip?.()];
       clear(simHost, sims.el);
     }
     el.hidden = true;

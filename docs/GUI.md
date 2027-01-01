@@ -65,10 +65,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 - **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
   form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
-  the window and app are still named theta), the five sections **Sims** (the home, Preflop, Postflop), **Play**, **Practice**, **Review** (My hands,
-  Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
+  the window and app are still named theta), the sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (Import)
+  and **Tools** (Tools, Range editor, Files; Practice, My hands and Models are paused for now), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
-  as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
+  as tabs (Tools: Tools · Range editor · Files). Then the server's memory while something runs, Settings, ? (keys; not on
   phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
   the update line (`js/update.js`, design A, 2026-12-20): one line, "**Version 8** · you have 7 · <the release's
   title>  [Update now]  Hide", no sentence in it: what a button does is its tooltip (Update now: "Restarts theta;
@@ -480,6 +480,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Theory goes back. Below: the lines that change most (one row per line and action, the change in points per step).
   CSV / JSON export (`postflop_ladders`); a spot with several ladders has a picker. Ladders come back with a `.theta`
   file.
+- **Paused** (2027-01-01): My hands with Practice, and player models, have known faults and are hidden: not in the top bar, under no key, on no
+  form, in no report. `js/paused.js` has one switch for each; setting it to false brings all of it back. A saved link says that the page is
+  paused. A spot solved with a player model still opens, says who plays as what, and has **Take it off and solve again**. What is written
+  below of these pages holds with the switches back.
 - **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;

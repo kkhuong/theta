@@ -33,6 +33,7 @@ import { endReport, queueRows, readQueue } from './reportqueue.js';
 import { unitOf } from './answerunit.js';
 import { unitSwitch } from './amountswitch.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
+import { isPaused } from './paused.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
@@ -138,7 +139,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     clear(advBox, adv.el);
   };
   drawAdv(pref.more.villain ? [{ name: pref.more.villain }] : []);
-  call('model_list', {}).then((r) => drawAdv(r.models || []), () => {});
+  if (!isPaused('playerModels')) call('model_list', {}).then((r) => drawAdv(r.models || []), () => {});
   let groupBy = store.get('report.groupBy', 'texture');
   let compareWith = null;
   runBtn.addEventListener('click', () => start());

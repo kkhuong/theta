@@ -7,7 +7,8 @@
 //   helpLink(id, label)   a small "?" link to a topic, for forms
 
 import { h } from './ui.js';
-import { SHORTCUTS } from './main.js';
+import { offeredShortcuts } from './main.js';
+import { isPaused } from './paused.js';
 
 export const TOPICS = {
   chipev: {
@@ -138,11 +139,11 @@ export const TOPICS = {
     ],
   },
   review: {
-    title: 'Quick analyze and My hands',
+    title: isPaused('myHands') ? 'Quick analyze' : 'Quick analyze and My hands',
     text: [
       'Looks at every hand in which you went all-in, called an all-in or folded to one, with at most 3 players in the pot and stacks within the limit you set, and compares your play with the push-or-fold equilibrium for those stacks under ICM.',
       'EQ diff is what your play won or lost against the alternative, in percent of the prize pool. A small negative number is a close spot; a large one is a real mistake.',
-      'My hands also grades 2-way postflop decisions against exact flop solves.',
+      ...(isPaused('myHands') ? [] : ['My hands also grades 2-way postflop decisions against exact flop solves.']),
     ],
   },
 };
@@ -172,7 +173,7 @@ export function helpPage() {
     t.gtow ? h('p', { class: 'help-gtow' }, h('b', null, 'Coming from GTO Wizard: '), t.gtow) : null));
   const keys = h('section', { class: 'help-topic', id: 'help-keys', tabindex: -1 },
     h('h2', null, 'Keyboard shortcuts'),
-    SHORTCUTS.map(([group, list]) => [h('h3', { class: 'sec-t' }, group), h('div', { class: 'keys' }, list.map(([k, d]) => [h('span', null, ...k.split(' ').map((x) => (x === '+' || x === '–' || x === '/' ? ` ${x} ` : h('kbd', null, x)))), h('span', null, d)]))]));
+    offeredShortcuts().map(([group, list]) => [h('h3', { class: 'sec-t' }, group), h('div', { class: 'keys' }, list.map(([k, d]) => [h('span', null, ...k.split(' ').map((x) => (x === '+' || x === '–' || x === '/' ? ` ${x} ` : h('kbd', null, x)))), h('span', null, d)]))]));
   const docs = h('section', { class: 'help-topic', id: 'help-docs', tabindex: -1 },
     h('h2', null, 'Documentation'),
     h('p', null, 'The documents come with theta, in the docs folder of its source (github.com/kkhuong/theta):'),
