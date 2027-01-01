@@ -45,7 +45,7 @@ theta-play string-error 0
 theta-play word 26
 theta-postflop lookup 6
 theta-postflop string-error 0
-theta-postflop word 37
+theta-postflop word 33
 theta-preflop lookup 11
 theta-preflop string-error 415
 theta-preflop word 12
@@ -60,7 +60,7 @@ theta-server lookup 9
 theta-server string-error 0
 theta-server word 17
 theta-study lookup 90
-theta-study word 189
+theta-study word 193
 theta-study string-error 500
 theta-tracker lookup 1
 theta-tracker string-error 0

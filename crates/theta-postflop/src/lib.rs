@@ -135,11 +135,9 @@ pub(crate) mod gpu_multiway_pays;
 mod gpu_fault_tests;
 pub mod kernel;
 pub mod method;
-/// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod line;
 pub mod lock_error;
 pub mod other_game;
-pub mod ladder;
 pub mod unbeaten;
 pub mod file_words;
 pub mod save;

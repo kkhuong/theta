@@ -1,4 +1,4 @@
-//! The lock of one exploit-ladder step (`postflop_ladder`, theta-study's `spots::ladder`): a decision's solved strategy
+//! The lock of one exploit-ladder step (`postflop_ladder`, `ladder.rs`): a decision's solved strategy
 //! with a leak put in, after the node-locking method of the owner's coaching notes (poker-coach/tools/NODELOCK.md, GTO
 //! Wizard's nodelocking as coaches teach it):
 //!
@@ -9,7 +9,7 @@
 //!   lowest call EV over the fold);
 //! - each step is measured in points of the whole range (+5 = 5 % of the range that reaches the decision).
 //!
-//! Pure maths on strategy rows (actions x combos); the service locks and solves.
+//! Pure maths on strategy rows (actions x combos); `ladder.rs` locks and solves.
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
@@ -39,8 +39,6 @@ pub enum Leak {
 }
 
 impl Leak {
-    pub const ALL: [Leak; 4] = [Leak::Overfold, Leak::Overcall, Leak::Underbluff, Leak::Passive];
-
     pub fn name(self) -> &'static str {
         match self {
             Leak::Overfold => "overfold",

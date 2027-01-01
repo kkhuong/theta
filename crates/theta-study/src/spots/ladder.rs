@@ -3,7 +3,7 @@
 //!
 //! - the **whole decision** is locked: the leak moves `points` of the player's range from one kind of action to
 //!   another, in the order the leak gives (an over-folder folds his lowest call EV first), and every other hand keeps
-//!   its solved mix (theta-postflop's `ladder::step`);
+//!   its solved mix (`leak::step`);
 //! - the player's **earlier decisions** on the line are locked at their solved strategy (GTO Wizard's "lock this
 //!   player's previous nodes"), so he cannot dodge the leak by playing differently before it;
 //! - each step is solved again, warm-started from the step before, on one private copy of the spot (the spot itself is
@@ -19,6 +19,7 @@ use super::aside::Aside;
 use super::lock::is_card;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind as Does};
+use super::leak::{self, Kind, Leak};
 use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
@@ -26,7 +27,6 @@ use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use theta_postflop::ladder::{self as pl, Kind, Leak};
 
 pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
     Some(match name {
@@ -407,7 +407,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
             }
         }
     }
-    let planned: Vec<pl::Step> = steps.iter().map(|&p| pl::step(&strat, &weight, &key, &from, to, p)).collect::<Result<_, _>>()?;
+    let planned: Vec<leak::Step> = steps.iter().map(|&p| leak::step(&strat, &weight, &key, &from, to, p)).collect::<Result<_, _>>()?;
     // The player's earlier decisions on the line, at their solved strategy.
     let mut earlier = Vec::new();
     if a.earlier_at_theory {
@@ -479,7 +479,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
 
 #[allow(clippy::too_many_arguments)]
 fn run_steps(
-    copy: &mut Spot, path: &str, earlier: &[(String, Vec<Vec<f64>>)], steps: &[f64], planned: &[pl::Step], accuracy: f64, max: u64,
+    copy: &mut Spot, path: &str, earlier: &[(String, Vec<Vec<f64>>)], steps: &[f64], planned: &[leak::Step], accuracy: f64, max: u64,
     replies: &[(String, String)], street: &[(String, Vec<String>, usize)], labels: &[Vec<Played>], theory: &Reading, top: usize, dir: &Path,
     keep: bool, strategy16: bool,
 ) -> Result<(Vec<Row>, bool), String> {
