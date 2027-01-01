@@ -26,7 +26,7 @@ pub struct Args {
     batch_size: u64,
     #[serde(default)]
     format: Option<String>,
-    #[serde(default = "default_prefix")]
+    #[serde(default)]
     prefix: String,
     #[serde(default)]
     postfix: String,
@@ -58,9 +58,6 @@ fn default_hands() -> u64 {
 fn default_batch() -> u64 {
     5000
 }
-fn default_prefix() -> String {
-    String::new()
-}
 fn default_seed() -> u64 {
     1
 }
@@ -79,7 +76,7 @@ pub fn schema() -> Value {
             "format": {"type": "string", "enum": ["tournament", "cash"],
                        "description": "Header and amounts of a tournament hand or of a cash game hand. \
                                        Default: cash for a raked chip-EV hand, else tournament, as in HRC."},
-            "prefix": {"type": "string", "default": "", "description": "Put before every position name to make the player names (in HRC's compatibility mode HRC| by default)."},
+            "prefix": {"type": "string", "default": "", "description": "Put before every position name to make the player names."},
             "postfix": {"type": "string", "default": "", "description": "Put after every position name."},
             "output": {"type": "string", "description": "Write a zip archive of the text files here. Without it the text is returned."},
             "seed": {"type": "integer", "default": 1, "description": "Seed; every file has its own generator derived from it."},

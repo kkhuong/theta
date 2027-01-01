@@ -1086,7 +1086,7 @@ Play hands from a solved Monte Carlo hand (.hrcz) and write them as PokerStars h
 | `hands` | integer |  | `100` | Number of hands to play (HRC's dialog starts at 100000). |
 | `batch_size` | integer |  | `5000` | Hands per text file: 1.txt, 2.txt, .. (HRC allows 500 to 50000). |
 | `format` | "tournament" \| "cash" |  |  | Header and amounts of a tournament hand or of a cash game hand. Default: cash for a raked chip-EV hand, else tournament, as in HRC. |
-| `prefix` | string |  | `""` | Put before every position name to make the player names (in HRC's compatibility mode HRC\| by default). |
+| `prefix` | string |  | `""` | Put before every position name to make the player names. |
 | `postfix` | string |  | `""` | Put after every position name. |
 | `output` | string |  |  | Write a zip archive of the text files here. Without it the text is returned. |
 | `seed` | integer |  | `1` | Seed; every file has its own generator derived from it. |

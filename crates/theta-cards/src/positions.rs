@@ -110,7 +110,9 @@ pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
 /// Our names of the seats of a hand, for people to read, in action order: BTN SB BB and what comes before them, U10 and on before [`NAMES`]. Without a
 /// small blind (`skip_sb`) the seats before it stay what they are. `None` for a table of fewer than two.
 pub fn our_names(players: usize, skip_sb: bool) -> Option<Vec<String>> {
-    let early = |n: usize| (7..7 + n).rev().map(|seat| format!("U{seat}")).collect();
+    /// The seat before LJ: U7, seven players from the end.
+    const LAST_EARLY_SEAT: usize = 7;
+    let early = |how_many: usize| (LAST_EARLY_SEAT..LAST_EARLY_SEAT + how_many).rev().map(|seat| format!("U{seat}")).collect();
     (players >= 2).then(|| counted_back(players, skip_sb, &["LJ", "HJ", "CO", "BTN"], early))
 }
 

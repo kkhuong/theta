@@ -88,7 +88,7 @@ export default async function (t) {
   await until(() => sent.length > n, 20000);
   await idle();
   check('FGS: the ante goes out in dollars', sent.at(-1)?.ante === 5 && sent.at(-1)?.ante_type === 'bb_blind_first', JSON.stringify([sent.at(-1)?.ante, sent.at(-1)?.ante_type]));
-  check('FGS: the answer says its blinds and ante', /next hands 3\/5 \(5\)/.test(text('body')), text('.acc-line').slice(0, 300));
+  check('FGS: the answer says its blinds and ante', /next hands 3\/5\(5\)/.test(text('body')), text('.acc-line').slice(0, 300));
 
   // None now, an ante at the next level: who pays it is asked.
   await choose('Ante', 'none');

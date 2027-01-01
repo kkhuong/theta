@@ -25,6 +25,9 @@ pub fn to_hundredths(chips: f64) -> i64 {
     round(chips * 100.0)
 }
 
+/// What is said of a hand in which something looked for is not there.
+pub const CUT_OFF: &str = "the hand is cut off, or a line of it is missing or unlike the others";
+
 /// `String.length()`.
 pub fn utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
@@ -46,7 +49,7 @@ pub fn utf16_prefix(s: &str, n: usize) -> Thrown<&str> {
     if units == n {
         Ok(s)
     } else {
-        Err("the hand is cut off, or a line of it is missing or unlike the others".into())
+        Err(CUT_OFF.into())
     }
 }
 

@@ -34,7 +34,7 @@ export default async function refused(t, mine) {
   const fields = () => $$('input.num-in', page()).filter(shown);
   const label = (x) => `${text(x)} ${x.getAttribute('aria-label') || ''}`.trim();
   /** What a button is, whichever seat or card it is for: one of them stands for all. */
-  const sort = (x) => label(x).replace(/\b(U\d+|LJ|HJ|CO|BTN|SB|BB)\b/g, 'a seat').replace(/^[2-9TJQKA][♠♥♦♣].*|^[2-9TJQKA]{2}[so]?\b.*/, 'a card').replace(/\d[\d.,]*/g, '#');
+  const kindOf = (x) => label(x).replace(/\b(U\d+|LJ|HJ|CO|BTN|SB|BB)\b/g, 'a seat').replace(/^[2-9TJQKA][♠♥♦♣].*|^[2-9TJQKA]{2}[so]?\b.*/, 'a card').replace(/\d[\d.,]*/g, '#');
   const type = (x, v) => { x.value = v; for (const k of ['input', 'change']) x.dispatchEvent(new w.Event(k, { bubbles: true })); };
   const marked = (x) => x.dataset.unread !== undefined || x.getAttribute('aria-invalid') === 'true';
   const typed = (x) => Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').get.call(x);
@@ -170,10 +170,10 @@ export default async function refused(t, mine) {
     await lookAtFields(where);
     const pressed = new Set();
     for (let n = 0; n < 60 && d.isConnected && d.open; n++) {
-      const b = buttons().find((x) => !pressed.has(sort(x)));
+      const b = buttons().find((x) => !pressed.has(kindOf(x)));
       if (!b) break;
       const l = label(b);
-      pressed.add(sort(b));
+      pressed.add(kindOf(b));
       started = [];
       b.click();
       await quiet(60);
@@ -187,7 +187,7 @@ export default async function refused(t, mine) {
   async function press(where, here) {
     const met = new Set();
     const ways = [];
-    const meet = (way) => { for (const x of [...buttons(), ...views()]) if (!met.has(sort(x))) { met.add(sort(x)); ways.push([...way, label(x)]); } };
+    const meet = (way) => { for (const x of [...buttons(), ...views()]) if (!met.has(kindOf(x))) { met.add(kindOf(x)); ways.push([...way, label(x)]); } };
     await here(); // (A solve may leave another screen on than the one the page opens with.)
     await choose();
     meet([]);

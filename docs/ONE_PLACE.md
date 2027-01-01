@@ -10,7 +10,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Amounts and numbers
 - an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
-- reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)"), `readLobby` (a pasted payout table); what is not read marks its field: `js/ui.js: checked, num`; it stays through redraws, and no button starts work beside it: `clear, replace, startOver, readable` there
+- reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)", "100/200 (25)"), written: `blindsOf`, `readLobby` (a pasted payout table); what is not read marks its field: `js/ui.js: checked, num`; it stays through redraws, and no button starts work beside it: `clear, replace, startOver, readable` there
 - typed bet sizes, app: `js/typed.js: sizeParts, sizeIn, sizesIn` ("33", "75%", "b50"); stacks at the other tables (a 0 is out): `js/typed.js: othersIn`; to the millionth: `js/typed.js: exact`
 - bb or chips in the app's forms: `js/amounts.js: chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
 - writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`

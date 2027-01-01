@@ -141,8 +141,7 @@ bounty models, `ev` and `start_equity` are in the unit of the payouts (prizes 50
 add up to 100). `display` converts to HRC's display units (big blinds, percent).
 
 **Seats.** `stacks` lists the players in action order, ending with the blinds: `[.., CO, BTN, SB, BB]`;
-heads-up `[SB, BB]`. Results name them in `seats` (`["BTN", "SB", "BB"]`; U9 U8 U7 LJ HJ CO before them; in HRC's
-compatibility mode HRC's names) and give `ev` and `start_equity` in the same order. Older names (UTG, UTG+1, BU) are still taken. Stacks are before posting.
+heads-up `[SB, BB]`. Results name them in `seats` (`["BTN", "SB", "BB"]`; U9 U8 U7 LJ HJ CO before them) and give `ev` and `start_equity` in the same order. Older names (UTG, UTG+1, BU) are still taken. Stacks are before posting.
 
 **Ranges** use HRC notation: `"22+, A2s+, KTo+"`, ranges `"K8o-K2o"`, weights `"76s:0.5"` (played half
 the time). `""` is no hands. `range` with `fill` makes a top-X% range: `{"range": "", "fill": 0.15}`.

@@ -124,7 +124,7 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
                 if given[i] && out[i] != weight * w * share {
-                    note.get_or_insert_with(|| again(whole));
+                    note.get_or_insert_with(|| named_twice(whole));
                 }
                 (out[i], given[i], any) = (weight * w * share, true, true);
             }
@@ -139,7 +139,8 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
     Ok((out, note))
 }
 
-fn again(item: &str) -> String {
+/// A word for who pasted a range in which a later item changes the weight of hands before it.
+fn named_twice(item: &str) -> String {
     format!("The range names some hands twice: {item} counts, being the last.")
 }
 

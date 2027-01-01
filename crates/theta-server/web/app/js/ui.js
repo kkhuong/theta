@@ -296,6 +296,8 @@ export function readable(scope) {
 const UNREAD = 'unread';
 const NEEDED = 'Enter a number.';
 
+/** The buttons that start work; one of them that only goes somewhere says so (`button({ idle: true })`). */
+const STARTERS = '.primary, .pl-primary, [data-starts]';
 /** The form a button belongs to: its dialog, or the page. @param {Element | null} el */
 const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') ?? document.getElementById('main'));
 /** Stops what starts work while a field of its form is refused, and goes to that field. @param {Event} e @param {HTMLElement | null} from */
@@ -314,7 +316,7 @@ function guard(e, from) {
 }
 globalThis.document?.addEventListener?.('click', (e) => {
   const b = e.target instanceof Element ? e.target.closest('button') : null;
-  if (b?.matches('.primary, .pl-primary, [data-starts]') && !b.matches('[data-idle], :disabled')) guard(e, b);
+  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);
 }, true);
 globalThis.document?.addEventListener?.('keydown', (e) => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) guard(e, e.target instanceof HTMLElement && e.target.closest('dialog') ? e.target : document.getElementById('main'));
