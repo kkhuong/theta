@@ -179,6 +179,9 @@ mod tests {
         assert_eq!(Line::new(&h).follow("F, F, F").unwrap().then(), Then::Win);
         // The big blind is all-in from his blind: after the raise nobody decides.
         assert_eq!(Line::new(&hand(&[2000, 2000, 100], 0)).follow("F, R300").unwrap().then(), Then::Showdown);
+        // An all-in for what can be called: the rest stays behind, and he is all-in.
+        let jam = Line::new(&hand(&[2000, 900, 800], 0)).follow("R900, F").unwrap().table();
+        assert_eq!((jam.all_in, jam.stacks, jam.still_to_act), (vec![true, false, false], vec![1100.0, 850.0, 700.0], vec![]));
         for bad in ["R9000", "Q", "R", "C-1", "F, F, F, F, F"] {
             assert!(Line::new(&h).follow(bad).is_err(), "{bad}");
         }

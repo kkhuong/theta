@@ -96,7 +96,7 @@ fn a_call_is_refused_past_the_edge_and_not_before() {
         (put_in([4.0, 4.0, 5.0]), "put in 13 and the pot is 12"), (json!({"equity": {"model": "continuation", "payouts": [50, 30, 20]}}), "unknown equity model continuation"),
     ] {
         // (As it is solved: a pot of nothing is refused when the game is built.)
-        let e = Inputs::of_call(&call(bad.clone())).and_then(|l| l.game(Algorithm::Dcfr, 1 << 30, None).map(drop)).expect_err(&bad.to_string());
+        let e = Inputs::of_call(&call(bad.clone())).and_then(|l| l.game(CfrVariant::Dcfr, 1 << 30, None).map(drop)).expect_err(&bad.to_string());
         assert!(e.contains(why), "{bad}: {e}");
     }
 }
@@ -109,7 +109,7 @@ fn a_list_that_cannot_be_is_not_built() {
     let build = |list: &Value, at: &str, x: Value| {
         let mut v = list.clone();
         *v.pointer_mut(at).unwrap() = x;
-        Inputs::parse(&v)?.game(Algorithm::Dcfr, 1 << 30, None).map(drop)
+        Inputs::parse(&v)?.game(CfrVariant::Dcfr, 1 << 30, None).map(drop)
     };
     build(&chips, "/rake/cap", json!(0)).unwrap();
     build(&icm, "/payoffs/seats", json!([0, 1, 2])).unwrap();

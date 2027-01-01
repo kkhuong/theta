@@ -453,6 +453,11 @@ HRC's own bugs that Theta does not have: what HRC does, and what Theta ("the por
   least the last full raise, and the next raise is by at least that much over the largest bet. By HRC's rule an all-in is measured against the last
   full raise, so a player who called a first short all-in may raise over a second one that completes it. Trees HRC saved, with raises only its
   rule allows, open and go on as they are. `results/tda_raises_2026-12-24` says how to undo it.
+- **All-ins for more than anybody can call** (both preflop engines, tree scripts, results). With 1,100 behind against 900, HRC's all-in is the whole 1,100: the 200 nobody can call are
+  in the pot, in the stack-to-pot ratio and in the sizes a script works out from them, and the player has nothing left. Theta's all-in is 900: the pot is what is
+  played for, and he keeps 200. He is all-in all the same (`isPlayerAllIn`, `countPlayersAllIn`, `all_in` of a result's `table`). HRC has one case where it
+  says the opposite: a raise typed as just 900 is the same all-in, and HRC counts him as live. Trees, decisions and money at the end are the same under both. A
+  name with any amount from 900 to 1,100 finds the action. `BettingState::is_all_in`, `Position::max_raise`.
 - **A hand whose every action is nodelocked** (Monte Carlo, since 2026-12-22). HRC explores it: now and then the hand takes a random action
   (0.6 % of the deals at 20,000 visits), and the others learn against that. Now it plays its nodelock.
 - **The last bit of the equity tables.** HRC's all-in tables are not always the correctly rounded quotient of the counted boards: 42 % of the three-way
