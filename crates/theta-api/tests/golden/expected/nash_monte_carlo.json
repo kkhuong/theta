@@ -48,7 +48,27 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals. Solve on: about 180000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 6.81483608,
+                "error_pct": 0.860720773
+              },
+              "moved": {
+                "pp": 8.18681579,
+                "target_pp": 5.0,
+                "line": "[]"
+              },
+              "about_equal_ev": 1.0175414,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180000 more deals",
+                "iterations": 180000
+              }
+            }
           },
           {
             "path": "[R2.5]",
@@ -78,7 +98,27 @@
               }
             ],
             "reached": 0.624149648,
-            "reached_text": "62.4%"
+            "reached_text": "62.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 0 points over the second half of the deals. Solve on: about 180000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 6.81483608,
+                "error_pct": 0.860720773
+              },
+              "moved": {
+                "pp": 0.427800813,
+                "target_pp": 5.0,
+                "line": "[R2.5]"
+              },
+              "about_equal_ev": 3.03166084,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180000 more deals",
+                "iterations": 180000
+              }
+            }
           },
           {
             "path": "[R2.5, R20]",
@@ -108,7 +148,34 @@
               }
             ],
             "reached": 0.249708341,
-            "reached_text": "25.0%"
+            "reached_text": "25.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 3 points over the second half of the deals; too few deals came by here. Solve on: about 180000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 6.81483608,
+                "error_pct": 0.860720773
+              },
+              "moved": {
+                "pp": 2.67476201,
+                "target_pp": 5.0,
+                "line": "[R2.5, R20]"
+              },
+              "about_equal_ev": 4.91417885,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R2.5, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 180000 more deals",
+                "iterations": 180000
+              }
+            }
           }
         ],
         "memory": {
@@ -191,9 +258,37 @@
             "size": "556 KB"
           },
           "allocated_bytes": 23120
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 6.81483608,
+            "error_pct": 0.860720773
+          },
+          "moved": {
+            "pp": 8.18681579,
+            "target_pp": 5.0,
+            "line": "[]"
+          },
+          "about_equal_ev": 1.0175414,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [R2.5, R20]",
+              "line": "[R2.5, R20]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 180000 more deals",
+            "iterations": 180000
+          }
         }
       },
       "text": [
+        "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

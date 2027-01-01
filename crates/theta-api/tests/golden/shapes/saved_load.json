@@ -117,13 +117,67 @@
         ],
         "path?": "string",
         "player?": "number",
+        "quality?": {
+          "about_equal_ev": "number",
+          "gain": {
+            "error_pct": "number",
+            "of": "string",
+            "pct": "number"
+          },
+          "not_good?": {
+            "[]": {
+              "line": "string",
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "to_do": {
+            "do": "string",
+            "iterations": "number",
+            "text": "string"
+          },
+          "verdict": "string"
+        },
         "reached?": "number",
         "reached_text?": "string",
         "seat?": "string",
         "street?": "number",
         "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number"
+        },
         "visits?": "number"
       }
+    },
+    "quality?": {
+      "about_equal_ev": [
+        "null",
+        "number"
+      ],
+      "gain": [
+        "null",
+        {
+          "error_pct": "number",
+          "of": "string",
+          "pct": "number"
+        }
+      ],
+      "not_good?": {
+        "[]": {
+          "line": "string",
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "iterations?": "number",
+        "text": "string"
+      },
+      "verdict": "string"
     },
     "seats?": {
       "[]": "string"

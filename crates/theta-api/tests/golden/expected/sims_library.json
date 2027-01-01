@@ -105,6 +105,15 @@
             "read_only": false,
             "exploitability_pct": 0.05,
             "expl_text": "0.05% pot",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.05
+              },
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "bb",
               "bb": 1.0,
@@ -154,6 +163,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,
@@ -208,6 +223,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,
@@ -368,6 +389,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,
@@ -459,6 +486,12 @@
           "read_only": true,
           "exploitability_pct": null,
           "expl_text": "—",
+          "quality": {
+            "verdict": "not_measured",
+            "text": "quality: not measured: nobody has measured how much a player could still win",
+            "gain": null,
+            "about_equal_ev": null
+          },
           "ante": {
             "type": "none",
             "bb": 0.0,
@@ -699,6 +732,12 @@
           "read_only": true,
           "exploitability_pct": null,
           "expl_text": "—",
+          "quality": {
+            "verdict": "not_measured",
+            "text": "quality: not measured: nobody has measured how much a player could still win",
+            "gain": null,
+            "about_equal_ev": null
+          },
           "ante": {
             "type": "none",
             "bb": 0.0,
@@ -909,6 +948,15 @@
           "read_only": false,
           "exploitability_pct": 0.05,
           "expl_text": "0.05% pot",
+          "quality": {
+            "verdict": "good",
+            "text": "quality: good: a player could still win 0.05 % of the pot by playing otherwise",
+            "gain": {
+              "of": "hand",
+              "pct": 0.05
+            },
+            "about_equal_ev": null
+          },
           "ante": {
             "type": "bb",
             "bb": 1.0,
@@ -1043,6 +1091,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,
@@ -1207,6 +1261,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,
@@ -1264,6 +1324,12 @@
             "read_only": true,
             "exploitability_pct": null,
             "expl_text": "—",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            },
             "ante": {
               "type": "none",
               "bb": 0.0,

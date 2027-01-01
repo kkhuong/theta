@@ -491,9 +491,20 @@
             ]
           }
         ],
-        "text": "=========================\nBB overall strategy (n=300)\n\tAvg: 25.494\t[Min: 23.885, Max: 46.000, SD: 1.797]\n====== Breakdown by line ====\nfolds (0.00%, n=0)\n\tAvg: --\t[Min: --, Max: --, SD: --]\nchecks (91.67%, n=275)\n\tAvg: 25.412\t[Min: 23.885, Max: 28.115, SD: 1.312]\nraises 1.11bb (8.33%, n=25)\n\tAvg: 26.399\t[Min: 23.885, Max: 46.000, SD: 4.435]\n=========================\nEVs are displayed in: BB \nEVs are displayed for player: BB\nBoard run-outs are restricted to: Qh7d2c9s2s\n=========================\n\nBB Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 0.0% | VPIP: 0.0%\nWTSD: 52.3%\nAF: 0.33\n\tFLOP -- | TURN -- | RIVER 0.33\nAFq: 3%\n\tFLOP 0% | TURN 0% | RIVER 9%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: 1%\n\tFLOP --% | TURN --% | RIVER 1%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
+        "text": "=========================\nBB overall strategy (n=300)\n\tAvg: 25.494\t[Min: 23.885, Max: 46.000, SD: 1.797]\n====== Breakdown by line ====\nfolds (0.00%, n=0)\n\tAvg: --\t[Min: --, Max: --, SD: --]\nchecks (91.67%, n=275)\n\tAvg: 25.412\t[Min: 23.885, Max: 28.115, SD: 1.312]\nraises 1.11bb (8.33%, n=25)\n\tAvg: 26.399\t[Min: 23.885, Max: 46.000, SD: 4.435]\n=========================\nEVs are displayed in: BB \nEVs are displayed for player: BB\nBoard run-outs are restricted to: Qh7d2c9s2s\n=========================\n\nBB Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 0.0% | VPIP: 0.0%\nWTSD: 52.3%\nAF: 0.33\n\tFLOP -- | TURN -- | RIVER 0.33\nAFq: 3%\n\tFLOP 0% | TURN 0% | RIVER 9%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: 1%\n\tFLOP --% | TURN --% | RIVER 1%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%",
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
         "=========================",
         "BB overall strategy (n=300)",
         "\tAvg: 25.494\t[Min: 23.885, Max: 46.000, SD: 1.797]",
@@ -1064,9 +1075,20 @@
             ]
           }
         ],
-        "text": "=========================\nBB overall strategy (n=200)\n\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]\n====== Breakdown by line ====\nfolds (39.50%, n=79)\n\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]\ncalls (60.50%, n=121)\n\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]\n=========================\nEVs are displayed in: % Regular Prizes\nEVs are displayed for player: BU\nBoard run-outs are restricted to: Ks9c7h\n=========================\n\nBU Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 100.0% | VPIP: 100.0%\nWTSD: 100.0%\nAF: --\n\tFLOP -- | TURN -- | RIVER --\nAFq: 0%\n\tFLOP 0% | TURN 0% | RIVER 0%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: --%\n\tFLOP --% | TURN --% | RIVER --%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
+        "text": "=========================\nBB overall strategy (n=200)\n\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]\n====== Breakdown by line ====\nfolds (39.50%, n=79)\n\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]\ncalls (60.50%, n=121)\n\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]\n=========================\nEVs are displayed in: % Regular Prizes\nEVs are displayed for player: BU\nBoard run-outs are restricted to: Ks9c7h\n=========================\n\nBU Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 100.0% | VPIP: 100.0%\nWTSD: 100.0%\nAF: --\n\tFLOP -- | TURN -- | RIVER --\nAFq: 0%\n\tFLOP 0% | TURN 0% | RIVER 0%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: --%\n\tFLOP --% | TURN --% | RIVER --%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%",
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
         "=========================",
         "BB overall strategy (n=200)",
         "\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]",

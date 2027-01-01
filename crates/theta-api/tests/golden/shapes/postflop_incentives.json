@@ -17,6 +17,27 @@
         "path": "string"
       }
     },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct": "number"
+      },
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "stale": "string"
   },
   "postflop_solve": {
@@ -41,6 +62,16 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {

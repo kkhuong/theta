@@ -46,7 +46,16 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[F]",
@@ -66,7 +75,16 @@
               }
             ],
             "reached": 0.527951705,
-            "reached_text": "52.8%"
+            "reached_text": "52.8%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[F, F]",
@@ -81,7 +99,16 @@
               }
             ],
             "reached": 0.123615063,
-            "reached_text": "12.4%"
+            "reached_text": "12.4%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[F, R19]",
@@ -101,7 +128,16 @@
               }
             ],
             "reached": 0.404336643,
-            "reached_text": "40.4%"
+            "reached_text": "40.4%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[R20]",
@@ -121,7 +157,16 @@
               }
             ],
             "reached": 0.472048295,
-            "reached_text": "47.2%"
+            "reached_text": "47.2%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[R20, F]",
@@ -141,7 +186,16 @@
               }
             ],
             "reached": 0.340861309,
-            "reached_text": "34.1%"
+            "reached_text": "34.1%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           },
           {
             "path": "[R20, C19.5]",
@@ -161,9 +215,27 @@
               }
             ],
             "reached": 0.131186986,
-            "reached_text": "13.1%"
+            "reached_text": "13.1%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.000945492384
+              },
+              "about_equal_ev": 0.000156006243
+            }
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.000945492384
+          },
+          "about_equal_ev": 0.000156006243
+        }
       },
       "text": [
         "BU    start    20.0000  ev    21.0105  (+1.0105)  exploitable by 0.000033",
@@ -195,7 +267,8 @@
         "",
         "[R20, C19.5] BB to act",
         "  F         83.9%  33-22, A4s-A2s, A8o-A2o, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C18       16.1%  44+, A5s+, A9o+, K9s+, KJo+, QTs+, JTs"
+        "  C18       16.1%  44+, A5s+, A9o+, K9s+, KJo+, QTs+, JTs",
+        "quality: good: a player could still win under 0.01 % of the pot by playing otherwise"
       ]
     },
     {

@@ -24,9 +24,30 @@
           "player": "number",
           "seat": "string"
         },
-        "not_a_strategy?": "boolean",
+        "mark?": "string",
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number"
+          },
+          "not_good?": {
+            "[]": {
+              "line": "string",
+              "text": "string",
+              "what": "string"
+            }
+          },
+          "text": "string",
+          "to_do?": {
+            "do": "string",
+            "iterations": "number",
+            "text": "string"
+          },
+          "verdict": "string"
+        },
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
@@ -45,6 +66,15 @@
         },
         "type": "string"
       }
+    },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"

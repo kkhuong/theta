@@ -42,7 +42,21 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 4.0622442
+              },
+              "about_equal_ev": 0.182800989,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 540 more iterations",
+                "iterations": 540
+              }
+            }
           },
           {
             "path": "[F]",
@@ -57,7 +71,21 @@
               }
             ],
             "reached": 0.328408876,
-            "reached_text": "32.8%"
+            "reached_text": "32.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 4.0622442
+              },
+              "about_equal_ev": 0.182800989,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 540 more iterations",
+                "iterations": 540
+              }
+            }
           },
           {
             "path": "[R2]",
@@ -77,7 +105,21 @@
               }
             ],
             "reached": 0.671591124,
-            "reached_text": "67.2%"
+            "reached_text": "67.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 4.0622442
+              },
+              "about_equal_ev": 0.182800989,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 540 more iterations",
+                "iterations": 540
+              }
+            }
           },
           {
             "path": "[R2, R20]",
@@ -97,11 +139,40 @@
               }
             ],
             "reached": 0.339232201,
-            "reached_text": "33.9%"
+            "reached_text": "33.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 4.0622442
+              },
+              "about_equal_ev": 0.182800989,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 540 more iterations",
+                "iterations": 540
+              }
+            }
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
+          "gain": {
+            "of": "hand",
+            "pct": 4.0622442
+          },
+          "about_equal_ev": 0.182800989,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 540 more iterations",
+            "iterations": 540
+          }
+        }
       },
       "text": [
+        "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on: about 540 more iterations",
         "SB    start    20.0000  ev    20.1243  (+0.1243)  exploitable by 0.006540",
         "BB    start    20.0000  ev    19.8757  (-0.1243)  exploitable by 0.060934",
         "",

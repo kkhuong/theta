@@ -115,6 +115,21 @@
         "played?": "string",
         "position": "string",
         "prizes_per_bb?": "number",
+        "quality?": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number",
+            "target_pct": "number"
+          },
+          "text": "string",
+          "to_do": {
+            "accuracy": "number",
+            "do": "string",
+            "text": "string"
+          },
+          "verdict": "string"
+        },
         "range?": "string",
         "spot": "string",
         "street": "string",
@@ -128,6 +143,7 @@
           "pot_bb?": "number",
           "to_call_bb?": "number"
         },
+        "too_close?": "boolean",
         "units": "string",
         "verdict": "string",
         "why?": {
@@ -322,6 +338,21 @@
       "none": {}
     },
     "postflop_solved": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct": "number"
+      },
+      "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "ranges_note": "string",
     "replays": {
       "[]": {

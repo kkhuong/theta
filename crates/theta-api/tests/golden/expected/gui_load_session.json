@@ -238,7 +238,17 @@
               ]
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+              "gain": null,
+              "about_equal_ev": null,
+              "to_do": {
+                "do": "measure",
+                "text": "Open the whole hand (load without lazy): it is measured then"
+              }
+            }
           }
         ],
         "lazy": true,
@@ -319,9 +329,20 @@
             "adj_blinds": 20.0,
             "m_factor": 13.3333333
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
         "SB    start    20.0000  ev    19.8879  (-0.1121)",
         "BB    start    20.0000  ev    20.1121  (+0.1121)",
         "",
@@ -386,7 +407,22 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50]",
@@ -421,7 +457,22 @@
               }
             ],
             "reached": 0.418830533,
-            "reached_text": "41.9%"
+            "reached_text": "41.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250]",
@@ -460,7 +511,29 @@
               }
             ],
             "reached": 0.13765507,
-            "reached_text": "13.8%"
+            "reached_text": "13.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250, R2000]",
@@ -490,7 +563,29 @@
               }
             ],
             "reached": 0.0318211223,
-            "reached_text": "3.2%"
+            "reached_text": "3.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250]",
@@ -529,7 +624,29 @@
               }
             ],
             "reached": 0.310677602,
-            "reached_text": "31.1%"
+            "reached_text": "31.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250, R2000]",
@@ -559,7 +676,29 @@
               }
             ],
             "reached": 0.090648713,
-            "reached_text": "9.1%"
+            "reached_text": "9.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           }
         ],
         "memory": {
@@ -648,9 +787,31 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 2762,
-            "$sha": "4d6026f9bd8f8b8f",
-            "$head": "Hand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460,-0.027\n82o,0.426,-0.399\n92o,0.513,0.004\nT2o,0.148,-0.286\nJ2o,0.688,0.262\nQ2o,0.643,0.258\nK2o,0.314,0.608\nA2o,0.020,0.088\n32s,0.296,-0.100\n33,0.394,-0.753\n43o,0.154,-0.021\n53o,0.018,-0.046\n63o,"
+            "$string_len": 2992,
+            "$sha": "9c3db5b5b0092917",
+            "$head": "# quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0."
+          }
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 16.3514412,
+            "error_pct": 0.363917444
+          },
+          "about_equal_ev": 76.8567426,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [C50, R250] and 3 more",
+              "line": "[C50, R250]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 270000 more deals",
+            "iterations": 270000
           }
         },
         "settings": {
@@ -686,9 +847,10 @@
         }
       },
       "text": {
-        "$text_lines": 30,
-        "$sha": "14c0096cd9b2045e",
+        "$text_lines": 31,
+        "$sha": "a109555f45301413",
         "$head": [
+          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -702,8 +864,7 @@
           "  X         67.1%  AA:0.090, KK:0.006, QQ:0.346, TT:0.006, 99:0.750, 88:0.975, 77:0.012, 66:0.794, 55:0.054, 44:0.620, 33:0.139, 22:0.805, AKs:0.600, AQs:0.012, AJs:0.991, ATs:0.001, A9s:0.472, A8s:0.128, A7s:0.194, A6s:0.106, A5s:0.010, A4s:0.406, A3s:0.244, A2s:0.352, AKo:0.016, AQo:0.011, AJo:0.059, ATo:0.001, A9o:0.003, A8o:0.003, A7o, A6o:0.143, A5o:0.016, A4o:0.182, A3o:0.355, A2o:0.302, KQs:0.001, KJs:0.063, KTs:0.003, K9s:0.964, K8s:0.003, K7s:0.007, K6s:0.809, K5s:0.576, K4s:0.554, K3s:0.035, K2s:0.046, KQo:0.012, KJo:0.455, KTo:0.397, K9o:0.859, K8o:0.797, K7o:0.517, K6o:0.670, K5o:0.946, K4o:0.996, K3o:0.760, K2o:0.851, QJs:0.644, QTs:0.962, Q9s:0.781, Q8s:0.026, Q7s:0.999, Q6s:0.145, Q5s:0.999, Q4s:0.613, Q3s:0.859, Q2s:0.404, QJo:0.609, QTo:0.004, Q9o:0.999, Q8o:0.251, Q7o:0.978, Q6o:0.796, Q5o:0.675, Q4o:0.485, Q3o:0.850, Q2o, JTs:0.913, J9s:0.672, J8s:0.939, J7s:0.995, J6s:0.757, J5s:0.937, J4s:0.983, J3s:0.971, J2s:0.055, JTo:0.991, J9o:0.928, J8o, J7o:0.539, J6o, J5o:0.953, J4o:0.984, J3o:0.999, J2o:0.603, T9s:0.340, T8s:0.999, T7s:0.010, T6s:0.321, T5s:0.998, T4s:0.405, T3s:0.981, T9o, T8o:0.987, T7o:0.939, T6o:0.990, T5o:0.998, T4o:0.390, T3o:0.999, T2o, 98s:0.002, 97s:0.434, 96s:0.550, 95s:0.926, 94s:0.745, 93s:0.397, 92s:0.997, 98o:0.847, 97o:0.704, 96o:0.923, 95o, 94o:0.997, 93o:0.961, 92o:0.993, 87s:0.092, 86s:0.901, 85s:0.867, 84s:0.999, 83s:0.890, 82s:0.669, 87o:0.997, 86o:0.046, 85o:0.998, 84o:0.992, 83o:0.996, 82o:0.981, 76s:0.728, 75s:0.988, 74s:0.319, 73s:0.986, 72s:0.455, 76o, 75o:0.496, 74o-73o, 72o:0.997, 65s:0.191, 64s:0.907, 63s:0.949, 62s:0.999, 65o:0.933, 64o:0.999, 63o:0.964, 62o:0.960, 54s:0.683, 53s:0.993, 52s, 52o+, 43s, 42s:0.989, 43o:0.999, 42o:0.987, 32s:0.914, 32o:0.867",
           "  R250      32.9%  AA:0.910, KK:0.994, QQ:0.654, JJ, TT:0.994, 99:0.250, 88:0.025, 77:0.988, 66:0.206, 55:0.946, 44:0.380, 33:0.861, 22:0.195, AKs:0.400, AQs:0.988, AJs:0.009, ATs:0.999, A9s:0.528, A8s:0.872, A7s:0.806, A6s:0.894, A5s:0.990, A4s:0.594, A3s:0.756, A2s:0.648, AKo:0.984, AQo:0.989, AJo:0.941, ATo:0.999, A9o:0.997, A8o:0.997, A6o:0.857, A5o:0.984, A4o:0.818, A3o:0.645, A2o:0.698, KQs:0.999, KJs:0.937, KTs:0.997, K9s:0.036, K8s:0.997, K7s:0.993, K6s:0.191, K5s:0.424, K4s:0.446, K3s:0.965, K2s:0.954, KQo:0.988, KJo:0.545, KTo:0.603, K9o:0.141, K8o:0.203, K7o:0.483, K6o:0.330, K5o:0.054, K4o:0.004, K3o:0.240, K2o:0.149, QJs:0.356, QTs:0.038, Q9s:0.219, Q8s:0.974, Q7s:0.001, Q6s:0.855, Q5s:0.001, Q4s:0.387, Q3s:0.141, Q2s:0.596, QJo:0.391, QTo:0.996, Q9o:0.001, Q8o:0.749, Q7o:0.022, Q6o:0.204, Q5o:0.325, Q4o:0.515, Q3o:0.150, JTs:0.087, J9s:0.328, J8s:0.061, J7s:0.005, J6s:0.243, J5s:0.063, J4s:0.017, J3s:0.029, J2s:0.945, JTo:0.009, J9o:0.072, J7o:0.461, J5o:0.047, J4o:0.016, J3o:0.001, J2o:0.397, T9s:0.660, T8s:0.001, T7s:0.990, T6s:0.679, T5s:0.002, T4s:0.595, T3s:0.019, T2s, T8o:0.013, T7o:0.061, T6o:0.010, T5o:0.002, T4o:0.610, T3o:0.001, 98s:0.998, 97s:0.566, 96s:0.450, 95s:0.074, 94s:0.255, 93s:0.603, 92s:0.003, 98o:0.153, 97o:0.296, 96o:0.077, 94o:0.003, 93o:0.039, 92o:0.007, 87s:0.908, 86s:0.099, 85s:0.133, 84s:0.001, 83s:0.110, 82s:0.331, 87o:0.003, 86o:0.954, 85o:0.002, 84o:0.008, 83o:0.004, 82o:0.019, 76s:0.272, 75s:0.012, 74s:0.681, 73s:0.014, 72s:0.545, 75o:0.504, 72o:0.003, 65s:0.809, 64s:0.093, 63s:0.051, 62s:0.001, 65o:0.067, 64o:0.001, 63o:0.036, 62o:0.040, 54s:0.317, 53s:0.007, 42s:0.011, 43o:0.001, 42o:0.013, 32s:0.086, 32o:0.133",
           "",
-          "[C50, R250] SB to act",
-          "  F         23.6%  AA:0.004, KK:0.003, QQ:0.003, JJ:0.005, TT:0.001, 99:0.001, 88:0.018, 77:0.052, 66:0.055, 55:0.011, 44:0.033, 33:0.120, 22:0.508, AKs:0.001, AQs:0.060, AJs:0.006, ATs:0.056, A9s:0.160, A8s:0.255, A7s:0.271, A6s:0.088, A5s:0.271, A4s:0.361, A3s:0.118, A2s:0.212, AKo:0.006, AQo:0.003, AJo:0.018, A9o:0.249, A8o:0.157, A7o:0.073, A6o:0.249, A5o:0.201, A4o:0.002, A3o:0.122, A2o:0.085, KQs:0.150, KJs:0.055, KTs:0.186, K9s:0.193, K7s:0.092, K6s:0.192, K5s:0.211, K4s:0.400, K3s:0.319, K2s:0.156, KQo:0.186, KJo:0.014, KTo:0.078, K9o:0.032, K8o:0.003, K7o:0.109, K6o:0.274, K5o:0.132, K4o:0.106, K3o:0.246, K2o:0.122, QJs:0.047, QTs:0.112, Q9s:0.199, Q8s:0.356, Q7s:0.366, Q6s:0.229, Q5s:0.224, Q4s:0.451, Q3s:0.296, Q2s:0.360, QJo:0.207, QTo:0.247, Q9o:0.042, Q8o:0.100, Q7o:0.274, Q6o:0.157, Q5o:0.252, Q4o:0.176, Q3o:0.573, Q2o:0.428, JTs:0.302, J9s:0.098, J8s:0.004, J7s:0.387, J6s:0.160, J5s:0.303, J4s:0.275, J3s:0.406, J2s:0.251, JTo:0.189, J9o:0.237, J8o:0.236, J7o:0.247, J6o:0.152, J5o:0.278, J4o:0.331, J3o:0.063, J2o:0.163, T9s:0.085, T8s:0.277, T7s:0.418, T6s:0.562, T5s:0.326, T4s:0.392, T3s:0.395, T2s:0.440, T9o:0.252, T8o:0.340, T7o:0.094, T6o:0.223, T5o:0.238, T4o:0.097, T3o:0.350, T2o:0.212, 98s:0.428, 97s:0.135, 96s:0.015, 95s:0.299, 94s:0.406, 93s:0.387, 92s:0.400, 98o:0.169, 97o:0.213, 96o:0.083, 95o:0.167, 94o:0.663, 93o:0.309, 92o:0.342, 87s:0.042, 86s:0.410, 85s:0.377, 84s:0.676, 83s:0.863, 82s:0.470, 87o:0.297, 86o:0.103, 85o:0.190, 84o:0.494, 83o:0.526, 82o:0.154, 76s:0.413, 75s:0.434, 74s:0.438, 73s:0.648, 72s:0.497, 76o:0.150, 75o:0.328, 74o:0.350, 73o:0.453, 72o:0.764, 65s:0.282, 64s:0.410, 63s:0.330, 62s:0.232, 65o:0.262, 64o:0.037, 63o:0.712, 62o:0.418, 54s:0.276, 53s:0.285, 52s:0.433, 54o:0.231, 53o:0.378, 52o:0.335, 43s:0.541, 42s:0.386, 43o:0.415, 42o:0.352, 32s:0.271, 32o:0.682"
+          "[C50, R250] SB to act"
         ]
       }
     },
@@ -762,7 +923,22 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50]",
@@ -797,7 +973,22 @@
               }
             ],
             "reached": 0.418830533,
-            "reached_text": "41.9%"
+            "reached_text": "41.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250]",
@@ -836,7 +1027,29 @@
               }
             ],
             "reached": 0.13765507,
-            "reached_text": "13.8%"
+            "reached_text": "13.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250, R2000]",
@@ -866,7 +1079,29 @@
               }
             ],
             "reached": 0.0318211223,
-            "reached_text": "3.2%"
+            "reached_text": "3.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250]",
@@ -905,7 +1140,29 @@
               }
             ],
             "reached": 0.310677602,
-            "reached_text": "31.1%"
+            "reached_text": "31.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250, R2000]",
@@ -935,7 +1192,29 @@
               }
             ],
             "reached": 0.090648713,
-            "reached_text": "9.1%"
+            "reached_text": "9.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 16.3514412,
+                "error_pct": 0.363917444
+              },
+              "about_equal_ev": 76.8567426,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           }
         ],
         "memory": {
@@ -1019,6 +1298,28 @@
           },
           "allocated_bytes": 58592
         },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 16.3514412,
+            "error_pct": 0.363917444
+          },
+          "about_equal_ev": 76.8567426,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [C50, R250] and 3 more",
+              "line": "[C50, R250]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 270000 more deals",
+            "iterations": 270000
+          }
+        },
         "settings": {
           "handdata": {
             "stacks": [
@@ -1052,9 +1353,10 @@
         }
       },
       "text": {
-        "$text_lines": 30,
-        "$sha": "14c0096cd9b2045e",
+        "$text_lines": 31,
+        "$sha": "a109555f45301413",
         "$head": [
+          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -1068,8 +1370,7 @@
           "  X         67.1%  AA:0.090, KK:0.006, QQ:0.346, TT:0.006, 99:0.750, 88:0.975, 77:0.012, 66:0.794, 55:0.054, 44:0.620, 33:0.139, 22:0.805, AKs:0.600, AQs:0.012, AJs:0.991, ATs:0.001, A9s:0.472, A8s:0.128, A7s:0.194, A6s:0.106, A5s:0.010, A4s:0.406, A3s:0.244, A2s:0.352, AKo:0.016, AQo:0.011, AJo:0.059, ATo:0.001, A9o:0.003, A8o:0.003, A7o, A6o:0.143, A5o:0.016, A4o:0.182, A3o:0.355, A2o:0.302, KQs:0.001, KJs:0.063, KTs:0.003, K9s:0.964, K8s:0.003, K7s:0.007, K6s:0.809, K5s:0.576, K4s:0.554, K3s:0.035, K2s:0.046, KQo:0.012, KJo:0.455, KTo:0.397, K9o:0.859, K8o:0.797, K7o:0.517, K6o:0.670, K5o:0.946, K4o:0.996, K3o:0.760, K2o:0.851, QJs:0.644, QTs:0.962, Q9s:0.781, Q8s:0.026, Q7s:0.999, Q6s:0.145, Q5s:0.999, Q4s:0.613, Q3s:0.859, Q2s:0.404, QJo:0.609, QTo:0.004, Q9o:0.999, Q8o:0.251, Q7o:0.978, Q6o:0.796, Q5o:0.675, Q4o:0.485, Q3o:0.850, Q2o, JTs:0.913, J9s:0.672, J8s:0.939, J7s:0.995, J6s:0.757, J5s:0.937, J4s:0.983, J3s:0.971, J2s:0.055, JTo:0.991, J9o:0.928, J8o, J7o:0.539, J6o, J5o:0.953, J4o:0.984, J3o:0.999, J2o:0.603, T9s:0.340, T8s:0.999, T7s:0.010, T6s:0.321, T5s:0.998, T4s:0.405, T3s:0.981, T9o, T8o:0.987, T7o:0.939, T6o:0.990, T5o:0.998, T4o:0.390, T3o:0.999, T2o, 98s:0.002, 97s:0.434, 96s:0.550, 95s:0.926, 94s:0.745, 93s:0.397, 92s:0.997, 98o:0.847, 97o:0.704, 96o:0.923, 95o, 94o:0.997, 93o:0.961, 92o:0.993, 87s:0.092, 86s:0.901, 85s:0.867, 84s:0.999, 83s:0.890, 82s:0.669, 87o:0.997, 86o:0.046, 85o:0.998, 84o:0.992, 83o:0.996, 82o:0.981, 76s:0.728, 75s:0.988, 74s:0.319, 73s:0.986, 72s:0.455, 76o, 75o:0.496, 74o-73o, 72o:0.997, 65s:0.191, 64s:0.907, 63s:0.949, 62s:0.999, 65o:0.933, 64o:0.999, 63o:0.964, 62o:0.960, 54s:0.683, 53s:0.993, 52s, 52o+, 43s, 42s:0.989, 43o:0.999, 42o:0.987, 32s:0.914, 32o:0.867",
           "  R250      32.9%  AA:0.910, KK:0.994, QQ:0.654, JJ, TT:0.994, 99:0.250, 88:0.025, 77:0.988, 66:0.206, 55:0.946, 44:0.380, 33:0.861, 22:0.195, AKs:0.400, AQs:0.988, AJs:0.009, ATs:0.999, A9s:0.528, A8s:0.872, A7s:0.806, A6s:0.894, A5s:0.990, A4s:0.594, A3s:0.756, A2s:0.648, AKo:0.984, AQo:0.989, AJo:0.941, ATo:0.999, A9o:0.997, A8o:0.997, A6o:0.857, A5o:0.984, A4o:0.818, A3o:0.645, A2o:0.698, KQs:0.999, KJs:0.937, KTs:0.997, K9s:0.036, K8s:0.997, K7s:0.993, K6s:0.191, K5s:0.424, K4s:0.446, K3s:0.965, K2s:0.954, KQo:0.988, KJo:0.545, KTo:0.603, K9o:0.141, K8o:0.203, K7o:0.483, K6o:0.330, K5o:0.054, K4o:0.004, K3o:0.240, K2o:0.149, QJs:0.356, QTs:0.038, Q9s:0.219, Q8s:0.974, Q7s:0.001, Q6s:0.855, Q5s:0.001, Q4s:0.387, Q3s:0.141, Q2s:0.596, QJo:0.391, QTo:0.996, Q9o:0.001, Q8o:0.749, Q7o:0.022, Q6o:0.204, Q5o:0.325, Q4o:0.515, Q3o:0.150, JTs:0.087, J9s:0.328, J8s:0.061, J7s:0.005, J6s:0.243, J5s:0.063, J4s:0.017, J3s:0.029, J2s:0.945, JTo:0.009, J9o:0.072, J7o:0.461, J5o:0.047, J4o:0.016, J3o:0.001, J2o:0.397, T9s:0.660, T8s:0.001, T7s:0.990, T6s:0.679, T5s:0.002, T4s:0.595, T3s:0.019, T2s, T8o:0.013, T7o:0.061, T6o:0.010, T5o:0.002, T4o:0.610, T3o:0.001, 98s:0.998, 97s:0.566, 96s:0.450, 95s:0.074, 94s:0.255, 93s:0.603, 92s:0.003, 98o:0.153, 97o:0.296, 96o:0.077, 94o:0.003, 93o:0.039, 92o:0.007, 87s:0.908, 86s:0.099, 85s:0.133, 84s:0.001, 83s:0.110, 82s:0.331, 87o:0.003, 86o:0.954, 85o:0.002, 84o:0.008, 83o:0.004, 82o:0.019, 76s:0.272, 75s:0.012, 74s:0.681, 73s:0.014, 72s:0.545, 75o:0.504, 72o:0.003, 65s:0.809, 64s:0.093, 63s:0.051, 62s:0.001, 65o:0.067, 64o:0.001, 63o:0.036, 62o:0.040, 54s:0.317, 53s:0.007, 42s:0.011, 43o:0.001, 42o:0.013, 32s:0.086, 32o:0.133",
           "",
-          "[C50, R250] SB to act",
-          "  F         23.6%  AA:0.004, KK:0.003, QQ:0.003, JJ:0.005, TT:0.001, 99:0.001, 88:0.018, 77:0.052, 66:0.055, 55:0.011, 44:0.033, 33:0.120, 22:0.508, AKs:0.001, AQs:0.060, AJs:0.006, ATs:0.056, A9s:0.160, A8s:0.255, A7s:0.271, A6s:0.088, A5s:0.271, A4s:0.361, A3s:0.118, A2s:0.212, AKo:0.006, AQo:0.003, AJo:0.018, A9o:0.249, A8o:0.157, A7o:0.073, A6o:0.249, A5o:0.201, A4o:0.002, A3o:0.122, A2o:0.085, KQs:0.150, KJs:0.055, KTs:0.186, K9s:0.193, K7s:0.092, K6s:0.192, K5s:0.211, K4s:0.400, K3s:0.319, K2s:0.156, KQo:0.186, KJo:0.014, KTo:0.078, K9o:0.032, K8o:0.003, K7o:0.109, K6o:0.274, K5o:0.132, K4o:0.106, K3o:0.246, K2o:0.122, QJs:0.047, QTs:0.112, Q9s:0.199, Q8s:0.356, Q7s:0.366, Q6s:0.229, Q5s:0.224, Q4s:0.451, Q3s:0.296, Q2s:0.360, QJo:0.207, QTo:0.247, Q9o:0.042, Q8o:0.100, Q7o:0.274, Q6o:0.157, Q5o:0.252, Q4o:0.176, Q3o:0.573, Q2o:0.428, JTs:0.302, J9s:0.098, J8s:0.004, J7s:0.387, J6s:0.160, J5s:0.303, J4s:0.275, J3s:0.406, J2s:0.251, JTo:0.189, J9o:0.237, J8o:0.236, J7o:0.247, J6o:0.152, J5o:0.278, J4o:0.331, J3o:0.063, J2o:0.163, T9s:0.085, T8s:0.277, T7s:0.418, T6s:0.562, T5s:0.326, T4s:0.392, T3s:0.395, T2s:0.440, T9o:0.252, T8o:0.340, T7o:0.094, T6o:0.223, T5o:0.238, T4o:0.097, T3o:0.350, T2o:0.212, 98s:0.428, 97s:0.135, 96s:0.015, 95s:0.299, 94s:0.406, 93s:0.387, 92s:0.400, 98o:0.169, 97o:0.213, 96o:0.083, 95o:0.167, 94o:0.663, 93o:0.309, 92o:0.342, 87s:0.042, 86s:0.410, 85s:0.377, 84s:0.676, 83s:0.863, 82s:0.470, 87o:0.297, 86o:0.103, 85o:0.190, 84o:0.494, 83o:0.526, 82o:0.154, 76s:0.413, 75s:0.434, 74s:0.438, 73s:0.648, 72s:0.497, 76o:0.150, 75o:0.328, 74o:0.350, 73o:0.453, 72o:0.764, 65s:0.282, 64s:0.410, 63s:0.330, 62s:0.232, 65o:0.262, 64o:0.037, 63o:0.712, 62o:0.418, 54s:0.276, 53s:0.285, 52s:0.433, 54o:0.231, 53o:0.378, 52o:0.335, 43s:0.541, 42s:0.386, 43o:0.415, 42o:0.352, 32s:0.271, 32o:0.682"
+          "[C50, R250] SB to act"
         ]
       }
     },
@@ -1325,16 +1626,27 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 2762,
-            "$sha": "4d6026f9bd8f8b8f",
-            "$head": "Hand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460,-0.027\n82o,0.426,-0.399\n92o,0.513,0.004\nT2o,0.148,-0.286\nJ2o,0.688,0.262\nQ2o,0.643,0.258\nK2o,0.314,0.608\nA2o,0.020,0.088\n32s,0.296,-0.100\n33,0.394,-0.753\n43o,0.154,-0.021\n53o,0.018,-0.046\n63o,"
+            "$string_len": 2955,
+            "$sha": "f3a75eb1f90e272d",
+            "$head": "# quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then\nHand,Played,EV\n22,0.206,0.072\n32o,0.001,-0.095\n42o,0.099,-0.138\n52o,0.237,-0.011\n62o,0.059,-0.103\n72o,0.460"
+          }
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
           }
         }
       },
       "text": {
-        "$text_lines": 31,
-        "$sha": "57b2d02eb942485d",
+        "$text_lines": 32,
+        "$sha": "66bbfe1259a54973",
         "$head": [
+          "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
           "viewer save: the first street's strategies, and the lines one street further",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
@@ -1348,8 +1660,7 @@
           "  F          0.0%  ",
           "  X         67.1%  AA:0.090, KK:0.006, QQ:0.346, TT:0.006, 99:0.750, 88:0.975, 77:0.012, 66:0.794, 55:0.054, 44:0.620, 33:0.139, 22:0.805, AKs:0.600, AQs:0.012, AJs:0.991, ATs:0.001, A9s:0.472, A8s:0.128, A7s:0.194, A6s:0.106, A5s:0.010, A4s:0.406, A3s:0.244, A2s:0.352, AKo:0.016, AQo:0.011, AJo:0.059, ATo:0.001, A9o:0.003, A8o:0.003, A7o, A6o:0.143, A5o:0.016, A4o:0.182, A3o:0.355, A2o:0.302, KQs:0.001, KJs:0.063, KTs:0.003, K9s:0.964, K8s:0.003, K7s:0.007, K6s:0.809, K5s:0.576, K4s:0.554, K3s:0.035, K2s:0.046, KQo:0.012, KJo:0.455, KTo:0.397, K9o:0.859, K8o:0.797, K7o:0.517, K6o:0.670, K5o:0.946, K4o:0.996, K3o:0.760, K2o:0.851, QJs:0.644, QTs:0.962, Q9s:0.781, Q8s:0.026, Q7s:0.999, Q6s:0.145, Q5s:0.999, Q4s:0.613, Q3s:0.859, Q2s:0.404, QJo:0.609, QTo:0.004, Q9o:0.999, Q8o:0.251, Q7o:0.978, Q6o:0.796, Q5o:0.675, Q4o:0.485, Q3o:0.850, Q2o, JTs:0.913, J9s:0.672, J8s:0.939, J7s:0.995, J6s:0.757, J5s:0.937, J4s:0.983, J3s:0.971, J2s:0.055, JTo:0.991, J9o:0.928, J8o, J7o:0.539, J6o, J5o:0.953, J4o:0.984, J3o:0.999, J2o:0.603, T9s:0.340, T8s:0.999, T7s:0.010, T6s:0.321, T5s:0.998, T4s:0.405, T3s:0.981, T9o, T8o:0.987, T7o:0.939, T6o:0.990, T5o:0.998, T4o:0.390, T3o:0.999, T2o, 98s:0.002, 97s:0.434, 96s:0.550, 95s:0.926, 94s:0.745, 93s:0.397, 92s:0.997, 98o:0.847, 97o:0.704, 96o:0.923, 95o, 94o:0.997, 93o:0.961, 92o:0.993, 87s:0.092, 86s:0.901, 85s:0.867, 84s:0.999, 83s:0.890, 82s:0.669, 87o:0.997, 86o:0.046, 85o:0.998, 84o:0.992, 83o:0.996, 82o:0.981, 76s:0.728, 75s:0.988, 74s:0.319, 73s:0.986, 72s:0.455, 76o, 75o:0.496, 74o-73o, 72o:0.997, 65s:0.191, 64s:0.907, 63s:0.949, 62s:0.999, 65o:0.933, 64o:0.999, 63o:0.964, 62o:0.960, 54s:0.683, 53s:0.993, 52s, 52o+, 43s, 42s:0.989, 43o:0.999, 42o:0.987, 32s:0.914, 32o:0.867",
           "  R250      32.9%  AA:0.910, KK:0.994, QQ:0.654, JJ, TT:0.994, 99:0.250, 88:0.025, 77:0.988, 66:0.206, 55:0.946, 44:0.380, 33:0.861, 22:0.195, AKs:0.400, AQs:0.988, AJs:0.009, ATs:0.999, A9s:0.528, A8s:0.872, A7s:0.806, A6s:0.894, A5s:0.990, A4s:0.594, A3s:0.756, A2s:0.648, AKo:0.984, AQo:0.989, AJo:0.941, ATo:0.999, A9o:0.997, A8o:0.997, A6o:0.857, A5o:0.984, A4o:0.818, A3o:0.645, A2o:0.698, KQs:0.999, KJs:0.937, KTs:0.997, K9s:0.036, K8s:0.997, K7s:0.993, K6s:0.191, K5s:0.424, K4s:0.446, K3s:0.965, K2s:0.954, KQo:0.988, KJo:0.545, KTo:0.603, K9o:0.141, K8o:0.203, K7o:0.483, K6o:0.330, K5o:0.054, K4o:0.004, K3o:0.240, K2o:0.149, QJs:0.356, QTs:0.038, Q9s:0.219, Q8s:0.974, Q7s:0.001, Q6s:0.855, Q5s:0.001, Q4s:0.387, Q3s:0.141, Q2s:0.596, QJo:0.391, QTo:0.996, Q9o:0.001, Q8o:0.749, Q7o:0.022, Q6o:0.204, Q5o:0.325, Q4o:0.515, Q3o:0.150, JTs:0.087, J9s:0.328, J8s:0.061, J7s:0.005, J6s:0.243, J5s:0.063, J4s:0.017, J3s:0.029, J2s:0.945, JTo:0.009, J9o:0.072, J7o:0.461, J5o:0.047, J4o:0.016, J3o:0.001, J2o:0.397, T9s:0.660, T8s:0.001, T7s:0.990, T6s:0.679, T5s:0.002, T4s:0.595, T3s:0.019, T2s, T8o:0.013, T7o:0.061, T6o:0.010, T5o:0.002, T4o:0.610, T3o:0.001, 98s:0.998, 97s:0.566, 96s:0.450, 95s:0.074, 94s:0.255, 93s:0.603, 92s:0.003, 98o:0.153, 97o:0.296, 96o:0.077, 94o:0.003, 93o:0.039, 92o:0.007, 87s:0.908, 86s:0.099, 85s:0.133, 84s:0.001, 83s:0.110, 82s:0.331, 87o:0.003, 86o:0.954, 85o:0.002, 84o:0.008, 83o:0.004, 82o:0.019, 76s:0.272, 75s:0.012, 74s:0.681, 73s:0.014, 72s:0.545, 75o:0.504, 72o:0.003, 65s:0.809, 64s:0.093, 63s:0.051, 62s:0.001, 65o:0.067, 64o:0.001, 63o:0.036, 62o:0.040, 54s:0.317, 53s:0.007, 42s:0.011, 43o:0.001, 42o:0.013, 32s:0.086, 32o:0.133",
-          "",
-          "[C50, R250] SB to act"
+          ""
         ]
       }
     },
@@ -1411,7 +1722,17 @@
               ]
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+              "gain": null,
+              "about_equal_ev": null,
+              "to_do": {
+                "do": "measure",
+                "text": "The end of a run measures it: let it finish, or solve on if the hand was changed since"
+              }
+            }
           },
           {
             "path": "[R250]",
@@ -1453,7 +1774,17 @@
               }
             ],
             "reached": 0.5,
-            "reached_text": "50.0%"
+            "reached_text": "50.0%",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+              "gain": null,
+              "about_equal_ev": null,
+              "to_do": {
+                "do": "measure",
+                "text": "The end of a run measures it: let it finish, or solve on if the hand was changed since"
+              }
+            }
           },
           {
             "path": "[R250, R2000]",
@@ -1485,7 +1816,17 @@
               }
             ],
             "reached": 0.145888716,
-            "reached_text": "14.6%"
+            "reached_text": "14.6%",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+              "gain": null,
+              "about_equal_ev": null,
+              "to_do": {
+                "do": "measure",
+                "text": "The end of a run measures it: let it finish, or solve on if the hand was changed since"
+              }
+            }
           }
         ],
         "memory": {
@@ -1570,6 +1911,16 @@
           "allocated_bytes": 29128
         },
         "stale": "reset without deals: the EVs are of the strategies before it; deal on",
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "The end of a run measures it: let it finish, or solve on if the hand was changed since"
+          }
+        },
         "settings": {
           "handdata": {
             "stacks": [
@@ -1603,6 +1954,7 @@
         }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
         "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
         "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
         "",
@@ -1666,7 +2018,22 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           },
           {
             "path": "[C50]",
@@ -1693,7 +2060,22 @@
               }
             ],
             "reached": 0.50500723,
-            "reached_text": "50.5%"
+            "reached_text": "50.5%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           },
           {
             "path": "[C50, R250]",
@@ -1720,7 +2102,22 @@
               }
             ],
             "reached": 0.160555442,
-            "reached_text": "16.1%"
+            "reached_text": "16.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           },
           {
             "path": "[C50, R250, R2000]",
@@ -1742,7 +2139,29 @@
               }
             ],
             "reached": 0.0259444475,
-            "reached_text": "2.6%"
+            "reached_text": "2.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           },
           {
             "path": "[R250]",
@@ -1769,7 +2188,29 @@
               }
             ],
             "reached": 0.286160758,
-            "reached_text": "28.6%"
+            "reached_text": "28.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           },
           {
             "path": "[R250, R2000]",
@@ -1791,7 +2232,22 @@
               }
             ],
             "reached": 0.0696023954,
-            "reached_text": "7.0%"
+            "reached_text": "7.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 290000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 12.8278235,
+                "error_pct": 0.386822598
+              },
+              "about_equal_ev": 61.2066091,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 290000 more deals",
+                "iterations": 288000
+              }
+            }
           }
         ],
         "memory": {
@@ -1875,6 +2331,28 @@
           },
           "allocated_bytes": 58592
         },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 12.8278235,
+            "error_pct": 0.386822598
+          },
+          "about_equal_ev": 61.2066091,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [C50, R250, R2000] and 1 more",
+              "line": "[C50, R250, R2000]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 290000 more deals",
+            "iterations": 288000
+          }
+        },
         "settings": {
           "handdata": {
             "stacks": [
@@ -1908,9 +2386,10 @@
         }
       },
       "text": {
-        "$text_lines": 30,
-        "$sha": "eeb7a63387e28a0e",
+        "$text_lines": 31,
+        "$sha": "1658c4d380d6d91e",
         "$head": [
+          "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
           "SB    start  2000.0000  ev  1989.1719  (-10.8281)",
           "BB    start  2000.0000  ev  2010.8281  (+10.8281)",
           "",
@@ -1924,8 +2403,7 @@
           "  X         68.2%  99:0.005, 88, 66:0.634, 33:0.438, 22, AKs:0.849, AJs, A9s:0.499, A7s:0.554, A2s:0.465, A7o, A4o:0.443, K9s, K7s:0.007, K6s, K5s:0.794, K4s, KJo, K9o:0.631, K8o, K7o:0.607, K6o-K4o, K3o:0.763, K2o, QTs+, Q9s:0.913, Q7s, Q5s, Q4s:0.804, Q3s-Q2s, Q9o, Q7o-Q2o, JTs:0.800, J9s:0.489, J8s-J3s, J8o+, J7o:0.461, J6o-J3o, J2o:0.316, T8s, T6s:0.508, T5s-T3s, T5o+, T4o:0.893, T3o-T2o, 97s:0.079, 96s:0.550, 95s-94s, 93s:0.994, 92s, 98o, 97o:0.278, 96o-92o, 86s-83s, 82s:0.966, 87o, 85o-82o, 76s:0.728, 75s, 74s:0.420, 73s, 72s:0.575, 76o, 75o:0.184, 74o-72o, 65s:0.886, 64s:0.907, 63s-62s, 62o+, 54s:0.546, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o:0.809",
           "  R250      31.8%  TT+, 99:0.995, 77, 66:0.366, 55-44, 33:0.562, AKs:0.151, AQs, ATs, A9s:0.501, A8s, A7s:0.446, A6s-A3s, A2s:0.535, A8o+, A6o-A5o, A4o:0.557, A3o-A2o, KTs+, K8s, K7s:0.993, K5s:0.206, K3s-K2s, KQo, KTo, K9o:0.369, K7o:0.393, K3o:0.237, Q9s:0.087, Q8s, Q6s, Q4s:0.196, QTo+, Q8o, JTs:0.200, J9s:0.511, J2s, J7o:0.539, J2o:0.684, T9s, T7s, T6s:0.492, T2s, T4o:0.107, 98s, 97s:0.921, 96s:0.450, 93s:0.006, 97o:0.722, 87s, 82s:0.034, 86o, 76s:0.272, 74s:0.580, 72s:0.425, 75o:0.816, 65s:0.114, 64s:0.093, 54s:0.454, 32o:0.191",
           "",
-          "[C50, R250] SB to act",
-          "  F         18.0%  TT:0.001, 77:0.052, 44:0.103, 33:0.241, 22:0.442, A9s:0.160, A5s:0.338, A4s:0.413, A2s:0.270, A9o:0.008, A5o:0.234, A3o:0.096, KQs:0.156, KJs:0.361, KTs:0.328, K9s:0.221, K6s:0.381, K5s:0.013, K4s:0.555, K3s:0.319, K2s:0.231, KQo:0.152, K9o:0.059, K7o:0.332, K6o:0.326, K5o:0.252, K3o:0.027, QTs:0.288, Q8s:0.488, Q7s:0.366, Q6s:0.300, Q5s:0.180, Q4s:0.698, Q3s:0.541, Q2s:0.479, QJo:0.041, Q7o:0.045, Q6o:0.383, Q5o:0.125, Q4o:0.044, Q3o:0.298, Q2o:0.080, JTs:0.292, J9s:0.283, J7s:0.135, J6s:0.160, J5s:0.460, J4s:0.275, J3s:0.403, J2s:0.089, J9o:0.358, J7o:0.195, J6o:0.008, J5o:0.371, J4o:0.410, T8s:0.497, T7s:0.382, T6s:0.732, T5s:0.518, T4s:0.336, T3s:0.184, T2s:0.608, T8o:0.067, T6o:0.017, T5o:0.339, T3o:0.325, T2o:0.332, 98s:0.384, 97s:0.436, 94s:0.424, 93s:0.553, 92s:0.276, 98o:0.033, 97o:0.025, 94o:0.662, 93o:0.322, 92o:0.412, 86s:0.168, 85s:0.197, 84s:0.179, 83s, 82s:0.764, 87o:0.375, 84o:0.544, 82o:0.323, 76s:0.413, 75s:0.434, 74s:0.548, 73s:0.598, 72s:0.458, 75o:0.063, 73o:0.595, 72o, 65s:0.243, 64s:0.397, 63s:0.460, 62s:0.301, 65o:0.220, 63o, 62o:0.011, 54s:0.276, 53s:0.287, 52s:0.545, 53o:0.266, 52o:0.153, 43s:0.443, 42s:0.386, 43o:0.339, 42o:0.496, 32s:0.415"
+          "[C50, R250] SB to act"
         ]
       }
     },
@@ -1984,7 +2462,22 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50]",
@@ -2019,7 +2512,22 @@
               }
             ],
             "reached": 0.418830533,
-            "reached_text": "41.9%"
+            "reached_text": "41.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250]",
@@ -2058,7 +2566,29 @@
               }
             ],
             "reached": 0.13765507,
-            "reached_text": "13.8%"
+            "reached_text": "13.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[C50, R250, R2000]",
@@ -2088,7 +2618,29 @@
               }
             ],
             "reached": 0.0318211223,
-            "reached_text": "3.2%"
+            "reached_text": "3.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250]",
@@ -2127,7 +2679,29 @@
               }
             ],
             "reached": 0.310677602,
-            "reached_text": "31.1%"
+            "reached_text": "31.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           },
           {
             "path": "[R250, R2000]",
@@ -2157,7 +2731,29 @@
               }
             ],
             "reached": 0.0899381136,
-            "reached_text": "9.0%"
+            "reached_text": "9.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 270000 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 13.8601649,
+                "error_pct": 0.452105014
+              },
+              "about_equal_ev": 66.4396873,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[R250, R2000]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 270000 more deals",
+                "iterations": 270000
+              }
+            }
           }
         ],
         "memory": {
@@ -2242,6 +2838,28 @@
           "allocated_bytes": 58592
         },
         "stale": "dealt below one decision only: the players' EVs are from before; deal over the whole tree",
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 13.8601649,
+            "error_pct": 0.452105014
+          },
+          "about_equal_ev": 66.4396873,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [C50, R250] and 3 more",
+              "line": "[C50, R250]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 270000 more deals",
+            "iterations": 270000
+          }
+        },
         "settings": {
           "handdata": {
             "stacks": [
@@ -2275,9 +2893,10 @@
         }
       },
       "text": {
-        "$text_lines": 32,
-        "$sha": "ff42f2c2d1a70a83",
+        "$text_lines": 33,
+        "$sha": "2278ce5baf554c58",
         "$head": [
+          "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -2291,8 +2910,7 @@
           "  X         67.1%  AA:0.090, KK:0.006, QQ:0.346, TT:0.006, 99:0.750, 88:0.975, 77:0.012, 66:0.794, 55:0.054, 44:0.620, 33:0.139, 22:0.805, AKs:0.600, AQs:0.012, AJs:0.991, ATs:0.001, A9s:0.472, A8s:0.128, A7s:0.194, A6s:0.106, A5s:0.010, A4s:0.406, A3s:0.244, A2s:0.352, AKo:0.016, AQo:0.011, AJo:0.059, ATo:0.001, A9o:0.003, A8o:0.003, A7o, A6o:0.143, A5o:0.016, A4o:0.182, A3o:0.355, A2o:0.302, KQs:0.001, KJs:0.063, KTs:0.003, K9s:0.964, K8s:0.003, K7s:0.007, K6s:0.809, K5s:0.576, K4s:0.554, K3s:0.035, K2s:0.046, KQo:0.012, KJo:0.455, KTo:0.397, K9o:0.859, K8o:0.797, K7o:0.517, K6o:0.670, K5o:0.946, K4o:0.996, K3o:0.760, K2o:0.851, QJs:0.644, QTs:0.962, Q9s:0.781, Q8s:0.026, Q7s:0.999, Q6s:0.145, Q5s:0.999, Q4s:0.613, Q3s:0.859, Q2s:0.404, QJo:0.609, QTo:0.004, Q9o:0.999, Q8o:0.251, Q7o:0.978, Q6o:0.796, Q5o:0.675, Q4o:0.485, Q3o:0.850, Q2o, JTs:0.913, J9s:0.672, J8s:0.939, J7s:0.995, J6s:0.757, J5s:0.937, J4s:0.983, J3s:0.971, J2s:0.055, JTo:0.991, J9o:0.928, J8o, J7o:0.539, J6o, J5o:0.953, J4o:0.984, J3o:0.999, J2o:0.603, T9s:0.340, T8s:0.999, T7s:0.010, T6s:0.321, T5s:0.998, T4s:0.405, T3s:0.981, T9o, T8o:0.987, T7o:0.939, T6o:0.990, T5o:0.998, T4o:0.390, T3o:0.999, T2o, 98s:0.002, 97s:0.434, 96s:0.550, 95s:0.926, 94s:0.745, 93s:0.397, 92s:0.997, 98o:0.847, 97o:0.704, 96o:0.923, 95o, 94o:0.997, 93o:0.961, 92o:0.993, 87s:0.092, 86s:0.901, 85s:0.867, 84s:0.999, 83s:0.890, 82s:0.669, 87o:0.997, 86o:0.046, 85o:0.998, 84o:0.992, 83o:0.996, 82o:0.981, 76s:0.728, 75s:0.988, 74s:0.319, 73s:0.986, 72s:0.455, 76o, 75o:0.496, 74o-73o, 72o:0.997, 65s:0.191, 64s:0.907, 63s:0.949, 62s:0.999, 65o:0.933, 64o:0.999, 63o:0.964, 62o:0.960, 54s:0.683, 53s:0.993, 52s, 52o+, 43s, 42s:0.989, 43o:0.999, 42o:0.987, 32s:0.914, 32o:0.867",
           "  R250      32.9%  AA:0.910, KK:0.994, QQ:0.654, JJ, TT:0.994, 99:0.250, 88:0.025, 77:0.988, 66:0.206, 55:0.946, 44:0.380, 33:0.861, 22:0.195, AKs:0.400, AQs:0.988, AJs:0.009, ATs:0.999, A9s:0.528, A8s:0.872, A7s:0.806, A6s:0.894, A5s:0.990, A4s:0.594, A3s:0.756, A2s:0.648, AKo:0.984, AQo:0.989, AJo:0.941, ATo:0.999, A9o:0.997, A8o:0.997, A6o:0.857, A5o:0.984, A4o:0.818, A3o:0.645, A2o:0.698, KQs:0.999, KJs:0.937, KTs:0.997, K9s:0.036, K8s:0.997, K7s:0.993, K6s:0.191, K5s:0.424, K4s:0.446, K3s:0.965, K2s:0.954, KQo:0.988, KJo:0.545, KTo:0.603, K9o:0.141, K8o:0.203, K7o:0.483, K6o:0.330, K5o:0.054, K4o:0.004, K3o:0.240, K2o:0.149, QJs:0.356, QTs:0.038, Q9s:0.219, Q8s:0.974, Q7s:0.001, Q6s:0.855, Q5s:0.001, Q4s:0.387, Q3s:0.141, Q2s:0.596, QJo:0.391, QTo:0.996, Q9o:0.001, Q8o:0.749, Q7o:0.022, Q6o:0.204, Q5o:0.325, Q4o:0.515, Q3o:0.150, JTs:0.087, J9s:0.328, J8s:0.061, J7s:0.005, J6s:0.243, J5s:0.063, J4s:0.017, J3s:0.029, J2s:0.945, JTo:0.009, J9o:0.072, J7o:0.461, J5o:0.047, J4o:0.016, J3o:0.001, J2o:0.397, T9s:0.660, T8s:0.001, T7s:0.990, T6s:0.679, T5s:0.002, T4s:0.595, T3s:0.019, T2s, T8o:0.013, T7o:0.061, T6o:0.010, T5o:0.002, T4o:0.610, T3o:0.001, 98s:0.998, 97s:0.566, 96s:0.450, 95s:0.074, 94s:0.255, 93s:0.603, 92s:0.003, 98o:0.153, 97o:0.296, 96o:0.077, 94o:0.003, 93o:0.039, 92o:0.007, 87s:0.908, 86s:0.099, 85s:0.133, 84s:0.001, 83s:0.110, 82s:0.331, 87o:0.003, 86o:0.954, 85o:0.002, 84o:0.008, 83o:0.004, 82o:0.019, 76s:0.272, 75s:0.012, 74s:0.681, 73s:0.014, 72s:0.545, 75o:0.504, 72o:0.003, 65s:0.809, 64s:0.093, 63s:0.051, 62s:0.001, 65o:0.067, 64o:0.001, 63o:0.036, 62o:0.040, 54s:0.317, 53s:0.007, 42s:0.011, 43o:0.001, 42o:0.013, 32s:0.086, 32o:0.133",
           "",
-          "[C50, R250] SB to act",
-          "  F         23.6%  AA:0.004, KK:0.003, QQ:0.003, JJ:0.005, TT:0.001, 99:0.001, 88:0.018, 77:0.052, 66:0.055, 55:0.011, 44:0.033, 33:0.120, 22:0.508, AKs:0.001, AQs:0.060, AJs:0.006, ATs:0.056, A9s:0.160, A8s:0.255, A7s:0.271, A6s:0.088, A5s:0.271, A4s:0.361, A3s:0.118, A2s:0.212, AKo:0.006, AQo:0.003, AJo:0.018, A9o:0.249, A8o:0.157, A7o:0.073, A6o:0.249, A5o:0.201, A4o:0.002, A3o:0.122, A2o:0.085, KQs:0.150, KJs:0.055, KTs:0.186, K9s:0.193, K7s:0.092, K6s:0.192, K5s:0.211, K4s:0.400, K3s:0.319, K2s:0.156, KQo:0.186, KJo:0.014, KTo:0.078, K9o:0.032, K8o:0.003, K7o:0.109, K6o:0.274, K5o:0.132, K4o:0.106, K3o:0.246, K2o:0.122, QJs:0.047, QTs:0.112, Q9s:0.199, Q8s:0.356, Q7s:0.366, Q6s:0.229, Q5s:0.224, Q4s:0.451, Q3s:0.296, Q2s:0.360, QJo:0.207, QTo:0.247, Q9o:0.042, Q8o:0.100, Q7o:0.274, Q6o:0.157, Q5o:0.252, Q4o:0.176, Q3o:0.573, Q2o:0.428, JTs:0.302, J9s:0.098, J8s:0.004, J7s:0.387, J6s:0.160, J5s:0.303, J4s:0.275, J3s:0.406, J2s:0.251, JTo:0.189, J9o:0.237, J8o:0.236, J7o:0.247, J6o:0.152, J5o:0.278, J4o:0.331, J3o:0.063, J2o:0.163, T9s:0.085, T8s:0.277, T7s:0.418, T6s:0.562, T5s:0.326, T4s:0.392, T3s:0.395, T2s:0.440, T9o:0.252, T8o:0.340, T7o:0.094, T6o:0.223, T5o:0.238, T4o:0.097, T3o:0.350, T2o:0.212, 98s:0.428, 97s:0.135, 96s:0.015, 95s:0.299, 94s:0.406, 93s:0.387, 92s:0.400, 98o:0.169, 97o:0.213, 96o:0.083, 95o:0.167, 94o:0.663, 93o:0.309, 92o:0.342, 87s:0.042, 86s:0.410, 85s:0.377, 84s:0.676, 83s:0.863, 82s:0.470, 87o:0.297, 86o:0.103, 85o:0.190, 84o:0.494, 83o:0.526, 82o:0.154, 76s:0.413, 75s:0.434, 74s:0.438, 73s:0.648, 72s:0.497, 76o:0.150, 75o:0.328, 74o:0.350, 73o:0.453, 72o:0.764, 65s:0.282, 64s:0.410, 63s:0.330, 62s:0.232, 65o:0.262, 64o:0.037, 63o:0.712, 62o:0.418, 54s:0.276, 53s:0.285, 52s:0.433, 54o:0.231, 53o:0.378, 52o:0.335, 43s:0.541, 42s:0.386, 43o:0.415, 42o:0.352, 32s:0.271, 32o:0.682"
+          "[C50, R250] SB to act"
         ]
       }
     }

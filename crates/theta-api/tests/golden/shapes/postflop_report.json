@@ -37,6 +37,15 @@
       }
     },
     "player": "string",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "sizes": {
       "[]": "number"
     },
@@ -635,6 +644,15 @@
       "weight": "number"
     },
     "per_flop_seconds?": "number",
+    "quality?": {
+      "about_equal_ev": "null",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "run_device?": {
       "flops_by_device": {
         "both": "number",

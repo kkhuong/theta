@@ -790,6 +790,12 @@
     {
       "op": "review_hands",
       "json": {
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win",
+          "gain": null,
+          "about_equal_ev": null
+        },
         "hands": [
           {
             "site": "pokerstars",
@@ -831,6 +837,7 @@
         "warnings": 0
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win",
         "300000000001       skipped: Effective stacks are deeper than 10.00BB",
         "300000000002       skipped: Effective stacks are deeper than 10.00BB",
         "300000000003       KJo  hero fold     push range has it: 22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s  EQDiff -0.57%  mistake",
@@ -840,6 +847,12 @@
     {
       "op": "review_hands",
       "json": {
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win",
+          "gain": null,
+          "about_equal_ev": null
+        },
         "hands": [
           {
             "site": "pokerstars",
@@ -1037,6 +1050,7 @@
         "warnings": 0
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win",
         "300000000001       KQo  hero call     call range lacks it: 99+, AQs+, AQo+  EQDiff -2.77%  mistake",
         "300000000002       72o  hero call     call range lacks it: TT+, AQs+, AQo+  EQDiff -8.56%  mistake",
         "300000000003       KJo  hero fold     push range has it: 22+, A2s+, A2o+, K4s+, K9o+, Q6s+, Q9o+, J7s+, J9o+, T7s+, T9o, 97s+, 86s+, 76s, 65s  EQDiff -0.57%  mistake",

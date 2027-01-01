@@ -5,6 +5,12 @@
     {
       "op": "my_hands",
       "json": {
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
+          "gain": null,
+          "about_equal_ev": null
+        },
         "hands": 3,
         "duplicates": 0,
         "graded": 1,
@@ -725,6 +731,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
+        "quality (the least good: 300000000003): not measured: nobody has measured how much a player could still win",
         "3 hands, 1 decisions graded (0 postflop spots solved), 1 mistakes, 1.17 bb lost in all (39.13 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 1.17 bb",
         "  3-bet          you  50.0%  solve -",
@@ -815,13 +822,26 @@
               "pot_odds": null,
               "units": "bb"
             },
-            "key": "Preflop · push or fold"
+            "key": "Preflop · push or fold",
+            "quality": {
+              "verdict": "not_measured",
+              "text": "quality: not measured: nobody has measured how much a player could still win",
+              "gain": null,
+              "about_equal_ev": null
+            }
           }
         ],
         "drillable": 1,
-        "skipped": 0
+        "skipped": 0,
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality (the least good: 300000000003:0): not measured: nobody has measured how much a player could still win",
+          "gain": null,
+          "about_equal_ev": null
+        }
       },
       "text": [
+        "quality (the least good: 300000000003:0): not measured: nobody has measured how much a player could still win",
         "1 leaks by spot; 1 hands dealt",
         "  Preflop · push or fold               1/1 1.174 bb"
       ]
@@ -872,9 +892,17 @@
           "verdict": "mistake"
         },
         "spot_label": "Preflop · push or fold",
-        "cards": "KsJd"
+        "cards": "KsJd",
+        "too_close": false,
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win",
+          "gain": null,
+          "about_equal_ev": null
+        }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win",
         "KsJd: All-in 7bb (as Theta) · Theta: All-in 7bb 100.0% of the time · EV +1.17 bb"
       ]
     },

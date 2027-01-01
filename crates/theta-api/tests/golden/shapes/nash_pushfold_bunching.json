@@ -25,11 +25,29 @@
         },
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number"
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
         "type": "string"
       }
+    },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"

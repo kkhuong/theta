@@ -48,7 +48,27 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 1.38695886,
+                "target_pp": 5.0,
+                "line": "[]"
+              },
+              "about_equal_ev": 0.812327199,
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F]",
@@ -84,7 +104,27 @@
               }
             ],
             "reached": 0.726723815,
-            "reached_text": "72.7%"
+            "reached_text": "72.7%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 5.75787681,
+                "target_pp": 5.0,
+                "line": "[F]"
+              },
+              "about_equal_ev": 0.81966487,
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5]",
@@ -116,7 +156,34 @@
               }
             ],
             "reached": 0.277080121,
-            "reached_text": "27.7%"
+            "reached_text": "27.7%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 0.946295903,
+                "target_pp": 5.0,
+                "line": "[F, C0.5]"
+              },
+              "about_equal_ev": 0.831667618,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3]",
@@ -156,7 +223,34 @@
               }
             ],
             "reached": 0.0451822729,
-            "reached_text": "4.5%"
+            "reached_text": "4.5%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 23.2845162,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3]"
+              },
+              "about_equal_ev": 2.23691677,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R7.8]",
@@ -187,7 +281,34 @@
               "hands": "AJs-ATs, QTs+, Q3s, J7s, T9s, 98s, 95s, 93s, 86s, 83s, 73s, 65s, 53s"
             },
             "reached": 0.00362882392,
-            "reached_text": "0.4%"
+            "reached_text": "0.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 0.977031872,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R7.8]"
+              },
+              "about_equal_ev": 5.56004989,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R7.8]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R7.8, R20]",
@@ -213,7 +334,34 @@
               "hands": "A2s, K7s, Q6s, T8s, 83s, 75s, 64s-63s"
             },
             "reached": 0.00165234748,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 16.3622654,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R7.8, R20]"
+              },
+              "about_equal_ev": 7.66209455,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R7.8, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R20]",
@@ -239,7 +387,34 @@
               "hands": "QTs, Q7s, J4s, 83s"
             },
             "reached": 0.00286020761,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 2.27670474,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R20]"
+              },
+              "about_equal_ev": 6.08454086,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R20]",
@@ -261,7 +436,34 @@
               }
             ],
             "reached": 0.0749700209,
-            "reached_text": "7.5%"
+            "reached_text": "7.5%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 1.59617829,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R20]"
+              },
+              "about_equal_ev": 2.79215856,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R3.5]",
@@ -292,7 +494,34 @@
               }
             ],
             "reached": 0.0820448707,
-            "reached_text": "8.2%"
+            "reached_text": "8.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 0.716025254,
+                "target_pp": 5.0,
+                "line": "[F, R3.5]"
+              },
+              "about_equal_ev": 2.64493079,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R3.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R3.5, R20]",
@@ -314,7 +543,34 @@
               }
             ],
             "reached": 0.023512047,
-            "reached_text": "2.4%"
+            "reached_text": "2.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.02351895,
+                "target_pp": 5.0,
+                "line": "[F, R3.5, R20]"
+              },
+              "about_equal_ev": 3.72078709,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R3.5, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R20]",
@@ -336,7 +592,34 @@
               }
             ],
             "reached": 0.178565245,
-            "reached_text": "17.9%"
+            "reached_text": "17.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.98780178,
+                "target_pp": 5.0,
+                "line": "[F, R20]"
+              },
+              "about_equal_ev": 2.30507902,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3]",
@@ -368,7 +651,34 @@
               }
             ],
             "reached": 0.149337589,
-            "reached_text": "14.9%"
+            "reached_text": "14.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 12.7159613,
+                "target_pp": 5.0,
+                "line": "[R2.3]"
+              },
+              "about_equal_ev": 2.19079268,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, F]",
@@ -399,7 +709,34 @@
               }
             ],
             "reached": 0.103945048,
-            "reached_text": "10.4%"
+            "reached_text": "10.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 8.16475901,
+                "target_pp": 5.0,
+                "line": "[R2.3, F]"
+              },
+              "about_equal_ev": 2.13456536,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, F, R15]",
@@ -421,7 +758,34 @@
               }
             ],
             "reached": 0.0162129902,
-            "reached_text": "1.6%"
+            "reached_text": "1.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 6.91694269,
+                "target_pp": 5.0,
+                "line": "[R2.3, F, R15]"
+              },
+              "about_equal_ev": 4.03617741,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, F, R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8]",
@@ -452,7 +816,34 @@
               }
             ],
             "reached": 0.0218167991,
-            "reached_text": "2.2%"
+            "reached_text": "2.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 2.7266278,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8]"
+              },
+              "about_equal_ev": 4.37291296,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20]",
@@ -474,7 +865,34 @@
               }
             ],
             "reached": 0.00798080085,
-            "reached_text": "0.8%"
+            "reached_text": "0.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 15.7651898,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20]"
+              },
+              "about_equal_ev": 4.9758545,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20, F]",
@@ -500,7 +918,34 @@
               "hands": "AKs, ATs, Q3s, J8s, J3s, T9s, T3s-T2s, 86s, 84s, 62s"
             },
             "reached": 0.0055172732,
-            "reached_text": "0.6%"
+            "reached_text": "0.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 2.49317422,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20, F]"
+              },
+              "about_equal_ev": 6.82481991,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20, C12.7]",
@@ -526,7 +971,34 @@
               "hands": "66, AKs, ATs, A8s, A6s, AKo, KJs+, K6s-K5s, Q7s, Q2o, J7s, J3s, T6s, 94s, 86s, 82s, 84o, 75s, 62s, 54s"
             },
             "reached": 0.00246352765,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 4.69273073,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20, C12.7]"
+              },
+              "about_equal_ev": 7.17663641,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20, C12.7]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59]",
@@ -552,7 +1024,34 @@
               "hands": "AA, 66, ATs, A8s-A7s, KJs, K7s, Q8s, Q4s, Q2s, QJo, J6s, J2s, 83s-82s, 86o, 74s, 65s, 42s+"
             },
             "reached": 0.00791466194,
-            "reached_text": "0.8%"
+            "reached_text": "0.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 11.2882634,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59]"
+              },
+              "about_equal_ev": 8.62709414,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, F]",
@@ -583,7 +1082,34 @@
               "hands": "Q9s, Q5s, J9s, T6s, 92s"
             },
             "reached": 0.00504346736,
-            "reached_text": "0.5%"
+            "reached_text": "0.5%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 10.6591497,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, F]"
+              },
+              "about_equal_ev": 5.11589274,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, F, R15]",
@@ -609,7 +1135,34 @@
               "hands": "TT"
             },
             "reached": 0.00276956601,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 18.3028327,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, F, R15]"
+              },
+              "about_equal_ev": 7.13006048,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, F, R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20]",
@@ -635,7 +1188,34 @@
               "hands": "22, QJs, Q9s, J9s+, J3s, T5s-T4s, 95s, 93s, 65s"
             },
             "reached": 0.00287119458,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 16.6109485,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, R20]"
+              },
+              "about_equal_ev": 9.49150459,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20, F]",
@@ -661,7 +1241,34 @@
               "hands": "A6s, K5s, K3s, J3s, 95s, 83s, 76s, 72s, 63s-62s"
             },
             "reached": 0.0020556368,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.65766626,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, R20, F]"
+              },
+              "about_equal_ev": 7.31738085,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20, C12.7]",
@@ -710,6 +1317,28 @@
               "action": "C12.7",
               "at": "[R2.3, R7.59, R20]",
               "frequency": 0.284048245
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "about_equal_ev": 0.369686226,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20, C12.7]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
             }
           },
           {
@@ -736,7 +1365,34 @@
               "hands": "55, K4s, 97s, 53s+, 42s+"
             },
             "reached": 0.0156610797,
-            "reached_text": "1.6%"
+            "reached_text": "1.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 10.5408225,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20]"
+              },
+              "about_equal_ev": 6.2613642,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R20, F]",
@@ -758,7 +1414,34 @@
               }
             ],
             "reached": 0.0122264515,
-            "reached_text": "1.2%"
+            "reached_text": "1.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 4.95579737,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20, F]"
+              },
+              "about_equal_ev": 3.67636266,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R20, C19]",
@@ -784,7 +1467,34 @@
               "hands": "K9s, K6s-K5s, Q3s, 53s"
             },
             "reached": 0.00343462816,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.92573059,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20, C19]"
+              },
+              "about_equal_ev": 6.49700203,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20, C19]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15]",
@@ -811,7 +1521,34 @@
               }
             ],
             "reached": 0.123938596,
-            "reached_text": "12.4%"
+            "reached_text": "12.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 8.45180668,
+                "target_pp": 5.0,
+                "line": "[R15]"
+              },
+              "about_equal_ev": 2.47579708,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, F]",
@@ -833,7 +1570,34 @@
               }
             ],
             "reached": 0.101646345,
-            "reached_text": "10.2%"
+            "reached_text": "10.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.64294001,
+                "target_pp": 5.0,
+                "line": "[R15, F]"
+              },
+              "about_equal_ev": 2.31663803,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, C14.5]",
@@ -864,7 +1628,34 @@
               "hands": "KK, 55, A7s, K5s-K3s, QTs, Q7s, J9s+, J6s, T8s, T6s, 98s, 95s, 93s, 83s, 65s, 54s"
             },
             "reached": 0.0137890463,
-            "reached_text": "1.4%"
+            "reached_text": "1.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 16.3958053,
+                "target_pp": 5.0,
+                "line": "[R15, C14.5]"
+              },
+              "about_equal_ev": 4.79155342,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, C14.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, C14.5, R24]",
@@ -890,7 +1681,34 @@
               "hands": "33, A4s, K9s, K6s, K4o, Q5s, J8s-J7s, T5s, 83s"
             },
             "reached": 0.00279227098,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 16.7316394,
+                "target_pp": 5.0,
+                "line": "[R15, C14.5, R24]"
+              },
+              "about_equal_ev": 6.9182448,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, C14.5, R24]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, R20]",
@@ -916,7 +1734,34 @@
               "hands": "JJ, 88, 55, AQs, A9s, A5s, A3s, KTs, K7s, K5s, Q9s, Q5s, Q2s, J9s, J5s, T9s, T3s, 74s, 52s"
             },
             "reached": 0.00850320406,
-            "reached_text": "0.9%"
+            "reached_text": "0.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.43555896,
+                "error_pct": 0.26096542
+              },
+              "moved": {
+                "pp": 7.57381663,
+                "target_pp": 5.0,
+                "line": "[R15, R20]"
+              },
+              "about_equal_ev": 6.39544827,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           }
         ],
         "memory": {
@@ -1007,6 +1852,33 @@
             "message": "The flops were valued by the leaf net for payouts: typically 1.9 % of the pot's prize money off with every player left paid against exact solves."
           }
         ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "<masked>",
+          "gain": {
+            "of": "hand",
+            "pct": 2.43555896,
+            "error_pct": 0.26096542
+          },
+          "moved": {
+            "pp": 23.2845162,
+            "target_pp": 5.0,
+            "line": "[F, C0.5, R3]"
+          },
+          "about_equal_ev": 0.812327199,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "<masked>",
+              "line": "[F, C0.5]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "<masked>",
+            "iterations": 360000
+          }
+        },
         "realization": {
           "settings": {
             "flops": 8,
@@ -1266,10 +2138,11 @@
         }
       },
       "text": {
-        "$text_lines": 165,
-        "$sha": "45a98b3cc4ac9921",
+        "$text_lines": 166,
+        "$sha": "ede26469b0887885",
         "$head": [
           "<masked line>",
+          "quality: not converged: a player could still win about 3.0 % of the pot by playing otherwise; frequencies moved up to 23 points over the second half of the deals; too few deals came by at [F, C0.5] and 14 more. Solve on: about 360000 more deals",
           "BU    start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -1282,8 +2155,7 @@
           "[F] SB to act",
           "  F, X      26.0%  22:0.055, ATs:0.056, A7s:0.035, A6s:0.147, A5s:0.004, A4s:0.391, A3s:0.001, A2s:0.129, A4o:0.055, KQs:0.003, K8s:0.183, K7s:0.001, K6s:0.042, K5s:0.314, K4s:0.169, K3s:0.547, K2s:0.375, K9o:0.222, K8o:0.056, K6o:0.017, K3o:0.508, QJs:0.110, Q9s:0.025, Q8s:0.104, Q7s:0.507, Q6s, Q5s:0.035, Q4s:0.614, Q3s:0.470, Q2s:0.166, Q9o:0.106, Q7o:0.443, Q4o:0.116, Q3o:0.225, Q2o:0.386, J9s:0.224, J8s:0.105, J7s:0.055, J6s:0.418, J5s:0.033, J4s:0.216, J3s:0.280, J2s:0.634, JTo:0.007, J9o:0.016, J7o:0.631, J6o:0.116, J5o:0.527, J4o:0.027, J3o:0.512, T7s:0.177, T6s:0.264, T5s:0.068, T4s:0.015, T3s:0.650, T2s:0.507, T9o:0.146, T8o:0.632, T7o:0.265, T6o:0.144, T5o:0.103, T4o:0.079, T3o:0.612, T2o:0.790, 98s:0.534, 97s:0.357, 96s:0.201, 94s:0.417, 93s:0.267, 92s:0.321, 97o:0.311, 96o:0.388, 95o:0.249, 93o:0.721, 92o:0.417, 87s:0.005, 86s:0.383, 85s:0.119, 84s:0.414, 83s:0.465, 82s:0.280, 85o:0.475, 84o:0.292, 83o:0.886, 82o:0.947, 76s:0.014, 75s:0.137, 74s:0.039, 73s:0.202, 76o:0.298, 75o, 74o:0.936, 73o:0.880, 72o:0.865, 65s:0.262, 64s:0.168, 63s:0.782, 62s:0.965, 64o:0.939, 63o:0.624, 62o, 53s:0.087, 52s:0.996, 54o:0.877, 53o:0.409, 52o:0.999, 43s:0.445, 42s:0.625, 43o:0.648, 42o:0.905, 32s:0.184, 32o:0.995",
           "  C0.5      38.1%  AA:0.540, KK:0.466, QQ:0.447, JJ:0.142, TT:0.635, 99:0.489, 88:0.908, 77:0.133, 66:0.866, 55:0.964, 44:0.012, 22:0.012, AKs:0.439, AQs:0.040, AJs:0.999, ATs:0.125, A9s:0.967, A8s:0.006, A7s:0.020, A6s:0.126, A5s:0.977, A4s:0.135, A3s:0.462, A2s:0.422, AKo:0.007, AQo:0.151, AJo:0.709, ATo:0.214, A9o:0.050, A8o:0.480, A6o:0.411, A5o:0.084, A4o:0.174, A2o:0.351, KQs:0.010, K8s:0.332, K7s:0.058, K6s:0.304, K5s:0.501, K4s:0.193, K3s:0.453, K2s:0.214, KQo:0.020, KJo:0.522, KTo:0.376, K9o:0.236, K8o:0.743, K7o:0.043, K6o:0.979, K5o:0.037, K4o, K3o:0.064, K2o:0.644, QJs:0.502, Q9s:0.564, Q8s:0.247, Q7s:0.280, Q5s:0.108, Q4s:0.067, Q3s:0.495, Q2s:0.468, Q9o:0.452, Q8o, Q7o:0.520, Q6o:0.813, Q5o:0.991, Q4o:0.828, Q3o:0.066, Q2o:0.542, J9s:0.195, J8s:0.041, J7s:0.559, J6s:0.290, J5s:0.033, J4s:0.770, J3s:0.211, J2s:0.035, JTo:0.292, J9o:0.026, J8o, J7o:0.044, J6o:0.758, J5o:0.473, J4o:0.910, J3o:0.448, J2o, T8s:0.036, T7s:0.551, T6s:0.315, T5s:0.610, T3s:0.222, T2s:0.001, T9o:0.662, T8o:0.271, T7o:0.221, T6o:0.856, T5o:0.897, T4o:0.921, T3o:0.388, T2o:0.210, 97s:0.242, 96s:0.012, 94s:0.312, 93s:0.056, 92s:0.424, 98o, 97o:0.446, 96o:0.606, 95o:0.627, 94o, 93o:0.279, 92o:0.092, 86s:0.083, 85s:0.148, 82s:0.236, 86o+, 85o:0.525, 84o:0.708, 83o:0.114, 82o:0.053, 76s:0.042, 75s:0.101, 74s:0.435, 73s:0.575, 76o:0.538, 74o:0.064, 73o:0.116, 72o:0.135, 65s:0.437, 64s:0.564, 63s:0.206, 65o, 64o:0.061, 63o:0.376, 53s:0.906, 54o:0.041, 53o:0.591, 52o:0.001, 43s:0.492, 42s:0.375, 43o:0.352, 42o:0.095, 32s:0.816, 32o:0.005",
-          "  R3.5      11.3%  AA:0.460, KK:0.520, QQ:0.495, JJ:0.857, TT:0.334, 99:0.422, 88:0.012, 77:0.867, 66:0.134, 55:0.002, 22:0.009, AQs:0.748, AJs:0.001, ATs:0.286, A9s:0.008, A8s:0.470, A7s:0.100, A6s:0.450, A4s:0.400, A3s:0.305, A2s:0.076, AKo:0.324, AQo:0.517, AJo:0.041, ATo:0.194, A8o:0.001, A7o:0.110, A6o:0.009, A5o:0.010, A4o:0.054, KQs:0.184, KJs, KTs:0.206, K9s:0.823, K8s:0.364, K7s:0.220, K6s:0.371, K5s:0.004, K4s:0.087, K2s:0.204, KJo:0.021, KTo:0.299, K9o:0.401, K8o:0.195, K7o:0.194, K6o:0.005, K5o:0.034, K3o:0.291, K2o:0.025, QJs:0.281, QTs:0.116, Q9s:0.138, Q8s:0.649, Q7s:0.093, Q5s:0.288, Q4s:0.176, Q3s:0.005, Q2s:0.165, QJo:0.536, QTo:0.004, Q9o:0.155, Q7o:0.037, Q6o:0.187, Q5o:0.009, Q4o:0.022, Q3o:0.016, Q2o:0.057, JTs:0.784, J9s:0.473, J8s:0.612, J7s:0.202, J6s:0.292, J5s:0.384, J4s:0.013, J3s:0.458, J2s:0.331, JTo:0.345, J9o:0.133, J7o:0.214, J4o:0.063, T7s:0.038, T6s:0.070, T5s:0.316, T3s:0.081, T2s:0.090, T9o:0.170, T8o:0.097, T7o:0.005, 98s:0.466, 97s:0.201, 96s:0.022, 95s:0.134, 94s:0.114, 93s:0.368, 92s:0.025, 96o:0.006, 92o:0.014, 87s:0.993, 86s:0.243, 85s:0.029, 84s:0.048, 83s:0.271, 82s:0.060, 75s:0.006, 74s:0.526, 73s:0.218, 76o:0.092, 73o:0.004, 65s:0.026, 64s:0.115, 62s:0.035, 53s:0.008, 52s:0.004, 54o:0.082, 43s:0.063",
-          "  R20       24.6%  KK:0.014, QQ:0.058, JJ:0.001, TT:0.031, 99:0.089, 88:0.080, 55:0.034, 44:0.988, 33, 22:0.924, AKs:0.561, AQs:0.212, ATs:0.533, A9s:0.025, A8s:0.524, A7s:0.844, A6s:0.276, A5s:0.019, A4s:0.074, A3s:0.233, A2s:0.373, AKo:0.669, AQo:0.332, AJo:0.250, ATo:0.592, A9o:0.950, A8o:0.518, A7o:0.890, A6o:0.580, A5o:0.907, A4o:0.717, A3o, A2o:0.649, KQs:0.803, KTs:0.794, K9s:0.177, K8s:0.122, K7s:0.721, K6s:0.283, K5s:0.181, K4s:0.550, K2s:0.207, KQo:0.980, KJo:0.457, KTo:0.325, K9o:0.141, K8o:0.006, K7o:0.763, K5o:0.929, K3o:0.137, K2o:0.331, QJs:0.106, QTs:0.884, Q9s:0.273, Q7s:0.120, Q5s:0.569, Q4s:0.142, Q3s:0.030, Q2s:0.201, QJo:0.464, QTo:0.996, Q9o:0.287, Q4o:0.034, Q3o:0.692, Q2o:0.016, JTs:0.216, J9s:0.108, J8s:0.241, J7s:0.183, J5s:0.550, J3s:0.051, JTo:0.357, J9o:0.825, J7o:0.112, J6o:0.125, J3o:0.041, T9s, T8s:0.964, T7s:0.235, T6s:0.351, T5s:0.005, T4s:0.985, T3s:0.046, T2s:0.403, T9o:0.023, T7o:0.509, 97s:0.200, 96s:0.765, 95s:0.866, 94s:0.157, 93s:0.309, 92s:0.230, 97o:0.243, 95o:0.124, 92o:0.478, 87s:0.002, 86s:0.292, 85s:0.704, 84s:0.538, 83s:0.263, 82s:0.423, 76s:0.944, 75s:0.756, 73s:0.005, 72s, 76o:0.071, 65s:0.275, 64s:0.152, 63s:0.013, 54s"
+          "  R3.5      11.3%  AA:0.460, KK:0.520, QQ:0.495, JJ:0.857, TT:0.334, 99:0.422, 88:0.012, 77:0.867, 66:0.134, 55:0.002, 22:0.009, AQs:0.748, AJs:0.001, ATs:0.286, A9s:0.008, A8s:0.470, A7s:0.100, A6s:0.450, A4s:0.400, A3s:0.305, A2s:0.076, AKo:0.324, AQo:0.517, AJo:0.041, ATo:0.194, A8o:0.001, A7o:0.110, A6o:0.009, A5o:0.010, A4o:0.054, KQs:0.184, KJs, KTs:0.206, K9s:0.823, K8s:0.364, K7s:0.220, K6s:0.371, K5s:0.004, K4s:0.087, K2s:0.204, KJo:0.021, KTo:0.299, K9o:0.401, K8o:0.195, K7o:0.194, K6o:0.005, K5o:0.034, K3o:0.291, K2o:0.025, QJs:0.281, QTs:0.116, Q9s:0.138, Q8s:0.649, Q7s:0.093, Q5s:0.288, Q4s:0.176, Q3s:0.005, Q2s:0.165, QJo:0.536, QTo:0.004, Q9o:0.155, Q7o:0.037, Q6o:0.187, Q5o:0.009, Q4o:0.022, Q3o:0.016, Q2o:0.057, JTs:0.784, J9s:0.473, J8s:0.612, J7s:0.202, J6s:0.292, J5s:0.384, J4s:0.013, J3s:0.458, J2s:0.331, JTo:0.345, J9o:0.133, J7o:0.214, J4o:0.063, T7s:0.038, T6s:0.070, T5s:0.316, T3s:0.081, T2s:0.090, T9o:0.170, T8o:0.097, T7o:0.005, 98s:0.466, 97s:0.201, 96s:0.022, 95s:0.134, 94s:0.114, 93s:0.368, 92s:0.025, 96o:0.006, 92o:0.014, 87s:0.993, 86s:0.243, 85s:0.029, 84s:0.048, 83s:0.271, 82s:0.060, 75s:0.006, 74s:0.526, 73s:0.218, 76o:0.092, 73o:0.004, 65s:0.026, 64s:0.115, 62s:0.035, 53s:0.008, 52s:0.004, 54o:0.082, 43s:0.063"
         ]
       }
     },
@@ -1333,7 +2205,27 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.37399015,
+                "target_pp": 5.0,
+                "line": "[]"
+              },
+              "about_equal_ev": 0.903072315,
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F]",
@@ -1369,7 +2261,27 @@
               }
             ],
             "reached": 0.661483544,
-            "reached_text": "66.1%"
+            "reached_text": "66.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 6.41324727,
+                "target_pp": 5.0,
+                "line": "[F]"
+              },
+              "about_equal_ev": 0.717944143,
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5]",
@@ -1409,7 +2321,34 @@
               }
             ],
             "reached": 0.178258563,
-            "reached_text": "17.8%"
+            "reached_text": "17.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 7.45735529,
+                "target_pp": 5.0,
+                "line": "[F, C0.5]"
+              },
+              "about_equal_ev": 1.10850532,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3]",
@@ -1449,7 +2388,34 @@
               }
             ],
             "reached": 0.0210107424,
-            "reached_text": "2.1%"
+            "reached_text": "2.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 10.2760562,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3]"
+              },
+              "about_equal_ev": 3.89308183,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R7.8]",
@@ -1480,7 +2446,34 @@
               "hands": "A9s, KTs-K9s, K4s, K2s, QTs-Q9s, Q7s-Q6s, Q3s, T6s, 95s, 74s, 64s-63s, 42s+, 32s"
             },
             "reached": 0.00240305599,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 6.54756818,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R7.8]"
+              },
+              "about_equal_ev": 4.68922091,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R7.8]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R7.8, R20]",
@@ -1506,7 +2499,34 @@
               "hands": "A7s, 96s, 86s, 63s"
             },
             "reached": 0.00115935092,
-            "reached_text": "0.1%"
+            "reached_text": "0.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 11.0872939,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R7.8, R20]"
+              },
+              "about_equal_ev": 8.43750543,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R7.8, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R3, R20]",
@@ -1532,7 +2552,34 @@
               "hands": "99, A6s, A3s, KJs+, K5s, T5s-T4s, 97s, 95s, 85s, 83s, 65s, 62s, 42s, 32s"
             },
             "reached": 0.00198050253,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 1.51118099,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R3, R20]"
+              },
+              "about_equal_ev": 6.17539299,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R3, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, C0.5, R20]",
@@ -1554,7 +2601,34 @@
               }
             ],
             "reached": 0.0562955511,
-            "reached_text": "5.6%"
+            "reached_text": "5.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 0.382722495,
+                "target_pp": 5.0,
+                "line": "[F, C0.5, R20]"
+              },
+              "about_equal_ev": 2.88065142,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, C0.5, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R3.5]",
@@ -1581,7 +2655,34 @@
               }
             ],
             "reached": 0.0756846435,
-            "reached_text": "7.6%"
+            "reached_text": "7.6%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 8.05442394,
+                "target_pp": 5.0,
+                "line": "[F, R3.5]"
+              },
+              "about_equal_ev": 2.29578379,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R3.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R3.5, R20]",
@@ -1603,7 +2704,34 @@
               }
             ],
             "reached": 0.0207727515,
-            "reached_text": "2.1%"
+            "reached_text": "2.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 8.96086836,
+                "target_pp": 5.0,
+                "line": "[F, R3.5, R20]"
+              },
+              "about_equal_ev": 3.03436725,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R3.5, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[F, R20]",
@@ -1625,7 +2753,34 @@
               }
             ],
             "reached": 0.109646286,
-            "reached_text": "11.0%"
+            "reached_text": "11.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.24331053,
+                "target_pp": 5.0,
+                "line": "[F, R20]"
+              },
+              "about_equal_ev": 2.89789236,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[F, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3]",
@@ -1657,7 +2812,34 @@
               }
             ],
             "reached": 0.188032043,
-            "reached_text": "18.8%"
+            "reached_text": "18.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 15.2937039,
+                "target_pp": 5.0,
+                "line": "[R2.3]"
+              },
+              "about_equal_ev": 1.93603565,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, F]",
@@ -1688,7 +2870,34 @@
               }
             ],
             "reached": 0.142088297,
-            "reached_text": "14.2%"
+            "reached_text": "14.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 11.4026799,
+                "target_pp": 5.0,
+                "line": "[R2.3, F]"
+              },
+              "about_equal_ev": 2.60882357,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, F, R15]",
@@ -1710,7 +2919,34 @@
               }
             ],
             "reached": 0.0237037425,
-            "reached_text": "2.4%"
+            "reached_text": "2.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 6.41135434,
+                "target_pp": 5.0,
+                "line": "[R2.3, F, R15]"
+              },
+              "about_equal_ev": 3.84902435,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, F, R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8]",
@@ -1741,7 +2977,34 @@
               "hands": "AJs, A3s, J4s"
             },
             "reached": 0.0229595257,
-            "reached_text": "2.3%"
+            "reached_text": "2.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.20714738,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8]"
+              },
+              "about_equal_ev": 4.87851693,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20]",
@@ -1763,7 +3026,34 @@
               }
             ],
             "reached": 0.00919423275,
-            "reached_text": "0.9%"
+            "reached_text": "0.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 2.79499672,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20]"
+              },
+              "about_equal_ev": 6.55736013,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20, F]",
@@ -1789,7 +3079,34 @@
               "hands": "A7s, K2s, Q9s, JTs, 95s, 72s"
             },
             "reached": 0.00547427918,
-            "reached_text": "0.5%"
+            "reached_text": "0.5%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 8.41980088,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20, F]"
+              },
+              "about_equal_ev": 7.33549225,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, C1.8, R20, C12.7]",
@@ -1815,7 +3132,34 @@
               "hands": "88, AJs-ATs, KJs, Q9s, J8s, J2s, 74s, 53s"
             },
             "reached": 0.00371995357,
-            "reached_text": "0.4%"
+            "reached_text": "0.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 2.19415374,
+                "target_pp": 5.0,
+                "line": "[R2.3, C1.8, R20, C12.7]"
+              },
+              "about_equal_ev": 5.5645559,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, C1.8, R20, C12.7]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59]",
@@ -1841,7 +3185,34 @@
               "hands": "ATs, A7s, K9s-K8s, K6s-K5s, Q6s, Q4s, J7s-J6s, T8s, T5s, 84s+, 75s, 73s-72s, 64s-63s"
             },
             "reached": 0.0119160594,
-            "reached_text": "1.2%"
+            "reached_text": "1.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 10.4821917,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59]"
+              },
+              "about_equal_ev": 8.84868134,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, F]",
@@ -1872,7 +3243,34 @@
               "hands": "Q6s, JTs, 64s, 52s"
             },
             "reached": 0.0075950466,
-            "reached_text": "0.8%"
+            "reached_text": "0.8%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.58138265,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, F]"
+              },
+              "about_equal_ev": 4.18230164,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, F, R15]",
@@ -1898,7 +3296,34 @@
               "hands": "98s, 74s"
             },
             "reached": 0.00408177313,
-            "reached_text": "0.4%"
+            "reached_text": "0.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 17.7935712,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, F, R15]"
+              },
+              "about_equal_ev": 5.80604786,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, F, R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20]",
@@ -1924,7 +3349,34 @@
               "hands": "A8s, K9s, K7s, J9s, 87s"
             },
             "reached": 0.00432101281,
-            "reached_text": "0.4%"
+            "reached_text": "0.4%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 7.2353956,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, R20]"
+              },
+              "about_equal_ev": 5.87940364,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20, F]",
@@ -1950,7 +3402,34 @@
               "hands": "A7s, A3s, Q2s, 95s, 64s"
             },
             "reached": 0.00292710928,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 11.5953718,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, R20, F]"
+              },
+              "about_equal_ev": 6.10898596,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R7.59, R20, C12.7]",
@@ -1976,7 +3455,34 @@
               "hands": "A7s-A5s, KTs, K3s, QTs, Q7s, J7s, J5s, J2s, T8s, 97s-96s, 74s, 53s"
             },
             "reached": 0.00139390352,
-            "reached_text": "0.1%"
+            "reached_text": "0.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 14.7801121,
+                "target_pp": 5.0,
+                "line": "[R2.3, R7.59, R20, C12.7]"
+              },
+              "about_equal_ev": 7.56177612,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R7.59, R20, C12.7]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R20]",
@@ -2002,7 +3508,34 @@
               "hands": "A3s, QJs, Q9s, J6s, T9s, T7s, 93s, 62s"
             },
             "reached": 0.0110681608,
-            "reached_text": "1.1%"
+            "reached_text": "1.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 10.0487116,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20]"
+              },
+              "about_equal_ev": 6.44213389,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R20, F]",
@@ -2028,7 +3561,34 @@
               "hands": "Q6s"
             },
             "reached": 0.00861177394,
-            "reached_text": "0.9%"
+            "reached_text": "0.9%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.96475935,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20, F]"
+              },
+              "about_equal_ev": 4.97154055,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R2.3, R20, C19]",
@@ -2054,7 +3614,34 @@
               "hands": "AKs, A8s, T5s, 94s-93s, 83s, 65s, 62s"
             },
             "reached": 0.0024563869,
-            "reached_text": "0.2%"
+            "reached_text": "0.2%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 9.52866598,
+                "target_pp": 5.0,
+                "line": "[R2.3, R20, C19]"
+              },
+              "about_equal_ev": 7.47934649,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R2.3, R20, C19]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15]",
@@ -2081,7 +3668,34 @@
               }
             ],
             "reached": 0.150484414,
-            "reached_text": "15.0%"
+            "reached_text": "15.0%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 5.93978407,
+                "target_pp": 5.0,
+                "line": "[R15]"
+              },
+              "about_equal_ev": 2.28417618,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, F]",
@@ -2103,7 +3717,34 @@
               }
             ],
             "reached": 0.122805121,
-            "reached_text": "12.3%"
+            "reached_text": "12.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 6.39212341,
+                "target_pp": 5.0,
+                "line": "[R15, F]"
+              },
+              "about_equal_ev": 2.64629053,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, F]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, C14.5]",
@@ -2134,7 +3775,34 @@
               "hands": "AQs+, A9s, A4s, A2s, KTs, Q7s, 82s, 64s, 62s"
             },
             "reached": 0.016636171,
-            "reached_text": "1.7%"
+            "reached_text": "1.7%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 16.1108055,
+                "target_pp": 5.0,
+                "line": "[R15, C14.5]"
+              },
+              "about_equal_ev": 4.3484126,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, C14.5]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, C14.5, R24]",
@@ -2160,7 +3828,34 @@
               "hands": "K5s, Q9o, 84s"
             },
             "reached": 0.00338318772,
-            "reached_text": "0.3%"
+            "reached_text": "0.3%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 11.10293,
+                "target_pp": 5.0,
+                "line": "[R15, C14.5, R24]"
+              },
+              "about_equal_ev": 5.27055315,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, C14.5, R24]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           },
           {
             "path": "[R15, R20]",
@@ -2186,7 +3881,34 @@
               "hands": "KK, AJs, A2s, K6s, K4s-K3s, Q4s, J9s, 92s, 85s"
             },
             "reached": 0.0110431214,
-            "reached_text": "1.1%"
+            "reached_text": "1.1%",
+            "quality": {
+              "verdict": "not_converged",
+              "text": "<masked>",
+              "gain": {
+                "of": "hand",
+                "pct": 2.31986283,
+                "error_pct": 0.208466438
+              },
+              "moved": {
+                "pp": 10.2481638,
+                "target_pp": 5.0,
+                "line": "[R15, R20]"
+              },
+              "about_equal_ev": 6.22614431,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "<masked>",
+                  "line": "[R15, R20]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "<masked>",
+                "iterations": 360000
+              }
+            }
           }
         ],
         "memory": {
@@ -2292,6 +4014,33 @@
             "message": "The flops were valued by the leaf net for payouts: typically 3.7 % of the pot's prize money off under FGS against exact solves."
           }
         ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "<masked>",
+          "gain": {
+            "of": "hand",
+            "pct": 2.31986283,
+            "error_pct": 0.208466438
+          },
+          "moved": {
+            "pp": 16.1108055,
+            "target_pp": 5.0,
+            "line": "[R15, C14.5]"
+          },
+          "about_equal_ev": 0.903072315,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "<masked>",
+              "line": "[F, C0.5]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "<masked>",
+            "iterations": 360000
+          }
+        },
         "realization": {
           "settings": {
             "flops": 8,
@@ -2551,10 +4300,11 @@
         }
       },
       "text": {
-        "$text_lines": 167,
-        "$sha": "8894b5c4e49451f1",
+        "$text_lines": 168,
+        "$sha": "d4f239457f837ca8",
         "$head": [
           "<masked line>",
+          "quality: not converged: a player could still win about 2.7 % of the pot by playing otherwise; frequencies moved up to 16 points over the second half of the deals; too few deals came by at [F, C0.5] and 15 more. Solve on: about 360000 more deals",
           "BU    start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",
@@ -2567,8 +4317,7 @@
           "[F] SB to act",
           "  F, X      45.0%  66:0.054, 55:0.016, 44:0.153, 33:0.338, 22:0.440, A7s:0.085, A6s:0.035, A2s:0.042, A6o:0.313, A3o:0.175, A2o:0.113, KJs:0.039, K9s:0.036, K8s:0.287, K7s:0.171, K6s:0.001, K5s:0.332, K4s:0.196, K3s:0.056, K2s:0.264, KTo:0.045, K9o:0.188, K8o:0.004, K7o:0.128, K6o:0.384, K5o:0.944, K4o:0.444, K3o:0.300, QJs:0.140, QTs:0.021, Q9s:0.052, Q8s:0.274, Q7s, Q6s:0.137, Q5s:0.357, Q3s:0.423, Q2s:0.446, QTo:0.178, Q9o:0.174, Q8o:0.005, Q7o:0.409, Q6o:0.380, Q5o:0.856, Q4o:0.028, Q3o:0.757, Q2o:0.923, JTs:0.320, J9s:0.169, J8s:0.094, J7s:0.268, J6s:0.021, J5s:0.556, J4s:0.371, J3s:0.334, J2s:0.453, JTo:0.665, J9o:0.348, J8o:0.513, J7o:0.686, J6o:0.569, J5o:0.882, J4o:0.824, J3o:0.948, J2o:0.777, T9s:0.340, T8s:0.247, T7s:0.352, T6s:0.177, T5s:0.257, T4s:0.455, T3s:0.399, T2s:0.530, T9o:0.237, T8o:0.142, T7o:0.605, T6o, T5o:0.727, T4o:0.737, T3o, T2o:0.990, 98s:0.555, 97s:0.191, 96s:0.400, 95s:0.726, 94s:0.677, 93s:0.395, 92s:0.654, 98o:0.635, 97o:0.404, 96o:0.959, 95o:0.632, 94o, 93o:0.997, 92o:0.837, 87s:0.609, 86s:0.434, 85s:0.724, 84s:0.599, 83s:0.436, 82s, 87o:0.465, 86o:0.776, 85o:0.415, 84o:0.888, 83o:0.488, 82o:0.961, 76s:0.674, 75s:0.200, 74s:0.024, 73s:0.959, 72s:0.697, 76o:0.851, 75o:0.349, 74o:0.652, 73o:0.868, 72o, 65s:0.799, 64s:0.820, 63s, 62s:0.497, 65o:0.357, 64o:0.996, 63o:0.884, 62o:0.999, 54s, 53s:0.451, 52s:0.300, 54o:0.679, 53o:0.998, 52o:0.994, 43s:0.357, 42s:0.487, 43o:0.998, 42o:0.999, 32s:0.951, 32o",
           "  C0.5      26.9%  AA:0.808, KK:0.986, QQ:0.841, JJ:0.775, TT:0.239, 99:0.984, 66:0.535, 55:0.060, 44:0.245, 33:0.226, 22:0.082, AKs:0.422, AQs:0.731, AJs:0.008, ATs:0.634, A9s:0.518, A7s:0.403, A3s:0.001, A2s:0.399, AKo:0.049, AQo:0.201, AJo:0.372, ATo:0.694, A9o:0.075, A6o:0.289, A5o:0.131, A4o:0.130, A3o:0.130, A2o:0.471, KQs:0.603, K9s:0.249, K8s:0.148, K7s:0.203, K6s:0.312, K5s:0.545, K3s:0.491, K2s:0.489, KJo:0.038, KTo:0.764, K9o:0.235, K8o:0.590, K7o:0.252, K6o:0.606, K5o:0.056, K4o:0.556, K3o:0.102, K2o, QJs:0.103, QTs:0.409, Q9s:0.554, Q8s:0.294, Q6s:0.471, Q5s:0.200, Q3s:0.564, Q2s:0.554, QJo, QTo:0.135, Q9o:0.826, Q8o:0.760, Q7o:0.451, Q6o:0.588, Q4o:0.940, Q3o:0.243, Q2o:0.072, JTs:0.389, J9s:0.493, J8s:0.190, J7s:0.159, J5s:0.003, J4s:0.262, J3s:0.666, JTo:0.068, J9o:0.001, J8o:0.346, J7o:0.173, J6o:0.431, J5o:0.118, J4o:0.042, J3o:0.037, J2o:0.198, T8s:0.104, T7s:0.121, T6s:0.823, T5s:0.232, T4s:0.328, T3s:0.336, T2s:0.416, T8o:0.858, T7o:0.376, T5o:0.243, T4o:0.263, T2o:0.010, 98s:0.001, 97s:0.476, 96s:0.520, 95s:0.165, 94s:0.237, 93s:0.306, 98o:0.237, 97o:0.596, 96o:0.041, 95o:0.368, 93o:0.003, 92o:0.163, 87s:0.391, 86s:0.156, 85s:0.139, 84s:0.166, 83s:0.217, 87o:0.530, 86o:0.224, 85o:0.272, 84o:0.112, 83o:0.512, 82o:0.039, 76s:0.326, 75s:0.800, 74s:0.001, 73s:0.013, 72s:0.299, 76o:0.142, 75o:0.552, 74o:0.348, 73o:0.132, 65s:0.201, 64s:0.180, 62s:0.149, 65o:0.643, 64o:0.004, 63o:0.116, 62o:0.001, 53s:0.267, 52s:0.691, 54o:0.321, 53o:0.002, 52o:0.006, 43s:0.249, 42s:0.026, 43o:0.002, 42o:0.001",
-          "  R3.5      11.4%  AA:0.192, KK:0.014, QQ:0.159, JJ:0.225, TT:0.761, 99:0.016, 88, 77:0.304, 66:0.176, 55:0.913, 44:0.448, 33:0.214, 22:0.005, AKs:0.001, AQs:0.220, AJs:0.318, ATs:0.334, A8s:0.267, A7s:0.279, A6s:0.312, A5s:0.489, A3s:0.072, A2s:0.413, AKo:0.006, AQo:0.306, AJo:0.475, A9o:0.525, A8o:0.301, A7o:0.215, A6o:0.118, A5o:0.547, A2o:0.233, KQs:0.392, KJs:0.173, K9s:0.250, K8s:0.214, K7s:0.130, K6s:0.434, K4s:0.345, K3s:0.114, K2s:0.246, KQo:0.246, KJo:0.512, KTo:0.103, K9o:0.195, K8o:0.406, K7o:0.232, K6o:0.011, K3o:0.124, QJs:0.378, QTs:0.172, Q9s:0.224, Q8s:0.104, Q6s:0.391, Q5s:0.443, QTo:0.497, Q8o:0.236, Q6o:0.032, Q5o:0.144, Q4o:0.033, Q2o:0.005, JTs:0.215, J9s:0.199, J8s:0.341, J7s:0.551, J6s:0.016, J5s:0.440, J4s:0.078, JTo:0.010, J9o:0.442, J8o:0.078, J7o:0.141, J3o:0.015, J2o:0.024, T9s:0.379, T8s:0.281, T7s:0.246, T5s:0.511, T4s:0.100, T3s:0.196, T2s:0.052, T9o:0.161, T7o:0.002, T5o:0.014, 98s:0.159, 96s:0.050, 95s:0.110, 94s:0.004, 93s:0.045, 92s:0.138, 98o:0.128, 86s:0.045, 85s:0.137, 84s:0.186, 83s:0.215, 85o:0.017, 73s:0.013, 72s:0.005, 76o:0.007, 62s:0.097, 53s:0.024, 52s:0.006, 43s:0.060, 42s:0.001, 32s:0.049",
-          "  R20       16.6%  77:0.696, 66:0.235, 55:0.012, 44:0.154, 33:0.222, 22:0.473, AKs:0.577, AQs:0.049, AJs:0.674, ATs:0.033, A9s:0.482, A8s:0.733, A7s:0.233, A6s:0.653, A5s:0.511, A4s, A3s:0.928, A2s:0.145, AKo:0.945, AQo:0.493, AJo:0.153, ATo:0.306, A9o:0.399, A8o:0.699, A7o:0.785, A6o:0.280, A5o:0.322, A4o:0.870, A3o:0.696, A2o:0.183, KQs:0.004, KJs:0.787, KTs, K9s:0.464, K8s:0.351, K7s:0.496, K6s:0.253, K5s:0.122, K4s:0.458, K3s:0.339, KQo:0.754, KJo:0.450, KTo:0.088, K9o:0.382, K7o:0.389, K3o:0.474, QJs:0.379, QTs:0.399, Q9s:0.169, Q8s:0.327, Q4s, Q3s:0.013, QTo:0.190, Q7o:0.140, JTs:0.076, J9s:0.140, J8s:0.375, J7s:0.023, J6s:0.963, J4s:0.289, J2s:0.547, JTo:0.257, J9o:0.209, J8o:0.062, J4o:0.134, T9s:0.281, T8s:0.368, T7s:0.281, T4s:0.118, T3s:0.069, T2s:0.003, T9o:0.602, T7o:0.017, T5o:0.016, 98s:0.286, 97s:0.333, 96s:0.030, 94s:0.082, 93s:0.255, 92s:0.209, 86s:0.366, 84s:0.049, 83s:0.132, 87o:0.004, 85o:0.296, 74s:0.974, 73s:0.015, 75o:0.099, 62s:0.256, 53s:0.257, 52s:0.004, 43s:0.334, 42s:0.486"
+          "  R3.5      11.4%  AA:0.192, KK:0.014, QQ:0.159, JJ:0.225, TT:0.761, 99:0.016, 88, 77:0.304, 66:0.176, 55:0.913, 44:0.448, 33:0.214, 22:0.005, AKs:0.001, AQs:0.220, AJs:0.318, ATs:0.334, A8s:0.267, A7s:0.279, A6s:0.312, A5s:0.489, A3s:0.072, A2s:0.413, AKo:0.006, AQo:0.306, AJo:0.475, A9o:0.525, A8o:0.301, A7o:0.215, A6o:0.118, A5o:0.547, A2o:0.233, KQs:0.392, KJs:0.173, K9s:0.250, K8s:0.214, K7s:0.130, K6s:0.434, K4s:0.345, K3s:0.114, K2s:0.246, KQo:0.246, KJo:0.512, KTo:0.103, K9o:0.195, K8o:0.406, K7o:0.232, K6o:0.011, K3o:0.124, QJs:0.378, QTs:0.172, Q9s:0.224, Q8s:0.104, Q6s:0.391, Q5s:0.443, QTo:0.497, Q8o:0.236, Q6o:0.032, Q5o:0.144, Q4o:0.033, Q2o:0.005, JTs:0.215, J9s:0.199, J8s:0.341, J7s:0.551, J6s:0.016, J5s:0.440, J4s:0.078, JTo:0.010, J9o:0.442, J8o:0.078, J7o:0.141, J3o:0.015, J2o:0.024, T9s:0.379, T8s:0.281, T7s:0.246, T5s:0.511, T4s:0.100, T3s:0.196, T2s:0.052, T9o:0.161, T7o:0.002, T5o:0.014, 98s:0.159, 96s:0.050, 95s:0.110, 94s:0.004, 93s:0.045, 92s:0.138, 98o:0.128, 86s:0.045, 85s:0.137, 84s:0.186, 83s:0.215, 85o:0.017, 73s:0.013, 72s:0.005, 76o:0.007, 62s:0.097, 53s:0.024, 52s:0.006, 43s:0.060, 42s:0.001, 32s:0.049"
         ]
       }
     },

@@ -93,6 +93,12 @@
       }
     },
     "mistakes": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "verdict": "string"
+    },
     "reviewed": "number",
     "skipped": "number",
     "warnings": "number"

@@ -947,6 +947,16 @@
               }
             }
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.154790852,
+            "target_pct": 0.2
+          },
+          "about_equal_ev": 0.0928745109
         }
       },
       "text": [
@@ -960,7 +970,8 @@
         "  Bet 20 (100%)           4.2%   EV 13.235",
         "OOP 235.0 combos, EV 10.125, equity 0.528   IP 227.0 combos, EV 9.875, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
       ]
     },
     {

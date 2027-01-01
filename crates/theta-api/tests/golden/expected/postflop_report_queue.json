@@ -957,6 +957,15 @@
             "gain_pct": 0.133649491
           }
         },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: As8s3d): good: a player could still win 0.13 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.133649491
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -1574,6 +1583,15 @@
             "player": "ip",
             "gain_pct": 0.133649491
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: As8s3d): good: a player could still win 0.13 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.133649491
+          },
+          "about_equal_ev": null
         },
         "game": {
           "players": 2,

@@ -56,6 +56,12 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": "null",
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",
@@ -170,6 +176,18 @@
       "path": "string",
       "players": "number",
       "players_label": "string",
+      "quality": {
+        "about_equal_ev": "null",
+        "gain": [
+          "null",
+          {
+            "of": "string",
+            "pct": "number"
+          }
+        ],
+        "text": "string",
+        "verdict": "string"
+      },
       "read_only": "boolean",
       "source": "string",
       "source_label": "string",
@@ -249,6 +267,12 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": "null",
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",
@@ -327,6 +351,18 @@
         "path": "string",
         "players": "number",
         "players_label": "string",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": [
+            "null",
+            {
+              "of": "string",
+              "pct": "number"
+            }
+          ],
+          "text": "string",
+          "verdict": "string"
+        },
         "read_only": "boolean",
         "source": "string",
         "source_label": "string",

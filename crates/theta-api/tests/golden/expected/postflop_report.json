@@ -898,6 +898,15 @@
             "gain_pct": 0.0945793473
           }
         },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: As8s3d): good: a player could still win 0.09 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0945793473
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -2916,6 +2925,15 @@
             "gain_pct": 0.0945793473
           }
         },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: As8s3d): good: a player could still win 0.09 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0945793473
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -4088,6 +4106,15 @@
             "gain_pct": 1.8579111
           }
         },
+        "quality": {
+          "verdict": "rough",
+          "text": "quality (the least good: As8s3d): rough: a player could still win 1.9 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 1.8579111
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -4839,6 +4866,15 @@
           },
           "against_model": true
         },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: Kh7d2c): good: a player could still win 0.00 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -5018,6 +5054,15 @@
     {
       "op": "postflop_best_size",
       "json": {
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: As8s3d): good: a player could still win 0.22 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.221468737
+          },
+          "about_equal_ev": null
+        },
         "player": "oop",
         "sizes": [
           33.0,
@@ -5076,12 +5121,23 @@
         "  always 33.0%: loses 0.081 a hand",
         "  always 100.0%: loses 0.000 a hand",
         "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "",
+        "quality (the least good: As8s3d): good: a player could still win 0.22 % of the pot by playing otherwise"
       ]
     },
     {
       "op": "postflop_best_size",
       "json": {
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: Kh7d2c): good: a player could still win 0.04 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.04498171
+          },
+          "about_equal_ev": null
+        },
         "player": "ip",
         "sizes": [
           50.0,
@@ -5147,7 +5203,9 @@
         "  always 50.0%: loses 0.000 a hand",
         "  always 100.0%: loses 0.001 a hand",
         "  1 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "",
+        "quality (the least good: Kh7d2c): good: a player could still win 0.04 % of the pot by playing otherwise"
       ]
     }
   ]

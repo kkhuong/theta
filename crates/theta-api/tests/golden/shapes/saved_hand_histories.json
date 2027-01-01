@@ -7,6 +7,16 @@
       }
     },
     "hands": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "text": "string"
   }
 }

@@ -145,6 +145,15 @@
               }
             },
             "pot_bb": "number",
+            "quality": {
+              "about_equal_ev": "number",
+              "gain": {
+                "of": "string",
+                "pct": "number"
+              },
+              "text": "string",
+              "verdict": "string"
+            },
             "settled": "boolean",
             "source": "string",
             "street": "number",
@@ -721,6 +730,15 @@
           }
         },
         "pot_bb": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number"
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "settled": "boolean",
         "source": "string",
         "street": "number",
@@ -733,6 +751,15 @@
     "hand": "number",
     "history": "string",
     "level": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "result": {
       "allin_equity": "null",
       "allin_ev_bb": "number",

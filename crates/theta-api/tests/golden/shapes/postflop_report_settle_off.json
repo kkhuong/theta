@@ -320,6 +320,15 @@
       "oop_equity": "number",
       "weight": "number"
     },
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "run_device": {
       "flops_by_device": {
         "both": "number",

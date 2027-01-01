@@ -29,6 +29,16 @@
     "iterations": "number",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {

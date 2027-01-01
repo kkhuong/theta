@@ -108,6 +108,12 @@
       "none": {}
     },
     "postflop_solved": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "verdict": "string"
+    },
     "ranges_note": "string",
     "replays": {
       "[]": {
@@ -228,6 +234,12 @@
     "pick": "number",
     "picked": "string",
     "pot_odds": "null",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "verdict": "string"
+    },
     "spot_label": "string",
     "table": {
       "action": "string",
@@ -237,6 +249,7 @@
     "theta_does": {
       "[]": "string"
     },
+    "too_close": "boolean",
     "verdict": "string"
   },
   "practice_round": {
@@ -285,6 +298,12 @@
         "open": "null",
         "players": "number",
         "pot_bb": "null",
+        "quality": {
+          "about_equal_ev": "null",
+          "gain": "null",
+          "text": "string",
+          "verdict": "string"
+        },
         "seat": "string",
         "small_blind": "number",
         "spot": "string",
@@ -307,6 +326,12 @@
         "loss_per_decision": "number",
         "misses": "number"
       }
+    },
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "verdict": "string"
     },
     "skipped": "number"
   },

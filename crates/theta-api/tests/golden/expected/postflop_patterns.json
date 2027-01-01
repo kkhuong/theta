@@ -711,9 +711,19 @@
           "size_menu": null
         },
         "next": "level \"turn\" with flop_class one of classes[].class (and line, default OOP checks, IP bets its most used size, OOP calls)",
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality (the least good: 9h8h4c): not converged: a player could still win 25 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 25.4251613
+          },
+          "about_equal_ev": null
+        },
         "cached": false
       },
       "text": [
+        "quality (the least good: 9h8h4c): not converged: a player could still win 25 % of the pot by playing otherwise",
         "Flop patterns: 3 flops (OOP: first action; IP: after OOP checks; % of the time)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x  b33  b75 | IP     x  b33  b75 | EQR  OOP   IP",
@@ -1098,9 +1108,19 @@
         },
         "cancelled": false,
         "next": "level \"river\" with this flop_class and line, turn_class one of classes[].class (and turn_line)",
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality (the least good: Kc9c5d): not converged: a player could still win 8.7 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 8.6907434
+          },
+          "about_equal_ev": null
+        },
         "cached": false
       },
       "text": [
+        "quality (the least good: Kc9c5d): not converged: a player could still win 8.7 % of the pot by playing otherwise",
         "Turn patterns on K-high flops (2 of 2 in the class) after check, check",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x  b75 | IP     x  b75 | EQR  OOP   IP",
@@ -1351,9 +1371,19 @@
         },
         "cancelled": false,
         "next": "another flop_class, turn_class or line",
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality (the least good: Kh7d2c): not converged: a player could still win 6.8 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 6.82654467
+          },
+          "about_equal_ev": null
+        },
         "cached": false
       },
       "text": [
+        "quality (the least good: Kh7d2c): not converged: a player could still win 6.8 % of the pot by playing otherwise",
         "River patterns on K-high flops (1 of 2 in the class) after check, check, overcard turn cards, then check, check",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x | IP     x | EQR  OOP   IP",

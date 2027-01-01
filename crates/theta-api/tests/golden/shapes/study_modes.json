@@ -78,11 +78,29 @@
         },
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number"
+          },
+          "text": "string",
+          "verdict": "string"
+        },
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
         "type": "string"
       }
+    },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"
@@ -161,6 +179,27 @@
     "mode": "string",
     "pot": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct": "number"
+      },
+      "not_good?": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "root": {
       "actions": {
         "[]": {

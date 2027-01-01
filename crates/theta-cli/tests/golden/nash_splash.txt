@@ -31,5 +31,6 @@ BB    start    20.0000  ev    20.3826  (+0.3826)  exploitable by 0.000406
 [R20, C19.5] BB to act
   F         75.0%  22, A6o, A5o:0.936, A4o-A2o, K7s:0.919, K6s-K2s, K9o-K2o, Q8s-Q2s, Q9o-Q2o, J8s:0.966, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 87s:0.337, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
   C18       25.0%  33+, A2s+, A7o+, A5o:0.064, K8s+, K7s:0.081, KTo+, Q9s+, QTo+, J9s+, J8s:0.034, JTo, T8s+, 98s, 87s:0.663
+quality: good: a player could still win under 0.01 % of the pot by playing otherwise
 --- stderr
 

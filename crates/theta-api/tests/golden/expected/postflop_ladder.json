@@ -1978,7 +1978,17 @@
           }
         ],
         "handle": "g-ladder",
-        "index": 0
+        "index": 0,
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.154790852,
+            "target_pct": 0.2
+          },
+          "about_equal_ev": 0.0928745109
+        }
       },
       "text": [
         "OOP overfold at OOP x, IP b50: c -> f, steps in points of OOP's range",
@@ -1987,7 +1997,9 @@
         "         most changed: IP after OOP x: b50 +16 pts",
         "+20     | f 58% c 23% allin 19% | EV OOP -1.166 IP +1.166 | IP after OOP x: x 36% b50 61% b100 3%",
         "         most changed: IP after OOP x: b50 +42 pts",
-        "solved to 0.2 % for each player: the solve's own"
+        "solved to 0.2 % for each player: the solve's own",
+        "",
+        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
       ]
     },
     {

@@ -42,7 +42,16 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[F]",
@@ -57,7 +66,16 @@
               }
             ],
             "reached": 0.999547511,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0
+              },
+              "about_equal_ev": 0.0
+            }
           },
           {
             "path": "[R10]",
@@ -100,9 +118,39 @@
               "action": "R10",
               "at": "[]",
               "frequency": 0.000452488695
+            },
+            "quality": {
+              "verdict": "rough",
+              "text": "quality: rough: a player could still win 0.00 % of the pot by playing otherwise; the hand hardly ever comes here: solved for ranges that are no more than a guess. Solve on: about 100 more iterations",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0
+              },
+              "about_equal_ev": 0.0,
+              "not_good": [
+                {
+                  "what": "rare_line",
+                  "text": "the hand hardly ever comes here: solved for ranges that are no more than a guess",
+                  "line": "[R10]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 100 more iterations",
+                "iterations": 100
+              }
             }
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.00 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0
+          },
+          "about_equal_ev": 0.0
+        }
       },
       "text": [
         "SB    start    10.0000  ev     9.5007  (-0.4993)  exploitable by 0.000000",
@@ -117,7 +165,8 @@
         "",
         "[R10] BB to act",
         "  F         99.5%  KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C9         0.5%  AA"
+        "  C9         0.5%  AA",
+        "quality: good: a player could still win 0.00 % of the pot by playing otherwise"
       ]
     }
   ]

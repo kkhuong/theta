@@ -14,7 +14,17 @@
           "$sha": "2ebcf8d55c262cfc",
           "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 200.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 2100.0,\n      \"remainingStack\": 2000.0,\n      \"range\": {\n        \"22\": 0.141,\n        \"32o\": 0.258,\n        \"42o\": 0.991,\n        \"52o\": "
         },
-        "replaced_model": "chip EV without rake"
+        "replaced_model": "chip EV without rake",
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": {
         "$json_text": {
@@ -128,7 +138,17 @@
           "$sha": "2ebcf8d55c262cfc",
           "$head": "{\n  \"formatType\": \"HRC Spot Export\",\n  \"formatVersion\": \"0.9.0\",\n  \"pot\": 200.0,\n  \"players\": [\n    {\n      \"index\": 0,\n      \"name\": \"BB\",\n      \"startingStack\": 2100.0,\n      \"remainingStack\": 2000.0,\n      \"range\": {\n        \"22\": 0.141,\n        \"32o\": 0.258,\n        \"42o\": 0.991,\n        \"52o\": "
         },
-        "replaced_model": "chip EV without rake"
+        "replaced_model": "chip EV without rake",
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": {
         "$json_text": {
@@ -408,7 +428,17 @@
               1
             ]
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": [
         "    2  [C50]  ->  [C50, X]",
@@ -595,7 +625,17 @@
               1
             ]
           }
-        ]
+        ],
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
+        }
       },
       "text": [
         "    2  [C50]  ->  [C50, X]",

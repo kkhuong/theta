@@ -802,6 +802,15 @@
             "gain_pct": 0.198074301
           }
         },
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: Kh7d2c): good: a player could still win 0.20 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.198074301
+          },
+          "about_equal_ev": null
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",

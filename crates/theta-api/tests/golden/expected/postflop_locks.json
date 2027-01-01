@@ -921,6 +921,16 @@
               }
             }
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.15 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.154790852,
+            "target_pct": 0.2
+          },
+          "about_equal_ev": 0.0928745109
         }
       },
       "text": [
@@ -934,7 +944,8 @@
         "  Bet 20 (100%)           4.2%   EV 13.235",
         "OOP 235.0 combos, EV 10.125, equity 0.528   IP 227.0 combos, EV 9.875, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "quality: good: a player could still win 0.15 % of the pot by playing otherwise"
       ]
     },
     {
@@ -1857,9 +1868,31 @@
           "checks": [],
           "check_times": "<masked>",
           "iterate_ms": "<masked>"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again. Solve on from this decision, to 0.10 % of the pot here",
+          "gain": null,
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "stale",
+              "text": "the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again"
+            },
+            {
+              "what": "unknown",
+              "text": "the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again"
+            }
+          ],
+          "to_do": {
+            "do": "solve_spot",
+            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "accuracy": 0.1
+          }
         }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again. Solve on from this decision, to 0.10 % of the pot here",
         "nodelocked r:0:c; solved again: EV OOP 10.125 -> 10.147, IP 9.875 -> 9.853",
         "",
         "r:0:c  (OOP Check)",
@@ -1998,11 +2031,22 @@
             "player": "ip",
             "gain_pct": 0.269664429
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.27 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.269664429,
+            "target_pct": 0.3
+          },
+          "about_equal_ev": 0.161798657
         }
       },
       "text": [
         "solved 20 more iterations: 0.163% of the pot exploitable on average (weaker side: in position, 0.270%)",
-        "solved to 0.3 % for each player: the call's"
+        "solved to 0.3 % for each player: the call's",
+        "quality: good: a player could still win 0.27 % of the pot by playing otherwise"
       ]
     },
     {
@@ -2795,6 +2839,15 @@
             "player": "ip",
             "gain_pct": 0.269664429
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.38 % of the pot here by playing otherwise",
+          "gain": {
+            "of": "decision",
+            "pct": 0.375999205
+          },
+          "about_equal_ev": 0.225599523
         }
       },
       "text": [
@@ -2804,7 +2857,8 @@
         "  Bet 10 (50%)           18.0%   EV 14.172",
         "  Bet 20 (100%)          30.0%   EV 13.787",
         "OOP 161.6 combos, EV 8.824, equity 0.485   IP 227.0 combos, EV 11.176, equity 0.515",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 91.0% (P 20)   IP 108.4% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 91.0% (P 20)   IP 108.4% (P 20)",
+        "quality: good: a player could still win 0.38 % of the pot here by playing otherwise"
       ]
     },
     {
@@ -3758,6 +3812,16 @@
           "check_times": "<masked>",
           "iterate_ms": "<masked>",
           "target_from": "the call's"
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.49 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.486596748,
+            "target_pct": 0.5
+          },
+          "about_equal_ev": 0.291958049
         }
       },
       "text": [
@@ -3770,7 +3834,8 @@
         "  Bet 20 (100%)           0.0%   EV -",
         "OOP 235.0 combos, EV 9.793, equity 0.528   IP 227.0 combos, EV 10.207, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 92.8% (P 20)   IP 108.0% (P 20)",
-        "solved to 0.5 % for each player: the call's"
+        "solved to 0.5 % for each player: the call's",
+        "quality: good: a player could still win 0.49 % of the pot by playing otherwise"
       ]
     },
     {
@@ -4593,6 +4658,16 @@
             "player": "oop",
             "gain_pct": 0.486596748
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.49 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.486596748,
+            "target_pct": 0.5
+          },
+          "about_equal_ev": 0.291958049
         }
       },
       "text": [
@@ -4602,7 +4677,8 @@
         "  Bet 10 (50%)           35.3%   EV 9.816",
         "  Bet 20 (100%)           0.0%   EV -",
         "OOP 235.0 combos, EV 9.793, equity 0.528   IP 227.0 combos, EV 10.207, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 92.8% (P 20)   IP 108.0% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 92.8% (P 20)   IP 108.0% (P 20)",
+        "quality: good: a player could still win 0.49 % of the pot by playing otherwise"
       ]
     },
     {
@@ -5506,9 +5582,31 @@
           "checks": [],
           "check_times": "<masked>",
           "iterate_ms": "<masked>"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again. Solve on from this decision, to 0.10 % of the pot here",
+          "gain": null,
+          "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "stale",
+              "text": "the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again"
+            },
+            {
+              "what": "unknown",
+              "text": "the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again"
+            }
+          ],
+          "to_do": {
+            "do": "solve_spot",
+            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "accuracy": 0.1
+          }
         }
       },
       "text": [
+        "quality: not measured: nobody has measured how much a player could still win; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again; the strategies are not those of the spot as it stands: nodelocks changed without a solve (max_iterations 0): solve again. Solve on from this decision, to 0.10 % of the pot here",
         "unlocked r:0:c; solved again: EV OOP 9.793 -> 9.793, IP 10.207 -> 10.207",
         "",
         "r:0:c  (OOP Check)",

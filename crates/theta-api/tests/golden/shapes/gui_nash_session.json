@@ -36,6 +36,20 @@
         },
         "path": "string",
         "player": "number",
+        "quality": {
+          "about_equal_ev": "number",
+          "gain": {
+            "of": "string",
+            "pct": "number"
+          },
+          "text": "string",
+          "to_do?": {
+            "do": "string",
+            "iterations": "number",
+            "text": "string"
+          },
+          "verdict": "string"
+        },
         "reach?": {
           "[]": "number"
         },
@@ -75,6 +89,20 @@
         "x_title?": "string",
         "y_title?": "string"
       }
+    },
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "to_do?": {
+        "do": "string",
+        "iterations": "number",
+        "text": "string"
+      },
+      "verdict": "string"
     },
     "seats": {
       "[]": "string"

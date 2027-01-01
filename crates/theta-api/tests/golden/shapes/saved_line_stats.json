@@ -80,6 +80,16 @@
     "hands": "number",
     "node": "string",
     "player": "number",
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": "null",
+      "text": "string",
+      "to_do": {
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "results": {
       "[]": {
         "avg": "number",

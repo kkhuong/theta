@@ -697,6 +697,15 @@
             "counted_loss_bb": 0.312807617,
             "verdict": "small mistake",
             "settled": true,
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0.06 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0564035018
+              },
+              "about_equal_ev": 0.00296118385
+            },
             "source": "blueprint",
             "grid": {
               "$array_len": 169,
@@ -773,7 +782,16 @@
             "ms": "<masked>"
           }
         ],
-        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (4000 in chips)\nSeat 2: theta (4000 in chips)\nHero: posts the ante 25\ntheta: posts the ante 25\nHero: posts small blind 100\ntheta: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [7c 5h]\nDealt to theta [Kc Ts]\nHero: raises 3775 to 3975 and is all-in\ntheta: folds\nUncalled bet (3775) returned to Hero\nHero collected 450 from pot\n*** SUMMARY ***\nTotal pot 450 | Rake 0\nAnte setting: online ante: 0.125bb from each player, from the stack\nSeat 1: Hero (button) (small blind) collected (450)\nSeat 2: theta (big blind) folded before the Flop\n"
+        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (4000 in chips)\nSeat 2: theta (4000 in chips)\nHero: posts the ante 25\ntheta: posts the ante 25\nHero: posts small blind 100\ntheta: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [7c 5h]\nDealt to theta [Kc Ts]\nHero: raises 3775 to 3975 and is all-in\ntheta: folds\nUncalled bet (3775) returned to Hero\nHero collected 450 from pot\n*** SUMMARY ***\nTotal pot 450 | Rake 0\nAnte setting: online ante: 0.125bb from each player, from the stack\nSeat 1: Hero (button) (small blind) collected (450)\nSeat 2: theta (big blind) folded before the Flop\n",
+        "quality": {
+          "verdict": "good",
+          "text": "quality (the least good: hand 1, preflop): good: a player could still win 0.06 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.0564035018
+          },
+          "about_equal_ev": 0.00296118385
+        }
       },
       "text": [
         "Hand 1 (online ante: 0.125bb from each player, from the stack)",
@@ -803,7 +821,9 @@
         "Total pot 450 | Rake 0",
         "Ante setting: online ante: 0.125bb from each player, from the stack",
         "Seat 1: Hero (button) (small blind) collected (450)",
-        "Seat 2: theta (big blind) folded before the Flop"
+        "Seat 2: theta (big blind) folded before the Flop",
+        "",
+        "quality (the least good: hand 1, preflop): good: a player could still win 0.06 % of the pot by playing otherwise"
       ]
     },
     {

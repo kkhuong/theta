@@ -57,7 +57,29 @@
                   0.138379704
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, F]",
@@ -130,6 +152,28 @@
             "unsolved": {
               "share": 0.162127108,
               "hands": "QdQc"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -213,7 +257,29 @@
                   0.00021724962
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, X, R111.48, F]",
@@ -320,6 +386,28 @@
             "unsolved": {
               "share": 0.134028276,
               "hands": "6d5d, 8s7s, JcTc, QdQc"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48, R347.23]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -394,7 +482,29 @@
                   0.0037037037
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48, R347.23, R845.76]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, X, R111.48, R347.23, R845.76, F]",
@@ -473,6 +583,28 @@
             "unsolved": {
               "share": 0.391967873,
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48, R347.23, R845.76, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -538,7 +670,29 @@
                   0.0133779264
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48, R347.23, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, X, R111.48, R347.23, R1900, F]",
@@ -617,6 +771,28 @@
             "unsolved": {
               "share": 0.342991543,
               "hands": "8s7s, JcTc, QdQc, AdAc, AhKh"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, X, R111.48, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -724,6 +900,28 @@
             "unsolved": {
               "share": 0.357976654,
               "hands": "8s7s, JcTc, QdQc, AdAc"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -807,7 +1005,29 @@
                   0.00175438596
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48, R347.23]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, R111.48, R347.23, F]",
@@ -900,6 +1120,28 @@
             "unsolved": {
               "share": 0.383990933,
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48, R347.23, R845.76]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -965,7 +1207,29 @@
                   0.0555555556
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48, R347.23, R845.76, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, R111.48, R347.23, R845.76, R1900, F]",
@@ -1044,6 +1308,28 @@
             "unsolved": {
               "share": 0.383990933,
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
+            },
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48, R347.23, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
             }
           },
           {
@@ -1109,7 +1395,29 @@
                   0.0217391304
                 ]
               }
-            ]
+            ],
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by here. Solve on: about 2700 more deals",
+              "gain": {
+                "of": "hand",
+                "pct": 0.870971843,
+                "error_pct": 0.144084644
+              },
+              "about_equal_ev": 6.95484679,
+              "not_good": [
+                {
+                  "what": "decision",
+                  "text": "too few deals came by here",
+                  "line": "[C50, X, X, X, X, X, R111.48, R1900]"
+                }
+              ],
+              "to_do": {
+                "do": "solve_on",
+                "text": "Solve on: about 2700 more deals",
+                "iterations": 2700
+              }
+            }
           },
           {
             "path": "[C50, X, X, X, X, X, R111.48, R1900, F]",
@@ -1243,6 +1551,28 @@
           636451.86,
           743548.14
         ],
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, X, X, X, X, X] and 10 more. Solve on: about 2700 more deals",
+          "gain": {
+            "of": "hand",
+            "pct": 0.870971843,
+            "error_pct": 0.144084644
+          },
+          "about_equal_ev": 6.95484679,
+          "not_good": [
+            {
+              "what": "decision",
+              "text": "too few deals came by at [C50, X, X, X, X, X] and 10 more",
+              "line": "[C50, X, X, X, X, X]"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on: about 2700 more deals",
+            "iterations": 2700
+          }
+        },
         "settings": {
           "handdata": {
             "stacks": [
@@ -1433,6 +1763,7 @@
         ]
       },
       "text": [
+        "quality: not converged: a player could still win about 1.2 % of the pot by playing otherwise; how far the frequencies still move is not measured; too few deals came by at [C50, X, X, X, X, X] and 10 more. Solve on: about 2700 more deals",
         "SB    start  2000.0000  ev  2121.5062  (+121.5062)",
         "BB    start  2600.0000  ev  2478.4938  (-121.5062)",
         "",

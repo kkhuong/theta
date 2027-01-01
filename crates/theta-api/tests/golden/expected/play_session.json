@@ -1840,6 +1840,15 @@
             "counted_loss_bb": 0.0,
             "verdict": "best",
             "settled": true,
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win 0.02 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.0187417928
+              },
+              "about_equal_ev": 0.00140563446
+            },
             "source": "blueprint",
             "grid": {
               "$array_len": 169,
@@ -1956,6 +1965,15 @@
             "verdict": "unsettled",
             "settled": false,
             "movement_pp": 50.55,
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 2.4 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 2.3601212
+              },
+              "about_equal_ev": 0.212410908
+            },
             "source": "flop (depth-limited)",
             "grid": {
               "$array_len": 169,
@@ -2072,6 +2090,15 @@
             "verdict": "unsettled",
             "settled": false,
             "movement_pp": 22.7,
+            "quality": {
+              "verdict": "not_converged",
+              "text": "quality: not converged: a player could still win 4.5 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 4.48485037
+              },
+              "about_equal_ev": 0.672727555
+            },
             "source": "turn (exact)",
             "grid": {
               "$array_len": 169,
@@ -2198,6 +2225,15 @@
             "verdict": "unsettled",
             "settled": false,
             "movement_pp": 31.04,
+            "quality": {
+              "verdict": "rough",
+              "text": "quality: rough: a player could still win 1.6 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 1.6075185
+              },
+              "about_equal_ev": 0.482255551
+            },
             "source": "river (exact)",
             "grid": {
               "$array_len": 169,
@@ -2333,9 +2369,19 @@
             "ms": "<masked>"
           }
         ],
-        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt to Hero [2h 8c]\nDealt to theta [2c 5s]\nHero: calls 100\ntheta: checks\n*** FLOP *** [6d Kd As]\ntheta: bets 200\nHero: calls 200\n*** TURN *** [6d Kd As] [9h]\ntheta: bets 500\nHero: calls 500\n*** RIVER *** [6d Kd As 9h] [9s]\ntheta: checks\nHero: checks\n*** SHOW DOWN ***\ntheta: shows [2c 5s]\nHero: shows [2h 8c]\nHero collected 2000 from pot\n*** SUMMARY ***\nTotal pot 2000 | Rake 0\nAnte setting: live ante: 1bb big-blind ante (posted after the blind), from the stack\nBoard [6d Kd As 9h 9s]\nSeat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)\nSeat 2: theta (big blind) showed [2c 5s] and lost\n"
+        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt to Hero [2h 8c]\nDealt to theta [2c 5s]\nHero: calls 100\ntheta: checks\n*** FLOP *** [6d Kd As]\ntheta: bets 200\nHero: calls 200\n*** TURN *** [6d Kd As] [9h]\ntheta: bets 500\nHero: calls 500\n*** RIVER *** [6d Kd As 9h] [9s]\ntheta: checks\nHero: checks\n*** SHOW DOWN ***\ntheta: shows [2c 5s]\nHero: shows [2h 8c]\nHero collected 2000 from pot\n*** SUMMARY ***\nTotal pot 2000 | Rake 0\nAnte setting: live ante: 1bb big-blind ante (posted after the blind), from the stack\nBoard [6d Kd As 9h 9s]\nSeat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)\nSeat 2: theta (big blind) showed [2c 5s] and lost\n",
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality (the least good: hand 1, turn): not converged: a player could still win 4.5 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 4.48485037
+          },
+          "about_equal_ev": 0.672727555
+        }
       },
       "text": [
+        "quality (the least good: hand 1, turn): not converged: a player could still win 4.5 % of the pot by playing otherwise",
         "Hand 1 (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "  preflop 8c2h [start]: you Call 0.5bb (best; EV loss 0.00bb)",
         "      Fold               theta   0.0%  EV -0.00bb",
@@ -2516,10 +2562,28 @@
           "$string_len": 2489,
           "$sha": "b7fccc14c52902c2",
           "$head": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt "
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality (the least good: hand 1, turn): not converged: a player could still win 4.5 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 4.48485037
+          },
+          "about_equal_ev": 0.672727555
         }
       },
       "text": {
         "$json_text": {
+          "quality": {
+            "verdict": "not_converged",
+            "text": "quality (the least good: hand 1, turn): not converged: a player could still win 4.5 % of the pot by playing otherwise",
+            "gain": {
+              "of": "hand",
+              "pct": 4.48485037
+            },
+            "about_equal_ev": 0.672727555
+          },
           "hands": 3,
           "net_bb": -20.8,
           "net_chips": -4160,

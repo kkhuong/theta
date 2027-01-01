@@ -138,7 +138,16 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.00086578805
+              },
+              "about_equal_ev": 0.000051947283
+            }
           },
           {
             "path": "[F, F, R11.875]",
@@ -246,13 +255,31 @@
               }
             ],
             "reached": 0.27792022,
-            "reached_text": "27.8%"
+            "reached_text": "27.8%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.00086578805
+              },
+              "about_equal_ev": 0.000051947283
+            }
           }
         ],
         "selection": {
           "root": "[]",
           "decisions": 15,
           "missing": []
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.00086578805
+          },
+          "about_equal_ev": 0.000051947283
         }
       },
       "text": [
@@ -267,7 +294,8 @@
         "",
         "[F, F, R11.875] BB to act",
         "  F         61.6%  K4o-K2o, Q6s:0.985, Q5s-Q2s, Q8o:0.019, Q7o-Q2o, J7s-J2s, J9o:0.766, J8o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C10.875   38.4%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.015, Q9o+, Q8o:0.981, J8s+, JTo, J9o:0.234, T9s"
+        "  C10.875   38.4%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.015, Q9o+, Q8o:0.981, J8s+, JTo, J9o:0.234, T9s",
+        "quality: good: a player could still win under 0.01 % of the pot by playing otherwise"
       ]
     },
     {
@@ -406,7 +434,16 @@
               }
             ],
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.00147606305
+              },
+              "about_equal_ev": 0.0000885637827
+            }
           },
           {
             "path": "[F, F, R11.875]",
@@ -514,13 +551,31 @@
               }
             ],
             "reached": 0.281412598,
-            "reached_text": "28.1%"
+            "reached_text": "28.1%",
+            "quality": {
+              "verdict": "good",
+              "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+              "gain": {
+                "of": "hand",
+                "pct": 0.00147606305
+              },
+              "about_equal_ev": 0.0000885637827
+            }
           }
         ],
         "selection": {
           "root": "[]",
           "decisions": 15,
           "missing": []
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win under 0.01 % of the pot by playing otherwise",
+          "gain": {
+            "of": "hand",
+            "pct": 0.00147606305
+          },
+          "about_equal_ev": 0.0000885637827
         }
       },
       "text": [
@@ -535,7 +590,8 @@
         "",
         "[F, F, R11.875] BB to act",
         "  F         59.4%  K3o-K2o, Q5s:0.948, Q4s-Q2s, Q7o-Q2o, J7s-J2s, J8o-J2o, T7s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C10.875   40.6%  22+, A2s+, A2o+, K2s+, K4o+, Q6s+, Q5s:0.052, Q8o+, J8s+, J9o+, T8s+"
+        "  C10.875   40.6%  22+, A2s+, A2o+, K2s+, K4o+, Q6s+, Q5s:0.052, Q8o+, J8s+, J9o+, T8s+",
+        "quality: good: a player could still win under 0.01 % of the pot by playing otherwise"
       ]
     },
     {

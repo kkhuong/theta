@@ -144,6 +144,15 @@
         "text": "string"
       }
     },
+    "quality": {
+      "about_equal_ev": "null",
+      "gain": {
+        "of": "string",
+        "pct": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "report?": {
       "size_menu": "null",
       "spot": {

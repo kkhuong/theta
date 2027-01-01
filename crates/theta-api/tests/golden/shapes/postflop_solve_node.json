@@ -178,6 +178,28 @@
     "pot": "number",
     "pot_start": "number",
     "pot_value": "number",
+    "quality": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct?": "number"
+      },
+      "not_good?": {
+        "[]": {
+          "line": "string",
+          "text": "string",
+          "what": "string"
+        }
+      },
+      "text": "string",
+      "to_do?": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
+      "verdict": "string"
+    },
     "results": {
       "algorithm": "string",
       "best_response": {
@@ -267,6 +289,16 @@
     "iterations?": "number",
     "pot?": "number",
     "pot_value?": "number",
+    "quality?": {
+      "about_equal_ev": "number",
+      "gain": {
+        "of": "string",
+        "pct": "number",
+        "target_pct?": "number"
+      },
+      "text": "string",
+      "verdict": "string"
+    },
     "root?": {
       "actions": {
         "[]": {

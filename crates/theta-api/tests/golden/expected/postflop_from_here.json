@@ -801,9 +801,24 @@
               }
             }
           }
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 4.11124853
+          },
+          "about_equal_ev": 2.46674912,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.50 % of the pot",
+            "accuracy": 0.5
+          }
         }
       },
       "text": [
+        "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
         "g-from-here: Ks9d5c2h pot 20 stack 40",
         "EV OOP 10.018  IP 9.982 chips  exploitable for 0.6833 chips (3.416% of the pot on average; weaker side: in position, 4.111%) after 20 iterations",
         "",
@@ -862,9 +877,24 @@
             "oop": 10.8405301,
             "ip": 10.5259779
           }
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "gain": {
+            "of": "hand",
+            "pct": 4.11124853
+          },
+          "about_equal_ev": 2.46674912,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.50 % of the pot",
+            "accuracy": 0.5
+          }
         }
       },
       "text": [
+        "quality: not converged: a player could still win 4.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
         "r:0: 3.416% of the pot here (weaker side: in position, 4.111%); the betting comes here 100.0% of the time"
       ]
     },
@@ -918,9 +948,24 @@
             "oop": 10.8405301,
             "ip": 10.5259779
           }
+        },
+        "quality": {
+          "verdict": "not_converged",
+          "text": "quality: not converged: a player could still win 3.3 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
+          "gain": {
+            "of": "decision",
+            "pct": 3.29884469
+          },
+          "about_equal_ev": 1.97930681,
+          "to_do": {
+            "do": "solve_spot",
+            "text": "Solve on from this decision, to 0.10 % of the pot here",
+            "accuracy": 0.1
+          }
         }
       },
       "text": [
+        "quality: not converged: a player could still win 3.3 % of the pot here by playing otherwise. Solve on from this decision, to 0.10 % of the pot here",
         "r:0:c:c:7c: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time"
       ]
     },
@@ -1805,13 +1850,23 @@
             "player": "ip",
             "gain_pct": 4.09395332
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.32 % of the pot here by playing otherwise",
+          "gain": {
+            "of": "decision",
+            "pct": 0.318688287
+          },
+          "about_equal_ev": 0.191212972
         }
       },
       "text": [
         "r:0:c:c:7c: solved on from here; the rest of the hand is as it was",
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
-        "the whole hand: 3.416% -> 3.404% of the pot exploitable on average"
+        "the whole hand: 3.416% -> 3.404% of the pot exploitable on average",
+        "quality: good: a player could still win 0.32 % of the pot here by playing otherwise"
       ]
     },
     {
@@ -2695,13 +2750,23 @@
             "player": "ip",
             "gain_pct": 4.09395332
           }
+        },
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.32 % of the pot here by playing otherwise",
+          "gain": {
+            "of": "decision",
+            "pct": 0.318688287
+          },
+          "about_equal_ev": 0.191212972
         }
       },
       "text": [
         "r:0:c:c:7c: as exact as asked already: nothing to solve",
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
-        "the whole hand: 3.404% -> 3.404% of the pot exploitable on average"
+        "the whole hand: 3.404% -> 3.404% of the pot exploitable on average",
+        "quality: good: a player could still win 0.32 % of the pot here by playing otherwise"
       ]
     },
     {
@@ -2822,7 +2887,16 @@
         "within_accuracy": false,
         "notes": [
           "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little."
-        ]
+        ],
+        "quality": {
+          "verdict": "good",
+          "text": "quality: good: a player could still win 0.32 % of the pot here by playing otherwise",
+          "gain": {
+            "of": "decision",
+            "pct": 0.318688287
+          },
+          "about_equal_ev": 0.191212972
+        }
       },
       "text": [
         "OOP at r:0:c:c:7c, pot 20",
@@ -2835,7 +2909,8 @@
         "  Bet 5 (25%)            11.3%   EV 12.480   new",
         "  Bet 24 (120%)          35.7%   EV 16.208   new",
         "worth +0.377 to OOP (+1.88%), of the pot here",
-        "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little."
+        "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little.",
+        "quality: good: a player could still win 0.32 % of the pot here by playing otherwise"
       ]
     },
     {

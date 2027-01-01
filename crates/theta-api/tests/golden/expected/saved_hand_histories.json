@@ -16,6 +16,16 @@
           "$string_len": 3403,
           "$sha": "49a6752e63c6eff4",
           "$head": "PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC\nTable '1' 2-max Seat #1 is the button\nSeat 1: HRC|SB (2000 in chips)\nSeat 2: HRC|BB (2000 in chips)\nHRC|SB: posts small blind 50\nHRC|BB: posts big"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
         }
       },
       "text": [
@@ -136,6 +146,16 @@
           "$string_len": 2993,
           "$sha": "1709f66124c30bf3",
           "$head": "PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC\nTable '1' 3-max Seat #1 is the button\nSeat 1: HRC|BU (380 in chips, $7.50 bounty)\nSeat 2: HRC|SB (1250 in chips, $12.25 bounty)\nSeat 3: HRC|BB (64"
+        },
+        "quality": {
+          "verdict": "not_measured",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. Open the whole hand (load without lazy): it is measured then",
+          "gain": null,
+          "about_equal_ev": null,
+          "to_do": {
+            "do": "measure",
+            "text": "Open the whole hand (load without lazy): it is measured then"
+          }
         }
       },
       "text": [
