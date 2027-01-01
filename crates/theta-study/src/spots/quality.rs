@@ -5,6 +5,7 @@
 use super::from_here::{exactness, of_one_solve, past_the_flop, HARDLY_WORKED_ON};
 use super::*;
 use theta_preflop::rare::Mark;
+use theta_runtime::error::Error;
 use theta_runtime::quality::{pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo};
 
 /// What an operation's answer shows of its spot.
@@ -65,7 +66,7 @@ pub fn add(name: &str, args: &Value, out: &mut Output) {
 }
 
 /// At the decision `path` of an open spot: what stands beside every answer about it, and says which losses there are about equal ([`Quality::too_close`]).
-pub fn at_decision(handle: &str, path: &str) -> Result<Quality, String> {
+pub fn at_decision(handle: &str, path: &str) -> Result<Quality, Error> {
     Ok(at(&mut get(handle)?.lock().unwrap(), path))
 }
 

@@ -4,6 +4,7 @@
 //! export" of a 2-way pot at the flop. The arithmetic is in
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
+use theta_runtime::error::Error;
 use theta_runtime::quality::Quality;
 use theta_hrc::HrcSave;
 use theta_preflop::hands::{class_name, NUM_CLASSES};
@@ -220,7 +221,7 @@ pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
     Ok(out)
 }
 
-fn pio_export_of(a: PioArgs) -> Result<(Output, Quality), String> {
+fn pio_export_of(a: PioArgs) -> Result<(Output, Quality), Error> {
     use crate::nash::quality;
     use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.

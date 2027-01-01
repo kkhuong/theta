@@ -21,6 +21,7 @@
 use super::*;
 use crate::hands::class_weight;
 use serde::{Deserialize, Serialize};
+use theta_runtime::error::Error;
 
 /// Parts of the deals. Each is judged by a reply chosen on the others.
 pub const FOLDS: usize = 8;
@@ -112,7 +113,7 @@ struct Walk<'a> {
 
 impl McSolver {
     /// Measures the strategies as they are ([`Self::accuracy`]); none where nothing is learnt yet or a number is none. An error when it was stopped.
-    pub fn measure(&mut self, threads: usize) -> Result<(), String> {
+    pub fn measure(&mut self, threads: usize) -> Result<(), Error> {
         let learnt = self.learnt_from();
         self.accuracy = None;
         if learnt > 0 {
@@ -127,7 +128,7 @@ impl McSolver {
 
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.
     /// The result depends on `seed` and `deals`, not on `threads`. An error when it was stopped.
-    pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, String> {
+    pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, Error> {
         let street = self.nodes[0].decision().map_or(0, |d| d.street);
         let plays: Vec<Vec<f64>> = self.nodes.iter().map(|n| match n.decision() {
             Some(d) if d.street == street => (0..d.buckets()).flat_map(|b| d.average(b)).collect(),
@@ -136,7 +137,7 @@ impl McSolver {
         (0..self.setup.players()).map(|player| self.gain_of(player, street, &plays, deals, threads, seed)).collect()
     }
 
-    fn gain_of(&self, player: usize, street: usize, plays: &[Vec<f64>], deals: u64, threads: usize, seed: u64) -> Result<Gain, String> {
+    fn gain_of(&self, player: usize, street: usize, plays: &[Vec<f64>], deals: u64, threads: usize, seed: u64) -> Result<Gain, Error> {
         let own = self.own_decisions(player, street);
         if own.decisions.is_empty() {
             return Ok(Gain { at_least: 0.0, error: 0.0, at_most: 0.0 });
@@ -160,7 +161,7 @@ impl McSolver {
             handles.into_iter().flat_map(|h| h.join().expect("worker panicked")).collect()
         });
         parts.sort_by_key(|p| p.0);
-        let parts: Vec<Part> = parts.into_iter().map(|p| p.1).collect::<Option<_>>().ok_or(crate::interrupt::STOPPED)?;
+        let parts: Vec<Part> = parts.into_iter().map(|p| p.1).collect::<Option<_>>().ok_or_else(|| theta_runtime::fault::said::stopped().error(crate::interrupt::STOPPED))?;
         let mut all = vec![0.0; own.len];
         for (sums, _) in &parts {
             all.iter_mut().zip(sums).for_each(|(a, s)| *a += s);

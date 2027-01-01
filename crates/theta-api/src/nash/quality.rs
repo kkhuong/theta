@@ -7,6 +7,7 @@ use super::*;
 use theta_preflop::betting::Position;
 use theta_preflop::mc::{Accuracy, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
+use theta_runtime::error::Error;
 use theta_runtime::quality::{self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, ToDo, Verdict};
 
 /// How many times the deals or iterations so far a rough answer takes to be good, and one that is not converged (results/answer_quality_2027-01-01:
@@ -20,7 +21,7 @@ pub(super) struct Pot(f64);
 impl Pot {
     /// `start`: the players' equities before the hand, as the engine has them; `factor`: from there to the values shown. A chip of the pot is worth what
     /// the table's chips are worth on average. `root`: the line to the first decision, for a hand that begins after the flop.
-    pub(super) fn of(setup: &HandSetup, start: &[f64], root: &str, factor: f64) -> Result<Pot, String> {
+    pub(super) fn of(setup: &HandSetup, start: &[f64], root: &str, factor: f64) -> Result<Pot, Error> {
         let pot = match strip(root) {
             "" => Position::new(setup).state.pot(),
             line => theta_preflop::table::Line::new(setup).follow(line)?.at.state.pot(),
@@ -183,13 +184,13 @@ pub(super) fn of_mc(solver: &McSolver, pot: Pot, factor: f64, stopped: bool, nod
 }
 
 /// Of a sampled hand in memory, its EVs in the engine's own unit.
-pub(crate) fn of_solver(solver: &McSolver) -> Result<Quality, String> {
+pub(crate) fn of_solver(solver: &McSolver) -> Result<Quality, Error> {
     let pot = Pot::of(&solver.setup, &solver.start_equity()?, &solver.nodes[0].path_string(), 1.0)?;
     Ok(of_mc(solver, pot, 1.0, false, &mut []))
 }
 
 /// Of a sampled hand by what its file says.
-pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, String> {
+pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, Error> {
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
     let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     let root = save.nodes.first().map(|n| format_path(&n.actions)).unwrap_or_default();
@@ -197,8 +198,8 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, String> {
 }
 
 /// Of a hand of the enumerated engine, its EVs in the engine's own unit.
-pub(crate) fn of_exact(solver: &Solver) -> Result<Quality, String> {
-    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+pub(crate) fn of_exact(solver: &Solver) -> Result<Quality, Error> {
+    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, _>>()?;
     Ok(of_enumerated(solver, &gains, &Pot::of(&solver.setup, &solver.start_equity()?, "", 1.0)?, false, &mut []))
 }
 

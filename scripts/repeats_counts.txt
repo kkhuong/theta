@@ -21,7 +21,7 @@
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
 theta-api lookup 184
 theta-api word 332
-theta-api string-error 537
+theta-api string-error 528
 theta-cards string-error 14
 theta-cards word 3
 theta-check lookup 5
@@ -47,7 +47,7 @@ theta-postflop lookup 6
 theta-postflop string-error 0
 theta-postflop word 37
 theta-preflop lookup 11
-theta-preflop string-error 419
+theta-preflop string-error 416
 theta-preflop word 12
 theta-runtime lookup 36
 theta-runtime word 32
@@ -60,8 +60,8 @@ theta-server lookup 9
 theta-server string-error 0
 theta-server word 20
 theta-study lookup 91
-theta-study word 193
-theta-study string-error 517
+theta-study word 191
+theta-study string-error 502
 theta-tracker lookup 1
 theta-tracker string-error 0
 theta-tracker word 11
@@ -69,8 +69,8 @@ theta-update lookup 2
 theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
-app copied 802
-theta-api copied 1343
+app copied 799
+theta-api copied 1329
 theta-cards copied 78
 theta-check copied 201
 theta-cli copied 129
@@ -82,7 +82,7 @@ theta-library copied 276
 theta-payout copied 57
 theta-pio copied 4087
 theta-play copied 110
-theta-postflop copied 5160
+theta-postflop copied 5140
 theta-preflop copied 1583
 theta-runtime copied 100
 theta-save copied 133
