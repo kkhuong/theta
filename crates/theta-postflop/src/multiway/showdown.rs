@@ -31,12 +31,12 @@
 
 use crate::multiway::payoff::code_of;
 
+mod deals;
 mod four;
 #[cfg(test)]
 mod four_tests;
 mod ordered;
 mod reference;
-mod triples;
 
 /// Everything a terminal evaluation needs.
 pub struct Terminal<'a> {

@@ -1,10 +1,15 @@
 //! Four players, a payoff that depends only on how the traverser's hand compares with each opponent's (chip EV, with side
 //! pots, rake and odd chips): one sweep through the hands in strength order for each set of opponents who play for a pot.
+//! Ties, by example: a pot of 1, and two opponents tie with the traverser. If a tied hand's weight counts 1/2, a deal with one
+//! tie counts 1/2 (right) but a deal with two counts 1/4 (it should be 1/3). Two readings mend that: one with the tied hands at 1/3,
+//! counted 3/4, and one with them in full, counted 1/4. No tie: 3/4 + 1/4 = 1. One: 1/4 + 1/4 = 1/2. Two: 1/12 + 1/4 = 1/3.
+//! `Passes` finds such numbers for any way to split a pot, odd chips too.
+//!
 //! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind,
 //! a tie as a weight between 0 and 1, is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4); the weights from the payoff table and the masses (`triples.rs`) are ours.
+//! crates/solver/src/multiway4); the weights from the payoff table and the masses (`deals.rs`) are ours.
 
-use super::triples::Triples;
+use super::deals::Deals;
 use super::{combo_cards_table, snap, Terminal, SNAP};
 use std::cell::RefCell;
 
@@ -218,7 +223,7 @@ struct Held {
 
 /// What a thread keeps from one terminal to the next (buffers only).
 struct Sweep {
-    triples: Triples,
+    deals: Deals,
     held: [Vec<Held>; OPPONENTS],
     /// The traverser's hands in strength order.
     mine: Vec<u32>,
@@ -226,7 +231,7 @@ struct Sweep {
 }
 
 thread_local! {
-    static SWEEP: RefCell<Sweep> = RefCell::new(Sweep { triples: Triples::new(), held: Default::default(), mine: vec![], total: vec![] });
+    static SWEEP: RefCell<Sweep> = RefCell::new(Sweep { deals: Deals::new(), held: Default::default(), mine: vec![], total: vec![] });
 }
 
 impl Terminal<'_> {
@@ -238,7 +243,7 @@ impl Terminal<'_> {
     fn sweep_four_in(
         &self,
         Sweep {
-            triples,
+            deals,
             held,
             mine,
             total,
@@ -282,7 +287,7 @@ impl Terminal<'_> {
             &prizes[..]
         };
         for (at, prize) in sweeps.iter().enumerate() {
-            triples.start(std::array::from_fn(|i| {
+            deals.start(std::array::from_fn(|i| {
                 (!has(prize.against, i)).then(|| held[i].iter().map(|h| (h.cards, h.reach)))
             }));
             // By opponent: the hands still to come.
@@ -300,41 +305,41 @@ impl Terminal<'_> {
                 for i in 0..OPPONENTS {
                     let (weaker, from) =
                         rest[i].split_at(rest[i].iter().take_while(|h| h.strength < s).count());
-                    weaker.iter().for_each(|h| triples.add(i, h.cards, h.reach));
+                    weaker.iter().for_each(|h| deals.add(i, h.cards, h.reach));
                     (ties[i], rest[i]) =
                         from.split_at(from.iter().take_while(|h| h.strength == s).count());
                     tied |= Set::from(!ties[i].is_empty()) << i;
                 }
                 // The part of the tied hands' reach that is in.
                 let mut part = [0.0; OPPONENTS];
-                let mut count_ties = |triples: &mut Triples, to: [f64; OPPONENTS]| {
+                let mut count_ties = |deals: &mut Deals, to: [f64; OPPONENTS]| {
                     for (i, (part, to)) in part.iter_mut().zip(to).enumerate() {
                         if *part != to {
                             ties[i]
                                 .iter()
-                                .for_each(|h| triples.add(i, h.cards, (to - *part) * h.reach));
+                                .for_each(|h| deals.add(i, h.cards, (to - *part) * h.reach));
                             *part = to;
                         }
                     }
                 };
                 for pass in prize.passes[tied].iter().filter(|p| p.weight != 0.0) {
-                    count_ties(triples, pass.tie);
-                    if triples.is_empty() {
+                    count_ties(deals, pass.tie);
+                    if deals.is_empty() {
                         continue;
                     }
                     for &h in group {
                         total[h as usize] +=
-                            pass.weight * triples.beside(cards[hands[h as usize] as usize]);
+                            pass.weight * deals.beside(cards[hands[h as usize] as usize]);
                     }
                 }
-                count_ties(triples, [1.0; OPPONENTS]);
+                count_ties(deals, [1.0; OPPONENTS]);
             }
             if at + 1 == sweeps.len() && base != 0.0 {
                 for (i, rest) in rest.iter().enumerate() {
-                    rest.iter().for_each(|h| triples.add(i, h.cards, h.reach));
+                    rest.iter().for_each(|h| deals.add(i, h.cards, h.reach));
                 }
                 for (v, &c) in total.iter_mut().zip(hands) {
-                    *v += base * triples.beside(cards[c as usize]);
+                    *v += base * deals.beside(cards[c as usize]);
                 }
             }
         }

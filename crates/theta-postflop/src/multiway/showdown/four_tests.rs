@@ -7,6 +7,7 @@ use super::*;
 use crate::multiway::payoff::{Before, EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::tree::EndKey;
 use std::sync::Arc;
+use theta_runtime::error::Error;
 
 const PLAYERS: usize = 4;
 /// How far a value may be from the count, in parts of the largest payoff times the opponents' total masses.
@@ -14,7 +15,7 @@ const WITHIN: f64 = 1e-10;
 
 struct Chips;
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -174,7 +175,7 @@ fn judge(
 /// chips; whoever busts a player gets a bounty.
 struct Prizes;
 impl EndValue for Prizes {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let weight = |s: i64| (s as f64).sqrt();
         let all = end.stacks.iter().map(|&s| weight(s)).sum::<f64>();
         let mut value: Vec<f64> = end

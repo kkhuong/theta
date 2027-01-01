@@ -317,7 +317,21 @@ a product of the three players' card matrices, $\sum_{c,d} A_i[a,c]\,A_k[c,d]\,A
 through the third opponent's hands one by one (the kernel until 2027-01-01) costs a whole 3-player sweep for each. So the
 state is the three matrices, and the product is made when a hand is read.
 
-**Masses** (`showdown/triples.rs`). $A_i$ is symmetric, $A_i[c,d]$ the weight of $\{c,d\}$; $s_i[c] = \sum_d A_i[c,d]$;
+**Five hands.** The traverser has As Ks; the first opponent Qh Qd or As Qs, the second Jh Jd, the third Jh Th or 9c 9d, weight 1 each. Of
+the four ways to deal them two use the Jh twice: 2 deals. One of them has the As, none the Ks. Beside As Ks: 2 - 1 - 0 + 0 = 1. That
+is all the method does, without ever listing the deals.
+
+| Here | In `showdown/deals.rs` | What it holds |
+|---|---|---|
+| $A_i[c,d]$ | `weight` | the weight of opponent i's hand {c, d} |
+| $s_i[c]$ | `by_card` | the weight of his hands with card c |
+| $T_i$ | `all` | the weight of all his hands |
+| $A_i s_j$ | `beside_cards_of` | for his hands with c: their weight times j's `by_card` of the other card |
+| $A_j \circ A_k$ | `same_hand` | two opponents' weights on the same hand, multiplied |
+| $A_i A_j$ | `products` | two tables multiplied, one row when it is read |
+| $V$, $V[a]$, $V[ab]$ | `total`, `deals_with_card`, `deals_with_both` | the weight of all deals, of those with the card a, with both |
+
+**Masses** (`showdown/deals.rs`). $A_i$ is symmetric, $A_i[c,d]$ the weight of $\{c,d\}$; $s_i[c] = \sum_d A_i[c,d]$;
 $T_i$ the sum over hands. By inclusion and exclusion over $a$ and $b$ the mass of the deals beside $h$ is
 
 $$ V - V[a] - V[b] + V[ab], $$
@@ -329,7 +343,7 @@ all deals, those in which an opponent holds $a$, holds $b$, and in which both ar
   with $T'$, $s'$ after taking out $p$ and $q$ (two hands that are the same share two cards: the last sum gives one back).
   Multiplied out, everything is a number by card, or $(A_j A_k)[p,q] + (A_j A_k)[q,p]$.
 - When opponent $i$'s hand $\{p,q\}$ enters with weight $w$, $V$ grows by $w\,P_{jk}(p,q)$.
-- $V[a] = \sum_i \sum_d A_i[a,d]\,P_{jk}(a,d)$.
+- $V[a] = \sum_i \sum_d A_i[a,d]\,P_{jk}(a,d)$. Multiplied out, most of it is numbers by card that are kept anyway; four sums over $d$ are left.
 - $V[ab]$: one opponent holds both, $\sum_i A_i[a,b]\,P_{jk}(a,b)$; or $i$ holds $\{a,c\}$, $j$ holds $\{b,d\}$ and $k$ avoids
   all four, for each of the six orders
   $$ \sum_{c \ne d} A_i[a,c]\,A_j[b,d]\,\bigl(T_k - s_k[a] - s_k[b] + A_k[a,b] - m[c] - m[d] + A_k[c,d]\bigr),
