@@ -61,6 +61,9 @@ pub struct Ctx {
     pub folds_settled: bool,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
+    /// Three players, a round of the solve: ends of a hand may be counted by the weights of pairs (`showdown/three_way.rs`). Off for tests that compare ways
+    /// to walk a tree to the bit: which ends go by pairs hangs on how many are met together, and their values differ in the last digits.
+    pub pairs: bool,
     /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
     /// (`Terminal::route`, worked out once here instead of at every evaluation).
     pub routes: Vec<Route>,
@@ -741,6 +744,7 @@ impl Game {
                 kept,
                 folds_settled,
                 bunching: None,
+                pairs: true,
                 routes: vec![],
                 routes_kind: kind,
                 apart: Default::default(),

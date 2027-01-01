@@ -15,11 +15,13 @@ use super::by_order::{Counts, OrderedPairs, Walk, Worth};
 use super::four::{count_prizes, prizes};
 use super::live::AllHands;
 use super::pairs::{F32Pairs, Pairs};
-use super::{snap, Route, Terminal};
+use super::{is_one_number, snap, Route, Terminal};
 use std::cell::RefCell;
 
 /// Values this small beside the product of both ranges and the largest payoff are rounding noise, and count as exactly 0: a
-/// hand whose every deal is blocked must not learn from noise. (An f32 rounds by 6e-8, and a value is a sum of many.)
+/// hand whose every deal is blocked must not learn from noise. (An f32 rounds by 6e-8, and a value is a sum of many.) A hand that blocks all but a millionth of
+/// what the opponents hold learns nothing here either. It is dealt against them that seldom, so however it plays costs at most a millionth of the
+/// largest payoff; what it is worth is measured by the kernels that count it exactly.
 const NOISE: f64 = 1e-6;
 
 /// From so many hands of the two opponents together, at most so many ends of a hand go by pairs.
@@ -41,7 +43,7 @@ impl Terminal<'_> {
         let limits = match *route {
             Route::Sweep { .. } => THREE_IN,
             Route::Semi { .. } => THREE_IN_FOR_PRIZES,
-            Route::TwoWay { om, .. } if om == [om[0]; 3] => ONE_NUMBER,
+            Route::TwoWay { om, .. } if is_one_number(&om) => ONE_NUMBER,
             Route::TwoWay { .. } => ONE_FOLDED,
             Route::Folded { .. } => TRAVERSER_FOLDED,
             _ => &[],
@@ -210,7 +212,11 @@ mod tests {
                 )
             };
             let [below, above] = [pays[1], pays[2]].map(|pay| [pay[0], pay[1]]);
-            let w = SemiWeights::new(pays, below, above);
+            let w = SemiWeights {
+                by_class: pays,
+                below,
+                above,
+            };
             let routes = [
                 (None, Route::Sweep { j, k, u: pays }),
                 (None, Route::Semi { j, k, w }),

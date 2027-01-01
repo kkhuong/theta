@@ -79,7 +79,7 @@ pub const PHASES_DEFAULT: bool = true;
 static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
 /// Whether the CPU walks take river subtrees in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
-/// Answer-neutral, but for the last digits with three players and wide ranges ([`set_pairs`]).
+/// Answer-neutral, but for the last digits with three players and wide ranges (`multiway::solver::Ctx::pairs`).
 #[inline]
 pub fn phases() -> bool {
     match PHASES.load(std::sync::atomic::Ordering::Relaxed) {
@@ -127,21 +127,6 @@ pub(crate) fn in_phase_rows<N>(node: &N, actions: &impl Fn(&N) -> Option<&[N]>, 
 #[doc(hidden)]
 pub fn set_phase_rows(rows: usize) {
     PHASE_ROWS_NOW.store(rows, std::sync::atomic::Ordering::Relaxed);
-}
-
-static PAIRS_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Whether three-player ends may be counted by the weights of pairs (`multiway/showdown/three_way.rs`).
-#[inline]
-pub(crate) fn pairs() -> bool {
-    PAIRS_NOW.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Turns that off for the process: for tests that compare ways to walk a tree to the bit. Which ends go by pairs hangs on how many are met together,
-/// and their values differ in the last digits.
-#[doc(hidden)]
-pub fn set_pairs(on: bool) {
-    PAIRS_NOW.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// How a scale-invariant variant predicts (`CfrVariant::IroPrmPlus`, `IregPrmPlus`).

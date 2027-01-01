@@ -312,6 +312,12 @@ pub(super) const WEAKER: usize = 0;
 pub(super) const SAME: usize = 1;
 pub(super) const STRONGER: usize = 2;
 
+/// Whether a payoff by class is the same for each.
+#[inline(always)]
+pub(super) fn is_one_number(by_class: &[f64; 3]) -> bool {
+    *by_class == [by_class[0]; 3]
+}
+
 /// `x` against `other`: `WEAKER`, `SAME` or `STRONGER`.
 #[inline(always)]
 pub(super) fn compare<T: PartialOrd>(x: T, other: T) -> usize {
@@ -381,8 +387,7 @@ pub enum Route {
     General,
 }
 
-/// `semi`'s payoffs, and the same sorted for its kernel: the separable part's by class (`sweep_u`), and the weights of the masses of ordered pairs:
-/// b > c and b = c both weaker than h (`lg`, `le`), and all (`ag`, `ae`).
+/// `semi`'s payoffs, for a hand h of the traverser and hands b and c of the two opponents.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SemiWeights {
     /// By the classes of b and c; where both are on one side of h, with b < c.
@@ -390,6 +395,12 @@ pub struct SemiWeights {
     /// What b > c and b = c add to it, both weaker than h and both stronger.
     pub(super) below: [f64; 2],
     pub(super) above: [f64; 2],
+}
+
+/// The same sorted for `semi`: the separable part's by class (`sweep_u`), and the weights of the masses of ordered pairs: b > c and b = c both weaker
+/// than h (`lg`, `le`), and all (`ag`, `ae`).
+#[derive(Clone, Copy)]
+pub(super) struct SemiParts {
     pub ub: [[f64; 3]; 3],
     pub lg: f64,
     pub le: f64,
@@ -398,19 +409,21 @@ pub struct SemiWeights {
 }
 
 impl SemiWeights {
-    pub(super) fn new(by_class: [[f64; 3]; 3], below: [f64; 2], above: [f64; 2]) -> SemiWeights {
+    pub(super) fn parts(&self) -> SemiParts {
+        let SemiWeights { by_class, below, above } = *self;
         // v = sum U M + below . LL + above . (ALL - LL - between): the between cells' payoffs absorb -above.
         let mut ub = by_class;
         ub[2][0] -= above[0];
         ub[2][1] -= above[0];
         ub[1][0] -= above[0];
         ub[1][1] -= above[1];
-        SemiWeights { by_class, below, above, ub, lg: below[0] - above[0], le: below[1] - above[1], ag: above[0], ae: above[1] }
+        SemiParts { ub, lg: below[0] - above[0], le: below[1] - above[1], ag: above[0], ae: above[1] }
     }
 
     /// The largest payoff (the scale of `snap`).
     pub(super) fn max(&self) -> f64 {
-        self.ub.iter().flatten().chain(&[self.lg, self.le, self.ag, self.ae]).fold(0f64, |m, x| m.max(x.abs()))
+        let SemiParts { ub, lg, le, ag, ae } = self.parts();
+        ub.iter().flatten().chain(&[lg, le, ag, ae]).fold(0f64, |m, x| m.max(x.abs()))
     }
 }
 
@@ -622,7 +635,7 @@ impl Terminal<'_> {
         }
         let ll = [uu(3, 2, 1) - ubase[0][0], uu(3, 1, 1) - ubase[0][0]]; // b > c, b = c
         let ww = [uu(3, 5, 4) - ubase[2][2], uu(3, 4, 4) - ubase[2][2]];
-        Route::Semi { j: j as u8, k: k as u8, w: SemiWeights::new(ubase, ll, ww) }
+        Route::Semi { j: j as u8, k: k as u8, w: SemiWeights { by_class: ubase, below: ll, above: ww } }
     }
 
     /// `folded_showdown`'s opponents and payoffs by the order of j's hand against k's, when it applies.
@@ -880,7 +893,7 @@ impl Terminal<'_> {
         let (dead, same): (&DeadRows, &SameCombo) = (dead, same);
         let st = |c: usize| self.strength[c];
         let hands = &self.hands[self.trav];
-        let flat = om[0] == om[2] && om[1] == om[2];
+        let flat = is_one_number(&om);
         let rows = TwoWayRows { ad: &ad, rd, rl, wt, dead, same, strength: self.strength, om, tol };
         if flat {
             for (o, &ch) in out.iter_mut().zip(hands.iter()) {
@@ -1408,7 +1421,7 @@ impl Terminal<'_> {
     fn semi_weighted(&self, j: usize, k: usize, w: &SemiWeights, out: &mut [f32]) {
         let ct = combo_table();
         let cc = combo_cards_table();
-        let &SemiWeights { ub, lg, le, ag, ae, .. } = w;
+        let SemiParts { ub, lg, le, ag, ae } = w.parts();
         let mut ps = PAIRS.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(PairSweep::new()));
         let mut sep = std::mem::take(&mut ps.sep);
         sep.clear();

@@ -17,7 +17,7 @@
 //! So an arriving hand changes three rows of 52 numbers, a waiting one a few numbers, and the traverser's hand reads about ten. Formulas:
 //! docs/reference/multiway.md, "Three players, many hands".
 //!
-//! Made from GTOpen, https://github.com/MatthewPDingle/GTOpen, by MatthewPDingle: crates/solver/src/multiway/pairs.rs (`weigh`, `pair_up`, `paired`) and eval.rs
+//! Made from GTOpen, https://github.com/MatthewPDingle/GTOpen, by MatthewPDingle: crates/solver/src/multiway/pairs.rs (`weigh`, `pair_up`, `paired`) and eval.rs (`InOrder`, `side_in_order`)
 //! at commit 9d951ccdb831397b8b1d05d1f6d3a032381bd7d0 (version 1.133.1), licensed under the Apache License, Version 2.0
 //! (third_party/GTOpen-LICENSE-2.0.txt). Changed by Theta: every name; the tables' layout; the walk; the tests.
 

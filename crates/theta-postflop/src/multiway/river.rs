@@ -1,8 +1,8 @@
 //! `solver::cfr` over a 3-player subtree of one street in three phases, so its terminals are valued several at a time
 //! (`lanes.rs`), as `solver/fast`'s `river.rs` does 2-way: every decision's strategy and reaches on the way down,
 //! then the terminals (grouped by kernel, several at a time), then values and updates on the way up. The operations
-//! at each decision and terminal, and their numbers, are `cfr_node`'s, so the bits are too
-//! (`river_phases_give_the_recursive_bits`).
+//! at each decision and terminal, and their numbers, are `cfr_node`'s, so the bits are too (`river_phases_give_the_recursive_bits`), but for the ends that a round
+//! of the solve counts by the weights of pairs (`Walk::goes_by_pairs`): their last digits are others.
 //!
 //! Before the river the deals wait until the way down is done. A deal with decisions is `cfr_node`'s, each card a walk
 //! of its own; the all-ins of the street's lines are valued together, board by board (`runouts.rs` has the boards), so that
@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
-use super::showdown::{Route, Terminal};
+use super::showdown::{is_one_number, Route, Terminal};
 use super::solver::{
     both_own, both_theirs, cfr_node, learn, opponents_empty, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
 };
@@ -115,11 +115,6 @@ fn take(v: &mut Vec<f32>, at: &mut usize, len: usize) -> usize {
         v.resize(*at, 0.0);
     }
     s
-}
-
-/// Whether a two-way payoff is one number whatever the live opponent holds (`Terminal::two_way`'s test).
-fn flat(om: &[f64; 3]) -> bool {
-    om[0] == om[2] && om[1] == om[2]
 }
 
 /// The reach at `own` times each action's row of `strat`, into the rows from `below` on.
@@ -503,7 +498,7 @@ impl Walk<'_> {
         let bunching = self.ctx.bunching.is_some();
         let key = |j: &Job| match j.route {
             _ if bunching => (0, 0, 0, j.river),
-            Route::TwoWay { l, d, om } => (1 + flat(&om) as u8, l, d, j.river),
+            Route::TwoWay { l, d, om } => (1 + is_one_number(&om) as u8, l, d, j.river),
             Route::Sweep { j: a, k: b, .. } => (3, a, b, j.river),
             Route::Semi { j: a, k: b, .. } => (4, a, b, j.river),
             Route::Folded { j: a, k: b, .. } => (5, a, b, j.river),
@@ -544,10 +539,11 @@ impl Walk<'_> {
         }
     }
 
-    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs (`showdown/three_way.rs`).
+    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs (`showdown/three_way.rs`). Never with bunching: only
+    /// `bunching::eval_routed` knows the cards of the players who folded.
     fn goes_by_pairs(&self, ends: &[Job]) -> bool {
         let opponents_hands = (0..self.ctx.n).filter(|&p| p != self.trav).map(|p| self.hands(p)).sum();
-        self.purpose == Purpose::Learn && crate::kernel::pairs() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
+        self.purpose == Purpose::Learn && self.ctx.pairs && self.ctx.bunching.is_none() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
     }
 
     /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
@@ -637,7 +633,7 @@ impl Walk<'_> {
                         (l as usize, x),
                         (d as usize, y),
                         oms,
-                        flat(&om),
+                        is_one_number(&om),
                         out,
                     );
                 }
@@ -832,7 +828,6 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
     fn river_phases_give_the_recursive_bits() {
-        crate::kernel::set_pairs(false);
         // Whatever the target's default or the environment: else both exploitability walks go node by node.
         crate::kernel::set_phases(true);
         fn rows(n: &Node, out: &mut Vec<u32>) {
@@ -865,6 +860,7 @@ mod tests {
             }
             let make = || {
                 let mut g: Game = if street == "turn" { turn() } else { river() };
+                g.ctx.pairs = false;
                 set_work(&mut g.root, work);
                 if locked {
                     // Player 0 never bets.
@@ -1068,7 +1064,7 @@ mod tests {
                 "sweep_u",
             );
             let ws: [SemiWeights; K] = std::array::from_fn(|q| {
-                SemiWeights::new(us[q], [oms[q][0], oms[q][1]], [oms[q][2], us[q][2][0]])
+                SemiWeights { by_class: us[q], below: [oms[q][0], oms[q][1]], above: [oms[q][2], us[q][2][0]] }
             });
             lanes::semi(&b, sc, (j, &wide(j)), (k, &wide(k)), ws, &mut out);
             compare(

@@ -1,4 +1,4 @@
-//! What the four-player counts read alike: the live hands.
+//! What the counts for three and four players that let hands enter one by one read alike: the live hands.
 
 use super::four::OPPONENTS;
 use super::{combo_cards_table, Terminal};

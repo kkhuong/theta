@@ -812,7 +812,8 @@ pub(super) fn semi<const K: usize>(
     let mut sep = std::mem::take(&mut sc.sep);
     sep.clear();
     sep.resize(out.len(), [0.0; K]);
-    let ub = std::array::from_fn(|a| std::array::from_fn(|c| w.map(|w| w.ub[a][c])));
+    let parts = w.map(|w| w.parts());
+    let ub = std::array::from_fn(|a| std::array::from_fn(|c| parts.map(|w| w.ub[a][c])));
     sweep_u(b, sc, (j, reach_j), (k, reach_k), &ub, |h, v| sep[h] = v);
     fill(b, sc, (j, reach_j), (k, reach_k), |p, lt, eq| {
         let gt = std::array::from_fn(|y| neg(p.jtot[y], lt[y], eq[y]));
@@ -830,10 +831,10 @@ pub(super) fn semi<const K: usize>(
         let (cc, ct) = (combo_cards_table(), combo_table());
         let st = |c: usize| b.strength[c];
         let (lg, le, ag, ae) = (
-            w.map(|w| w.lg),
-            w.map(|w| w.le),
-            w.map(|w| w.ag),
-            w.map(|w| w.ae),
+            parts.map(|w| w.lg),
+            parts.map(|w| w.le),
+            parts.map(|w| w.ag),
+            parts.map(|w| w.ae),
         );
         let tol: V<K> = std::array::from_fn(|q| SNAP * w[q].max() * p.jtot[52][q] * p.ktot[52][q]);
         let jat = |i: usize| b.hands[j][tj[i] as usize] as usize;

@@ -339,6 +339,7 @@ the last has no hands.
 
 - **Which way.** `lanes.rs` counts four ends of a hand in one sweep, and takes as long if only two are there to count. `Terminal::ends_by_pairs` says up to how many ends are
   quicker by pairs, from the opponents' hands: with all three in nearly always from 40 hands each, with one folded where one or two ends are alone.
+- **Never with bunching.** The cards of the players who folded are weighed by `bunching.rs` around the other kernels; a round of the solve uses those too.
 - **Numbers.** It counts in f32: right to about 1e-7 of the pot times what the opponents hold, far finer than the 16 bits the regrets are kept in, and 0 where
   a hand is blocked. EVs and gains are measured as before, in f64 by the other kernels. So a solve with wide ranges differs in its last digits from one without this
   kernel, and from one without phases.
