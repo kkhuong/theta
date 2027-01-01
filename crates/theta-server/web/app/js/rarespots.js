@@ -28,7 +28,8 @@ export function aimedText(aimed, { from, to }) {
   if (!aimed) return '';
   if (aimed.error) return `This spot could not be solved: ${aimed.error}`;
   const ours = (text) => String(text).replace(/\b[A-Z][A-Z0-9+]*\b/g, (w) => (from.includes(w) ? to[from.indexOf(w)] : w));
-  const no = (aimed.refused || []).map((r) => `${ours(r.seat)}'s decision could not be solved: ${ours(r.why)}`);
+  // (A reason above it is the reason here too: said once, of the lowest decision.)
+  const no = [...new Map((aimed.refused || []).map((r) => [r.why, r])).values()].map((r) => `${ours(r.seat)}'s decision could not be solved: ${ours(r.why)}`);
   if (no.length) return no.join(' ');
   if (aimed.stopped) return 'Stopped early. The deals until then are kept.';
   const before = aimed.finished - 1;
