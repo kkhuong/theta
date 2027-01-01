@@ -13,7 +13,7 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
+use crate::multiway::tree::{build, ActionNode, Node, Packed, TerminalNode, TreeConfig};
 use crate::twins::TwinTable;
 use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
@@ -53,6 +53,8 @@ pub struct Ctx {
     /// The suit changes the game allows, and on which boards an all-in before the river ends, by the board it waits on.
     pub suits: Suits,
     pub runouts: std::collections::HashMap<u64, Runouts>,
+    /// What a player loses by folding is settled there (`payoff::folds_are_settled`).
+    pub folds_settled: bool,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
     /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
@@ -107,6 +109,16 @@ impl Ctx {
             folded: &self.folded[t.pay as usize],
             board,
             order,
+        }
+    }
+
+    /// The end where a walk for `trav` stops: an end of the hand, or where `trav` has folded and nothing that comes can change what that costs (then an
+    /// end like any other below, with no showdown). Bunching weights differ from board to board, so with them it is not settled.
+    pub(super) fn end_for(&self, node: &Node, trav: usize) -> Option<TerminalNode> {
+        match node {
+            Node::Terminal(t) => Some(*t),
+            _ if self.folds_settled && self.bunching.is_none() && node.has_folded(trav) => Some(TerminalNode { pay: node.first_pay(), river: u32::MAX, active: 0 }),
+            _ => None,
         }
     }
 
@@ -592,6 +604,7 @@ impl Game {
         for key in &built.ends {
             payoffs.push(payoff.table(key, &mut cache)?);
         }
+        let folds_settled = crate::multiway::payoff::folds_are_settled(&built.ends, &payoffs);
         let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
@@ -639,6 +652,7 @@ impl Game {
                 perm,
                 suits,
                 runouts,
+                folds_settled,
                 bunching: None,
                 routes: vec![],
                 routes_kind: kind,
@@ -1195,11 +1209,6 @@ pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
     out
 }
 
-fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
-    let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-    terminal_refs(ctx, t, trav, &refs, out, board);
-}
-
 pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
     let term = ctx.terminal(t, trav, reach, board);
     let route = ctx.route(t.pay as usize, trav, &term);
@@ -1246,7 +1255,8 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
     if opponents_empty(reach, trav) {
         out.fill(0.0);
-        if reach[trav].iter().all(|&x| x == 0.0) {
+        // (Who has folded learns nothing more.)
+        if reach[trav].iter().all(|&x| x == 0.0) || node.has_folded(trav) {
             return;
         }
         match node {
@@ -1271,6 +1281,9 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
             _ => {}
         }
     }
+    if let Some(t) = ctx.end_for(node, trav) {
+        return terminal_refs(ctx, &t, trav, reach, out, board);
+    }
     if let Some(pay) = runouts::all_in(node) {
         if !opponents_empty(reach, trav) {
             super::river::all_in(ctx, pay, trav, reach, out, board, false, node.work() > PAR_WORK);
@@ -1278,7 +1291,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
         return;
     }
     match node {
-        Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`end_for` has it"),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
@@ -1449,11 +1462,15 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, row
     a.acc = acc;
 }
 
-/// The value of an all-in before the river, as every measuring walk counts it: with suit twins an opponent plays apart valued apart.
-/// Whether `node` is one.
-fn measured_all_in(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
-    let Some(pay) = runouts::all_in(node) else { return false };
+/// What a measuring walk for `trav` does not walk below: an end (`Ctx::end_for`), or an all-in before the river, with suit twins an opponent
+/// plays apart valued apart. Its value into `out`; whether `node` is one.
+fn measured_end(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
     let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
+    if let Some(t) = ctx.end_for(node, trav) {
+        terminal_refs(ctx, &t, trav, &refs, out, board);
+        return true;
+    }
+    let Some(pay) = runouts::all_in(node) else { return false };
     super::river::all_in(ctx, pay, trav, &refs, out, board, true, node.work() > PAR_WORK);
     true
 }
@@ -1463,11 +1480,11 @@ pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ou
         out.fill(0.0);
         return;
     }
-    if measured_all_in(ctx, node, trav, reach, out, board) {
+    if measured_end(ctx, node, trav, reach, out, board) {
         return;
     }
     match node {
-        Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
             let nt = out.len();
@@ -1541,15 +1558,12 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
     if super::river::in_phases(ctx, node) && super::river::fits(node) {
         return super::river::values_both(ctx, node, trav, reach, avg, best, board);
     }
-    if measured_all_in(ctx, node, trav, reach, avg, board) {
+    if measured_end(ctx, node, trav, reach, avg, board) {
         best.copy_from_slice(avg);
         return;
     }
     match node {
-        Node::Terminal(t) => {
-            terminal(ctx, t, trav, reach, avg, board);
-            best.copy_from_slice(avg);
-        }
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
             let nt = avg.len();
@@ -1648,11 +1662,11 @@ where
 }
 
 fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
-    if measured_all_in(ctx, node, trav, reach, out, board) {
+    if measured_end(ctx, node, trav, reach, out, board) {
         return;
     }
     match node {
-        Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
+        Node::Terminal(_) => unreachable!("`measured_end` has it"),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);

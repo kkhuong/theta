@@ -307,6 +307,15 @@ impl Walk<'_> {
         std::array::from_fn(|p| &reach[at[p]..at[p] + self.hands(p)])
     }
 
+    /// Whether the walk stops at `node` (`Ctx::end_for`): then its job is noted.
+    fn ends(&self, node: &Node, s: &mut Scratch, at: [usize; N], out: usize) -> bool {
+        let Some(t) = self.ctx.end_for(node, self.trav) else { return false };
+        let route = self.ctx.terminal_route(&t, self.trav, &self.refs(&s.reach, at)[..self.ctx.n], self.board);
+        s.jobs.push(Job { pay: t.pay, river: t.river, reach: at, out, route });
+        s.steps.push(Step::Leaf);
+        true
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn down<'n>(
         &self,
@@ -336,6 +345,9 @@ impl Walk<'_> {
             s.steps.push(Step::Leaf);
             return;
         }
+        if self.ends(node, s, at, out) {
+            return;
+        }
         if matches!(node, Node::Chance(_)) {
             deals.push(Deal {
                 node,
@@ -346,18 +358,7 @@ impl Walk<'_> {
             return;
         }
         match node {
-            Node::Terminal(t) => {
-                let route = ctx.terminal_route(t, trav, &refs[..ctx.n], self.board);
-                s.jobs.push(Job {
-                    pay: t.pay,
-                    river: t.river,
-                    reach: at,
-                    out,
-                    route,
-                });
-                s.steps.push(Step::Leaf);
-            }
-            Node::Chance(_) => unreachable!("put off above"),
+            Node::Terminal(_) | Node::Chance(_) => unreachable!("handled above"),
             Node::Action(a) => {
                 let p = a.player;
                 let nh = self.hands(p);
@@ -689,6 +690,9 @@ impl Walk<'_> {
             s.steps.push(Step::Leaf);
             return;
         }
+        if self.ends(node, s, at, out) {
+            return;
+        }
         if matches!(node, Node::Chance(_)) {
             deals.push(Deal {
                 node,
@@ -699,18 +703,7 @@ impl Walk<'_> {
             return;
         }
         match node {
-            Node::Terminal(t) => {
-                let route = self.ctx.terminal_route(t, self.trav, &refs[..self.ctx.n], self.board);
-                s.jobs.push(Job {
-                    pay: t.pay,
-                    river: t.river,
-                    reach: at,
-                    out,
-                    route,
-                });
-                s.steps.push(Step::Leaf);
-            }
-            Node::Chance(_) => unreachable!("put off above"),
+            Node::Terminal(_) | Node::Chance(_) => unreachable!("handled above"),
             Node::Action(a) => {
                 let p = a.player;
                 let nh = self.hands(p);

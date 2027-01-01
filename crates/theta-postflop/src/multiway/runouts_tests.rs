@@ -1,4 +1,5 @@
-//! An all-in before the river priced once per board, against every order of every card in every suit with each showdown counted deal by deal.
+//! Where a walk may stop before the end of the hand, against walking on. An all-in before the river priced once per board: against every order of
+//! every card in every suit with each showdown counted deal by deal. Our own fold (`Ctx::end_for`): against the walk that goes on after it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use crate::multiway::solver::{chance_factor, deal, Ctx, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
 use theta_runtime::error::Error;
 
-/// Chips, or something like prize money: twice the chips are worth less than twice as much.
+/// Chips, or something like prize money: twice the chips are worth less than twice as much, and what one has depends on what the others have.
 struct Value {
     chips: bool,
 }
@@ -19,7 +20,8 @@ struct Value {
 impl EndValue for Value {
     fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let chips = end.stacks.iter().map(|&s| s as f64 / UNIT as f64);
-        Ok(if self.chips { chips.collect() } else { chips.map(|c| 10.0 * c.sqrt()).collect() })
+        let all: f64 = chips.clone().map(f64::sqrt).sum();
+        Ok(if self.chips { chips.collect() } else { chips.map(|c| 100.0 * c.sqrt() / all).collect() })
     }
 
     fn chip_ev(&self) -> bool {
@@ -199,5 +201,37 @@ fn the_list_has_every_board_once() {
             assert!(part.finals.iter().map(|f| f.cards[0]).eq(c.cards.iter().copied()));
             assert!(part.twins.iter().map(|t| (t.of as u32, t.change)).eq(c.iso.iter().map(|&(_, of, swap)| (of, swap))));
         }
+    }
+}
+
+/// For chips a walk that stops where the player has folded gives the values of one that goes on, and a round teaches the same; for prizes, where the
+/// fold is not the end of it, and with bunching no walk stops there.
+#[test]
+fn a_fold_is_settled_for_chips_and_open_for_prizes() {
+    for (board, players) in [("Qh9h5h2h", 3), ("Qh9h5h2h", 4), ("Qh9h5d2c7s", 4), ("Qh9h5h", 3)] {
+        assert!(!game(board, players, false, true).ctx.folds_settled, "{board}, {players} players: prizes");
+        let (mut stops, mut goes_on) = (game(board, players, true, true), game(board, players, true, true));
+        assert!(stops.ctx.folds_settled, "{board}, {players} players: chips");
+        goes_on.ctx.folds_settled = false;
+        for round in 0..3 {
+            let (a, b) = (stops.gains(), goes_on.gains());
+            for p in 0..players {
+                assert!((a.ev[p] - b.ev[p]).abs() < 1e-4 && (a.best[p] - b.best[p]).abs() < 1e-4, "{board}, {players} players, round {round}: {a:?}, {b:?}");
+                for (h, (x, y)) in stops.hand_evs_from(p, &a.root[p]).iter().zip(goes_on.hand_evs_from(p, &b.root[p])).enumerate() {
+                    assert!((x - y).abs() < 1e-3, "{board}, {players} players, round {round}, player {p}, hand {h}: {x}, {y}");
+                }
+            }
+            stops.iterate();
+            goes_on.iterate();
+        }
+        let root = stops.root.first_pay();
+        assert!((0..players).all(|p| stops.ctx.folded[root as usize][p] || stops.ctx.end_for(&stops.root, p).is_none()), "nobody has folded yet");
+        stops.set_bunching(2, &|_| 1.0).unwrap();
+        fn stopped(g: &Game, node: &Node) -> bool {
+            !matches!(node, Node::Terminal(_)) && ((0..g.ctx.n).any(|p| g.ctx.end_for(node, p).is_some()) || node.children().iter().any(|n| stopped(g, n)))
+        }
+        assert!(!stopped(&stops, &stops.root), "{board}, {players} players: bunching");
+        stops.clear_bunching();
+        assert!(stopped(&stops, &stops.root), "{board}, {players} players: no walk stops");
     }
 }

@@ -177,14 +177,11 @@ impl Runouts {
 /// Whether `node` deals the rest of the board with nobody left to act, and the payoffs there (`TerminalNode::pay`). Who is all-in does not depend on
 /// the card, so the first one tells.
 pub(super) fn all_in(node: &Node) -> Option<u32> {
-    fn end(node: &Node) -> Option<u32> {
-        match node {
-            Node::Terminal(t) => Some(t.pay),
-            Node::Chance(c) => c.children.first().and_then(end),
-            Node::Action(_) => None,
-        }
+    let Node::Chance(c) = node else { return None };
+    match &c.children[0] {
+        Node::Terminal(t) => Some(t.pay),
+        next => all_in(next),
     }
-    matches!(node, Node::Chance(_)).then(|| end(node)).flatten()
 }
 
 #[cfg(test)]

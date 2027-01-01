@@ -333,6 +333,9 @@ the same bits as before:
   has 1,176 boards and not 2,352, and boards that are suit twins are priced once over both cards together (344 on a flop of one suit with ranges that do not
   tell the other suits apart). Three and four players, any payoffs, with bunching too. Where an opponent plays suit twins apart, a check prices each
   twin board by itself. The tree keeps every card in its order, for the readers.
+- A walk for a player stops where that player has folded, if what the fold costs is settled there (`Ctx::end_for`). The payoff tables say so when a game is
+  built (`payoff::folds_are_settled`): with chips it is, raked or not; with prizes and bounties it is not, and the walk goes on. Nor does it stop with
+  bunching, where each board has its own weight.
 - The subtrees of a street are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
   kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,

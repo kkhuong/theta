@@ -136,6 +136,45 @@ pub fn codes(n: usize) -> usize {
     4usize.pow(n as u32)
 }
 
+/// Every order the players still in can finish in, ties included: `strength[p]` as `code_of` reads it.
+fn orders(folded: &[bool]) -> Vec<Vec<Option<u32>>> {
+    let active: Vec<usize> = (0..folded.len()).filter(|&p| !folded[p]).collect();
+    let m = active.len();
+    // Every assignment of ranks 0..m-1 (0 best) that is a weak order (uses 0..max densely).
+    (0..m.pow(m as u32))
+        .filter_map(|mut x| {
+            let mut ranks = vec![0usize; m];
+            for v in ranks.iter_mut() {
+                *v = x % m;
+                x /= m;
+            }
+            let max = *ranks.iter().max()?;
+            (0..=max).all(|k| ranks.contains(&k)).then(|| {
+                let mut strength = vec![None; folded.len()];
+                active.iter().zip(ranks).for_each(|(&p, r)| strength[p] = Some((m - r) as u32));
+                strength
+            })
+        })
+        .collect()
+}
+
+/// Whether what a player loses by folding is settled there: at every end they lose the same for the same chips put in, whoever wins and whatever
+/// the others still bet. So it is with chips, raked or not; with prizes and bounties it depends on who wins. `tables`: the ends' payoffs
+/// ([`PayoffModel::table`]).
+pub fn folds_are_settled(ends: &[EndKey], tables: &[Vec<f32>]) -> bool {
+    let mut losses = std::collections::HashMap::new();
+    ends.iter().zip(tables).all(|(end, table)| {
+        let n = end.folded.len();
+        let codes: Vec<usize> = orders(&end.folded).iter().map(|s| code_of(s)).collect();
+        (0..n).filter(|&p| end.folded[p]).all(|p| {
+            codes.iter().all(|code| {
+                let loss = table[code * n + p];
+                *losses.entry((p, end.invested[p])).or_insert(loss) == loss
+            })
+        })
+    })
+}
+
 /// Code of a showdown: `strength[p]` (bigger wins) of each player still in, `None` if folded.
 #[inline]
 pub fn code_of(strength: &[Option<u32>]) -> usize {
@@ -307,26 +346,7 @@ impl PayoffModel {
 
     /// `f(code, every seat's value)` for each weak order of the players still in at `key`, in f64.
     fn each_order(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>, f: &mut dyn FnMut(usize, &[f64])) -> Result<(), Error> {
-        let n = self.seat.len();
-        let active: Vec<usize> = (0..n).filter(|&p| !key.folded[p]).collect();
-        let m = active.len();
-        // Every assignment of ranks 0..m-1 (0 best) that is a weak order (uses 0..max densely).
-        let total = m.pow(m as u32);
-        for a in 0..total {
-            let mut r = vec![0usize; m];
-            let mut x = a;
-            for v in r.iter_mut() {
-                *v = x % m;
-                x /= m;
-            }
-            let max = *r.iter().max().unwrap();
-            if !(0..=max).all(|k| r.contains(&k)) {
-                continue;
-            }
-            let mut strength = vec![None; n];
-            for (k, &p) in active.iter().enumerate() {
-                strength[p] = Some((m - r[k]) as u32);
-            }
+        for strength in orders(&key.folded) {
             let code = code_of(&strength);
             let (end, _) = self.end_state(key, &strength);
             let mut ck: Vec<i64> = end.stacks.clone();

@@ -190,6 +190,7 @@ pub struct ActionNode {
     pub strat_sum: Row<f32>,
     /// Pot (units) when the decision is made, for display.
     pub pot: i64,
+    pub folded: Folded,
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
@@ -570,6 +571,23 @@ impl Node {
         }
     }
 
+    /// Whether `player` has folded on the way here (`false` at an end: its payoffs know).
+    pub fn has_folded(&self, player: usize) -> bool {
+        match self {
+            Node::Action(a) => a.folded.has(player),
+            Node::Chance(c) => c.folded.has(player),
+            Node::Terminal(_) => false,
+        }
+    }
+
+    /// The payoffs (`TerminalNode::pay`) of the first end below.
+    pub fn first_pay(&self) -> u32 {
+        match self {
+            Node::Terminal(t) => t.pay,
+            _ => self.children()[0].first_pay(),
+        }
+    }
+
     /// The work of a walk below it (`solver::alloc`'s measure; 0 at an end, which is never shared out).
     pub fn work(&self) -> u64 {
         match self {
@@ -635,6 +653,16 @@ pub fn child_of(node: &Node, tok: &str, line: &str, chip: i64) -> Result<usize, 
     }
 }
 
+/// The players who have folded, a bit each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Folded(u16);
+
+impl Folded {
+    pub fn has(self, player: usize) -> bool {
+        self.0 >> player & 1 != 0
+    }
+}
+
 pub struct ChanceNode {
     /// Cards dealt (one child each), in order.
     pub cards: Seq<Card>,
@@ -642,8 +670,10 @@ pub struct ChanceNode {
     /// Isomorphic cards not solved: (card, index of its representative in `cards`, suit swap).
     pub iso: Seq<(Card, u32, u8)>,
     pub work: u64,
+    pub folded: Folded,
 }
 
+#[derive(Clone, Copy)]
 pub struct TerminalNode {
     /// Index into `Game::payoffs`.
     pub pay: u32,
@@ -679,6 +709,10 @@ impl State {
     /// Players not folded.
     fn live(&self) -> usize {
         self.seats.iter().filter(|x| !x.folded).count()
+    }
+
+    fn folded(&self) -> Folded {
+        Folded(self.seats.iter().enumerate().fold(0, |bits, (p, x)| bits | (x.folded as u16) << p))
     }
 }
 
@@ -819,7 +853,7 @@ impl<'a> Builder<'a> {
             children.push(self.street_start(t)?);
         }
         let children = children.finish();
-        Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0 })))
+        Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0, folded: s.folded() })))
     }
 
     fn action(&mut self, s: State) -> Result<Node, Error> {
@@ -852,6 +886,7 @@ impl<'a> Builder<'a> {
             regrets: Row::new(),
             strat_sum: Row::new(),
             pot: pot_now,
+            folded: s.folded(),
             work: 0,
             lock: None,
             packed: None,
