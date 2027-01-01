@@ -12,8 +12,10 @@ use super::Report;
 use crate::bunching::{Bunching, BunchingMethod};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::{Algorithm, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::method::CfrVariant;
+use crate::multiway::solver::Game;
+use crate::multiway::tree::{Caps, TreeConfig, UNIT};
+use crate::tree::StreetSizes;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -79,7 +81,7 @@ pub struct Spec3 {
     pub prizes: Option<Prizes>,
     pub folded: Option<(Vec<FoldedRange>, usize)>,
     pub kind: Kind,
-    pub algorithm: Algorithm,
+    pub algorithm: CfrVariant,
     pub packed: bool,
     pub last_iterate: bool,
     pub locks: Vec<Lock3>,
@@ -95,6 +97,27 @@ fn units(x: f64) -> i64 {
 /// Suit twins kept equal by the 3-way solver (since 2026-12-24): `step` allows nothing for a drift (seed 52317 was that bug seen
 /// early), and long reduced solves must have the gain they report.
 pub const TWINS_TIED: bool = true;
+
+/// Smaller menus until the reference, where every deal walks every node, can walk the tree.
+fn trim(cfg: &mut TreeConfig, r: &mut Rng) {
+    let n = cfg.stacks.len();
+    let limit = [30000, 1500, 150][cfg.board.len() - 3] / if n == 4 { 2 } else { 1 };
+    while crate::multiway::tree::build(cfg, limit).is_err() {
+        let m = &mut cfg.menus[r.below(n)][r.below(3)];
+        match r.below(4) {
+            0 => m.allin = false,
+            1 => {
+                m.bet.pop();
+                m.donk = None;
+            }
+            2 => {
+                m.raise.pop();
+                m.reraise.pop();
+            }
+            _ => cfg.cap = cfg.cap.saturating_sub(1).max(1),
+        }
+    }
+}
 
 impl Spec3 {
     /// `plain`, or from seed `gen::EDGE` on an edge case.
@@ -137,7 +160,7 @@ impl Spec3 {
                 let bounty = (0..seats).map(|_| *r.pick(&[0.0, 0.0, 25.0, 1000.0])).collect();
                 s.prizes = Some(Prizes { payouts, bounty });
                 s.folded = None;
-                s.trim(r);
+                trim(&mut s.cfg, r);
             }
             4 => {
                 let (v, kind) = gen::odd_ranges(r, &mut s.cfg.board, n);
@@ -153,8 +176,8 @@ impl Spec3 {
                 let len = if r.chance(0.2) && n < 4 { 3 } else { 4 };
                 s.reboard(r, len, 3);
                 s.cfg.iso_swaps = [true; 6];
-                if s.algorithm == Algorithm::Mccfr {
-                    s.algorithm = Algorithm::Dcfr;
+                if s.algorithm == CfrVariant::Mccfr {
+                    s.algorithm = CfrVariant::Dcfr;
                 }
                 s.kind = Kind::Fast;
                 // Longer only once the twins are tied: they drift, and the reported gain with them.
@@ -179,9 +202,9 @@ impl Spec3 {
             .map(|_| {
                 std::array::from_fn(|st| {
                     if len == 3 && st > 0 {
-                        return StreetMenu::default();
+                        return StreetSizes::default();
                     }
-                    StreetMenu { bet: r.pick(&[vec![50.0], vec![100.0], vec![]]).clone(), raise: if r.chance(0.3) { vec![60.0] } else { vec![] }, allin: r.chance(0.3) }
+                    StreetSizes { bet: r.pick(&[vec![50.0], vec![100.0], vec![]]).clone(), raise: if r.chance(0.3) { vec![60.0] } else { vec![] }, allin: r.chance(0.3), ..Default::default() }
                 })
             })
             .collect();
@@ -189,26 +212,7 @@ impl Spec3 {
         self.locks.clear();
         self.iterations = 3;
         self.steps = vec![2];
-        self.trim(r);
-    }
-
-    /// Smaller menus until the reference can walk the tree.
-    fn trim(&mut self, r: &mut Rng) {
-        let n = self.cfg.stacks.len();
-        let limit = [30000, 1500, 150][self.cfg.board.len() - 3] / if n == 4 { 2 } else { 1 };
-        while crate::multiway::tree::build(&self.cfg, limit).is_err() {
-            let m = &mut self.cfg.menus[r.below(n)][r.below(3)];
-            match r.below(4) {
-                0 => m.allin = false,
-                1 => {
-                    m.bet.pop();
-                }
-                2 => {
-                    m.raise.pop();
-                }
-                _ => self.cfg.cap = self.cfg.cap.saturating_sub(1).max(1),
-            }
-        }
+        trim(&mut self.cfg, r);
     }
 
     fn plain(seed: u64) -> Spec3 {
@@ -265,9 +269,9 @@ impl Spec3 {
             .map(|_| {
                 std::array::from_fn(|st| {
                     if len == 3 && st > 0 {
-                        return StreetMenu::default();
+                        return StreetSizes::default();
                     }
-                    StreetMenu {
+                    StreetSizes {
                         bet: r
                             .pick::<&[f64]>(if small {
                                 &[&[50.0], &[100.0], &[]]
@@ -281,6 +285,7 @@ impl Spec3 {
                             vec![]
                         },
                         allin: r.chance(if small { 0.25 } else { 0.4 }),
+                        ..Default::default()
                     }
                 })
             })
@@ -307,27 +312,27 @@ impl Spec3 {
             menus,
             cap: if small { r.below(3) } else { r.below(4) } as u32,
             allin_threshold: *r.pick(&[0.0, 0.0, 0.1, 0.67]),
+            allin_commit: [0.0; 3],
             caps,
             round_to: *r.pick(&[1, 10, UNIT, UNIT]),
             chip: UNIT,
             sit_out,
             iso_swaps: [r.chance(0.6); 6],
         };
-        // Small enough for the reference: every deal walks every node.
-        let limit = [30000, 1500, 150][len - 3] / if n == 4 { 2 } else { 1 };
-        while crate::multiway::tree::build(&cfg, limit).is_err() {
-            let m = &mut cfg.menus[r.below(n)][r.below(3)];
-            match r.below(4) {
-                0 => m.allin = false,
-                1 => {
-                    m.bet.pop();
+        // Raises by level, donk bets and the share of the stack that is all-in, for a third of the spots: a stream of their own, so the others stay the seed's.
+        let mut finer = gen::rng(seed, 34);
+        if finer.chance(0.33) {
+            for m in cfg.menus.iter_mut().flat_map(|streets| &mut streets[len - 3..]) {
+                if finer.chance(0.5) {
+                    m.donk = Some(finer.pick(&[vec![25.0], vec![]]).clone());
                 }
-                2 => {
-                    m.raise.pop();
+                if finer.chance(0.5) {
+                    m.reraise = finer.pick(&[vec![vec![50.0]], vec![vec![]], vec![vec![], vec![80.0]]]).clone();
                 }
-                _ => cfg.cap = cfg.cap.saturating_sub(1).max(1),
             }
+            cfg.allin_commit = [*finer.pick(&[0.0, 0.5, 0.65]); 3];
         }
+        trim(&mut cfg, &mut r);
         let rake = r.chance(0.3).then(|| {
             (
                 *r.pick(&[0.05, 0.1]),
@@ -375,21 +380,21 @@ impl Spec3 {
         });
         let algorithm = if r.chance(0.65) {
             *r.pick(&[
-                Algorithm::Dcfr,
-                Algorithm::Dcfr,
-                Algorithm::CfrPlus,
-                Algorithm::Linear,
-                Algorithm::Vanilla,
-                Algorithm::DcfrPlus,
+                CfrVariant::Dcfr,
+                CfrVariant::Dcfr,
+                CfrVariant::CfrPlus,
+                CfrVariant::Linear,
+                CfrVariant::Vanilla,
+                CfrVariant::DcfrPlus,
             ])
         } else {
             *r.pick(&[
-                Algorithm::DcfrPf,
-                Algorithm::PcfrPlus,
-                Algorithm::SapcfrPlus,
-                Algorithm::ApcfrPlus,
-                Algorithm::ApdcfrPlus,
-                Algorithm::Mccfr,
+                CfrVariant::DcfrPf,
+                CfrVariant::PcfrPlus,
+                CfrVariant::SapcfrPlus,
+                CfrVariant::ApcfrPlus,
+                CfrVariant::ApdcfrPlus,
+                CfrVariant::Mccfr,
             ])
         };
         let iterations = match len {
@@ -436,8 +441,8 @@ impl Spec3 {
             folded,
             kind: *r.pick(&[Kind::Fast, Kind::Fast, Kind::General, Kind::Brute]),
             algorithm,
-            packed: algorithm != Algorithm::Mccfr && r.chance(0.3) || r.chance(0.03),
-            last_iterate: algorithm != Algorithm::Mccfr && r.chance(0.12),
+            packed: algorithm != CfrVariant::Mccfr && r.chance(0.3) || r.chance(0.03),
+            last_iterate: algorithm != CfrVariant::Mccfr && r.chance(0.12),
             locks,
             iterations,
             steps: if len == 5 {
@@ -699,8 +704,8 @@ impl Spec3 {
         if self.kind != Kind::Brute {
             push(&|s| s.kind = Kind::Brute);
         }
-        if self.algorithm != Algorithm::Dcfr {
-            push(&|s| s.algorithm = Algorithm::Dcfr);
+        if self.algorithm != CfrVariant::Dcfr {
+            push(&|s| s.algorithm = CfrVariant::Dcfr);
         }
         if self.cfg.iso_swaps[0] {
             push(&|s| s.cfg.iso_swaps = [false; 6]);
@@ -719,6 +724,9 @@ impl Spec3 {
         if self.cfg.allin_threshold > 0.0 {
             push(&|s| s.cfg.allin_threshold = 0.0);
         }
+        if self.cfg.allin_commit != [0.0; 3] {
+            push(&|s| s.cfg.allin_commit = [0.0; 3]);
+        }
         if self.cfg.cap > 0 {
             push(&|s| s.cfg.cap -= 1);
         }
@@ -727,14 +735,20 @@ impl Spec3 {
                 push(&|s| s.cfg.sit_out[p] = false);
             }
             for st in self.cfg.board.len() - 3..3 {
-                if self.cfg.menus[p][st] != StreetMenu::default() {
-                    push(&|s| s.cfg.menus[p][st] = StreetMenu::default());
+                if self.cfg.menus[p][st] != StreetSizes::default() {
+                    push(&|s| s.cfg.menus[p][st] = StreetSizes::default());
                 }
                 if self.cfg.menus[p][st].allin {
                     push(&|s| s.cfg.menus[p][st].allin = false);
                 }
                 if !self.cfg.menus[p][st].raise.is_empty() {
                     push(&|s| s.cfg.menus[p][st].raise.clear());
+                }
+                if !self.cfg.menus[p][st].reraise.is_empty() {
+                    push(&|s| s.cfg.menus[p][st].reraise.clear());
+                }
+                if self.cfg.menus[p][st].donk.is_some() {
+                    push(&|s| s.cfg.menus[p][st].donk = None);
                 }
             }
             for i in 0..self.ranges[p].len() {
@@ -1034,13 +1048,13 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
     }
 }
 
-pub(super) fn step_variant(a: Algorithm) -> Option<Variant> {
+pub(super) fn step_variant(a: CfrVariant) -> Option<Variant> {
     match a {
-        Algorithm::Dcfr => Some(Variant::Dcfr),
-        Algorithm::CfrPlus => Some(Variant::PlusScaled),
-        Algorithm::Linear => Some(Variant::Linear),
-        Algorithm::Vanilla => Some(Variant::Vanilla),
-        Algorithm::DcfrPlus => Some(Variant::DcfrPlus),
+        CfrVariant::Dcfr => Some(Variant::Dcfr),
+        CfrVariant::CfrPlus => Some(Variant::PlusScaled),
+        CfrVariant::Linear => Some(Variant::Linear),
+        CfrVariant::Vanilla => Some(Variant::Vanilla),
+        CfrVariant::DcfrPlus => Some(Variant::DcfrPlus),
         _ => None,
     }
 }
@@ -1086,7 +1100,7 @@ pub fn run(spec: &Spec3) -> Report {
 }
 
 fn iterate(spec: &Spec3, g: &mut Game, rng: &mut u64) -> Result<(), Error> {
-    if spec.algorithm == Algorithm::Mccfr {
+    if spec.algorithm == CfrVariant::Mccfr {
         let done = g.iterations;
         g.mccfr(20, rng)?;
         g.iterations = done + 1;
@@ -1187,7 +1201,7 @@ fn run_inner(spec: &Spec3) -> Report {
     let locks = !reduced && !acts.is_empty();
     let variant = step_variant(spec.algorithm);
     let mut rng = 0x2545F4914F6CDD1D ^ spec.seed;
-    let mccfr_refused = spec.algorithm == Algorithm::Mccfr
+    let mccfr_refused = spec.algorithm == CfrVariant::Mccfr
         && (spec.folded.is_some()
             || g.ctx.cfg.iso_swaps.iter().any(|&x| x)
             || spec.last_iterate
@@ -1220,7 +1234,7 @@ fn run_inner(spec: &Spec3) -> Report {
             _ => {
                 if let Err(e) = iterate(spec, &mut g, &mut rng) {
                     r.tally.count("MCCFR found no deal");
-                    if spec.algorithm != Algorithm::Mccfr {
+                    if spec.algorithm != CfrVariant::Mccfr {
                         r.fail("3-way iterate", e);
                     }
                     return r;
@@ -1259,7 +1273,7 @@ fn extra(
     brute: Option<Rc<Folded>>,
     r: &mut Report,
 ) {
-    let mccfr = spec.algorithm == Algorithm::Mccfr;
+    let mccfr = spec.algorithm == CfrVariant::Mccfr;
     let replay = |b: &mut Game| {
         let mut rng = 0x2545F4914F6CDD1D ^ spec.seed;
         for it in 0..spec.iterations {

@@ -63,11 +63,12 @@ fn lines_the_solution_never_plays() {
     let nodes = r["nodes"].as_array().unwrap();
     let root = &nodes[0];
     assert_eq!(root["reached"], 1.0);
-    assert!(root.get("not_a_strategy").is_none());
+    assert!(root.get("mark").is_none());
     let bb = nodes.iter().find(|n| n["type"] == "decision" && n["player"] == 1 && n["path"].as_str().unwrap().starts_with("[R")).expect("the big blind faces the push");
     assert!((bb["reached"].as_f64().unwrap() - 0.6 / 1326.0).abs() < 1e-9, "{bb}");
     assert_eq!(bb["reached_text"], "<0.1%");
-    assert_eq!(bb["not_a_strategy"], true);
+    // (The enumerated engine counts every deal: solved, against a range that hardly ever comes.)
+    assert_eq!(bb["mark"], "rare_line");
     assert_eq!(bb["led_off"]["seat"], "SB");
     assert_eq!(bb["led_off"]["player"], 0);
     assert_eq!(bb["study"]["hook"]["flow"], "player_model");
@@ -76,7 +77,7 @@ fn lines_the_solution_never_plays() {
     let free = call("nash", json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 50}));
     let bb = free["nodes"].as_array().unwrap().iter().find(|n| n["type"] == "decision" && n["player"] == 1 && n["path"].as_str().unwrap().starts_with("[R")).unwrap().clone();
     assert!(bb["reached"].as_f64().unwrap() > 0.3, "{bb}");
-    assert!(bb.get("not_a_strategy").is_none());
+    assert!(bb.get("mark").is_none());
 }
 
 #[test]

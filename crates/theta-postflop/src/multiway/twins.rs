@@ -1,6 +1,6 @@
 //! What every measuring walk of a multiway game checks of suit twins, for any number of players: `crate::twins`, the same check the
 //! 2-way walks run (results/suit_check_2026-12-24, results/twin_check_multiway_2026-12-25). This file translates: hands are combo
-//! numbers here, a chance node's left-out cards `(card, child, swap)`. Which solves have been tested so: `support::untested`.
+//! numbers here, a chance node's left-out cards `(card, child, swap)`. Which solves have been tested so: `support::untested_for_many`.
 
 use theta_runtime::error::Error;
 use super::showdown::combo_cards_table;

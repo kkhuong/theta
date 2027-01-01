@@ -31,6 +31,8 @@ pub(super) struct McOptions {
     /// What comes after the sampling: a new branch, sampling below a node,
     /// a target for the convergence indicator, a viewer save.
     pub(super) more: branch::MoreOptions,
+    /// Deals aimed at rare spots, after all of it.
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Export a preflop decision's range as HRC's range view does.
     pub(super) export: Option<crate::library::ExportArgs>,
     /// Return the size of the tree instead of solving it, giving up after
@@ -44,17 +46,7 @@ pub(super) struct McOptions {
 
 /// Puts a frequency lock on a decision of the Monte Carlo solver.
 pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, lock: &FrequencyLockArgs) -> Result<(), String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
+    let node = selection::decision(solver, &lock.node)?;
     // An edge is a value: under chip EV the caller's chips, which the hand may count finer.
     let edge_scale = if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain } else { Default::default() };
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
@@ -73,31 +65,8 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
 /// Locks an action of the Monte Carlo solver. Unlike the enumerated engine's
 /// workflow, nothing is reset: the regrets learned so far stay, as in HRC.
 pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &LockArgs) -> Result<(), String> {
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
-    let children = solver.nodes[node].decision().unwrap().children.clone();
-    let action = match &lock.action {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
-        }
-    };
-    if action >= children.len() {
-        return Err(format!("the decision has {} actions", children.len()));
-    }
+    let node = selection::decision(solver, &lock.node)?;
+    let action = selection::action(solver, node, &lock.action)?;
     let target = match &lock.buckets {
         Some(_) if !lock.range.trim().is_empty() || lock.board.is_some() => {
             return Err("a lock takes either range (with board after the flop) or buckets".into())
@@ -158,7 +127,8 @@ pub(crate) fn mc_lock_frequencies(
     let cards = theta_preflop::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
     let buckets = solver.board_buckets(node, &cards.streets)?;
     let per_combo = combo_weights(range)?;
-    let keep: Vec<f64> = (0..d.buckets()).map(|b| d.average(b)[action]).collect();
+    // (What is not solved has no frequency to keep: it stays open, as `lock_current` leaves it.)
+    let keep: Vec<f64> = (0..d.buckets()).map(|b| d.shown(b)[action]).collect();
     let (target, reached) = theta_preflop::mc::boardlock::frequencies_on_board(&buckets, &per_combo, &keep);
     if reached == 0 {
         return Err("no combo of this board has a bucket at this decision".into());
@@ -445,7 +415,7 @@ pub(super) fn subtree_nodes(
         }
     };
     text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
     let mut value = json!({
         "path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor],
         "street": d.street, "visits": d.visits(), "buckets": d.buckets(),
@@ -455,7 +425,9 @@ pub(super) fn subtree_nodes(
         Some(boards) if !reach.is_empty() => view.set.combo_buckets(d.street, boards, d.actor)?,
         _ => None,
     };
-    let overall = d.node_average();
+    let overall = d.node_shown();
+    // (Per combo: 1 where its bucket has no strategy.)
+    let missing: Option<Vec<f64>> = buckets.as_ref().map(|b| b.iter().map(|&b| f64::from(b >= 0 && per_bucket[b as usize][0].is_nan())).collect());
     let mut actions = Vec::new();
     let mut below = Vec::new();
     for (i, &child) in d.children.iter().enumerate() {
@@ -465,26 +437,26 @@ pub(super) fn subtree_nodes(
         match &buckets {
             Some(buckets) => {
                 let mine = &reach[d.actor];
-                // How often each hand of the range takes this action.
-                let played: Vec<f64> =
-                    (0..mine.len()).map(|c| if mine[c] > 0.0 && buckets[c] >= 0 { per_bucket[buckets[c] as usize][i] } else { 0.0 }).collect();
-                let weight: f64 = mine.iter().sum();
-                let frequency = if weight > 0.0 { mine.iter().zip(&played).map(|(r, s)| r * s).sum::<f64>() / weight } else { 0.0 };
-                let range = format_combo_range(&played, 3);
-                let short: String = if range.len() > 150 { format!("{}..", &range[..150]) } else { range.clone() };
-                text.push_str(&format!("  {label:<8} {:>5.1}%  {short}\n", frequency * 100.0));
-                action["frequency"] = json!(frequency);
-                action["range"] = json!(range);
+                // How often each hand of the range takes this action: as the solver plays it, and as it is shown.
                 let mut next = reach.to_vec();
-                for (r, s) in next[d.actor].iter_mut().zip(&played) {
-                    *r *= s;
+                for (c, r) in next[d.actor].iter_mut().enumerate() {
+                    *r *= if *r > 0.0 && buckets[c] >= 0 { d.average(buckets[c] as usize)[i] } else { 0.0 };
                 }
                 below.push(next);
+                let shown: Vec<f64> =
+                    (0..mine.len()).map(|c| if mine[c] > 0.0 && buckets[c] >= 0 { per_bucket[buckets[c] as usize][i] } else { 0.0 }).collect();
+                let played: Vec<f64> = shown.iter().map(|&s| or_nothing(s)).collect();
+                let frequency = if mine.iter().any(|&r| r > 0.0) { mean_of_the_solved(&shown, |c| mine[c]) } else { 0.0 };
+                let range = format_combo_range(&played, 3);
+                let short: String = if range.len() > 150 { format!("{}..", &range[..150]) } else { range.clone() };
+                text.push_str(&format!("  {label:<8} {}  {short}\n", percent_or_none(frequency)));
+                action["frequency"] = json!(frequency);
+                action["range"] = json!(range);
             }
             None => {
                 // Over all boards: the node's own strategy sums.
                 let frequency = overall.as_ref().map_or(f64::NAN, |o| o[i]);
-                text.push_str(&format!("  {label:<8} {:>5.1}%  (all hands and boards)\n", frequency * 100.0));
+                text.push_str(&format!("  {label:<8} {}  (all hands and boards)\n", percent_or_none(frequency)));
                 action["frequency"] = json!(frequency);
                 below.push(Vec::new());
             }
@@ -498,6 +470,11 @@ pub(super) fn subtree_nodes(
         value["range"] = json!(format_combo_range(&reach[d.actor], 3));
     }
     value["actions"] = json!(actions);
+    let unsolved = match &missing {
+        Some(missing) => unsolved::Unsolved::of_combos(missing, &reach[d.actor]),
+        None => unsolved::Unsolved::of_buckets(&per_bucket),
+    };
+    unsolved::Unsolved::say(unsolved, &mut value, text);
     if shown {
         detail::mc_node(solver, index, detail, &mut value)?;
         if buckets.is_some() {
@@ -511,25 +488,27 @@ pub(super) fn subtree_nodes(
     Ok(())
 }
 
-/// What the locks of a run will do to the decision with this number, reached
-/// by this path, as far as its size goes: [`apply_frequency_lock`] and
-/// [`apply_mc_lock`] before they happen. Two locks naming one action in
-/// different ways (by number and by label) count as two.
-pub(super) fn planned_locks(a: &McOptions, index: usize, path: &[theta_preflop::betting::Action]) -> theta_preflop::mc::PlannedLocks {
-    let mut label = None;
-    let mut here = |node: &Selector| match node {
+/// What the locks of a run will do to the decision with this number, at this
+/// place of the hand, as far as its size goes: [`apply_frequency_lock`] and
+/// [`apply_mc_lock`] before they happen. Two locks naming one action by
+/// number and by label count as two.
+pub(super) fn planned_locks(a: &McOptions, index: usize, pos: &theta_preflop::betting::Position) -> theta_preflop::mc::PlannedLocks {
+    use theta_preflop::betting::{ActionKind, Candidate, Named};
+    let here = |node: &Selector| match node {
         Selector::Index(i) => *i == index,
-        Selector::Label(wanted) => {
-            let label = label.get_or_insert_with(|| strip(&format_path(path)).replace(' ', ""));
-            strip(wanted).replace(' ', "") == *label
-        }
+        Selector::Label(wanted) => Named::new(wanted).find(pos.setup, std::iter::once(Candidate::node((), &pos.actions))).is_some(),
+    };
+    let action = |label: &str| match super::branch::parse_action(label, pos.setup) {
+        // (One all-in goes by several amounts.)
+        Ok((ActionKind::Raise, amount)) if pos.all_in_names().contains(&amount) => "all-in".to_string(),
+        _ => strip(label).replace(' ', ""),
     };
     let mut actions: Vec<String> = Vec::new();
     for lock in &a.locks {
         if here(&lock.node) {
             actions.push(match &lock.action {
                 Selector::Index(i) => format!("#{i}"),
-                Selector::Label(label) => strip(label).replace(' ', ""),
+                Selector::Label(label) => action(label),
             });
         }
     }
@@ -574,7 +553,7 @@ pub(super) fn tree_sizes(
     let control = crate::control::current();
     let cancel = control.as_ref().map(|c| &*c.cancel);
     let limit = a.estimate_only.unwrap_or_else(default_estimate_limit);
-    let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, index, path);
+    let plan = |index: usize, pos: &theta_preflop::betting::Position| planned_locks(a, index, pos);
     let locks: Option<theta_preflop::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
     McSolver::tree_sizes(setup, rules.players_in_a_pot, &rules.before, &rules.after, rules.check, abstraction, start, stores, limit, cancel, locks)
 }
@@ -710,21 +689,21 @@ fn finish_after_locks(
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
-/// stopped, HRC's warnings, and why a file that was asked for is not written (`theta_runtime::unsaved`).
-pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>);
+/// stopped, HRC's warnings, why a file that was asked for is not written (`theta_runtime::unsaved`), and what became of the rare spots.
+pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>, Option<rarespots::Answer>);
 
 /// The part of [`finish_monte_carlo`] that changes the hand: locks, sampling, branches, steps,
 /// and the files asked for.
 impl McOptions {
     /// Whether the run has parts after its first sampling that can still fail (locks, a branch,
-    /// steps): a live session then keeps a copy of the hand to go back to.
+    /// steps): a live session then keeps a copy of the hand to go back to. (Rare spots cannot: what they refuse is refused first.)
     pub(crate) fn has_later_parts(&self) -> bool {
         !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty()
     }
 
     /// Whether the run deals any hands.
     pub(crate) fn samples(&self) -> bool {
-        self.iterations > 0 || self.more.has_branch() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
+        self.iterations > 0 || self.more.has_branch() || self.rare_spots.is_some() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
     }
 }
 
@@ -771,7 +750,7 @@ fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<s
 fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
     let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
     let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
+    let deals = a.iterations > 0 || a.more.deals() > 0 || a.rare_spots.is_some() || steps || (nodelocks && a.lock_after > 0);
     let asked = a.device.is_some_and(|d| d != Wanted::Auto);
     if !deals && !asked {
         solver.forget_device();
@@ -784,7 +763,7 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
     }
     let why = if a.rng_state.is_some() {
         Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
-    } else if requested == Wanted::GpuOnly && a.more.solves_branch() {
+    } else if requested == Wanted::GpuOnly && (a.more.solves_branch() || a.rare_spots.is_some()) {
         Some(branch::BRANCH_ON_CPU)
     } else {
         None
@@ -835,6 +814,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
     }
+    rarespots::check(a, solver)?;
     let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
@@ -842,9 +822,19 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let (ci, mut cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    let mut rare_spots = None;
+    if let (Some(path), true, false) = (&a.save, a.rare_spots.is_some(), cancelled) {
+        // (A pass can take longer than the solve, and somebody may end the program in it. Whether the file can be written is said at the end.)
+        drop(write_hand(solver, settings, earlier_ev, path, FileKind::Complete));
+    }
+    if !cancelled {
+        if let Some((done, stopped)) = rarespots::run(a, solver)? {
+            (rare_spots, cancelled) = (Some(done), stopped);
+        }
+    }
     if a.samples() {
         note_stretch(a, solver, solver.dealt() - dealt, started.elapsed().as_secs_f64());
     }
@@ -853,26 +843,41 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     // deals are not in it.)
     let solved = a.samples() || !a.view.steps.is_empty();
     let mut unsaved = None;
-    let write = |path: &String, viewer: bool| {
-        let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
-        // (What the answer shows; `stale` says where they are of earlier strategies.)
-        if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
-            save.set_after(ev);
-        }
-        if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
-    };
-    for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
-        if let Some(Err(e)) = path.as_ref().map(|p| write(p, viewer)) {
+    for (path, kind) in [(&a.more.save_viewer, FileKind::Viewer), (&a.save, FileKind::Complete)] {
+        if let Some(Err(e)) = path.as_ref().map(|p| write_hand(solver, settings, earlier_ev, p, kind)) {
             if !solved {
-                return Err(e);
+                return Err(e.into());
             }
-            unsaved.get_or_insert(e);
+            unsaved.get_or_insert(e.into());
         }
     }
     if a.save.is_some() && unsaved.is_none() {
         warnings.extend(solver.notes.not_carried_over().map(|said| json!({"code": "not_in_the_file", "message": said})));
     }
-    Ok((ci, cancelled, warnings, unsaved))
+    Ok((ci, cancelled, warnings, unsaved, rare_spots))
+}
+
+/// What a hand is written as.
+#[derive(Clone, Copy)]
+enum FileKind {
+    /// With all its numbers: it can be solved on.
+    Complete,
+    /// A viewer save: to look at.
+    Viewer,
+}
+
+/// Writes the hand as it is. `earlier_ev`: the players' EVs of the file it was read from, kept where nothing was dealt since.
+fn write_hand(solver: &theta_preflop::mc::McSolver, settings: &Value, earlier_ev: Option<&[f64]>, path: &str, kind: FileKind) -> Result<(), theta_runtime::error::Error> {
+    let mut save = theta_save::Save::of_solver(solver, settings.clone())?;
+    // (What the answer shows; `stale` says where they are of earlier strategies.)
+    if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
+        save.set_after(ev);
+    }
+    match kind {
+        FileKind::Complete => save.write_file(path)?,
+        FileKind::Viewer => save.viewer().write_file(path)?,
+    }
+    Ok(())
 }
 
 /// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
@@ -911,7 +916,7 @@ pub(super) fn report_monte_carlo(
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     iterations_before: u64,
-    (ci, cancelled, warnings, unsaved): Sampled,
+    (ci, cancelled, warnings, unsaved, rare_spots): Sampled,
 ) -> Result<Output, String> {
     use theta_preflop::mc::NodeKind as McNode;
     let n = solver.setup.players();
@@ -949,6 +954,7 @@ pub(super) fn report_monte_carlo(
     let indices: Vec<usize> = every.filter(|_| view.is_none()).collect();
     let stopped = theta_preflop::interrupt::asker();
     let full = a.full;
+    let lines = if view.is_none() { theta_preflop::rare::McLines::new(solver) } else { None };
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
         if stopped() {
             return Err(theta_preflop::interrupt::STOPPED.to_string());
@@ -959,14 +965,14 @@ pub(super) fn report_monte_carlo(
         let value = match &node.kind {
             McNode::Decision(d) => {
                 text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.average(c)).collect();
+                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c)).collect();
+                let classes = solver.buckets_are_classes(d.street);
                 let actions: Vec<Value> = d
                     .children
                     .iter()
                     .enumerate()
                     .map(|(i, &child)| {
                         let strategy: Vec<f64> = per_class.iter().map(|row| row[i]).collect();
-                        let classes = solver.buckets_are_classes(d.street);
                         describe(&solver.nodes[child].edge, &strategy, classes, full, &mut text)
                     })
                     .collect();
@@ -974,7 +980,12 @@ pub(super) fn report_monte_carlo(
                     "path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor],
                     "street": d.street, "visits": d.visits(), "actions": actions,
                 });
-                detail::mc_node(&solver, index, &detail, &mut value)?;
+                let unsolved = match classes {
+                    true => unsolved::Unsolved::of_classes(&per_class, || lines.as_ref().map_or_else(|| vec![1.0; NUM_CLASSES], |l| l.range_at(index))),
+                    false => unsolved::Unsolved::of_buckets(&per_class),
+                };
+                unsolved::Unsolved::say(unsolved, &mut value, &mut text);
+                detail::mc_node(solver, index, &detail, &mut value)?;
                 Some(value)
             }
             McNode::End(e) if full => {
@@ -992,8 +1003,8 @@ pub(super) fn report_monte_carlo(
         text.push_str(&part);
         nodes.extend(value);
     }
-    if view.is_none() {
-        detail::mark_rare_mc(solver, &mut nodes, &seats);
+    if let Some(lines) = &lines {
+        detail::mark_rare_mc(solver, lines, &detail, start.iter().sum(), &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
@@ -1017,6 +1028,7 @@ pub(super) fn report_monte_carlo(
     }
     super::leafnet::describe(settings, &solver.valuation.model, n, &mut value, &mut text);
     session::say_stale(solver.stale.as_deref(), &mut value, &mut text);
+    rarespots::say(rare_spots, solver.rare_pass, &mut value, &mut text);
     if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
         let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
         text.push_str(&format!("warning: {warning}\n"));

@@ -3,7 +3,10 @@
 //! solved Monte Carlo hand (the panel `C_V_`). Hands that reach the decision
 //! are dealt and played out; the result is, per action of the decision, how
 //! often it is taken and what every player ends with, and the statistics of
-//! the lines played (`theta_preflop::mc::linestats`). `text` is the panel's text.
+//! the lines played ([`sampling`]). `text` is the panel's text.
+
+/// The counters, and the sampling that fills them.
+pub mod sampling;
 
 use crate::Output;
 use theta_preflop::abstraction::AbstractionSet;
@@ -11,7 +14,7 @@ use theta_preflop::mc::McSolver;
 use theta_runtime::registry::{Limits, Registry};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::cards::Board;
-use theta_preflop::mc::linestats::{Frequency, LineSampler, PlayerStats, Summary};
+use sampling::{Frequency, LineSampler, PlayerStats, Summary};
 use theta_preflop::mc::Rng;
 use theta_library::jfmt::fixed;
 use theta_library::units::Unit;
@@ -319,6 +322,18 @@ pub fn begin(a: &Args, has_control: bool) -> Result<Started, String> {
     Ok(Started { threads, session })
 }
 
+/// How much of the range at a decision has no strategy (`theta_preflop::mc::Decision::shown`): such a hand has to do something when it is
+/// played out, and takes every action equally often. After the flop every bucket counts the same.
+fn unsolved_share(solver: &McSolver, node: usize) -> f64 {
+    let d = solver.nodes[node].decision().expect("a decision");
+    let shown: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
+    let missing = theta_preflop::mc::without_strategy(&shown);
+    match d.street {
+        0 => theta_preflop::mc::share_of_classes(&missing, &solver.reach_classes(node, d.actor)),
+        _ => theta_preflop::mc::share_of(&missing, |_| 1.0),
+    }
+}
+
 /// The sampling of decision `node` of `solver` (HRC's "Line EV Sampling"): `bucket_source` gives the hand's
 /// card abstraction when a street needs buckets, `unit_of` the display unit by name.
 pub fn sample(
@@ -382,6 +397,7 @@ pub fn sample(
         sampler.add_stream(Rng::for_worker(a.seed, t as u64));
     }
 
+  let unsolved = unsolved_share(solver, node);
   let render = |sampler: &LineSampler| -> (Value, String) {
     let all = sampler.result(None, player);
     let mut text = String::from("=========================\n");
@@ -397,6 +413,9 @@ pub fn sample(
     text += &format!("\nEVs are displayed for player: {}", names[player]);
     if !sampler.boards().is_empty() {
         text += &format!("\nBoard run-outs are restricted to: {}", Board { streets: sampler.boards().to_vec() }.to_string_by_street());
+    }
+    if unsolved > 0.0 {
+        text += &format!("\nNot solved: {:.1}% of {}'s range here. Those hands take every action equally often", 100.0 * unsolved, names[d.actor]);
     }
     let scoped = match a.scope {
         None => &sampler.overall,
@@ -424,7 +443,7 @@ pub fn sample(
             })
         })
         .collect();
-    let value = json!({
+    let mut value = json!({
         "node": solver.nodes[node].path_string(),
         "player": d.actor,
         "seats": names,
@@ -437,6 +456,9 @@ pub fn sample(
         "actions": lines,
         "text": text,
     });
+    if unsolved > 0.0 {
+        value["unsolved"] = json!({"share": unsolved});
+    }
     (value, text)
   };
 

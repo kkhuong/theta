@@ -2,7 +2,9 @@
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
 import { blindOf, shown, stepOf } from './amounts.js';
+import { treeSettings, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
+import { seatsArg } from './seats.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -42,6 +44,8 @@ const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
 const averaging = (value, label, hidden) => [value, label, null, variantOff(value), hidden];
 /** Which streets of a menu are over. @type {Record<string, (f: Form) => string>} */
 const DEALT = { flop: gone(3, 'turn'), turn: gone(4, 'river') };
+/** @type {import('./betsizes.js').OwnRows} */
+const OWN_ROWS = { oopBet: [0, 'bet'], oopRaise: [0, 'raise'], donk: [0, 'donk'], ipBet: [1, 'bet'], ipRaise: [1, 'raise'] };
 /** @type {Record<string, string>} */
 const UNPRUNED = { linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' };
 /** @type {Setting[]} */
@@ -50,40 +54,10 @@ export const POSTFLOP_SETTINGS = [
   { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Tree preset', kind: 'select', def: '',
     options: [['', 'The sizes above'], ['gtow_library', 'GTO Wizard library', 'Single-raised pots: flop b20 to b125 with a b33 lead, turn b20 to b200, rivers by SPR']],
     help: 'GTO Wizard\'s library sizes instead of the ones above; a much bigger tree' },
-  { key: 'ownSizes', arg: 'bets.oop', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
+  ...treeSettings({ arg: 'bets.oop', names: (args) => twoNames(args.seats), own: OWN_ROWS, dealt: DEALT,
     rows: [['oopBet', 'OOP bets'], ['oopRaise', 'OOP raises'], ['donk', 'OOP leads'], ['ipBet', 'IP bets'], ['ipRaise', 'IP raises']],
-    cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
-    colOff: DEALT,
     off: (f) => (f.treePreset ? 'the whole tree is chosen above' : ''),
-    help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree',
-    send(v, args, f) {
-      /** @type {Record<string, [string, string]>} */
-      const part = { oopBet: ['oop', 'bet'], oopRaise: ['oop', 'raise'], donk: ['oop', 'donk'], ipBet: ['ip', 'bet'], ipRaise: ['ip', 'raise'] };
-      args.bets ??= {};
-      for (const [col, street, text] of cellsText(v)) {
-        if (DEALT[street]?.(f)) continue;
-        const [who, kind] = part[col];
-        ((args.bets[who] ??= {})[street] ??= {})[kind] = text;
-      }
-    },
-    read(args) {
-      /** @type {GridValue} */
-      const out = {};
-      for (const [who, kinds] of Object.entries({ oop: { bet: 'oopBet', raise: 'oopRaise', donk: 'donk' }, ip: { bet: 'ipBet', raise: 'ipRaise' } })) {
-        for (const [street, b] of Object.entries(args.bets?.[who] || {})) for (const [k, col] of Object.entries(kinds)) if (b?.[k] != null) (out[col] ??= {})[street] = sizeText(b[k]);
-      }
-      // A lead given for both players is OOP's: IP never leads.
-      for (const street of ['flop', 'turn', 'river']) if (args.bets?.[street]?.donk != null) (out.donk ??= {})[street] ??= sizeText(args.bets[street].donk);
-      return out;
-    } },
-  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
-    help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
-  ...Object.entries({ flop: 3, turn: 4, river: 5 }).map(([street, n]) => /** @type {Setting} */ ({
-    key: `commit${street[0].toUpperCase()}${street.slice(1)}`, arg: `allin_commit.${street}`, group: 'tree', label: `All-in from, ${street}`, kind: 'num', def: '', unit: '% of the stack', min: 1, max: 100, scale: 0.01, defText: () => 'off',
-    off: n < 5 ? gone(n, street === 'flop' ? 'turn' : 'river') : undefined,
-    help: 'A bet or raise of at least this much of the stack is all-in; GTO Wizard uses 65',
-    read: (/** @type {any} (any: a question) */ args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
-  })),
+    help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree' }),
   { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
     help: 'Live cap: the most one player can put in on a street' },
   // The server's own rounding is to whole chips, or to 0.01 when a first bet would move by more than 3 %; a form in big blinds
@@ -93,7 +67,7 @@ export const POSTFLOP_SETTINGS = [
     read: (a, chips) => (a.chip_unit != null ? Number((a.chip_unit / chips).toPrecision(10)) : chips > 1 ? Number((1 / chips).toPrecision(10)) : '') },
   { key: 'runoutBets', arg: 'runout_bets', group: 'tree', label: 'Sizes by runout', kind: 'json', def: '', lines: true,
     off: (f) => (cards(f) === 5 ? 'the river is dealt' : ''),
-    placeholder: '[{"street": "river", "cards": "4h 9s", "oop": {"bet": "75"}, "ip": {"bet": "33"}}]',
+    placeholder: (f) => { const [first, last] = twoNames(seatsArg(f)); return `[{"street": "river", "cards": "${cards(f) === 4 ? '9s' : '4h 9s'}", "${first}": {"bet": "75"}, "${last}": {"bet": "33"}}]`; },
     help: 'A list of rules: other bets on some turn or river cards, lines or SPRs. The first rule that fits counts' },
   // ---------- when it stops ----------
   { key: 'timeLimit', arg: 'time_limit', group: 'stop', label: 'Time limit', kind: 'num', def: '', unit: 'seconds', min: 1, how: true, defText: (f) => (f.fast ? '60 in Fast mode' : 'none'),
@@ -150,18 +124,6 @@ export const POSTFLOP_SETTINGS = [
     off: (f) => pio(f) || (cards(f) === 5 ? 'a river has no cards to come' : ''),
     help: 'Cards that differ only by suit are solved once. Off: the same answer, up to 3 times the memory' },
 ];
-
-/** @param {GridValue | null | undefined} v */
-function cellsText(v) {
-  return Object.entries(v || {}).flatMap(([r, cols]) => Object.entries(cols || {}).map(([c, t]) => [r, c, String(t ?? '').trim()])).filter((x) => x[2] !== '');
-}
-
-/** The size text of the form for a street's bets or raises as postflop_solve takes them (text, list or lists by level). @param {unknown} x */
-export function sizeText(x) {
-  if (x == null) return '';
-  if (!Array.isArray(x)) return String(x);
-  return x.some(Array.isArray) ? x.map((level) => [level].flat().join(',')).join(' | ') : x.join(',');
-}
 
 /** Why a form's bunching does not reach the solver, or '': Pio's algorithms do not take it (the 3-way form has none of them). @param {Form} f */
 export const bunchingOff = (f) => (f.live ? '' : pio(f));

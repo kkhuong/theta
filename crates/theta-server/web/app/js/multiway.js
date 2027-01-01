@@ -11,11 +11,12 @@ import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
-import { askFolds, bunchingSection } from './bunchingform.js';
+import { askFolds, bunchingSection, playersField } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament, numbersIn } from './payouts.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
+import { betSizeFields, SIZES_HELP } from './betsizeform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList, saidLines, sayInPassing } from './usedsettings.js';
 import { answerSays, fileHolds, payoutsText, smallestBet } from './usedmodel.js';
@@ -98,7 +99,7 @@ export function multiwayPage() {
       field(`Folded players put in (${unitText(f)})`, text(shownList(f, f.foldedPut), { mono: true, label: `What folded players put in before the flop (${unitText(f)})`, onInput: (v) => { f.foldedPut = keptList(f, v); save(); } }), 'one number each, without the blinds'),
       tournament ? null : h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); } }), 'Dead small blind')) : null;
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
-      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, early);
+      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, playersField({ f, save, redraw }), early);
   }
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {
@@ -110,14 +111,9 @@ export function multiwayPage() {
   }
 
   function sizesSection() {
-    const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
-    for (const st of ['flop', 'turn', 'river']) {
-      rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; save(); } }));
-    }
-    return h('div', { class: 'sec', 'data-arg': 'bets' }, h('div', { class: 'sec-t' }, 'Bet sizes'), h('div', { class: 'sizes' }, rows),
+    return h('div', { class: 'sec', 'data-arg': 'bets' }, h('div', { class: 'sec-t' }, 'Bet sizes'), betSizeFields(f.bets, { onChange: save }),
       field('Bets + raises a street', num(f.cap, { min: 1, step: 1, label: 'Bets and raises a street', onInput: (v) => { f.cap = v; save(); } })),
-      h('p', { class: 'small faint' }, 'Comma separated, "a" is all-in (as a bet and as a raise). Three players make every size far dearer than in a 2-way tree: one size a street is a good start.'));
+      h('p', { class: 'small faint' }, `${SIZES_HELP} Three players make every size far dearer than in a 2-way tree: one size a street is a good start.`));
   }
 
   function locksSection() {

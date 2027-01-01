@@ -8,6 +8,7 @@ description = "Play vs theta: rules, sessions, the bot (blueprint, safe re-solvi
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
 theta-postflop = { path = "../theta-postflop" }
+theta-grade = { path = "../theta-grade" }
 # The resource manager (registries of sessions' locks, blueprints, solves) and the cache directory.
 theta-runtime = { path = "../theta-runtime" }
 serde = { version = "1", features = ["derive"] }

@@ -27,15 +27,13 @@ pub(crate) mod rnr;
 mod node_values;
 pub use rnr::TrustReadout;
 pub use theta_runtime::gains::{Gains, Rule, Target};
-#[path = "why.rs"]
-pub mod why;
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
 #[path = "measure.rs"]
 mod measure;
 pub use measure::both_values;
-use measure::{both_values_counted, chance_rows_sum, values, Mode};
+use measure::{both_values_counted, values, Mode};
 // Simultaneous updates (an experiment, off: results/speed_exp_2026-12-22).
 #[path = "simultaneous.rs"]
 mod simultaneous;
@@ -48,6 +46,9 @@ pub(crate) mod averaging;
 /// The way in for what sits on top of the solver: every decision of one player visited, and locked where the visitor says so.
 #[path = "decisions.rs"]
 pub mod decisions;
+/// The same for one decision: what its actions are worth against parts of the other player's range.
+#[path = "open_decision.rs"]
+pub mod open_decision;
 
 use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::arena::Row;
@@ -562,7 +563,8 @@ impl Game {
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
-    /// reference the fast kernel is checked against.
+    /// reference the fast kernel is checked against (tests and the `reference` feature).
+    #[cfg(any(test, feature = "reference"))]
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
         let d = self.next_discount(self.wanted_averaging());
@@ -1962,6 +1964,7 @@ pub fn average(strat_sum: &[f32], n_act: usize, n: usize) -> Vec<f32> {
 
 /// `par`: split work across threads at chance nodes: the turn deal and the river deals right
 /// below it (rayon's work stealing balances the nested split). Below that, runs sequentially.
+#[cfg(any(test, feature = "reference"))]
 fn cfr(
     g: &Tables,
     node: &mut Node,
@@ -2042,7 +2045,7 @@ fn cfr(
                 }
             }
             if !ch.mirrors.is_empty() {
-                return chance_rows_sum(g, trav, ch, &rows, |_| None, n).into_iter().map(|x| x * w).collect();
+                return measure::chance_rows_sum(g, trav, ch, &rows, |_| None, n).into_iter().map(|x| x * w).collect();
             }
             rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * w).collect()
         }

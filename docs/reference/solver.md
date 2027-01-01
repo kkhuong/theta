@@ -867,7 +867,7 @@ bytes tell it from a zip); writing picks it for a path ending in `.theta` or wit
   decision's record (`f32`) is its kind, bucket count, locked actions with their frequencies and
   the regret store as `.hrcz` has it (floats); an end node's is its equity rows. `strategy16`
   stores instead each bucket's average strategy (and the node-level one where HRC keeps one) in
-  16 bits: reading it gives a regret store that plays those strategies with zero regrets, so it
+  16 bits, zeros for a bucket that was never updated, and how often the decision was: reading it gives a regret store that plays those strategies with zero regrets, so it
   views like the original but sampling more starts afresh, and it cannot become a `.hrcz`.
 
 `.hrcz -> .theta -> .hrcz` gives back the identical file (`crates/theta-hrc/tests/native.rs`).
@@ -1058,11 +1058,14 @@ Seats are numbered in action order, the big blind last. Globals: `FOLD`, `CHECK`
 | `IPotState` | | `IPlayerAction` | |
 |---|---|---|---|
 | `getChipsActive(seat)` | bet on this street | `getPlayer()` | seat |
-| `getChipsRemaining(seat)` | stack left | `getStreet()` | 0 to 3 |
+| `getChipsRemaining(seat)` | stack left; after an all-in the part nobody can call | `getStreet()` | 0 to 3 |
 | `getChipsDead(seat)` | in the pot from antes, earlier streets, or before folding | `getAmount()` | chips added by a call; total bet of a raise |
-| `getChipsTotalPot()` | everything in the middle | `getActionType()` | `FOLD`, `CHECK`, `CALL` or `RAISE` |
+| `getChipsTotalPot()` | everything in the middle, without what nobody can call of an all-in | `getActionType()` | `FOLD`, `CHECK`, `CALL` or `RAISE` |
 | `hasPlayerFolded(seat)`, `isPlayerAllIn(seat)` | | | |
-| `countPlayersFolded()`, `countPlayersLive()`, `countPlayersAllIn()`, `getStreet()` | live: not folded, chips left | | |
+| `countPlayersFolded()`, `countPlayersLive()`, `countPlayersAllIn()`, `getStreet()` | live: neither folded nor all-in | | |
+
+**An all-in** has the amount that can be called, in `sizingAllIn()`, `getAmount()` and the tree: with 1,100 against 900 it is 900. The player is all-in
+(`isPlayerAllIn`), though he keeps 200. HRC gives the whole stack (`hrc-differences.md`, "All-ins for more than anybody can call").
 
 **Sandbox.** The engine is QuickJS (the `rquickjs` crate; C compiled with the crate, about 1 MB
 in the binary, ES2023). A script has the language's own library and the globals above, and
@@ -1187,8 +1190,8 @@ after that many bets) still work alongside them.
 
 ## Postflop trees: raise sizes by raise level
 
-theta's 2-way postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
-`set_bet_sizes`) takes per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
+theta's postflop trees (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
+`set_bet_sizes`; `theta_postflop::multiway::tree`, `postflop_solve_multiway`) take per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
 Level 1 is the first raise of the street (facing its opening bet), level 2 the re-raise, level 3 the raise after
 that, ...; the deepest level given repeats for every level below it in the tree. One list (the only form before) is
 every level.
@@ -1212,7 +1215,9 @@ every level.
 - Pio has no per-level setting: a Pio tree with other re-raise sizes is a list of `add_line` lines, which theta-upi
   reads as Pio does. The `.cfr` theta writes stores the tree itself, so a per-level tree saves and loads like any
   other.
-- The 3-player mode (`postflop_solve_multiway`) still has one raise list per street.
+- **Any number of players.** One type holds the sizes (`street_sizes::StreetSizes`), one function says what of them a decision offers
+  (`betting_rules::Turn::plays`) and one reader takes them from a call (theta-study `spots/bets.rs`), so the same text is the same game with two players and with
+  more (`theta-api/tests/one_bet_menu.rs`). A donk bet is one into the last aggressor of the street before, who still has to act on this one; the last to act has none, and sizes for one under that player's name are refused.
 - `allin_commit` (`TreeConfig::allin_commit`, per street; API number or `{"flop", "turn", "river"}`): a bet or raise
   that puts in at least that share of the actor's chips behind becomes all-in, kept once, last. GTO Wizard's
   all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept
@@ -1224,18 +1229,20 @@ every level.
   rules allow (2-way there was none). `max_bet` and `max_bet_total` are rounded down to a whole `chip_unit` for a size (42 in steps of 5: 40), not for an all-in
   (42 behind are all-in under a limit of 42); one below a unit is refused. `min_bet` is rounded up to one (5 in steps of 2: 6), whatever `bet_increment` is. A file solved with the sizes of before is refused when it is opened.
   Before the flop the all-in threshold of the simple and general trees does the same.
-- **The smallest bet after the flop is one big blind**, and a raise goes up by at least the last bet or raise, as in no-limit hold'em (since 2026-12-30; with two
-  players and with more, in reports, packs, Play and the training data). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
+- **A raise goes up by at least the last bet or raise of the street**, as in no-limit hold'em, for any number of players, whether the blinds are named or not and with every
+  algorithm. Only an all-in may be less. A size below it is played as the smallest legal raise. PioSolver's own trees have smaller raises (100 into 100, raise to 130), which
+  poker does not allow: Theta's tree of the same sizes raises to 200 there, so its numbers and PioSolver's are of two games.
+- **The smallest bet after the flop is one big blind** (with two players and with more, in reports, packs, Play and the training data). A size of the menu below it is lifted to it, several become one bet; the
   answer says it (`tree.smallest_bet`, with 3+ players `smallest_bet`) and the file keeps it (`tree.caps.min_bet`). It goes by `big_blind` or the cash game's blinds;
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
-  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
-  and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
+  There is no smallest bet where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
+  and with `caps: {"min_bet": "none"}`. The flops that a preflop solve
   with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
   counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). A file solved before opens and goes on with the tree it has,
   and is solved again so with `resolve`; its settings solved as a new spot play by the rule, and the answer says in `warnings` that sizes were lifted to it, where they
   were (looked for on each street as it starts with nobody having bet before). A file that says `"none"` gives the word back. A `max_bet` or `max_bet_total` below the big
   blind is refused: nobody could bet.
-- GTO Wizard builds its trees with the same smallest raise. Without a big blind, `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
+- GTO Wizard builds its trees with the same smallest raise: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
 
 ## Postflop trees: menus by runout and line
@@ -1463,19 +1470,80 @@ the action", github.com/MatthewPDingle/GTOpen, Apache-2.0):
 Tests: `tree::tests::sizes_follow_the_action` (the raise amounts, card by card through the betting) and
 `crates/theta-api/tests/reports.rs` (`tree_preview`: the 9 / 15 / 18 lines and equal node counts with and without).
 
+## Preflop: hands that are not solved
+
+The Monte Carlo engine learns a hand at a decision only when a deal brings it there. One it never updated has no strategy sums, and dividing
+nothing by nothing gave every action equally often (HRC shows that). `Decision::shown` (`theta-preflop/src/mc/view.rs`) is
+the one place that says so: NaN for a hand without a strategy, null in JSON. A hand dealt once shows nothing either: the first time it
+plays every action equally often, and as long as its sums are equal to the last bit it has never played what it learnt (until 2027-01-01 it stood there as an exact
+even mix, in up to 17 % of a common decision's range after 300,000 deals). That is the only line drawn: no count is kept of a hand's deals, so
+a hand dealt three times is shown, noise and all. After the flop of a whole hand, where no sums are kept, regrets that are all 0 say it. Hands a nodelock decides are solved. The averages of a decision leave such hands
+out; `unsolved` says which they are (`hands`, a range) and how much of the player's range (`share`).
+
+The solve itself is not changed: a deal that brings the hand plays every action equally often there, so `reach` (how the solver deals the
+ranges, for `solve_branch` and the postflop calculations too) has it with that weight. What leaves the program as a range (exports, the
+export to Pio, a flop studied from the page) leaves it out.
+
 ## Preflop: lines the solution never plays
 
 Every preflop decision of a `nash` result (enumerated engine, and the Monte Carlo engine's preflop decisions by hand
 class) has `reached`: how often the hand gets there, the product over the players of the share of their hands (169
 classes weighted by combos) that take each of their actions on the way; card removal between the players is left
-out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision is `not_a_strategy`: CFR and fictitious play work on a spot
-in proportion to how often it is reached, so its ranges are noise and two solves can disagree completely. `led_off`
+out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of two:
+
+- `"not_solved_yet"`: fewer than 100,000 deals came by (`visits`; 10,000 until 2027-01-01). The Monte Carlo solve works on a spot in proportion to
+  how often it is reached, so its numbers are noise and two solves can disagree completely.
+- `"rare_line"`: it is solved, against ranges that hardly ever get there. Those ranges are what is left of hands that
+  almost never take these actions and rest on few deals, so another solve can have others, and then other frequencies
+  (`results/rare_spots_2026-12-31`: how far apart). The note says both.
+
+The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
+decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)
+there is nothing to solve a decision against: `"not_solved_yet"` in either engine. A spot dealt to and stopped counts by the same
+100,000 visits as any other. The numbers and the choice are in one place
+(`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
+
+**Why 100,000.** Against the exact engine, three players, chip EV and ICM, seeds 1 to 3: of the decisions with 10,000 to 30,000 visits 61 % and 39 % lose over
+0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
+
+`gain` of a marked decision of a sampled hand (in the unit of its EVs): what the player would win a hand there by always taking the best action, by the EVs the decision
+learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. It is an estimate and no bound: of 164 solved
+spots it was above the true loss at 53 (at 36 by more than a tenth), and of 228 solved spots 17 lost over 20 chips where it read low. `gain_text` has it in words; neither is there when it is next to nothing (`NEXT_TO_NOTHING` in `detail.rs`). Of a
+decision that did not learn together with the others it says little: 3 chips where the exact engine has 0.4, or 1 where it has 170.
+
+`led_off`
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
-taken at (`at`, a path) and how often the hands that got there took it. `study` says how to study the line: give that
-seat a player model that takes the action and solve again (the result is how to play against that player, not the
-equilibrium of the game); `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
+taken at (`at`, a path) and how often the hands that got there took it. `mark_text` says what the mark means and `study.how` how to study the line (give that
+seat a player model that takes the action and solve again); the pages show both, so these words are written once. `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
 player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
+
+**Solving a rare spot** (`rare_spots`; which decisions: `crates/theta-study/src/rarespots.rs`, the deals: `crates/theta-preflop/src/mc/aimed.rs`). More deals of the whole hand hardly help: one in
+thousands gets there. Deals aimed at the decision do: 400,000 of them (`rare::AIMED_DEALS`).
+
+A rare decision is not solved alone. Say SB re-raises BTN's raise, BTN goes all in, and SB's answer to that has too few deals. If only SB gets them, against the range
+BTN has there on average, SB finds the best answer to that one range, and may fold far too much. BTN should then go all in with everything, and is not
+asked. More deals for SB make it worse. So the rare decisions of a line take turns, 20 rounds of them: each is dealt from what the decisions above it play *by then*, and a deal
+counts as often as they bring it there. Those solved before learn on with them, and their old visits count as at most 30,000: what 800,000 visits learnt
+outweighs 400,000 new deals, and BTN could not change when SB calls better. Opening a spot does this for the rare decisions on the way to it and below it; the pass for
+every family of rare decisions with an unsolved one. The code and the reasons: `mc/together.rs`; what was measured: `results/rare_spots_2026-12-31`.
+
+Below a rare decision everything is rare, so no common decision
+is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Only when `node` itself is a
+common decision with hands no deal has reached (`unsolved`) is it dealt to, because somebody asked for just that; the app has the button,
+and does not do it by itself. Each decision draws
+cards of its own from the call's `seed`.
+
+`"all"` is the pass over every such decision. It is off by default. It takes one family of rare decisions after the other, each whole or not at all: stopped, the one it was at
+is put back to the last bit (in the middle of the rounds a decision that was solved before knows less than it did, against others who are half solved). Started again
+it does the rest, and on one thread comes to the same as never having stopped (`mc/aimed.rs`, tests). In the middle of a family the hand is half learnt
+(`McSolver::is_half_learnt`): no file is written of it. A live session holds a save back until the family is done (`save_waits` in its status; up to half a minute), stops the pass when the program closes, and writes the hand before the pass begins, as `--save` does. `rare_pass` counts what all passes over the hand finished.
+It can take many times as long as the solve, so it first times a few families (about a second; taken back) and says how long it will take; `"time"` says only that. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
+regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
+the marks read those.
+
+A lock "as played" (`range: "current"`) on a decision with hands no deal has reached leaves those hands open: they stay unsolved and are learnt by
+later deals. In a `.theta` file their locked frequency is not a number; an `.hrcz` has no room for that and gets what the hand plays when the file is written.
 
 ## Preflop: memory before a build
 

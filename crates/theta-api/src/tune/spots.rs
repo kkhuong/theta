@@ -104,7 +104,11 @@ pub(super) enum Tree3 {
 
 /// A 3-way spot: BB, CO and BTN, no ante (the pot is dead money at the root); `icm`: 50/30/20 with a fourth stack at the table.
 pub(super) fn multiway(tree: Tree3, icm: bool) -> ClassSpot {
-    let bets = |bet: &[u32], raise: &[u32], allin: bool| json!({"bet": bet, "raise": raise, "allin": allin});
+    let bets = |bet: &[u32], raise: &[u32], all_in: bool| {
+        let mut list: Vec<Value> = bet.iter().map(|x| json!(x)).collect();
+        list.extend(all_in.then(|| json!("a")));
+        json!({"bet": list, "raise": raise})
+    };
     let (board, menus, cap) = match tree {
         Tree3::RiverSmall => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[50], &[100], true)}), 2),
         Tree3::RiverMedium => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[25, 50, 75, 125], &[50, 75, 100], true)}), 3),

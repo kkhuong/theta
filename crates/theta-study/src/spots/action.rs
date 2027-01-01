@@ -108,7 +108,7 @@ pub(crate) struct Taken {
 impl Taken {
     /// Whether the play after it is solved: a fold, or an action the range takes often enough for both players to have learned it.
     pub fn is_solved(&self) -> bool {
-        self.action.action == Kind::Fold || theta_postflop::solver::why::is_learned(self.frequency.unwrap_or(0.0))
+        self.action.action == Kind::Fold || crate::why::split::is_learned(self.frequency.unwrap_or(0.0))
     }
 }
 

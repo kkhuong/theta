@@ -117,7 +117,7 @@ impl Contents {
         let unread = |e: String| theta_study::spots::unread(path, &e);
         // (Another word for an algorithm, as it was typed: in the files of before 2026-12-29.)
         let mut settings = index.settings().clone();
-        theta_runtime::choice::as_written::<theta_postflop::multiway::solver::Algorithm>(&mut settings, "/spot/algorithm");
+        theta_runtime::choice::as_written::<theta_postflop::method::CfrVariant>(&mut settings, "/spot/algorithm");
         let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(String::from).map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
@@ -134,6 +134,8 @@ impl Contents {
         }
         theta_study::spots::board_as_kept(&said.spot.board).map_err(|e| unread(e.into()))?;
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
+        // (Read right, and no hand that can be: said as it is of a call.)
+        said.spot.check_seats().map_err(|e| format!("{path}: settings.spot: {e}"))?;
         Ok((said, notes))
     }
 

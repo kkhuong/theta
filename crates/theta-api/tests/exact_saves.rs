@@ -559,9 +559,10 @@ fn a_hand_reset_again_and_again_opens_as_it_was() {
     let dir = TempDir::new("exact-resets");
     let hand = |more: Value| with(json!({"engine": "monte_carlo", "stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 3000, "threads": 1, "full": true}), more);
     let flop = json!({"tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "postflop": {"type": "basic"}, "abstraction": "classes"});
+    // (-1: a hand no deal has reached; the files say so of the same ones.)
     fn frequencies(v: &Value) -> Vec<f64> {
         let actions = v["nodes"].as_array().unwrap().iter().flat_map(|n| n["actions"].as_array().into_iter().flatten());
-        actions.flat_map(|a| a["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap())).collect()
+        actions.flat_map(|a| a["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(-1.0))).collect()
     }
     for (name, tree) in [("push", json!({})), ("flop", flop)] {
         for reset in ["sums", "all"] {
@@ -627,7 +628,7 @@ fn files_of_an_earlier_theta_say_what_to_do() {
     assert!(said("load", json!({"path": to})));
     let players: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AK,KQ"), ("BTN", "77,AQ")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     let pot = dir.join("pot.theta");
-    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 20, "iterations": 5, "threads": 1, "save": pot})).unwrap();
     changed(&pot, &to, |m| drop(m["method"].as_object_mut().unwrap().shift_remove("random_state")));
     assert!(!said("postflop_load_multiway", json!({"file": to})));
