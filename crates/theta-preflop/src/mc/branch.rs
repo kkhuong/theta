@@ -30,6 +30,8 @@ pub struct Branch {
     pub actors: Vec<usize>,
     /// For every player, the weight of each hand class at the node.
     pub ranges: Vec<Vec<f64>>,
+    /// For every player, how much one deal counts where that player learns from it ([`super::together`]). Empty: 1.
+    pub(super) counts: Vec<f64>,
     /// `None` for a player whose range is all hands with equal weight.
     samplers: Vec<Option<GuideTable>>,
     /// How the hands are dealt, one for each of the players [`Self::check_fits`] was asked about.
@@ -100,7 +102,7 @@ impl Branch {
                 Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
             });
         }
-        Ok(Branch { node, actors, ranges, samplers, dealings: Vec::new(), compat, stop: None })
+        Ok(Branch { node, actors, ranges, counts: Vec::new(), samplers, dealings: Vec::new(), compat, stop: None })
     }
 
     /// `stop` is asked again and again while hands that fit together are looked for: a run below a decision whose ranges
@@ -151,6 +153,24 @@ impl Branch {
         }
     }
 
+    /// The players who in turn get any two cards ([`McSolver::iterate_branch`]); `None` where everybody is dealt from the ranges.
+    fn skipped(&self) -> Vec<Option<usize>> {
+        if self.per_player() { self.actors.iter().map(|&p| Some(p)).collect() } else { vec![None] }
+    }
+
+    /// The players dealt from a range when `skip` gets any two cards.
+    fn dealt_from_ranges(&self, skip: Option<usize>) -> Vec<usize> {
+        (0..self.samplers.len()).filter(|&p| self.samplers[p].is_some() && Some(p) != skip).collect()
+    }
+
+    /// Settles that the hands are drawn one by one, where that fits readily: in at least one draw of [`SELDOM`]. False where it does not.
+    pub(super) fn deals_readily(&mut self) -> bool {
+        let ways = self.skipped().into_iter().map(|skip| self.draw_by_draw(&self.dealt_from_ranges(skip), 0));
+        let ready: Option<Vec<Dealing>> = ways.map(|way| self.fits(&way, SELDOM * FITS_COUNTED, FITS_COUNTED).then_some(way)).collect();
+        self.dealings = ready.unwrap_or_default();
+        !self.dealings.is_empty()
+    }
+
     /// Settles how the hands are dealt, and refuses ranges that (nearly) never fit together: three players on only AA.
     /// HRC, and this port until 2026-12-30, would look for a deal for hours or for ever. `skip`: the players who in turn
     /// get any two cards ([`McSolver::iterate_branch`]), `None` where everybody is dealt from the ranges; each gets its
@@ -158,7 +178,7 @@ impl Branch {
     pub(super) fn check_fits(&mut self, skip: &[Option<usize>], dead: CardSet, seats: &[String]) -> Result<(), String> {
         self.dealings.clear();
         for &skip in skip {
-            let players: Vec<usize> = (0..self.samplers.len()).filter(|&p| self.samplers[p].is_some() && Some(p) != skip).collect();
+            let players = self.dealt_from_ranges(skip);
             let dealing = self.dealing(&players, dead);
             if self.fits(&dealing, TRIAL, 1) {
                 self.dealings.push(dealing);
@@ -296,7 +316,11 @@ impl McSolver {
     /// The decisions on the way from the root to `node`, each with the
     /// index of the action taken there; the root comes first.
     pub fn line_to(&self, node: usize) -> Vec<(usize, usize)> {
-        let parents = self.parents();
+        self.line_by(&self.parents(), node)
+    }
+
+    /// The same when the parents ([`Self::parents`]) are known, for many nodes.
+    pub fn line_by(&self, parents: &[Option<usize>], node: usize) -> Vec<(usize, usize)> {
         let mut line = Vec::new();
         let mut at = node;
         while let Some(parent) = parents[at] {
@@ -323,15 +347,26 @@ impl McSolver {
     }
 
     /// [`Self::reach_classes`] at the end of a line ([`Self::line_to`]).
-    fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
-        let mut range = vec![1.0; NUM_CLASSES];
-        for &(parent, action) in line {
-            let d = self.nodes[parent].decision().unwrap();
-            if d.actor == player {
-                crate::rare::play_on(&mut range, &self.action_strategy(parent, action));
-            }
+    pub(super) fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
+        self.play_along(vec![1.0; NUM_CLASSES], line, player, |at, action| self.action_strategy(at, action))
+    }
+
+    /// `player`'s `range` at the end of a line, when each of that player's decisions on it plays its action as `strategy` says.
+    pub(super) fn play_along(&self, mut range: Vec<f64>, line: &[(usize, usize)], player: usize, strategy: impl Fn(usize, usize) -> Vec<f64>) -> Vec<f64> {
+        for &(at, action) in line.iter().filter(|&&(at, _)| self.nodes[at].decision().is_some_and(|d| d.actor == player)) {
+            crate::rare::play_on(&mut range, &strategy(at, action));
         }
         range
+    }
+
+    /// How often each bucket takes `action` at a decision in the next deal: [`Self::action_strategy`] is the average of all deals.
+    pub(super) fn strategy_now(&self, node: usize, action: usize) -> Vec<f64> {
+        let d = self.nodes[node].decision().expect("not a decision");
+        let mut row = vec![0.0; d.children.len()];
+        (0..d.buckets()).map(|bucket| {
+            d.current(bucket, &mut row, self.setup.compat);
+            row[action]
+        }).collect()
     }
 
     /// Prepares sampling below `node` (`mn.a(mm, mf, lW, BooleanSupplier,
@@ -339,13 +374,17 @@ impl McSolver {
     /// decision of a whole-hand calculation whose parent is a preflop
     /// decision; so does this.
     pub fn branch(&self, node: usize) -> Result<Branch, String> {
-        let mut branch = self.branch_ranges(node)?;
-        if branch.per_player() && self.nodes[node].decision().unwrap().street > 0 {
+        let branch = self.branch_ranges(node)?;
+        self.ready(branch)
+    }
+
+    /// The branch with its dealing settled; refused where no deal is possible.
+    pub(super) fn ready(&self, mut branch: Branch) -> Result<Branch, String> {
+        if branch.per_player() && self.nodes[branch.node].decision().unwrap().street > 0 {
             // `mn.a(int, mc, md)`: "Sampling mode not yet implemented for postflop".
             return Err("HRC cannot sample below a node after the flop unless every player acting there has all hands".into());
         }
-        let skip: Vec<Option<usize>> = if branch.per_player() { branch.actors.iter().map(|&p| Some(p)).collect() } else { vec![None] };
-        branch.check_fits(&skip, 0, &self.seats())?;
+        branch.check_fits(&branch.skipped(), 0, &self.seats())?;
         Ok(branch)
     }
 
@@ -358,26 +397,35 @@ impl McSolver {
     /// samplers for them (`McRunner.m1950_a`): what [`Self::branch`] samples
     /// with, and what hands played out from a node are dealt from.
     pub(super) fn branch_ranges(&self, node: usize) -> Result<Branch, String> {
+        self.can_branch(node, &self.line_to(node))?;
+        self.class_branch(node)
+    }
+
+    /// Whether deals can be aimed at `node`, at the end of `line`, whatever the ranges.
+    pub(super) fn can_branch(&self, node: usize, line: &[(usize, usize)]) -> Result<(), String> {
         if self.dealer.is_some() {
             return Err("sampling below a node is for calculations of a whole hand (HRC has it for those only)".into());
         }
         if self.nodes.get(node).and_then(Node::decision).is_none() {
             return Err(format!("node {node} is not a decision"));
         }
-        let line = self.line_to(node);
         let Some(&(parent, _)) = line.last() else {
             return Err("the root needs no branch: sample the whole tree".into());
         };
         if self.nodes[parent].decision().unwrap().street > 0 {
             return Err("sampling below a node is not available after the flop; choose an earlier action of the line".into());
         }
-        self.class_branch(node)
+        Ok(())
     }
 
     /// The same for any decision reached by preflop decisions only, the
     /// root included (`RangeSampler.m1789_a` on `TreeNode.m1709_f`).
     pub(super) fn class_branch(&self, node: usize) -> Result<Branch, String> {
-        let n = self.setup.players();
+        let line = self.line_to(node);
+        self.branch_with(node, (0..self.setup.players()).map(|p| self.reach_along(&line, p)).collect())
+    }
+
+    pub(super) fn branch_with(&self, node: usize, ranges: Vec<Vec<f64>>) -> Result<Branch, String> {
         let mut actors = Vec::new();
         let mut stack = vec![node];
         while let Some(index) = stack.pop() {
@@ -388,8 +436,6 @@ impl McSolver {
                 stack.extend(d.children.iter().rev());
             }
         }
-        let line = self.line_to(node);
-        let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_along(&line, p)).collect();
         Branch::new(node, actors, ranges, self.setup.compat, &self.seats())
     }
 
@@ -467,6 +513,7 @@ impl McSolver {
             let used = Self::deal_branch_hands(branch, dealing, &mut worker.rng, &mut worker.hands)?;
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
+            worker.weight = branch.counts.get(player).copied().unwrap_or(1.0);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
             if self.setup.compat.is_hrc() {
                 // HRC: pruned sampling skips the player's first decision half the time.
@@ -518,7 +565,7 @@ impl McSolver {
                 self.walk_one(worker, deal, d.children[a], player, 0, 0.0, below)
             };
         }
-        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
+        d.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
         worker.buffer[at + n + sampled]
     }
 
@@ -529,7 +576,7 @@ impl McSolver {
     /// `iterations` when it was stopped ([`Branch::stop_when`]).
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
         let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+        let mut worker = Worker { weight: 1.0, rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
         done
@@ -558,7 +605,7 @@ impl McSolver {
             let workers: Vec<_> = (0..threads)
                 .map(|t| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+                    let mut worker = Worker { weight: 1.0, rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
                     this.iterate_branch_times(branch, &mut worker, share)
                 }))
                 .collect();

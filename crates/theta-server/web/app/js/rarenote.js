@@ -30,14 +30,15 @@ function progressRow() {
   return row;
 }
 
-/** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action;
- *  `named`: the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object } }} node @param {ReadonlyArray<string>} seats
- *  @param {(path: string, token: string) => string} labelAt @param {ReadonlyArray<string>} named */
-export function rareNote(node, seats, labelAt, named) {
+/** The note of `node` (a decision of a view), or null. `page`: as the page names and writes things, with `labelAt(path, token)`, its name of an action, and
+ *  `named`, the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object } }} node
+ *  @param {import('./rarespots.js').Page & { labelAt: (path: string, token: string) => string, named: ReadonlyArray<string> }} page */
+export function rareNote(node, page) {
+  const { seats, labelAt, named } = page;
   const led = node.led_off;
   const hook = node.study?.hook;
   const taken = led ? labelAt(led.at, led.action) : '';
-  const mark = markOf(node, seats, taken);
+  const mark = markOf(node, page, taken);
   const missing = unsolvedText(node, seats[node.player]);
   const run = solver.current;
   const aiming = run?.aiming === node.path;

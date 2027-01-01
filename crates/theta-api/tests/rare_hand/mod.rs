@@ -3,6 +3,7 @@
 use serde_json::{json, Value};
 
 /// A `nash` call for it with few deals: the common spots are solved, the rare ones have hands no deal has reached. `more` adds to it or changes it.
+#[allow(dead_code)] // (Nor does every one solve this hand.)
 pub fn hand(more: Value) -> Value {
     with(
         json!({

@@ -81,6 +81,7 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
     let rng = Rng::for_worker(seed, 0);
     let runouts = s.runouts_for(&rng);
     let mut worker = Worker {
+        weight: 1.0,
         rng,
         shared: false,
         buffer: vec![0.0; 1024],

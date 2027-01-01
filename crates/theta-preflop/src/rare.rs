@@ -19,11 +19,18 @@ use std::collections::HashMap;
 
 /// A decision reached less often than this is marked ([`Mark`]).
 pub const RARE: f64 = 0.001;
-/// A rare decision with fewer visits than this is not solved yet. (Against GTO Wizard, all in or fold: from here on 0.3 points apart on
-/// average, below it 2 and more; results/gtow_multiway_2026-12-29.)
-pub const SOLVED_VISITS: u64 = 10_000;
-/// Deals aimed at a rare decision to solve it: ten times as many did no better (docs/design/finish_rare_spots_2026-12-29.md).
-pub const AIMED_DEALS: u64 = 100_000;
+/// A rare decision with fewer visits than this is not solved yet. Against the exact engine, 3 players, ChipEV and ICM, seeds 1 to 3: of the spots
+/// with 10,000 to 30,000 visits 61 % and 39 % lose over 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %.
+/// (Measured with 3 players only.)
+pub const SOLVED_VISITS: u64 = 100_000;
+/// Deals aimed at each rare decision that learns. Four times [`SOLVED_VISITS`] because they learn against each other, from ranges that
+/// move (results/rare_spots_2026-12-31, "Together": what 100,000, 200,000, 400,000 and 1,000,000 did).
+pub const AIMED_DEALS: u64 = 400_000;
+/// What a rare decision learnt before counts as so many visits when it learns on. It counts by the square of its visits: with 800,000 of them
+/// it could not follow the others any more (the same place has 10,000, 30,000 and 100,000).
+pub const OLD_COUNTS_AS: u64 = 30_000;
+/// The deals come in so many rounds over all the decisions that learn together. 20 and 400 did alike; 1 did worse.
+pub const ROUNDS: u64 = 20;
 
 /// What there is to say of a rare decision. [`LineReach::mark`] decides it, and nothing else does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -199,6 +206,11 @@ impl<'a> McLines<'a> {
         }
         steps.reverse();
         Some(steps)
+    }
+
+    /// [`crate::mc::McSolver::line_to`] decision `at`.
+    pub fn way(&self, at: usize) -> Vec<(usize, usize)> {
+        self.solver.line_by(&self.parents, at)
     }
 
     /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`crate::mc::McSolver::reach_classes`]

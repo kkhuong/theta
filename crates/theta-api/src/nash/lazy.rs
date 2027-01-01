@@ -227,15 +227,16 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
             "path": path, "type": "decision", "player": player, "seat": seat,
             "street": street, "visits": d.visits(), "actions": actions,
         });
+        let range = || tree.class_reach(at, usize::from(*player)).unwrap_or_else(|_| vec![1.0; NUM_CLASSES]);
         let unsolved = match classes {
-            true => unsolved::Unsolved::of_classes(&per_class, || tree.class_reach(at, usize::from(*player)).unwrap_or_else(|_| vec![1.0; NUM_CLASSES])),
+            true => unsolved::Unsolved::of_classes(&per_class, range),
             false => unsolved::Unsolved::of_buckets(&per_class),
         };
         unsolved::Unsolved::say(unsolved, &mut value, &mut text);
         stored_node(&tree, setup.compat, at, &detail, true, Shown::Editor, &mut value)?;
         if *street == 0 {
             let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
-            super::detail::mark_rare_saved(&save, at, d.visited_enough(), &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
+            super::detail::mark_rare_saved(&save, at, d, &range(), &detail, &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
         }
         nodes.push(value);
     }

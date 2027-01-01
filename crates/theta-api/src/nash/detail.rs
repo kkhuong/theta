@@ -563,18 +563,29 @@ pub(crate) fn combo_node(
 use theta_preflop::table::{Line, Then};
 use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
 
-/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `led_off` and `study`. `solved`: as [`theta_preflop::rare::LineReach::mark`] takes it; `sampled`: by the Monte Carlo engine.
-fn mark_rare(node: &mut Value, steps: &[Step], (sampled, solved): (bool, bool), seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
+/// What a mark says of a decision of the Monte Carlo engine.
+struct Sampled<'a> {
+    /// As [`theta_preflop::rare::LineReach::mark`] takes it.
+    solved: bool,
+    /// What the player could still gain there ([`theta_preflop::mc::Decision::gain`]), in the unit of the answer's EVs.
+    gain: &'a dyn Fn() -> Option<f64>,
+}
+
+/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `gain`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
+fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
     node["reached"] = json!(p);
     node["reached_text"] = json!(reached_text(p));
-    if let Some(mark) = line.mark(solved) {
+    if let Some(mark) = line.mark(sampled.as_ref().is_none_or(|s| s.solved)) {
         node["mark"] = json!(mark);
+        if let Some(gain) = sampled.as_ref().and_then(|s| (s.gain)()) {
+            node["gain"] = json!(gain);
+        }
         let what = match mark {
             Mark::NotSolvedYet if p == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
             Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
-            Mark::RareLine if sampled => "It is solved itself (see visits), but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
+            Mark::RareLine if sampled.is_some() => "It is solved itself (see visits, and gain: what the player could still win there by other play), but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
             Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
         };
         if let Some(l) = &line.led_off {
@@ -613,27 +624,27 @@ pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut 
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
         let steps = theta_preflop::rare::exact_line(solver, at);
-        // (Every deal is counted at every decision.)
-        mark_rare(node, &steps, (false, true), seats, players, &path_of);
+        mark_rare(node, &steps, None, seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, nodes: &mut [Value], seats: &[String]) {
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, detail: &Detail, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
         let Some(steps) = lines.line(at) else { return };
-        let solved = solver.nodes[at].decision().is_some_and(|d| d.visited_enough());
-        mark_rare(node, &steps, (true, solved), seats, players, &path_of);
+        let Some(d) = solver.nodes[at].decision() else { continue };
+        let gain = || d.gain(&lines.range_at(at)).map(|gain| detail.shown(gain));
+        mark_rare(node, &steps, Some(Sampled { solved: d.visited_enough(), gain: &gain }), seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on one preflop decision of a saved hand read lazily (`load` with `lazy`): the
-/// same marks from the file's strategies along the line.
-pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, solved: bool, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
+/// same marks from the file's strategies along the line. `d`, `range`: the decision, and the range of the player to act.
+pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, d: &theta_preflop::mc::Decision, range: &[f64], detail: &Detail, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
     let Ok(line) = super::saved_line::line_to(save, at) else { return };
     let mut steps = Vec::new();
     for (parent, k) in line {
@@ -645,7 +656,8 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, solved: bool, 
         let Some(child) = children[k] else { return };
         steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
     }
-    mark_rare(node, &steps, (true, solved), seats, seats.len(), path_of);
+    let gain = || d.gain(range).map(|gain| detail.shown(gain));
+    mark_rare(node, &steps, Some(Sampled { solved: d.visited_enough(), gain: &gain }), seats, seats.len(), path_of);
 }
 
 #[cfg(test)]
@@ -662,23 +674,24 @@ mod rare_tests {
             s
         };
         let seats = vec!["SB".to_string(), "BB".to_string()];
+        let few = || Some(Sampled { solved: false, gain: &|| Some(0.5) });
         let steps = vec![
             Step { parent: 0, actor: 0, label: "R300".into(), strategy: only_aa(1.0) },
             Step { parent: 1, actor: 1, label: "R900".into(), strategy: vec![0.5; NUM_CLASSES] },
         ];
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &steps, (false, false), &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &steps, few(), &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["reached_text"], "0.2%");
         assert!(node.get("mark").is_none());
         let mut deeper = steps;
         deeper.push(Step { parent: 2, actor: 0, label: "R2500".into(), strategy: only_aa(0.1) });
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &deeper, (false, true), &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &deeper, None, &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["mark"], "rare_line");
         assert!(node["study"]["note"].as_str().unwrap().contains("It is solved, for ranges that hardly ever get here"));
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &deeper, (false, false), &seats, 2, &|i| format!("[{i}]"));
-        assert_eq!(node["mark"], "not_solved_yet");
+        mark_rare(&mut node, &deeper, few(), &seats, 2, &|i| format!("[{i}]"));
+        assert_eq!((&node["mark"], &node["gain"]), (&json!("not_solved_yet"), &json!(0.5)));
         assert!(node["study"]["note"].as_str().unwrap().contains("Too few deals came by"));
         assert_eq!(node["reached_text"], "<0.1%");
         assert_eq!(node["led_off"]["seat"], "SB");

@@ -1019,7 +1019,7 @@ pub(super) fn report_monte_carlo(
         nodes.extend(value);
     }
     if let Some(lines) = &lines {
-        detail::mark_rare_mc(solver, lines, &mut nodes, &seats);
+        detail::mark_rare_mc(solver, lines, &detail, &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",

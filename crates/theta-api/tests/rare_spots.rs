@@ -26,6 +26,11 @@ fn at<'a>(answer: &'a Value, path: &str) -> &'a Value {
     decisions(answer).find(|d| d["path"] == path).unwrap_or_else(|| panic!("no {path}"))
 }
 
+/// What the answer says of a run that refused nothing.
+fn done(learned: u64, finished: u64, left: u64) -> Value {
+    json!({"deals_each": AIMED_DEALS, "learned": learned, "finished": finished, "refused": [], "left": left})
+}
+
 /// Whether decision `path` is `top` or below it (`[R1242.5, C987.5]`).
 fn from(top: &str, path: &str) -> bool {
     let open = |p: &str| p.trim_end_matches(']').to_string();
@@ -48,12 +53,15 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     let plain = call("nash", hand(json!({"save": file}))).unwrap();
     let (top, low) = two_in_a_row(&plain);
     let solved = call("nash", hand(json!({"rare_spots": {"node": low}}))).unwrap();
-    assert_eq!(solved["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 2, "refused": [], "left": 0}));
+    let learned = solved["rare_spots"]["learned"].as_u64().unwrap();
+    assert!(learned >= 2, "{learned}");
+    assert_eq!(solved["rare_spots"], done(learned, 2, 0));
     for path in [&top, &low] {
         let d = at(&solved, path);
         assert_eq!(d["mark"], "rare_line", "{path}");
         assert!(d["visits"].as_u64().unwrap() >= SOLVED_VISITS, "{path}: {}", d["visits"]);
         assert!(at(&plain, path)["visits"].as_u64().unwrap() < SOLVED_VISITS);
+        assert!(d["gain"].as_f64().unwrap() >= 0.0, "{path}: {}", d["gain"]);
     }
     let mut same = 0;
     for d in decisions(&solved) {
@@ -72,9 +80,9 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     let again = dir.file("again.theta");
     let loaded = call("load", json!({"path": file, "threads": 1, "rare_spots": {"node": low}, "save": again})).unwrap();
     assert_eq!(loaded["rare_spots"], solved["rare_spots"]);
-    let done = call("load", json!({"path": again, "rare_spots": {"node": low}})).unwrap();
-    assert_eq!(done["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 0, "refused": [], "left": 0}));
-    assert_eq!(at(&done, &low)["mark"], "rare_line");
+    let nothing = call("load", json!({"path": again, "rare_spots": {"node": low}})).unwrap();
+    assert_eq!(nothing["rare_spots"], done(0, 0, 0));
+    assert_eq!(at(&nothing, &low)["mark"], "rare_line");
 }
 
 /// The pass: every marked decision, none of the others, and the file keeps that it ran until everything is forgotten.
@@ -115,6 +123,7 @@ fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
         assert_eq!(call("load", args).unwrap()["rare_pass"], pass, "{name}");
     }
     assert_eq!(on(json!({"iterations": 1000}), &more), pass, "more deals leave what it solved");
+    assert_eq!(call("load", json!({"path": file, "threads": 1, "rare_spots": "all"})).unwrap()["rare_pass"], pass, "a second pass with nothing to do leaves what the first did");
     assert_eq!(on(json!({"iterations": 1000, "reset": "all"}), &anew), Value::Null, "nothing of it is left");
     assert!(call("load", json!({"path": anew})).unwrap()["rare_pass"].is_null());
 }
@@ -155,10 +164,11 @@ fn stopped_in_the_middle_it_keeps_what_was_dealt_and_says_so() {
     };
     let control = Control { progress: Some(Arc::new(progress)), ..control };
     let answer = call_with("nash", &hand(json!({"rare_spots": {"node": low}})), control).unwrap().json;
-    assert_eq!(answer["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 0, "refused": [], "left": 2}));
+    let learned = answer["rare_spots"]["learned"].as_u64().unwrap();
+    assert_eq!(answer["rare_spots"], done(learned, 0, 2));
     assert_eq!(answer["cancelled"], true);
     let seen = seen.lock().unwrap();
-    assert_eq!((seen.len(), &seen[0]["spots"], &seen[0]["of"], &seen[0]["fraction"]), (2, &json!(0), &json!(2), &json!(0.0)), "{seen:?}");
+    assert_eq!((seen.len(), &seen[0]["fraction"]), (2, &json!(0.0)), "{seen:?}");
     let was: u64 = decisions(&plain).map(|d| d["visits"].as_u64().unwrap()).sum();
     assert!(decisions(&answer).map(|d| d["visits"].as_u64().unwrap()).sum::<u64>() > was, "the deals until then are kept");
 }

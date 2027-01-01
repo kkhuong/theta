@@ -229,7 +229,7 @@ fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Ve
     let rows = (0..record.buckets)
         .map(|b| {
             theta_preflop::mc::average_of(record.kind, actions, &values, b)
-                .filter(|_| theta_preflop::mc::saved_updated(record.kind, actions, &values, b))
+                .filter(|_| theta_preflop::mc::saved_has_played(record.kind, actions, &values, b))
                 .unwrap_or_else(|| vec![0.0; actions])
         })
         .collect();

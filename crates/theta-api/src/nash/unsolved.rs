@@ -39,7 +39,7 @@ impl Unsolved {
 
     pub(super) fn say(this: Option<Unsolved>, node: &mut Value, text: &mut String) {
         let Some(u) = this else { return };
-        text.push_str(&format!("  not solved {:>3.1}% of the range  {}\n", u.share * 100.0, u.hands.as_deref().unwrap_or("(buckets no deal has reached)")));
+        text.push_str(&format!("  not solved {:>3.1}% of the range  {}\n", u.share * 100.0, u.hands.as_deref().unwrap_or("(buckets that at most one deal has reached)")));
         node["unsolved"] = json!({"share": u.share});
         if let Some(hands) = u.hands {
             node["unsolved"]["hands"] = json!(hands);

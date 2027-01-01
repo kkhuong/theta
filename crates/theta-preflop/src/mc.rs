@@ -103,6 +103,7 @@ mod ranges;
 pub mod rarespots;
 mod runouts;
 mod saved;
+mod together;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
@@ -111,7 +112,7 @@ pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use progress::{Progress, RunControl, TimeLeft};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
-pub use view::{mean_of_the_solved, or_nothing, saved_updated, share_of, share_of_classes, without_strategy, NOT_SOLVED};
+pub use view::{mean_of_the_solved, or_nothing, saved_has_played, share_of, share_of_classes, without_strategy, NOT_SOLVED};
 use ranges::RangeDealer;
 
 /// Maps hole cards on a board to a bucket index, per street (HRC `oj`).
@@ -1238,6 +1239,22 @@ impl Decision {
         }
     }
 
+    /// Counts all updates so far as `most`, where there were more: what was learnt stays as it is, but counts no more than that beside what comes.
+    /// (The sums grow with the square of the count: an update counts as often as there were updates before it.)
+    pub(crate) fn count_at_most(&mut self, most: u64) {
+        let updates = self.store.visits.load(Ordering::Relaxed);
+        // (What a frequency lock keeps are no such sums.)
+        if updates <= most || self.store.target.is_some() {
+            return;
+        }
+        let share = most as f64 / updates as f64;
+        self.store.data[1..].iter().chain(&self.store.written).for_each(|cell| cell.set(cell.get() * share * share));
+        self.warm_values.iter_mut().for_each(|value| *value *= share * share);
+        self.warm_up = (f64::from(self.warm_up) * share) as u32;
+        self.store.data[0].set(most as f64);
+        self.store.visits.store(most, Ordering::Relaxed);
+    }
+
     /// Number of buckets at this decision.
     pub fn buckets(&self) -> usize {
         self.store.buckets()
@@ -1471,6 +1488,8 @@ impl Deal {
 /// Per-thread state: the generator and the scratch space of the traversal (`ma`).
 struct Worker {
     rng: Rng,
+    /// How much an update below a decision counts ([`Branch::counts`]); 1 everywhere else.
+    weight: f64,
     /// Other threads update the same stores meanwhile ([`McSolver::run_parallel`] with more than
     /// one thread): regret and counter updates are atomic. Off for a worker that has the tree to
     /// itself, whose updates are plain loads and stores of the same values (the same bits).
@@ -1766,7 +1785,7 @@ impl McSolver {
     pub fn run(&mut self, iterations: u64) {
         let n = self.setup.players();
         self.prepare_runouts();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+        let mut worker = Worker { weight: 1.0, rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         worker.runouts = self.runouts_for(&worker.rng);
         let mut sums = vec![0.0; n];
         {
@@ -1876,7 +1895,7 @@ impl McSolver {
                     scope.spawn(move || {
                         let rng = Rng::for_worker(seed, t);
                         let runouts = this.runouts_for(&rng);
-                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
+                        let mut worker = Worker { weight: 1.0, rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
                         let mut sums = vec![0.0; n];
                         loop {
                             let start = next.fetch_add(batch, Ordering::Relaxed);
@@ -2103,7 +2122,7 @@ impl McSolver {
                     let reach = if a == sampled { reach } else { 0.0 };
                     worker.buffer[at + n + a] = self.walk_one(worker, deal, d.children[a], player, own_decisions, reach, below);
                 }
-                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, 1.0, reach, worker.shared);
+                d.store.update(&mut worker.rng, &worker.buffer, at, bucket, worker.weight, reach, worker.shared);
                 return worker.buffer[at + n + sampled];
             }
         }

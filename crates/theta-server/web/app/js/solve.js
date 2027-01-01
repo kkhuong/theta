@@ -461,7 +461,7 @@ export async function solveRareSpot(path) {
     const answer = await dealToSpots(run, { node: path }, { seed: run.spot.args?.seed, threads: Number(settings.get('threads')) || 0 });
     run.revision = answer.revision;
     // (Stopped before it began: the answer says nothing of them.)
-    run.aimed.set(path, { deals_each: 0, finished: 0, refused: [], left: 0, ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
+    run.aimed.set(path, { deals_each: 0, learned: 0, finished: 0, refused: [], left: 0, ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
     run.saved = false;
     remember();
   } catch (e) {

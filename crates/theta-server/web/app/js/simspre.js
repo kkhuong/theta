@@ -158,7 +158,7 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, nd.seats, nd.labelAt, nd.named) : null),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, evText: (ev) => `${(ev * nd.scale).toFixed(3)} bb` }) : null),
     onNode: (nd) => {
       store.set('preflop.simPath', nd.path);
       if (which() === 'main') solver.opened(nd.shown);

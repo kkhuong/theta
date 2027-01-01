@@ -15,20 +15,21 @@ const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, w
 
 // The marks, in the page's names of the seats.
 const seats = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-const rare = (mark) => R.markOf({ mark, reached_text: '<0.1%', led_off: { player: 2, seat: 'LJ', action: 'C1237.5', frequency: 0.012 } }, seats, 'Call 12.38bb');
-eq('no mark', R.markOf({ reached_text: '12.0%' }, seats), null);
+const page = { seats, evText: (ev) => `${ev.toFixed(3)} bb` };
+const rare = (mark) => R.markOf({ mark, reached_text: '<0.1%', led_off: { player: 2, seat: 'LJ', action: 'C1237.5', frequency: 0.012 } }, page, 'Call 12.38bb');
+eq('no mark', R.markOf({ reached_text: '12.0%' }, page), null);
 eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Too few deals came by, so the numbers here are not a strategy. The hand gets here <0.1% of the time. The solution leaves this line when LJ takes "Call 12.38bb" (1.2% of the hands that get there).']);
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
 eq('a rare line is solved', rare('rare_line').text.startsWith('This spot is solved, but for ranges that hardly ever get here.'), true);
 
-eq('a rare line of a sampled hand says both', R.markOf({ mark: 'rare_line', visits: 100000, reached: 0.0001, reached_text: '<0.1%' }, seats, '').text, 'This spot itself is solved: 100,000 deals came by. But the ranges that get here rest on few deals, so another solve can have others, and give other frequencies here. The hand gets here <0.1% of the time.');
+eq('a rare line of a sampled hand says both', R.markOf({ mark: 'rare_line', visits: 100000, gain: 0.0471, reached: 0.0001, reached_text: '<0.1%' }, page, '').text, 'This spot itself is solved: 100,000 deals came by, and by what it learnt other play would win 0.047 bb more a hand. But the ranges that get here rest on few deals, so another solve can have others, and give other frequencies here. The hand gets here <0.1% of the time.');
 
 // What became of a spot solved when it was opened. The server says UTG for the page's U8, BU for BTN.
 const names = { from: ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BU', 'SB', 'BB'], to: seats };
-const done = { deals_each: 100000, finished: 1, refused: [], left: 0, stopped: false };
+const done = { deals_each: 100000, learned: 1, finished: 1, refused: [], left: 0, stopped: false };
 eq('nothing done', [R.aimedText(undefined, names), R.aimedText({ ...done, finished: 0 }, names)], ['', '']);
-eq('solved', R.aimedText(done, names), 'Theta solved it with 100,000 deals that all get here.');
-eq('solved with those before it', R.aimedText({ ...done, finished: 3 }, names).endsWith('get here, after 2 unsolved decisions on the way.'), true);
+eq('solved', R.aimedText(done, names), 'Theta solved it with 100,000 deals that get here.');
+eq('solved with others', R.aimedText({ ...done, learned: 3, finished: 2 }, names).endsWith('The 2 other rare decisions of this line went on learning with it, each against what the others play now.'), true);
 eq('stopped', R.aimedText({ ...done, finished: 0, left: 1, stopped: true }, names), 'Stopped early. The deals until then are kept.');
 eq('refused, in the page\'s names', R.aimedText({ ...done, finished: 0, refused: [{ seat: 'BB', why: 'the ranges of UTG (AA 97%, KK 3%) and BU (AA 100%) never fit together' }] }, names), 'BB\'s decision could not be solved: the ranges of U8 (AA 97%, KK 3%) and BTN (AA 100%) never fit together');
 
@@ -37,9 +38,9 @@ const pass = { seed: 1, deals_each: 100000, under_visits: 10000, finished: 140, 
 eq('the pass', [R.passText(null), R.passText(pass), R.passText({ ...pass, finished: 1, refused: 3, left: 2 })], ['', '140 rare spots solved', '1 rare spot solved, 3 impossible, 2 left']);
 
 eq('all solved: nothing to say', R.unsolvedText({ actions: [] }, 'BB'), '');
-eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. No deal has reached those hands here, and the averages leave them out.');
+eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. Those hands came by here once at most, and the averages leave them out.');
 eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').startsWith('Not solved: <0.1% of'), true);
-eq('nothing solved', R.unsolvedText({ unsolved: { share: 1 } }, 'BB'), 'Not solved: no deal has reached BB here with any hand of the range.');
+eq('nothing solved', R.unsolvedText({ unsolved: { share: 1 } }, 'BB'), 'Not solved: no hand of BB\'s range came by here more than once.');
 
 // A decision of two actions: AA (168) solved, KK (154) not. No action has KK in it.
 const k = (name) => CLASS_NAMES.indexOf(name);

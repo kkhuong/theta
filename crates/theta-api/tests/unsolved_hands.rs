@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 use theta_preflop::compat::{self, Compat};
+use theta_preflop::rare::SOLVED_VISITS;
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
 use theta_runtime::tempdir::TempDir;
 
@@ -20,7 +21,7 @@ fn close(a: &Value, b: f64) -> bool {
 }
 
 #[test]
-fn a_hand_never_updated_has_no_strategy_and_no_part_in_the_averages() {
+fn a_hand_that_learnt_nothing_has_no_strategy_and_no_part_in_the_averages() {
     let dir = TempDir::new("unsolved");
     let file = dir.file("hand.theta");
     let answer = call("nash", hand(json!({"full": true, "detail": ["reach"], "save": file})));
@@ -30,12 +31,13 @@ fn a_hand_never_updated_has_no_strategy_and_no_part_in_the_averages() {
     let (mut parts, mut whole, mut none) = (0, 0, 0);
     for (d, raw) in decisions(&answer).zip(stored) {
         let values = raw["data"]["values"].as_array().unwrap();
-        let updated = |h: usize| (0..2).any(|a| values[1 + 5 * h + 3 + a].as_f64().unwrap() > 0.0);
-        let missing: Vec<usize> = (0..NUM_CLASSES).filter(|&h| !updated(h)).collect();
+        // (Equal sums: none, or a hand that only ever played as every hand does before it learnt anything.)
+        let has_played = |h: usize| values[1 + 5 * h + 3] != values[1 + 5 * h + 4];
+        let missing: Vec<usize> = (0..NUM_CLASSES).filter(|&h| !has_played(h)).collect();
         let (reach, path) = (d["reach"].as_array().unwrap(), &d["path"]);
         for a in d["actions"].as_array().unwrap() {
             let strategy = a["strategy"].as_array().unwrap();
-            assert!((0..NUM_CLASSES).all(|h| strategy[h].is_null() == missing.contains(&h)), "{path}: null where nothing was ever added up");
+            assert!((0..NUM_CLASSES).all(|h| strategy[h].is_null() == missing.contains(&h)), "{path}: null where nothing that was learnt was ever played");
             let solved = || (0..NUM_CLASSES).filter(|h| !missing.contains(h));
             let combos: f64 = solved().map(|h| class_weight(h) as f64).sum();
             let mean = solved().map(|h| strategy[h].as_f64().unwrap() * class_weight(h) as f64).sum::<f64>() / combos;
@@ -66,10 +68,10 @@ fn a_hand_never_updated_has_no_strategy_and_no_part_in_the_averages() {
 fn a_rare_decision_is_not_solved_yet_or_a_rare_line() {
     let plain = call("nash", hand(json!({})));
     let rare = decisions(&plain).find(|d| d["mark"] == "not_solved_yet").expect("a rare decision");
-    let answer = call("nash", hand(json!({"solve_branch": {"node": rare["path"], "iterations": 20_000}})));
+    let answer = call("nash", hand(json!({"solve_branch": {"node": rare["path"], "iterations": 2 * SOLVED_VISITS}})));
     let mut seen = std::collections::BTreeMap::new();
     for d in decisions(&answer) {
-        let mark = match (d["reached"].as_f64().unwrap() < 0.001, d["visits"].as_u64().unwrap() < 10_000) {
+        let mark = match (d["reached"].as_f64().unwrap() < 0.001, d["visits"].as_u64().unwrap() < SOLVED_VISITS) {
             (false, _) => None,
             (true, true) => Some("not_solved_yet"),
             (true, false) => Some("rare_line"),
