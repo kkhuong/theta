@@ -60,8 +60,8 @@ pub fn next_part(per_thread: u64, seconds: f64, least: u64, threads: usize) -> u
     if threads == 1 {
         return least;
     }
-    let wanted = per_thread as f64 * 0.05 / seconds.max(1e-6);
-    (wanted as u64).clamp(least, per_thread.saturating_mul(4)).min(least.saturating_mul(1000))
+    let most = per_thread.saturating_mul(4).min(least.saturating_mul(1000));
+    theta_runtime::part_size::next_size(per_thread, seconds, 0.05, least..=most)
 }
 
 /// The number of threads an argument `threads` stands for: 0 is theta's thread setting
@@ -523,8 +523,6 @@ pub fn sample(
         }
     }
     let (mut value, text) = render(&sampler);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

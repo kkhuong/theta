@@ -17,6 +17,8 @@ Options:
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --threads <THREADS>
           1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --sampling <SAMPLING>
           Default: pruned. For a Monte Carlo hand only [possible values: plain, explore, pruned]
       --rng-state <RNG_STATE>

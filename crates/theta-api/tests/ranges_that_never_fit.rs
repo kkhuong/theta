@@ -69,7 +69,7 @@ fn ranges_that_never_fit_are_refused_by_all_three() {
     // An archive that was there is kept when no new one comes.
     let archive = dir.file("hands.zip");
     std::fs::write(&archive, "an older one").unwrap();
-    let histories = json!({"path": file, "from": line(6), "hands": 10, "output": archive});
+    let histories = json!({"path": file, "from": line(6), "hands": 10, "output": archive, "overwrite": true});
     assert_refused("hand_histories", theta_api::call("hand_histories", &histories), ["LJ", "HJ", "CO"]);
     assert_eq!(std::fs::read_to_string(&archive).unwrap(), "an older one");
     assert!(begun.elapsed() < Duration::from_secs(60), "{:?}", begun.elapsed());

@@ -7,7 +7,7 @@
 //!   of the table's equity before the hand (percent of the regular prizes when that is the
 //!   display asked for), the factors that turn it into prize money and
 //!   percent of the regular prizes, each player's equity before the hand
-//!   and the bubble factors ([`theta_preflop::bubble`]);
+//!   and the bubble factors ([`crate::bubble`]);
 //! - `nodes/N.json` per exported decision: player, street, the actions that
 //!   lead to it, its actions (with the number of the exported node each
 //!   leads to) and per hand the weight with which the player gets here,
@@ -651,7 +651,7 @@ fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
             ),
         ),
     ];
-    let bubble = theta_preflop::bubble::bubble_factors(tree.setup(), tree.model())?;
+    let bubble = crate::bubble::bubble_factors(tree.setup(), tree.model())?;
     let rows = bubble.iter().map(|row| {
         Gson::Arr(
             row.iter()

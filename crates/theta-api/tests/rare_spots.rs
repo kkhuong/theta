@@ -1,4 +1,4 @@
-//! `rare_spots` of `nash` and `load`: deals aimed at decisions marked "not solved yet" (`theta_preflop::mc::rarespots`). What it
+//! `rare_spots` of `nash` and `load`: deals aimed at decisions marked "not solved yet" (`theta_study::rarespots`). What it
 //! must not do is change the rest of the hand, and no answer would show that by itself: every other decision is compared with the same
 //! solve without it, as the JSON prints it. The mode is the fixed one, and process-wide.
 

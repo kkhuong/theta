@@ -1,9 +1,9 @@
 //! `rare_spots` of `nash` and `load`: deals aimed at the decisions marked "not solved yet", one that was opened or all of them (the
-//! pass), after everything else a call does (`theta_preflop::mc::rarespots`), and what the answer says of it.
+//! pass), after everything else a call does (`theta_study::rarespots`, `theta_preflop::mc::aimed`), and what the answer says of it.
 
 use super::*;
 use std::time::{Duration, Instant};
-use theta_preflop::mc::rarespots::{Aim, Aimed, Progress};
+use theta_preflop::mc::aimed::{Aim, Aimed, Progress};
 use theta_preflop::mc::McSolver;
 use theta_preflop::rare::{RarePass, AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::control::Control;
@@ -100,10 +100,10 @@ pub(super) fn check(a: &McOptions, solver: &McSolver) -> Result<(), Error> {
     };
     // (A part before it may make the decision: a branch, a step. Those keep the copy.)
     match arg {
-        RareSpotsArg::Opened(o) if !a.has_later_parts() => solver
-            .rare_spots_at(branch::find_decision(solver, &o.node)?)
-            .map(drop),
-        _ => solver.rare_spots_at(0).map(drop),
+        RareSpotsArg::Opened(o) if !a.has_later_parts() => {
+            theta_study::rarespots::at(solver, branch::find_decision(solver, &o.node)?).map(drop)
+        }
+        _ => theta_study::rarespots::at(solver, 0).map(drop),
     }
 }
 
@@ -113,8 +113,10 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Answer
         return Ok(None);
     };
     let spots = match arg {
-        RareSpotsArg::Every(_) => solver.all_rare_spots()?,
-        RareSpotsArg::Opened(o) => solver.rare_spots_at(branch::find_decision(solver, &o.node)?)?,
+        RareSpotsArg::Every(_) => theta_study::rarespots::all(solver)?,
+        RareSpotsArg::Opened(o) => {
+            theta_study::rarespots::at(solver, branch::find_decision(solver, &o.node)?)?
+        }
     };
     if spots.to_solve() > 0 {
         solver.leave_gpu(branch::BRANCH_ON_CPU.into())?;

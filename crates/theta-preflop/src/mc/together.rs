@@ -1,4 +1,4 @@
-//! Rare decisions that learn together.
+//! Decisions that learn together ([`super::aimed`]).
 //!
 //! **Why together.** A player's decision cannot be solved by itself. Take BTN's raise that SB re-raises, and BTN's answer to it: all in or
 //! fold. If only SB's call of that all-in gets deals, against the range BTN had there on average, SB finds the best answer to
@@ -60,7 +60,7 @@ impl Arrivals {
 
 /// Whether what a decision learnt before the turns counts less ([`OLD_COUNTS_AS`]).
 #[derive(Clone, Copy)]
-pub(super) enum Before {
+pub enum Before {
     CountsLess,
     CountsInFull,
 }
@@ -94,18 +94,6 @@ impl Learner {
             on_average: None,
             visits: 0,
         }
-    }
-
-    /// The first decision of its line that learns.
-    pub(super) fn top(&self) -> usize {
-        self.line
-            .get(self.top_step)
-            .map_or(self.node, |&(at, _)| at)
-    }
-
-    /// Whether decision `at` is above it.
-    pub(super) fn is_below(&self, at: usize) -> bool {
-        self.line.iter().any(|&(above, _)| above == at)
     }
 
     /// The same decision before its first turn.
@@ -226,7 +214,8 @@ impl McSolver {
         stop: &Stop,
     ) -> Result<(), Error> {
         arrivals.branch.stop_when(stop.clone());
-        self.run_branch_parallel(&arrivals.branch, deals, threads, seed)?;
-        Ok(())
+        let mut generators = self.branch_generators(&arrivals.branch, threads, seed);
+        self.run_branch_on(&arrivals.branch, deals, &mut generators)
+            .map(drop)
     }
 }

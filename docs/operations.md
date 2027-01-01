@@ -164,8 +164,8 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `stacks` | array of number | yes |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
-| `big_blind` | number | yes |  |  |
-| `small_blind` | number | yes |  |  |
+| `big_blind` | number | yes |  | The big blind, in chips. |
+| `small_blind` | number | yes |  | The small blind, in chips. |
 | `ante` | number | yes |  | In chips; 0: none. It is never assumed. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `straddle` | "off" \| "single" \| "double" \| "button" |  | `"off"` | single: the first seat posts 2 big blinds. double: the first seat posts 2 and the second 4. button: the button posts 2. |
@@ -188,11 +188,11 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `algorithm` | "fictitious_play" \| "cfr_plus" |  | `"fictitious_play"` |  |
 | `seed` | integer |  | `1` | For the random partial updates of cfr_plus. |
-| `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" |  | `"auto"` | Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU is Metal, build feature gpu). auto follows the tuning file's measured pick per class (theta tune) and is the CPU without one, and always for fictitious play on raise trees (it can split a near tie differently once the last bits differ); refused, with bunching folded, for hands with a two-way showdown after a third player put chips in and folded; gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's measured pick per class and is the CPU without one; nodelocks and frequency locks run there too (auto keeps a nodelocked hand on the CPU until its class, +locked, is measured); postflop trees, equity realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU in batches (CUDA, Vulkan: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 or 3 on; auto follows the tuning file and is the CPU without one; the answer's run.fgs says where they ran. |
+| `device` | "auto" \| "cpu" \| "gpu" \| "both" \| "gpu_only" |  | `"auto"` | Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU is Metal, build feature gpu). auto follows the tuning file's measured pick per class (theta tune) and is the CPU without one, and always for fictitious play on raise trees (it can split a near tie differently once the last bits differ); refused, with bunching folded, for hands with a two-way showdown after a third player put chips in and folded; gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's measured pick per class and is the CPU without one; nodelocks and frequency locks run there too (auto keeps a nodelocked hand on the CPU until its class, +locked, is measured); postflop trees, equity realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU in batches (CUDA, Vulkan: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 or 3 on; auto follows the tuning file and is the CPU without one; the answer's run.fgs says where they ran. |
 | `max_active` | integer |  |  | Players allowed in one pot. Enumerated: 2 or 3 (default 3). Monte Carlo: default all. |
 | `bunching` | "none" \| "folded" |  |  | Enumerated engine: the bunching effect. folded (the default): the hands of the players who folded on the way to a showdown leave the deck, drawn from their fold ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every seat. none: only the live hands leave the deck (HRC's model). The folders change how often each action after them is taken, and the showdowns of two and of three players. The result's bunching says which was used. |
 | `check_nodes` | "auto" \| "plain" \| "check_down" \| "fold_tree" \| "fold" |  | `"auto"` | What a player who may check or raise before the flop (a limped pot, say) is offered besides: nothing (plain); a fold after which the hand is checked down (check_down); a fold with normal play after it, offered once per hand (fold_tree); or a fold wherever it arises (fold). auto is HRC's choice: check_down, or fold_tree with bounties. |
-| `abstraction` | string |  | `"default"` | With betting after the flop: which hands share a strategy there. A number ("512") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three ("1024,256,256") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three ("strict,balanced,ir") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river. |
+| `abstraction` | string \| integer \| array of integer |  | `"default"` | With betting after the flop: which hands share a strategy there. A number ("512") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three ("1024,256,256") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three ("strict,balanced,ir") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river. |
 | `frequency_locks` | array of object |  | `[]` | Monte Carlo engine: HRC's "frequency lock". Makes a player take the actions of one decision with given overall frequencies (over all hands), choosing the hands itself. Applied after lock_after deals, like locks; the node starts learning anew. |
 | `subtree` | object |  |  | Monte Carlo engine with postflop betting: HRC's "postflop calculation". Solves the hand from the flop, turn or river on, on a given board, each player holding a given range. The hand is the one of the other arguments (stacks before the hand, blinds, equity model) after the actions in start, so pot and remaining stacks follow from them: for a 6 bb pot with 97 bb behind heads-up give stacks of 100 bb and start "R3, C". Decisions on the board's street are returned per hand; those of later streets as overall frequencies unless runout names the cards. |
 | `lock_reset` | "none" \| "sums" \| "all" |  | `"none"` | Monte Carlo, after the locks are applied: keep everything learned so far (none, as HRC does on locking), forget the average strategies (sums) or those and the regrets (all); the last two are HRC's reset commands. |
@@ -217,6 +217,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `plots` | array of object |  | `[]` | Enumerated engine: HRC's node plots as data, computed after everything else and returned as "plots", one entry per plot with "series" of [x, y] points. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 | `mode` | "default" \| "fast" |  | `"default"` | Study mode (docs/USAGE.md, "Fast mode and Default mode"). default: the exact solve, as without a mode. fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A fast question solved before in default mode (a fast pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `equity`: one of
 
@@ -232,12 +233,12 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | integer | yes |  |  |
-| `seat_value` | number | yes |  |  |
+| `seats` | integer | yes |  | Places that win a seat. |
+| `seat_value` | number | yes |  | In the unit of the prizes. |
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` |  |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -490,6 +491,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 | `file` | string |  |  | Write the export to this file instead of returning it. |
 | `board` | string |  |  | Monte Carlo, a decision after the flop: the board cards up to the decision's street at least ("As9c7h", with turn, with river). A postflop calculation has its own, which this may extend. |
 | `detail` | "combo" \| "class" |  | `"combo"` | Monte Carlo, a decision after the flop, csv: a line per combo, or HRC's Hand,Played,EV per hand class (Played: the mean of reach times strategy over the class's combos on the board; EV: weighted by reach). |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 #### `pio_export`: fields
 
@@ -497,6 +499,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 |---|---|---|---|---|
 | `node` | string \| integer | yes |  | The node selected: its actions ("R250, C150") or its index. |
 | `output` | string |  |  | Write the export to this file. |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 #### `json_export`: fields
 
@@ -512,6 +515,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 | `board` | string |  |  | Board cards ("As9c7h", with turn, with river): for a whole hand, lets selected decisions after the flop be exported per combo; for a postflop calculation, extends its own board to later streets. |
 | `display` | "table_equity" \| "regular_prizes" |  | `"table_equity"` | The unit of the EVs of a tournament hand: percent of the table's equity before the hand or of the regular prizes (named in equity.json's equityUnit). HRC always exports table equity. |
 | `format` | "json" \| "text" |  | `"json"` | json: the archive (settings.json, equity.json, nodes/N.json). text: HRC's plain-text list of the ranges of every action before the flop. |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 #### `add_branch`: fields
 
@@ -662,6 +666,7 @@ Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's ext
 | `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default) keeps every number of the .hrcz, lossless and solvable further; strategy16 keeps each bucket's average strategy in 16 bits, for viewing (several times smaller; cannot be converted back to .hrcz). |
 | `level` | integer |  |  | For .theta: zstd level of the node chunks (default 3; higher is smaller and slower to write, as fast to read). |
 | `threads` | integer |  |  | Threads for compressing and decompressing chunks; 0 = THETA_THREADS or every core. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## load
@@ -697,6 +702,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `steps` | array of object |  | `[]` | What is done to the hand after its first run, in order, as a user of HRC would: the calls keep no hand, so a session is replayed (the enumerated engine and a seeded Monte Carlo run on one thread repeat exactly). The result is the hand after the last step. |
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before any sampling, on every decision: HRC's "Reset Strategies" (sums: the average strategies are forgotten, the EVs stay) or "Reset Regret" (all: a full reset). |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `add_branch`: fields
 
@@ -738,6 +744,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `file` | string |  |  | Write the export to this file instead of returning it. |
 | `board` | string |  |  | Monte Carlo, a decision after the flop: the board cards up to the decision's street at least ("As9c7h", with turn, with river). A postflop calculation has its own, which this may extend. |
 | `detail` | "combo" \| "class" |  | `"combo"` | Monte Carlo, a decision after the flop, csv: a line per combo, or HRC's Hand,Played,EV per hand class (Played: the mean of reach times strategy over the class's combos on the board; EV: weighted by reach). |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 #### `steps` (each item): one of
 
@@ -821,7 +828,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `postflop` | object | yes | `{"type":"off"}` | Monte Carlo engine only: betting after the flop. off (default): a hand that is not all-in is checked down (HRC's "Off - Postflop is checked down"). basic is HRC's "Simple - Basic settings to control Postflop betting", general its "Advanced - Detailed settings to control Postflop betting"; their settings carry the names of HRC's script variables in lower case, most of them a pair [2-way, multiway]. Which hands share a strategy after the flop is set by abstraction. |
 | `check_nodes` | "auto" \| "plain" \| "check_down" \| "fold_tree" \| "fold" |  | `"auto"` | What a player who may check or raise before the flop (a limped pot, say) is offered besides: nothing (plain); a fold after which the hand is checked down (check_down); a fold with normal play after it, offered once per hand (fold_tree); or a fold wherever it arises (fold). auto is HRC's choice: check_down, or fold_tree with bounties. |
 | `max_active` | integer |  |  | Players allowed in a pot; default: as in the file. |
-| `abstraction` | string |  | `"default"` | With betting after the flop: which hands share a strategy there. A number ("512") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three ("1024,256,256") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three ("strict,balanced,ir") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river. |
+| `abstraction` | string \| integer \| array of integer |  | `"default"` | With betting after the flop: which hands share a strategy there. A number ("512") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three ("1024,256,256") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three ("strict,balanced,ir") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river. |
 | `iterations` | integer |  | `1000000` | Deals to sample. |
 | `threads` | integer |  | `0` | Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` | Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or also skip some of the updating player's alternatives (pruned, HRC's default). |
@@ -832,6 +839,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `tree`: one of
 
@@ -1115,6 +1123,7 @@ Play hands from a solved Monte Carlo hand (.hrcz) and write them as PokerStars h
 | `date` | string |  |  | Time printed in every header, like "2026/01/02 03:04:05 UTC". Default: now. |
 | `from` | string |  | `""` | HRC's "Before / After Selected Sequence": only hands that get to this decision, given by its path ("R250, C") or its position among the decisions ("3"). Every hand starts with the actions that lead there, the players holding the ranges with which they arrive. The decision must be on the calculation's first street or follow a decision of that street. Empty: whole hands. |
 | `board` | string |  |  | Board cards every hand gets: a flop ("As9c7h"), or with turn, or with turn and river; the rest is dealt. Hole cards are then drawn from the ranges that reach the starting decision on this board. A postflop calculation always plays on its own board, which this may extend. |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 
 ## pio_export
@@ -1129,6 +1138,7 @@ HRC's "Pio export" of a saved Monte Carlo hand (.hrcz or a viewer save, .hrcv): 
 | `node` | string \| integer |  |  | The node selected: its actions as the tree lists them ("R250, C150") or its index in the tree. As in HRC, a decision before the flop stands for the node reached when everybody still to act folds, and a node after the flop for the flop above it. |
 | `all` | boolean |  | `false` | Without node: list every node with its export or the reason there is none. |
 | `output` | string |  |  | Write the export to this file. |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 
 ## line_stats
@@ -1145,7 +1155,7 @@ HRC's "Line EV Sampling" of a decision of a solved Monte Carlo hand (.hrcz): han
 | `hands` | integer |  | `100000` | Hands to deal and play. 0: until stopped, as HRC's panel samples; that needs a way to stop it, so a session, or a job that can be cancelled. |
 | `threads` | integer |  | `1` | Threads that deal and play, each with its own random stream derived from the seed (hand i belongs to stream i mod threads; the counters are summed). 0 uses every core; 1 is the run that reproduces HRC's classes. The result depends on the seed and on this number only. |
 | `session` | string |  |  | A name of the caller's choice under which line_stats_control finds this sampling while it runs, to pause it, resume it or stop it. |
-| `seed` | integer |  | `1` |  |
+| `seed` | integer |  | `1` | The same seed gives the same numbers. |
 | `rng_state` | array of integer |  |  | Exact xoshiro256** state, to reproduce a run of HRC's classes. |
 | `player` | integer |  |  | Seat (0 = first to act) whose results and statistics the text shows; default: the player to act at the decision. |
 | `scope` | integer |  |  | The text's statistics count only hands in which this action (index in the decision's list) was taken; default: all. |
@@ -1176,7 +1186,7 @@ The "Bunching" tab of HRC's node dialog, for a saved Monte Carlo hand (.hrcz): h
 | `node` | string |  | `""` | A decision: its path ("R250, C") or its position among the decisions ("3"); empty for the first. |
 | `action` | integer |  |  | Index of an action of that decision: the line then ends with this action (HRC opens the panel on an action). Without it the line ends where the decision is reached. |
 | `samples` | integer |  | `1000000` | Samples to draw (one press of HRC's button draws 9,999,999). |
-| `seed` | integer |  | `1` |  |
+| `seed` | integer |  | `1` | The same seed gives the same numbers. |
 | `threads` | integer |  | `1` | Threads that sample, each with its own random stream derived from the seed (sample i belongs to stream i mod threads; the counters are summed). 0 uses every core; 1 is the run that reproduces HRC's classes. |
 | `rng_state` | array of integer |  |  | Exact xoshiro256** state, to reproduce a run of HRC's classes. |
 
@@ -1192,7 +1202,7 @@ HRC's bubble factors: for every pair of players, (equity before the hand - equit
 | `path` | string |  |  | A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; or give stacks and equity. |
 | `stacks` | array of number |  |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
 | `big_blind` | number |  |  | Accepted as nash takes it; only FGS and continuation go by the blinds. |
-| `small_blind` | number |  |  |  |
+| `small_blind` | number |  |  | The small blind, in chips. |
 | `ante` | number |  |  | FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
@@ -1213,12 +1223,12 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | integer | yes |  |  |
-| `seat_value` | number | yes |  |  |
+| `seats` | integer | yes |  | Places that win a seat. |
+| `seat_value` | number | yes |  | In the unit of the prizes. |
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` |  |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1284,6 +1294,7 @@ HRC's "Export to JSON" of a saved Monte Carlo hand (.hrcz) or a viewer save (.hr
 | `display` | "table_equity" \| "regular_prizes" |  | `"table_equity"` | The unit of the EVs of a tournament hand: percent of the table's equity before the hand or of the regular prizes (named in equity.json's equityUnit). HRC always exports table equity. |
 | `format` | "json" \| "text" |  | `"json"` | json: the archive (settings.json, equity.json, nodes/N.json). text: HRC's plain-text list of the ranges of every action before the flop. |
 | `path` | string | yes |  | An .hrcz file (a hand solved with the Monte Carlo engine) or an .hrcv file (a viewer save: the decisions of its first street have strategies). |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 
 ## tracker_import
@@ -1328,7 +1339,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `oop_range` | string \| object | yes |  | OOP's range: Pio ("AA,KK:0.5,AhKh", or 1326 weights in Pio's hand order) or HRC notation ("22+, A2s+, KTo+, 76s:0.5") as a string; or {"gtow": {text \| combos \| file, line, actor}} (GTO Wizard, see gtow_range); or {"combos": [1326 weights]}. |
 | `ip_range` | any | yes |  | IP's range, as oop_range. |
 | `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then re-raises; the last level repeats). Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
-| `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4). |
+| `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4; 0: checked down). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
 | `tree_preset` | "gtow_library" |  |  | Whole tree settings by name, filled in where the call does not give them. "gtow_library": GTO Wizard's library trees for 2-way single-raised pots (flop b33 donk and b20/b33/b55/b83/b125 bets, turn b20/b50 leads and b20-b200 bets, raises 33/55 % then all-in, all-in threshold 0.65, cap 4, min-raise) with GTO Wizard's river sizes by the river's starting SPR as runout_bets rules (two sizes per player per band; GTO Wizard picks one per runout). The call's bets, cap, allin_commit and caps.min_bet win; its runout_bets rules come first. |
@@ -1372,6 +1383,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `oop_range`: one of
 
@@ -1391,9 +1403,9 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | object |  |  |  |
-| `turn` | object |  |  |  |
-| `river` | object |  |  |  |
+| `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `oop` | object |  |  |  |
 | `ip` | object |  |  |  |
 
@@ -1401,9 +1413,9 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | number |  |  |  |
-| `turn` | number |  |  |  |
-| `river` | number |  |  |  |
+| `flop` | number |  |  | % of the pot. |
+| `turn` | number |  |  | % of the pot. |
+| `river` | number |  |  | % of the pot. |
 
 #### `rake`: fields
 
@@ -1474,12 +1486,12 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | integer | yes |  |  |
-| `seat_value` | number | yes |  |  |
+| `seats` | integer | yes |  | Places that win a seat. |
+| `seat_value` | number | yes |  | In the unit of the prizes. |
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` |  |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1580,7 +1592,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
 | `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
 | `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
-| `check_every` | integer |  |  |  |
+| `check_every` | integer |  |  | Iterations between two looks at the accuracy. |
 | `hands` | boolean |  | `false` |  |
 | `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. The same as earlier: "line". |
 | `earlier` | "none" \| "line" \| "player" \| "streets" |  | `"none"` | Which earlier play stays as solved (nodelocked at its current strategy unless nodelocked already): "none" re-solves the whole hand (earlier decisions adjust too; Pio's default, GTO Wizard's "Don't lock previous nodes"); "line" every decision on the way to this one, both players (GTO Wizard's "Lock all previous nodes"); "player" this player's decisions on the way (GTO Wizard's "Lock this player's previous nodes"); "streets" every decision of the tree on the earlier streets (Pio's lock_up_to). |
@@ -1596,7 +1608,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `action` | string | yes |  |  |
-| `frequency` | number | yes |  |  |
+| `frequency` | number | yes |  | How often: 1 is always. |
 
 
 ## postflop_locks
@@ -1640,6 +1652,7 @@ Save a solved postflop spot with everything in it: a .theta file.
 | `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing). |
 | `ante` | number |  |  | The ante of the hand, in the spot's chips (0: none), for a spot that was solved without saying it: every file says it. What the spot says already is not changed. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts it, with an ante above 0 (as in postflop_solve). |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## postflop_load
@@ -1678,39 +1691,186 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `board` | string | yes |  | 3 to 5 cards. |
-| `pot` | number | yes |  | Chips in the pot at the start. |
-| `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. invested: chips put into the pot before the board; with a player all-in already (stack 0) it says who can win which pot. range: text, or {"gtow": {file, line, actor}} as postflop_solve's. |
+| `board` | string | yes |  | 3, 4 or 5 cards, e.g. "Ks8d4c" |
+| `pot` | number | yes |  | chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says |
+| `players` | array of object | yes |  | postflop action order: the first acts first |
 | `folded_invested` | array of number |  |  | What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained). |
-| `bets` | object |  |  | {bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river. |
-| `cap` | integer |  |  |  |
-| `allin_threshold` | number |  |  |  |
-| `round_to` | number |  | `1` | Bet totals rounded to this many chips. |
-| `caps` | object |  |  | max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet. |
+| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
+| `cap` | integer |  | `4` | 0 or more. |
+| `allin_threshold` | number |  | `0` | A bet that leaves less than this share of the pot behind is all-in. |
+| `round_to` | number |  | `1` | bet totals rounded to this many chips |
+| `caps` | object |  |  | The betting limits of a cash game. |
 | `rake` | object |  |  | {fraction, cap} |
+| `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
 | `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps. |
-| `bunching` | object \| string |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting; "none": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU. |
+| `bunching` | object \| string |  |  | The bunching effect: the cards of the players who folded before the flop are not random. "none": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({"gtow": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
 | `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
-| `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
-| `others` | array of number |  |  | Stacks of the other seats (ICM). |
-| `table_stacks` | array of number |  |  | Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it. |
-| `moving_button` | boolean |  |  | How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule. |
-| `iterations` | integer |  | `1000` |  |
-| `target_exploitability` | number |  | `0.3` |  |
+| `others` | array of number |  |  | stacks of the seats not in the hand |
+| `table_stacks` | array of number |  |  | every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs) |
+| `moving_button` | boolean |  |  | how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |
+| `iterations` | integer |  | `1000` | Iterations. |
+| `target_exploitability` | number |  | `0.3` | stop when every player's gain is below this % of the pot (chip EV) |
+| `check_every` | integer |  | `25` | Iterations between two looks at the accuracy. |
+| `algorithm` | "dcfr" \| "dcfr-g3" \| "dcfr-g4" \| "cfr+" \| "dcfr+" \| "vanilla" \| "mccfr" \| string |  | `"dcfr"` | dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md). Research methods, taken by name too: docs/reference/research-methods.md |
+| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran |
+| `low_memory` | boolean |  | `false` | keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated |
+| `spike_guard` | boolean |  |  | on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off |
+| `spike_grace` | number |  | `0.25` | with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only) |
+| `mccfr_samples` | integer |  | `10000` | Deals for each player in an iteration. |
+| `evaluator` | "fast" \| "general" \| "brute" |  | `"fast"` |  |
+| `memory_limit_mb` | number |  |  | default: THETA_MEMORY_MB, else the memory available |
+| `estimate_only` | boolean |  | `false` |  |
+| `compress` | any |  |  | 16-bit regrets and strategy sums: true (default), false or "auto" (only when f32 does not fit; the default with mccfr) |
+| `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core |
+| `detail_depth` | integer |  | `1` | 0 or more. |
 | `lines` | array of string |  |  | Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions ("x-x" is the third player after two checks, "x-b264-c-f-/Ah" a turn card). A line that is not in the tree is refused before the solve. |
-| `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
-| `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available). |
-| `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |
-| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. |
-| `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
-| `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
+| `isomorphism` | boolean |  | `true` | solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so) |
+| `hand_evs` | boolean |  | `false` |  |
+| `save` | string |  |  | after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks |
+| `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing |
+| `save_settings` | object |  |  | the arguments stored in the save (default: these arguments without the file keys) |
 | `parts_of_a_chip` | 100 \| 10000 \| 1000000 |  |  | How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most 0.001 of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was. |
 | `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
 | `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
 | `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
+
+#### `players` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string |  |  |  |
+| `stack` | number | yes |  | chips behind |
+| `range` | string \| object | yes |  | range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {"gtow": {file, line, actor}} as postflop_solve's |
+| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
+| `invested` | number |  |  | chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts |
+| `seat` | integer |  |  | seat at the table, with table_stacks |
+| `sit_out` | boolean |  |  |  |
+
+#### `bets`: one of
+
+**object**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
+| `raise` | string \| number \| array of (number \| string) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
+| `allin` | boolean |  |  | always offer an all-in |
+
+**object**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `flop` | object |  |  |  |
+| `turn` | object |  |  |  |
+| `river` | object |  |  |  |
+
+#### `caps`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `max_bet` | number |  |  | Chips. |
+| `max_bet_total` | number |  |  | Chips. |
+| `max_raises_per_street` | integer |  |  | Raises after the opening bet. |
+| `bet_increment` | number |  |  | Chips. |
+| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
+
+#### `rake`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `fraction` | number |  |  | A share: 0.05 is 5 %. |
+| `cap` | number |  |  | 0 or more. |
+
+#### `equity`: one of
+
+**`{"model": "chip_ev"}`**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `rake` | object |  |  |  |
+
+**`{"model": "satellite"}`**
+
+A satellite: the top seats places each win a seat worth seat_value, then extra (bubble cash, best first). ICM with those flat prizes: of this table, or with other_stacks of the whole field (as mtt_icm).
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seats` | integer | yes |  | Places that win a seat. |
+| `seat_value` | number | yes |  | In the unit of the prizes. |
+| `extra` | array of number |  | `[]` |  |
+| `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
+| `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
+| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
+
+**`{"model": "mtt_icm"}`**
+
+ICM for one table of a larger tournament.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `payouts` | array of number | yes |  | All prizes from first place down. |
+| `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
+| `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
+| `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer. "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. "auto" is decided anew for every solve; "hrc" and "de" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method. |
+
+**`{"model": "continuation"}`**
+
+Tournament continuation values (experiment E1, results/experiments_2026-12-14.md): the stacks after the hand are valued by solving the rest of the tournament (push/fold at these blinds and ante, value iteration over a grid of stacks) for the last 2 to 4 players instead of the ICM formula; with more players left, ICM. The table is solved when the hand is (about a minute for 3 players on 11 cores) and kept for this process. Better than ICM and FGS when evaluated in that model.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `payouts` | array of number | yes |  | Prizes from first place down. |
+| `players` | integer |  |  | Most players solved (default: the players at the table, at most 3; 4 takes much longer). |
+| `steps` | integer |  | `60` | Grid steps of the chips in play with 3 players (heads-up 8/3 as many, 4 players 24); stacks between grid points are interpolated. |
+| `max_active` | integer |  | `2` | Players in a pot in the solved future hands (2: about 10x faster, a third player folds after a jam and a call). |
+
+**`{"model": "fgs"}`**
+
+Future Game Simulation: ICM after playing out the next hands with approximate strategies, so that upcoming blinds are accounted for. Slower with each level of depth.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `payouts` | array of number | yes |  | Prizes from first place down. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
+| `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
+
+**`{"model": "icm"}`**
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `payouts` | array of number | yes |  | Prizes from first place down. |
+| `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
+
+#### `bunching`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `folded` | array of object |  |  | Each folded player: {seat (a name, for the report), range}. range: range text ("22-55,A2o-A8o", weights as "AKo:0.5"), {"combos": [1326 weights]}, {"classes": [169 weights, grid order AA AKs .. 22]} or {"gtow": {..}}. Ranges must be suit-symmetric (the same weight for every combo of a class). |
+| `default` | "8max" |  |  | theta's default folding ranges (with in_pot and depth_bb): seats before the opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open. |
+| `players` | integer |  |  | With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8. |
+| `raiser` | string |  |  | With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to (behind a limper: as facing that seat's open). |
+| `limped` | boolean |  |  | With default: somebody limped in before any raise. The charts have no limped pots: the seats behind the limper fold as they do to its open. |
+| `three_bettor` | string |  |  | With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out. |
+| `left_out` | array of string |  |  | With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random. |
+| `dead_sb` | boolean |  |  | With default: nobody sits in the small blind (players counts the others). |
+| `in_pot` | array of string |  |  | With default: the seats that saw the flop, our names (U9 U8 U7 LJ HJ CO BTN SB BB). |
+| `depth_bb` | number |  |  | With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100). |
+| `from_gtow` | object |  |  |  |
+| `from_preflop` | object |  |  | The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line). |
+| `reason` | string |  |  | With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer). |
+| `by_default` | boolean |  |  | The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays). |
+| `read_from` | object |  |  | In a save's settings: what kind of source the folded ranges were read from, and its line (theta fills it in; the ranges themselves are kept, never a path). |
+| `method` | "marginal" \| "separable" \| "exact" \| "none" |  |  | marginal (default): each hand's own weight, ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; none: off. Multiway is always marginal. |
+| `counting` | any |  |  | "auto" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |
 
 #### `seats`: fields
 
@@ -1727,6 +1887,16 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `left_out` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | Seats that folded after putting chips in. |
 | `dead_sb` | boolean |  |  | Nobody sat in the small blind. |
 
+#### `locks` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `line` | string |  |  |  |
+| `player` | string \| integer | yes |  | name or index |
+| `strategy` | object | yes |  | action token -> range |
+| `combos` | string \| array of number |  |  | range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights |
+| `until_iteration` | integer |  |  | Iterations. |
+
 
 ## postflop_load_multiway
 
@@ -1739,15 +1909,16 @@ Open a multiway game saved by postflop_solve_multiway (save: a .theta file of ki
 | `file` | string | yes |  | A multiway .theta file (postflop_solve_multiway with save). |
 | `iterations` | integer |  | `0` | More iterations after the saved ones (0: read the saved solution as it is). |
 | `target_exploitability` | number |  |  | With iterations: stop when every player's gain is at most this % of the pot (default: the saved setting). |
-| `check_every` | integer |  |  |  |
+| `check_every` | integer |  |  | Iterations between two looks at the accuracy. |
 | `lines` | array of string |  |  | Full reports of these decisions (as postflop_solve_multiway). |
 | `hand_evs` | boolean |  |  |  |
-| `detail_depth` | integer |  |  |  |
-| `threads` | integer |  |  |  |
-| `memory_limit_mb` | number |  |  |  |
+| `detail_depth` | integer |  |  | 0 or more. |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
+| `memory_limit_mb` | number |  |  | MB. |
 | `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer. |
 | `save` | string |  |  | Write the game again (after the new iterations) to this .theta file. |
 | `save_precision` | "f32" \| "strategy16" |  |  |  |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## gtow_range
@@ -1796,6 +1967,7 @@ HRC's "Start Hand from Save File" and its "Hand Config" save, without the wizard
 | `settings` | object |  |  | The same from a settings object itself (the content of settings.json: handdata, eqmodel, treeconfig, engine). |
 | `nash` | object |  |  | The other direction: arguments of the nash operation, turned into the settings HRC's wizard would store for them. |
 | `save` | string |  |  | Write the settings to this file as HRC's "Hand Config" (.json), which HRC's "Start Hand from Save File" and its default hand config preference read. |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 
 ## rename_hand
@@ -1836,6 +2008,7 @@ HRC's "Add Postflop Strategy Data" for a saved Monte Carlo hand (.hrcz): the pos
 | `path` | string | yes |  | A complete save (.hrcz). |
 | `save` | string |  |  | Where to write the converted hand. Default: over the file itself. |
 | `check` | boolean |  | `false` | Only report: how many postflop decisions store no averaged strategies, and HRC's warning for them. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## change_abstraction
@@ -1847,9 +2020,10 @@ HRC's "Change Postflop Abstraction" for a saved Monte Carlo hand (.hrcz): other 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `path` | string | yes |  | A complete save (.hrcz) of a whole hand solved with postflop betting. |
-| `abstraction` | string \| integer \| array |  |  | The new bucket counts, as nash's abstraction: "512", "1024,256,256" (flop, turn, river) or "default". Left out: only the hand's current abstractions and the available ones are listed. |
+| `abstraction` | string \| integer \| array of integer |  |  | The new bucket counts, as nash's abstraction: "512", "1024,256,256" (flop, turn, river) or "default". Left out: only the hand's current abstractions and the available ones are listed. |
 | `save` | string |  |  | Where to write the changed hand. Default: over the file itself. |
 | `check` | boolean |  | `false` | Only report what would be reset. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## fgs_depth
@@ -1877,7 +2051,7 @@ The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factor
 | `path` | string |  |  | A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; or give stacks and equity. |
 | `stacks` | array of number |  |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
 | `big_blind` | number |  |  | Accepted as nash takes it; only FGS and continuation go by the blinds. |
-| `small_blind` | number |  |  |  |
+| `small_blind` | number |  |  | The small blind, in chips. |
 | `ante` | number |  |  | FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
@@ -1885,6 +2059,7 @@ The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factor
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
 | `format` | "bf_csv" \| "rp_csv" \| "json" |  |  | bf_csv: "Copy BF as CSV", the grid of bubble factors rounded to two decimals. rp_csv: "Copy RP as CSV", the risk premiums in percent, 100 * (bf / (bf + 1) - 0.5), to one decimal. json: "Copy as JSON", the stacks in big blinds and the unrounded factors. Default: by the extension of file (.csv is bf_csv), else json. |
 | `file` | string |  |  | "Export Grid": write the text to this file (.json or .csv). |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 #### `equity`: one of
 
@@ -1900,12 +2075,12 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | integer | yes |  |  |
-| `seat_value` | number | yes |  |  |
+| `seats` | integer | yes |  | Places that win a seat. |
+| `seat_value` | number | yes |  | In the unit of the prizes. |
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` |  |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1974,6 +2149,7 @@ Organise a saved-ranges library or a structure library file as the bookmarks pan
 | `text` | string |  |  | paste: the clipboard text (what copy returned, or for ranges a range in HRC notation). |
 | `from` | array of string |  |  | import: the files to read (ranges: one). |
 | `to` | string |  |  | export: the file to write. |
+| `overwrite` | boolean |  | `false` | export: replace the file if there is one. |
 
 
 ## mtt_stacks
@@ -2051,7 +2227,7 @@ The Sims Library: list and search ready-made solutions from theta's library fold
 | `query` | string |  |  | A search read into filters: seats (U9..BB), depth (25bb), format (ICM, chipEV, cash, bounty), stage (near bubble, bubble, ITM, final table), players (8-max, 6-max, HU), source (theta, GTOW, Octopi, range library), decision (open, limp, 3-bet, 4-bet); other words must be in the spot's name. The tokens read come back in tokens. |
 | `format` | "cash" \| "chipev" \| "icm" \| "bounty" |  |  |  |
 | `stage` | "near_bubble" \| "bubble" \| "itm" \| "final_table" \| "other" |  |  |  |
-| `players` | integer |  |  |  |
+| `players` | integer |  |  | 0 or more. |
 | `depth` | number |  |  | Stack depth in big blinds. |
 | `kind` | "open" \| "vs_limp" \| "vs_open" \| "vs_3bet" \| "vs_4bet" \| "vs_5bet" |  |  |  |
 | `sources` | array of ("theta" \| "range_library" \| "gtow" \| "octopi") |  |  | Sources shown (default all). The tree's counts follow them. |
@@ -2175,7 +2351,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `model` | string \| object | yes |  | A model name or profile. |
 | `player` | "oop" \| "ip" |  | `"ip"` | Who plays as the model. |
 | `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | The preflop raiser. |
-| `trust` | number |  |  |  |
+| `trust` | number |  |  | How far the model is believed: 0 not at all, 1 fully. |
 | `fit` | "folds" \| "ev" \| "scale" |  | `"folds"` | As postflop_play_as_model's. |
 | `dir` | string |  |  |  |
 
@@ -2198,7 +2374,7 @@ Review the hero's decisions in hand histories against theta's solves (My Hands):
 | `accuracy` | number |  | `1.5` | Postflop solves: % of the pot. |
 | `max_iterations` | integer |  | `200` | Postflop solves: iterations at most (the time budget). |
 | `ranges` | object |  |  | Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet. |
-| `threads` | integer |  |  |  |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 | `bunching` | "none" |  |  | none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (the blinds' aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. Seats that folded to a 3-bet folded nearly everything and are left out. postflop_bunching counts both. |
 | `why` | boolean |  | `true` | At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, denial, draw = called by better) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision. |
 | `postflop_icm` | boolean |  |  | Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot). |
@@ -2256,11 +2432,11 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 |---|---|---|---|---|
 | `spot` | object | yes |  | As postflop_report's spot (postflop_solve's arguments without board). |
 | `flops` | any |  |  | As postflop_report's flops (default "quick" here). |
-| `limit` | integer |  |  |  |
+| `limit` | integer |  |  | 0 or more. |
 | `sizes` | array of number |  |  | Candidate sizes, % of the pot (default 25, 33, 50, 75, 125). |
 | `player` | "oop" \| "ip" |  | `"oop"` | Whose flop bet: OOP's first bet, or IP's bet after a check. |
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
-| `threads` | integer |  |  |  |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 | `device` | "auto" \| "cpu" \| "gpu" \| "both" |  | `"auto"` | Where the flops are solved, as postflop_report's device. |
 | `lead_raise` | string |  |  | IP's raise against a lead where the tree has all-in only, as postflop_report's lead_raise. |
 | `refresh` | boolean |  | `false` | Solve every flop again, also where the same report was made before. |
@@ -2288,7 +2464,7 @@ Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with
 | `rounds` | integer |  | `2` | Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree. |
 | `accuracy_of` | "largest gain" \| "mean gain" |  | `"largest gain"` | What the accuracy is held against in a 2-way pot (two players left in the hand, however many were dealt in). "largest gain": the solve stops when every player's mistake is within the accuracy (what the player could still win by switching to the best response). "mean gain": it stops when the average of the two is, as every solve did until 2026-12-28: fewer iterations, and one player's mistake can then be up to twice the accuracy. The answer always has both numbers (exploitability_pct is the average, worst_gain the largest). Pio's own algorithms and its text commands stop by the average whatever is set here, as Pio does; pots with three and more players by the largest gain. |
 | `accuracy` | number |  |  | Every solve's target, % of the pot (default: the spot's, else 0.5). |
-| `max_iterations` | integer |  |  |  |
+| `max_iterations` | integer |  |  | Iterations. |
 | `min_use` | number |  | `0.002` | Sizes used less than this share of the slot's decisions are dropped before any measure. |
 | `handle` | string |  |  | The simplified solve's handle (default: a new one). |
 | `choose_raises` | boolean |  | `true` | Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu). |
@@ -2331,9 +2507,9 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args). |
+| `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" \| "arguments" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args); arguments: what a report was asked (id). |
 | `args` | object |  |  | add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...). |
-| `id` | integer |  |  | remove, result: the report's number (from add or list). |
+| `id` | integer |  |  | remove, result, arguments: the report's number (from add or list). stop: the report meant; refused when another one runs. |
 | `label` | string |  |  | add: a name for the list (default: pot, stack and flops). |
 | `summary` | boolean |  | `false` | result: leave out the per-flop rows. |
 
@@ -2453,7 +2629,7 @@ Exploit view of a solved 2-way postflop spot (theta's kernel): at a decision, ea
 | `handle` | string | yes |  | A spot from postflop_solve or postflop_load. |
 | `line` | string | yes |  | The decision, as postflop_node's line. |
 | `hands` | boolean |  | `true` | Every hand (1326 names) with its best action, values and gain. |
-| `threads` | integer |  |  |  |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 
 
 ## postflop_trust
@@ -2471,8 +2647,8 @@ Exploit view of a solved 2-way postflop spot (theta's kernel): at a decision, ea
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
 | `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
 | `max_iterations` | integer |  |  | Iterations at most per level (0: set the level only; the default without a level, trust off). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
-| `check_every` | integer |  |  |  |
-| `threads` | integer |  |  |  |
+| `check_every` | integer |  |  | Iterations between two looks at the accuracy. |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 
 
 ## postflop_resolve
@@ -2487,7 +2663,7 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
 | `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
 | `max_iterations` | integer |  |  | More iterations at most. Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
-| `check_every` | integer |  |  |  |
+| `check_every` | integer |  |  | Iterations between two looks at the accuracy. |
 | `from_start` | boolean |  | `false` | Solve again from iteration 0, the nodelocks kept: for a spot whose file holds the strategies only (file_info.contents "strategy"), which cannot be gone on from. |
 
 
@@ -2504,7 +2680,7 @@ Why a hand bets, at a decision of a solved 2-way postflop spot (theta's kernel):
 | `base` | string |  |  | The action to compare with (as in a line: "fold", "check", "call", "bet 33", or a token): any action quieter than the target (fold, then check or call, then bets and raises by size). Default: the check or call quieter than the target, else the fold. |
 | `target` | string |  |  | The action to explain ("bet 75", "allin", "call", a token), louder than the base. Default: the bet or raise the range uses most. A call has no reply: its gain over the fold splits into value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses) and bloat (ahead, still loses), and each hand's kind is a kind of call (closes: true). |
 | `hands` | boolean |  | `true` | Every hand of the range with its split. |
-| `threads` | integer |  |  |  |
+| `threads` | integer |  |  | Threads; 0: THETA_THREADS, else every core. |
 | `aside` | boolean |  | `true` | Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched. |
 
 
@@ -2544,6 +2720,7 @@ The exploit ladders of an open postflop spot (postflop_ladder; saved in its .the
 | `format` | "json" \| "csv" |  | `"json"` | With index: the export's format (the text of the reply; file writes it). |
 | `file` | string |  |  | With index: write the export to this file. |
 | `remove` | boolean |  | `false` | With index: forget the ladder (its step trees stay on disk). |
+| `overwrite` | boolean |  |  | Replace the file if there is one; without it that is refused. |
 
 
 ## play_new
@@ -2574,11 +2751,11 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `preset` | "turbo" \| "hyper" \| "live" |  |  |  |
-| `starting_stack` | integer |  |  |  |
+| `starting_stack` | integer |  |  | Chips. |
 | `levels` | array of object |  |  |  |
 | `csv` | string |  |  |  |
-| `level_minutes` | number |  |  |  |
-| `level_hands` | integer |  |  |  |
+| `level_minutes` | number |  |  | Minutes. |
+| `level_hands` | integer |  |  | Hands. |
 | `count_thinking` | boolean |  |  |  |
 
 
@@ -2765,6 +2942,6 @@ Play as model on a solved 2-way postflop spot (theta's kernel): lock a player mo
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
 | `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
 | `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: the spot's own limit, at least 2000 on a flop and 1200 on a turn or a river. |
-| `check_every` | integer |  |  |  |
+| `check_every` | integer |  |  | Iterations between two looks at the accuracy. |
 | `dir` | string |  |  | The models folder. |
 | `fit` | "folds" \| "ev" \| "scale" |  | `"folds"` | How the model's numbers are put on the solved strategy. folds: the folds go to the hands that lose least by folding, each combo by its own EVs against the other range (blockers count; where two EVs are closer than the solve's own accuracy, the hands it folds more often itself first), then raises are scaled within what goes on, and bets by one factor for every hand. ev: bets and raises by smallest EV loss too; not the default, as an action the solve never takes has no settled EV. scale: every hand by one factor, folds too (the only way until 2026-12-28). With all, a hand nothing in the other range beats never folds on the river. |

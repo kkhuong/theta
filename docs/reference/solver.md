@@ -559,8 +559,9 @@ like the others; `subtree_hu_flop_ir_frequency_lock.json`).
 after the flop of a solved hand and a board, and the wizard sets up the calculation by itself.
 `theta subtree-from` (operation `subtree_from`) does that for a saved hand:
 
-    theta nash --stacks 2000,2000 --blinds 100,50,0 --engine mc --tree simple --postflop basic --save hand.hrcz
-    theta subtree-from hand.hrcz --node 'R250, C150' --board Ks9c7h --postflop basic --save flop.hrcz
+    theta nash --stacks 2000,2000 --blinds 100,50,0 --engine mc --tree simple \
+        --tree-settings '{"preflop_sizes":["2.5bb","all-in"],"allowed_flats_per_raise":[1,1]}' --postflop basic --save hand.hrcz
+    theta subtree-from hand.hrcz --node 'R250, C150, X' --board Ks9c7h --postflop basic --save flop.hrcz
 
 - `--node` is the decision (its path, or its position among the decisions) and `--board` the board
   on that decision's street: three, four or five cards. The file may itself be a postflop
@@ -1115,7 +1116,7 @@ A script tree takes the postflop settings (`postflop_max_bet`, ..) in `tree` its
     theta nash --cash wa-1-3 --stacks 300,300,300,300,300,300 --tree simple \
         --tree-settings '{"preflop_sizes":["3bb","3x","2.5x","all-in"],"allowed_flats_per_raise":[0,1,1,0,0]}' \
         --engine mc --postflop basic
-    theta nash --cash wa-3-5-10 --cash-straddle --stacks 1500,1500,1500 --tree general --engine mc --postflop basic
+    theta nash --cash wa-3-5-10 --cash-straddle --stacks 1500,1500,1500,1500 --tree general --engine mc --postflop basic
     theta nash --stacks 500,500 --blinds 2,1,0 --tree general --max-bet 100 --max-raises 3 --bet-increment 1
     theta call nash '{"stacks":[300,300],"big_blind":3,"small_blind":1, "ante": 0,"engine":"monte_carlo",
                     "tree":{"type":"simple","max_bet":300,"max_raises_per_street":3,"bet_increment":1},
@@ -1510,7 +1511,7 @@ seat a player model that takes the action and solve again); the pages show both,
 player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
-**Solving a rare spot** (`rare_spots`, `crates/theta-preflop/src/mc/rarespots.rs`). More deals of the whole hand hardly help: one in
+**Solving a rare spot** (`rare_spots`; which decisions: `crates/theta-study/src/rarespots.rs`, the deals: `crates/theta-preflop/src/mc/aimed.rs`). More deals of the whole hand hardly help: one in
 thousands gets there. Deals aimed at the decision do: 400,000 of them (`rare::AIMED_DEALS`).
 
 A rare decision is not solved alone. Say SB re-raises BTN's raise, BTN goes all in, and SB's answer to that has too few deals. If only SB gets them, against the range
@@ -1528,7 +1529,7 @@ cards of its own from the call's `seed`.
 
 `"all"` is the pass over every such decision. It is off by default. It takes one family of rare decisions after the other, each whole or not at all: stopped, the one it was at
 is put back to the last bit (in the middle of the rounds a decision that was solved before knows less than it did, against others who are half solved). Started again
-it does the rest, and on one thread comes to the same as never having stopped (`mc/rarespots.rs`, tests). In the middle of a family the hand is half learnt
+it does the rest, and on one thread comes to the same as never having stopped (`mc/aimed.rs`, tests). In the middle of a family the hand is half learnt
 (`McSolver::is_half_learnt`): no file is written of it. A live session holds a save back until the family is done, and writes the hand before the pass begins, as `--save` does. `rare_pass` counts what all passes over the hand finished.
 It can take many times as long as the solve, so it first times a few families (about a second; taken back) and says how long it will take; `"time"` says only that. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and

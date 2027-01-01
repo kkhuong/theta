@@ -17,6 +17,7 @@ schemas and wrap their `Output`.
 | `report_queue` | `report_queue`: reports run one after another, kept across runs |
 | `myhands` | `my_hands`: the hero's imported hands graded against theta's solves |
 | `linestats` | `line_stats`, `line_stats_control`: HRC's Line EV Sampling of a saved Monte Carlo hand (the sampling, its sessions, the panel's text; theta-api opens the hand) |
+| `rarespots` | `rare_spots` of `nash` and `load`: which decisions deals are aimed at, one or all that are not solved yet (the deals: `theta_preflop::mc::aimed`) |
 | `models` | Player models: profiles and presets (`model_*`), raise corrections, the VAULT builder (`model_from_vault`), models on preflop seats (`nash` `models`), play as model postflop (`postflop_play_as_model`'s fitting) |
 | `review` | The review of imported hands against push/fold Nash ranges (`review_hands`): what the FGS review needs of a parsed hand |
 | `plots` | HRC's node plots of a hand of the enumerated engine as data (`nash` `plots`: hot/cold equity, range vs hands, players and best response); theta-api finds the decisions and actions they name |

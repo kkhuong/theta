@@ -317,11 +317,11 @@ fn a_full_disk_after_a_solve() {
     full::set(&copy, true);
     for (op, from, key) in [("postflop_load_multiway", "file", "save"), ("load", "path", "save"), ("load", "path", "save_viewer")] {
         let source = d.join(if op == "load" { "nash.theta" } else { "postflop_solve_multiway.theta" });
-        let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy()}), key, &copy)).map(|o| o.text).unwrap_err();
+        let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy(), "overwrite": true}), key, &copy)).map(|o| o.text).unwrap_err();
         assert!(e.contains("No space"), "{op} {key}: {e}");
     }
     // A selected branch is solved without a deal of the whole tree being counted: solved all the same.
-    let branch = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "solve_branch": {"node": 1, "iterations": 300}});
+    let branch = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "overwrite": true, "solve_branch": {"node": 1, "iterations": 300}});
     for threads in [1, 2] {
         let mut a = with(&branch, "save", &copy);
         a["threads"] = json!(threads);
@@ -329,11 +329,11 @@ fn a_full_disk_after_a_solve() {
         assert!(unsaved::why(&out.json).is_some(), "{threads} threads");
     }
     // So is what a step found.
-    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "steps": [{"best_response": {"node": 0, "action": 1}}]});
+    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "overwrite": true, "steps": [{"best_response": {"node": 0, "action": 1}}]});
     let out = theta_api::call("load", &with(&steps, "save", &copy)).unwrap_or_else(|e| panic!("a step's answer was thrown away: {e}"));
     assert!(unsaved::why(&out.json).is_some());
     // Solved further: the answer again.
-    let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "iterations": 10}), "save", &copy);
+    let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "overwrite": true, "iterations": 10}), "save", &copy);
     assert!(unsaved::why(&call("postflop_load_multiway", further)).is_some());
     full::set(&copy, false);
     assert_eq!(std::fs::read(&copy).unwrap(), b"another spot");

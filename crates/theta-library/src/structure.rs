@@ -481,17 +481,14 @@ impl StructureEditor {
         if p.is_empty() {
             return Ok(Some("Define at least one payout.".into()));
         }
-        for i in 1..p.len() {
-            if p[i] > p[i - 1] {
-                return Ok(Some(format!(
-                    "Payout for place {} can't be larger than for place {}.",
-                    i + 1,
-                    i
-                )));
-            }
-        }
-        Ok(None)
+        Ok(prize_that_rises(&p))
     }
+}
+
+/// HRC's message where a place has a larger prize than the one before it.
+pub fn prize_that_rises(payouts: &[f64]) -> Option<String> {
+    let place = payouts.windows(2).position(|p| p[1] > p[0])? + 1;
+    Some(format!("Payout for place {} can't be larger than for place {place}.", place + 1))
 }
 
 /// `DoubleStream.sum()`: Kahan summation, with the plain sum as the result
@@ -827,12 +824,6 @@ pub fn read_library(path: &Path) -> Result<StructureFolder, String> {
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     parse_structures(&text).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// `writeStructure`: writes a library file through a temporary file next to it.
-pub fn write_library(path: &Path, folder: &StructureFolder) -> Result<(), String> {
-    theta_runtime::files::write_whole(path, save_structures(folder))
-        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Name of the file with HRC's built-in structures, in the data directory.

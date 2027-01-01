@@ -14,6 +14,7 @@ mod archive;
 mod bunching;
 pub mod cache;
 mod convert;
+mod door;
 pub mod models;
 mod study_host;
 pub use theta_study::cash;
@@ -57,6 +58,13 @@ pub use nash::realize_solve_flop;
 pub struct Output {
     pub json: Value,
     pub text: String,
+}
+
+impl Output {
+    /// Whether the operation was told to stop, and this is what it had by then.
+    pub fn was_stopped(&self) -> bool {
+        theta_runtime::control::was_stopped(&self.json)
+    }
 }
 
 impl From<theta_study::Output> for Output {
@@ -356,7 +364,7 @@ pub fn operations() -> Vec<Operation> {
                           bounties), node locks, estimate_only first. Returns each player's EV and best-response gain \
                           and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
                           how far from one it is.",
-            input_schema: postflop::multiway_schema(),
+            input_schema: postflop::multiway::schema(),
         },
         Operation {
             name: "postflop_load_multiway",
@@ -389,6 +397,7 @@ pub fn operations() -> Vec<Operation> {
     list.extend(models::operations());
     cache::document(&mut list);
     mode::document(&mut list);
+    door::document(&mut list);
     list
 }
 
@@ -409,12 +418,15 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// every parallel part inside, down to FGS and DE-ICM, stays within it
 /// ([`theta_preflop::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
 ///
+/// The arguments are held to the operation's schema first ([`door`]): a value it does not allow is refused with the field's name.
+///
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 ///
 /// `postflop_solve` and `nash` take a study mode (`mode`: fast or default, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
+    let args = &*door::enter(name, args)?;
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
     // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
@@ -422,6 +434,17 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
         return mode::call(name, args, m);
     }
     cache::through(name, args, |args| call_uncached(name, args))
+}
+
+/// Lets every call of this program write over files without asking: `theta --replace`.
+pub fn replace_files() {
+    door::replace_all();
+}
+
+/// Goes on with the work that waited when the program ended (the report queue). For a program that stays, as it starts.
+pub fn resume() {
+    study_host::install();
+    theta_study::report_queue::resume();
 }
 
 /// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
@@ -443,6 +466,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     let (result, warnings) =
         theta_preflop::resources::with_threads(threads, || theta_preflop::range_warn::collect(|| call_op(name, args)));
     let mut out = result?;
+    say_stopped(&mut out);
     if !warnings.is_empty() {
         let list: Vec<Value> = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
         if let Some(obj) = out.json.as_object_mut() {
@@ -453,6 +477,15 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
         }
     }
     Ok(out)
+}
+
+/// An operation that was told to stop says so in one place whatever it is: `"cancelled": true` in the answer itself (a solve has it in its `run`
+/// too), and a line of the text.
+fn say_stopped(out: &mut Output) {
+    if out.was_stopped() {
+        theta_runtime::control::mark_stopped(&mut out.json, true);
+        out.text.push_str("\nstopped: this is what was done so far");
+    }
 }
 
 fn call_op(name: &str, args: &Value) -> Result<Output, String> {
