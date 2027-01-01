@@ -220,24 +220,6 @@ pub const UNIT_SECONDS: f64 = 2.9e-9;
 ///
 /// An end with three players in under ICM and bounties (`showdown::semi`), in parts of the 2026-12-14 model.
 const SEMI_SCALE: f64 = 0.3;
-/// A 4-player terminal (`showdown/four.rs`), work units per hand of all players: where the traverser can win by his hand,
-/// and where his payoff is one number. These and the pairs below: fitted to rivers of 50 and 450 hands a player
-/// (results/four_way_2027-01-01).
-const FOUR_SHOWDOWN: f64 = 47.0;
-const FOUR_FLAT: f64 = 15.0;
-/// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): per pair of a hand of the
-/// traverser and an opponent's, and per opponents' hand up to `FOUR_GATHERING` of them (the table of gathered pairs: few hands touch little of it).
-const FOUR_PAIR: f64 = 1.3;
-const FOUR_GATHER: f64 = 80.0;
-const FOUR_GATHERING: f64 = 100.0;
-/// Gone through deal by deal instead, where there are few (`showdown::FEW_DEALS`): per deal.
-const FOUR_DEAL: f64 = 1.0;
-/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it. The estimate is then 0.6 to 2.6 times
-/// the measured time (results/four_way_2027-01-01, "The estimate").
-const FOUR_FEW: f64 = 0.35;
-
-/// A hand beside which the others' hands weigh less than this has no EV: its values are f32, which hold nothing under 1e-38, and lose digits near it.
-const LEAST_DEALT: f32 = 1e-32;
 
 /// `showdown::fast` (chip EV, 2 or 3 players), for each card and hand.
 const CHIPS: f64 = 0.38;
@@ -247,6 +229,25 @@ const FOLD: f64 = 0.4;
 /// A kept all-in, work units per set of hands (`kept.rs`): 0.4 billionths of a second on the Xeon of results/multiway_walk_2027-01-01, where a unit
 /// takes about 4.
 const KEPT_SET: f64 = 0.1;
+
+/// A 4-player end (`showdown/four.rs`), work units for each hand of all players: where the traverser can win by his hand, and where his payoff is one
+/// number. These and the ones below are set against 24 spots, where the estimate is 0.6 to 1.6 times the measured time (results/four_way_2027-01-01,
+/// "The estimate").
+const FOUR_SHOWDOWN: f64 = 40.0;
+const FOUR_FLAT: f64 = 10.0;
+/// The part of those two that is left where an opponent has few hands (`showdown::FEW_HANDS`), and what each of them adds to it.
+const FOUR_FEW: f64 = 0.16;
+const FOUR_FEW_MORE: f64 = 0.0095;
+/// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): for each pair of a hand of the traverser and an
+/// opponent's, and for each opponents' hand up to `FOUR_GATHERING` of them (the table of gathered pairs: few hands touch little of it).
+const FOUR_PAIR: f64 = 1.8;
+const FOUR_GATHER: f64 = 12.0;
+const FOUR_GATHERING: f64 = 100.0;
+/// Gone through deal by deal instead, where there are few (`showdown::FEW_DEALS`): for each deal.
+const FOUR_DEAL: f64 = 2.3;
+
+/// A hand beside which the others' hands weigh less than this has no EV: its values are f32, which hold nothing under 1e-38, and lose digits near it.
+const LEAST_DEALT: f32 = 1e-32;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
@@ -422,7 +423,7 @@ impl WorkCount<'_> {
         };
         let now_settled: Vec<usize> = (0..n).filter(|&p| self.payoffs == Payoffs::Chips && has_folded(p)).collect();
         let walks = (n - now_settled.len()) as f64;
-        let folds: f64 = now_settled.iter().filter(|p| !settled.contains(p)).map(|&p| FOLD * self.price_of_chips(p)).sum();
+        let folds: f64 = now_settled.iter().filter(|p| !settled.contains(p)).map(|&p| self.price_of_fold(p)).sum();
         let (priced, kept) = match (priced, runouts::all_in_payoff(node)) {
             (Priced::Once, Some(_)) if self.keep.has(board) => (Priced::Never, walks * self.sets * KEPT_SET),
             (Priced::Once, Some(_)) => (Priced::OnceForOrders(5 - board.count_ones()), 0.0),
@@ -455,6 +456,18 @@ impl WorkCount<'_> {
         CHIPS * (self.hands[trav] * 52.0 + (self.all_hands - self.hands[trav]) * 3.0)
     }
 
+    /// An end where `trav`'s payoff is one number.
+    fn price_of_fold(&self, trav: usize) -> f64 {
+        if self.hands.len() == 4 { self.price_of_sweeps(trav, FOUR_FLAT) } else { FOLD * self.price_of_chips(trav) }
+    }
+
+    /// Four players: the count that asks only whether each opponent's hand is weaker, equal or stronger.
+    fn price_of_sweeps(&self, trav: usize, a_hand: f64) -> f64 {
+        let fewest = (0..4).filter(|&p| p != trav).map(|p| self.hands[p]).fold(f64::MAX, f64::min);
+        let part = if fewest <= FEW_HANDS as f64 { FOUR_FEW + FOUR_FEW_MORE * fewest } else { 1.0 };
+        self.all_hands * a_hand * part
+    }
+
     /// The end `t` for `trav`.
     fn price(&self, t: &TerminalNode, trav: usize) -> f64 {
         let (n, own) = (self.hands.len(), self.hands[trav]);
@@ -464,21 +477,25 @@ impl WorkCount<'_> {
             // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
             SEMI_SCALE * (own * 150.0 + opponents * 6.0)
         } else if n >= 4 {
-            let folded = self.ends[t.pay as usize].folded[trav];
-            let showdown = t.active >= 2;
-            let by_order = prizes && showdown && (t.active >= 3 || folded);
-            if by_order && self.sets <= FEW_DEALS as f64 {
-                return self.all_hands * FOUR_FLAT + self.sets * FOUR_DEAL;
-            }
-            let few = (0..n).any(|p| p != trav && self.hands[p] <= FEW_HANDS as f64);
-            let sweep = if showdown && !folded { FOUR_SHOWDOWN } else { FOUR_FLAT };
-            let pairs = if by_order { FOUR_PAIR * own * opponents + FOUR_GATHER * opponents.min(FOUR_GATHERING) } else { 0.0 };
-            self.all_hands * sweep * if few { FOUR_FEW } else { 1.0 } + pairs
+            self.price_of_four(t, trav)
         } else if t.river == u32::MAX {
-            FOLD * self.price_of_chips(trav)
+            self.price_of_fold(trav)
         } else {
             self.price_of_chips(trav)
         }
+    }
+
+    /// The end `t` of four players for `trav` (`showdown.rs` says which count runs when).
+    fn price_of_four(&self, t: &TerminalNode, trav: usize) -> f64 {
+        let (own, opponents) = (self.hands[trav], self.all_hands - self.hands[trav]);
+        let (showdown, folded) = (t.active >= 2, self.ends[t.pay as usize].folded[trav]);
+        let order_counts = self.payoffs == Payoffs::Prizes && showdown && (t.active >= 3 || folded);
+        if order_counts && self.sets <= FEW_DEALS as f64 {
+            return self.all_hands * FOUR_FLAT + self.sets * FOUR_DEAL;
+        }
+        let sweeps = self.price_of_sweeps(trav, if showdown && !folded { FOUR_SHOWDOWN } else { FOUR_FLAT });
+        let by_pairs = FOUR_PAIR * own * opponents + FOUR_GATHER * opponents.min(FOUR_GATHERING);
+        sweeps + if order_counts { by_pairs } else { 0.0 }
     }
 }
 
@@ -1493,7 +1510,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
         }
     }
     if let Some(t) = ctx.end_for(node, trav) {
-        // (One end of four players can take long: a stop does not wait for the rest of them.)
+        // (One end can take seconds: `showdown/hardly_dealt.rs`.)
         if ctx.given_up() {
             return out.fill(0.0);
         }

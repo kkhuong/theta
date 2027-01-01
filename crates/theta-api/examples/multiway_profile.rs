@@ -150,9 +150,9 @@ fn main() {
         }
         let mut h = 0xcbf29ce484222325u64;
         fingerprint(&g.root, &mut h);
-        println!("iterations (s, {threads} threads): {:?}, all {:.4}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>(), times.iter().sum::<f64>());
         let mean = times.iter().sum::<f64>() / times.len() as f64;
-        println!("mean iteration {mean:.6} s; the estimate says {:.6} s before the computer's own speed (`theta tune`, postflop_estimate_scale)", said.cpu_seconds_per_iteration);
+        println!("mean iteration {mean:.6} s; the estimate says {:.6} s of processor time before the computer's own speed (`theta tune`, postflop_estimate_scale)", said.cpu_seconds_per_iteration);
+        println!("iterations (s, {threads} threads): {:?}, all {:.4}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>(), times.iter().sum::<f64>());
         println!("fingerprint of the regrets and sums after {iters}: {h:016x}");
         let t0 = Instant::now();
         let (ev, gain) = g.exploitability();

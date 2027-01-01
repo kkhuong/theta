@@ -150,9 +150,9 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
 0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
-n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 47 x all players' hands at a showdown
-the traverser is in, 15 x elsewhere, both x 0.35 where an opponent has at most
-50 hands, and under ICM / bounties 1.3 x n_i x the opponents' hands + 8,000 more where their order matters),
+n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 40 x all players' hands at a showdown
+the traverser is in, 10 x elsewhere, both x (0.16 + 0.0095 x the fewest hands of an opponent) where that is at most
+50, and under ICM / bounties 1.8 x n_i x the opponents' hands + at most 1,200 more where their order matters),
 plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
 by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
 against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
