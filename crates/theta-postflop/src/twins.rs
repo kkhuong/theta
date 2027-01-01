@@ -93,9 +93,22 @@ pub(crate) struct Seat<'a> {
     pub swaps: &'a [Option<Vec<u32>>],
 }
 
+/// What a game reads through suit swaps, all of it checked: the tables of every seat ([`swaps`]) and every deal of its tree ([`deal`]). `deals` walks the
+/// tree and gives each one to the check: the board, the cards built, those left out.
+pub(crate) fn of_a_game(
+    root: &[Card],
+    sym: &[bool; 6],
+    seats: &[Seat<'_>],
+    deals: impl FnOnce(&mut dyn FnMut(&[Card], &[Card], &[Mirror]) -> Result<(), Error>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    swaps(root, sym, seats)?;
+    let held = seats.iter().flat_map(|s| s.hands).fold(0u64, |m, &(a, b)| m | 1 << a | 1 << b);
+    deals(&mut |board, cards, left| deal(board, root.len(), cards, left, sym, held))
+}
+
 /// The swap tables of every seat: each its own inverse, taking every hand to the hand with the two suits swapped, of the same
 /// weight; and every swap the tree uses (`sym`) there for every seat and leaving the starting board as it is.
-pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), Error> {
+fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), Error> {
     let name = |pair: usize| {
         let (a, b) = pair_suits(pair as u8);
         let s = |x: u8| char::from(b"cdhs"[x as usize]);
@@ -149,7 +162,7 @@ pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl
 /// One deal: every card off the board comes exactly once, built (`cards`) or left out (`left`), and each card left out is the
 /// image of its twin under a swap that still holds after the cards dealt since the starting board (`board[root..]`), or a dead-card
 /// river: the twin's rank, in a suit that cannot flush, held by nobody (`held`: the cards some hand of some seat has).
-pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), Error> {
+fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), Error> {
     let on = || board.iter().map(|&c| card_str(c)).collect::<String>();
     let mut seen = board.iter().fold(0u64, |m, &c| m | 1 << c);
     for c in cards.iter().copied().chain(left.iter().map(|m| m.card)) {

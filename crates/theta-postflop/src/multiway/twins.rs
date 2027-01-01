@@ -86,9 +86,9 @@ impl Game {
         // Only the swaps the tree uses: another one takes some hands to hands nobody can hold.
         let swaps: Vec<Vec<Option<Vec<u32>>>> = ctx.perm.iter().map(|p| (0..6).map(|k| sym[k].then(|| p[k].clone())).collect()).collect();
         let seats: Vec<twins::Seat> = (0..ctx.n).map(|p| twins::Seat { hands: &hands[p], weights: &ctx.init[p], swaps: &swaps[p] }).collect();
-        twins::swaps(root, &sym, &seats)?;
-        let held = hands.iter().flatten().fold(0u64, |m, &(a, b)| m | 1 << a | 1 << b);
-        deals(&self.root, &mut root.clone(), &mut |board, c| twins::deal(board, root.len(), &c.cards, &left(c).collect::<Vec<_>>(), &sym, held))?;
+        twins::of_a_game(root, &sym, &seats, |check| {
+            deals(&self.root, &mut root.clone(), &mut |board, c| check(board, &c.cards, &left(c).collect::<Vec<_>>()))
+        })?;
         ctx.bunching.as_deref().map_or(Ok(()), |w| ctx.verify_weights(w))
     }
 }
