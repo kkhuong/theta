@@ -6,7 +6,7 @@ use super::draw_three::DrawThree;
 use super::error::SolveError;
 use super::net::Net;
 use super::rounds::SolvedRounds;
-use super::spot::{Choice, Line, Walk};
+use super::spot::{Choice, Line};
 use super::table::{TableSpec, TableStrategy};
 use crate::rules::Street;
 use crate::MAX_PLAYERS;
@@ -30,33 +30,39 @@ pub fn sizes() -> Vec<usize> {
     folder().map_or_else(Vec::new, |f| sizes_in(&f))
 }
 
-/// The strategy of a table of `players`, read once. None when this computer has none that can be read.
-pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
-    static READ: Mutex<Vec<(usize, Arc<TableStrategy>)>> = Mutex::new(Vec::new());
-    let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(s) = read.iter().find(|s| s.0 == players) {
-        return Some(s.1.clone());
+/// What is read once for a table size, and then kept.
+struct Read<T>(Mutex<Vec<(usize, Arc<T>)>>);
+
+impl<T> Read<T> {
+    fn get(&self, players: usize, read: impl FnOnce() -> Option<T>) -> Option<Arc<T>> {
+        let mut known = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(x) = known.iter().find(|x| x.0 == players) {
+            return Some(x.1.clone());
+        }
+        let new = Arc::new(read()?);
+        known.push((players, new.clone()));
+        Some(new)
     }
-    let s = Arc::new(
-        TableStrategy::open_filed(TableSpec::kept(players), &folder()?.join(file(players))).ok()?,
-    );
-    read.push((players, s.clone()));
-    Some(s)
+}
+
+/// The strategy of a table of `players`. None when this computer has none that can be read.
+pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
+    static READ: Read<TableStrategy> = Read(Mutex::new(Vec::new()));
+    READ.get(players, || {
+        let file = folder()?.join(file(players));
+        TableStrategy::open_filed(TableSpec::kept(players), &file).ok()
+    })
 }
 
 /// The net that says what follows draw 2, made by `scripts/badugi/draw_two_net.py`.
 const NET: &str = "draw2.net";
 
-/// That net for the strategy of a table of `players`, read once. None when this computer has none, or it is of another game.
+/// That net for the strategy of a table of `players`. None when this computer has none, or it is of another game.
 fn net(players: usize, strategy: &TableStrategy) -> Option<Arc<Net>> {
-    static READ: Mutex<Vec<(usize, Arc<Net>)>> = Mutex::new(Vec::new());
-    let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(net) = read.iter().find(|x| x.0 == players) {
-        return Some(net.1.clone());
-    }
-    let net = Arc::new(Net::open_for(strategy, &folder()?.join(NET)).ok()?);
-    read.push((players, net.clone()));
-    Some(net)
+    static READ: Read<Net> = Read(Mutex::new(Vec::new()));
+    READ.get(players, || {
+        Net::open_for(strategy, &folder()?.join(NET)).ok()
+    })
 }
 
 /// Solved rests kept of each sort, some hundred megabytes each.
@@ -127,33 +133,28 @@ pub fn exact(
     if !can_solve(players, strategy, line) {
         return None;
     }
-    let (spec, until) = (strategy.spec(), |s| strategy.until(line, s));
+    let spec = strategy.spec();
     let solve = || {
-        // What was solved last, and how `before` is reached by it.
-        let mut last: Option<Arc<SolvedRounds>> = None;
-        let walk = |last: &Option<Arc<SolvedRounds>>, before: &[Choice]| -> Result<Walk, _> {
-            last.as_ref()
-                .map_or_else(|| strategy.walk(before), |x| x.walk(before))
+        let (net, mut last) = (net(players, strategy), None::<(Street, Arc<SolvedRounds>)>);
+        // For the ranges that what was solved before brings, or the strategy where nothing was.
+        let walk = |last: &Option<(_, Arc<SolvedRounds>)>, before: &[Choice]| match last {
+            Some((_, x)) => x.walk(before),
+            None => strategy.walk(before),
         };
-        let (one, two, three) = (
-            until(Street::Draw1).zip(net(players, strategy)),
-            until(Street::Draw2),
-            until(Street::Draw3),
-        );
-        let mut found = None;
-        if let Some((before, net)) = &one {
+        for (street, kept) in [(Street::Draw1, &ONE), (Street::Draw2, &TWO)] {
+            let net = match (street, &net) {
+                (Street::Draw1, None) => continue,
+                (Street::Draw1, net) => net.as_deref(),
+                _ => None,
+            };
+            let Some(before) = strategy.until(line, street) else {
+                continue;
+            };
             let start = walk(&last, before)?;
-            let make = || SolvedRounds::draw_one(spec, before, start, net, target);
-            last = Some(ONE.get(players, before, target, make)?);
-            found = last.as_ref().map(|x| (Street::Draw1, x.off));
+            let make = || SolvedRounds::solve(spec, before, start, net, target);
+            last = Some((street, kept.get(players, before, target, make)?));
         }
-        if let Some(before) = two {
-            let start = walk(&last, before)?;
-            let make = || SolvedRounds::draw_two(spec, before, start, target);
-            last = Some(TWO.get(players, before, target, make)?);
-            found = last.as_ref().map(|x| (Street::Draw2, x.off));
-        }
-        if let Some(before) = three {
+        if let Some(before) = strategy.until(line, Street::Draw3) {
             let start = walk(&last, before)?;
             let make = || DrawThree::after(spec, before, start, target);
             let x = THREE.get(players, before, target, make)?;
@@ -164,11 +165,11 @@ pub fn exact(
                 by_net: false,
             });
         }
-        let (last, (from, off)) = last.zip(found).ok_or(SolveError::NotADecision)?;
+        let (from, x) = last.ok_or(SolveError::NotADecision)?;
         Ok(Exact {
-            line: last.line(line)?,
+            line: x.line(line)?,
             from,
-            off,
+            off: x.off,
             by_net: from == Street::Draw1,
         })
     };

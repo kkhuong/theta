@@ -25,37 +25,30 @@ pub struct SolvedRounds {
 }
 
 impl SolvedRounds {
-    /// Solves what comes after `before`, which ends with the last card of draw 2 and led to `start`, until it is `off` by no
-    /// more than `target` of the pot. Takes some seconds.
-    pub(super) fn draw_two(
+    /// Solves what comes after `before`, which led to `start`, until it is `off` by no more than `target` of the pot. With a
+    /// net `before` ends with the last card of draw 1, and draw 1 is solved; without, with that of draw 2, and the rest of
+    /// the hand is. Takes some seconds, with a net up to a minute.
+    pub(super) fn solve(
         spec: &TableSpec,
         before: &[Choice],
         start: Walk,
+        net: Option<&Net>,
         target: f64,
     ) -> Result<Self, SolveError> {
-        let (strategy, off) = solve(spec, &start.place, target, PASSES)?;
-        Ok(Self::new(before, start, strategy, off))
-    }
-
-    /// Solves draw 1 after `before`, which ends with the last card of draw 1, in the same way.
-    pub(super) fn draw_one(
-        spec: &TableSpec,
-        before: &[Choice],
-        start: Walk,
-        net: &Net,
-        target: f64,
-    ) -> Result<Self, SolveError> {
-        let (solved, off) = DrawOne::solve(spec, &start.place, net, target, PASSES_WITH_NET)?;
-        Ok(Self::new(before, start, solved.strategy(), off))
-    }
-
-    fn new(before: &[Choice], start: Walk, strategy: TableStrategy, off: f64) -> Self {
-        SolvedRounds {
+        let at = &start.place;
+        let (strategy, off) = match net {
+            Some(net) => {
+                let (one, off) = DrawOne::solve(spec, at, net, target, PASSES_WITH_NET)?;
+                (one.strategy(), off)
+            }
+            None => solve(spec, at, target, PASSES)?,
+        };
+        Ok(SolvedRounds {
             before: before.to_vec(),
             start,
             strategy,
             off,
-        }
+        })
     }
 
     /// Where `line` leads, which starts as the solved one does.
@@ -99,7 +92,7 @@ mod tests {
         let before = s.until(&line, Street::Draw2).unwrap().to_vec();
         assert_eq!(before, line);
         let start = s.walk(&before).unwrap();
-        let solved = SolvedRounds::draw_two(s.spec(), &before, start, 0.05).unwrap();
+        let solved = SolvedRounds::solve(s.spec(), &before, start, None, 0.05).unwrap();
         // The solver's own price of its answer, and that of the grader, which shares no walk with it.
         let graded = loss(&solved.strategy, &solved.start.place, Street::Draw3).unwrap();
         let graded = graded / f64::from(solved.start.place.hand.pot());
@@ -143,7 +136,7 @@ mod tests {
         let mut line = vec![B(Call), B(Check), D(2), D(2)];
         let net = silent(buckets_with(&s.labels));
         let start = s.walk(&line).unwrap();
-        let one = SolvedRounds::draw_one(s.spec(), &line, start, &net, 0.05).unwrap();
+        let one = SolvedRounds::solve(s.spec(), &line, start, Some(&net), 0.05).unwrap();
         assert!(one.off <= 0.05, "{}", one.off);
         line.extend([B(Bet), B(Call), D(1), D(0)]);
         assert_eq!(s.until(&line, Street::Draw2), Some(&line[..]));
@@ -153,7 +146,7 @@ mod tests {
             brought.place.ranges.clone(),
         );
         assert_ne!(ranges, trained);
-        let two = SolvedRounds::draw_two(s.spec(), &line, brought, 0.1).unwrap();
+        let two = SolvedRounds::solve(s.spec(), &line, brought, None, 0.1).unwrap();
         assert_eq!(two.start.place.ranges, ranges);
         line.push(B(Check));
         let told = two.line(&line).unwrap();
