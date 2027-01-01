@@ -201,13 +201,7 @@ thread_local! {
 /// Runs `f` with the device of its solves required: a `device` "gpu" or "both" that this spot cannot use is an
 /// error starting with [`DEVICE_REFUSED`] rather than a CPU solve with a note.
 pub fn with_required_device<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            REQUIRED.with(|r| r.set(self.0));
-        }
-    }
-    let _restore = Restore(REQUIRED.with(|r| r.replace(true)));
+    let _for_now = theta_runtime::scoped::for_now(&REQUIRED, true);
     f()
 }
 
@@ -227,13 +221,7 @@ thread_local! {
 
 /// Runs `f` with the device warnings on whatever `THETA_DEVICE_WARNINGS` says (tests of the warnings).
 pub fn with_device_warnings<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            FORCE_WARNINGS.with(|r| r.set(self.0));
-        }
-    }
-    let _r = Restore(FORCE_WARNINGS.with(|r| r.replace(true)));
+    let _for_now = theta_runtime::scoped::for_now(&FORCE_WARNINGS, true);
     f()
 }
 

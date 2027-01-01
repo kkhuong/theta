@@ -75,6 +75,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home: `theta-runtime/src/cache.rs: cache_dir, subdir, home`
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
 - what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
+- a setting of the thread for the length of one call: `theta-runtime/src/scoped.rs: for_now`
 - progress and Cancel: `theta-runtime/src/control.rs: under, current`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
 - threads and memory of a solve: `theta-runtime/src/resources.rs: threads, threads_for, resolve_threads`; which device: `theta-runtime/src/device.rs: decide`
 - environment variables: `theta-runtime/src/environment.rs: TABLE`

@@ -20,6 +20,7 @@
 //!
 //! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
+use theta_runtime::scoped::{for_now, ForNow};
 use crate::betting::{all_in_state, end_states_of, BettingState, Compat, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::nash::{add_bounty_pool, icm_value, settle_finish, settle_hand, settle_start, Bounty};
@@ -1344,7 +1345,7 @@ impl<'a> ThresholdSolver<'a> {
 type CacheKey = (Vec<i64>, bool, Vec<u64>);
 
 thread_local! {
-    static STOP: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    static STOP: std::cell::RefCell<StopFlag> = const { std::cell::RefCell::new(None) };
 }
 
 /// The error of a calculation that was stopped through [`set_stop`].
@@ -1356,17 +1357,20 @@ thread_local! {
     static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Says whether this thread is one of many valuing hands side by side; returns the setting before.
-pub(crate) fn set_nested(nested: bool) -> bool {
-    NESTED.with(|n| n.replace(nested))
+/// Says whether this thread is one of many valuing hands side by side, until the answer is dropped.
+pub(crate) fn set_nested(nested: bool) -> ForNow<std::cell::Cell<bool>> {
+    for_now(&NESTED, nested)
 }
 
+/// Set it to end a calculation (None: nobody can).
+pub type StopFlag = Option<std::sync::Arc<std::sync::atomic::AtomicBool>>;
+
 /// Gives the calculators made on this thread from now on a flag that ends their work: once
-/// it is set, valuing a future hand fails with [`STOPPED`] instead of simulating it. Returns
-/// the flag installed before, to be put back afterwards. Deep simulations with many players
+/// it is set, valuing a future hand fails with [`STOPPED`] instead of simulating it. Until the
+/// answer is dropped: then the flag from before is back. Deep simulations with many players
 /// take long, and without this nothing could end one that is no longer wanted.
-pub fn set_stop(flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
-    STOP.with(|stop| stop.replace(flag))
+pub fn set_stop(flag: StopFlag) -> ForNow<std::cell::RefCell<StopFlag>> {
+    for_now(&STOP, flag)
 }
 
 /// Values hands by simulating the following ones (`kX`).
@@ -1706,7 +1710,7 @@ impl Calculator {
         if depth == 0 || depth > self.depth || roots.is_empty() {
             return;
         }
-        let before = IN_BATCH.with(|b| b.replace(true));
+        let _for_now = for_now(&IN_BATCH, true);
         let threads = crate::resources::threads_for(crate::tuning::Workload::Fgs);
         // levels[l]: the hands at depth `depth + l` not valued yet.
         let mut levels: Vec<Vec<Item>> = Vec::new();
@@ -1765,7 +1769,6 @@ impl Calculator {
                 parallel_map(items, threads, |item| solve(item, false));
             }
         }
-        IN_BATCH.with(|b| b.set(before));
     }
 
     /// `items` once each, without those already valued at `depth`.
@@ -1818,7 +1821,7 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
             .map(|_| {
                 scope.spawn(|| {
                     crate::resources::as_worker(|| {
-                        let before = IN_BATCH.with(|b| b.replace(true));
+                        let _for_now = for_now(&IN_BATCH, true);
                         let mut done = Vec::new();
                         loop {
                             let first = next.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
@@ -1829,7 +1832,6 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
                                 done.push((i, f(&items[i])));
                             }
                         }
-                        IN_BATCH.with(|b| b.set(before));
                         done
                     })
                 })
@@ -1993,9 +1995,9 @@ mod tests {
         }
         let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0).with_compat(crate::betting::Compat::Hrc);
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let before = set_stop(Some(flag.clone()));
+        let stop = set_stop(Some(flag.clone()));
         let calculator = Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap();
-        set_stop(before);
+        drop(stop);
         let value = calculator.value(&setup.stacks, false, 1, None).unwrap();
         assert!((value.iter().sum::<f64>() - 100.0).abs() < 1e-6, "{value:?}");
         flag.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -2044,7 +2046,7 @@ mod tests {
             let of = |h: usize, turn: i64| {
                 let (hand, calculator, stacks, bits) = (&hands[h], &calculator, &stacks, &bits);
                 scope.spawn(move || {
-                    set_nested(true);
+                    let _nested = set_nested(true);
                     bits(calculator(hand).value(&stacks(&hand.0, turn), false, 1, None).unwrap())
                 })
             };
@@ -2055,7 +2057,7 @@ mod tests {
                 let (hands, fresh, calculator, stacks, bits) = (&hands, &fresh, &calculator, &stacks, &bits);
                 scope.spawn(move || {
                     // Every hand on this thread itself, so that it goes through this thread's arrays.
-                    set_nested(true);
+                    let _nested = set_nested(true);
                     let last = 1u64 << (64 - GENERATION_SHIFT);
                     // Generations 1, 2, ... first; then the end of the counter, which starts them again; twice.
                     for (round, start) in [0, last - 2 - thread as u64, last - 20].into_iter().enumerate() {

@@ -674,14 +674,15 @@ fn give_back(all: bool) {
 
 /// The calculators `f` makes on this thread go by `run`. Before it and after it the device's free memory goes back.
 pub fn with<T>(run: &std::sync::Arc<Run>, f: impl FnOnce() -> T) -> T {
-    struct Back(Option<std::sync::Arc<Run>>);
-    impl Drop for Back {
+    struct FreeMemory;
+    impl Drop for FreeMemory {
         fn drop(&mut self) {
-            CURRENT.with(|c| *c.borrow_mut() = self.0.take());
             give_back(false);
         }
     }
-    let _back = Back(CURRENT.with(|c| c.replace(Some(run.clone()))));
+    // (Dropped from the last to the first: the run ends, then its memory goes.)
+    let _after_it = FreeMemory;
+    let _for_now = theta_runtime::scoped::for_now(&CURRENT, Some(run.clone()));
     if run.on_device {
         give_back(true);
     }

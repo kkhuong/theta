@@ -978,13 +978,7 @@ thread_local! {
 
 /// Runs a calibration's work: what this thread solves meanwhile is its own, not a solve it should stop for ([`solving`]).
 pub fn own_solves<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            OWN.with(|o| o.set(self.0));
-        }
-    }
-    let _restore = Restore(OWN.with(|o| o.replace(true)));
+    let _for_now = crate::scoped::for_now(&OWN, true);
     f()
 }
 

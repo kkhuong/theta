@@ -36,17 +36,9 @@ thread_local! {
     static CURRENT: RefCell<Option<Control>> = const { RefCell::new(None) };
 }
 
-struct Installed(Option<Control>);
-
-impl Drop for Installed {
-    fn drop(&mut self) {
-        CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-    }
-}
-
 /// Runs `f` on this thread under `control`; the control that was there before comes back afterwards.
 pub fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
-    let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
+    let _for_now = crate::scoped::for_now(&CURRENT, Some(control));
     f()
 }
 
