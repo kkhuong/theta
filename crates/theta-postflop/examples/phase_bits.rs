@@ -518,8 +518,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
             .unwrap();
         }
     }
-    // Four players under ICM are valued by brute force (minutes per spot).
-    let icm = n == 3 && r.chance(0.45);
+    let icm = n >= 3 && r.chance(0.45);
     let behind: Vec<i64> = (0..n)
         .map(|_| {
             if r.chance(0.5) {

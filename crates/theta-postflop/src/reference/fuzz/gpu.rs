@@ -11,7 +11,6 @@ use super::spot2::{self, Extra, Spec2, Storage};
 use super::spot3::{self, Extra3, Spec3};
 use super::{gen, Report, Tally};
 use crate::gpu_check;
-use crate::kernel::CfrVariant;
 use crate::multiway::showdown::Kind;
 use crate::method::CfrVariant;
 

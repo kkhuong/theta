@@ -23,7 +23,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
         save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
     })?;
-    let node = crate::nash::decision_named(&solver, &a.node)?;
+    let node = crate::nash::decision_named(&*solver, &a.node)?;
     let bucket_source = || crate::nash::bucket_source(&save.settings);
     let unit_of = |display: &str| crate::library::mc_unit_of(&solver, display);
     theta_study::linestats::sample(a, started, &solver, node, &bucket_source, &unit_of).map(Output::from)

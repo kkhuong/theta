@@ -229,7 +229,7 @@ fn predictive_variants_play_suit_twins_alike() {
     }
 }
 
-/// 2 and 4 players in this engine (4-way ICM runs on the general evaluator, so its ranges are a few hands).
+/// 2 and 4 players in this engine (4 players have a few hands each: the full tree is large).
 fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];
     let mut args = small_spot(TWO_PAIRS, DEEP, equity);
