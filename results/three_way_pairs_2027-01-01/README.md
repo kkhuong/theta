@@ -60,6 +60,8 @@ Millionths of a second, one thread, x86-64-v3, every end alone. The opponents' h
 - Every value against the kernels before, on 120 random rivers: within 2e-7 of the scale, blocked hands exactly 0 (`three_way::tests`).
 - **f32 does not limit a solve.** Rounds until nobody can gain 0.1 / 0.02 / 0.005 % of the pot, before and after: four rivers of 309 to 434 hands the same to the round, four turns of 127
   to 176 within 10 (one within 30 of 480).
+- **Nor does it cost rounds on turns with about 20 to 40 hands.** 12 turns with 4 sets of stacks each, what can be gained with pairs over what can be gained without, after 40 / 60 / 80 / 100 / 150 / 250 rounds: 1.00 / 1.00 /
+  1.02 / 1.00 / 1.00 / 0.97 on average, give or take 0.01 to 0.03. A single spot moves by about 8 % either way (16 to 18 % after 150 rounds and more).
 - EVs and gains are measured by the kernels before.
 
 *Why code was taken.* GTOpen's table is small, does one thing, and a version of our own would be the same table again. It is rewritten to Theta's names and sweep; credit in the file and in `NOTICE`.

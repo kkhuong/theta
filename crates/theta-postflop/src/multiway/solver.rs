@@ -1495,6 +1495,10 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
         }
     }
     if let Some(t) = ctx.end_for(node, trav) {
+        // (One end of four players can take long: a stop does not wait for the rest of them.)
+        if ctx.given_up() {
+            return out.fill(0.0);
+        }
         return terminal_refs(ctx, &t, trav, reach, out, board);
     }
     if runouts::all_in_payoff(node).is_some() {

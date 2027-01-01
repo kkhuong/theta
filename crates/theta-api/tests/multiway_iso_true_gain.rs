@@ -66,7 +66,8 @@ fn turn_monotone_icm_short() {
 }
 #[test]
 fn turn_monotone_chip_ev_100() {
-    holds("Ks8s4s7s", HUNDRED, json!({"model": "chip_ev"}), 60, 2.5);
+    // (Deep stacks: the gain falls below 1 % between rounds 90 and 100, on a path that the last digits move.)
+    holds("Ks8s4s7s", HUNDRED, json!({"model": "chip_ev"}), 100, 1.2);
 }
 /// Four suits on the board, two of them alike.
 #[test]
