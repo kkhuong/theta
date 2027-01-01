@@ -461,10 +461,12 @@ enum Command {
         #[arg(default_value = "{}")]
         arguments: String,
     },
-    /// List the operations and the JSON schema of their arguments.
+    /// List the operations, or show the arguments of one; with --json, as JSON Schema.
     Ops {
+        /// An operation ("nash") or one of its arguments ("nash.equity", "nash.equity.bounty"): what it takes.
+        topic: Option<String>,
         /// Print the operation reference in Markdown (docs/operations.md) instead.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "topic")]
         markdown: bool,
     },
     /// Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so
@@ -1830,13 +1832,14 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             let args: Value = serde_json::from_str(&text).map_err(|e| format!("arguments are not JSON: {e}"))?;
             theta_api::call(operation, &args)
         }
-        Command::Ops { markdown } => {
+        Command::Ops { topic: Some(topic), .. } => theta_api::reference::topic(topic),
+        Command::Ops { topic: None, markdown } => {
             let ops = theta_api::operations();
             let text = if *markdown {
                 // Without the line break println adds: the file ends as the function's text does.
                 theta_api::reference::markdown().trim_end().to_string()
             } else {
-                ops.iter().map(|o| format!("{:<8} {}", o.name, o.description)).collect::<Vec<_>>().join("\n")
+                theta_api::reference::names()
             };
             let list: Vec<Value> = ops
                 .into_iter()

@@ -1,6 +1,7 @@
 //! HTTP/JSON API plus the web GUI, which is embedded in the binary.
 //!
-//! - `GET /api/operations` lists the operations with the JSON schema of their arguments.
+//! - `GET /api/operations` lists the operations with the JSON schema of their arguments; `GET /api/operations/<name>`
+//!   gives one of them, `GET /api/operations/<name>.<argument>` one argument, as schema and as text.
 //! - `POST /api/<operation>` with a JSON object returns `{"result": .., "text": ..}`,
 //!   or `{"error": ".."}` with a 4xx status. Beside the text, where theta knows more: `"code"` (stable), `"plain"` (the same
 //!   for a person), `"fix"` (what to do) and `"field"` (the argument at fault); theta-runtime `fault`.
@@ -667,6 +668,15 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
 
     if path == "/api/operations" {
         return if reading { Reply::json(200, &operations_json()) } else { Reply::method_not_allowed("GET, HEAD") };
+    }
+    if let Some(topic) = path.strip_prefix("/api/operations/") {
+        if !reading {
+            return Reply::method_not_allowed("GET, HEAD");
+        }
+        return match theta_api::reference::topic(topic) {
+            Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
+            Err(message) => Reply::error(404, message),
+        };
     }
     if let Some(rest) = path.strip_prefix("/api/jobs/") {
         return jobs(request, rest);

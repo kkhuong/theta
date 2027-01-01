@@ -1,10 +1,83 @@
 //! The operation reference in Markdown (`docs/operations.md`), made from [`operations`]: the
 //! description and argument schema of every operation, so that the document cannot differ from
 //! what the API takes. `theta ops --markdown` prints it; `tests/reference.rs` checks the file.
+//! [`topic`] is the same for one operation or one argument, short enough to read before a call.
 
-use crate::operations;
-use serde_json::Value;
+use crate::{operations, Output};
+use serde_json::{json, Value};
 use std::fmt::Write;
+
+/// Every operation with the first sentence of its description, one per line.
+pub fn names() -> String {
+    operations().iter().map(|op| format!("{:<26} {}", op.name, first_sentence(op.description))).collect::<Vec<_>>().join("\n")
+}
+
+/// One operation ("nash") or one of its arguments, as deep as it goes ("nash.equity", "nash.equity.bounty"): the
+/// JSON Schema, and as text an argument's whole description or, of an operation, each argument's first sentence.
+pub fn topic(name: &str) -> Result<Output, String> {
+    let mut path = name.split('.');
+    let wanted = path.next().unwrap_or_default();
+    let op = operations()
+        .into_iter()
+        .find(|op| op.name == wanted)
+        .ok_or_else(|| format!("unknown operation \"{wanted}\"; `theta ops` and GET /api/operations list them"))?;
+    let mut schema = &op.input_schema;
+    let mut at = wanted.to_string();
+    for part in path {
+        let found = arguments(schema);
+        schema = found.iter().find(|(name, _)| *name == part).map(|(_, property)| *property).ok_or_else(|| {
+            let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
+            if names.is_empty() {
+                format!("{at} has no arguments of its own")
+            } else {
+                format!("{at} has no \"{part}\"; it has {}", names.join(", "))
+            }
+        })?;
+        at = format!("{at}.{part}");
+    }
+    let mut text = String::new();
+    if at == wanted {
+        let _ = writeln!(text, "{wanted}: {}\n", op.description);
+        overview(&mut text, schema);
+    } else {
+        let _ = writeln!(text, "{at} ({}): {}\n", type_of(schema).replace("\\|", "|"), description(schema));
+        nested(&mut text, &at, schema, "##");
+    }
+    let deeper: Vec<String> = arguments(schema)
+        .iter()
+        .filter(|(_, property)| !arguments(property).is_empty())
+        .map(|(name, _)| format!("{at}.{name}"))
+        .collect();
+    if !deeper.is_empty() {
+        let _ = writeln!(text, "With fields of their own: {}", deeper.join(", "));
+    }
+    Ok(Output { json: json!({"name": at, "schema": schema}), text: text.trim_end().to_string() })
+}
+
+/// The arguments below a schema: its properties, those of its variants and those of an array's items, each name once.
+fn arguments(schema: &Value) -> Vec<(&str, &Value)> {
+    let own = schema.get("properties").and_then(Value::as_object).into_iter().flatten().map(|(name, property)| (name.as_str(), property));
+    let below = variants(schema).into_iter().flatten().chain(schema.get("items")).flat_map(arguments);
+    let mut found: Vec<(&str, &Value)> = Vec::new();
+    for (name, property) in own.chain(below) {
+        if !found.iter().any(|(known, _)| *known == name) {
+            found.push((name, property));
+        }
+    }
+    found
+}
+
+/// The arguments of an operation in one line each.
+fn overview(out: &mut String, schema: &Value) {
+    let required = required(schema);
+    for (name, property) in arguments(schema) {
+        let must = if required.contains(&name) { ", required" } else { "" };
+        let default = property.get("default").map_or(String::new(), |d| format!(", default {}", short(d, 60)));
+        let about = description(property);
+        let _ = writeln!(out, "  {name} ({}{must}{default}): {}", type_of(property).replace("\\|", "|"), first_sentence(&about));
+    }
+    out.push('\n');
+}
 
 /// The whole reference.
 pub fn markdown() -> String {
