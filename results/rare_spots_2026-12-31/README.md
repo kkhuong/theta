@@ -22,7 +22,7 @@ Release build, 4 cores (cloud container), 4 threads, CPU, Monte Carlo, pruned sa
 ## Two seeds, before and after
 
 "A hand": for every hand the action that differs most, all hands weighted by combos, hands never dealt left out. "Frequency": the same for the
-decision's average. Only the spots not solved in both seeds' plain solves.
+decision's average over all 1,326 hands, whether they get there or not. Only the spots not solved in both seeds' plain solves.
 
 | Table, deals of the solve | Spots solved by the pass | Solve, s | Pass, s | A hand, points: before, after | Frequency: before, after | Hands never dealt before |
 |---|---:|---:|---:|---:|---:|---:|
@@ -38,12 +38,24 @@ None was refused or left on these tables. Common spots, two seeds apart before a
 raises), 1.9 and 2.0 (bounties), 1.5 and 1.5 (ChipEV 20M), 3.3 and 3.3 (ChipEV with raises 20M). (With four threads two runs of one seed differ a
 little; with one thread the common decisions are the same to the last bit: `crates/theta-api/tests/rare_spots.rs`.)
 
-**Why ChipEV with raises stays apart.** The pass with two seeds over the *same* solved hand (20M) is still 9.8 points a hand apart over all its rare spots,
-on the satellite 0.20. So most of it is the noise of 100,000 deals between actions that are worth nearly the same, and the rest the ranges each
-solve hands down. Why the averages agreed better before the pass was not looked into; hardly trained strategies that all stand near the same mix
-would do it.
+**Why ChipEV with raises stays apart** (looked into on 2027-01-01, one run each). Points between two answers, over the spots neither plain solve had solved:
 
-Ten times as many deals a spot (1,000,000, tried once with an earlier way of dealing) brought those 9.8 points down to 6.4, for about 88 s instead of 17.
+| Average frequency | Before: two solves | Pass: one solved hand, two seeds | Pass: two solves |
+|---|---:|---:|---:|
+| all hands equal, 2M (1,099 spots) | 2.84 | 2.75 | 4.32 |
+| all hands equal, 20M (880 spots) | 2.82 | 2.55 | 4.30 |
+| the hands that get there, 2M | 5.43 | 4.19 | 5.63 |
+| the hands that get there, 20M | 5.43 | 5.02 | 7.75 |
+
+- It is two things: the pass's own noise (one solved hand, two seeds) and the ranges each solve hands down. Over all hands the second is the larger
+  (if they are independent, about 3.4 points against 2.6), and the pass cannot take it away.
+- It does not grow with the deals of the solve as the table above suggests: over all hands three runs gave 4.04, 3.70, 4.32 at 2M and 3.99, 4.93, 4.30 at
+  20M. Over the hands that get there it was larger at 20M, in one run. The spots still unsolved after 20M are other ones: fewer, and with narrower ranges (worth
+  18 hand classes at the median, 24 at 2M), where spots are further apart.
+- Before the pass the averages stand nearer an even mix (11 to 14 points off it, after the pass 25 to 32). That two solves agree there is no sign that
+  they are right. That this is the whole reason is not shown.
+
+Ten times as many deals a spot (1,000,000, tried once with an earlier way of dealing) brought the noise of the pass (one solved hand, two seeds, all its rare spots, a hand) from 9.8 points down to 6.4, for about 88 s instead of 17.
 
 ## Without the pass
 
