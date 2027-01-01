@@ -627,7 +627,7 @@ fn files_of_an_earlier_theta_say_what_to_do() {
     assert!(said("load", json!({"path": to})));
     let players: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AK,KQ"), ("BTN", "77,AQ")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
     let pot = dir.join("pot.theta");
-    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    call("postflop_solve_multiway", &json!({"board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 20, "iterations": 5, "threads": 1, "save": pot})).unwrap();
     changed(&pot, &to, |m| drop(m["method"].as_object_mut().unwrap().shift_remove("random_state")));
     assert!(!said("postflop_load_multiway", json!({"file": to})));

@@ -1320,7 +1320,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `stack` | number | yes |  | Effective stack behind, in chips. |
 | `oop_range` | string \| object | yes |  | OOP's range: Pio ("AA,KK:0.5,AhKh", or 1326 weights in Pio's hand order) or HRC notation ("22+, A2s+, KTo+, 76s:0.5") as a string; or {"gtow": {text \| combos \| file, line, actor}} (GTO Wizard, see gtow_range); or {"combos": [1326 weights]}. |
 | `ip_range` | any | yes |  | IP's range, as oop_range. |
-| `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then re-raises; the last level repeats). Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
+| `bets` | object |  |  | Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given ("BB", "BTN"), else "oop" and "ip". The more exact place wins. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then the re-raise and later), or an array of lists. "a" in any list of a street offers the all-in as every bet and raise of it. |
 | `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4; 0: checked down). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
@@ -1388,8 +1388,9 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
-| `oop` | object |  |  |  |
-| `ip` | object |  |  |  |
+| `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
+| `raise` | string \| number \| array of (number \| string \| array) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "60,a" (every raise level). By raise level: levels split by "\|" ("33,55 \| a": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], ["a"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. "a" adds an all-in on the street, as a first bet too. |
+| `donk` | string \| number \| array of (number \| string) |  |  | Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
 
 #### `allin_commit`: fields
 
@@ -1415,7 +1416,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `max_bet_total` | number |  |  | Largest total a player may bet on a street. |
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet on each street. |
 | `bet_increment` | number |  |  | Bet and raise totals are multiples of this, in chips. |
-| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
+| `min_bet` | number \| string |  |  | The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet. |
 
 #### `bunching`: fields
 
@@ -1677,10 +1678,11 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `pot` | number | yes |  | chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says |
 | `players` | array of object | yes |  | postflop action order: the first acts first |
 | `folded_invested` | array of number |  |  | What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained). |
-| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
-| `cap` | integer |  | `4` | 0 or more. |
+| `bets` | object |  |  | Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given ("BB", "BTN"), else "oop" and "ip". The more exact place wins. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then the re-raise and later), or an array of lists. "a" in any list of a street offers the all-in as every bet and raise of it. |
+| `cap` | integer |  |  | Bets and raises per street, the first bet included (default 4, or one more than caps.max_raises_per_street). |
 | `allin_threshold` | number |  | `0` | A bet that leaves less than this share of the pot behind is all-in. |
-| `round_to` | number |  | `1` | bet totals rounded to this many chips |
+| `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
+| `round_to` | number |  |  | Bet totals are rounded to this many chips (default: whole chips, or hundredths where whole chips would move a bet by more than 3 %). |
 | `caps` | object |  |  | The betting limits of a cash game. |
 | `rake` | object |  |  | {fraction, cap} |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
@@ -1727,28 +1729,28 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `name` | string |  |  |  |
 | `stack` | number | yes |  | chips behind |
 | `range` | string \| object | yes |  | range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {"gtow": {file, line, actor}} as postflop_solve's |
-| `bets` | object |  |  | one menu for every street, or {flop, turn, river} |
 | `invested` | number |  |  | chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts |
 | `seat` | integer |  |  | seat at the table, with table_stacks |
 | `sit_out` | boolean |  |  |  |
 
-#### `bets`: one of
-
-**object**
+#### `bets`: fields
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
+| `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
-| `raise` | string \| number \| array of (number \| string) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
-| `allin` | boolean |  |  | always offer an all-in |
+| `raise` | string \| number \| array of (number \| string \| array) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "60,a" (every raise level). By raise level: levels split by "\|" ("33,55 \| a": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], ["a"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. "a" adds an all-in on the street, as a first bet too. |
+| `donk` | string \| number \| array of (number \| string) |  |  | Bets into the last aggressor of the street before, who has yet to act, % of the pot (default: as bet): comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
 
-**object**
+#### `allin_commit`: fields
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | object |  |  |  |
-| `turn` | object |  |  |  |
-| `river` | object |  |  |  |
+| `flop` | number |  |  | % of the pot. |
+| `turn` | number |  |  | % of the pot. |
+| `river` | number |  |  | % of the pot. |
 
 #### `caps`: fields
 
@@ -1758,7 +1760,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `max_bet_total` | number |  |  | Chips. |
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet. |
 | `bet_increment` | number |  |  | Chips. |
-| `min_bet` | number \| string |  |  | The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's. |
+| `min_bet` | number \| string |  |  | The smallest bet, in chips. (A raise always goes up by at least the last bet or raise; only an all-in may be less.) Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. "none": no smallest bet. |
 
 #### `rake`: fields
 

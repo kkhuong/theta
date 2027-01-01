@@ -13,6 +13,12 @@ pub enum TreeError {
     Amounts { pot: f64, stack: f64, chip_unit: f64 },
     UnitTooFine(f64),
     Stacks(usize),
+    /// Lists by player that are not of as many players.
+    ByPlayer { stacks: usize, menus: usize, sits_out: usize },
+    /// Somebody sits out, or a chip is counted in other parts than the tree of two players counts.
+    NotForTwo,
+    /// Runout rules, which the builder for three and more players does not know.
+    RulesForMany,
     StackNoNumber(f64, f64),
     /// In % of the pot.
     Size(f64),
@@ -36,6 +42,9 @@ impl fmt::Display for TreeError {
             Amounts { pot, stack, chip_unit } => write!(f, "pot {pot}, stack {stack}, chip_unit {chip_unit}: the pot has to be above 0, the others 0 or more"),
             UnitTooFine(unit) => write!(f, "chip_unit {unit}: {LEAST_UNIT} of a chip or more"),
             Stacks(n) => write!(f, "stacks: {n} of them for two players"),
+            ByPlayer { stacks, menus, sits_out } => write!(f, "{stacks} stacks, {menus} menus of bets, {sits_out} of who sits out: one of each per player, in every runout rule too"),
+            NotForTwo => write!(f, "sits_out, parts_of_a_chip: of two players nobody sits out, and a chip has {} parts", crate::inputs::PARTS_FOR_TWO),
+            RulesForMany => write!(f, "runout_rules: bets by the cards that come are for two players in this Theta"),
             StackNoNumber(a, b) => write!(f, "stacks: {a} and {b}, which cannot be"),
             Size(x) => write!(f, "bets and raises: {x} % of the pot; a size is above 0"),
             Cap { name, value } => write!(f, "caps.{name}: {value}; an amount is above 0"),

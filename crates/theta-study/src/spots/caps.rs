@@ -2,12 +2,20 @@
 //! (moved out of `spots.rs` unchanged).
 
 use super::engine::{self, Engine};
-use super::{SolveArgs, STREETS};
-use serde_json::Value;
+use super::bets::STREETS;
+use super::{CapsArgs, SolveArgs};
+use serde_json::{json, Value};
+
+/// `allin_commit`, for a schema.
+pub fn allin_commit_schema() -> Value {
+    json!({"type": ["number", "object"], "additionalProperties": false,
+           "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
+           "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."})
+}
 
 /// `allin_commit` as the engine's per-street shares: a number for every street, or an object with `flop`,
 /// `turn`, `river` (a street left out: off).
-pub(super) fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String> {
+pub fn allin_commit(v: Option<&Value>) -> Result<Option<[f64; 3]>, String> {
     let share = |x: &Value, what: &str| -> Result<f64, String> {
         match x.as_f64() {
             Some(f) if (0.0..=1.0).contains(&f) => Ok(f),
@@ -28,12 +36,17 @@ pub(super) fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String
     })
 }
 
+/// The bets and raises a street may have: `cap`, else the opening bet and the raises the limits of a live game allow after it, else the default.
+pub fn wagers_a_street(cap: Option<u32>, caps: Option<&CapsArgs>) -> u32 {
+    cap.or_else(|| caps?.max_raises_per_street.map(|raises| raises.saturating_add(1))).unwrap_or(crate::defaults::now().cap)
+}
+
 /// The settings of the call's caps (`caps`) into the engine.
 pub(super) fn apply_caps(e: &mut Engine, a: &SolveArgs) {
     if let Some(u) = a.chip_unit {
         e.set_chip_unit(u);
     }
-    if let Ok(Some(share)) = allin_commit(&a.allin_commit) {
+    if let Ok(Some(share)) = allin_commit(a.allin_commit.as_ref()) {
         e.set_allin_commit(share);
     }
     if let Some(c) = &a.caps {

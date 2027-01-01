@@ -20,7 +20,7 @@ fn a_mac_refuses_the_wgsl_route_on_every_path() {
             {"name": "A", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ"},
             {"name": "B", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ"},
             {"name": "C", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ"}],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2, "iterations": 20, "threads": 2, "cache": false});
+        "bets": {"bet": [50, "a"], "raise": []}, "cap": 2, "iterations": 20, "threads": 2, "cache": false});
     let preflop = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100,
         "ante_type": "bb_ante_first", "iterations": 50, "threads": 2});
     let call = |op: &str, args: &Value, device: &str| {

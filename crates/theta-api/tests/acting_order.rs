@@ -27,7 +27,7 @@ fn multiway(names: &[&str]) -> Value {
         .map(|name| json!({"name": name, "stack": 20, "range": "QQ,AJs,KQs,TT"}))
         .collect();
     json!({
-        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "ante": 0, "players": players, "bets": {"bet": [75], "raise": [], "allin": true},
+        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "ante": 0, "players": players, "bets": {"bet": [75, "a"], "raise": ["a"]},
         "iterations": 2, "bunching": "none",
     })
 }
@@ -38,23 +38,69 @@ fn postflop_solve_multiway(dealt_in: usize, names: &[&str]) -> Result<Value, Str
     call("postflop_solve_multiway", &spot).map(|answer| answer.json)
 }
 
+/// `postflop_solve` says itself who is out of position, and is refused where the seats say otherwise. `postflop_solve_multiway` takes its players in any order.
 #[test]
-fn a_call_lists_its_players_in_the_order_they_act() {
+fn the_seats_say_who_acts_first() {
     for (dealt_in, [first, last]) in CASES {
-        let says_why = |answer: Result<Value, String>| {
-            let error = answer.expect_err("players in the wrong order");
-            assert!(
-                error.contains(&format!("{first} acts before {last} after the flop")),
-                "{dealt_in} dealt in: {error}"
-            );
-        };
         postflop_solve(dealt_in, [first, last]).unwrap();
-        says_why(postflop_solve(dealt_in, [last, first]));
-        postflop_solve_multiway(dealt_in, &[first, last]).unwrap();
-        says_why(postflop_solve_multiway(dealt_in, &[last, first]));
+        let error =
+            postflop_solve(dealt_in, [last, first]).expect_err("players in the wrong order");
+        assert!(
+            error.contains(&format!("{first} acts before {last} after the flop")),
+            "{dealt_in} dealt in: {error}"
+        );
+        let listed = [[first, last], [last, first]]
+            .map(|names| postflop_solve_multiway(dealt_in, &names).unwrap());
+        assert_eq!(
+            listed[0]["players"], listed[1]["players"],
+            "{dealt_in} dealt in"
+        );
+        assert_eq!(
+            [
+                &listed[0]["players"][0]["name"],
+                &listed[0]["players"][1]["name"]
+            ],
+            [first, last]
+        );
     }
-    postflop_solve_multiway(8, &["SB", "BB", "CO", "BTN"]).unwrap();
-    assert!(postflop_solve_multiway(8, &["SB", "BB", "BTN", "CO"]).is_err());
+}
+
+/// Every order of the same players is the same solve: their ranges, stacks, bounties, chips put in and nodelocks go with them.
+#[test]
+fn players_given_by_seat_are_taken_in_any_order() {
+    let person = |name: &str, stack: u32, range: &str| json!({"name": name, "stack": stack, "range": range, "invested": stack / 10});
+    let players = [
+        person("SB", 30, "QQ,AJs"),
+        person("BB", 20, "TT,KQs"),
+        person("CO", 50, "AA,AJs,JJ"),
+    ];
+    let bounties = [3, 1, 2];
+    // (By name, and by place at a table of five.)
+    for at_places in [false, true] {
+        let solve = |order: [usize; 3]| {
+            let mut spot = multiway(&[]);
+            spot["pot"] = json!(10);
+            spot["players"] = json!(order.map(|player| players[player].clone()));
+            let mut bounty = json!(order.map(|player| bounties[player]));
+            if at_places {
+                for (listed, player) in order.into_iter().enumerate() {
+                    spot["players"][listed]["seat"] = json!([3, 4, 1][player]);
+                }
+                spot["table_stacks"] = json!([40, 50, 40, 30, 20]);
+                bounty = json!([1, 2, 1, 3, 1]);
+            }
+            spot["equity"] = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": bounty}});
+            spot["locks"] = json!([{"line": "", "player": order.iter().position(|&player| player == 0), "strategy": {"x": "QQ:0.25,AJs"}}]);
+            let mut answer = call("postflop_solve_multiway", &spot)
+                .unwrap_or_else(|e| panic!("{order:?}, places {at_places}: {e}"))
+                .json;
+            ["players", "tree", "locks"].map(|part| answer[part].take())
+        };
+        let as_they_act = solve([0, 1, 2]);
+        for order in [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            assert_eq!(solve(order), as_they_act, "{order:?}, places {at_places}");
+        }
+    }
 }
 
 /// A call before `seats` say how many were dealt in, both players with the same range.
@@ -160,8 +206,7 @@ fn names_and_places_of_one_call_agree() {
     assert!(error.contains("dead_sb"), "{error}");
     for players in [
         [("SB", 4), ("BB", 5), ("CO", 3)],
-        [("BTN", 4), ("BB", 5), ("CO", 3)],
-        [("BB", 5), ("CO", 2), ("SB", 4)],
+        [("SB", 4), ("BB", 5), ("LJ", 2)],
     ] {
         let error = solve(players).expect_err("other seats than their names'");
         assert!(error.contains("is in seat"), "{players:?}: {error}");
@@ -216,6 +261,9 @@ fn the_cache_answers_no_call_that_is_refused() {
     postflop_solve_multiway(2, &["BB", "SB"]).unwrap();
     assert!(!postflop_solve_multiway(2, &["BB", "SB"]).unwrap()["cached"].is_null());
     assert!(call("postflop_solve_multiway", &multiway(&["BB", "SB"])).is_err());
+    // And players by seat are one question in any order.
+    postflop_solve_multiway(8, &["BB", "BTN"]).unwrap();
+    assert!(!postflop_solve_multiway(8, &["BTN", "BB"]).unwrap()["cached"].is_null());
 }
 
 /// A file whose words have the players in another order is refused as the call is.
@@ -332,14 +380,15 @@ fn a_table_that_cannot_be_is_refused() {
 fn players_named_otherwise_act_as_listed() {
     postflop_solve_multiway(8, &["BB", "BTN"]).unwrap();
     let mut spot = json!({
-        "board": "Kh7d2c5s9h", "pot": 5, "iterations": 2, "bunching": "none", "bets": {"bet": [75], "raise": [], "allin": true},
+        "board": "Kh7d2c5s9h", "pot": 5, "iterations": 2, "bunching": "none", "bets": {"bet": [75, "a"], "raise": ["a"]},
         "players": [{"name": "Ann", "stack": 20, "range": "QQ"}, {"name": "BB", "stack": 20, "range": "AA"}],
     });
     call("postflop_solve_multiway", &spot).unwrap();
     // Two seats and nobody says how many were dealt in: a fuller table than heads-up.
     for button in ["BTN", "bu"] {
         spot["players"][0]["name"] = json!(button);
-        assert!(call("postflop_solve_multiway", &spot).is_err(), "{button}");
+        let answer = call("postflop_solve_multiway", &spot).unwrap().json;
+        assert_eq!(answer["players"][0]["name"], "BB", "{button}");
     }
     // The seats among the names act in their order, and GTO Wizard's names are read where the table's size is said.
     let named = |names: [&str; 3], dealt_in: Value| {
@@ -352,7 +401,10 @@ fn players_named_otherwise_act_as_listed() {
     named(["Ann", "BB", "BTN"], Value::Null).unwrap();
     assert!(named(["Ann", "BTN", "BB"], Value::Null).is_err());
     named(["UTG", "BB", "HJ"], Value::Null).unwrap();
-    assert!(named(["UTG", "BB", "HJ"], json!(6)).is_err());
+    assert_eq!(
+        named(["UTG", "BB", "HJ"], json!(6)).unwrap()["players"][0]["name"],
+        "BB"
+    );
     named(["BB", "UTG", "HJ"], json!(6)).unwrap();
 }
 
@@ -411,7 +463,7 @@ fn a_heads_up_table_has_no_third_blind() {
     let values = |button: &str| {
         let spot = json!({
             "board": "Kh7d2c5s9h", "pot": 6, "small_blind": 0.5, "big_blind": 1, "iterations": 2, "bunching": "none",
-            "bets": {"bet": [75], "raise": [], "allin": true}, "seats": {"in_pot": [button, "BB"], "players": 2},
+            "bets": {"bet": [75, "a"], "raise": ["a"]}, "seats": {"in_pot": [button, "BB"], "players": 2},
             "players": [{"name": "BB", "stack": 0, "range": "QQ", "invested": 3}, {"name": button, "stack": 10, "range": "AA,TT", "invested": 3}],
         });
         let answer = call("postflop_solve_multiway", &spot).unwrap().json;

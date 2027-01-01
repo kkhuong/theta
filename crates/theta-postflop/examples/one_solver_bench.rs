@@ -111,11 +111,7 @@ fn two(tree: TreeConfig, sixteen: bool, reduced: &str) -> Solver {
 fn many_players(two: TreeConfig, sixteen: bool, reduced: &str) -> Solver {
     let units = |chips: f64| (chips * many::UNIT as f64).round() as i64;
     let stacks = vec![units(two.eff_stack); 2];
-    let menu = two.sizes[0].clone().map(|m| many::StreetMenu {
-        bet: m.bet,
-        raise: m.raise,
-        allin: m.allin,
-    });
+    let menu = two.sizes[0].clone();
     let mut tree = multiway::inputs::plain(
         two.board,
         units(two.pot),

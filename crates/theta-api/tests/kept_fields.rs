@@ -102,7 +102,7 @@ fn three_players() {
     let dir = TempDir::new("kept-three");
     let at = |n: &str| dir.path().join(n);
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let pot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "threads": 1, "players": seats, "iterations": 1000, "target_exploitability": 50.0});
+    let pot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "threads": 1, "players": seats, "iterations": 1000, "target_exploitability": 50.0});
     call("postflop_solve_multiway", &with(&pot, json!({"save": at("new.theta")})));
     let args = json!({"iterations": 40, "target_exploitability": 0.001, "check_every": 7, "mccfr_samples": 77, "spike_guard": true, "spike_grace": 0.4, "evaluator": "general", "ante": 1.5, "ante_type": "regular",
         "equity": {"model": "icm", "payouts": [50, 30, 20]}, "locks": [{"line": "", "player": "SB", "strategy": {"x": "KK,QQ"}}], "save": at("a.theta")});

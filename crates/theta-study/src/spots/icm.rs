@@ -58,13 +58,21 @@ pub struct TableArgs {
 }
 
 impl TableArgs {
-    /// Nobody sits at the table but the two in the pot. `next_hands`: the equity model plays on from the table, which then is all there is.
-    pub(super) fn is_heads_up(&self, next_hands: bool) -> bool {
-        match &self.table_stacks {
-            Some(all) => all.len() == 2,
-            None => next_hands && self.other_stacks.iter().all(|&s| s <= 0.0),
-        }
+    /// How many sit at the table; `None`: it names nobody but the two in the pot, who may not be all. `next_hands`: the equity model plays on from the table,
+    /// which then is all there is.
+    fn players(&self, next_hands: bool) -> Option<usize> {
+        let others = self.other_stacks.iter().filter(|&&s| s > 0.0).count();
+        self.table_stacks.as_ref().map(Vec::len).or((next_hands || others > 0).then_some(others + 2))
     }
+}
+
+/// How many were dealt in to a spot of two players, as far as its folds (`bunching`) or its table say it.
+pub(super) fn dealt_in(table: Option<&TableArgs>, equity: Option<&Value>, bunching: Option<&Value>) -> Option<usize> {
+    if bunching.is_some_and(super::bunching::nobody_folded) {
+        return Some(2);
+    }
+    let next_hands = equity.is_some_and(|e| crate::equity::EquityArgs::read(e).is_ok_and(|e| e.plays_next_hands()));
+    table.unwrap_or(&TableArgs::default()).players(next_hands)
 }
 
 pub fn table_schema() -> Value {

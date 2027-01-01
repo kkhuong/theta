@@ -1,30 +1,142 @@
-//! Who sits where in a call of three or more players, and whether they can and are listed as they act: of a call, and of the words of a file.
+//! Who sits where in a call of three or more players: a call may list players given by seat in any order, everything after it goes by the one they act in
+//! ([`as_they_act`]), and whoever cannot sit as they are named, or is listed otherwise, is refused ([`check`]), in the words of a file too.
 
+use super::typed::{Call, Who};
 use super::Warning;
-use serde::Deserialize;
-use serde_json::Value;
-use theta_preflop::positions::{Position, Table, WrongSeats};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::borrow::Cow;
+use theta_preflop::positions::{check_places, postflop_place, Position, Table, WrongSeats};
 use theta_runtime::error::Error;
 use theta_study::spots::bunching::{nobody_folded, wrong_seats, Seats};
 
-/// The words of a call that say it. (The others are not read.)
-#[derive(Deserialize)]
+/// What of a call goes by the order of its players, and who sits where; `rest`: every other word, as it is. (What cannot be read so is refused by whoever
+/// reads the call.)
+#[derive(Serialize, Deserialize)]
 pub(super) struct WhoSits {
-    pub players: Vec<Person>,
-    #[serde(default)]
-    pub seats: Option<Seats>,
-    #[serde(default)]
-    pub table_stacks: Option<Vec<Value>>,
-    #[serde(default)]
-    pub bunching: Option<Value>,
+    players: Vec<Person>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seats: Option<Seats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    table_stacks: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bunching: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    equity: Option<Prizes>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    locks: Option<Vec<Locked>>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub(super) struct Person {
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub seat: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seat: Option<usize>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Prizes {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bounty: Option<Bounty>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Bounty {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bounties: Option<Vec<Value>>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Locked {
+    player: Who,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+/// The call `args` of `postflop_solve_multiway` with its players as they act after the flop, where every one of them is given by seat: a place in
+/// `table_stacks`, or a name that is one. What goes by their order goes with them: bounties without `table_stacks`, and a lock's player by number.
+pub fn as_they_act(args: &Value) -> Cow<'_, Value> {
+    let seated = WhoSits::deserialize(args).ok().and_then(|call| Some((call.order()?, call)));
+    // (Most calls list them so.)
+    match seated.filter(|(order, _)| !order.is_sorted()) {
+        Some((order, call)) => Cow::Owned(json!(call.listed(&order))),
+        None => Cow::Borrowed(args),
+    }
+}
+
+impl WhoSits {
+    /// By place in the order they act: which of the call's players. `None`: not all of them are given by seat, or two by one.
+    fn order(&self) -> Option<Vec<usize>> {
+        match &self.table_stacks {
+            Some(stacks) if !stacks.is_empty() => self.by_place(stacks.len()),
+            _ => self.by_name(),
+        }
+    }
+
+    fn table(&self) -> Table {
+        with_nobody_folded(self.seats.clone(), self.bunching.as_ref(), self.players.len()).map_or(Table::default(), |seats| seats.table())
+    }
+
+    fn by_name(&self) -> Option<Vec<usize>> {
+        let table = self.table();
+        let seats: Vec<Position> = self.players.iter().map(|p| table.named(p.name.as_deref()?)).collect::<Option<_>>()?;
+        // (Heads-up BB acts first, else SB: nobody said which table it is, and [`check`] asks.)
+        if table.dealt_in.is_none() && seats == [Position::BB, Position::SB] {
+            return None;
+        }
+        sorted(seats.len(), |player| seats[player].after_flop(table.dealt_in))
+    }
+
+    fn by_place(&self, n: usize) -> Option<Vec<usize>> {
+        if n < 2 {
+            return None;
+        }
+        let places: Vec<usize> = self.players.iter().map(|p| p.seat.filter(|&seat| seat < n)).collect::<Option<_>>()?;
+        // The last place but one is the small blind's, or the button's where nobody is in the small blind.
+        let named = |seat: Position| self.players.iter().any(|p| p.seat == Some(n - 2) && p.name.as_deref().and_then(|name| Table::default().named(name)) == Some(seat));
+        let said = self.seats.as_ref().and_then(|seats| seats.dead_sb).or(named(Position::BTN).then_some(true)).or(named(Position::SB).then_some(false));
+        if said.is_none() && check_places(&places, n).is_ok() {
+            return None;
+        }
+        sorted(places.len(), |player| postflop_place(n, n > 2 && said.unwrap_or(false), places[player]))
+    }
+
+    /// With the players in `order`.
+    fn listed(mut self, order: &[usize]) -> WhoSits {
+        // (A player without a name is called by the number the call gave.)
+        for (number, player) in self.players.iter_mut().enumerate() {
+            player.name.get_or_insert_with(|| super::unnamed(number));
+        }
+        self.players = order.iter().map(|&player| self.players[player].clone()).collect();
+        let by_seat = self.table_stacks.as_ref().is_some_and(|stacks| !stacks.is_empty());
+        let bounties = self.equity.as_mut().and_then(|prizes| prizes.bounty.as_mut()?.bounties.as_mut());
+        if let Some(bounties) = bounties.filter(|bounties| !by_seat && bounties.len() >= order.len()) {
+            let of_players: Vec<Value> = order.iter().map(|&player| bounties[player].clone()).collect();
+            bounties.splice(..order.len(), of_players);
+        }
+        for lock in self.locks.iter_mut().flatten() {
+            if let Who::At(number) = lock.player {
+                lock.player = Who::At(order.iter().position(|&player| player == number).unwrap_or(number));
+            }
+        }
+        self
+    }
+}
+
+/// The players by `place`; `None` where two have the same.
+fn sorted(players: usize, place: impl Fn(usize) -> usize) -> Option<Vec<usize>> {
+    let mut order: Vec<usize> = (0..players).collect();
+    order.sort_by_key(|&player| place(player));
+    order.windows(2).all(|two| place(two[0]) < place(two[1])).then_some(order)
 }
 
 /// A call's `seats`, with the number dealt in where `bunching` says that nobody folded: everybody is in the pot.
@@ -38,7 +150,7 @@ pub fn with_nobody_folded(seats: Option<Seats>, bunching: Option<&Value>, in_the
 
 /// Refuses a call of three or more players who cannot sit as it says; nothing else of it is looked at.
 pub fn check(call: &Value) -> Result<(), Error> {
-    WhoSits::deserialize(call)?.check()
+    WhoSits::deserialize(&*as_they_act(call))?.check()
 }
 
 /// What the order of the players is taken from without being sure: names that are seats at a table whose size nobody said.
@@ -49,6 +161,19 @@ pub(super) fn unsure(names: &[String], table: Table) -> Option<Warning> {
 }
 
 impl WhoSits {
+    /// As the typed call has it, and nothing of the rest.
+    pub fn of(call: &Call) -> Result<WhoSits, String> {
+        Ok(WhoSits {
+            players: call.players.iter().map(|p| Person { name: p.name.clone(), seat: p.seat, rest: Map::new() }).collect(),
+            seats: call.seats.clone(),
+            table_stacks: Some(call.table_stacks()?.into_iter().map(Value::from).collect()),
+            bunching: call.bunching.clone(),
+            equity: None,
+            locks: None,
+            rest: Map::new(),
+        })
+    }
+
     /// Refuses players who cannot sit as they are named, or are listed in another order than they act in after the flop. A player named after no seat is taken
     /// where the list has them. (The order of places in `table_stacks`: `icm::in_order`.)
     pub fn check(&self) -> Result<(), Error> {

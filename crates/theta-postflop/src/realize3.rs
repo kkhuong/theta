@@ -10,7 +10,7 @@ use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
 use crate::method::CfrVariant;
 use crate::multiway::solver::{Build, Game};
-use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
+use crate::multiway::tree::{TreeConfig, UNIT};
 use crate::realize::FlopBets;
 use crate::run::{self, Grid, Limits};
 use crate::settle::{Settle, SettleConfig};
@@ -53,16 +53,11 @@ fn units(x: f64) -> i64 {
 }
 
 fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option<&FlopBets>) -> TreeConfig {
-    let menu = |sizes: &[f64]| match bets {
-        Some(b) => StreetMenu { bet: sizes.to_vec(), raise: b.raise.clone(), allin: b.allin },
-        None => StreetMenu::default(),
-    };
-    let street = match bets {
-        Some(b) => [menu(&b.flop), menu(&b.turn), menu(&b.river)],
-        None => Default::default(),
-    };
+    let street = bets.map_or_else(Default::default, crate::realize::street_sizes);
     let stacks = behind.iter().map(|&s| units(s)).collect();
-    plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [untested_for_many(&ASK).is_none(); 6])
+    let mut tree = plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [untested_for_many(&ASK).is_none(); 6]);
+    tree.caps.min_bet = bets.and_then(|b| b.min_bet).map(units);
+    tree
 }
 
 /// (Net of the stack the tree actually uses: stacks are rounded to 0.01 bb.)

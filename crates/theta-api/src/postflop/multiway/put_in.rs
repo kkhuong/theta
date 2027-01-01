@@ -9,16 +9,6 @@ use theta_preflop::positions::{self, Position};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::bunching::Seats;
 
-/// Chips that count against each other. All that is in the pot beside them is the main pot's.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PutIn {
-    /// By player, without the ante the big blind pays for the table.
-    pub by_player: Vec<f64>,
-    /// What is known of the players who folded: their blinds, and the ante where everybody pays one.
-    pub folded: Vec<f64>,
-}
-
 /// A call's hand before the board, in parts of a chip.
 pub(super) struct Said {
     /// By player: `invested`.

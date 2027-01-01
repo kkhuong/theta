@@ -165,8 +165,9 @@ impl multiway::payoff::EndValue for Chips {
 }
 
 fn three(compress: bool) -> multiway::solver::Game {
-    use multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
-    let menu = StreetMenu { bet: vec![75.0], raise: vec![100.0], allin: false };
+    use multiway::tree::{Caps, TreeConfig, UNIT};
+    use theta_postflop::tree::StreetSizes;
+    let menu = StreetSizes { bet: vec![75.0], raise: vec![100.0], allin: false, ..Default::default() };
     let cfg = TreeConfig {
         board: parse_board("Ks7d2c9h4s").unwrap(),
         pot: 30 * UNIT,
@@ -174,6 +175,7 @@ fn three(compress: bool) -> multiway::solver::Game {
         menus: vec![[menu.clone(), menu.clone(), menu]; 3],
         cap: 2,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Caps::default(),
         round_to: UNIT,
         chip: UNIT,

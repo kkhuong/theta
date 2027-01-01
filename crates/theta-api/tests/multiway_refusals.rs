@@ -6,7 +6,7 @@ use theta_postflop::multiway::save::Index;
 
 /// A river of three players at a table of four, under ICM.
 fn spot() -> Value {
-    json!({"board": "Kh9h5d2d8s", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
+    json!({"board": "Kh9h5d2d8s", "pot": 12, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "cap": 1, "bunching": "none", "players": [
         {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 2, "invested": 4}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 3, "invested": 4},
         {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 0, "invested": 4}],
         "table_stacks": [60, 40, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 20, "device": "cpu", "threads": 1})
@@ -52,9 +52,6 @@ fn names_nobody_knows_are_refused_by_name_at_every_depth() {
         ("equity", chip.1, "cpa"),
         ("equity", ko, "facto"),
         ("equity", next, "antes"),
-        ("bets.alin", json!(true), "alin"),
-        ("bets", json!({"river": {"bet": [50], "rais": [50]}}), "rais"),
-        ("players.0.bets", json!({"rivr": {"bet": [50]}}), "rivr"),
         ("caps", json!({"max_bets": 5}), "max_bets"),
         ("rake", json!({"fraction": 0.05, "caps": 1}), "caps"),
         ("players.1.invest", json!(4), "invest"),
@@ -63,6 +60,11 @@ fn names_nobody_knows_are_refused_by_name_at_every_depth() {
         refused(&[(path, value)], &["unknown field", &format!("`{name}`")]);
     }
     refused(&[("players.0.range", json!({"gtow": {}, "weight": 1}))], &["range"]);
+    // (Names in `bets` may be players': the refusal lists them.)
+    refused(&[("bets.alin", json!(true))], &["bets: unknown key \"alin\"", "a, b, c, flop"]);
+    refused(&[("bets", json!({"river": {"bet": [50], "rais": [50]}}))], &["bets.river: unknown kind \"rais\""]);
+    refused(&[("bets", json!({"a": {"rivr": {"bet": [50]}}}))], &["unknown key \"rivr\""]);
+    refused(&[("players.0.bets", json!({"river": {"bet": [50]}}))], &["players[0].bets", "bets"]);
 }
 
 #[test]
@@ -90,8 +92,7 @@ fn numbers_and_words_are_never_bent() {
         ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["equity.bounty.bounties.2 must be at least 0"]),
         ("players.0.sit_out", json!("yes"), &["yes"]),
         ("players.0.name", json!(7), &["7"]),
-        ("bets.allin", json!("yes"), &["yes"]),
-        ("bets.flop", json!({"bet": [50]}), &["not both"]),
+        ("bets.allin", json!("yes"), &["write \"a\" among the sizes"]),
         ("iterations", json!(10.5), &["10.5"]),
         ("iterations", json!(-1), &["-1"]),
         ("check_every", json!(2.5), &["2.5"]),
@@ -130,24 +131,21 @@ fn two_players_say_one_rake() {
     two(json!({"rake": null, "cash": "wa-1-3", "equity": rake(0.02, 1.0)})).unwrap();
 }
 
-/// The seats are of players who act in this order after the flop, as with two players: the small blind, the big blind, the others; a button that sits
-/// where the small blind would is last.
+/// Players with a `seat` are taken in any order: the one they act in is worked out from their places.
 #[test]
-fn seats_that_act_in_another_order_are_refused() {
+fn players_with_a_seat_are_taken_in_any_order() {
     let seated = |seats: [usize; 3]| {
         let stacks = [60, 40, 20, 35];
         let mut v = spot();
         for (i, s) in seats.into_iter().enumerate() {
-            (v["players"][i]["seat"], v["players"][i]["stack"]) = (json!(s), json!(stacks[s]));
+            (v["players"][i]["name"], v["players"][i]["seat"], v["players"][i]["stack"]) = (json!(["a", "b", "c", "d"][s]), json!(s), json!(stacks[s]));
         }
-        solve(&v)
+        let answer = solve(&v).unwrap_or_else(|e| panic!("{seats:?}: {e}"));
+        answer["players"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()).collect::<String>()
     };
-    for good in [[2, 3, 0], [2, 0, 1], [3, 0, 1], [3, 0, 2]] {
-        seated(good).unwrap_or_else(|e| panic!("{good:?}: {e}"));
-    }
-    for (bad, words) in [([3, 1, 0], "seat 0 acts before seat 1 after the flop"), ([0, 1, 3], "seat 3 acts before seat 1 after the flop"), ([3, 2, 0], "seat 2 acts before seat 3 after the flop")] {
-        let e = seated(bad).unwrap_err();
-        assert!(e.contains(words) && e.contains("the last seat of table_stacks is the big blind"), "{bad:?}: {e}");
+    // (Seat 2 is the small blind, or the button after a dead small blind where it is listed last.)
+    for (seats, as_they_act) in [([2, 3, 0], "cda"), ([2, 0, 1], "cab"), ([3, 0, 1], "dab"), ([3, 0, 2], "dac"), ([3, 1, 0], "dab"), ([0, 1, 3], "dab"), ([3, 2, 0], "cda")] {
+        assert_eq!(seated(seats), as_they_act, "{seats:?}");
     }
     refused(&[("players.0.seat", json!(4))], &["no seat 4 in table_stacks"]);
 }
@@ -157,8 +155,8 @@ fn seats_that_act_in_another_order_are_refused() {
 fn who_pays_the_ante_reaches_the_next_hands() {
     let worth = |kind: &str| {
         let v = with(&spot(), &[("small_blind", json!(1)), ("big_blind", json!(2)), ("ante", json!(2)), ("ante_type", json!(kind)), ("equity", json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}))]);
-        let list = theta_api::postflop::multiway::inputs::Inputs::of_call(&v).unwrap();
-        (json!(list)["ante_type"].clone(), list.pot_worth().unwrap())
+        let list = theta_api::postflop::multiway::inputs::of_call(&v).unwrap();
+        (json!(list)["ante_type"].clone(), theta_api::postflop::multiway::inputs::worth_of_the_pot(&list).unwrap())
     };
     let [all, after, before] = ["regular", "bb_blind_first", "bb_ante_first"].map(worth);
     assert_eq!([&all.0, &after.0, &before.0], ["every_player", "big_blind_blind_first", "big_blind_ante_first"]);
@@ -195,11 +193,11 @@ fn a_typed_third_is_in_the_file_as_typed() {
     }
 }
 
-/// A list where an object belongs is no object, whoever is asked: serde reads it by the order of the fields (`"river": [33, 75]` was a bet and a raise).
+/// A list where an object belongs is no object, whoever is asked: serde reads it by the order of the fields. (But a street's sizes alone are its bets.)
 #[test]
 fn a_list_is_no_object() {
     for (path, value) in [
-        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
+        ("bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
         ("equity", json!(["icm", [50, 30, 20]])), ("equity.bounty", json!(["knockout", 5])), ("locks", json!([["", "a", {"x": "QQ"}]])),
     ] {
         let e = solve(&with(&spot(), &[(path, value.clone())])).unwrap_err();
@@ -276,7 +274,7 @@ fn a_short_board_is_refused() {
 fn a_hand_that_cannot_be_dealt_has_no_ev() {
     let player = |name: &str, range: &str| json!({"name": name, "stack": 20, "range": range});
     let spot = json!({"board": "Qh9c5d2s7h", "pot": 9, "players": [player("a", "AsAh,KsKh"), player("b", "AdAc,KdKc"), player("c", "AsKs,AhKd,JJ")],
-        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 20, "device": "cpu", "threads": 1, "bunching": "none", "hand_evs": true, "detail_depth": 3, "cache": false});
+        "bets": {"bet": [50, "a"], "raise": ["a"]}, "iterations": 20, "device": "cpu", "threads": 1, "bunching": "none", "hand_evs": true, "detail_depth": 3, "cache": false});
     let answer = solve(&spot).unwrap();
     let of_c = &answer["players"][2]["hand_evs"];
     assert!(of_c.as_object().unwrap().iter().all(|(hand, ev)| ev.is_null() == (hand == "AsKs")), "{of_c}");

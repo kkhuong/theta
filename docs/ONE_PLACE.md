@@ -43,7 +43,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - features the app does not offer, and what their pages say: `js/paused.js: PAUSED_FEATURES, isPaused, pausedPageText`
 
 ## Betting, pots, payoffs
-- what may be bet and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Limits, act, new_street, next_to_act`
+- what may be bet, which of a menu's sizes are offered, what a donk bet is, and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Offer, Limits, act, new_street, next_to_act`
+- bets and raises a street by the tree's cap and a live game's limits, `allin_commit`: `theta-study/src/spots/caps.rs: wagers_a_street, allin_commit`
 - the same before the flop and in HRC's trees: `theta-preflop/src/betting.rs: BettingState, Position, least_raise`; Play, two players: `theta-play/src/rules.rs: Table`
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
@@ -83,7 +84,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
-- bet sizes after the flop as they are typed: `theta-study/src/spots.rs: size_tokens, sizes_schema`, `spots/runout.rs: sizes_of`
+- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the settings of a tree on both pages `treeSettings`, the fields `js/betsizeform.js: betSizeFields`
 - writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's way `js/api.js: askingToReplace`, its question `js/ui.js: askToReplace`
 - that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
 - a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
@@ -93,8 +94,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - the numbers in a `.theta`, of every kind of file (records, chunks, the tables of where they are), written and read: `theta-runtime/src/stored/numbers.rs: groups, Tables, put_f32s, put_u16s, put_bits, Record, records_from, read_chunks, OneChunk`; a strategy in 16 bits: `theta-postflop/src/save.rs: quantize`. 64-bit words as byte planes (the tape of an enumerated hand in enumerated.rs, the values of the next hands in next_hands.rs): `theta-runtime/src/stored/numbers.rs: planes_of_words, words_of_planes`. Also in: native.rs (its rows are HRC's, f64)
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
 - Pio's algorithms, what they share of a decision's rows (a hand's lane, locks on lanes, equal strategies, the last action as the rest): `theta-pio/src/walk/rows.rs: Lanes, HeldLanes, combo_lock_mask, rows_on_lanes, class_lanes`; chips in a node's 16 bits: `theta-pio/src/walk/mod.rs: shorts_of`; the preflop count tables and the walk that makes them: `theta-pio/src/pf_tables.rs: Deck, enumerate, write`; their walk of the tree: `theta-pio/src/walk/pass.rs: walk, Algorithm, Pass`
-- what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
 - a setting of the thread for the length of one call: `theta-runtime/src/scoped.rs: for_now`
+- what a spot is built from, 2 players or more: `theta-study/src/spots/resolved.rs: Inputs`; who sits where in a call of 3 and more, and their order: `theta-api/src/postflop/multiway/order.rs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
 - what an argument may be (kind, range, words, null, `~/`): `theta-api/src/door.rs: enter`, from the schema; ranges and units by a field's name: `theta-api/src/door/numbers.rs: NUMBERS`
 - what works in this program: `theta-runtime/src/running.rs: Work, State`; the list: `theta-api/src/control.rs: list`
 - progress and Cancel: `theta-runtime/src/control.rs: under, current, cancelled, Pace`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`

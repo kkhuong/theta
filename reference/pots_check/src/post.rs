@@ -94,7 +94,7 @@ impl<'a> Tree<'a> {
         let others = live.iter().any(|&i| i != p && left(i) + b.street[i] > b.cur + E);
         // the other way round: whoever may raise is offered it (all-in is on the menu, the cap not reached)
         if b.cur > 0.0 && !open { self.closed += 1; }
-        let cap = self.s.call.get("cap").f(99.0) as usize; let menu = matches!(self.s.call.get("bets").get("allin"), J::Bool(true));
+        let cap = self.s.call.get("cap").f(99.0) as usize; let menu = ["bet", "raise"].iter().any(|k| self.s.call.get("bets").get(k).arr().iter().any(|x| matches!(x, J::Str(s) if s == "a")));
         if menu && open && others && left(p) > tocall + E && b.count < cap && !labels.iter().any(|l| l.starts_with('b')) { self.fault(format!("{path}: no bet or raise offered")); }
         let mut kids = vec![];
         for (a, l) in labels.iter().enumerate() {
@@ -128,7 +128,7 @@ impl<'a> Tree<'a> {
     fn size(&mut self, path: &str, l: &str, to: f64, _add: f64, allin: bool, b: &Bet, p: usize, pot: f64, tocall: f64) {
         if allin { return; }
         let m = self.s.call.get("bets"); let st = m.get(if b.board.len() == 4 { "turn" } else { "river" }); let m = if st.is_null() { m } else { st };
-        let own = &self.s.call.get("players").arr()[p].get("bets").clone(); let m = if own.is_null() { m } else { own };
+        let own = &self.s.call.get("bets").get(&self.s.call.get("players").arr()[p].get("name").str()).clone(); let m = if own.is_null() { m } else { own };
         let list = m.get(if b.cur > 0.0 { "raise" } else { "bet" }).nums(); let g = self.s.round;
         let ok = list.iter().any(|q| { let t = b.cur + q / 100.0 * (pot + tocall); (t - to).abs() <= g / 2.0 + E || (t < b.cur + b.raise && to <= b.cur + b.raise + g) });
         if !ok { self.fault(format!("{path}: {l} is no size of the menu {list:?} at a pot of {pot}")); }

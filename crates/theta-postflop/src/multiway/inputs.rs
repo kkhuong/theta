@@ -1,135 +1,40 @@
-//! What a pot of three or more players is built from, as far as this crate goes: as [`crate::inputs`] for two, whose hands and rake these are. A file holds
-//! [`Tree`] in its list (`theta_api::postflop::multiway::inputs`); [`Spot::game`] makes the game, of a file, a call or a program's own.
+//! A pot for the builder of two to four players: [`Spot::game`] makes the game, of a file, a call or a program's own. What a file holds of it is
+//! [`crate::inputs::Tree`], the one for any number of players.
 
 use crate::tree_error::TreeError;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use super::payoff::PayoffModel;
 use super::solver::{Build, Game};
-use super::tree::{Caps as TreeCaps, StreetMenu, TreeConfig};
-use crate::cards::{card_str, parse_board, Card};
-use crate::inputs::named;
-use serde::{Deserialize, Serialize};
-
-/// Chips, sizes in % of the pot.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Tree {
-    pub board: String,
-    pub pot: f64,
-    /// By player: chips behind.
-    pub stacks: Vec<f64>,
-    /// By player, then flop, turn, river.
-    pub bets: Vec<[Menu; 3]>,
-    pub bets_and_raises_per_street: u32,
-    pub allin_threshold: f64,
-    pub chip_unit: f64,
-    pub caps: Caps,
-    /// By player: can only fold at the first decision.
-    pub sits_out: Vec<bool>,
-    /// Parts of a chip that are counted: 100, 10,000 or 1,000,000; under chip EV also a multiple of them (300 where bets go in steps of 1/3).
-    pub parts_of_a_chip: i64,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Menu {
-    pub bet: Vec<f64>,
-    pub raise: Vec<f64>,
-    pub allin: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Caps {
-    #[serde(deserialize_with = "named")]
-    pub max_bet: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    pub max_bet_total: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    pub max_raises: Option<u32>,
-    #[serde(deserialize_with = "named")]
-    pub bet_increment: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    pub min_bet: Option<f64>,
-}
+use super::tree::{Caps as TreeCaps, TreeConfig};
+use crate::street_sizes::StreetSizes;
+use crate::cards::Card;
+use crate::inputs::check_commit;
 
 /// A rake without a cap, in the engine's units.
 pub const NO_CAP: i64 = i64::MAX / 4;
 
-impl Tree {
-    pub fn of(cfg: &TreeConfig) -> Tree {
-        // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
-        let TreeConfig { board, pot, stacks, menus, cap, allin_threshold, caps, round_to, sit_out, chip, iso_swaps: _ } = cfg.clone();
-        let TreeCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = caps;
-        let menu = |m: &StreetMenu| {
-            let StreetMenu { bet, raise, allin } = m.clone();
-            Menu { bet, raise, allin }
-        };
-        let count = chip as f64;
-        let chips = |u: i64| u as f64 / count;
-        Tree {
-            board: board.iter().map(|&c| card_str(c)).collect(),
-            pot: chips(pot),
-            stacks: stacks.iter().map(|&s| chips(s)).collect(),
-            bets: menus.iter().map(|p| [0, 1, 2].map(|s| menu(&p[s]))).collect(),
-            bets_and_raises_per_street: cap,
-            allin_threshold,
-            chip_unit: chips(round_to),
-            caps: Caps { max_bet: max_bet.map(chips), max_bet_total: max_bet_total.map(chips), max_raises, bet_increment: bet_increment.map(chips), min_bet: min_bet.map(chips) },
-            sits_out: sit_out,
-            parts_of_a_chip: chip,
-        }
-    }
-
-    /// The settings for the engine. `amount`: chips in the parts that are counted (refused where they are no amount).
-    pub fn config(&self, amount: &dyn Fn(f64) -> Result<i64, Error>, isomorphism: bool) -> Result<TreeConfig, Error> {
-        let t = self;
-        let n = t.stacks.len();
-        if [t.bets.len(), t.sits_out.len()] != [n; 2] {
-            return Err(err!("{n} stacks and {} menus of bets: one of each per player", t.bets.len()));
-        }
-        let some = |x: Option<f64>| x.map(amount).transpose();
-        let menu = |m: &Menu| StreetMenu { bet: m.bet.clone(), raise: m.raise.clone(), allin: m.allin };
-        let cfg = TreeConfig {
-            board: parse_board(&t.board)?,
-            pot: amount(t.pot)?,
-            stacks: t.stacks.iter().map(|&s| amount(s)).collect::<Result<_, _>>()?,
-            menus: t.bets.iter().map(|p| [0, 1, 2].map(|s| menu(&p[s]))).collect(),
-            cap: t.bets_and_raises_per_street,
-            allin_threshold: t.allin_threshold,
-            caps: TreeCaps { max_bet: some(t.caps.max_bet)?, max_bet_total: some(t.caps.max_bet_total)?, max_raises: t.caps.max_raises, bet_increment: some(t.caps.bet_increment)?, min_bet: some(t.caps.min_bet)? },
-            round_to: amount(t.chip_unit)?.max(1),
-            chip: t.parts_of_a_chip,
-            sit_out: t.sits_out.clone(),
-            iso_swaps: [isomorphism; 6],
-        };
-        check(&cfg)?;
-        Ok(cfg)
-    }
-}
-
 /// Refuses settings of a tree that cannot be, typed or read from a file.
 pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
-    let sizes = t.menus.iter().flatten().flat_map(|m| m.bet.iter().chain(&m.raise));
-    if let Some(x) = sizes.copied().find(|x| !(*x > 0.0 && x.is_finite())) {
+    if let Some(x) = t.menus.iter().flatten().find_map(StreetSizes::impossible) {
         return Err(TreeError::Size(x));
     }
     if !(t.allin_threshold >= 0.0 && t.allin_threshold.is_finite()) {
         return Err(TreeError::AllinThreshold(t.allin_threshold));
     }
-    Ok(())
+    check_commit(t.allin_commit)
 }
 
 /// The settings of a tree with one menu for everybody, a number of raises, and nothing else: no all-in rule, no caps, nobody sits out. In parts of a chip,
 /// `chip` to one, bets in steps of one part. `iso_swaps`: suits that may be swapped (`TreeConfig::iso_swaps`).
-pub fn plain(board: Vec<Card>, pot: i64, stacks: Vec<i64>, menu: [StreetMenu; 3], cap: u32, chip: i64, iso_swaps: [bool; 6]) -> TreeConfig {
+pub fn plain(board: Vec<Card>, pot: i64, stacks: Vec<i64>, menu: [StreetSizes; 3], cap: u32, chip: i64, iso_swaps: [bool; 6]) -> TreeConfig {
     // (Every setting by name: one added to the tree does not compile until somebody has decided what it is here.)
     let n = stacks.len();
     TreeConfig {
         board, pot, stacks, cap, chip, iso_swaps,
         menus: vec![menu; n],
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: TreeCaps { max_bet: None, max_bet_total: None, max_raises: None, bet_increment: None, min_bet: None },
         round_to: 1,
         sit_out: vec![false; n],
@@ -164,24 +69,26 @@ impl Spot<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::parse_board;
+    use crate::inputs::Tree;
 
     /// As two players' (`crate::inputs`): every setting another than its neighbours and the usual one, and back from the words of a file as it was.
     #[test]
     fn a_tree_comes_back_from_its_words() {
-        let menu = |x: f64| StreetMenu { bet: vec![x, x + 1.0], raise: vec![x + 2.0], allin: x < 40.0 };
+        let menu = |x: f64| StreetSizes { bet: vec![x, x + 1.0], raise: vec![x + 2.0], reraise: vec![vec![x + 3.0], vec![x + 4.0]], donk: Some(vec![x + 5.0]), allin: x < 40.0 };
         let config = TreeConfig {
             board: parse_board("Kh9h5d2d").unwrap(), pot: 1_250, stacks: vec![2_000, 3_500, 6_000], menus: [0.0, 30.0, 60.0].map(|p| [10.0, 20.0, 30.0].map(|s| menu(s + p))).to_vec(), cap: 3,
-            allin_threshold: 0.2, caps: TreeCaps { max_bet: Some(900), max_bet_total: Some(1_200), max_raises: Some(2), bet_increment: Some(50), min_bet: Some(150) },
+            allin_threshold: 0.2, allin_commit: [0.5, 0.6, 0.7], caps: TreeCaps { max_bet: Some(900), max_bet_total: Some(1_200), max_raises: Some(2), bet_increment: Some(50), min_bet: Some(150) },
             round_to: 25, sit_out: vec![false, true, false], chip: 100, iso_swaps: [true; 6],
         };
-        let back = Tree::of(&config).config(&|x| Ok((x * 100.0).round() as i64), true).unwrap();
+        let back = Tree::of_many(&config).for_many(&|x| Ok((x * 100.0).round() as i64), true).unwrap();
         assert_eq!(format!("{back:?}"), format!("{config:?}"));
     }
 
     #[test]
     fn sizes_that_cannot_be_are_refused() {
         let with = |bet: f64, raise: f64, allin_threshold: f64| {
-            let menu = || StreetMenu { bet: vec![bet], raise: vec![raise], allin: true };
+            let menu = || StreetSizes { bet: vec![bet], raise: vec![raise], allin: true, ..Default::default() };
             let tree = plain(parse_board("Kh9h5d2d7c").unwrap(), 1_000, vec![2_000; 3], [menu(), menu(), menu()], 2, 100, [false; 6]);
             check(&TreeConfig { allin_threshold, ..tree })
         };

@@ -896,6 +896,9 @@ fn device_from_env(name: &str, canon: &Value) -> String {
 
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
+    // (Players given by seat are one question in any order.)
+    let as_they_act = (name == "postflop_solve_multiway").then(|| crate::postflop::multiway::as_they_act(args));
+    let args = as_they_act.as_deref().unwrap_or(args);
     // Files by their content (nothing is read when `args` went through `Plan::of`, which did it).
     let resolved = theta_study::inputs::resolve(name, args);
     let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();

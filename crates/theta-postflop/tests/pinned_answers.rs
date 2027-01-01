@@ -251,13 +251,14 @@ impl EndValue for Pays {
 
 /// `n` players, pot 10, 20 to 35 behind, one bet and one raise a street. `iso`: suits reduced.
 fn many(board: &str, n: usize, sixteen: bool, icm: bool, rake: bool, iso: bool) -> multiway::solver::Game {
-    use multiway::tree::{StreetMenu, TreeConfig, UNIT};
+    use multiway::tree::{TreeConfig, UNIT};
+    use theta_postflop::tree::StreetSizes;
     let u = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks: Vec<i64> = [20.0, 25.0, 30.0, 35.0][..n].iter().map(|&s| u(s)).collect();
-    let menu = StreetMenu { bet: vec![75.0], raise: vec![], allin: false };
+    let menu = StreetSizes { bet: vec![75.0], raise: vec![], allin: false, ..Default::default() };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(), pot: u(10.0), stacks: stacks.clone(), menus: vec![[menu.clone(), menu.clone(), menu]; n], cap: 1,
-        allin_threshold: 0.0, caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; n], iso_swaps: [iso; 6],
+        allin_threshold: 0.0, allin_commit: [0.0; 3], caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; n], iso_swaps: [iso; 6],
     };
     let rake = rake.then(|| RakeRule { fraction: 0.05, cap: u(1.0) });
     let pay = PayoffModel::new(Arc::new(Pays { chip: UNIT, icm }), (0..n).collect(), stacks, u(10.0), Default::default(), rake, UNIT).unwrap();

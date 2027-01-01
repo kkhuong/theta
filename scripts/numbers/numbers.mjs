@@ -74,7 +74,7 @@ async function threePlayers() {
   const pot = pick([30, 90, 120]);
   const spot = {
     board: some(deck, 5).join(''), pot, players: ['A', 'B', 'C'].map(name => ({ name, stack: pot * pick([0.5, 1, 3]), range: some(classes, pick([4, 10])).join() })),
-    bets: { bet: [pick([50, 100])], raise: [], allin: true }, iterations: 60, ante: 0, big_blind: 2, small_blind: 1,
+    bets: { bet: `${pick([50, 100])},a`, raise: '' }, iterations: 60, ante: 0, big_blind: 2, small_blind: 1,
   };
   const ask = async (change = {}) => { const r = await call('postflop_solve_multiway', { ...spot, ...change }); return { values: r.players.map(p => p.ev), open: sum(r.players.map(p => Math.abs(p.best_response_gain))) }; };
   const base = await ask();

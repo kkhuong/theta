@@ -2,11 +2,11 @@
 //! From faults planted in `filled_in.rs`, `inputs.rs` and `typed.rs` that no test noticed (2026-12-28).
 
 use super::filled_in::tests::{call, typed};
-use super::inputs::{paid_otherwise, pot_worth, Inputs};
+use super::inputs::{game, of_call, paid_otherwise, parse, pot_worth};
 use super::*;
 
 fn list(v: &Value) -> Value {
-    json!(Inputs::of_call(v).unwrap_or_else(|e| panic!("{v}: {e}")))
+    json!(of_call(v).unwrap_or_else(|e| panic!("{v}: {e}")))
 }
 
 /// Both lists by their fields, so that a difference is named.
@@ -17,7 +17,7 @@ fn same(what: &str, ours: &Value, by_hand: &Value) {
         assert_eq!(&a[k], v, "{what}: {k}");
     }
     // And a file gives it back, through its text.
-    let back = Inputs::parse(&serde_json::from_str(&ours.to_string()).unwrap()).unwrap();
+    let back = parse(&serde_json::from_str(&ours.to_string()).unwrap()).unwrap();
     assert_eq!(&json!(back), ours, "{what}: from a file");
 }
 
@@ -25,13 +25,15 @@ fn same(what: &str, ours: &Value, by_hand: &Value) {
 #[test]
 fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
     let v = json!({"board": "Kh9h5d2d3c", "pot": 12, "ante": 0, "players": [{"stack": 20, "range": "QdQc"}, {"stack": 35, "range": "JdJc"}, {"stack": 60, "range": "TdTc:0.5"}]});
-    let none = json!({"bet": [], "raise": [], "allin": false});
-    let everywhere = json!([none, none, none]);
+    // (The streets before the board's are not played.)
+    let none = json!({"bet": [], "raise": [], "reraise": [], "donk": null, "allin": false});
+    let river = json!({"bet": [33.0, 75.0], "raise": [60.0], "reraise": [], "donk": null, "allin": false});
+    let everywhere = json!([none, none, river]);
     same("nothing more", &list(&v), &json!({
         "version": 1, "poker_game": "holdem", "betting": "no_limit",
-        "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
-        "tree": {"board": "Kh9h5d2d3c", "pot": 12.0, "stacks": [20.0, 35.0, 60.0], "bets": [everywhere, everywhere, everywhere], "bets_and_raises_per_street": 4, "allin_threshold": 0.0,
-            "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": [false, false, false], "parts_of_a_chip": 100},
+        "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null, "dealt_in": null, "seats": null, "invested": null,
+        "tree": {"board": "Kh9h5d2d3c", "pot": 12.0, "stacks": [20.0, 35.0, 60.0], "bets": [everywhere, everywhere, everywhere], "bets_and_raises_per_street": 4, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
+            "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": [], "sits_out": [false, false, false], "parts_of_a_chip": 100},
         "hands": [[[1.0, "QdQc"]], [[1.0, "JdJc"]], [[0.5, "TdTc"]]], "rake": null, "payoffs": null, "bunching": null,
     }));
 }
@@ -39,20 +41,21 @@ fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
 /// Every field of the list another than what is filled in, in as few calls as that takes.
 #[test]
 fn a_call_that_says_everything_is_written_down_as_it_was_said() {
-    let bets = json!({"flop": {"bet": [33], "raise": [51]}, "turn": {"bet": [66, 120], "raise": [52]}, "river": {"bet": [75], "raise": [53], "allin": true}});
-    let menus = json!([{"bet": [33.0], "raise": [51.0], "allin": false}, {"bet": [66.0, 120.0], "raise": [52.0], "allin": false}, {"bet": [75.0], "raise": [53.0], "allin": true}]);
-    let own = json!({"bet": [40.0], "raise": [], "allin": false});
-    let v = json!({"board": "Kh9h5d2d", "pot": 30.5, "small_blind": 1.5, "big_blind": 3, "ante": 2, "ante_type": "bb_blind_first", "bets": bets, "cap": 2, "allin_threshold": 0.3, "round_to": 0.25, "moving_button": true,
+    let bets = json!({"flop": {"bet": [33], "raise": [51]}, "turn": {"bet": [66, 120], "raise": [52]}, "river": {"bet": [75], "raise": "53,a | 54", "donk": 20}, "c": {"bet": [40], "raise": ""}});
+    let menus = json!([{"bet": [], "raise": [], "reraise": [], "donk": null, "allin": false}, {"bet": [66.0, 120.0], "raise": [52.0], "reraise": [], "donk": null, "allin": false},
+        {"bet": [75.0], "raise": [53.0], "reraise": [[54.0]], "donk": [20.0], "allin": true}]);
+    let own = json!({"bet": [40.0], "raise": [], "reraise": [], "donk": null, "allin": false});
+    let v = json!({"board": "Kh9h5d2d", "pot": 30.5, "small_blind": 1.5, "big_blind": 3, "ante": 2, "ante_type": "bb_blind_first", "bets": bets, "cap": 2, "allin_threshold": 0.3, "allin_commit": {"turn": 0.65}, "round_to": 0.25, "moving_button": true,
         "caps": {"max_bet": 38, "max_bet_total": 45, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 3.5},
-        "players": [{"name": "a", "stack": 20, "range": "QdQc", "seat": 2, "invested": 10}, {"name": "b", "stack": 35, "range": "JdJc", "seat": 3, "invested": 9.5, "sit_out": true}, {"name": "c", "stack": 60, "range": "TdTc", "seat": 0, "invested": 8, "bets": {"bet": [40]}}],
+        "players": [{"name": "a", "stack": 20, "range": "QdQc", "seat": 2, "invested": 10}, {"name": "b", "stack": 35, "range": "JdJc", "seat": 3, "invested": 9.5, "sit_out": true}, {"name": "c", "stack": 60, "range": "TdTc", "seat": 0, "invested": 8}],
         "table_stacks": [60, 41, 20, 35], "parts_of_a_chip": 100,
         "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_3way": 1, "bounty": {"type": "knockout", "amount": 7}, "next_level": {"at_depth": 1, "big_blind": 6, "small_blind": 2, "ante": 4}},
         "bunching": {"folded": [{"seat": "HJ", "range": "AA:0.5"}], "method": "marginal", "counting": {"groups": 1}}});
     let by_hand = json!({
         "version": 1, "poker_game": "holdem", "betting": "no_limit",
-        "small_blind": 1.5, "big_blind": 3.0, "blinds_given": true, "ante": 2.0, "ante_type": "big_blind_blind_first",
-        "tree": {"board": "Kh9h5d2d", "pot": 30.5, "stacks": [20.0, 35.0, 60.0], "bets": [menus, menus, [own, own, own]], "bets_and_raises_per_street": 2, "allin_threshold": 0.3,
-            "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 3.5}, "sits_out": [false, true, false], "parts_of_a_chip": 100},
+        "small_blind": 1.5, "big_blind": 3.0, "blinds_given": true, "ante": 2.0, "ante_type": "big_blind_blind_first", "dealt_in": 4, "seats": ["SB", "BB", "CO"], "invested": null,
+        "tree": {"board": "Kh9h5d2d", "pot": 30.5, "stacks": [20.0, 35.0, 60.0], "bets": [menus, menus, [menus[0], own, own]], "bets_and_raises_per_street": 2, "allin_threshold": 0.3, "allin_commit": [0.0, 0.65, 0.0],
+            "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 3.5}, "runout_rules": [], "sits_out": [false, true, false], "parts_of_a_chip": 100},
         "hands": [[[1.0, "QdQc"]], [[1.0, "JdJc"]], [[1.0, "TdTc"]]], "rake": null,
         "payoffs": {"behind": [60.0, 41.0, 20.0, 35.0], "stacks": [68.0, 41.0, 30.0, 44.5], "seats": [2, 3, 0], "moving_button": true, "parts_of_a_chip": 100,
             "model": {"name": "fgs", "payouts": [50.0, 30.0, 20.0], "bounty": {"type": "knockout", "amount": 7.0}, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 1, "big_blind": 6.0, "small_blind": 2.0, "ante": 4.0}}},
@@ -96,7 +99,7 @@ fn a_call_is_refused_past_the_edge_and_not_before() {
         (put_in([4.0, 4.0, 5.0]), "put in 13 and the pot is 12"), (json!({"equity": {"model": "continuation", "payouts": [50, 30, 20]}}), "unknown equity model continuation"),
     ] {
         // (As it is solved: a pot of nothing is refused when the game is built.)
-        let e = Inputs::of_call(&call(bad.clone())).and_then(|l| l.game(CfrVariant::Dcfr, 1 << 30, None).map(drop)).expect_err(&bad.to_string());
+        let e = of_call(&call(bad.clone())).and_then(|l| game(&l, CfrVariant::Dcfr, 1 << 30, None).map(drop)).expect_err(&bad.to_string());
         assert!(e.contains(why), "{bad}: {e}");
     }
 }
@@ -109,7 +112,7 @@ fn a_list_that_cannot_be_is_not_built() {
     let build = |list: &Value, at: &str, x: Value| {
         let mut v = list.clone();
         *v.pointer_mut(at).unwrap() = x;
-        Inputs::parse(&v)?.game(CfrVariant::Dcfr, 1 << 30, None).map(drop)
+        game(&parse(&v)?, CfrVariant::Dcfr, 1 << 30, None).map(drop)
     };
     build(&chips, "/rake/cap", json!(0)).unwrap();
     build(&icm, "/payoffs/seats", json!([0, 1, 2])).unwrap();
@@ -193,7 +196,7 @@ fn a_pot_is_worth_more_with_everybody_all_in() {
 fn a_stack_is_the_one_in_the_table() {
     let of = |stack: f64| {
         let players = json!([{"stack": stack, "range": "QQ", "seat": 1}, {"stack": 35, "range": "JJ", "seat": 2}, {"stack": 60, "range": "TT", "seat": 0}]);
-        Inputs::of_call(&call(json!({"players": players, "table_stacks": [60, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}}))).map(drop)
+        of_call(&call(json!({"players": players, "table_stacks": [60, 20, 35], "equity": {"model": "icm", "payouts": [50, 30, 20]}}))).map(drop)
     };
     of(20.0).unwrap();
     of(20.0 + 1e-9).unwrap();

@@ -20,13 +20,12 @@ pub struct FlopBets {
     pub turn: Vec<f64>,
     pub river: Vec<f64>,
     pub raise: Vec<f64>,
-    /// Leads of the player out of position into the previous street's aggressor (turn and river),
-    /// % of the pot; empty: the street's bet sizes.
+    /// Bets into the previous street's aggressor, who has yet to act (turn and river), % of the pot; empty: the street's bet sizes.
     pub donk: Vec<f64>,
     pub allin: bool,
     /// Bets and raises per street.
     pub cap: u32,
-    /// The smallest bet, big blinds, and with it no-limit's smallest raise (the tree's `caps.min_bet`). None: neither.
+    /// The smallest bet, big blinds (the tree's `caps.min_bet`). None: the smallest step.
     pub min_bet: Option<f64>,
 }
 
@@ -51,16 +50,16 @@ pub struct FlopEvs {
 /// class (`BuildOptions`; exact, up to 3.4x less memory on a monotone flop).
 const SMALL: BuildOptions = BuildOptions { compressed: true, isomorphic: true };
 
-pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
+/// Everybody's bet sizes, by street.
+pub(crate) fn street_sizes(bets: &FlopBets) -> [StreetSizes; 3] {
     let donk = if bets.donk.is_empty() { None } else { Some(bets.donk.clone()) };
     let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), reraise: vec![], donk: donk.clone(), allin: bets.allin };
-    let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
-    [one.clone(), one]
+    [street(&bets.flop), street(&bets.turn), street(&bets.river)]
 }
 
 /// The spot every solve here is, with `bets` or (None) checked down, for the solves and for what they are estimated to take. In hundredths of a big blind.
 pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, Error> {
-    let (menus, cap) = bets.map_or((Default::default(), 0), |b| (sizes(b), b.cap));
+    let (menus, cap) = bets.map_or((Default::default(), 0), |b| ([0; 2].map(|_| street_sizes(b)), b.cap));
     let mut tree = crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01);
     tree.caps.min_bet = bets.and_then(|b| b.min_bet);
     Ok(Spot {
@@ -761,7 +760,7 @@ mod tests {
             let icm = FlopIcm { behind: [20.0, 32.0], others: others.clone(), payouts: payouts.clone() };
             let (pot, eff) = (6.0, 20.0);
             let mut game = Game::new(
-                crate::TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
+                crate::TreeConfig { sizes: [0; 2].map(|_| street_sizes(&bets())), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
                 [&Range::parse("AA,72o").unwrap(), &Range::parse("KK,QJs").unwrap()],
             )
             .unwrap();

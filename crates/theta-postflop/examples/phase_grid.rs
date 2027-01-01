@@ -266,7 +266,7 @@ fn three(case: usize) -> (String, u64) {
     let model = [
         "chips", "icm", "rake", "lock", "icm+rake", "pure", "bunching", "icm+lock",
     ][(b + 3 * d + 5 * packed as usize + 4 * (street / 2) + street) % 8];
-    let menu = mt::StreetMenu {
+    let menu = StreetSizes {
         bet: if cards == 5 {
             vec![33.0, 75.0]
         } else {
@@ -274,6 +274,7 @@ fn three(case: usize) -> (String, u64) {
         },
         raise: vec![],
         allin: cards != 3 && (cards == 5 || d < 3),
+        ..Default::default()
     };
     let ranges: Vec<Vec<f32>> = if cards == 5 { WIDE } else { FLOP }
         .iter()
@@ -286,6 +287,7 @@ fn three(case: usize) -> (String, u64) {
         menus: vec![[menu.clone(), menu.clone(), menu]; 3],
         cap: if cards == 5 { 2 } else { 1 },
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: mt::Caps::default(),
         round_to: u(0.1),
         chip: mt::UNIT,

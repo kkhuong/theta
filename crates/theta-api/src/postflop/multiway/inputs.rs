@@ -1,18 +1,13 @@
-//! What a spot of three or more players is built from, everything filled in: [`Inputs`] (two players: `theta_study::spots::resolved`, whose hands, table,
-//! rake and folded players these are). `super::parse` fills it in from a call, a file holds it, and [`Inputs::build`] builds from it alone and asks no
-//! default: a file is the game that was solved, whatever the program fills in by then.
-//!
-//! Lists by player are in the order the players act, for any number of them: how many this Theta solves is [`SOLVES`]'s to say.
+//! What [`Inputs`], the one list of what a spot is built from (`theta_study::spots::resolved`), is to the solver of two to four players: [`of`] writes it down for a
+//! call, [`build`] builds from it alone and asks no default, so that a file is the game that was solved, whatever the program fills in by then.
 
 use super::amounts::grain_and_parts;
-use theta_preflop::grain::Grain;
-use super::put_in::PutIn;
 use super::{Parsed, PreflopValue};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use theta_postflop::bunching::Bunching;
-use theta_postflop::multiway::inputs::{Tree, NO_CAP};
+use theta_postflop::inputs::Tree;
+use theta_postflop::multiway::inputs::NO_CAP;
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::method::CfrVariant;
@@ -20,45 +15,14 @@ use theta_postflop::multiway::solver::{Build, Game};
 use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
+use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
 use theta_study::spots::blinds::Blinds;
-use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, PotWorth, Rake, Table};
+use theta_study::spots::resolved::{self, Folds, Hand, Parts, PotWorth, PutIn, Rake};
+pub use theta_study::spots::resolved::Inputs;
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
 pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=MAX_PLAYERS;
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Inputs {
-    /// `resolved::VERSION`: of this list, whatever it lies in.
-    version: u32,
-    /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
-    poker_game: String,
-    betting: String,
-    /// Chips, as a two-player list's: what a chip is worth.
-    small_blind: f64,
-    big_blind: f64,
-    /// As a two-player list's: else the program filled them in.
-    blinds_given: bool,
-    #[serde(deserialize_with = "named")]
-    ante: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    ante_type: Option<String>,
-    tree: Tree,
-    /// What was put into the pot before the board, which says who can win which part of it (`payoff::Before`). There where a player has no chips behind, and
-    /// only there: else everybody can win all of it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    invested: Option<PutIn>,
-    /// By player.
-    hands: Vec<Hands>,
-    #[serde(deserialize_with = "named")]
-    rake: Option<Rake>,
-    /// Null: chip EV.
-    #[serde(deserialize_with = "named")]
-    payoffs: Option<Table>,
-    #[serde(deserialize_with = "named")]
-    pub bunching: Option<Folds>,
-}
 
 /// A call as `super::parse` read it: what [`Inputs::of`] writes down.
 pub(super) struct Read {
@@ -72,214 +36,190 @@ pub(super) struct Read {
     pub blinds: Blinds,
     pub rake: Option<RakeRule>,
     pub folds: Option<Folds>,
+    /// By player, the seat's name, where all of them are known; and players dealt in.
+    pub names: Option<Vec<String>>,
+    pub dealt_in: Option<usize>,
 }
 
-impl Inputs {
-    pub(super) fn of(r: Read) -> Result<Inputs, String> {
-        let count = r.cfg.chip as f64;
-        let chips = |u: i64| u as f64 / count;
-        Ok(Inputs {
-            version: resolved::VERSION,
-            poker_game: theta_runtime::poker::GAME.into(),
-            betting: theta_runtime::poker::BETTING.into(),
-            small_blind: r.blinds.small,
-            big_blind: r.blinds.big,
-            blinds_given: r.blinds.named,
-            ante: r.blinds.ante,
-            ante_type: r.blinds.kind_of_a_list(),
-            tree: Tree::of(&r.cfg),
-            invested: r.cfg.stacks.contains(&0).then_some(r.invested),
-            hands: r.ranges.iter().map(|w| resolved::hands_of(&Range(w.clone()))).collect(),
-            // (Every pot is raked, one won by a fold too: docs/reference/multiway.md.)
-            rake: r.rake.map(|k| Rake { fraction: k.fraction, cap: (k.cap < NO_CAP).then(|| chips(k.cap)), on_folds: true }),
-            payoffs: match &r.model {
-                EquityModel::ChipEv { .. } => None,
-                m => Some(resolved::table_from(&r.setup, m, &r.behind, &r.seats)?),
-            },
-            bunching: r.folds,
-        })
+/// The list of `call`, whose numbers `r` has: the amounts of the pot as the call says them, not as they are counted (100/3, not 33.333333), as a two-player list's.
+/// [`build`] counts them the same.
+pub(super) fn of(r: Read, call: &super::typed::Call) -> Result<Inputs, String> {
+    let count = r.cfg.chip as f64;
+    let mut tree = Tree::of_many(&r.cfg);
+    tree.pot = call.pot;
+    tree.stacks = call.players.iter().map(|p| p.stack).collect();
+    tree.chip_unit = call.round_to.unwrap_or(tree.chip_unit);
+    if let Some(c) = &call.caps {
+        (tree.caps.max_bet, tree.caps.max_bet_total, tree.caps.bet_increment, tree.caps.min_bet) = (c.max_bet, c.max_bet_total, c.bet_increment, c.smallest_bet());
     }
+    let cap = |k: &RakeRule| (k.cap < NO_CAP).then(|| call.capped_at().unwrap_or(k.cap as f64 / count));
+    Inputs::of_parts(Parts {
+        seats: r.names,
+        dealt_in: r.dealt_in,
+        tree,
+        hands: r.ranges.iter().map(|w| resolved::hands_of(&Range(w.clone()))).collect(),
+        invested: r.cfg.stacks.contains(&0).then_some(r.invested),
+        // (Every pot is raked, one won by a fold too: docs/reference/multiway.md.)
+        rake: r.rake.as_ref().map(|k| Rake { fraction: k.fraction, cap: cap(k), on_folds: true }),
+        blinds: r.blinds,
+        payoffs: match &r.model {
+            EquityModel::ChipEv { .. } => None,
+            m => Some(resolved::table_from(&r.setup, m, &r.behind, &r.seats)?),
+        },
+        bunching: r.folds,
+    })
+}
 
-    /// The amounts of the pot as `call` has them, not as they are counted (100/3, not 33.333333), as a two-player list's: [`Inputs::build`] counts them the same.
-    pub(super) fn as_typed(&mut self, call: &super::typed::Call) {
-        let t = &mut self.tree;
-        t.pot = call.pot;
-        t.stacks = call.players.iter().map(|p| p.stack).collect();
-        t.chip_unit = call.round_to.unwrap_or(t.chip_unit);
-        if let Some(c) = &call.caps {
-            (t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet) = (c.max_bet, c.max_bet_total, c.bet_increment, c.smallest_bet());
+/// Of a file, which says its ante and some hands for everybody.
+pub fn parse(v: &Value) -> Result<Inputs, String> {
+    let list = Inputs::parse(v)?;
+    resolved::some_hands(&list.hands, list.bunching.as_ref()).map_err(|(k, e)| format!("settings.inputs.{k}: {e}"))?;
+    Ok(list)
+}
+
+/// By player: 1326 weights.
+pub fn ranges(list: &Inputs) -> Result<Vec<Vec<f32>>, String> {
+    list.hands.iter().map(|h| Ok(resolved::range_of(h)?.0)).collect()
+}
+
+/// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
+pub fn of_call(args: &Value) -> Result<Inputs, String> {
+    let (mut call, _) = crate::postflop::read_call(args)?;
+    let crate::postflop::Before { folds, seats, .. } = crate::postflop::who_folded(&mut call)?;
+    let parsed = super::parse_with(&call, &super::Beside { folds, seats, ..Default::default() })?;
+    parsed.check_deals(folded(&parsed.inputs)?.as_deref())?;
+    Ok(parsed.inputs)
+}
+
+/// The players who folded, counted; None: they do not count.
+fn folded(list: &Inputs) -> Result<Option<Arc<Bunching>>, String> {
+    let Some(f) = &list.bunching else { return Ok(None) };
+    Ok(Some(crate::postflop_bunching::build(&f.argument()?, &list.tree.board, true)?.0))
+}
+
+/// The game of the list, ready for its first iteration: what `postflop_solve_multiway` solves, for programs that solve many. `compress`: as `Game::new_with`.
+pub fn game(list: &Inputs, algorithm: CfrVariant, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+    let mut parsed = build(list.clone(), true, true)?;
+    let folded = folded(list)?;
+    parsed.check_deals(folded.as_deref())?;
+    let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
+    let how = Build { evaluator: Kind::Fast, bunching: folded.is_some(), max_memory, compress };
+    super::suits::written_out(&mut parsed, &ask, &how)?;
+    let mut game = parsed.new_game(&how)?;
+    game.algorithm = algorithm;
+    super::count_folded(&mut game, folded.as_deref())?;
+    Ok(game)
+}
+
+/// The fingerprint a file of `game`, this list's, has.
+pub fn fingerprint(list: &Inputs, game: &Game) -> String {
+    theta_postflop::multiway::save::fingerprint_of(game, &json!(list))
+}
+
+/// What everybody has with the pot won, by who wins it, as a file says it (`settings.pot_worth`); null: chip EV.
+pub fn worth_of_the_pot(list: &Inputs) -> Result<Option<PotWorth>, String> {
+    pot_worth(&build(list.clone(), true, true)?)
+}
+
+/// Whether this Theta solves as many players, said before anything else of a pot.
+pub(super) fn solved_here(list: &Inputs) -> Result<(), String> {
+    let n = list.players();
+    if SOLVES.contains(&n) {
+        return Ok(());
+    }
+    Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("this Theta does not solve {n} players: pots of {} to {} can be solved and opened. The file is whole; a newer Theta may open it", SOLVES.start(), SOLVES.end())))
+}
+
+/// How finely the chips are counted (without the parts a bet's step cuts a unit into), under chip EV too.
+pub fn grain(list: &Inputs) -> Option<Grain> {
+    grain_and_parts(list.tree.parts_of_a_chip).map(|(grain, _)| grain)
+}
+
+/// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
+pub(super) fn build(list: Inputs, isomorphism: bool, depth_ruled: bool) -> Result<Parsed, String> {
+    // (What is wrong with a part is said with its place in the list: a file's reader has nothing else to look by.)
+    fn of<E: Into<theta_runtime::error::Error>>(k: &'static str) -> impl Fn(E) -> String {
+        move |e| e.into().context(k).into()
+    }
+    let t = &list.tree;
+    let n = t.stacks.len();
+    solved_here(&list)?;
+    if [t.bets.len(), t.sits_out.len(), list.hands.len()] != [n; 3] {
+        return Err(format!("{n} stacks, {} menus of bets, {} players' hands, {} of who sits out (tree: stacks, bets, sits_out; hands): one of each per player", t.bets.len(), list.hands.len(), t.sits_out.len()));
+    }
+    let count = t.parts_of_a_chip;
+    let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || list.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(theta_runtime::err!("an amount of {x} chips")) };
+    let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
+    resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(list.invested.iter().flat_map(|x| x.by_player.iter().chain(&x.folded)).copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
+    // (Who folded counts by each hand's weight alone with three and more.)
+    if let Some(f) = list.bunching.as_ref().filter(|f| f.method() != "marginal") {
+        return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
+    }
+    let cfg = t.for_many(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
+    let ranges = ranges(&list).map_err(of("hands"))?;
+    let rake = match &list.rake {
+        Some(r) if !(0.0..=1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) => {
+            return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
         }
-        if let (Some(r), Some(typed)) = (&mut self.rake, call.capped_at()) {
-            r.cap = r.cap.map(|_| typed);
-        }
+        Some(r) if !r.on_folds => return Err("rake: pots won by a fold are raked in this Theta (on_folds)".into()),
+        Some(r) => Some(RakeRule { fraction: r.fraction, cap: r.cap.map(amount).transpose()?.unwrap_or(NO_CAP) }),
+        None => None,
+    };
+    let blinds = list.blinds().map_err(of("small_blind, big_blind, ante, ante_type"))?;
+    let hand = match &list.payoffs {
+        Some(t) => resolved::hand_of(t, blinds).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
+        // Chips: the table is the pot's players, and its values need no blinds.
+        None => Hand {
+            setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_grain(grain),
+            model: EquityModel::ChipEv { rake: None },
+            behind: cfg.stacks.clone(),
+            seats: (0..n).collect(),
+        },
+    };
+    if hand.seats.len() != n || hand.setup.grain != grain || (0..n).any(|p| hand.behind[hand.seats[p]] != cfg.stacks[p]) {
+        return Err("payoffs: the table (stacks, seats) has other players or stacks than the pot".into());
     }
-
-    /// Of a file, which says its ante.
-    pub fn parse(v: &Value) -> Result<Inputs, String> {
-        let list: Inputs = resolved::read(v)?;
-        theta_study::spots::blinds::of_a_file(list.ante)?;
-        resolved::board_of_a_file(&list.tree.board)?;
-        resolved::some_hands(&list.hands, list.bunching.as_ref()).map_err(|(k, e)| format!("settings.inputs.{k}: {e}"))?;
-        Ok(list)
+    let Hand { setup, model, behind, seats } = hand;
+    let chip_ev = matches!(model, EquityModel::ChipEv { .. });
+    let valuation = Valuation::new(model, &setup)?;
+    let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
+    let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
+    // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
+    if !chip_ev && put_in > cfg.pot + (cfg.pot / 100).max(n as i64) {
+        return Err(format!("the table's players put in {} and the pot is {}", put_in as f64 / count as f64, cfg.pot as f64 / count as f64));
     }
-
-    /// The list of a `postflop_solve_multiway` call, by the code its solve runs, nothing solved: for programs that solve many spots and say each as a call.
-    pub fn of_call(args: &Value) -> Result<Inputs, String> {
-        let (mut call, _) = crate::postflop::read_call(args)?;
-        let crate::postflop::Before { folds, seats, .. } = crate::postflop::who_folded(&mut call)?;
-        let parsed = super::parse_with(&call, &super::Beside { folds, seats, ..Default::default() })?;
-        parsed.check_deals(parsed.inputs.folded()?.as_deref())?;
-        Ok(parsed.inputs)
+    if let Some(&s) = seats.iter().find(|&&s| setup.stacks[s] < behind[s]) {
+        return Err(format!("the table of the payoffs starts seat {s} with less than it has behind"));
     }
-
-    /// The players who folded, counted; None: they do not count.
-    fn folded(&self) -> Result<Option<Arc<Bunching>>, String> {
-        let Some(f) = &self.bunching else { return Ok(None) };
-        Ok(Some(crate::postflop_bunching::build(&f.argument()?, &self.tree.board, true)?.0))
-    }
-
-    /// The game of the list, ready for its first iteration: what `postflop_solve_multiway` solves, for programs that solve many. `compress`: as `Game::new_with`.
-    pub fn game(&self, algorithm: CfrVariant, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
-        let mut parsed = self.clone().build(true, true)?;
-        let folded = self.folded()?;
-        parsed.check_deals(folded.as_deref())?;
-        let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
-        let how = Build { evaluator: Kind::Fast, bunching: folded.is_some(), max_memory, compress };
-        super::suits::written_out(&mut parsed, &ask, &how)?;
-        let mut game = parsed.new_game(&how)?;
-        game.algorithm = algorithm;
-        super::count_folded(&mut game, folded.as_deref())?;
-        Ok(game)
-    }
-
-    /// The fingerprint a file of `game`, this list's, has.
-    pub fn fingerprint(&self, game: &Game) -> String {
-        theta_postflop::multiway::save::fingerprint_of(game, &json!(self))
-    }
-
-    /// What everybody has with the pot won, by who wins it, as a file says it (`settings.pot_worth`); null: chip EV.
-    pub fn pot_worth(&self) -> Result<Option<PotWorth>, String> {
-        pot_worth(&self.clone().build(true, true)?)
-    }
-
-    /// By player: 1326 weights.
-    pub fn ranges(&self) -> Result<Vec<Vec<f32>>, String> {
-        self.hands.iter().map(|h| Ok(resolved::range_of(h)?.0)).collect()
-    }
-
-    pub fn blinds(&self) -> Result<Blinds, String> {
-        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
-    }
-
-    pub fn players(&self) -> usize {
-        self.tree.stacks.len()
-    }
-
-    /// Whether this Theta solves as many players, said before anything else of a pot.
-    pub(super) fn solved_here(&self) -> Result<(), String> {
-        let n = self.players();
-        if SOLVES.contains(&n) {
-            return Ok(());
-        }
-        Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("this Theta does not solve {n} players: pots of {} to {} can be solved and opened. The file is whole; a newer Theta may open it", SOLVES.start(), SOLVES.end())))
-    }
-
-    /// As they stand in the list.
-    pub fn board_and_pot(&self) -> (&str, f64) {
-        (&self.tree.board, self.tree.pot)
-    }
-
-    /// How finely the chips are counted (without the parts a bet's step cuts a unit into).
-    pub fn grain(&self) -> Option<Grain> {
-        grain_and_parts(self.tree.parts_of_a_chip).map(|(grain, _)| grain)
-    }
-
-    /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
-    pub(super) fn build(self, isomorphism: bool, depth_ruled: bool) -> Result<Parsed, String> {
-        // (What is wrong with a part is said with its place in the list: a file's reader has nothing else to look by.)
-        fn of<E: Into<theta_runtime::error::Error>>(k: &'static str) -> impl Fn(E) -> String {
-            move |e| e.into().context(k).into()
-        }
-        let t = &self.tree;
-        let n = t.stacks.len();
-        self.solved_here()?;
-        if [t.bets.len(), t.sits_out.len(), self.hands.len()] != [n; 3] {
-            return Err(format!("{n} stacks, {} menus of bets, {} players' hands, {} of who sits out (tree: stacks, bets, sits_out; hands): one of each per player", t.bets.len(), self.hands.len(), t.sits_out.len()));
-        }
-        let count = t.parts_of_a_chip;
-        let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
-        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(theta_runtime::err!("an amount of {x} chips")) };
-        let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
-        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()).chain(self.invested.iter().flat_map(|x| x.by_player.iter().chain(&x.folded)).copied()), grain).map_err(of("tree.pot, stacks, chip_unit or caps, or invested"))?;
-        // (Who folded counts by each hand's weight alone with three and more.)
-        if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
-            return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
-        }
-        let cfg = t.config(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
-        let ranges = self.ranges().map_err(of("hands"))?;
-        let rake = match &self.rake {
-            Some(r) if !(0.0..=1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) => {
-                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
+    let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
+    let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
+    theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
+    let pot = cfg.pot;
+    let shares: Vec<i64> = seats.iter().map(|&s| setup.stacks[s] - behind[s]).collect();
+    let before = match &list.invested {
+        Some(x) => {
+            let list = |l: &[f64]| l.iter().map(|&x| amount(x)).collect::<Result<Vec<i64>, _>>();
+            let (put, folded) = (list(&x.by_player).map_err(of("invested"))?, list(&x.folded).map_err(of("invested"))?);
+            // (Its ante is in what the big blind put in, and not there.)
+            if !chip_ev && put.len() == n && put.iter().zip(&shares).any(|(a, b)| a - b > 1) {
+                return Err("invested: more than the payoffs' table says a player put in (stacks less behind)".into());
             }
-            Some(r) if !r.on_folds => return Err("rake: pots won by a fold are raked in this Theta (on_folds)".into()),
-            Some(r) => Some(RakeRule { fraction: r.fraction, cap: r.cap.map(amount).transpose()?.unwrap_or(NO_CAP) }),
-            None => None,
-        };
-        let blinds = self.blinds().map_err(of("small_blind, big_blind, ante, ante_type"))?;
-        let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, blinds).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
-            // Chips: the table is the pot's players, and its values need no blinds.
-            None => Hand {
-                setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_grain(grain),
-                model: EquityModel::ChipEv { rake: None },
-                behind: cfg.stacks.clone(),
-                seats: (0..n).collect(),
-            },
-        };
-        if hand.seats.len() != n || hand.setup.grain != grain || (0..n).any(|p| hand.behind[hand.seats[p]] != cfg.stacks[p]) {
-            return Err("payoffs: the table (stacks, seats) has other players or stacks than the pot".into());
+            Before::of(&put, &folded, &cfg.stacks, pot).map_err(of("invested"))?
         }
-        let Hand { setup, model, behind, seats } = hand;
-        let chip_ev = matches!(model, EquityModel::ChipEv { .. });
-        let valuation = Valuation::new(model, &setup)?;
-        let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
-        let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
-        // (What each put in is typed, or a pot divided by a page: 6.67 three times in a pot of 20.)
-        if !chip_ev && put_in > cfg.pot + (cfg.pot / 100).max(n as i64) {
-            return Err(format!("the table's players put in {} and the pot is {}", put_in as f64 / count as f64, cfg.pot as f64 / count as f64));
-        }
-        if let Some(&s) = seats.iter().find(|&&s| setup.stacks[s] < behind[s]) {
-            return Err(format!("the table of the payoffs starts seat {s} with less than it has behind"));
-        }
-        let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
-        let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
-        theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
-        let pot = cfg.pot;
-        let shares: Vec<i64> = seats.iter().map(|&s| setup.stacks[s] - behind[s]).collect();
-        let before = match &self.invested {
-            Some(x) => {
-                let list = |l: &[f64]| l.iter().map(|&x| amount(x)).collect::<Result<Vec<i64>, _>>();
-                let (put, folded) = (list(&x.by_player).map_err(of("invested"))?, list(&x.folded).map_err(of("invested"))?);
-                // (Its ante is in what the big blind put in, and not there.)
-                if !chip_ev && put.len() == n && put.iter().zip(&shares).any(|(a, b)| a - b > 1) {
-                    return Err("invested: more than the payoffs' table says a player put in (stacks less behind)".into());
-                }
-                Before::of(&put, &folded, &cfg.stacks, pot).map_err(of("invested"))?
+        None if cfg.stacks.contains(&0) => {
+            // (A share is rounded with the stack it is a part of.)
+            let alike = shares.iter().max().zip(shares.iter().min()).is_some_and(|(a, b)| a - b <= 1);
+            if chip_ev || !alike {
+                return Err(theta_runtime::fault::said::file_version(Some(false)).text("invested: a player is all-in before the board (a stack of 0), and the file does not say what each player put in. The Theta that saved it let this player win the side pot of the others too, so its answer may be wrong: solve the spot again, with invested for every player"));
             }
-            None if cfg.stacks.contains(&0) => {
-                // (A share is rounded with the stack it is a part of.)
-                let alike = shares.iter().max().zip(shares.iter().min()).is_some_and(|(a, b)| a - b <= 1);
-                if chip_ev || !alike {
-                    return Err(theta_runtime::fault::said::file_version(Some(false)).text("invested: a player is all-in before the board (a stack of 0), and the file does not say what each player put in. The Theta that saved it let this player win the side pot of the others too, so its answer may be wrong: solve the spot again, with invested for every player"));
-                }
-                Before::default()
-            }
-            None => Before::default(),
-        };
-        // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, before, rake, count)?;
-        Ok(Parsed { cfg, ranges, names: (0..n).map(|i| format!("P{i}")).collect(), payoff, chip_ev, warnings: vec![], payoffs, tournament, inputs: self })
-    }
+            Before::default()
+        }
+        None => Before::default(),
+    };
+    // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
+    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, before, rake, count)?;
+    Ok(Parsed { cfg, ranges, names: (0..n).map(super::unnamed).collect(), payoff, chip_ev, warnings: vec![], payoffs, tournament, inputs: list })
 }
 
 /// What everybody has when a player takes the pot at a showdown with no more chips put in, and with everybody all-in, rake taken: by the player who wins (the
@@ -350,18 +290,18 @@ mod tests {
         ] {
             let dir = theta_runtime::tempdir::TempDir::new("theta-list");
             let path = dir.path().join("a.theta");
-            let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 1, "bunching": "none", "players": [
+            let mut v = json!({"board": "Kh9h5d2d", "pot": 12, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "cap": 1, "bunching": "none", "players": [
                 {"name": "a", "stack": 20, "range": "QQ+,AKs", "seat": 2}, {"name": "b", "stack": 35, "range": "JJ,TT,AQs", "seat": 3}, {"name": "c", "stack": 60, "range": "99,88,KQs", "seat": 0}], "table_stacks": [60, 40, 20, 35],
                 "iterations": 20, "target_exploitability": 0, "device": "cpu", "compress": false, "threads": 1, "save": path.to_str().unwrap()});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
             let out = crate::postflop::multiway(&v).unwrap_or_else(|e| panic!("{what}: {e}")).json;
             let file = theta_postflop::multiway::save::Index::read_file(path.to_str().unwrap()).unwrap();
-            let list = Inputs::of_call(&v).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let list = of_call(&v).unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
-            let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
-            assert_eq!(json!(list.pot_worth().unwrap()), file.meta["settings"]["pot_worth"], "{what}");
-            let mut game = list.game(CfrVariant::Dcfr, 2 << 30, Some(false)).unwrap();
-            assert_eq!(list.fingerprint(&game), file.meta["fingerprint"], "{what}");
+            let list = parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
+            assert_eq!(json!(worth_of_the_pot(&list).unwrap()), file.meta["settings"]["pot_worth"], "{what}");
+            let mut game = super::game(&list, CfrVariant::Dcfr, 2 << 30, Some(false)).unwrap();
+            assert_eq!(fingerprint(&list, &game), file.meta["fingerprint"], "{what}");
             (0..20).for_each(|_| game.iterate());
             let ours = game.ev();
             let theirs: Vec<f64> = out["players"].as_array().unwrap().iter().map(|p| p["ev"].as_f64().unwrap()).collect();
