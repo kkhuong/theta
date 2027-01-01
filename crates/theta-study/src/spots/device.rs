@@ -2,6 +2,7 @@
 //! (Moved out of spots.rs, 2026-12-19.)
 
 use theta_runtime::device::Wanted;
+use theta_runtime::scoped::switched_on;
 use super::run::OnGpu;
 use super::{bunching, engine};
 use theta_postflop::bunching::BunchingMethod;
@@ -201,14 +202,7 @@ thread_local! {
 /// Runs `f` with the device of its solves required: a `device` "gpu" or "both" that this spot cannot use is an
 /// error starting with [`DEVICE_REFUSED`] rather than a CPU solve with a note.
 pub fn with_required_device<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            REQUIRED.with(|r| r.set(self.0));
-        }
-    }
-    let _restore = Restore(REQUIRED.with(|r| r.replace(true)));
-    f()
+    switched_on(&REQUIRED, f)
 }
 
 /// The start of the error of a required device that cannot be used ([`with_required_device`]).
@@ -242,14 +236,7 @@ thread_local! {
 /// Runs `f` with the device warnings on, whatever `THETA_DEVICE_WARNINGS` says and for a software GPU too (tests of the
 /// warnings: the machines they run on have no other).
 pub fn with_device_warnings<R>(f: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            FORCE_WARNINGS.with(|r| r.set(self.0));
-        }
-    }
-    let _r = Restore(FORCE_WARNINGS.with(|r| r.replace(true)));
-    f()
+    switched_on(&FORCE_WARNINGS, f)
 }
 
 /// The loud form of a reason the GPU was not used: Some only when a GPU is there (and `THETA_DEVICE_WARNINGS` is not
