@@ -190,9 +190,9 @@ fn source_key(src: &Source) -> Result<u64, String> {
             let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
             let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
             let path = path.to_string_lossy();
-            crate::native::mapped::key(&[b"3wh", b"file", path.as_bytes(), &meta.len().to_le_bytes(), &time.to_le_bytes()])
+            crate::native::mapped::key(&[b"3wh", b"theta", b"file", path.as_bytes(), &meta.len().to_le_bytes(), &time.to_le_bytes()])
         }
-        Source::Embedded(bytes) => crate::native::mapped::key(&[b"3wh", b"embedded", &(bytes.len() as u64).to_le_bytes(), &crc32fast::hash(bytes).to_le_bytes()]),
+        Source::Embedded(bytes) => crate::native::mapped::key(&[b"3wh", b"theta", b"embedded", &(bytes.len() as u64).to_le_bytes(), &crc32fast::hash(bytes).to_le_bytes()]),
     })
 }
 
