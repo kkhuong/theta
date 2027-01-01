@@ -59,7 +59,7 @@ impl<'a> HandsFrom<'a> {
         solver: &'a McSolver,
         node: usize,
         boards: Option<&[CardSet]>,
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Self, String> {
         let n = solver.setup.players();
         let d = solver

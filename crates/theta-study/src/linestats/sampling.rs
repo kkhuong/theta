@@ -551,7 +551,7 @@ impl<'a> LineSampler<'a> {
         rng: Rng,
         node: usize,
         boards: Option<&[CardSet]>,
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<Self, String> {
         let hands = HandsFrom::new(solver, node, boards, buckets)?;
         let (players, actions) = (solver.setup.players(), solver.nodes[node].decision().expect("a decision").children.len());

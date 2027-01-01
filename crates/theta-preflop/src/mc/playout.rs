@@ -90,7 +90,7 @@ impl<'a> SelfPlay<'a> {
         rng: Rng,
         node: usize,
         boards: Option<&[CardSet]>,
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Self, String> {
         let n = solver.setup.players();
         if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {

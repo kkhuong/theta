@@ -39,7 +39,7 @@ pub trait RangeTree {
         node: usize,
         player: usize,
         boards: &[CardSet],
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<Vec<f64>, String>;
 }
 
@@ -55,7 +55,7 @@ impl RangeTree for McSolver {
         node: usize,
         player: usize,
         boards: &[CardSet],
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<Vec<f64>, String> {
         self.reach_combos(node, player, boards, buckets)
     }
@@ -229,7 +229,7 @@ impl ComboRange {
         node: usize,
         action: usize,
         boards: &[CardSet],
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut theta_preflop::mc::BucketsOf,
     ) -> Result<ComboRange, String> {
         let d = tree.stored(node).ok_or("not a decision with strategies")?;
         if action >= d.children.len() {

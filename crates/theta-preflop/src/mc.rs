@@ -188,6 +188,9 @@ impl Buckets for ClassBuckets {
     }
 }
 
+/// The bucket of every combo on a street of a board, for a player (`(street, player)`; -1: none), as the calculation's abstraction has it.
+pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, String> + 'a;
+
 /// What a count mixed into a seed counts ([`McSolver::run_seed`], [`McSolver::branch_seed`]): equal counts of two kinds give two seeds.
 #[derive(Clone, Copy)]
 #[repr(u64)]

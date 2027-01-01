@@ -114,7 +114,7 @@ pub(crate) fn reach_combos(
     player: usize,
     boards: &[CardSet],
     own: Option<&Subtree>,
-    buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    buckets: &mut theta_preflop::mc::BucketsOf,
 ) -> Result<Vec<f64>, String> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
     Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
@@ -127,7 +127,7 @@ fn reach_combos_as_hrc(
     player: usize,
     boards: &[CardSet],
     own: Option<&Subtree>,
-    buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+    buckets: &mut theta_preflop::mc::BucketsOf,
 ) -> Result<Vec<f64>, String> {
     let table = combos();
     let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));

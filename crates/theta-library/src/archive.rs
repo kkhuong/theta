@@ -37,8 +37,7 @@ use theta_preflop::mc::{or_nothing, McSolver};
 use theta_preflop::nash::{EquityModel, Solver};
 use theta_preflop::range::{format_range, fraction, Range};
 
-/// The bucket of every combo on a street's board for a player (-1: none).
-pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, String> + 'a;
+pub use theta_preflop::mc::BucketsOf;
 
 /// What the export reads from a hand. HRC's dialog runs on its three kinds of
 /// calculation: a hand of the Monte Carlo engine (`McHandEditorInput`), one

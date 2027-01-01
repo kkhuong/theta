@@ -799,7 +799,7 @@ impl McSolver {
         node: usize,
         player: usize,
         boards: &[CardSet],
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Vec<f64>, String> {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
@@ -813,7 +813,7 @@ impl McSolver {
         node: usize,
         player: usize,
         boards: &[CardSet],
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Vec<f64>, String> {
         let table = combos();
         let board = |street: usize| boards.get(street).copied().ok_or_else(|| format!("the board has no cards for street {street}"));
