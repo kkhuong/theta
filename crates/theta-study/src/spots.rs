@@ -60,6 +60,7 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
+mod painted_lock;
 mod notes;
 mod opening;
 mod pace;

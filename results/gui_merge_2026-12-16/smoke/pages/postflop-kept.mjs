@@ -75,8 +75,29 @@ export default async function (t) {
   [...dialog().querySelectorAll('button')].find((b) => /Least EV loss/.test(b.textContent)).click();
   click('Cancel', dialog());
 
-  // ---------- a nodelock on some hands stays one on some hands ----------
   const handle = JSON.parse(localStorage.getItem('theta.postflop.handle'));
+
+  // ---------- an action painted: the server gives what is left of each hand to the others ----------
+  const sent = [];
+  const fetched = globalThis.fetch;
+  globalThis.fetch = (url, init) => { if (/postflop_lock$/.test(String(url)) && init?.body) sent.push(JSON.parse(init.body)); return fetched(url, init); };
+  click('Paint an action…');
+  await until(() => dialog(), 4000);
+  const painted = [...dialog().querySelectorAll('footer button')].find((b) => /^Bet|^All-in/.test(b.textContent)).textContent;
+  click(painted, dialog());
+  await until(() => button('Use this range', dialog()), 8000);
+  click('Clear', dialog());
+  n = toasts.length;
+  click('Use this range', dialog());
+  await toastAfter(n, /Nodelocked/, 60000);
+  globalThis.fetch = fetched;
+  const lock = sent.map((x) => x.args ?? x).find((x) => x.painted);
+  const root = await api('postflop_node', { handle, line: 'r:0' });
+  const action = root.actions.find((a) => a.token === lock?.painted.action);
+  check('painting sends the action and how often each hand takes it', lock && !lock.strategy && Object.keys(lock.painted.hands).length > 10, JSON.stringify(lock)?.slice(0, 200));
+  check('painted to no hand, the action is not taken', action?.label === painted && action.frequency === 0, JSON.stringify(action));
+
+  // ---------- a nodelock on some hands stays one on some hands ----------
   const held = async () => (await api('postflop_locks', { handle })).details.map((d) => `${d.path} ${d.kind} ${d.hands_locked} ${(d.locked_mix || []).join('/')}`).join();
   await api('postflop_lock', { handle, line: 'r:0', unlock: true, max_iterations: 0 });
   await api('postflop_lock', { handle, line: 'r:0', strategy: { KTs: [1, 0, 0] }, partial: true, max_iterations: 0 });

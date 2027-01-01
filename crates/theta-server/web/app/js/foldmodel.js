@@ -104,8 +104,3 @@ export function eqrNeeded(odds, eq) {
 export function eqrOfCall(gain, pot, toCall, eq) {
   return gain != null && eq > 0 && pot + toCall > 0 ? (gain + toCall) / (eq * (pot + toCall)) : null;
 }
-
-/** The sign of Call - Fold in a word for the tile: the better of the two actions. @param {number} gain @param {number} [eps] */
-export function bestOfTwo(gain, eps = 0.005) {
-  return gain > eps ? 'Call' : gain < -eps ? 'Fold' : 'Either';
-}

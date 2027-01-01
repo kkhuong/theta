@@ -95,8 +95,17 @@ Reference: [structures, ranges and exports](reference/structures-ranges-exports.
     theta structures                                          # built-in payout structures
     theta structure "50,30,20"                                # check one; prints the equity model
 
-Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble grid), `structures`, `structure`,
+Operations: `icm`, `icm_bust_outs` (below), `bubble_factors`, `bubble_export` (CSV/JSON of the bubble grid), `structures`, `structure`,
 `mtt_stacks` (generate the other tables' stacks for MTT ICM), `payout_ladder` (below).
+
+**Somebody else busts** (`icm_bust_outs`). What it is worth to a player who folds that another one goes out. It depends on who wins the chips:
+
+    theta --json call icm_bust_outs '{"stacks": [10, 10, 10], "payouts": [50, 30, 20], "player": 0}'    # 33.33 now, 36.67 then: +3.33
+
+`chips_to` says who: `"biggest"` (default: the biggest stack beside him that is not `player`'s), a place in `stacks`, `"player"` himself (he busts him: 43.33),
+or `"others"` (everybody still in but `player`, in proportion to their stacks). `at_table`: how many of the stacks, from the first on, sit together; the rest are at
+other tables. Each of `busts` names who went out, who has his chips (null: shared), `equity` and `gain`. With a seat as every prize
+(`"payouts": [1, 1]`) the numbers are chances of a seat.
 
 **Payout ladders** (`payout_ladder`, 2026-12-17; `crates/theta-payout/src/ladder.rs`). A real ladder always wins over
 a generated one:
@@ -847,6 +856,7 @@ at the node, before and after):
     theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[1,0],"AhKh":[0.5,0.5]}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","ranges":{"bet 100":"KK","check":"65s"}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","painted":{"action":"bet 100","hands":{"KK":0.5,"AhKh":1}}}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[0,1]},"partial":true}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","unlock":true}'
     theta --json call postflop_locks '{"handle":"pf1"}'
@@ -858,6 +868,8 @@ at the node, before and after):
   hands with the highest EV of that action over their best alternative take it first; a hand that never took an
   action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
   actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
+- `painted`: the hands of one action and how often each takes it (the app's *Paint an action*); what is left of each is given out in the
+  same way. On the river a hand that nothing in the other range beats never folds, unless the fold is what was painted; `fit` says what came out then.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -930,7 +942,8 @@ at the node, before and after):
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
   locks included), without solving again: `hands[]` (`best` action index, `values` per action, `worth` the same but the solve's EV
   where the range takes the action under 5 % of the time: what the quizzes and My Hands compare; `ev` solved,
-  `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`), `actions`
+  `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`, `worth` per action, and
+  `best_actions`: the tokens of the action worth most and of those within 0.1 % of the pot of it), `actions`
   (`solved_frequency`, `best_frequency`) and `totals` (`ev`, `best_ev`, `gain` per hand). Weights are the solved reach.
 - `postflop_trust` (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007): the villain's node locks are the
   read; the hero (`hero`, default the player without locks) solves against a villain who plays the read with
@@ -2241,7 +2254,8 @@ ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tr
 goes first, then the turn's and the river's common sizes).
 
 **Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats, seat value and the cash
-behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot", which
+behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat", and whom
+the chips go to (the biggest stack, a seat, the others, you); "Use my tournament spot", which
 says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,

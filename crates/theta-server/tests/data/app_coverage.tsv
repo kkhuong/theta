@@ -13,6 +13,12 @@ equity.by_hand	app	equitytool.js
 icm	app	icm.js
 icm.stacks	app	postflopform.js
 icm.payouts	app	icm.js
+icm_bust_outs	app	icm.js#icm_bust_outs
+icm_bust_outs.stacks	app	icm.js
+icm_bust_outs.payouts	app	icm.js
+icm_bust_outs.player	app	icm.js
+icm_bust_outs.chips_to	app	icm.js
+icm_bust_outs.at_table	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
 eval.*	out	hand strength as a number: the hand categories and the equity tool show it
 nash	app	preflop.js#nash
@@ -670,6 +676,9 @@ postflop_lock.ranges	app	postflop.js
 postflop_lock.frequency	app	postflop.js
 postflop_lock.frequency.action	app	postflop.js
 postflop_lock.frequency.frequency	app	postflop.js
+postflop_lock.painted	app	postflop.js
+postflop_lock.painted.action	app	postflop.js
+postflop_lock.painted.hands	app	postflop.js
 postflop_lock.partial	app	nodelock.js
 postflop_lock.unlock	app	postflop.js
 postflop_lock.accuracy	app	postflop.js

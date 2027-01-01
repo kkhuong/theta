@@ -54,6 +54,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an odd chip of a split pot: `theta-cards/src/pots.rs: chop`
 - rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
+- what somebody else's bust-out is worth, and who gets the chips: `theta-study/src/icm_tool.rs: bust_outs`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders: `theta-payout/src/ladder.rs: standard`
 - bubble factor and risk premium: `theta-preflop/src/bubble.rs: bubble_factors`
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
@@ -67,6 +68,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
+- the best action of a class of hands, and those as good: `theta-study/src/spots/exploit.rs: as_good_as_the_best`, `theta-study/src/tolerances.rs: AS_GOOD`
+- what a nodelock leaves of a hand, given to its other actions: `theta-study/src/spots/lock.rs: share_rest, keep_from_folding`; a painted action: `theta-study/src/spots/painted_lock.rs: Painted`
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
 

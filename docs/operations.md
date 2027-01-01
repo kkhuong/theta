@@ -16,6 +16,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`range`](#range) | Parse a preflop range in HRC notation (e.g. "22+, A2s+, KTo+, 76s:0.5") and return its size, canonical notation and the frequency of each hand class. |
 | [`equity`](#equity) | Preflop all-in equity of one range against another, or of three ranges (third), with card removal, as HRC's equity view computes it: each player's equity and how often each showdown outcome occurs. |
 | [`icm`](#icm) | Malmuth-Harville ICM equity of each stack for the given prizes. |
+| [`icm_bust_outs`](#icm_bust_outs) | What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to all the others in proportion to their stacks. |
 | [`eval`](#eval) | Strength of a seven-card hand, 1 (worst) to 7462 (royal flush). |
 | [`nash`](#nash) | Solve a hand for a Nash equilibrium. |
 | [`convert`](#convert) | Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats. |
@@ -142,6 +143,21 @@ Malmuth-Harville ICM equity of each stack for the given prizes.
 |---|---|---|---|---|
 | `stacks` | array of number | yes |  | Stacks in chips (at most 20). |
 | `payouts` | array of number | yes |  | Prizes from first place down. |
+
+
+## icm_bust_outs
+
+What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to all the others in proportion to their stacks.
+
+`theta --json call icm_bust_outs '{..}'` · `POST /api/icm_bust_outs` · MCP tool `icm_bust_outs`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `stacks` | array of number | yes |  | Stacks in chips (at most 20). |
+| `payouts` | array of number | yes |  | Prizes from first place down. |
+| `player` | integer | yes |  | Who folds while somebody else goes out: a place in stacks, from 0. |
+| `chips_to` | "biggest" \| "player" \| "others" \| integer |  | `"biggest"` | Who gets the chips of the one who goes out. "biggest": the biggest stack beside him that is not player's (the first of equals). "player": player himself. "others": everybody still in but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out. |
+| `at_table` | integer |  |  | How many of the stacks, from the first on, sit at one table; the rest sit at others, and "biggest" looks among those who sit with the one who goes out. Default: all at one table. |
 
 
 ## eval
@@ -1557,7 +1573,8 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `strategy` | object |  |  | Frequencies of the node's actions in postflop_node's order, per "all" (every hand), hand class ("AKs", "AK", "QQ") or hand ("AhKh"); the more specific wins and rows are normalised. Also "combos": 1326 x actions numbers (action-major, Pio's hand order) for every hand at once. |
 | `ranges` | object |  |  | A range per action (key: an action as in a line: "check", "bet 33", "allin", "f", or its token "b33"): the hands of each range take that action with the range's weight; a hand in several ranges is split in proportion. E.g. {"bet 75": "AA,KK,AK,65s:0.5", "check": "QQ-22"}. |
 | `frequency` | object |  |  | Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved. |
-| `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
+| `painted` | object |  |  | The hands of one action, painted: how often each takes it. What is left of a hand goes to the other actions as it shared it in the solve; of a hand that took none of them, to the best of them by EV. On the river a hand that nothing in the other range beats never folds, unless the fold is the action painted. Hands left out play as they did (with partial they stay free). |
+| `partial` | boolean |  | `false` | Lock only the hands named (strategy, ranges or painted); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
 | `accuracy_of` | "largest gain" \| "mean gain" |  |  | What the accuracy is held against (as postflop_solve's accuracy_of): "largest gain", every player's mistake, or "mean gain", the average of the two. Default: as the spot was solved last. |
 | `accuracy` | number |  |  | Solve until the mistakes (accuracy_of) are at most this % of the pot; it is the spot's target from then on. Default: what the spot was last solved to (0.05 stays 0.05); a spot that ran its iterations out: what it had reached. The answer's run says the target (target_exploitability_pct), where it is from (target_from) and whether it got there (converged). |
@@ -1579,6 +1596,13 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 |---|---|---|---|---|
 | `action` | string | yes |  |  |
 | `frequency` | number | yes |  |  |
+
+#### `painted`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | string | yes |  | As in a line ("call", "bet 33") or its token. |
+| `hands` | object | yes |  | Per "all", hand class ("AKs") or hand ("AhKh"), 0 to 1; the more exact wins. |
 
 
 ## postflop_locks

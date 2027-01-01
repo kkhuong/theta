@@ -5,6 +5,7 @@ export interface Arguments {
   range: { fill?: number; fill_mode?: "exact" | "slider"; range: string; ranking?: Array<number | null>; };
   equity: { by_hand?: boolean; hero: string; third?: string; villain: string; };
   icm: { payouts: Array<number>; stacks: Array<number>; };
+  icm_bust_outs: { at_table?: number; chips_to?: "biggest" | "player" | "others" | number; payouts: Array<number>; player: number; stacks: Array<number>; };
   eval: { cards: string; };
   nash: {
     abstraction?: string;
@@ -932,6 +933,7 @@ export interface Arguments {
     hands?: boolean;
     line?: string;
     max_iterations?: number;
+    painted?: { action: string; hands: Record<string, number>; };
     partial?: boolean;
     ranges?: Record<string, string>;
     strategy?: Record<string, Array<number>>;
@@ -1322,6 +1324,7 @@ export interface Answers {
   range: { combos: number; fraction: number; hands: Record<string, number>; notation: string; };
   equity: { by_hand?: Record<string, number>; equities: Array<number>; equity: number; lose?: number; outcomes: Record<string, number>; tie?: number; win?: number; };
   icm: { equities: Array<number>; };
+  icm_bust_outs: { busts: Array<{ chips_to: null | number; equity: number; gain: number; player: number; }>; equity: number; player: number; };
   eval: { strength: number; };
   nash: {
     accuracy?: {
@@ -1988,7 +1991,7 @@ export interface Answers {
       board: string;
       eqr_pot: { ip: number; oop: number; };
       ev_units: string;
-      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: number; equity: number; ev: number; strategy: Array<number>; }>;
+      grid: Record<string, { action_ev: Array<number>; combos: number; eqr: null | number; equity: number; ev: number; strategy: Array<number>; }>;
       invested: { ip: number; oop: number; };
       line: Array<never>;
       locked: boolean;
@@ -4036,7 +4039,7 @@ export interface Answers {
   };
   postflop_exploit: {
     actions: Array<{ best_frequency: number; label: string; solved_frequency: number; token: string; }>;
-    grid: Record<string, { best_ev: number; combos: number; gain: number; strategy: Array<number>; }>;
+    grid: Record<string, { best_actions: Array<string>; best_ev: number; combos: number; gain: number; strategy: Array<number>; worth: Array<number>; }>;
     handle: string;
     hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; worth: Array<number>; }>;
     note: string;

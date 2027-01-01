@@ -65,6 +65,16 @@ export default async function (t) {
   check('→: BTN again', await until(() => /^BTN/.test(text('.sm-cur .sm-card-h')), 5000));
   press($$('.sm-strip .sm-seat.sm-past .sm-act').find((b) => /^b50/.test(b.textContent)));
   check('a past card\'s other action: BTN facing b50', await until(() => /^BTN/.test(text('.sm-cur .sm-card-h')) && $$('.sm-cur .sm-act').some((b) => /^Fold/.test(b.textContent)), 10000), text('.sm-cur'));
+  // The Fold view: the best action is the best of all of them, not of call and fold alone.
+  press($$('.sm-cell').find((b) => b.dataset.cls === 'AA' && !b.disabled) || $$('.sm-cell').find((b) => !b.disabled));
+  press($$('.sm-p-insights button').find((b) => b.textContent === 'Fold'));
+  const cls = () => $$('.sm-cell').find((b) => b.classList.contains('sm-sel'))?.dataset.cls;
+  const bestTile = () => $$('.sm-fold-tile').find((x) => /Best action/.test(x.textContent))?.querySelector('b')?.textContent;
+  check('Fold view: a best action', await until(() => bestTile() && bestTile() !== '–', 20000), text('.sm-p-insights').slice(0, 200));
+  const facing = await fetch(`${t.SERVER}api/postflop_exploit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: JSON.parse(localStorage.getItem('theta.postflop.handle')), line: 'r:0:b5', hands: false }) }).then((r) => r.json());
+  const shortOf = { f: 'Fold', c: 'Call' };
+  const wanted = (facing.result ?? facing).grid?.[cls()]?.best_actions?.map((x) => shortOf[x] ?? 'All-in').join(' or ');
+  check('Fold view: it is the server\'s, of all actions', bestTile() === wanted, `${cls()}: ${bestTile()}, not ${wanted}`);
   key('1', {}, document.body);
   check('key 1 plays the first action', await until(() => /HAND OVER|BB/.test(text('.sm-strip .sm-cur')) || $$('.sm-strip .sm-seat').length >= 3, 10000), text('.sm-strip').slice(-120));
   // Change: the setup; "Sims screen" back; Lock: the full browser at that node.

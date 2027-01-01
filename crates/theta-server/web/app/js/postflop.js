@@ -1433,7 +1433,7 @@ export function postflopPage() {
     return out;
   }
 
-  /** Paint the hands that take one action with the range editor; the other actions share the rest as they did. */
+  /** Paint the hands that take one action with the range editor; the server gives what is left of each to its other actions. */
   async function lockPaint(deco) {
     const pick = await dialog({ title: 'Nodelock by painting', body: h('p', null, 'Which action\'s hands do you want to paint? Each combo\'s weight becomes how often it takes the action.'), buttons: [['Cancel', null], ...deco.map((a) => [a.label, a.index, ''])] });
     if (pick == null) return;
@@ -1443,17 +1443,7 @@ export function postflopPage() {
     for (const x of hands) initial[comboIndex(canonCombo(x.hand))] = x.strategy?.[pick] ?? 0;
     const w = await openRangeEditor({ title: `Lock: how often each combo takes ${a.label}`, initial });
     if (!w) return;
-    const strategy = {};
-    const n = node.actions.length;
-    for (const x of hands) {
-      const fa = Math.max(0, Math.min(1, w[comboIndex(canonCombo(x.hand))]));
-      const old = x.strategy || [];
-      const rest = 1 - (old[pick] ?? 0);
-      const row = new Array(n).fill(0);
-      for (let i = 0; i < n; i++) row[i] = i === pick ? fa : rest > 1e-9 ? ((old[i] ?? 0) / rest) * (1 - fa) : (1 - fa) / (n - 1);
-      strategy[x.hand] = row;
-    }
-    await doLock({ strategy });
+    await doLock({ painted: { action: a.token, hands: Object.fromEntries(hands.map((x) => [x.hand, w[comboIndex(canonCombo(x.hand))]])) } });
   }
 
   /** A field per action for its frequency: what is typed stays, the actions left alone take the rest (frequencies.js). `now`: the

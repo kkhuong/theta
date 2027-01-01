@@ -7,6 +7,7 @@ use super::action::{Kind, Node, Taken};
 use super::aim::Again;
 use super::run::StoppedBy;
 use super::exploit::Fit;
+use super::painted_lock::{Canvas, Painted};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +29,8 @@ pub(super) struct LockArgs {
     pub(super) ranges: Option<Map<String, Value>>,
     #[serde(default)]
     pub(super) frequency: Option<FrequencyLock>,
+    #[serde(default)]
+    painted: Option<Painted>,
     #[serde(default)]
     pub(super) partial: bool,
     #[serde(default)]
@@ -213,7 +216,7 @@ fn set_listed(list: &mut Vec<String>, path: &str, on: bool) {
 }
 
 /// Whether the combo `hand` ("As4s") holds a card of `board` ("Ks9d5c", spaces or not; any case).
-fn blocked(hand: &str, board: &str) -> bool {
+pub(super) fn blocked(hand: &str, board: &str) -> bool {
     let b = board.replace(' ', "").to_ascii_lowercase();
     let h = hand.to_ascii_lowercase();
     (0..b.len() / 2).any(|i| { let c = &b[2 * i..2 * i + 2]; c == &h[..2] || c == &h[2..] })
@@ -277,7 +280,11 @@ pub fn lock_schema() -> Value {
             "frequency": {"type": "object", "additionalProperties": false, "required": ["action", "frequency"],
                           "description": "Overall-frequency lock, filled by EV as GTO Wizard does: the hands with the highest EV of the action over their best alternative take it until the player's range takes it frequency of the time (0..1); the rest play the other actions as solved.",
                           "properties": {"action": {"type": "string"}, "frequency": {"type": "number"}}},
-            "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
+            "painted": {"type": "object", "additionalProperties": false, "required": ["action", "hands"],
+                        "description": "The hands of one action, painted: how often each takes it. What is left of a hand goes to the other actions as it shared it in the solve; of a hand that took none of them, to the best of them by EV. On the river a hand that nothing in the other range beats never folds, unless the fold is the action painted. Hands left out play as they did (with partial they stay free).",
+                        "properties": {"action": {"type": "string", "description": "As in a line (\"call\", \"bet 33\") or its token."},
+                                       "hands": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Per \"all\", hand class (\"AKs\") or hand (\"AhKh\"), 0 to 1; the more exact wins."}}},
+            "partial": {"type": "boolean", "default": false, "description": "Lock only the hands named (strategy, ranges or painted); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy."},
             "unlock": {"type": "boolean", "default": false, "description": "Unlock the node instead."},
             "accuracy_of": crate::accuracy::schema_again(),
             "accuracy": crate::accuracy::schema_of_the_target_again(),
@@ -331,7 +338,7 @@ pub(super) fn action_index(actions: &[Action], key: &str) -> Result<usize, Strin
 }
 
 /// The hands a key names: "all", a class ("AKs", "AK", "QQ") or a hand ("AhKh").
-fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
+pub(super) fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
     if key.eq_ignore_ascii_case("all") || key == "*" {
         return (0, (0..NUM_COMBOS).collect());
     }
@@ -400,9 +407,9 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         return Err(format!("{path} is not a decision"));
     };
     let actions = spot.actions(path)?;
-    let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some()].iter().filter(|x| **x).count();
+    let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some(), a.painted.is_some()].iter().filter(|x| **x).count();
     if ways > 1 {
-        return Err("give one of strategy, ranges, frequency".into());
+        return Err("give one of strategy, ranges, frequency, painted".into());
     }
     if let Some(spec) = &a.strategy {
         if let Some(all) = spec.get("combos") {
@@ -554,6 +561,11 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             }
         }
     }
+    if let Some(painted) = &a.painted {
+        let missed = painted.paint(spot, Canvas { path, player, actions: &actions, labels, strategy: &mut strat, named: &mut named })?;
+        *blind += missed.without_ev;
+        *short = missed.fit.or(short.take());
+    }
     Ok((strat, named))
 }
 
@@ -623,7 +635,7 @@ const HARDLY: f64 = 1e-3;
 /// Hand `i` takes action `k` `share` of the time, and the others the rest: as they shared it in the solve; a hand that hardly took any of
 /// them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
 /// equal shares: true then, for the answer to say.
-fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Option<f64>]) -> bool {
+pub(super) fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Option<f64>]) -> bool {
     let n = strat.len();
     let rest = 1.0 - share;
     let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
@@ -723,7 +735,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 if a.all_runouts && targets.len() > 1 {
                     continue;
                 }
-                return Err("partial: name the hands to lock (strategy or ranges)".into());
+                return Err("partial: name the hands to lock (strategy, ranges or painted)".into());
             }
             frozen.extend(hold_earlier(&mut spot, t, earlier, &mut edit)?);
             if spot.fast {

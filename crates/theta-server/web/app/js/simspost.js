@@ -16,7 +16,7 @@ import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
-import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
+import { foldModel, potOdds, eqrNeeded, eqrOfCall } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
@@ -299,7 +299,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
 
   // ---------- Fold ----------
 
-  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js). */
+  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js), and the best of all the actions (postflop_exploit). */
   function foldPanel(c) {
     const n = c.node;
     const call = n.actions.find((a) => a.kind === 'call');
@@ -307,15 +307,18 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), insSeg(c));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting the call…'));
     const key = `${n.path}|fold|${call.token}`;
-    if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }).catch((e) => { whyCache.delete(key); throw e; }));
+    if (!whyCache.has(key)) whyCache.set(key, Promise.all([
+      run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }),
+      run('postflop_exploit', { handle, line: n.path, hands: false }),
+    ]).catch((e) => { whyCache.delete(key); throw e; }));
     const cls = c.sel;
-    whyCache.get(key).then((r) => {
+    whyCache.get(key).then(([why, best]) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
-      clear(body, foldBody(c, n, call, fold, r, cls));
+      clear(body, foldBody(c, n, call, fold, why, best.grid[cls]?.best_actions, cls));
     }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
-  function foldBody(c, n, call, fold, r, cls) {
+  function foldBody(c, n, call, fold, r, bestTokens, cls) {
     const m = foldModel(r, classOf);
     const v = m.classes.get(cls);
     const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
@@ -325,6 +328,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     const odds = chips ? potOdds(n.pot, n.toCall) : null;
     const need = eqrNeeded(odds, cell?.equity);
     const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
+    const best = (bestTokens || []).map((token) => n.actions.find((a) => a.token === token)).filter(Boolean);
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
     const num = (x) => (x == null ? '–' : bare(diff(x)));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
@@ -333,7 +337,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       tile('Call − Fold', v ? diff(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
       tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
       tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
-      tile('Best action', v ? bestOfTwo(v.gain) : '–', ''),
+      tile('Best action', best.map((a) => a.short).join(' or ') || '–', best.length ? `The highest EV of all actions with ${cls}: ${best.map((a) => a.label).join(' or ')}${best.length > 1 ? ' (as good as each other)' : ''}` : ''),
       tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold'));
     const facts = v ? h('div', { class: 'sm-fold-facts' },
       kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),

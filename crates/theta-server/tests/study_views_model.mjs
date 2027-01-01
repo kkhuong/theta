@@ -124,8 +124,5 @@ eq('EQR needed without equity', F.eqrNeeded(0.3, 0), null);
 near('EQR of the call: 40% of 50 is 20, brings back 18', F.eqrOfCall(3, 35, 15, 0.4), 0.9);
 near('EQR of the call equals the EQR needed where Call - Fold is 0', F.eqrOfCall(0, 35, 15, 0.312), F.eqrNeeded(F.potOdds(35, 15), 0.312));
 eq('EQR of the call without equity', F.eqrOfCall(1, 35, 15, 0), null);
-eq('best of two: call', F.bestOfTwo(0.4), 'Call');
-eq('best of two: fold', F.bestOfTwo(-0.38), 'Fold');
-eq('best of two: tie', F.bestOfTwo(0.001), 'Either');
 
 console.log(JSON.stringify({ checks }));
