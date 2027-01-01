@@ -102,8 +102,8 @@ pub struct PlannedLocks {
 }
 
 /// Tells [`McSolver::tree_sizes`] the locks of a decision: its number among
-/// the decisions in pre-order and the actions that lead to it.
-pub type LockPlan<'a> = &'a dyn Fn(usize, &[Action]) -> PlannedLocks;
+/// the decisions in pre-order and where the hand stands.
+pub type LockPlan<'a> = &'a dyn Fn(usize, &Position) -> PlannedLocks;
 
 /// Bytes of a node without what its kind adds: the node itself and the
 /// actions of its edge and its path.
@@ -352,7 +352,7 @@ fn walk(
     }
     let kind = with.stores[street];
     size.add_decision(street, kids.len(), acted, buckets, kind);
-    let planned = with.locks.map_or_else(PlannedLocks::default, |locks| locks(with.decisions, &pos.actions));
+    let planned = with.locks.map_or_else(PlannedLocks::default, |locks| locks(with.decisions, &pos));
     with.decisions += 1;
     let locked = planned.locked_actions.min(kids.len());
     let own_kind = if planned.frequency_lock && locked == 0 { StoreKind::Target } else { kind };

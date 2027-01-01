@@ -14,4 +14,4 @@ Only that kernel used wgpu 31, so the copy and its `[patch.crates-io]` entry wen
 (2026-12-22). CubeCL uses its own wgpu (30) unpatched, on Linux and Windows only (2026-12-24); on the Mac its native Metal runtime, or the native Metal kernel,
 is the path. No folder is here now.
 
-`GTOpen-LICENSE-2.0.txt`: the licence of GTOpen (github.com/MatthewPDingle/GTOpen), whose methods for four players at showdown Theta follows (`NOTICE`).
+`GTOpen-LICENSE-2.0.txt`: the licence of GTOpen (github.com/MatthewPDingle/GTOpen), whose methods Theta follows for showdowns of four players and from whose code `three_way.rs` is made (`NOTICE`).

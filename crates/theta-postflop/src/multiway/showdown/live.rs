@@ -18,6 +18,14 @@ pub(super) struct LiveHand {
     pub reach: f64,
 }
 
+const NO_HAND: LiveHand = LiveHand {
+    low: 0,
+    high: 0,
+    at: 0,
+    strength: 0,
+    reach: 0.0,
+};
+
 impl LiveHand {
     /// Its cards, the lower one first.
     #[inline(always)]
@@ -67,9 +75,14 @@ impl Terminal<'_> {
     /// Player `p`'s live hands from the weakest to the strongest (`order` is a buffer).
     pub(super) fn live_hands(&self, p: usize, order: &mut Vec<u32>, into: &mut Vec<LiveHand>) {
         let cards = combo_cards_table();
-        self.by_strength(p, order);
-        into.clear();
-        into.extend(order.iter().map(|&h| {
+        let by_strength = match self.order {
+            Some(known) => &known[p],
+            None => {
+                self.by_strength(p, order);
+                &*order
+            }
+        };
+        let hand = |h: u32| {
             let combo = self.hands[p][h as usize] as usize;
             let (c, d) = cards[combo];
             let reach = if p == self.trav {
@@ -84,6 +97,16 @@ impl Terminal<'_> {
                 strength: self.strength[combo],
                 reach,
             }
-        }));
+        };
+        // Every hand is written and only a live one kept: which are live is hard to guess, and a wrong guess costs the
+        // processor more than the write (the list took a sixth of a showdown's time).
+        into.clear();
+        into.resize(by_strength.len(), NO_HAND);
+        let mut live = 0;
+        for &h in by_strength {
+            into[live] = hand(h);
+            live += usize::from(into[live].reach != 0.0);
+        }
+        into.truncate(live);
     }
 }

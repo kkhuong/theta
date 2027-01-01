@@ -16,7 +16,7 @@ use rayon::prelude::*;
 use super::lanes;
 use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
-use super::showdown::Route;
+use super::showdown::{Route, Terminal};
 use super::solver::{
     both_own, both_theirs, cfr_node, learn, opponents_empty, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
 };
@@ -519,7 +519,8 @@ impl Walk<'_> {
                 1..=3 => v::widest(),
                 _ => 4,
             };
-            v::batches(g, most)
+            // (One by one where that is quicker than a sweep they do not fill.)
+            v::batches(g, most).flat_map(|ends| ends.chunks(if self.goes_by_pairs(ends) { 1 } else { ends.len() }))
         });
         let nt = self.hands(self.trav);
         let mut put = |batch: &[Job], v: &[f32]| {
@@ -541,6 +542,12 @@ impl Walk<'_> {
         } else {
             batches.for_each(|b| self.batch(b, reach, |v| put(b, v)));
         }
+    }
+
+    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs (`showdown/three_way.rs`).
+    fn goes_by_pairs(&self, ends: &[Job]) -> bool {
+        let opponents_hands = (0..self.ctx.n).filter(|&p| p != self.trav).map(|p| self.hands(p)).sum();
+        self.purpose == Purpose::Learn && crate::kernel::pairs() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
     }
 
     /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
@@ -582,14 +589,13 @@ impl Walk<'_> {
                 river: j.river,
                 active: 0,
             };
-            terminal_refs(
-                ctx,
-                &t,
-                self.trav,
-                &self.refs(reach, j.reach)[..ctx.n],
-                &mut one,
-                self.board,
-            );
+            let reach = &self.refs(reach, j.reach)[..ctx.n];
+            if self.goes_by_pairs(batch) {
+                let end = ctx.terminal(&t, self.trav, reach, self.board);
+                end.eval_by_pairs(&j.route, &mut one);
+            } else {
+                terminal_refs(ctx, &t, self.trav, reach, &mut one, self.board);
+            }
             out.iter_mut().zip(one.iter()).for_each(|(o, &v)| o[0] = v);
         } else {
             let job = |k: usize| &batch[k.min(batch.len() - 1)];
@@ -826,6 +832,7 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
     fn river_phases_give_the_recursive_bits() {
+        crate::kernel::set_pairs(false);
         // Whatever the target's default or the environment: else both exploitability walks go node by node.
         crate::kernel::set_phases(true);
         fn rows(n: &Node, out: &mut Vec<u32>) {

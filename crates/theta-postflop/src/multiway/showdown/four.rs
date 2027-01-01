@@ -23,7 +23,7 @@ pub(super) const OPPONENTS: usize = 3;
 pub type ByClass = [f32; 27];
 
 /// Sets of opponents as bits.
-type Set = usize;
+pub(super) type Set = usize;
 const OPPONENT_SETS: usize = 1 << OPPONENTS;
 
 fn has(set: Set, i: usize) -> bool {
@@ -180,7 +180,7 @@ impl Passes {
 }
 
 /// What the traverser wins when nobody in `against` holds a stronger hand.
-struct Prize {
+pub(super) struct Prize {
     against: Set,
     /// What he gets of it, by the set of opponents who tie with him.
     share: [f64; OPPONENT_SETS],
@@ -191,7 +191,7 @@ struct Prize {
 /// The payoff as what the traverser has when every opponent is stronger, and the prizes on top of it: for any payoff by
 /// class, a cell is `base` plus every prize whose opponents are all weaker or tied.
 /// `in_hand`: the opponents who did not fold, the only ones a prize can be against.
-fn prizes(u: &ByClass, in_hand: Set) -> (f64, Vec<Prize>) {
+pub(super) fn prizes(u: &ByClass, in_hand: Set) -> (f64, Vec<Prize>) {
     let cell = |class: [usize; OPPONENTS]| u[9 * class[0] + 3 * class[1] + class[2]] as f64;
     let mut out = vec![];
     for against in (1..OPPONENT_SETS).filter(|set| set & !in_hand == 0) {
@@ -261,6 +261,16 @@ impl Terminal<'_> {
         self.count_exactly(u, first, Payoff::ByClass, emit);
     }
 
+    /// The opponents who did not fold.
+    pub(super) fn in_hand(&self) -> Set {
+        let opponents = self.opponents();
+        opponents
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| usize::from(!self.folded[p]) << i)
+            .sum()
+    }
+
     /// By hand of the traverser: the value, and the weight of the deals beside it. Gives the weight of the triples of hands that the count started from,
     /// those that cannot be dealt too: its rounding is a part of that.
     pub(super) fn count_by_class(
@@ -276,13 +286,7 @@ impl Terminal<'_> {
                 by_hand.clear();
                 by_hand.resize(buffers.all.mine.len(), 0.0);
             }
-            let in_hand: Set = self
-                .opponents()
-                .iter()
-                .enumerate()
-                .map(|(i, &p)| usize::from(!self.folded[p]) << i)
-                .sum();
-            let (base, prizes) = prizes(u, in_hand);
+            let (base, prizes) = prizes(u, self.in_hand());
             let started_from = match counting {
                 Counting::AtOnce { few_hands } => buffers.at_once(few_hands, &prizes, values, left),
                 Counting::HandByHand => buffers.hand_by_hand(&prizes, values, left),
@@ -412,7 +416,7 @@ fn likely_hands(theirs: &[Vec<LiveHand>; OPPONENTS]) -> Vec<(usize, Vec<LiveHand
     }
 }
 
-fn count_prizes(
+pub(super) fn count_prizes(
     deals: &mut impl DealCounter,
     prizes: &[Prize],
     AllHands { mine, theirs, .. }: &AllHands,

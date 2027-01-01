@@ -205,6 +205,10 @@
         "[]": "boolean"
       },
       "pot": "number",
+      "raise": {
+        "all_in": "number",
+        "least": "number"
+      },
       "stacks": {
         "[]": "number"
       },

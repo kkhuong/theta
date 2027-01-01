@@ -429,8 +429,8 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
                     };
                     let m: Map<String, Value> = g.ctx.hands[p]
                         .iter()
-                        .zip(evs)
-                        .map(|(&c, e)| (combo_str(combo_cards(c as usize)), json!(e)))
+                        .zip(evs.iter().zip(g.norm(p)))
+                        .map(|(&c, (e, dealt))| (combo_str(combo_cards(c as usize)), json!((dealt > 0.0).then_some(e))))
                         .collect();
                     o["hand_evs"] = Value::Object(m);
                 }
