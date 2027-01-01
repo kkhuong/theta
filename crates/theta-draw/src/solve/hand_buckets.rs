@@ -120,14 +120,6 @@ pub(super) struct Labels {
     pub of: Vec<BadugiHandBucket>,
 }
 
-impl<'a> Part<'a> {
-    /// Of every bucket: how much of it there is, and its right and left factors.
-    #[inline(always)]
-    fn each(&self) -> impl Iterator<Item = ((&'a f32, &'a [f32; RANK]), &'a [f32; RANK])> {
-        self.range.iter().zip(self.right).zip(self.left)
-    }
-}
-
 impl Labels {
     /// Those of this version of the draw table.
     fn new(max_draw: u8) -> Labels {
@@ -215,7 +207,7 @@ impl BadugiHandBuckets {
         let mut w = [0f32; RANK];
         self.by_strength(r, |at, x, gain| {
             let Some(gain) = gain else {
-                climb(&mut w, &x, &mut win[at.clone()]);
+                w = climb(w, &x, &mut win[at.clone()]);
                 // Alone at its strength, a bucket ties with itself.
                 for ((t, r), x) in tie[at.clone()].iter_mut().zip(x.range).zip(&m.itself[at]) {
                     *t = r * x;
@@ -267,7 +259,8 @@ impl BadugiHandBuckets {
         w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
         self.by_strength(shown, |at, x, gain| {
             let Some(gain) = gain else {
-                return sweep(&mut w, &x, &mut out[at]);
+                w = sweep(w, &x, &mut out[at]);
+                return;
             };
             add_to(&mut w, &gain);
             against_all(&w, x.left, &mut out[at]);
@@ -644,40 +637,52 @@ pub(super) fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]
     out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
 }
 
-/// Buckets each alone at their strength, weakest first: what each beats.
-#[inline(never)]
-fn climb(beaten: &mut [f32; RANK], part: &Part, win: &mut [f32]) {
-    let mut w = *beaten;
-    for (((&r, y), x), o) in part.each().zip(win) {
-        *o = dot(x, &w);
-        if r != 0.0 {
-            for f in 0..RANK {
-                w[f] += r * y[f];
-            }
-        }
+/// Goes through buckets each alone at their strength, weakest first, with the factors `w`: `pass` gives what one comes to
+/// from how much of it there is and its right and left factors, and takes it into `w`.
+#[inline(always)]
+fn one_by_one(
+    mut w: [f32; RANK],
+    part: &Part,
+    out: &mut [f32],
+    pass: impl Fn(&mut [f32; RANK], f32, &[f32; RANK], &[f32; RANK]) -> f32,
+) -> [f32; RANK] {
+    let all = part.range.iter().zip(part.right).zip(part.left);
+    for (((&r, right), left), o) in all.zip(out) {
+        *o = pass(&mut w, r, right, left);
     }
-    *beaten = w;
+    w
 }
 
-/// Buckets each alone at their strength: stop losing to one, take its own value while tied with itself, then start
-/// winning against it.
+/// What each beats.
 #[inline(never)]
-pub(super) fn sweep(net: &mut [f32; RANK], shown: &Part, out: &mut [f32]) {
-    let mut w = *net;
-    for (((&s, r), x), o) in shown.each().zip(out) {
+fn climb(w: [f32; RANK], part: &Part, win: &mut [f32]) -> [f32; RANK] {
+    one_by_one(w, part, win, |w, r, right, left| {
+        let beaten = dot(left, w);
+        if r != 0.0 {
+            for f in 0..RANK {
+                w[f] += r * right[f];
+            }
+        }
+        beaten
+    })
+}
+
+/// Stop losing to one, take its own value while tied with itself, then start winning against it.
+#[inline(never)]
+pub(super) fn sweep(w: [f32; RANK], shown: &Part, out: &mut [f32]) -> [f32; RANK] {
+    one_by_one(w, shown, out, |w, s, right, left| {
         let mut lanes = [0f32; 8];
         for c in 0..RANK / 8 {
             for l in 0..8 {
                 let f = c * 8 + l;
-                let gain = s * r[f];
+                let gain = s * right[f];
                 let tie = w[f] + gain;
-                lanes[l] += x[f] * tie;
+                lanes[l] += left[f] * tie;
                 w[f] = tie + gain;
             }
         }
-        *o = lanes.iter().sum();
-    }
-    *net = w;
+        lanes.iter().sum()
+    })
 }
 
 #[cfg(test)]

@@ -966,7 +966,7 @@ mod tests {
         let t = Instant::now();
         for _ in 0..1000 {
             let mut w = std::hint::black_box([0f32; RANK]);
-            sweep(&mut w, &all, &mut o);
+            w = sweep(w, &all, &mut o);
             std::hint::black_box(&o);
         }
         eprintln!("W sweep {:?}", t.elapsed() / 1000);
