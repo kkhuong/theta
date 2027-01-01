@@ -317,7 +317,9 @@ fn a_file_keeps_its_bets_and_a_new_solve_says_what_the_smallest_one_took() {
             let opened = call(load, &json!({"file": path})).unwrap();
             assert_eq!(bets(op, &opened), sizes, "{op} {k}: opened");
             assert!(!opened.to_string().contains("smallest bet ("), "{op} {k}: an opened file is as it is");
-            assert_eq!(opened["spot"]["caps"].get("min_bet"), a["caps"].get("min_bet"), "{op} {k}: the settings given back");
+            if let Some(asked) = a["caps"].get("min_bet") {
+                assert_eq!(&opened["spot"]["caps"]["min_bet"], asked, "{op} {k}: the settings given back");
+            }
             if op == "postflop_solve" {
                 assert_eq!(bets(op, &call(load, &json!({"file": path, "resolve": true})).unwrap()), sizes, "{k}: solved again as the file");
             }

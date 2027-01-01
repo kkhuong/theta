@@ -271,7 +271,7 @@ fn the_list_says_what_was_drawn() {
                 Some(r) => assert_eq!((f(&l["rake"]["fraction"]), l["rake"]["cap"].as_f64(), &l["rake"]["on_folds"]), (r.pct / 100.0, r.cap_bb, &json!(r.on_folds)), "{at}"),
             }
             // Cards, hands, pot, bets.
-            assert_eq!((v.board.as_str(), v.pot, l["rules"].as_str()), (d.board.as_str(), d.pot_bb, Some("fixed")), "{at}");
+            assert_eq!((v.board.as_str(), v.pot), (d.board.as_str(), d.pot_bb), "{at}");
             for (p, x) in d.players.iter().enumerate() {
                 assert_eq!(v.weights[p], floored(&d.range_format, &x.2, m.solve.floor).unwrap(), "{at} player {p}");
             }

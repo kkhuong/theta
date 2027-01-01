@@ -1309,7 +1309,7 @@ pub(crate) mod tests {
         let mut newer = whole.clone();
         newer["version"] = json!(2);
         assert!(Inputs::parse(&newer).unwrap_err().contains("update Theta"));
-        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play")), ("/rules", json!("x"))] {
+        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play"))] {
             let mut v = whole.clone();
             *v.pointer_mut(place).unwrap() = bad;
             assert!(Inputs::parse(&v).is_err(), "{place}");

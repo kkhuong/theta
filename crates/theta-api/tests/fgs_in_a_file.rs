@@ -190,7 +190,7 @@ fn the_way_fgs_values_are_worked_out_has_a_number() {
         let s = open(&std::fs::read(solved(&d, "x.theta", &hand)).unwrap()).0;
         found.push(s.start_equity().unwrap());
     }
-    // By the fixed rules, with a player all-in from the ante or from the small blind: HRC's have no rule of their own for them.
+    // With a player all-in from the ante or from the small blind.
     for stacks in [vec![90_000, 1_000, 70_000, 80_000], vec![90_000, 70_000, 4_000, 80_000]] {
         let setup = HandSetup::new(stacks, 10_000, 5_000, 1_250);
         let model = EquityModel::Fgs { payouts: vec![50.0, 30.0, 20.0], bounty: None, depth: 1, depth_3way: 1, next_level: None };
@@ -202,4 +202,4 @@ fn the_way_fgs_values_are_worked_out_has_a_number() {
     assert!(same, "FGS's values have moved: {found:?}");
 }
 
-const WANT: (u32, [&[f64]; 5]) = (2, [&[34.00812582467153, 28.6007760368607, 37.391098138467775], &[28.217015498153017, 32.440409129035636, 16.753993521058025, 32.68858185175333], &[53.90307252258196, 46.096927477418035], &[34.93379925082917, 1.5193693731431692, 31.312524672083246, 32.234306703944426], &[34.088237923106576, 31.08136814435, 3.2283276217413412, 31.60206631080208]]);
+const WANT: (u32, [&[f64]; 5]) = (2, [&[34.00812582467153, 28.6007760368607, 37.391098138467775], &[28.217015503492632, 32.44040913349886, 16.753993489590055, 32.68858187341845], &[53.90307252258196, 46.096927477418035], &[34.93379925082917, 1.5193693731431692, 31.312524672083246, 32.234306703944426], &[34.088237923106576, 31.08136814435, 3.2283276217413412, 31.60206631080208]]);

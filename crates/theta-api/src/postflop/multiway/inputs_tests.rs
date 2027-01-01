@@ -65,9 +65,6 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         changed.iter().for_each(|(at, x)| *by_hand.pointer_mut(at).unwrap() = x.clone());
         let ours = list(&v);
-        if more.to_string().contains("3.33") {
-            by_hand["tree"]["parts_of_a_chip"] = json!(1_000_000);
-        }
         same(&more.to_string(), &ours, &by_hand);
     };
     let bounties = json!({"type": "progressive", "bounties": [1, 2, 3, 4], "factor": 0.25});

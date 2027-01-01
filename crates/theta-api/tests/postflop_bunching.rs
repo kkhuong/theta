@@ -314,12 +314,13 @@ fn arguments_resolved_twice_keep_the_folds() {
         a
     };
     let report = json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": "", "device": "cpu"});
-    for (op, args) in [("postflop_solve", on("Kh7d2c")), ("postflop_solve", on("Kh7d2c5s9h")), ("postflop_report", report)] {
+    // (A river with such narrow folds takes exact by itself.)
+    for (op, method, args) in [("postflop_solve", "marginal", on("Kh7d2c")), ("postflop_solve", "exact", on("Kh7d2c5s9h")), ("postflop_report", "marginal", report)] {
         let once = theta_study::inputs::resolve(op, &args).unwrap();
         assert_eq!(theta_study::inputs::resolve(op, &once).unwrap(), once, "{op}");
         let (given, again) = (call(op, args), call(op, once));
         let used = |r: &Value| [&r["bunching"], &r["run"]["bunching"]].into_iter().find(|b| b.is_object()).unwrap()["method"].clone();
-        assert_eq!((used(&given), used(&again)), (json!("marginal"), json!("marginal")), "{op}");
+        assert_eq!((used(&given), used(&again)), (json!(method), json!(method)), "{op}");
         let ev = |r: &Value| if op == "postflop_report" { r["flops"][0]["oop"]["ev"].clone() } else { r["game_value"]["oop"].clone() };
         assert!(ev(&given).is_number(), "{given}");
         assert_eq!(ev(&given), ev(&again), "{op}");

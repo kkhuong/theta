@@ -36,15 +36,25 @@ fn files_from_before_the_first_release_are_refused_in_plain_words() {
     }
 }
 
-/// A hand before the flop that a Theta from before 2026-12-29 wrote: without its seed and the streets of its ends. (The other kinds are made in `exact_saves.rs`.)
+/// A file of each kind that names the rules it was solved by, HRC's here: there are none but Theta's own since 2027-01-01.
 #[test]
-fn a_hand_from_before_the_seed_was_kept_says_the_way_out() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2026-12-29/preflop.theta");
-    let e = call("load", &json!({"path": file})).unwrap_err();
-    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-    assert!(e.contains("saved by an earlier Theta, before files kept the seed") && e.contains("solve the hand again, or convert it with that Theta to .hrcz") && plain.contains("older version"), "{e} / {plain}");
-    // One from the morning of that day: with its seed, without `stale` or the checksum of the settings.
-    let (sample, dir) = (file.with_file_name("../2026-12-26-format-1/preflop-ante-caps.theta"), theta_runtime::tempdir::TempDir::new("earlier"));
+fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
+    for (file, op, key) in [
+        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway", "file"),
+        ("before-2027-01-01/preflop.theta", "load", "path"), ("before-2026-12-29/preflop.theta", "load", "path"),
+    ] {
+        let e = call(op, &json!({key: d.join(file)})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("solved by HRC's own rules") && e.contains("solve it again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
+}
+
+/// A hand before the flop without something that the files of earlier days lacked: refused, with the way out. (The other kinds are made in `exact_saves.rs`.)
+#[test]
+fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1/preflop-ante-caps.theta");
+    let dir = theta_runtime::tempdir::TempDir::new("earlier");
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
     for k in ["stale", "sha256"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();

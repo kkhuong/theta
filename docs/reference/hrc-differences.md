@@ -26,8 +26,8 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   keeps its name until saved elsewhere).
 - **Stopping a run** takes effect between chunks of deals (25,000, or `ci_interval`), not at
   once. A run without a target that is watched (a progress function or a cancel flag) is sampled
-  in such chunks instead of in one go: on one thread the strategies are the same and the summed
-  EVs can differ in their last digits; on several threads every chunk seeds its workers anew.
+  in such chunks instead of in one go: on one thread the strategies are the same with `runouts` 1 and the summed
+  EVs can differ in their last digits; the extra boards of more `runouts` are drawn anew for every chunk, and on several threads every chunk seeds its workers anew.
   Without a watcher nothing changes. Stopped while a tree is built, the equity tables are made
   or a file is read, an operation fails with `stopped before there was a result` (see "Server
   and GUI"); the checks are every few hundred nodes, and between the end nodes of a tree, so one

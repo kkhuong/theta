@@ -6,12 +6,16 @@
 //! (`McHarness` with "viewReach", `BunchingHarness` with "viewer"; see
 //! `re/harness/compare_viewer.py`).
 
+mod bunching_panel;
+
 use serde_json::{json, Value};
+use theta_runtime::recordings::Cases;
+
+const RECORDED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/viewer_hu_postflop.json");
 
 fn fixture() -> (String, Value) {
     let path = format!("{}/../../fixtures/mc_hu_postflop_viewer.hrcv", env!("CARGO_MANIFEST_DIR"));
-    let data = format!("{}/tests/data/viewer_hu_postflop.json", env!("CARGO_MANIFEST_DIR"));
-    (path, serde_json::from_str(&std::fs::read_to_string(data).unwrap()).unwrap())
+    (path, serde_json::from_str(&std::fs::read_to_string(RECORDED).unwrap()).unwrap())
 }
 
 #[test]
@@ -41,32 +45,8 @@ fn postflop_calculation_from_a_viewer_save() {
 
 #[test]
 fn bunching_on_a_viewer_save() {
-    let (path, cases) = fixture();
-    let (mut equal, mut refused) = (0, 0);
-    for case in cases["bunching"].as_array().unwrap() {
-        let a = &case["args"];
-        let args = json!({"path": path, "node": a["node"].to_string(), "action": a["action"], "samples": a["samples"], "rng_state": a["seed"]});
-        let out = theta_api::call("bunching", &args);
-        let hrc = &case["hrc"];
-        if hrc.get("error").is_some() {
-            assert!(out.is_err(), "{a}");
-            refused += 1;
-            continue;
-        }
-        let out = out.unwrap_or_else(|e| panic!("{a}: {e}"));
-        let table: Vec<String> = hrc["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|row| row.as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect::<Vec<_>>().join("\t"))
-            .collect();
-        assert_eq!(out.text.split("\n\n").next().unwrap().lines().skip(1).collect::<Vec<_>>(), table, "{a}");
-        for (ours, theirs) in out.json["steps"].as_array().unwrap().iter().zip(hrc["steps"].as_array().unwrap()) {
-            assert_eq!(ours["passed"], theirs["passed"]);
-            let reversed: Vec<Value> = theirs["remaining"].as_array().unwrap().iter().rev().cloned().collect();
-            assert_eq!(ours["remaining"], Value::Array(reversed), "{a}");
-        }
-        equal += 1;
-    }
-    assert_eq!((equal, refused), (2, 1));
+    let (path, _) = fixture();
+    let answers = Cases::among(RECORDED, "/bunching").check(|case, want| bunching_panel::panel(&path, case, want));
+    let refused = answers.iter().filter(|a| a.get("error").is_some()).count();
+    assert_eq!((answers.len() - refused, refused), (2, 1));
 }

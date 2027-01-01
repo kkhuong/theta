@@ -622,7 +622,7 @@ mod tests {
         let file = dir.join("structures.json").to_string_lossy().to_string();
         call("structure", &json!({"structure": "50,30,20", "name": "Mine/Sit and go", "save_to": file})).unwrap();
         let list = call("structures", &json!({"library": file})).unwrap();
-        assert_eq!(list.json["structures"][0]["path"], "Mine/Sit and go");
+        assert_eq!(list.json["structures"][0]["path"], "MineSit and go", "no name has a slash: it parts the folders");
         assert_eq!(list.json["structures"][0]["payouts"], json!([50.0, 30.0, 20.0]));
 
         let file = dir.join("ranges.json").to_string_lossy().to_string();

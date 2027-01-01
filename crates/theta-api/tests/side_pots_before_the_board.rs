@@ -130,8 +130,11 @@ fn a_file_says_who_can_win_which_pot() {
 }
 
 /// Final stacks of a call's end, `after` put in after the board by player, `hands` by player (the larger the better; 0: folded).
+/// (In hundredths of a chip.)
 fn end(call: &Value, after: &[f64], hands: &[u32]) -> theta_postflop::multiway::payoff::HandEnd {
-    let p = theta_api::postflop::multiway::parse(call).unwrap_or_else(|e| panic!("{e}: {call}"));
+    let mut call = call.clone();
+    call["parts_of_a_chip"] = json!(100);
+    let p = theta_api::postflop::multiway::parse(&call).unwrap_or_else(|e| panic!("{e}: {call}"));
     let units = |x: f64| (x * p.cfg.chip as f64).round() as i64;
     let key = theta_postflop::multiway::tree::EndKey { invested: after.iter().map(|&x| units(x)).collect(), folded: hands.iter().map(|&h| h == 0).collect() };
     let strength: Vec<Option<u32>> = hands.iter().map(|&h| (h > 0).then_some(h)).collect();

@@ -90,6 +90,7 @@ before.settings.engine.maxactive
 before.settings.engine.type
 before.settings.eqmodel
 before.settings.eqmodel.id
+before.settings.eqmodel.method_chosen
 before.settings.eqmodel.otheravgbounty
 before.settings.eqmodel.otherstacks
 before.settings.eqmodel.raked
@@ -100,10 +101,12 @@ before.settings.eqmodel.structure.prizes.1
 before.settings.eqmodel.structure.prizes.2
 before.settings.eqmodel.structure.prizes.3
 before.settings.eqmodel.structure.progressiveFactor
+before.settings.eqmodel.thetamethod
 before.settings.handdata
 before.settings.handdata.anteType
 before.settings.handdata.blinds
 before.settings.handdata.bounties
+before.settings.handdata.chipScale
 before.settings.handdata.movingBu
 before.settings.handdata.skipSb
 before.settings.handdata.stacks

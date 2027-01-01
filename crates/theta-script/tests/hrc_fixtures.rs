@@ -3,52 +3,19 @@
 //! bridge and tree builder): the trees must be identical, the values of the
 //! context API equal, and a script HRC refuses must be refused.
 //!
-//! A case with `theta` for `hrc` is Theta's own answer where HRC is wrong: `differs_from_hrc` names why, by the entries of
-//! docs/reference/hrc-differences.md. `GOLDEN_UPDATE=1` records it for every case that differs from its recording; the test
-//! then fails until the reason is named.
+//! A case with `theta` for `hrc` is Theta's own answer where HRC is wrong (`theta_runtime::recordings`).
 
 mod common;
 
 use common::{lines, script_tree, setup};
 use serde_json::{json, Value};
 use theta_preflop::tree::custom;
-use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
+use theta_runtime::recordings::Cases;
 use theta_script::Script;
 
-/// Compares every case of a fixture with `ours` of its input. The answers, for what else a test asks of them.
-fn check(fixture: &str, ours: impl Fn(&Value, &Value) -> Value) -> Vec<Value> {
-    let (mut lines, mut wrong, mut answers) = (vec![], vec![], vec![]);
-    for (i, case) in common::lines(fixture).into_iter().enumerate() {
-        let what = format!("{fixture} case {i}");
-        let want = &case[if is_thetas_own(&case, &what) { "theta" } else { "hrc" }];
-        let got = ours(&case["input"], want);
-        if let Some(d) = differ(&got, want, "") {
-            wrong.push(format!("{what}{d}"));
-            lines.push(json!({"input": case["input"], "theta": got, DIFFERS_FROM_HRC: case.get(DIFFERS_FROM_HRC).unwrap_or(&json!([]))}));
-        } else {
-            lines.push(case);
-        }
-        answers.push(got);
-    }
-    if !wrong.is_empty() && std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1") {
-        std::fs::write(common::fixture(fixture), lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    answers
-}
-
-/// The first place two answers differ.
-fn differ(ours: &Value, want: &Value, at: &str) -> Option<String> {
-    match (ours, want) {
-        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().find_map(|(i, (a, b))| differ(a, b, &format!("{at}[{i}]"))),
-        (Value::Object(a), Value::Object(b)) if a.keys().eq(b.keys()) => a.iter().find_map(|(k, v)| differ(v, &b[k], &format!("{at}.{k}"))),
-        _ => (ours != want).then(|| format!("{at}: {ours} for {want}")),
-    }
-}
-
 fn check_trees(fixture: &str) -> usize {
-    let trees = check(fixture, |input, _| {
-        let (decisions, ends) = script_tree(input).unwrap().unwrap_or_else(|e| panic!("{fixture}: {e}"));
+    let trees = Cases::read(common::fixture(fixture)).check(|case, _| {
+        let (decisions, ends) = script_tree(&case["input"]).unwrap().unwrap_or_else(|e| panic!("{fixture}: {e}"));
         json!({"decisions": decisions, "ends": ends})
     });
     trees.iter().map(|t| t["decisions"].as_array().unwrap().len()).sum()
@@ -65,7 +32,8 @@ fn trees_of_the_test_scripts() {
 /// actions, with ordinary and odd arguments, at decisions spread over a tree.
 #[test]
 fn context_api_values() {
-    let answers = check("context_api.jsonl", |input, want| {
+    let answers = Cases::read(common::fixture("context_api.jsonl")).check(|case, want| {
+        let input = &case["input"];
         let setup = setup(input);
         let prober = Script::load("").unwrap();
         let walk = |visit: &mut dyn FnMut(&theta_preflop::betting::Position)| {

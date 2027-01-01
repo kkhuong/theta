@@ -268,14 +268,15 @@ fn a_save_keeps_its_bunching() {
         "bets": {"river": {"bet": "50,a"}}, "max_iterations": 40, "accuracy": 0, "threads": 2, "bunching": folds});
     let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
         "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
-    for (solve, load, mut args) in [("postflop_solve", "postflop_load", two), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
+    // (Two players: exact by itself on a river where the folds weigh this much. Three are always marginal.)
+    for (solve, load, method, mut args) in [("postflop_solve", "postflop_load", "exact", two), ("postflop_solve_multiway", "postflop_load_multiway", "marginal", three)] {
         let file = d.join(format!("{load}.theta")).to_string_lossy().into_owned();
         args["save"] = json!(file);
         let solved = call(solve, args);
         let loaded = call(load, json!({"file": file}));
         for x in [&solved, &loaded] {
             let used = [&x["bunching"], &x["run"]["bunching"], &x["spot"]["bunching"]].into_iter().find(|b| b.is_object()).unwrap_or(&Value::Null);
-            assert_eq!(used["method"], "marginal", "{solve}: {used}");
+            assert_eq!(used["method"], method, "{solve}: {used}");
         }
     }
 }

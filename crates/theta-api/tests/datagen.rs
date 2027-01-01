@@ -1338,7 +1338,7 @@ fn data_say_what_they_were_made_for() {
     let r = good_record(6, (0..400).find(|&n| draw(6, n).v3.unwrap().players_left > 10).unwrap());
     let l = theta_api::datagen::export::trainer_line(&r).unwrap();
     let m = &l["made_for"];
-    assert_eq!((&m["model"], &m["method"], &m["rules"], &m["ante_type"]), (&json!("mtt_icm"), &r.spot.inputs.json()["payoffs"]["model"]["method"], &json!("fixed"), &r.spot.inputs.json()["ante_type"]));
+    assert_eq!((&m["model"], &m["method"], &m["ante_type"]), (&json!("mtt_icm"), &r.spot.inputs.json()["payoffs"]["model"]["method"], &r.spot.inputs.json()["ante_type"]));
     assert!(m["method"].is_string() && m["method_chosen"].is_string(), "{m}");
 }
 

@@ -150,14 +150,15 @@ fn every_field_of_a_file_of_many_players_is_needed_and_used() {
         a
     };
     let pay = json!([50, 30, 20]);
-    let seats = json!([{"name": "SB", "stack": 40, "range": "KK,QQ:0.5", "seat": 1}, {"name": "BB", "stack": 90, "range": "AA,KJ", "seat": 2}, {"name": "CO", "stack": 65, "range": "TT,22", "seat": 0}]);
+    // (The button folded: with three left it is the same where the button moves after one is out.)
+    let seats = json!([{"name": "SB", "stack": 40, "range": "KK,QQ:0.5", "seat": 2}, {"name": "BB", "stack": 90, "range": "AA,KJ", "seat": 3}, {"name": "CO", "stack": 65, "range": "TT,22", "seat": 0}]);
     let spots = vec![
         ("a rake with a cap", json!({"rake": {"fraction": 0.05, "cap": 1.0}})),
         ("a player who sits out", json!({"players": with("sit_out", json!(true))})),
         ("fine chips and limits", json!({"pot": 30.5, "round_to": 0.25, "allin_threshold": 0.3, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5}})),
         ("ICM with a bounty that grows", four(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15, 5, 8]}}, "others": [50]}))),
         ("a tournament with other tables", json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3, 2]}, "other_bounty": 3}, "others": [70]})),
-        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
+        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 120, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
             "equity": {"model": "fgs", "payouts": pay, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 2, "big_blind": 16, "small_blind": 8, "ante": 4}}})),
         ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
         ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
