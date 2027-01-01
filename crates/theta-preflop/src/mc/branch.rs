@@ -536,7 +536,7 @@ impl McSolver {
     /// the seed.
     pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) -> Result<u64, String> {
         let mut generators = self.branch_generators(branch, threads, seed);
-        self.run_branch_on(branch, iterations, &mut generators)
+        Ok(self.run_branch_on(branch, iterations, &mut generators)?)
     }
 
     /// The generators of a sampling below `branch` on `threads` threads.
@@ -546,7 +546,7 @@ impl McSolver {
     }
 
     /// A part of [`Self::run_branch_parallel`], one thread for each of the `generators`, which the next part goes on with.
-    pub fn run_branch_on(&mut self, branch: &Branch, iterations: u64, generators: &mut [Rng]) -> Result<u64, String> {
+    pub fn run_branch_on(&mut self, branch: &Branch, iterations: u64, generators: &mut [Rng]) -> Result<u64, theta_runtime::error::Error> {
         let (n, threads) = (self.setup.players(), generators.len() as u64);
         let this = &*self;
         std::thread::scope(|scope| {
@@ -557,7 +557,7 @@ impl McSolver {
                     let mut worker = Worker { rng: rng.clone(), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
                     let done = this.iterate_branch_times(branch, &mut worker, share);
                     *rng = worker.rng;
-                    done
+                    Ok(done?)
                 }))
                 .collect();
             workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()

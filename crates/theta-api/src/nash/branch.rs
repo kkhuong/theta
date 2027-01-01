@@ -240,7 +240,7 @@ fn sample_until(
     target: Option<f64>,
     interval: u64,
     phase: &str,
-    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, String>,
+    step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
 ) -> Result<(f64, bool), String> {
     let control = crate::control::current();
     let mut tell = |p: &theta_preflop::mc::Progress| {
@@ -308,7 +308,7 @@ pub(super) fn sample_more(
         let mut generators = mc_threads(a).map(|threads| solver.branch_generators(&prepared, threads, a.seed));
         let mut step = |solver: &mut McSolver, deals: u64| {
             let dealt = match &mut generators {
-                None => solver.run_branch(&prepared, deals),
+                None => solver.run_branch(&prepared, deals).map_err(Into::into),
                 Some(each) => solver.run_branch_on(&prepared, deals, each),
             }?;
             cut_short |= dealt < deals;

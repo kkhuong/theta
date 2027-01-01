@@ -475,7 +475,7 @@ fn run_case_as(name: &str, case: &Value, mut also: Also) -> (Value, shape::Answe
         }
         let until = step.get("until");
         // An answer as it is compared; None: refused, or it says that it was stopped.
-        let plain = |r: &Result<theta_api::Output, String>| r.as_ref().ok().filter(|o| o.json["cancelled"] != true).map(|o| normalise(&o.json, &ctx, &step_mask, ""));
+        let plain = |r: &Result<theta_api::Output, String>| r.as_ref().ok().filter(|o| !o.was_stopped()).map(|o| normalise(&o.json, &ctx, &step_mask, ""));
         if !matches!(also, Also::Nothing) && overwrites(op) && step["error"] != true {
             args["overwrite"] = json!(true);
         }

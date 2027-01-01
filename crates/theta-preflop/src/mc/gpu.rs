@@ -346,12 +346,12 @@ impl McSolver {
         threads: Option<usize>,
         seed: u64,
     ) -> Result<(), String> {
-        self.deal_part(&mut Stretch::new(deals, threads, seed), deals).map(drop)
+        Ok(self.deal_part(&mut Stretch::new(deals, threads, seed), deals).map(drop)?)
     }
 
     /// The next deals of `stretch`, as [`Self::sample_deals`]: `at_least` of them, or what is left of it, and on the GPU to the end of
     /// a batch (its size is the run's, not the part's). How many were dealt.
-    pub fn deal_part(&mut self, stretch: &mut Stretch, at_least: u64) -> Result<u64, String> {
+    pub fn deal_part(&mut self, stretch: &mut Stretch, at_least: u64) -> Result<u64, theta_runtime::error::Error> {
         let before = stretch.left();
         let wanted = at_least.min(before);
         if wanted == 0 {
@@ -371,7 +371,7 @@ impl McSolver {
             path.device = name;
             if let Err(e) = result {
                 if path.strict {
-                    return Err(e);
+                    return Err(e.into());
                 }
                 path.failure = Some(e);
             }

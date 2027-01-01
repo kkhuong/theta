@@ -60,6 +60,13 @@ pub struct Output {
     pub text: String,
 }
 
+impl Output {
+    /// Whether the operation was told to stop, and this is what it had by then ([`say_stopped`]).
+    pub fn was_stopped(&self) -> bool {
+        self.json["cancelled"] == true
+    }
+}
+
 impl From<theta_study::Output> for Output {
     fn from(o: theta_study::Output) -> Self {
         Output { json: o.json, text: o.text }

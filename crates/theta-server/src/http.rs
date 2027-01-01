@@ -783,7 +783,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
         let (done, left) = while_connected(caller, |gone| run_operation(name, &args, gone));
         return match done {
             // (Who closed only its sending side still reads: it asked for a whole answer, and this is none.)
-            Ok(output) if left && output.json["cancelled"] == true => Reply::error(400, err!("{HUNG_UP}")),
+            Ok(output) if left && output.was_stopped() => Reply::error(400, err!("{HUNG_UP}")),
             Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
             Err(Failure::Rejected(message)) => Reply::error(400, message),
             Err(Failure::Internal(message)) => Reply::error(500, message),

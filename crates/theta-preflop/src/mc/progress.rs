@@ -298,7 +298,7 @@ impl McSolver {
         total: u64,
         target: Option<f64>,
         interval: u64,
-        step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, String>,
+        step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, theta_runtime::error::Error>,
         control: &mut RunControl,
     ) -> Result<RunReport, String> {
         // HRC takes its first snapshot when the run is set up.
