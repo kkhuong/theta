@@ -1,11 +1,21 @@
-//! Four players, any payoff (ICM, bounties; side pots whose rounding hangs on the whole order): what a payoff by class
-//! (`four.rs`) leaves. O(n^2) per terminal. Derivation: docs/reference/multiway.md ("Four players").
+//! Four players, any payoff: what a payoff by class (`four.rs`) leaves. Under ICM and bounties it matters not only whether
+//! the traverser's hand is beaten, but by whom, and who of the others wins the side pot. So the order of all four hands
+//! counts. Time O(n^2) per terminal. Formulas: docs/reference/multiway.md, "Four players".
 //!
-//! Of the four hands of a deal, in the order of (strength, player), two are below and two above. The traverser is in one
-//! of these pairs with one opponent, his partner; the other two opponents are the other pair. A sweep gathers the pairs
-//! of their hands, and where it reaches the nearer hand of the traverser and the partner, these are the pairs that belong
-//! with them: how the two hands of each pair compare, and whether the pairs touch, is then the whole order. Every deal
-//! comes up once. Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
+//! An example. The traverser has a pair of nines, the first opponent a pair of fives, the second a flush, the third a full
+//! house. In order: fives, nines | flush, full house. Cut in the middle, there are two weaker and two stronger hands. The
+//! traverser is in the weaker pair; the first opponent is his partner. The two others are the other pair.
+//!
+//! - One sweep goes down from the strongest hand and gathers pairs of a hand of the second and one of the third opponent.
+//! - When it comes to the nines, all gathered pairs are stronger than both, and the traverser's nines are read with
+//!   every weaker hand of his partner: each time beside all gathered pairs, less those that hold one of the four cards.
+//! - The gathered pairs are kept apart by who of the two is stronger. Here the third: he wins, and that is one price.
+//!
+//! So two comparisons, each inside a pair, tell the order of all four. Another deal may have the traverser in the
+//! stronger pair (a sweep up), or another partner: two ways and three partners, and each deal comes up in just one of the
+//! six. Where hands of both pairs tie at the cut, the order of the players decides which one.
+//!
+//! Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! crates/solver/src/multiway4/ordered.rs).
 
 use super::four::{ByClass, OPPONENTS};
@@ -105,6 +115,18 @@ fn dense() -> Dense {
     Box::new([[Passed::default(); CARDS]; CARDS])
 }
 
+/// The cards of a set (bits), lowest first.
+#[inline(always)]
+fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = set.trailing_zeros() as usize;
+        (set != 0).then(|| {
+            set &= set - 1;
+            card
+        })
+    })
+}
+
 /// The gathered pairs (one hand of each of two opponents, without a common card).
 struct Pairs {
     places: Places,
@@ -127,18 +149,20 @@ impl Pairs {
         }
     }
 
-    /// LiveHand `x` of one player with each of `others` of the other.
+    /// The hand `x` of one player with each of `others` of the other.
     fn gather(&mut self, x: &LiveHand, others: &[LiveHand], relation: usize) {
         let places = self.places;
         let (a, b) = x.cards();
         let mut all = 0.0;
         let mut by_card = [0.0; CARDS];
+        let mut met = 0u64;
         for y in others.iter().filter(|y| !x.shares_a_card(y)) {
             let (c, d) = y.cards();
             let mass = x.reach * y.reach;
             all += mass;
             by_card[c] += mass;
             by_card[d] += mass;
+            met |= 1 << c | 1 << d;
             for at in [
                 places.two(c, d),
                 places.three(a, c, d),
@@ -150,14 +174,14 @@ impl Pairs {
         for at in [0, ONE + a, ONE + b, places.two(a, b)] {
             self.holding[at][relation] += all;
         }
-        for (c, &mass) in by_card.iter().enumerate().filter(|(_, m)| **m != 0.0) {
+        for c in cards_of(met) {
             for at in [
                 ONE + c,
                 places.two(a, c),
                 places.two(b, c),
                 places.three(c, a, b),
             ] {
-                self.holding[at][relation] += mass;
+                self.holding[at][relation] += by_card[c];
             }
         }
     }
@@ -202,15 +226,17 @@ impl Pairs {
             sub(sub(of(0), of(ONE + a)), of(ONE + b)),
             of(places.two(a, b)),
         ));
-        let one: [f64; CARDS] = std::array::from_fn(|c| {
-            if c == a || c == b {
-                return 0.0;
-            }
-            worth(sub(
+        // Only the cards that the others hold are needed: near the cut they are few.
+        let held = others
+            .iter()
+            .fold(0u64, |cards, y| cards | 1 << y.low | 1 << y.high);
+        let mut one = [0.0; CARDS];
+        for c in cards_of(held & !(1 << a | 1 << b)) {
+            one[c] = worth(sub(
                 sub(add(of(places.two(a, c)), of(places.two(b, c))), of(ONE + c)),
                 of(places.three(c, a, b)),
-            ))
-        });
+            ));
+        }
         // All four cards: each player holds two of them.
         let [first, second] = &self.passed;
         let both = |r: &Passed, s: &Passed| {
