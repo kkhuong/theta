@@ -3,7 +3,7 @@
     python3 scripts/badugi/runpod.py train PLAYERS HOURS [--cpu cpu5c] [--cores 16]   costs money: ask first
     python3 scripts/badugi/runpod.py solve NAME HOURS [--gpu ID]                      the same: answers lessons/NAME
     python3 scripts/badugi/runpod.py lessons NAME HOURS PROGRAM [--sizes 3 4 5 6] [--seed 1]   the same: makes lessons/NAME
-    python3 scripts/badugi/runpod.py net NAME MINUTES [--counts 12000 25000]           the same: a net from lessons/NAME
+    python3 scripts/badugi/runpod.py net NAME MINUTES GRADER [--counts 12000 25000]    the same: a net from lessons/NAME
     python3 scripts/badugi/runpod.py log POD
     python3 scripts/badugi/runpod.py stop POD                                         loses what is not uploaded
 
@@ -74,10 +74,11 @@ def lessons(a):
 
 
 def net(a):
-    """Put draw_two_gpu.py and draw_two_net.py in bin/ first."""
-    hours = (20 + a.minutes * (3 + len(a.counts))) / 60
+    """Put draw_two_gpu.py and draw_two_net.py in bin/ first, and GRADER (`grade_draw_one`) as bin/grade_draw_one_cuda."""
+    hours = (20 + a.minutes * (3 + len(a.counts)) + 2.5 * a.lines * len(a.sizes)) / 60
     launch(f"badugi-net-{a.name}", "runpod_net.sh", hours, 20, {"gpu": {"id": a.gpu, "count": 1}},
-           {"NAME": a.name, "MINUTES": str(a.minutes), "COUNTS": " ".join(map(str, a.counts)),
+           {"NAME": a.name, "MINUTES": str(a.minutes), "COUNTS": " ".join(map(str, a.counts)), "LINES": str(a.lines),
+            "SIZES": " ".join(map(str, a.sizes)), "GRADER_SHA": hashlib.sha256(pathlib.Path(a.grader).read_bytes()).hexdigest(),
             "PROGRAM_SHA": hashlib.sha256((pathlib.Path(__file__).parent / "draw_two_net.py").read_bytes()).hexdigest()})
 
 
@@ -121,6 +122,9 @@ def main():
     s = sub.add_parser("net")
     s.add_argument("name")
     s.add_argument("minutes", type=float)
+    s.add_argument("grader")
+    s.add_argument("--sizes", type=int, nargs="+", default=[3, 6])
+    s.add_argument("--lines", type=int, default=12)
     s.add_argument("--counts", type=int, nargs="*", default=[])
     s.add_argument("--gpu", default="NVIDIA GeForce RTX 4090")
     s.set_defaults(run=net)
