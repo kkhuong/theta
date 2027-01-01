@@ -444,7 +444,7 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
                 shape::add(&mut shapes, op, &o.json);
                 for knows in [true, false] {
                     let mut elsewhere = o.json.clone();
-                    on_a_machine_that(knows, &mut elsewhere);
+                    on_a_machine_that(knows, None, &mut elsewhere);
                     shape::add(&mut shapes, op, &elsewhere);
                 }
                 if let Some(keep) = step.get("keep").and_then(Value::as_object) {
@@ -490,43 +490,58 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
     (json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out}), shapes)
 }
 
-/// What of a case's answers the recorded shapes do not have. (Fields that are missing now are among the differences of the answers.)
-/// What an answer tells of the machine, with an example of it: one machine knows it and another says null (a cloud ARM has no name for its processor, a
-/// computer without a graphics card no adapter), whatever the machine the shapes were recorded on.
-fn machine_facts() -> [(&'static str, Value); 8] {
-    [
-        ("cpu", json!("")),
-        ("performance_cores", json!(0)),
-        ("gpus", json!([""])),
-        ("gpu_kernel", json!("")),
-        ("gpu_adapter", json!("")),
-        ("adapter", json!("")),
-        ("software", json!(false)),
-        ("why_unused", json!("")),
+/// Something an answer tells of the machine or the build: one has it and another does not (a cloud ARM has no name for its processor, a computer without
+/// a graphics card no adapter).
+struct MachineFact {
+    /// The object it is in, where its name alone says too little.
+    inside: Option<&'static str>,
+    name: &'static str,
+    /// An example of it, and what stands there without it.
+    known: Value,
+    unknown: Value,
+}
+
+fn machine_facts() -> Vec<MachineFact> {
+    let fact = |inside, name, known, unknown| MachineFact { inside, name, known, unknown };
+    let or_null = |name, known| fact(None, name, known, Value::Null);
+    let card = |driver: Value| json!([{"vendor": "", "name": "", "driver": driver}]);
+    vec![
+        or_null("cpu", json!("")),
+        or_null("performance_cores", json!(0)),
+        or_null("gpus", json!([""])),
+        or_null("gpu_kernel", json!("")),
+        or_null("not_on_the_gpu", json!("")),
+        or_null("gpu_adapter", json!("")),
+        or_null("adapter", json!("")),
+        or_null("software", json!(false)),
+        or_null("why_unused", json!("")),
+        or_null("commit", json!("")),
+        fact(Some("gpu"), "name", json!(""), Value::Null),
+        fact(Some("gpu"), "memory_bytes", json!(0), Value::Null),
+        fact(None, "features", json!([""]), json!([])),
+        fact(None, "hardware", card(json!("")), card(Value::Null)),
     ]
 }
 
-/// The same answer on a machine that knows all of its [`machine_facts`], or none. (A field of that name with something else in it, `cpu` as a number of
-/// flops, is left alone.)
-fn on_a_machine_that(knows: bool, answer: &mut Value) {
+/// The same answer on a machine that has all of its [`machine_facts`], or none: the shapes hold wherever they were recorded. `inside`: the name of
+/// `answer` in the object around it. (A field of that name with something else in it, `cpu` as a number of flops, is left alone.)
+fn on_a_machine_that(knows: bool, inside: Option<&str>, answer: &mut Value) {
     match answer {
-        Value::Array(items) => items.iter_mut().for_each(|v| on_a_machine_that(knows, v)),
+        Value::Array(items) => items.iter_mut().for_each(|v| on_a_machine_that(knows, None, v)),
         Value::Object(fields) => {
-            for (name, example) in machine_facts() {
-                if let Some(v) = fields.get_mut(name).filter(|v| v.is_null() || std::mem::discriminant(*v) == std::mem::discriminant(&example)) {
-                    *v = if knows { example } else { Value::Null };
+            for fact in machine_facts().into_iter().filter(|f| f.inside.is_none() || f.inside == inside) {
+                let same_kind = |v: &Value| v.is_null() || std::mem::discriminant(v) == std::mem::discriminant(&fact.known);
+                if let Some(v) = fields.get_mut(fact.name).filter(|v| same_kind(v)) {
+                    *v = if knows { fact.known } else { fact.unknown };
                 }
             }
-            // A list of cards is never null, only empty.
-            if let Some(Value::Array(cards)) = fields.get_mut("hardware") {
-                *cards = if knows { vec![json!({"vendor": "", "name": "", "driver": ""})] } else { vec![] };
-            }
-            fields.values_mut().for_each(|v| on_a_machine_that(knows, v));
+            fields.iter_mut().for_each(|(name, v)| on_a_machine_that(knows, Some(name), v));
         }
         _ => {}
     }
 }
 
+/// What of a case's answers the recorded shapes do not have. (Fields that are missing now are among the differences of the answers.)
 fn new_shapes(name: &str, got: &shape::Answers) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(shape_file(name)) else { return vec!["no recorded shapes (record with GOLDEN_UPDATE=1)".into()] };
     let known = shape::from_json(&serde_json::from_str(&text).unwrap());

@@ -96,8 +96,14 @@
     "engine": "string",
     "gpu": {
       "large_game_mode": "boolean",
-      "memory_bytes": "null",
-      "name": "null",
+      "memory_bytes": [
+        "null",
+        "number"
+      ],
+      "name": [
+        "null",
+        "string"
+      ],
       "needed_bytes": "number",
       "unified_memory": "boolean",
       "used": "boolean"

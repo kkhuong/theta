@@ -2297,7 +2297,7 @@ export interface Answers {
       solved_with: Array<{
         algorithm: string;
         arch: string;
-        commit: null;
+        commit: null | string;
         cores: number;
         cpu: null | string;
         device: string;
@@ -2307,7 +2307,7 @@ export interface Answers {
         iterations_to: number;
         memory_bytes: number;
         memory_limit_bytes: number;
-        not_on_the_gpu: null;
+        not_on_the_gpu: null | string;
         os: string;
         peak_process_bytes: number;
         performance_cores: null | number;
@@ -2545,7 +2545,7 @@ export interface Answers {
       solved_with: Array<{
         algorithm: null;
         arch: string;
-        commit: null;
+        commit: null | string;
         cores: number;
         cpu: null | string;
         device: string;
@@ -2555,7 +2555,7 @@ export interface Answers {
         iterations_to: number;
         memory_bytes: number;
         memory_limit_bytes: number;
-        not_on_the_gpu: null;
+        not_on_the_gpu: null | string;
         os: string;
         peak_process_bytes: number;
         performance_cores: null | number;
@@ -3226,7 +3226,7 @@ export interface Answers {
     solved_with?: Array<{
       algorithm: null;
       arch: string;
-      commit: null;
+      commit: null | string;
       cores: number;
       cpu: null | string;
       device: string;
@@ -3236,7 +3236,7 @@ export interface Answers {
       iterations_to: number;
       memory_bytes: number;
       memory_limit_bytes: number;
-      not_on_the_gpu: string;
+      not_on_the_gpu: null | string;
       os: string;
       peak_process_bytes: number;
       performance_cores: null | number;
@@ -3883,7 +3883,7 @@ export interface Answers {
     solved_with?: Array<{
       algorithm: null;
       arch: string;
-      commit: null;
+      commit: null | string;
       cores: number;
       cpu: null | string;
       device: string;
@@ -3893,7 +3893,7 @@ export interface Answers {
       iterations_to: number;
       memory_bytes: number;
       memory_limit_bytes: number;
-      not_on_the_gpu: string;
+      not_on_the_gpu: null | string;
       os: string;
       peak_process_bytes: number;
       performance_cores: null | number;
@@ -3959,7 +3959,7 @@ export interface Answers {
   spot_fingerprint: { fingerprint: string; stale: boolean | null; };
   preflop_memory: {
     engine: string;
-    gpu: { large_game_mode: boolean; memory_bytes: null; name: null; needed_bytes: number; unified_memory: boolean; used: boolean; };
+    gpu: { large_game_mode: boolean; memory_bytes: null | number; name: null | string; needed_bytes: number; unified_memory: boolean; used: boolean; };
     ram: {
       available_bytes: number;
       fits: boolean;
@@ -4013,7 +4013,7 @@ export interface Answers {
       cores: number;
       cpu: null | string;
       cpu_walk: string;
-      features: Array<never>;
+      features: Array<string>;
       gpu_adapter: null | string;
       knobs: string;
       memory_gb: number;
@@ -4024,7 +4024,7 @@ export interface Answers {
     };
     gpu?: {
       adapter: null | string;
-      hardware: Array<{ driver: string; name: string; vendor: string; }>;
+      hardware: Array<{ driver: null | string; name: string; vendor: string; }>;
       software: boolean | null;
       usable: boolean;
       why_unused: null | string;

@@ -25,7 +25,10 @@
         "[]": {
           "algorithm": "string",
           "arch": "string",
-          "commit": "null",
+          "commit": [
+            "null",
+            "string"
+          ],
           "cores": "number",
           "cpu": [
             "null",
@@ -46,7 +49,10 @@
           "iterations_to": "number",
           "memory_bytes": "number",
           "memory_limit_bytes": "number",
-          "not_on_the_gpu": "null",
+          "not_on_the_gpu": [
+            "null",
+            "string"
+          ],
           "os": "string",
           "peak_process_bytes": "number",
           "performance_cores": [
