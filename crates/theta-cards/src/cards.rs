@@ -290,7 +290,7 @@ impl From<NoBoard> for String {
 
 /// Parse a board such as `Ks7h2d` or `Ks 7h 2d`, never with commas (the owner, 2027-01-01; any number of cards, no repeats).
 pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
-    let bad = || NoBoard::Unread(format!("bad board '{s}'"));
+    let bad = || NoBoard::Unread(theta_runtime::fault::said::WRITE_BOARD.into());
     let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     if compact.len() % 2 != 0 || compact.contains(',') {
         return Err(bad());

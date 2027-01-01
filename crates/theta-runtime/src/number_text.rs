@@ -10,7 +10,11 @@ pub enum Asked {
 
 /// `"1,5" is no number: write 1.5`; without the last part where nobody can tell what is meant, or it would be refused again.
 pub fn no_number(text: &str, asked: Asked) -> String {
-    let kind = if asked == Asked::Whole { "whole number" } else { "number" };
+    let kind = if asked == Asked::Whole {
+        "whole number"
+    } else {
+        "number"
+    };
     match advice(text, asked) {
         Some(number) => format!("\"{text}\" is no {kind}: write {number}"),
         None => format!("\"{text}\" is no {kind}"),
@@ -26,20 +30,32 @@ pub fn advice(text: &str, asked: Asked) -> Option<String> {
 /// comma was meant as the decimal point.
 fn how_to_write(text: &str) -> Option<String> {
     if let Some(amount) = text.strip_prefix('-') {
-        return how_to_write(amount).filter(|_| !amount.starts_with('-')).map(|number| format!("-{number}"));
+        return how_to_write(amount)
+            .filter(|_| !amount.starts_with('-'))
+            .map(|number| format!("-{number}"));
     }
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let (whole, part) = text.split_once('.').map_or((text, None), |(whole, part)| (whole, Some(part)));
+    let (whole, part) = text
+        .split_once('.')
+        .map_or((text, None), |(whole, part)| (whole, Some(part)));
     if part.is_some_and(|p| !digits(p)) {
         return None;
     }
     let groups: Vec<&str> = whole.split(',').collect();
-    let thousands = groups.iter().all(|g| digits(g)) && groups[0].len() <= 3 && !groups[0].starts_with('0') && groups[1..].iter().all(|g| g.len() == 3);
+    let thousands = groups.iter().all(|g| digits(g))
+        && groups[0].len() <= 3
+        && !groups[0].starts_with('0')
+        && groups[1..].iter().all(|g| g.len() == 3);
     match groups[..] {
         [one] if digits(one) => Some(text.to_string()),
         _ if thousands => Some(text.replace(',', "")),
-        [units, decimals] if part.is_none() && (units.is_empty() || digits(units)) && digits(decimals) => {
-            Some(format!("{}.{decimals}", if units.is_empty() { "0" } else { units }))
+        [units, decimals]
+            if part.is_none() && (units.is_empty() || digits(units)) && digits(decimals) =>
+        {
+            Some(format!(
+                "{}.{decimals}",
+                if units.is_empty() { "0" } else { units }
+            ))
         }
         _ => None,
     }
@@ -51,7 +67,11 @@ mod tests {
 
     #[test]
     fn a_whole_number_is_not_told_to_have_decimals() {
-        for (text, said) in [("1.5", "\"1.5\" is no whole number"), ("1,5", "\"1,5\" is no whole number"), ("1,000", "\"1,000\" is no whole number: write 1000")] {
+        for (text, said) in [
+            ("1.5", "\"1.5\" is no whole number"),
+            ("1,5", "\"1,5\" is no whole number"),
+            ("1,000", "\"1,000\" is no whole number: write 1000"),
+        ] {
             assert_eq!(no_number(text, Asked::Whole), said);
         }
     }
@@ -59,11 +79,18 @@ mod tests {
     #[test]
     fn a_comma_is_a_decimal_point_or_stands_between_thousands() {
         // The app's reader is held to the same table (theta-server/tests/typed.mjs).
-        let table: serde_json::Value = serde_json::from_str(include_str!("../../theta-server/tests/data/numbers.json")).unwrap();
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../theta-server/tests/data/numbers.json"))
+                .unwrap();
         for row in table.as_array().unwrap() {
             let text = row["text"].as_str().unwrap();
-            let advice = row["write"].as_str().map_or(String::new(), |number| format!(": write {number}"));
-            assert_eq!(no_number(text, Asked::Any), format!("\"{text}\" is no number{advice}"));
+            let advice = row["write"]
+                .as_str()
+                .map_or(String::new(), |number| format!(": write {number}"));
+            assert_eq!(
+                no_number(text, Asked::Any),
+                format!("\"{text}\" is no number{advice}")
+            );
         }
     }
 }
