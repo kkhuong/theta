@@ -6,6 +6,7 @@
 //! - [`table`]: two to six players, with whole ranges.
 //! - [`multiway`]: three players, by dealing.
 //! - [`strategy`]: what a trainer makes, small and read-only, and the one face of all trainers.
+//! - [`library`]: the strategies of larger tables this computer has.
 //! - [`blueprint`]: a strategy for a whole hand, saved and read. [`spot`]: one decision of it, for study.
 
 pub mod blueprint;
@@ -13,6 +14,7 @@ mod checkpoint;
 mod error;
 mod kinds;
 pub mod last_round;
+pub mod library;
 pub mod multiway;
 pub mod pairs;
 pub mod ranges;

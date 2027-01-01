@@ -1,8 +1,8 @@
-// theta app: Badugi study. One decision of the solved heads-up hand as two squares: three- and four-card hands by their
+// theta app: Badugi study. One decision of a solved hand as two squares: three- and four-card hands by their
 // two highest live cards, two- and one-card hands by all of them. The line is walked by its actions (badugi_study).
 
 import { run } from './api.js';
-import { h, clear, field, text, button, showProblem, clearProblem } from './ui.js';
+import { h, clear, field, text, button, segmented, showProblem, clearProblem } from './ui.js';
 import { cardEl } from './spotparts.js';
 
 const RANKS = 'A23456789TJQK';
@@ -12,6 +12,7 @@ const ORDER = ['raise', 'bet', 'draw 0', 'draw 1', 'draw 2', 'draw 3', 'call', '
 // The draw that follows each betting round.
 const DRAWS = { 'pre-draw': 'First draw', 'draw 1': 'Second draw', 'draw 2': 'Third draw' };
 const ROUNDS = { 'pre-draw': 'Before the first draw', 'draw 1': 'After draw 1', 'draw 2': 'After draw 2', 'draw 3': 'After draw 3' };
+const SEATS = { BTN: 'Button', SB: 'Small blind', BB: 'Big blind', CO: 'Cutoff' };
 const WAIT_MS = 5000;
 
 const label = (a) => (a === 'draw 0' ? 'Stand pat' : a[0].toUpperCase() + a.slice(1));
@@ -49,9 +50,11 @@ export function badugiStudy() {
   const listEl = h('div', { class: 'bs-list' });
   const holdsEl = h('div', { class: 'bs-list' });
   const mineEl = h('div');
+  const tablesEl = h('div');
   const body = h('div', { class: 'bs-body', hidden: true });
   const hand = text('As2h3dKd', { mono: true, label: 'Your hand', onInput: lookUp });
   let line = [];
+  let players = 2;
   let spot = null;
   let boxes = new Map();
   let box = 'main,5,7';
@@ -63,17 +66,18 @@ export function badugiStudy() {
   const words = (mix) => order().filter((a) => mix[a] >= 0.005).map((a) => `${label(spot.choices[a])} ${(100 * mix[a]).toFixed(0)}% of the time`).join(', ');
   const share = (w) => `${(100 * w).toFixed(w < 0.001 ? 2 : 1)}%`;
 
-  async function load(next) {
+  async function load(next, table = players) {
     clearTimeout(poll);
     clearProblem(errEl);
     const mine = ++asked;
     try {
-      const r = await run('badugi_study', { line: next });
+      const r = await run('badugi_study', { line: next, players: table });
       if (mine !== asked) return;
       line = next;
+      players = table;
       status.textContent = r.status;
       if (!r.ready) {
-        poll = setTimeout(() => { if (el.isConnected) load(next); }, WAIT_MS);
+        poll = setTimeout(() => { if (el.isConnected) load(next, table); }, WAIT_MS);
         return;
       }
       spot = r;
@@ -83,6 +87,7 @@ export function badugiStudy() {
         if (!boxes.has(key)) boxes.set(key, []);
         boxes.get(key).push(x);
       }
+      clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), n === 2 ? 'Heads-up' : `${n} players`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
       body.hidden = false;
       paint();
     } catch (e) {
@@ -156,7 +161,7 @@ export function badugiStudy() {
       const all = sum(spot, spot.hands.filter((x) => x.live.length === n));
       return h('div', { class: 'bs-row' }, h('b', null, SIZE[n]), all.weight ? bars(all.mix) : h('span'), h('span', null, share(all.weight)));
     }));
-    whereEl.textContent = `${spot.actor === 'button' ? 'Button' : 'Big blind'} ${spot.drawing ? 'draws' : 'acts'}. ${(spot.drawing ? DRAWS : ROUNDS)[spot.street]}. Pot ${spot.pot}${spot.to_call ? `, ${spot.to_call} to call` : ''}.`;
+    whereEl.textContent = `${SEATS[spot.actor] || spot.actor} ${spot.drawing ? 'draws' : 'acts'}. ${(spot.drawing ? DRAWS : ROUNDS)[spot.street]}. Pot ${spot.pot}${spot.to_call ? `, ${spot.to_call} to call` : ''}.${players > 2 ? ` Still in: ${spot.seats.join(', ')}.` : ''}`;
     lookUp();
   }
 
@@ -168,7 +173,7 @@ export function badugiStudy() {
         h('div', { class: 'bs-halves' }, h('span', null, 'Three-card hands'), h('span', null, 'Badugis')), mainEl,
         h('div', { class: 'bs-halves' }, h('span', null, 'Two-card hands, one-card on the diagonal')), lowEl),
       h('div', null, field('Your hand', hand), mineEl, boxTitle, boxInfo, listEl, h('h3', null, 'What this range holds'), holdsEl)));
-  const el = h('div', { class: 'tl-one bs-tool' }, errEl, status, body);
+  const el = h('div', { class: 'tl-one bs-tool' }, errEl, tablesEl, status, body);
   load([]);
   return { el, run: () => load(line) };
 }

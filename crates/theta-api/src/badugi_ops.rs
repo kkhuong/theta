@@ -4,10 +4,12 @@ use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_draw::solve::blueprint::Shared;
+use theta_draw::solve::library;
 use theta_draw::solve::spot::Choice;
 
 /// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 const NO_BUNCHING: &str = "none";
+const FOLDED_APART: &str = "each folded range against each hand by itself";
 
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
@@ -81,15 +83,18 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "badugi_study",
-            description: "One decision of the solved heads-up Badugi hand (200 chips, blinds 5/10, limits 10/20, no ante, four \
-                          bets a round, three draws): who acts, the range that gets there, and what each hand does. hands has one \
+            description: "One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three \
+                          draws), heads-up with 200 chips, or with players for a larger table in which nobody is ever all in: who acts, the range that gets there, and what each hand does. hands has one \
                           entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of \
                           the range (weight) and a chance for each of choices. The first use trains the strategy in the \
                           background for a few minutes to half an hour, depending on the computer, and keeps it; until then \
-                          ready is false and status says how far it is. bunching: none.",
+                          ready is false and status says how far it is. Larger tables are only read: tables lists the sizes this computer has. \
+                          seats are the players still in, in the order they act after a draw. bunching: none heads-up; \
+                          at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
                 json!({
-                    "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. The button acts first before the first draw, the big blind first after it."},
+                    "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
+                    "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in."},
                 }),
                 &[],
             ),
@@ -350,6 +355,12 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> 
 struct BadugiStudyArgs {
     #[serde(default)]
     line: Vec<String>,
+    #[serde(default = "two")]
+    players: usize,
+}
+
+fn two() -> usize {
+    2
 }
 
 const DRAW: &str = "draw ";
@@ -377,17 +388,24 @@ fn short(x: f64) -> f64 {
 
 fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     let line: Vec<Choice> = a.line.iter().map(|s| parse_choice(s)).collect::<Result<_, _>>()?;
-    let waiting = |status: String| Ok(Output { json: json!({"ready": false, "status": status}), text: status });
-    let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
-        Shared::Ready(b) => b,
-        Shared::Training { done, of } => return waiting(format!("The strategy is being trained: {:.0}% done.", 100.0 * done as f64 / of as f64)),
-        Shared::Missing => return waiting("The strategy is being prepared.".into()),
-        Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
+    let tables: Vec<usize> = std::iter::once(two()).chain(library::sizes()).collect();
+    let (s, passes, game) = if a.players == two() {
+        let waiting = |status: String| Ok(Output { json: json!({"ready": false, "status": status, "tables": tables}), text: status });
+        let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
+            Shared::Ready(b) => b,
+            Shared::Training { done, of } => return waiting(format!("The strategy is being trained: {:.0}% done.", 100.0 * done as f64 / of as f64)),
+            Shared::Missing => return waiting("The strategy is being prepared.".into()),
+            Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
+        };
+        (b.spot(&line), b.passes(), format!("Heads-up, {} chips each", b.stack()))
+    } else {
+        let b = library::deep(a.players).ok_or_else(|| format!("players: this computer has no strategy for {}; it has {tables:?}", a.players))?;
+        (b.spot(&line), b.passes(), format!("{} players, 24 big blinds or more each", a.players))
     };
-    let s = b.spot(&line).map_err(|e| format!("line: {e}"))?;
+    let s = s.map_err(|e| format!("line: {e}"))?;
     let drawing = matches!(s.choices[0], Choice::Draw(_));
-    let actor = if s.button_acts { "button" } else { "big blind" };
-    let status = format!("Heads-up, 200 chips each, limit 10/20, no ante. {} training passes.", b.passes());
+    let actor = s.actor.word();
+    let status = format!("{game}, limit 10/20, no ante. {passes} training passes.");
     let hands: Vec<Value> = s
         .rows
         .iter()
@@ -406,8 +424,9 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     Ok(Output {
         json: json!({
             "ready": true, "status": status, "line": a.line, "actor": actor, "street": s.street.word(), "drawing": drawing, "pot": s.pot,
-            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "passes": b.passes(),
-            "bunching": NO_BUNCHING,
+            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "passes": passes, "players": a.players, "tables": tables,
+            "seats": s.players.iter().map(|p| p.word()).collect::<Vec<_>>(),
+            "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
         }),
         text,
     })

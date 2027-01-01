@@ -375,7 +375,8 @@ pub enum Shared {
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared::Missing);
 
-fn folder() -> Option<PathBuf> {
+/// Where strategies are kept on this computer. None when nothing may be.
+pub(super) fn folder() -> Option<PathBuf> {
     if theta_runtime::cache::disabled_by_env() {
         return None;
     }

@@ -34,6 +34,8 @@ const NOTHING: u8 = 9;
 const DRAW_FLOOR: f32 = 0.3;
 /// The chance that two random hands share no card: what a chip is worth, roughly, when one more range is dealt in.
 const APART: f32 = 0.7187;
+/// Chips at limit 10/20 that four bets in each of the four rounds (240) do not use up.
+pub const DEEP_STACK: u32 = 400;
 /// Walks that read the same tables before their updates are added.
 const BATCH: u64 = 4;
 
@@ -78,6 +80,14 @@ impl TableSpec {
     pub fn whole_hand(players: usize, stack: u32, seed: u64) -> Self {
         let setup = Setup { stacks: vec![stack; players], players_left_in_event: players, ..Setup::six_max(seed) };
         Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, crowd: Crowd::Exact, bettor: true, sample_draws_from: 2, seed }
+    }
+
+    /// The hand Theta keeps a strategy of for `players`: so deep that nobody is ever all in, which makes it that of
+    /// every deeper stack too. Looked at as closely as memory and hours of training allow.
+    pub fn deep(players: usize) -> Self {
+        let small = players <= 3;
+        let crowd = if small { Crowd::Exact } else { Crowd::Grouped };
+        Self { pots: Pots::Steps(50), crowd, bettor: small, ..Self::whole_hand(players, DEEP_STACK, 1) }
     }
 }
 
@@ -198,7 +208,7 @@ impl View {
 }
 
 /// The bets a player may choose from.
-fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
+pub(super) fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
     let mut b = h.legal_bets();
     if h.bets_made() >= spec.max_bets {
         b.retain(|a| !matches!(a, BetAction::Bet | BetAction::Raise));
@@ -634,6 +644,13 @@ pub struct TableStrategy {
 impl TableStrategy {
     pub fn passes(&self) -> u64 {
         self.passes
+    }
+
+    /// What every kind does at `h`, one row of kinds per action. None where training never was.
+    pub(super) fn rows_at(&self, h: &Hand, kinds: &Kinds) -> Option<Vec<f32>> {
+        let view = View::of(h, &self.spec).filter(|v| self.rows.contains_key(v))?;
+        let n = if view.draw { 2 } else { bets(h, &self.spec).len() };
+        Some(self.rows_of(&view, n, kinds))
     }
 
     /// One row of kinds per action, each scaled to 1.

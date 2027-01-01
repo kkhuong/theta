@@ -94,7 +94,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`badugi_draw`](#badugi_draw) | Replace named cards of a 4-card Badugi hand. |
 | [`badugi_showdown`](#badugi_showdown) | Compare two 4-card Badugi hands. |
 | [`badugi_solve_last_round`](#badugi_solve_last_round) | Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands. |
-| [`badugi_study`](#badugi_study) | One decision of the solved heads-up Badugi hand (200 chips, blinds 5/10, limits 10/20, no ante, four bets a round, three draws): who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
+| [`badugi_study`](#badugi_study) | One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 200 chips, or with players for a larger table in which nobody is ever all in: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. |
 | [`badugi_play_new`](#badugi_play_new) | Start heads-up Badugi Play vs a bot. |
 | [`badugi_play_act`](#badugi_play_act) | Heads-up Badugi Play: fold, check, call, bet or raise. |
 | [`badugi_play_draw`](#badugi_play_draw) | Heads-up Badugi Play: draw. discard lists the cards to throw, in any order. |
@@ -2605,13 +2605,14 @@ Solve heads-up Badugi betting after the third draw with exact vector CFR on all 
 
 ## badugi_study
 
-One decision of the solved heads-up Badugi hand (200 chips, blinds 5/10, limits 10/20, no ante, four bets a round, three draws): who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. bunching: none.
+One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 200 chips, or with players for a larger table in which nobody is ever all in: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices. The first use trains the strategy in the background for a few minutes to half an hour, depending on the computer, and keeps it; until then ready is false and status says how far it is. Larger tables are only read: tables lists the sizes this computer has. seats are the players still in, in the order they act after a draw. bunching: none heads-up; at larger tables each folded range is held against each hand by itself.
 
 `theta --json call badugi_study '{..}'` · `POST /api/badugi_study` · MCP tool `badugi_study`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. The button acts first before the first draw, the big blind first after it. |
+| `line` | array of string |  | `[]` | Actions from the deal on: fold, check, call, bet, raise, and "draw N" with the number of cards ("draw 0" stands pat), e.g. ["raise", "call", "draw 1", "draw 0"]. Heads-up the button acts first before the first draw, the big blind first after it. |
+| `players` | integer |  | `2` | Players dealt in. |
 
 
 ## badugi_play_new
