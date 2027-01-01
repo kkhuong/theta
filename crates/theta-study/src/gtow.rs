@@ -87,8 +87,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let notation = theta_preflop::range::format_range(&class_range);
     let combo_text = theta_preflop::range::format_combo_range(&w, 4);
     debug_assert_eq!(w.len(), NUM_COMBOS);
-    Ok(Output {
-        text: format!("{combos:.1} combos\n{notation}"),
-        json: json!({"combos": combos, "weights": w, "notation": notation, "combo_notation": combo_text, "classes": classes}),
-    })
+    let mut value = json!({"combos": combos, "weights": w, "notation": notation, "combo_notation": combo_text, "classes": classes});
+    // What the text says twice: the last one counts, and is said.
+    if let Some(note) = a.range.text.as_deref().and_then(|t| gtow::read_range(t).ok()?.1) {
+        value["note"] = json!(note);
+    }
+    Ok(Output { text: format!("{combos:.1} combos\n{notation}"), json: value })
 }

@@ -4,7 +4,7 @@ import { run } from './api.js';
 import { CLASS_NAMES, classMeans, comboIndexes } from './range.js';
 import { Problem } from './problem.js';
 
-/** A range read: a weight for each combo, the mean of each of the 169 hands, its text in HRC notation. @typedef {{ combos: Float64Array, classes: Float64Array, notation: string }} ReadRange */
+/** A range read: a weight for each combo, the mean of each of the 169 hands, its text in HRC notation. `note`: what a person should know of it (a hand named twice). @typedef {{ combos: Float64Array, classes: Float64Array, notation: string, note?: string }} ReadRange */
 
 /** 1326 numbers, as GTO Wizard copies a range. @param {string} t */
 export const isNumbers = (t) => /^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t);
@@ -16,7 +16,7 @@ export async function readRange(text) {
   const source = isNumbers(t) ? { combos: JSON.parse(t.startsWith('[') ? t : `[${t.replace(/[\s,]+/g, ',')}]`) } : { text: t };
   const r = await run('gtow_range', { range: source });
   const combos = Float64Array.from(r.weights);
-  return { combos, classes: classMeans(combos), notation: r.notation };
+  return { combos, classes: classMeans(combos), notation: r.notation, note: r.note };
 }
 
 /**

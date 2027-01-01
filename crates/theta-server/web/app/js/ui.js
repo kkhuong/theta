@@ -3,7 +3,7 @@
 
 import { jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
-import { amountIn, plain, readAmount } from './typed.js';
+import { amountIn, plain, readAmount, readList } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
 /** @import { Arguments, Answers } from '#types/operations' */
@@ -191,6 +191,20 @@ export function checked(el, why) {
   look();
   return el;
 }
+/** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
+export function listField(el) {
+  const note = h('small', { class: 'fld-h list-read', role: 'status' });
+  const look = () => {
+    const { shown } = readList(el.value);
+    note.textContent = shown ? `Read as ${shown}` : '';
+    if (shown && !note.isConnected) el.after(note);
+    if (!shown) note.remove();
+  };
+  checked(el, (t) => readList(t).why);
+  el.addEventListener('input', look);
+  queueMicrotask(look);
+  return el;
+}
 /** The tooltips of marked fields, to come back. @type {WeakMap<Element, string>} */
 const titles = new WeakMap();
 /** @param {HTMLElement} el @param {string | null} why null: it is read */
@@ -224,7 +238,7 @@ export function readable(scope) {
 const UNREAD = 'unread';
 
 /**
- * A number field. Its text is read by typed.js, whatever the browser's language: 12,5 and 1,000 are 12.5 and 1000. `onInput` gets null for an empty one and for what
+ * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it. `onInput` gets null for an empty one and for what
  * cannot be read; `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
  * @param {number | string | null | undefined} value
  * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string }} [options]
@@ -547,12 +561,24 @@ export function watchJob(op, job, onProgress) {
 
 /** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
 const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
+/** A new tab takes all of the last one's at once, and is on its own from then on: what it lacks is missing, whatever another tab keeps meanwhile. */
+const ownTab = (() => {
+  try {
+    if (sessionStorage.getItem('theta.tab')) return true;
+    for (const key of Object.keys(localStorage)) {
+      const t = localStorage.getItem(key);
+      if (OF_THE_TAB.test(key.replace(/^theta\./, '')) && t != null) sessionStorage.setItem(key, t);
+    }
+    sessionStorage.setItem('theta.tab', '1');
+    return sessionStorage.getItem('theta.tab') != null;
+  } catch { return false; }
+})();
 export const store = {
   /** What was kept, as it was kept: by an earlier version perhaps. @template T @param {string} key @param {T} fallback @returns {T} */
   get(key, fallback) {
     try {
-      const own = OF_THE_TAB.test(key) ? sessionStorage.getItem(`theta.${key}`) : null;
-      return JSON.parse(own ?? localStorage.getItem(`theta.${key}`) ?? 'null') ?? fallback;
+      const from = ownTab && OF_THE_TAB.test(key) ? sessionStorage : localStorage;
+      return JSON.parse(from.getItem(`theta.${key}`) ?? 'null') ?? fallback;
     } catch { return fallback; }
   },
   /** @param {string} key @param {unknown} value */

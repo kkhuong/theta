@@ -785,6 +785,7 @@ export async function importRange({ title = 'Paste a range' } = {}) {
   const note = h('p', { class: 'muted small' }, 'Pio, HRC and GTO Wizard texts are read; weights go from 0 to 1.');
   let read = null;
   await dialog({ title, body: [ta, note], buttons: [['Cancel', null, ''], ['Use range', true, 'primary']], accept: async () => { read = await readRange(ta.value); } });
+  if (read?.note) toast(read.note);
   return read;
 }
 

@@ -14,6 +14,7 @@
 //                                    folder takes a relative one from its root)
 
 import { weakerSide } from './problem.js';
+import { sizeParts } from './typed.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./simsmodel.js').Pos} Pos */
@@ -30,7 +31,7 @@ export const LEAKS = [
 
 /** @param {string | null | undefined} text */
 export function parseSteps(text) {
-  const parts = String(text ?? '').split(/[\s,;]+/).map((s) => s.trim().replace(/^\+/, '').replace(/%$/, '')).filter(Boolean);
+  const parts = sizeParts(text).map((s) => s.replace(/^\+/, '').replace(/%$/, '')).filter(Boolean);
   if (!parts.length) throw new Error('steps: e.g. +5 +10 +20');
   /** @type {number[]} */
   const out = [];

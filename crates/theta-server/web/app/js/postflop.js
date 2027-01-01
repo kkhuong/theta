@@ -377,7 +377,7 @@ export function postflopPage() {
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }
-      const kept = nodelocks && !r.run?.cancelled ? await nodelockAgain(nodelocks, started) : '';
+      const kept = nodelocks ? await nodelockAgain(nodelocks, started, !r.run?.cancelled) : '';
       toast(kept || stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
       await go('r:0');
       if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
@@ -390,8 +390,11 @@ export function postflopPage() {
   }
 
   /** The nodelocks of the spot solved before, in this one: put back, and solved with. Resolves to what to say of it. `kept`: exploit.js keep. */
-  async function nodelockAgain(kept, started) {
+  async function nodelockAgain(kept, started, solve) {
     const back = await locks.putBack(kept, solveInfo?.board);
+    // (Stopped: they are in the tree, and the next Re-solve goes on with them.)
+    const stopped = 'Stopped. Your nodelocks are set, and the answer is not solved with them to the end: Re-solve goes on.';
+    if (back.put && !solve) { await locks.refresh(); return stopped; }
     if (back.put) {
       pb.set(null, 'Solving again with the nodelocks…');
       job = runJob('postflop_resolve', { handle, ...again() }, (p) => progress(p, started));
@@ -399,6 +402,7 @@ export function postflopPage() {
       await solvedAgain(r);
       locks.solved();
       await locks.refresh();
+      if (r.run?.cancelled) return stopped;
     }
     return back.text;
   }

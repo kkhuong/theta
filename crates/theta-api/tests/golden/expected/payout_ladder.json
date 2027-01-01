@@ -1,11 +1,11 @@
 {
   "case": "payout_ladder",
-  "about": "payout_ladder: a pasted lobby table, a standard ladder (12.5 %), a WSOP ladder (15 %), a Day 1 flight's own ladder, errors",
+  "about": "payout_ladder: a lobby's prizes by place, a standard ladder (12.5 %), a WSOP ladder (15 %), a Day 1 flight's own ladder, errors",
   "steps": [
     {
       "op": "payout_ladder",
       "json": {
-        "source": "pasted",
+        "source": "lobby",
         "payouts": [
           1234567.0,
           800000.0,
@@ -47,50 +47,11 @@
         ]
       },
       "text": [
-        "pasted ladder: 9 places paid, 3534569.50 in prizes",
+        "lobby ladder: 9 places paid, 3534569.50 in prizes",
         "        1  1234567",
         "        2  800000",
         "      3-4  500000",
         "      5-9  100000.50"
-      ]
-    },
-    {
-      "op": "payout_ladder",
-      "json": {
-        "source": "pasted",
-        "payouts": [
-          500.0,
-          300.0,
-          200.0
-        ],
-        "places_paid": 3,
-        "prize_pool": 1000.0,
-        "bands": [
-          {
-            "places": "1",
-            "first": 1,
-            "last": 1,
-            "prize": 500.0
-          },
-          {
-            "places": "2",
-            "first": 2,
-            "last": 2,
-            "prize": 300.0
-          },
-          {
-            "places": "3",
-            "first": 3,
-            "last": 3,
-            "prize": 200.0
-          }
-        ]
-      },
-      "text": [
-        "pasted ladder: 3 places paid, 1000 in prizes",
-        "        1  500",
-        "        2  300",
-        "        3  200"
       ]
     },
     {

@@ -1,6 +1,7 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
+import { sizeParts } from './typed.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -23,10 +24,8 @@ const blank = (x) => String(x ?? '').trim() === '';
 /** "33,75" and "a" as the 3-way solver takes a street's sizes: { bet, raise, allin }. Throws on what it cannot take.
  *  @param {unknown} bet @param {unknown} raise @param {string} what */
 export function menuOf(bet, raise, what) {
-  /** @param {unknown} text */
-  const read = (text) => String(text ?? '').split(/[,\s]+/).filter(Boolean);
   if (/\|/.test(`${bet}${raise}`)) throw Object.assign(new Error(`${what}: a 3-way tree has one list of raises, without "|".`), { arg: 'bets' });
-  const parts = [read(bet), read(raise)];
+  const parts = [sizeParts(bet), sizeParts(raise)];
   /** @param {string} x */
   const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
   return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };

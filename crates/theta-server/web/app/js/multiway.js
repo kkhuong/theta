@@ -6,7 +6,7 @@
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, named, readable } from './ui.js';
+import { h, clear, fmt, listField, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, named, readable } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import * as desktop from './desktop.js';
@@ -99,7 +99,7 @@ export function multiwayPage() {
     }, { label: 'Players in the pot' });
     // Who can win which pot goes by what everybody put in, the folded players too.
     const early = M.allInBefore(f) ? h('div', { class: 'row', 'data-arg': 'folded_invested seats.dead_sb' },
-      field(`Folded players put in (${unitText(f)})`, text(shownList(f, f.foldedPut), { mono: true, label: `What folded players put in before the flop (${unitText(f)})`, onInput: (v) => { f.foldedPut = keptList(f, v); save(); } }), 'one number each, without the blinds'),
+      field(`Folded players put in (${unitText(f)})`, listField(text(shownList(f, f.foldedPut), { mono: true, label: `What folded players put in before the flop (${unitText(f)})`, onInput: (v) => { f.foldedPut = keptList(f, v); save(); } })), 'one number each, without the blinds'),
       tournament ? null : h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); } }), 'Dead small blind')) : null;
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
       f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows, early);

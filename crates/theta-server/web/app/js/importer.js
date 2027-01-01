@@ -8,7 +8,7 @@
 // Preflop, H shows its history; Alt+A Quick analyze.
 
 import { run, fs, splitPath } from './api.js';
-import { h, clear, fmt, field, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
+import { h, clear, fmt, field, listField, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
 import { POSITIONS, seatLabels } from './positions.js';
 import { CLASS_INDEX } from './range.js';
 import { decorate } from './actions.js';
@@ -432,7 +432,7 @@ export function importPage() {
     const saved = { ...QA_DEFAULTS, payoutsText: QA_DEFAULTS.payouts, ...store.get('import.qa', {}) };
     let sc = current && tournaments.length > 1 ? 'one' : 'all';
     const scopeSeg2 = segmented([...(current ? [['one', `Tournament ${current.id} (${current.hands.length} hands)`]] : []), ['all', `All ${tournaments.length} tournaments (${hands.length} hands), the same prizes`]], sc, (v) => { sc = v; }, { label: 'Analyze' });
-    const prizes = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': 'Prizes, first place first' }, saved.payoutsText);
+    const prizes = listField(h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': 'Prizes, first place first' }, saved.payoutsText));
     const label = h('small', { class: 'fld-h' });
     const bounty = num(saved.bounty || '', { min: 0, label: 'Knockout bounty per player' });
     const warning = num(saved.warning, { label: 'EQDiff% warning' });

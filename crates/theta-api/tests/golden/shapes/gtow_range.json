@@ -6,6 +6,7 @@
     "combo_notation": "string",
     "combos": "number",
     "notation": "string",
+    "note?": "string",
     "weights": {
       "[]": "number"
     }

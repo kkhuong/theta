@@ -8,6 +8,7 @@ import { seatLabels } from './positions.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
 import { Problem } from './problem.js';
+import { sizeParts } from './typed.js';
 
 export const CASH_PRESETS = {
   wa13: {
@@ -114,7 +115,7 @@ export const ADVANCED_FIELDS = {
 
 /** "3, 5" -> "3bb + 1.0bb, 5bb + 1.0bb"; tokens with their own unit ("75%", "2.5bb", "3x", "all-in") are kept. */
 function sizeList(text, unit, name, { limper = false } = {}) {
-  const tokens = String(text || '').split(/[,\s]+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const tokens = sizeParts(text).map((t) => t.toLowerCase());
   if (!tokens.length) return null;
   return tokens.map((t) => {
     if (t === 'allin' || t === 'all-in' || t === 'ai') return 'all-in';

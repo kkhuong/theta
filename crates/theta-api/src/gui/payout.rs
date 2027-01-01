@@ -1,16 +1,26 @@
-//! `payout_ladder`: the quick tournament form's payouts (theta-payout `ladder`): a pasted lobby
-//! payout table read into an exact ladder, or a standard ladder for a field (12.5 % paid, WSOP 15 %).
+//! `payout_ladder`: the quick tournament form's payouts (theta-payout `ladder`): a lobby's prizes by
+//! place as an exact ladder, or a standard ladder for a field (12.5 % paid, WSOP 15 %).
 
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_payout::ladder;
 
+/// The prize of a place, or of each place from `first` to `last`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Band {
+    first: usize,
+    #[serde(default)]
+    last: Option<usize>,
+    prize: f64,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PayoutLadderArgs {
     #[serde(default)]
-    text: Option<String>,
+    prizes: Option<Vec<Band>>,
     #[serde(default)]
     entries: Option<u64>,
     #[serde(default)]
@@ -25,15 +35,16 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false,
         "properties": {
-            "text": {
-                "type": "string",
-                "description": "A lobby's payout table pasted as text: one place or range of places per line, then the \
-                                prize (\"1  $1,234,567\", \"10-12  $40,000\", \"1st: €12.500,00\", tabs or commas, any \
-                                currency; \"25%\" with prize_pool). Read into the exact ladder; the real ladder always \
-                                wins over a standard one."
+            "prizes": {
+                "type": "array", "minItems": 1,
+                "description": "The lobby's ladder by place, in any order, without gaps: {\"first\": 1, \"prize\": 1234567}, {\"first\": 10, \"last\": 12, \"prize\": 40000}. \
+                                The real ladder always wins over a standard one.",
+                "items": {"type": "object", "additionalProperties": false, "required": ["first", "prize"], "properties": {
+                    "first": {"type": "integer", "minimum": 1}, "last": {"type": "integer", "minimum": 1, "description": "Default: first, one place."}, "prize": {"type": "number", "minimum": 0}
+                }}
             },
-            "entries": {"type": "integer", "minimum": 1, "description": "Without text: the field's entries (a Day 1 flight: that flight's entries)."},
-            "prize_pool": {"type": "number", "description": "Without text: the prize pool to pay out (a Day 1 flight: what that flight collected). With text: turns percentages into amounts."},
+            "entries": {"type": "integer", "minimum": 1, "description": "Without prizes: the field's entries (a Day 1 flight: that flight's entries)."},
+            "prize_pool": {"type": "number", "description": "Without prizes: the prize pool to pay out (a Day 1 flight: what that flight collected)."},
             "paid_share": {"type": "number", "description": "Share of the field paid, 0 to 1. Default 0.125 (12.5 %), or 0.15 with wsop."},
             "wsop": {"type": "boolean", "default": false, "description": "A WSOP event: 15 % of the field paid."}
         }
@@ -41,10 +52,10 @@ pub fn schema() -> Value {
 }
 
 pub fn run(a: PayoutLadderArgs) -> Result<Output, String> {
-    let (payouts, source, share) = match &a.text {
-        Some(text) if !text.trim().is_empty() => (ladder::parse_lobby(text, a.prize_pool)?, "pasted", None),
-        _ => {
-            let entries = a.entries.ok_or("missing field `text` (the payout table), or `entries` and `prize_pool` for a standard ladder")?;
+    let (payouts, source, share) = match &a.prizes {
+        Some(bands) => (ladder::given(bands.iter().map(|b| (b.first, b.last.unwrap_or(b.first), b.prize)).collect())?, "lobby", None),
+        None => {
+            let entries = a.entries.ok_or("missing field `prizes` (the lobby's, by place), or `entries` and `prize_pool` for a standard ladder")?;
             let pool = a.prize_pool.ok_or("missing field `prize_pool`: a standard ladder needs it")?;
             let share = a.paid_share.unwrap_or(if a.wsop { ladder::WSOP_PAID_SHARE } else { ladder::DEFAULT_PAID_SHARE });
             (ladder::standard(entries as usize, pool, share)?, "standard", Some(share))
@@ -93,10 +104,10 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn pasted_and_standard() {
-        let o = call("payout_ladder", &json!({"text": "1  $1,000\n2  $600\n3-4  $200"})).unwrap();
+    fn a_lobbys_and_a_standard_one() {
+        let o = call("payout_ladder", &json!({"prizes": [{"first": 1, "prize": 1000}, {"first": 2, "prize": 600}, {"first": 3, "last": 4, "prize": 200}]})).unwrap();
         assert_eq!(o.json["payouts"], json!([1000.0, 600.0, 200.0, 200.0]));
-        assert_eq!(o.json["source"], "pasted");
+        assert_eq!(o.json["source"], "lobby");
         assert_eq!(o.json["bands"][2]["places"], "3-4");
         let o = call("payout_ladder", &json!({"entries": 1000, "prize_pool": 100000})).unwrap();
         assert_eq!(o.json["places_paid"], 125);

@@ -9,7 +9,7 @@
 import { run } from './api.js';
 import { CHIPS, isMilestone, postChips, typedOthers, typicalPayouts } from './spot.js';
 import { seatLabels } from './positions.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, named, store, readable, showProblem } from './ui.js';
+import { h, clear, fmt, field, listField, num, select, segmented, button, toast, named, store, readable, showProblem } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 import { seatValueOf } from './payouts.js';
 import { listIn, listText, prizesIn } from './typed.js';
@@ -84,7 +84,7 @@ export function icmTool() {
     const modeSeg = segmented([['payouts', 'Payout list'], ['satellite', 'Satellite seats']], f.mode, (v) => { f.mode = v; save(); draw(); }, { label: 'Payouts', small: true });
     const model = [];
     if (f.mode === 'satellite') {
-      const cash = h('input', { type: 'text', value: f.cash, placeholder: 'none' });
+      const cash = listField(h('input', { type: 'text', value: f.cash, placeholder: 'none' }));
       cash.addEventListener('input', () => { f.cash = cash.value; save(); });
       model.push(h('div', { class: 'grid2' },
         field('Seats awarded', num(f.seats, { min: 1, step: 1, onInput: (v) => { f.seats = v; save(); drawBubble(); } })),
@@ -93,6 +93,7 @@ export function icmTool() {
     } else {
       const pay = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false' });
       pay.value = f.payouts;
+      listField(pay);
       pay.addEventListener('input', () => { f.payouts = pay.value; save(); drawBubble(); });
       model.push(named('equity.payouts', field('Payouts ($), first place first', pay)),
         h('div', { class: 'rin-btns' },
@@ -101,6 +102,7 @@ export function icmTool() {
     }
     const others = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'e.g. 30, 25, 19, 40' });
     others.value = f.others;
+    listField(others);
     others.addEventListener('input', () => { f.others = others.value; save(); drawBubble(); });
     clear(form,
       h('div', { class: 'row tl-head' }, h('h3', null, 'Stacks'), button('Use my tournament spot', () => fromSpot(), { kind: 'ghost sm', title: 'The stacks and payouts of the Preflop page\'s tournament form' })),

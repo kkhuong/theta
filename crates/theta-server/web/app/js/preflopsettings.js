@@ -11,6 +11,7 @@
 //   notSampledOn(args)                     why the hand cannot be sampled on ('' when it can): its flop values are not kept
 import { chipsOf, exact, NO_MIN_BET, ofTheFile, ownMinBet } from './amounts.js';
 import { changedOf, readSettings, sendSettings } from './advancedmodel.js';
+import { sizesIn } from './typed.js';
 
 /** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -45,8 +46,6 @@ const onOff = (on, off) => [['on', on], ['off', off]];
 const bool = (key) => ({ send: (v, a) => { a.postflop[key] = v === 'on'; } });
 /** @type {Array<[string, string]>} */
 const SIZES = [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River'], ['raise', 'Raises'], ['donk', 'Leads']];
-/** @param {unknown} text */
-const numbers = (text) => String(text).split(/[,;\s]+/).filter(Boolean).map((x) => Number(x.replace(/%$/, '')));
 
 /** @param {Units} [options] @returns {Setting[]} */
 export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
@@ -83,8 +82,8 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
       help: 'They take the average of the solved ones' },
     { key: 'flopBets', arg: 'postflop.bets', group: 'flop', under: 'flopValues', label: 'Sizes of the flop solves', kind: 'grid', rows: SIZES, cols: [['size', '% of the pot']], off: inRounds(solves),
       help: 'Blank: flop 33, turn 75, river and raises all-in only, leads as the bets',
-      check: (v) => (SIZES.some(([c]) => numbers(v?.[c]?.size ?? '').some((x) => !(x > 0))) ? 'Sizes of the flop solves: numbers above 0, like 33, 75.' : ''),
-      send(v, a) { a.postflop.bets ??= {}; for (const [c] of SIZES) { const x = numbers(v?.[c]?.size ?? ''); if (x.length) a.postflop.bets[c] = x; } },
+      check: (v) => (SIZES.some(([c]) => sizesIn(v?.[c]?.size ?? '').some((x) => !(x > 0))) ? 'Sizes of the flop solves: numbers above 0, like 33, 75.' : ''),
+      send(v, a) { a.postflop.bets ??= {}; for (const [c] of SIZES) { const x = sizesIn(v?.[c]?.size ?? ''); if (x.length) a.postflop.bets[c] = x; } },
       read: (a) => { const b = a.postflop?.bets; if (!b) return null; const own = Object.fromEntries(SIZES.filter(([c]) => b[c]?.length).map(([c]) => [c, { size: b[c].join(', ') }])); return Object.keys(own).length ? own : null; } },
     { key: 'flopAllin', arg: 'postflop.bets.allin', group: 'flop', under: 'flopValues', label: 'All-in in the flop solves', kind: 'select', def: 'on', options: onOff('Always possible', 'Only as a size'), off: inRounds(solves),
       help: 'All-in beside the sizes on every street. Without it, a street with no size is checked',

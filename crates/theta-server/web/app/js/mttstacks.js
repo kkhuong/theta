@@ -11,7 +11,7 @@
 import { run } from './api.js';
 import { CHIPS, othersIn, postChips } from './spot.js';
 import { listText } from './typed.js';
-import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
+import { h, clear, fmt, field, listField, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -120,6 +120,7 @@ export function mttSection({ form, onChange, redraw }) {
       return;
     }
     const ta = h('textarea', { class: 'mono', rows: 6, spellcheck: 'false', 'aria-label': 'Stacks at the other tables, in big blinds, one per line', placeholder: 'One stack per line, in bb' }, form.mttText || '');
+    listField(ta);
     ta.addEventListener('input', () => {
       form.mttText = ta.value;
       try { form.left = form.players + othersIn(ta.value).length; } catch { /* the summary says */ }

@@ -1,6 +1,6 @@
 //! The quick tournament form (web app, `js/tourney.js`) against the GTOW ICM spot files
 //! (`fixtures/gtow/icm/*.json`): loading each spot fills the form so that its nash request equals the
-//! spot's `theta_request`, and the ladder text the form shows reads back (payout_ladder) into the
+//! spot's `theta_request`, and the ladder text the form shows reads back (typed.js, payout_ladder) into the
 //! exact ladder. Runs the form's model in node (`tests/tourney_form.mjs`); skipped with a notice
 //! when node is not installed.
 
@@ -81,7 +81,7 @@ fn every_gtow_spot_fills_the_quick_form_exactly() {
             row["model"], spot["theta_request"]["args"]["equity"]["model"],
             "{name}: ICM at a final table, MTT ICM otherwise"
         );
-        let read = theta_api::call("payout_ladder", &json!({"text": row["ladder_text"]})).unwrap();
+        let read = theta_api::call("payout_ladder", &json!({"prizes": row["ladder"]})).unwrap();
         let want: Vec<f64> = spot["tournament"]["payouts"]
             .as_array()
             .unwrap()

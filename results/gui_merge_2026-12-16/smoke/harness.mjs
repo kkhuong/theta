@@ -43,7 +43,7 @@ export async function setup() {
   }
   // What a page script puts into the storage is what this tab sees (ui.js store keeps a copy for each tab).
   const setItem = w.Storage.prototype.setItem;
-  w.Storage.prototype.setItem = function (k, v) { setItem.call(this, k, v); if (this === w.localStorage) w.sessionStorage.removeItem(k); };
+  w.Storage.prototype.setItem = function (k, v) { setItem.call(this, k, v); if (this === w.localStorage) setItem.call(w.sessionStorage, k, v); };
   globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe() { setTimeout(() => this.fn([]), 0); } unobserve() {} disconnect() {} };
   w.ResizeObserver = globalThis.ResizeObserver;
   globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };

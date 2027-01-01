@@ -152,6 +152,7 @@ export function bountySeats(f) {
  *  @param {string} text @param {number} n @param {Typed} fill */
 export function resizeTable(text, n, fill) {
   const xs = numbersIn(text);
+  if (xs.some(Number.isNaN)) return text; // (What is not read stays as it was typed, to be mended.)
   return listText(xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(Number(Number(fill).toPrecision(12))), ...xs]);
 }
 

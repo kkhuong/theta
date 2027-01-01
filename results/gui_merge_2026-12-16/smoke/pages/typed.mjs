@@ -1,5 +1,6 @@
 // What a person types: read whole or refused with the place, on the forms themselves (js/typed.js, js/rangetext.js; their tables are tests/typed.mjs and theta-library gtow.rs).
-export default async function ({ $$, text, go, until, click, input, check, dialog, closeDialogs }) {
+import { pathToFileURL } from 'node:url';
+export default async function ({ $$, text, go, until, click, input, check, dialog, closeDialogs, WEB }) {
   const shownErr = () => $$('.solve-bar .err').filter((x) => !x.hidden && !x.closest('[hidden]')).map(text).join(' | ');
   const kept = (key) => JSON.parse(localStorage.getItem(`theta.${key}`) || 'null');
   const seen = (label) => $$(`[aria-label="${label}"]`).find((x) => !x.closest('[hidden]'));
@@ -33,13 +34,18 @@ export default async function ({ $$, text, go, until, click, input, check, dialo
   // ---------- an amount ----------
   input(seen('Board'), 'Js8s4s2d7h');
   input(seen('Ante'), 'none');
-  input(seen('Pot'), '5,5');
+  input(seen('Pot'), '5.500');
   input(seen('Effective stack'), '11');
-  check('5,5 is 5.5, and the SPR follows', kept('postflop.form').pot === 5.5 && $$('#main p').some((x) => text(x) === 'SPR 2.0'), `${kept('postflop.form').pot} ${$$('#main p').map(text).filter((x) => x.startsWith('SPR'))}`);
-  input(seen('Pot'), '1.000');
+  check('5.500 is 5.5, and the SPR follows', kept('postflop.form').pot === 5.5 && $$('#main p').some((x) => text(x) === 'SPR 2.0'), `${kept('postflop.form').pot} ${$$('#main p').map(text).filter((x) => x.startsWith('SPR'))}`);
+  // Another tab edits its own spot: this one's stays.
+  const other = { ...kept('postflop.form'), board: 'AhKdQc' };
+  localStorage['theta.postflop.form'] = JSON.stringify(other); // (Not by setItem, which the harness takes for this tab's.)
+  const { store } = await import(pathToFileURL(`${WEB}app/js/ui.js`).href);
+  check('another tab does not change this one', store.get('postflop.form', null).board === 'Js8s4s2d7h', store.get('postflop.form', null)?.board);
+  input(seen('Pot'), '5,5');
   solve();
   await until(() => shownErr());
-  check('1.000 can be read in two ways: no solve, and the pot is named', /^Pot: "1\.000" can be 1,000 or 1\./.test(shownErr()), shownErr());
+  check('5,5 is no number here: no solve, the pot is named, and how to write it', /^Pot: Use a point for decimals: 5\.5\./.test(shownErr()), shownErr());
 
   // ---------- blinds and stacks of Quick MTT ----------
   localStorage.setItem('theta.preflop.show', '"setup"');
@@ -58,11 +64,12 @@ export default async function ({ $$, text, go, until, click, input, check, dialo
   // ---------- payouts ----------
   click($$('.ts-kinds [role=radio]').find((x) => text(x) === 'Tournament'));
   const payouts = await until(() => seen('Payouts'));
-  const line = () => text(payouts.parentElement.querySelector('.fld-h'));
+  const line = () => text(payouts.parentElement.querySelector('.fld-h:not(.list-read)'));
   input(payouts, '$1,000 $500 $250');
   check('$1,000 $500 $250', line() === '3 places paid, 1,750 in prizes', line());
+  check('a comma between thousands is said', text(payouts.parentElement.querySelector('.list-read')) === 'Read as 1,000 · 500 · 250', text(payouts.parentElement));
   input(payouts, '20, 30, 50');
   check('prizes that rise are questioned', /place 2 pays 30, more than the 20 above it/.test(line()), line());
   input(payouts, '500,300,200');
-  check('500,300,200 is refused', /can be one number/.test(line()), line());
+  check('500,300,200 is refused', /can be read in two ways/.test(line()), line());
 }

@@ -23,7 +23,7 @@ import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, change
 import { seatLabels } from './positions.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
+import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
 import { popupMenu } from './menu.js';
 import { listText, prizesIn } from './typed.js';
 import { settings } from './settings.js';
@@ -442,7 +442,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
           f.model !== 'icm' ? lockedLeft(`${f.model === 'fgs' ? 'FGS' : 'The continuation model'} needs the whole field at this table`) : typed ? lockedLeft('This table plus the typed stacks (MTT stacks)') : leftField(),
           f.model === 'icm' && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } })), 'when more are left than seated') : h('span')),
         h('div', { class: 'fld' }, between(h('span', { class: 'fld-l' }, 'Payouts, 1st place first'), h('button', { type: 'button', class: 'btn ghost sm', 'aria-haspopup': 'menu', onclick: (e) => structureMenu(f, e.currentTarget) }, 'Structure ▾')),
-          named('equity.payouts', text(f.payouts, { mono: true, label: 'Payouts', onInput: (v) => { f.payouts = v; f.structureName = ''; saveForms(); info.textContent = payoutsInfo(f); } })), info));
+          named('equity.payouts', listField(text(f.payouts, { mono: true, label: 'Payouts', onInput: (v) => { f.payouts = v; f.structureName = ''; saveForms(); info.textContent = payoutsInfo(f); } }))), info));
       if (f.model === 'fgs') modelFields.push(...fgsFields(f));
       if (f.model === 'continuation') modelFields.push(...continuationFields(f));
     } else if (f.model === 'satellite') {
@@ -451,7 +451,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         field('Seats', num(f.satSeats, { min: 1, step: 1, label: 'Seats', onInput: (v) => { f.satSeats = v; saveForms(); } })),
         field('Seat value', num(f.satValue, { min: 0, label: 'Seat value', onInput: (v) => { f.satValue = v; saveForms(); } }))),
       h('div', { class: 'grid2' },
-        argOf('equity.extra', field('Prizes after the seats', text(f.satExtra || '', { mono: true, label: 'Prizes after the seats', placeholder: 'none', onInput: (v) => { f.satExtra = v; saveForms(); } }), 'bubble cash, best first')),
+        argOf('equity.extra', field('Prizes after the seats', listField(text(f.satExtra || '', { mono: true, label: 'Prizes after the seats', placeholder: 'none', onInput: (v) => { f.satExtra = v; saveForms(); } })), 'bubble cash, best first')),
         argOf('equity.milestone.target equity.milestone', field('Target stack (bb)', num(f.satTarget ?? '', { min: 0, label: 'Target stack', onInput: (v) => { const had = isMilestone(f); changeModel(f, () => { f.satTarget = v ?? ''; }); saveForms(); if (had !== isMilestone(f)) { drawForm(); formBody.querySelector('[aria-label="Target stack"]')?.focus(); } } }), 'reaching it wins a seat; blank: none'))),
       milestone ? null : h('div', { class: 'grid2' },
         field('Valued with', select([['icm', 'ICM'], ['fgs', 'FGS (whole field here)']], f.satFgs ? 'fgs' : 'icm', (v) => { changeModel(f, () => { f.satFgs = v === 'fgs'; }); saveForms(); drawForm(); }, { label: 'Satellite valued with' })),

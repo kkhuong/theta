@@ -14,7 +14,7 @@ export default async function (t) {
   await until(() => $('.adv'), 8000);
   put($('input[aria-label="Accuracy of the flops (% of the pot)"]'), '3');
   check('My hands: kept, closed', get('myhands.settings').more.accuracy === 3 && !$('.adv').open && /1 changed/.test(text('.adv summary')), JSON.stringify(get('myhands.settings')));
-  const box = $$('label.chk input').find((x) => /Solve heads-up flops/.test(x.parentNode.textContent));
+  const box = $$('label.chk input').find((x) => /Solve 2-way flops/.test(x.parentNode.textContent));
   box.click();
   check('My hands: without flops its settings say so', $('input[aria-label="Most iterations"]').disabled && /1 without effect/.test(text('.adv summary')), text('.adv summary'));
   box.click();

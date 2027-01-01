@@ -1,4 +1,4 @@
-// Run by tests/typed.rs: every way a person types an amount, a list of them or blinds (web/app/js/typed.js). Exits 1 and prints the failures.
+// Run by tests/typed.rs: every way a person types an amount, a list of them, a lobby's payouts or blinds (web/app/js/typed.js). Exits 1 and prints the failures.
 //
 //   node tests/typed.mjs WEB_APP_JS_DIR
 import path from 'node:path';
@@ -11,12 +11,12 @@ const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`$
 
 // ---------- one amount: a number, null for an empty field, or what the refusal has to say ----------
 const AMOUNTS = [
-  ['', null], ['  ', null], ['0', 0], ['12', 12], ['12.5', 12.5], ['12,5', 12.5], ['5,5', 5.5], ['.5', 0.5], [',5', 0.5], ['5.', 5], ['-3', -3], ['−3', -3],
-  ['1,000', 1000], ['12,500', 12500], ['1,234,567', 1234567], ['1.234.567', 1234567], ['1,000.50', 1000.5], ['1.000,50', 1000.5], ['1.234,567', 1234.567],
-  ['0.125', 0.125], ['0,125', 0.125], ['33.3333', 33.3333], ['1,25', 1.25], ['1 000', 1000], ['1 000 000', 1000000], ["1'000", 1000], ['1 000,50', 1000.5], ['1\u00a0000', 1000],
-  ['$1,000', 1000], ['€ 12,50', 12.5], ['12,50 €', 12.5], ['2.5K', 2500], ['2,5k', 2500], ['4M', 4e6],
-  ['1.000', 'can be 1,000 or 1.'], ['1.125', 'can be 1,125 or 1.125. Write 1125 or 1.1250.'], ['250.000', 'can be 250,000 or 250.'], ['1.500K', 'can be'],
-  ['abc', '"abc" is not a number'], ['12bb', '"12bb" is not'], ['1,23,456', 'is not a number'], ['1.2.3', 'is not a number'], ['12 5', 'is not a number'], ['1,000,50', 'is not a number'], ['-', 'is not'], ['1e3', 'is not'], ['50%', 'is not'],
+  ['', null], ['  ', null], ['0', 0], ['12', 12], ['12.5', 12.5], ['12.500', 12.5], ['1.000', 1], ['1.125', 1.125], ['16.667', 16.667], ['33.333', 33.333], ['250.000', 250], ['.5', 0.5], ['5.', 5], ['-3', -3], ['−3', -3],
+  ['1,000', 1000], ['12,500', 12500], ['1,234,567', 1234567], ['1,000.50', 1000.5], ['12,500.125', 12500.125], ['0.125', 0.125], ['33.3333', 33.3333],
+  ['$1,000', 1000], ['$ 12.50', 12.5], ['12.50 €', 12.5], ['2.5K', 2500], ['1.500k', 1500], ['4M', 4e6], ['1,000K', 1e6],
+  ['12,5', 'Use a point for decimals: 12.5.'], ['5,5', 'Use a point for decimals: 5.5.'], [',5', 'decimals: 0.5.'], ['0,125', 'decimals: 0.125.'], ['1,25', 'decimals: 1.25.'], ['2,5k', 'decimals: 2.5.'],
+  ['1.000,50', 'decimals: 1,000.50.'], ['1.234,567', 'decimals: 1,234.567.'], ['1.234.567', 'Write 1,234,567.'], ['1 000', 'Write 1,000.'], ['1 000 000', 'Write 1,000,000.'], ["1'000", 'Write 1,000.'],
+  ['abc', '"abc" is not a number'], ['12bb', '"12bb" is not'], ['1,23,456', 'is not a number'], ['1.2.3', 'is not a number'], ['12 5', 'is not a number'], ['1,000,50', 'is not a number'], ['-', 'is not'], ['1e3', 'is not'], ['50%', 'is not'], ['?', 'is not'],
 ];
 for (const [text, want] of AMOUNTS) {
   const r = T.readAmount(text);
@@ -24,20 +24,25 @@ for (const [text, want] of AMOUNTS) {
 }
 // What the app writes into a field is read back as it is.
 for (const x of [0, 0.125, 1.125, 12.5, 33.333, 999.999, 1000.125, 33.333333, 250, 1e6, 0.000001 * 7, -1.125]) eq(`written ${x}`, T.amountIn(T.plain(x)), x);
-eq('a list written', T.numbersIn(T.listText([33.333, 20, 1.5, 1.125, 1000])), [33.333, 20, 1.5, 1.125, 1000]);
+eq('no number in a field', [NaN, undefined, null, Infinity].map(T.plain), ['', '', '', '']);
+eq('a list written', T.numbersIn(T.listText([33.333, 20, 1.5, 1.125, 1000, 12500])), [33.333, 20, 1.5, 1.125, 1000, 12500]);
+eq('no number in a list keeps its place', [T.listText([10, NaN, 5]), T.numbersIn(T.listText([10, NaN, 5]))], ['10, ?, 5', [10, NaN, 5]]);
 
 // ---------- lists ----------
 const LISTS = [
-  ['', []], ['50, 30, 20', [50, 30, 20]], ['50,30,20', [50, 30, 20]], ['50 30 20', [50, 30, 20]], ['50\n30\n20\n', [50, 30, 20]], ['50; 30; 20', [50, 30, 20]], ['50, 30 20', [50, 30, 20]], ['50%, 30%, 20%', [50, 30, 20]], ['50, 30, ', [50, 30]],
-  ['$1,000 $500 $250', [1000, 500, 250]], ['$ 1,000 $ 500', [1000, 500]], ['1,000, 500, 250', [1000, 500, 250]], ['1,500, 800, 400', [1500, 800, 400]], ['1,000', [1000]], ['10,000', [10000]], ['1,000,000, 500,000', [1e6, 5e5]],
-  ['1.000,50; 500,25', [1000.5, 500.25]], ['12,5; 10,5', [12.5, 10.5]], ['12,5\n10,5', [12.5, 10.5]], ['12.5, 10.5', [12.5, 10.5]], ['12.5,10.5', [12.5, 10.5]], ['1,234,567; 800000\n400,000', [1234567, 800000, 400000]], ['12,45,100', [12, 45, 100]], ['2.5K, 1K', [2500, 1000]],
-  ['500,300,200', 'can be one number, 500,300,200, or 3'], ['1,500', 'can be one number, 1,500, or 2'], ['12,5', 'can be one number, 12.5, or 2'], ['12,5 10,5', 'can be one number'], ['1.500, 800', '"1.500" can be 1,500 or 1.5'],
-  ['50, x, 20', '"x" is not a number'], ['1 000', '"000" is not a number'], ['1st 50', '"1st"'],
+  ['', []], ['50, 30, 20', [50, 30, 20]], ['50,30,20', [50, 30, 20]], ['50 30 20', [50, 30, 20]], ['50\n30\n20\n', [50, 30, 20]], ['50; 30; 20', [50, 30, 20]], ['50, 30 20', [50, 30, 20]], ['50%, 30%, 20%', [50, 30, 20]], ['50%,30%,20%', [50, 30, 20]], ['50, 30, ', [50, 30]],
+  ['$1,000 $500 $250', [1000, 500, 250], '1,000 · 500 · 250'], ['$ 1,000 $ 500', [1000, 500], '1,000 · 500'], ['1,000, 500, 250', [1000, 500, 250], '1,000 · 500 · 250'], ['1,500, 800, 400', [1500, 800, 400], '1,500 · 800 · 400'], ['20, 15,100', [20, 15100], '20 · 15,100'],
+  ['1,000', [1000]], ['10,000', [10000]], ['1,000,000', [1e6]], ['1,000,000, 500,000', [1e6, 5e5], '1,000,000 · 500,000'], ['1,250,000, 800,000', [1250000, 800000], '1,250,000 · 800,000'], ['1,000.50; 500.25', [1000.5, 500.25], '1,000.5 · 500.25'],
+  ['12.5, 10.5', [12.5, 10.5]], ['12.5,10.5', [12.5, 10.5]], ['1.125, 16.667, 33.333', [1.125, 16.667, 33.333]], ['12,45', [12, 45]], ['1000,500', [1000, 500]], ['2.5K, 1K', [2500, 1000]],
+  ['500,300,200', '"500,300,200" can be read in two ways'], ['500,300,200, 100', 'can be read in two ways'], ['1,000,500,250', 'can be read in two ways'], ['1,500', 'or write 1500'], ['12,45,100', 'two ways'], ['50, 300,200,100', 'two ways'], ['1,234,567; 800000', 'two ways'],
+  ['1,000 000', '"000" is not a number'], ['50, x, 20', '"x" is not a number'], ['1 000', '"000" is not a number'], ['1st 50', '"1st"'], ['1.000,50; 500', 'decimals: 1,000.50'],
 ];
-for (const [text, want] of LISTS) {
+for (const [text, want, shown] of LISTS) {
   const r = T.readList(text);
-  if (typeof want === 'string') { if (!r.why?.includes(want) || !r.values.some(Number.isNaN)) bad.push(`list ${JSON.stringify(text)}: ${JSON.stringify(r)}, want a refusal with "${want}"`); } else eq(`list ${JSON.stringify(text)}`, r, { values: want });
+  if (typeof want === 'string') { if (!r.why?.includes(want) || !r.values.some(Number.isNaN)) bad.push(`list ${JSON.stringify(text)}: ${JSON.stringify(r)}, want a refusal with "${want}"`); } else eq(`list ${JSON.stringify(text)}`, r, { values: want, ...(shown ? { shown } : {}) });
 }
+for (const [text, want] of [['33,125', [33, 125]], ['33, 75 125', [33, 75, 125]], ['50%,100%', [50, 100]], ['33;x', [33, NaN]], ['', []]]) eq(`sizes "${text}"`, T.sizesIn(text), want);
+eq('parts of sizes', T.sizeParts('2.5bb, 3x all-in'), ['2.5bb', '3x', 'all-in']);
 const refusal = (run) => { try { return run(); } catch (e) { return `${e.field}: ${e.message}`; } };
 const says = (name, got, want) => { if (!String(got).includes(want)) bad.push(`${name}: got ${JSON.stringify(got)}, want "${want}" in it`); };
 eq('prizes', T.prizesIn('$1,000 $500 $500'), [1000, 500, 500]);
@@ -45,16 +50,27 @@ says('prizes that rise', refusal(() => T.prizesIn('20, 30, 50')), 'equity.payout
 says('a list names what it is about', refusal(() => T.listIn('10, y', 'Other tables', { field: 'equity.other_stacks' })), 'equity.other_stacks: Other tables: "y" is not a number.');
 says('a stack of 0', refusal(() => T.listIn('10, 0', 'Other tables', { above: true })), '0 is not above 0');
 
+// ---------- a lobby's payouts ----------
+const L = (...rows) => rows.map(([first, last, prize, percent = false]) => ({ first, last, prize, percent }));
+const LOBBIES = [
+  ['1  $1,234,567\n2  $800,000\n3-4  $500,000', L([1, 1, 1234567], [2, 2, 8e5], [3, 4, 5e5])], ['Place\tPrize\n1\t$10,000\n2\t$6,000\n3\t$4,000', L([1, 1, 1e4], [2, 2, 6000], [3, 3, 4000])], ['1,1234567\n2,765432.10\n', L([1, 1, 1234567], [2, 2, 765432.1])],
+  ['1st Place: $12,500.00\n2nd Place: $7,250.50\n3rd - 4th: $1,000', L([1, 1, 12500], [2, 2, 7250.5], [3, 4, 1000])], ['#1 | 1,282.00 USDT\n#2 | 921.28 USDT\n#3 to 4 | 662.03 USDT', L([1, 1, 1282], [2, 2, 921.28], [3, 4, 662.03])], ['1 CHF 600,000', L([1, 1, 6e5])],
+  ['10-12  $40,000\n1  $100,000\n2 - 9  $50,000', L([10, 12, 4e4], [1, 1, 1e5], [2, 9, 5e4])], ['1 – 2\t£1,000.50\n3—3 £500', L([1, 2, 1000.5], [3, 3, 500])], ['1) 5000 (50%)\n2) 3000', L([1, 1, 5000], [2, 2, 3000])], ['1. 5000\n2. 3000', L([1, 1, 5000], [2, 2, 3000])],
+  ['1\t1.125\n2\t0.567', L([1, 1, 1.125], [2, 2, 0.567])], ['1 50%\n2 30 %', L([1, 1, 50, true], [2, 2, 30, true])], ['1  $1.5M\n2  $800K', L([1, 1, 1.5e6], [2, 2, 8e5])], ['Entries 1,234\n1,234\n1 $100', L([1, 1, 100])], ['4th-6th\t$900', L([4, 6, 900])],
+  ['1  €12.500,00', 'place 1: Use a point for decimals: 12,500.00.'], ['1. 1 234 567 ₽', 'place 1: Write 1,234,567.'], ["1 CHF 1'234'000", 'Write 1,234,000.'], ['1 12,50', 'decimals: 12.50.'], ['Prize pool $1,000\nno places here', 'No payouts are read'], ['', 'No payouts are read'],
+];
+for (const [text, want] of LOBBIES) { const got = refusal(() => T.readLobby(text)); if (typeof want === 'string') says(`lobby ${JSON.stringify(text)}`, got, want); else eq(`lobby ${JSON.stringify(text)}`, got, want); }
+
 // ---------- blinds ----------
 const B = (sb, bb, ante, payer) => ({ sb, bb, ante, payer });
 const BLINDS = [
   ['100/200', B(100, 200, 0, 'none')], ['100/200(200)', B(100, 200, 200, 'bb')], ['100(25)/200(25)', B(100, 200, 25, 'all')], ['100/200(0)', B(100, 200, 0, 'none')], ['100/200/0', B(100, 200, 0, 'none')],
   ['1000/2000/2000', B(1000, 2000, 2000, 'bb')], ['250/500/500', B(250, 500, 500, 'bb')], ['1,000/2,000/2,000', B(1000, 2000, 2000, 'bb')], ['1,000-2,000-2,000', B(1000, 2000, 2000, 'bb')], ['100-200', B(100, 200, 0, 'none')],
   ['1k/2k/2k', B(1000, 2000, 2000, 'bb')], ['2M/4M(4M)', B(2e6, 4e6, 4e6, 'bb')], ['1000 / 2000 ante 2000', B(1000, 2000, 2000, 'bb')], ['1000/2000 BBA', B(1000, 2000, 2000, 'bb')], ['1000/2000 BB ante 1000', B(1000, 2000, 1000, 'bb')], ['1000/2000/2000 BB ante', B(1000, 2000, 2000, 'bb')],
-  ['0.5/1(0.125)', B(0.5, 1, 0.125, 'bb')], ['0,5/1', B(0.5, 1, 0, 'none')], ['$1/$3', B(1, 3, 0, 'none')], ['0/100', B(0, 100, 0, 'none')],
-  ['100/200/25', 'Who posts the ante of 25 is not said. Write 100/200(25) if the big blind posts it for the table, 100(25)/200(25) if every player does.'],
-  ['100/200 ante 25', 'Who posts'], ['100/200(?)', 'do not say the ante'], ['', 'missing'], ['100', 'not read as blinds'], ['100/', 'not read as blinds'], ['100/200/', 'not read as blinds'], ['100/200 ante', 'not read as blinds'], ['200/100', 'larger than the big blind'],
-  ['1.000/2.000', '"1.000" can be 1,000 or 1'], ['100(25)/200(50)', 'not the same size'], ['100/200(200)/25', 'not read as blinds'], ['100/0', 'above 0'], ['100/200/200/200', 'not read'],
+  ['0.5(0.125)/1(0.125)', B(0.5, 1, 0.125, 'all')], ['$1/$3', B(1, 3, 0, 'none')], ['0/100', B(0, 100, 0, 'none')],
+  ['100/200/25', 'Who posts the ante of 25 is not said. Write 100/200 BB ante 25 if the big blind posts it for the table, 100(25)/200(25) if every player does.'],
+  ['100/200(25)', 'Who posts the ante of 25 is not said. Write 100/200 BB ante 25 if'], ['100/200 BB ante 25', B(100, 200, 25, 'bb')], ['100/200 ante 25', 'Who posts'], ['0,5/1', 'decimals: 0.5'], ['100/200(?)', 'do not say the ante'], ['', 'missing'], ['100', 'not read as blinds'], ['100/', 'not read as blinds'], ['100/200/', 'not read as blinds'], ['100/200 ante', 'not read as blinds'], ['200/100', 'larger than the big blind'],
+  ['1.000/2.000', B(1, 2, 0, 'none')], ['100(25)/200(50)', 'not the same size'], ['100/200(200)/25', 'not read as blinds'], ['100/0', 'above 0'], ['100/200/200/200', 'not read'],
 ];
 for (const [text, want] of BLINDS) {
 
@@ -62,5 +78,7 @@ for (const [text, want] of BLINDS) {
   if (typeof want === 'string') says(`blinds "${text}"`, got, want); else eq(`blinds "${text}"`, got, want);
 }
 
+for (const b of [B(100, 200, 200, 'bb'), B(100, 200, 100, 'bb'), B(100, 200, 25, 'all'), B(0.5, 1, 0, 'none')]) eq(`blinds written ${T.blindsOf(b)}`, T.readBlinds(T.blindsOf(b)), b);
+
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
-console.log(`${AMOUNTS.length} amounts, ${LISTS.length} lists, ${BLINDS.length} blinds`);
+console.log(`${AMOUNTS.length} amounts, ${LISTS.length} lists, ${LOBBIES.length} lobbies, ${BLINDS.length} blinds`);

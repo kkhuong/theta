@@ -626,14 +626,20 @@ what was measured, every automatic choice and where it comes from, Measure, Forg
 
 ## What is typed
 
-Amounts, lists of amounts, prizes and blinds are read by `js/typed.js` alone (table: `tests/typed.mjs`), ranges by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole,
-or refused with the reason and the place; a text with two readings is never guessed.
+Amounts, lists of amounts, bet sizes, a lobby's payouts and blinds are read by `js/typed.js` alone (table: `tests/typed.mjs`) and go to the server as numbers; ranges are
+read by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole, or refused with the reason and the place; a text with two readings is never guessed.
 
-- A number field is `num` (ui.js), never `<input type="number">`, which drops what the browser's language does not expect. 12,5, 1,000, 1.000,50, $1,000 and 2.5K are read;
-  1.000 is 1,000 or 1 and is refused. The app writes its own numbers with `plain` and `listText`, so that they are read back.
+- **American numbers, in English, only** (the owner, 2027-01-01): a point is the decimal point, always (12.500 is 12.5); a comma stands between thousands, in groups of
+  three (1,000, 12,500, 1,000.50). 12,5 and 1.000,50 are refused: "Use a point for decimals: 12.5." `$1,000` and `2.5K` are read.
+- In a list (`readList`) a comma with a space after it, a space, a semicolon or a new line separates; a bare comma does where it cannot stand between thousands (50,30,20).
+  "500,300,200" can be read in two ways and is refused. Where a comma was taken for one between thousands the field says what it read ("Read as 20 · 15,100": `listField`).
+  A list of sizes (`sizesIn`, `sizeParts`: "33,125") never reaches 1,000: every comma separates.
+- A lobby's payouts (`readLobby`: "1  $1,234,567", "10-12  $40,000", "4th-6th  900", "1 | 25%") go to `payout_ladder` as places and prizes.
+- An ante behind the blinds is the big blind's where it is as big (1000/2000/2000, 1000/2000(2000)); of another size it is asked for: 100/200 BB ante 25, or 100(25)/200(25).
+- A number field is `num` (ui.js), never `<input type="number">`, which drops what it does not expect. The app writes its own numbers with `plain` and `listText`, so that
+  they are read back; what is no number leaves a field empty, and stands as "?" in a list, which no form takes.
 - A field with something unread in it is marked (`checked`, `data-unread`). A page calls `readable(form)` before it solves; `dialog` does it before its main button.
 - `dialog({ accept })` does what the button is for while the dialog is open: refused, it stays with what was typed and says why.
-- Bet sizes ("33,75") are a list with commas alone and keep their own reader.
 
 ## Types (scripts/check-app-types.sh)
 

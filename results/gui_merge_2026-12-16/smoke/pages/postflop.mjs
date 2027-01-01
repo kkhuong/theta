@@ -27,7 +27,7 @@ export default async function (t) {
   for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'Enter']) key(k, {}, $('.center .rv-canvas'));
   await sleep(300);
   check('hand panel EQ and EQR', /EQ \d.*EQR/.test(text('.pane-r .hd-eq')), text('.pane-r .rv-detail').slice(0, 160));
-  check('hand panel: the other player', /^IP QQ\s*EV [+−]?\d.*EQ \d.*EQR \d/.test(text('.pane-r .hd-eq.opp')), text('.pane-r .hd-eq.opp'));
+  check('hand panel: the other player', /^(IP|BTN) QQ\s*EV [+−]?\d.*EQ \d.*EQR \d/.test(text('.pane-r .hd-eq.opp')), text('.pane-r .hd-eq.opp'));
   const disp = $('.center .rv-display');
   check('EQR display', [...(disp?.options || [])].some((o) => o.value === 'eqr'));
   if (disp) { disp.value = 'eqr'; disp.dispatchEvent(new t.w.Event('change')); disp.value = 'strategy'; disp.dispatchEvent(new t.w.Event('change')); }

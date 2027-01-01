@@ -81,6 +81,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
     // (100/200(?) is how the field says that nobody chose the ante: the buttons beside it do.)
     const wrong = (t) => { if (/\(\?\)\s*$/.test(t)) return null; try { parseBlinds(t); return null; } catch (e) { return asProblem(e).message; } };
     const blinds = checked(h('input', { type: 'text', class: 'ts-blinds', value: blindsText({ sb: f.sb, bb: f.bb, ante: f.ante, anteKind: f.anteKind }), spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Blinds' }), wrong);
+    live.anteNote = h('p', { class: 'ts-note' }, p.anteNoteOf());
     const blindsErr = h('small', { class: 'ts-err', role: 'alert' });
     const orderSegOf = () => (f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); }, { small: true, label: 'Big blind ante order' }) : null);
     const orderBox = h('span', { class: 'ts-order' }, orderSegOf());
@@ -92,6 +93,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
         const kindChanged = b.anteKind !== f.anteKind;
         Object.assign(f, b);
         onChange();
+        live.anteNote.textContent = p.anteNoteOf();
         if (kindChanged) { p.anteSeg.setValue(f.anteKind); clear(orderBox, orderSegOf()); }
         drawSeatsBb();
       } catch { /* the ante is still asked for */ }
@@ -106,7 +108,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       h('td', null, h('span', { class: 'ts-stack' }, s.input, h('span', { class: 'ts-unit' }, f.unit === 'bb' ? 'bb' : 'chips')), s.hint)));
     const table = h('section', { class: 'ts-card', 'aria-label': 'Table' },
       h('div', { class: 'ts-ch' }, h('h2', null, 'This table'), h('span', { class: 'ts-tools' }, p.unitSeg, p.players)),
-      h('div', { class: 'ts-blindrow' }, named('big_blind small_blind ante', lab('Blinds', blinds)), h('div', { class: 'ts-fld' }, h('span', null, 'Who posts the ante'), p.anteSeg), orderBox), blindsErr, h('p', { class: 'ts-note' }, p.anteNote),
+      h('div', { class: 'ts-blindrow' }, named('big_blind small_blind ante', lab('Blinds', blinds)), h('div', { class: 'ts-fld' }, h('span', null, 'Who posts the ante'), p.anteSeg), orderBox), blindsErr, live.anteNote,
       h('table', { class: 'ts-seats' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', null, 'Player'), h('th', null, 'Stack'))), h('tbody', null, seatRows)),
       h('div', { class: 'ts-field' }, h('h3', null, 'Other tables'), ...p.fieldRows));
 

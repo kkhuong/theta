@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 const [jsDir, fixtures] = process.argv.slice(2);
 const { formFromSpotFile, requestOf, standing, modelOf } = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href);
 const { seatLabels } = await import(pathToFileURL(path.join(jsDir, 'positions.js')).href);
+const { readLobby } = await import(pathToFileURL(path.join(jsDir, 'typed.js')).href);
 const noGenerate = () => { throw new Error('a spot file lists its field; nothing should be generated'); };
 const out = [];
 for (const name of fs.readdirSync(fixtures).filter((f) => f.endsWith('.json') && f !== 'spots.json').sort()) {
@@ -23,7 +24,7 @@ for (const name of fs.readdirSync(fixtures).filter((f) => f.endsWith('.json') &&
   out.push({
     name, equal: isDeepStrictEqual(got, want), equal_from_request: isDeepStrictEqual(fromRequest, want),
     got: isDeepStrictEqual(got, want) ? null : got,
-    left: standing(form).left, paid: standing(form).paid, ladder_text: form.ladderText,
+    left: standing(form).left, paid: standing(form).paid, ladder: readLobby(form.ladderText).map(({ first, last, prize }) => ({ first, last, prize })),
     players: form.players, seats: seatLabels(form.players), model: modelOf(form),
   });
 }

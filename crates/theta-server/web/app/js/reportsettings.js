@@ -2,6 +2,7 @@
 // it runs, the raise against a lead, saved answers, and what Best size asks. No DOM; held to the server by
 // tests/report_settings.rs.
 import { sendSettings } from './advancedmodel.js';
+import { sizesIn } from './typed.js';
 
 /** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -11,8 +12,6 @@ export const REPORT_GROUPS = [['model', 'Against a player model'], ['how', 'How 
 
 /** @param {Form} f */
 const noModel = (f) => (f.villain ? '' : 'no player model is chosen');
-/** @param {unknown} text */
-const sizesIn = (text) => String(text).split(/[,;\s]+/).filter(Boolean).map((x) => Number(x.replace(/%$/, '')));
 
 /** The settings; `models` the player models there are ([{ name, kind }] of model_list), `pos` the two players' positions.
  *  @param {{ models?: Array<{ name: string, kind?: string }>, pos?: Pos }} [options] @returns {Setting[]} */

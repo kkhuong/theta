@@ -11,7 +11,7 @@
 // The numbers are the server's; this module only draws them.
 
 import { run } from './api.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
+import { h, clear, fmt, field, listField, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
 import { listIn, prizesIn } from './typed.js';
@@ -78,7 +78,7 @@ export function bubbleTool() {
   const calcBtn = button('Calculate', () => calculate(), { kind: 'primary', keys: '⌘↵' });
 
   function draw() {
-    const txt = (key, attrs = {}) => { const el = h('input', { type: 'text', value: f[key], spellcheck: 'false', autocomplete: 'off', class: 'mono', ...attrs }); el.addEventListener('input', () => { f[key] = el.value; save(); }); return el; };
+    const txt = (key, attrs = {}) => { const el = listField(h('input', { type: 'text', value: f[key], spellcheck: 'false', autocomplete: 'off', class: 'mono', ...attrs })); el.addEventListener('input', () => { f[key] = el.value; save(); }); return el; };
     const check = (key, label, tip) => h('label', { class: 'check', title: tip }, h('input', { type: 'checkbox', checked: !!f[key], onchange: (e) => { f[key] = e.target.checked; save(); } }), label);
     const parts = [];
     if (f.path) {
@@ -86,8 +86,7 @@ export function bubbleTool() {
     } else {
       const model = segmented([['icm', 'ICM'], ['mtt_icm', 'Multi-table ICM']], f.model, (v) => { f.model = v; save(); draw(); }, { label: 'Equity model', small: true });
       const bounty = select([['none', 'No bounties'], ['ko', 'Knockout (KO)'], ['pko', 'Progressive KO (PKO)']], f.bounty, (v) => { f.bounty = v; save(); draw(); }, { label: 'Bounties' });
-      const other = h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'Stacks of the players at the other tables' });
-      other.value = f.other;
+      const other = listField(h('textarea', { class: 'mono', rows: 2, spellcheck: 'false', placeholder: 'Stacks of the players at the other tables', value: f.other }));
       other.addEventListener('input', () => { f.other = other.value; save(); });
       parts.push(
         field('Stacks (chips)', txt('stacks'), 'In action order, ending with the blinds: …, BTN, SB, BB.'),

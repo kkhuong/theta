@@ -21,6 +21,7 @@ import { run, fs, schemaOf } from './api.js';
 import { h, clear, fmt, field, num, select, button, toast, dialog, problemEl } from './ui.js';
 import { fileIn } from './files.js';
 import { popupMenu } from './menu.js';
+import { sizesIn } from './typed.js';
 
 const SYNTAX = {
   preflop: 'Preflop sizes, comma separated: "2.5bb" raise to 2.5 big blinds; "3x" three times the last bet or raise; "100%" a pot-sized raise; "all-in". "2.5bb + 1bb" adds 1 bb per limper or caller.',
@@ -347,7 +348,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       let cells;
       if (Array.isArray(d[0])) {
         cells = [0, 1].map((i) => h('input', { type: 'text', class: 'mono', value: (v[i] || []).join(', '), placeholder: 'e.g. 33, 66', 'aria-label': `${title}, ${names[i]}`,
-          oninput: (e) => { const list = e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number); if (list.some((x) => !Number.isFinite(x))) { e.target.setAttribute('aria-invalid', 'true'); return; } e.target.removeAttribute('aria-invalid'); v[i] = list; changed(); } }));
+          oninput: (e) => { const list = sizesIn(e.target.value); if (list.some((x) => !Number.isFinite(x))) { e.target.setAttribute('aria-invalid', 'true'); return; } e.target.removeAttribute('aria-invalid'); v[i] = list; changed(); } }));
       } else if (typeof d[0] === 'number') {
         const unlimited = key === 'postflop_max_bets_per_street';
         cells = [0, 1].map((i) => num(unlimited && v[i] === -1 ? '' : v[i], { label: `${title}, ${names[i]}`, onInput: (x) => { v[i] = x == null ? (unlimited ? -1 : d[i]) : x; changed(); } }));

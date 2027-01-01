@@ -16,7 +16,7 @@
 // "0.2#1" an item in it. Addresses shift with every change, so every action redraws from the result.
 
 import { run, fs } from './api.js';
-import { h, clear, fmt, field, num, button, toast, dialog, copyText, select, problemEl, showProblem } from './ui.js';
+import { h, clear, fmt, field, listField, num, button, toast, dialog, copyText, select, problemEl, showProblem } from './ui.js';
 import { settings } from './settings.js';
 import { askText, askPath, confirmAsk, fullPath } from './ask.js';
 import { createRangeViewer } from './rangeviewer.js';
@@ -45,6 +45,7 @@ export async function editStructure(existing) {
   const name = h('input', { type: 'text', value: existing?.name || '', spellcheck: 'false', autocomplete: 'off', maxlength: 100 });
   const prizes = h('textarea', { rows: 6, spellcheck: 'false', class: 'mono', placeholder: 'One prize per place: 50, 30, 20' });
   prizes.value = listText(existing?.payouts || [], '\n');
+  listField(prizes);
   const type = select([['none', 'No bounties'], ['ko', 'Knockout (KO)'], ['pko', 'Progressive knockout (PKO)']], existing?.bounty_type || 'none', null, { label: 'Bounties' });
   const bounty = num(existing?.bounty ?? s.bounty, { min: 0 });
   const factor = num(Math.round((existing?.progressive_factor ?? s.progressiveFactor ?? 0.5) * 100), { min: 0, max: 100 });

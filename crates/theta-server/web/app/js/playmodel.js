@@ -2,7 +2,7 @@
 // requests), amounts in bb or chips, bet sizes in theta's notation (bNN, rNN), the bet panel's chips and its
 // size state, the seat map of a table of any size (desktop oval and phone felt) and the tags under the seats.
 // play.js draws it; tests/play_model.mjs drives it in node (tests/play_model.rs).
-import { amountIn, readBlinds } from './typed.js';
+import { amountIn, blindsOf, readBlinds } from './typed.js';
 
 // ---------- numbers and amounts ----------
 
@@ -50,10 +50,7 @@ export function clock(ms) {
 
 /** Blinds in the one compact form (the owner 2026-12-18): 100/200(200) BB ante, 100(25)/200(25) everyone, 100/200 none. */
 export function blindsText({ sb, bb, ante = 0, ante_type: type = 'none' }) {
-  const c = (x) => num(x, 0);
-  if (!ante || type === 'none') return `${c(sb)}/${c(bb)}`;
-  if (type === 'regular') return `${c(sb)}(${c(ante)})/${c(bb)}(${c(ante)})`;
-  return `${c(sb)}/${c(bb)}(${c(ante)})`;
+  return blindsOf({ sb, bb, ante: ante || 0, payer: type === 'none' ? 'none' : type === 'regular' ? 'all' : 'bb' }, (x) => num(x, 0));
 }
 
 /** Blinds as typed (typed.js readBlinds) as a level of a match, or null. */

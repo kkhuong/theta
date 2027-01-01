@@ -38,7 +38,7 @@ fn calls() -> Vec<(&'static str, Value)> {
         ("mtt_stacks", json!({"stacks": [10, 20, 30], "big_blind": 1, "structure_chips": 500, "average": 20, "players": 9, "shape": 0.5, "randomize": true, "bounties": [5, 5, 5], "other_bounty": 5})),
         ("mtt_stacks", json!({"stacks": [10, 20, 30], "total_chips": 500})),
         ("payout_ladder", json!({"entries": 200, "prize_pool": 10000, "paid_share": 0.15})),
-        ("payout_ladder", json!({"text": "1  $100\n2-3  $50", "prize_pool": 200})),
+        ("payout_ladder", json!({"prizes": [{"first": 1, "prize": 100}, {"first": 2, "last": 3, "prize": 50}]})),
         ("hand_config", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.1, "ante_type": "regular", "equity": {"model": "icm", "payouts": [50, 30]}}})),
         ("tree_preview", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "tree": {"type": "general"}}, "limit": 500})),
         ("preflop_memory", json!({"nash": {"stacks": [10, 8, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo"}})),

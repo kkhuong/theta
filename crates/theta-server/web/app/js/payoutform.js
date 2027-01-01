@@ -5,7 +5,7 @@
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
 import { blindOf, exact, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
-import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
+import { h, field, listField, num, text, select, segmented, button, toast, fmt } from './ui.js';
 import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
 import { POSITIONS, positionOf, seatOf } from './positions.js';
 import { listText, numbersIn } from './typed.js';
@@ -19,8 +19,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   // Amounts in the form's unit: a number, a list of stacks.
   const unit = unitText(f);
   const af = (label, k, name, { hint, ...o } = {}) => arg(name, field(`${label} (${unit})`, num(shown(f, f[k]), { label, ...o, ...(blindOf(f) !== 1 ? { step: 'any', max: null } : {}), onInput: (v) => set(k)(kept(f, v)) }), hint));
-  const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) }), hint));
+  const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, listField(text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) })), hint));
   const tf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(f[k], { mono: true, label, ...o, onInput: set(k) }), hint));
+  /** The same for a list of prizes. */
+  const pf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, listField(text(f[k], { mono: true, label, ...o, onInput: set(k) })), hint));
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
   const model = arg('equity.model', select(MODELS.filter((m) => models.includes(m[0])).map(([v, l]) => [v, l]), f.model, (v) => {
@@ -43,8 +45,8 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   if (f.model === 'satellite') {
     out.push(h('div', { class: 'grid3' }, nf('Seats', 'satSeats', 'equity.seats', { min: 1, step: 1 }), nf('A seat is worth', 'satValue', 'equity.seat_value', { min: 0, hint: 'EVs are in this' }),
       target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
-    tf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
-  } else out.push(tf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
+    pf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
+  } else out.push(pf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
 
   // ---------- the stacks ----------
   const seated = bySeat(f);
@@ -72,7 +74,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
       out.push(h('div', { class: 'grid2' }, nf('Left in the envelopes', 'mysteryPool', 'equity.bounty.amount', { min: 0, hint: 'every player is worth the average' }), nf('Envelopes left', 'mysteryEnvelopes', 'equity.bounty.amount', { min: 1, step: 1 })));
     }
     if (f.bountyMode === 'pko') {
-      if (!seated) out.push(tf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
+      if (!seated) out.push(pf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
       out.push(h('div', { class: 'grid2' }, nf('Share of the bounty won in cash (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
         numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average bounty at the other tables', 'otherBounty', 'equity.other_bounty', { min: 0 }) : h('span')));
     }
@@ -149,6 +151,7 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   const xs = numbersIn(f.fieldStacks);
   const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${inChips(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
   const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': `Stacks at the other tables (${unitText(f)})`, value: shownList(f, f.fieldStacks || ''), placeholder: '28.4, 12, 51' });
+  listField(area);
   area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
   const make = button('Generate', async () => {

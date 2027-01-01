@@ -15,8 +15,10 @@
 //   refreshLadder(form)                            the payouts from the form's ladder settings (payout_ladder)
 
 import { SOLVER } from './defaults.js';
+import { Problem } from './problem.js';
+import { readLobby } from './typed.js';
 import { run } from './api.js';
-import { h, fmt, field, num, text, select, segmented, button, toast, named, readable } from './ui.js';
+import { h, fmt, field, listField, num, text, select, segmented, button, toast, named, readable } from './ui.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
@@ -27,19 +29,30 @@ let ladderTimer = null;
 let ladderSeq = 0;
 let live = null;
 
+/** The prizes of the pasted ladder; a percentage is one of the form's prize pool. */
+function lobbyPrizes(form) {
+  const pool = Number(form.prizePool);
+  return readLobby(form.ladderText).map(({ first, last, prize, percent }) => {
+    if (percent && !(pool > 0)) throw new Problem('The payouts are percentages, and the prize pool is missing.', { fix: 'Enter the prize pool.', field: 'equity.payouts' });
+    return { first, last, prize: percent ? (pool * prize) / 100 : prize };
+  });
+}
+
 /** The payouts of the form from its ladder settings: the pasted ladder, else a standard ladder of the
  * entries (a Day 1 flight: always the flight's own standard ladder). Resolves to the operation's answer. */
 export async function refreshLadder(form) {
   const standard = form.flight || form.payoutMode !== 'pasted';
   const r = standard
     ? await run('payout_ladder', { entries: Math.round(Number(form.entries)), prize_pool: Number(form.prizePool), paid_share: (Number(form.paidShare) || (form.wsop ? WSOP_SHARE : PAID_SHARE)) / 100 })
-    : await run('payout_ladder', { text: form.ladderText, ...(Number(form.prizePool) > 0 ? { prize_pool: Number(form.prizePool) } : {}) });
+    : await run('payout_ladder', { prizes: lobbyPrizes(form) });
   form.payouts = r.payouts;
   if (!standard) form.prizePool = Math.round(r.prize_pool * 100) / 100;
   return r;
 }
 
 export async function quickSpot(form) {
+  // (The ladder is read a moment after it is typed: what it says now is what is solved, or why it is not read.)
+  await refreshLadder(form);
   const args = await requestOf(form, generate);
   const left = Math.round(Number(form.left));
   return {
@@ -124,7 +137,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     }, 250);
   }
   const mode = segmented([['standard', 'Standard ladder'], ['pasted', 'Lobby ladder']], f.flight ? 'standard' : f.payoutMode, (v) => { f.payoutMode = v; onChange(); redraw(); ladderSoon(); }, { small: true, label: 'Payouts' });
-  const ladderArea = h('textarea', { class: 'mono qt-ladder', rows: 4, spellcheck: 'false', 'aria-label': 'Lobby payout table', placeholder: 'Paste the lobby\'s payouts, one line per place or range:\n1  $1,234,567\n2  $800,000\n10-12  $40,000' }, f.ladderText || '');
+  const ladderArea = named('equity.payouts', h('textarea', { class: 'mono qt-ladder', rows: 4, spellcheck: 'false', 'aria-label': 'Lobby payout table', placeholder: 'Paste the lobby\'s payouts, one line per place or range:\n1  $1,234,567\n2  $800,000\n10-12  $40,000' }, f.ladderText || ''));
   ladderArea.addEventListener('input', () => { f.ladderText = ladderArea.value; onChange(); ladderSoon(); });
   const shareIn = num(f.paidShare, { min: 0.1, max: 100, step: 0.5, label: 'Paid (% of the field)', onInput: (v) => { f.paidShare = v; onChange(); ladderSoon(); } });
   const payoutRows = [
@@ -151,6 +164,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   const fieldSeg = segmented([['average', 'Average stack'], ['list', 'Field\'s stacks']], f.fieldMode, (v) => { f.fieldMode = v; onChange(); redraw(); }, { small: true, label: 'Field' });
   const avgIn = named('equity.other_stacks.average equity.other_stacks', num(shownStack(f.avg), { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
   const fieldArea = h('textarea', { class: 'mono qt-field', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks of the field', placeholder: `The other tables' stacks in ${unit}, one per line or separated by commas` }, shownText(f.fieldText));
+  listField(fieldArea);
   fieldArea.addEventListener('input', () => {
     f.fieldText = fieldArea.value;
     // A pasted field sets players left: the table plus the stacks listed.
@@ -204,8 +218,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     if (v === 'none' || (v !== f.anteKind && (f.anteKind || String(f.ante ?? '') === ''))) f.ante = v === 'bb' ? f.bb : '';
     f.anteKind = v; onChange(); redraw();
   }, { small: true, label: 'Ante' });
-  const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.amount(f.ante)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
-    : f.anteKind === 'all' ? (String(f.ante ?? '') === '' ? 'Every player posts the ante: enter its size.' : `Every player posts ${fmt.amount(f.ante)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.`) : f.anteKind ? 'No ante.' : 'Not chosen: say who posts the ante, or None.';
+  const anteNoteOf = () => (f.anteKind === 'bb' ? `The big blind posts ${fmt.amount(f.ante)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
+    : f.anteKind === 'all' ? (String(f.ante ?? '') === '' ? 'Every player posts the ante: enter its size.' : `Every player posts ${fmt.amount(f.ante)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.`) : f.anteKind ? 'No ante.' : 'Not chosen: say who posts the ante, or None.');
 
   // ---------- model ----------
   const modelEl = h('p', { class: 'small qt-model' });
@@ -246,7 +260,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   return {
     form: f, name: text(f.name, { label: 'Name of this spot', placeholder: 'Name of this spot', onInput: (v) => { f.name = v; onChange(); } }),
     openBtn, fullBtn, banner, standText, leftIn, entriesIn, poolIn, setLeft, mode, payoutRows, ladderInfo, fieldRows,
-    unitSeg, players, seats, sbIn, bbIn, anteIn, anteSeg, orderSeg, anteNote, modelEl,
+    unitSeg, players, seats, sbIn, bbIn, anteIn, anteSeg, orderSeg, anteNoteOf, modelEl,
   };
 }
 
@@ -267,6 +281,6 @@ export function quickForm(opts) {
       field('Big blind', p.bbIn),
       field(f.anteKind === 'all' ? 'Ante (each)' : 'Ante', p.anteIn)),
     h('div', { class: 'row qt-row' }, p.anteSeg, p.orderSeg),
-    h('p', { class: 'small faint' }, p.anteNote),
+    h('p', { class: 'small faint' }, p.anteNoteOf()),
     p.modelEl);
 }

@@ -25,7 +25,7 @@
 import { applySettings, moreFrom } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { Problem } from './problem.js';
-import { listIn, listText, plain, readBlinds } from './typed.js';
+import { blindsOf, listIn, listText, plain, readBlinds } from './typed.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where it has no value yet, nor where the model plays the next hands (`playsOn`), which have one. */
 export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn && String(form.sb ?? '') !== '', title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
@@ -121,7 +121,7 @@ export function standing(form) {
   return { left, paid, away, text };
 }
 
-/** A ladder as lobby lines, bands of equal prizes as "10-11", read back exactly by payout_ladder. */
+/** A ladder as lobby lines, bands of equal prizes as "10-11", read back exactly by typed.js readLobby. */
 export function ladderText(payouts) {
   const lines = [];
   for (let i = 0; i < payouts.length;) {
@@ -274,9 +274,8 @@ export function chipsShort(x) {
 export function blindsText({ sb, bb, ante = 0, anteKind = '' }) {
   if (!anteKind) return `${chipsShort(sb)}/${chipsShort(bb)}(?)`;
   if (anteKind !== 'none' && String(ante ?? '') === '') return anteKind === 'all' ? `${chipsShort(sb)}(?)/${chipsShort(bb)}(?)` : `${chipsShort(sb)}/${chipsShort(bb)}(?)`;
-  const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
-  if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;
-  return anteKind === 'all' ? `${chipsShort(sb)}(${a})/${chipsShort(bb)}(${a})` : `${chipsShort(sb)}/${chipsShort(bb)}(${a})`;
+  const a = anteKind === 'none' ? 0 : Number(ante) || 0;
+  return blindsOf({ sb: Number(sb), bb: Number(bb), ante: a, payer: a ? anteKind : 'none' }, chipsShort);
 }
 
 /** The blinds of a form from the one field: "2M/4M(4M)" is { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" anteKind 'all'; "100/200" 'none'. Throws a Problem for what is not read. */

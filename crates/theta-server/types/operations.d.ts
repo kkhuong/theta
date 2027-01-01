@@ -1090,7 +1090,7 @@ export interface Arguments {
     structure_chips?: number;
     total_chips?: number;
   };
-  payout_ladder: { entries?: number; paid_share?: number; prize_pool?: number; text?: string; wsop?: boolean; };
+  payout_ladder: { entries?: number; paid_share?: number; prize_pool?: number; prizes?: Array<{ first: number; last?: number; prize: number; }>; wsop?: boolean; };
   sizing_notation: { postflop?: Array<string>; preflop?: Array<string>; };
   tree_preview: { limit?: number; lines?: boolean; nash: Record<string, unknown>; };
   library_spots: {
@@ -2636,7 +2636,7 @@ export interface Answers {
     terminals: number;
     units: string;
   };
-  gtow_range: { classes: Record<string, number>; combo_notation: string; combos: number; notation: string; weights: Array<number>; };
+  gtow_range: { classes: Record<string, number>; combo_notation: string; combos: number; notation: string; note?: string; weights: Array<number>; };
   upi: { errors: number; handle: null | string; replies: Array<{ command: string; reply: string; }>; };
   hand_config: {
     name?: string;
