@@ -660,3 +660,12 @@ fn one_table_says_who_plays_as_whom() {
     // Every set that can hold together: none, one swap (six), two apart (three), three suits (four), all four.
     assert_eq!(met.len(), 15, "{met:?}");
 }
+
+/// Hands 0, 1 and 2 are twins, 3 and 4 are, 5 is alone: what one of a group lacks, all of it lacks.
+#[test]
+fn a_group_holds_only_whole() {
+    let class = crate::twins::Class::new(&[&[1, 0, 2, 4, 3, 5], &[0, 2, 1, 3, 4, 5]]);
+    let mut holds = [true, true, false, true, true, true];
+    class.all_or_none(&mut holds);
+    assert_eq!(holds, [false, false, false, true, true, true]);
+}

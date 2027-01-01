@@ -55,7 +55,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
-- EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth, best_values`
+- EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth` to compare and grade (by the hand's best later play), `action_values` to put a hand's actions in order for a nodelock (its own EVs, the best play only where one is missing)
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs

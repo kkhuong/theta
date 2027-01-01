@@ -893,9 +893,7 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
                 NodeKind::Decision { player, .. } => player,
                 _ => return Err(format!("{path} is not a decision")),
             };
-            let tokens: Vec<&str> = path.split(':').collect();
-            for end in 2..tokens.len() {
-                let prefix = tokens[..end].join(":");
+            for prefix in decisions_before(spot, path)? {
                 if let NodeKind::Decision { player, .. } = spot.node(&prefix)? {
                     if earlier == Earlier::Line || player == who {
                         todo.push(prefix);

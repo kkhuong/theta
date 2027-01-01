@@ -7,15 +7,14 @@
 //! a hand's counterfactual value is linear in the opponent's reach. So the opponent's range is
 //! cut into pieces and the values are walked per piece: the pieces add back up to the EV
 //! difference of the two actions exactly, later streets included; nothing is estimated. The
-//! pieces are walked 16 at a time (`fast::why_walk`, GTOpen PR #229's idea of walking many at
+//! pieces are walked `WHY_BATCH` at a time (`fast::why_walk`, GTOpen PR #229's idea of walking many at
 //! once), with the same numbers as one walk per piece (`why_by_pieces`, the reference).
 //!
 //! **The play after each action** is the average strategy where that is worth as much to the hand as
 //! the best it can do (`PLAYS_WELL`), else the best reply to the other's whole range, held fixed
 //! against each piece so that the pieces still add up (the best reply is GTOpen's way; here the walk
 //! carries the whole range as one more column and plays what is best against it, `fast::why_walk`).
-//! The average strategy after an action that a hand never takes was never trained: tens that never bet
-//! a turn "lost" 3.1 by the bet and lose 1.1.
+//! The average strategy after an action that a hand never takes was never trained.
 //! Where the range takes one of the two actions under `PLAYED` of the time, nobody's play after it was
 //! trained: there the average stands, and hand by hand the numbers are not solved play
 //! (`base_solved` / `target_solved` say so). With the separable and the exact bunching weights the
@@ -144,20 +143,12 @@ fn part_of(reply: Reply, gains: bool, ahead: bool, level: bool, river: bool) -> 
     }
 }
 
-/// What holds for a hand holds only if it does for all its suit twins.
-fn all_or_none(twins: &crate::twins::Class, holds: &mut [bool]) {
-    for group in &twins.groups {
-        let all = group.iter().all(|&h| holds[h as usize]);
-        group.iter().for_each(|&h| holds[h as usize] = all);
-    }
-}
-
 /// Pieces per batched walk (`fast::why_walk`). Every walk works out the best reply to the whole range anew, so a wide batch shares it among many pieces:
 /// by 16 it cost a flop decision 70 % more time, by 48 18 %, and by 63 no less.
 const WHY_BATCH: usize = 48;
 
 /// Share of the range that must take an action for the line after it to count as solved.
-pub const PLAYED: f64 = 0.05;
+const PLAYED: f64 = 0.05;
 
 /// Whether the play after an action is solved, by the share of the range that takes it.
 pub fn is_learned(share: f64) -> bool {
@@ -294,6 +285,20 @@ impl Game {
     #[doc(hidden)]
     pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
         self.why_with(path, base, target, groups, false, Later::Own)
+    }
+
+    /// Per hand of `player`, whether his own play from `node` on loses no more than `may_lose` against the best reply to the other player's whole range
+    /// (`others_reach`). Suit twins alike: the walks read one from the other.
+    fn hands_that_play_on_well(&self, node: &Node, player: usize, others_reach: &[f32], pay: fast::Pay<'_>, may_lose: &[f64], board: &[Card]) -> Vec<bool> {
+        let worth = |own_play: bool| {
+            let mut values = vec![0f32; may_lose.len()];
+            fast::br_walk(&self.t, node, player, others_reach, pay, self.measure(own_play), &mut values);
+            values
+        };
+        let (own, best) = (worth(true), worth(false));
+        let mut well: Vec<bool> = own.iter().zip(&best).zip(may_lose).map(|((own, best), &may_lose)| (best - own) as f64 <= may_lose).collect();
+        super::model_lock::twin_class(&self.t, player, board).all_or_none(&mut well);
+        well
     }
 
     fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool, later: Later) -> Result<WhySplit, Error> {
@@ -475,26 +480,17 @@ impl Game {
             folded: Vec<Option<Vec<f32>>>,
         }
         let batched = batched && self.t.bunching.as_deref().is_none_or(|b| b.method == crate::bunching::BunchingMethod::Marginal);
-        let m = self.match_weights(p, &reach_o, &tree_board);
+        let match_weight = self.match_weights(p, &reach_o, &tree_board);
         // The other player's whole range after each of his replies to the target.
         let all_replies: Vec<Vec<f32>> = (0..nr).map(|q| (0..no).map(|j| reach_o[j] * sigma_o[q * no + j]).collect()).collect();
         // The hands whose own play after an action is as good as the best; none: all of them play it.
-        let own_after = |k: usize| -> Option<Vec<bool>> {
-            let within = match later {
-                Later::Best { within } if batched && is_learned(share(k)) => within,
-                _ => return None,
-            };
-            let worth = |avg: bool| {
-                let mut out = vec![0f32; np];
-                fast::br_walk(&self.t, &a.children[k], p, &reach_o, pay, self.measure(avg), &mut out);
-                out
-            };
-            let (own, best) = (worth(true), worth(false));
-            let pot = self.payoff.as_deref().map_or(self.cfg.pot, |t| t.swing(p).abs());
-            let mut good: Vec<bool> = (0..np).map(|h| (best[h] - own[h]) as f64 <= within * pot * m[h]).collect();
-            // Suit twins alike: the walks read one from the other.
-            all_or_none(super::model_lock::twin_class(&self.t, p, &tree_board), &mut good);
-            Some(good)
+        let pot = self.payoff.as_deref().map_or(self.cfg.pot, |t| t.swing(p).abs());
+        let own_after = |action: usize| match later {
+            Later::Best { within } if batched && is_learned(share(action)) => {
+                let may_lose: Vec<f64> = match_weight.iter().map(|weight| within * pot * weight).collect();
+                Some(self.hands_that_play_on_well(&a.children[action], p, &reach_o, pay, &may_lose, &tree_board))
+            }
+            _ => None,
         };
         let (own_base, own_target) = (own_after(base), own_after(target));
         let pieces: Vec<Piece> = if batched {
@@ -631,7 +627,7 @@ impl Game {
         };
         for h in 0..np {
             let f = at(p, h);
-            let d = m[f];
+            let d = match_weight[f];
             let live = d > 1e-12;
             view.reach.push(reach_p[f] as f64);
             view.freq.push(sigma[target * np + f] as f64);
@@ -655,15 +651,6 @@ mod tests {
     use crate::range::Range;
     use crate::tree::TreeConfig;
     use crate::Game;
-
-    /// Hands 0, 1 and 2 are twins, 3 and 4 are, 5 is alone: what one of a group lacks, all of it lacks.
-    #[test]
-    fn a_group_holds_only_whole() {
-        let class = crate::twins::Class::new(&[&[1, 0, 2, 4, 3, 5], &[0, 2, 1, 3, 4, 5]]);
-        let mut holds = [true, true, false, true, true, true];
-        super::all_or_none(&class, &mut holds);
-        assert_eq!(holds, [false, false, false, true, true, true]);
-    }
 
     fn game(board: &str) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };

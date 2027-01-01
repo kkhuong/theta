@@ -2536,6 +2536,23 @@ pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<O
     Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
 }
 
+/// The steps of `path` after the root: the path each is made at, and its token.
+fn steps(path: &str) -> Vec<(String, &str)> {
+    let tokens: Vec<&str> = path.split(':').collect();
+    (2..tokens.len()).map(|at| (tokens[..at].join(":"), tokens[at])).collect()
+}
+
+/// The decisions on the way to `path`, from the first; not `path` itself.
+fn decisions_before(spot: &mut Spot, path: &str) -> Result<Vec<String>, theta_runtime::error::Error> {
+    let mut decisions = Vec::new();
+    for (before, _) in steps(path) {
+        if matches!(spot.node(&before)?, NodeKind::Decision { .. }) {
+            decisions.push(before);
+        }
+    }
+    Ok(decisions)
+}
+
 /// "AhKd" and "KdAh" are one combo.
 pub(crate) fn same_combo(a: &str, b: &str) -> bool {
     a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
