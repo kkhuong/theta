@@ -15,6 +15,7 @@ use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
 use crate::twins::TwinTable;
+use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
 
@@ -49,6 +50,9 @@ pub struct Ctx {
     /// `[player][swap][hand]` -> the hand with the suits swapped (u32::MAX if it can't be dealt); empty
     /// for swaps the ranges don't allow.
     pub perm: Vec<Vec<Vec<u32>>>,
+    /// The suit changes the game allows, and on which boards an all-in before the river ends, by the board it waits on.
+    pub suits: Suits,
+    pub runouts: std::collections::HashMap<u64, Runouts>,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
     /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
@@ -592,7 +596,7 @@ impl Game {
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
         let ctab = crate::multiway::showdown::combo_table();
-        let perm = hands
+        let perm: Vec<Vec<Vec<u32>>> = hands
             .iter()
             .map(|h| {
                 let mut index = vec![u32::MAX; 1326];
@@ -615,6 +619,8 @@ impl Game {
                     .collect()
             })
             .collect();
+        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &perm);
+        let runouts = Runouts::of_tree(&root, board_mask, &suits, rivers.iter().map(|r| r.board));
         let mut game = Game {
             ctx: Ctx {
                 n,
@@ -631,6 +637,8 @@ impl Game {
                 zero_strength: vec![0; 1326],
                 natural,
                 perm,
+                suits,
+                runouts,
                 bunching: None,
                 routes: vec![],
                 routes_kind: kind,
@@ -1198,8 +1206,9 @@ pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, 
     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
-fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
-    reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0))
+/// Whether some opponent of `trav` never comes here: everything below is worth 0 to `trav`.
+pub(super) fn opponents_empty(reach: &[impl AsRef<[f32]>], trav: usize) -> bool {
+    reach.iter().enumerate().any(|(p, r)| p != trav && r.as_ref().iter().all(|&x| x == 0.0))
 }
 
 /// Deal one card: zero every hand holding it.
@@ -1220,7 +1229,7 @@ pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 /// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. River subtrees go through
 /// `river::cfr` (the same bits).
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    if super::river::in_phases(ctx, node, board) && !reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) && super::river::fits(node) {
+    if super::river::in_phases(ctx, node) && !opponents_empty(reach, trav) && super::river::fits(node) {
         return super::river::cfr(ctx, node, trav, reach, out, d, board);
     }
     cfr_node(ctx, node, trav, reach, out, d, board)
@@ -1235,7 +1244,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
     // best responses exploit: the 2-way walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
-    if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
+    if opponents_empty(reach, trav) {
         out.fill(0.0);
         if reach[trav].iter().all(|&x| x == 0.0) {
             return;
@@ -1261,6 +1270,12 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
             // chance nodes (each card's subtree the same way) go on below.
             _ => {}
         }
+    }
+    if let Some(pay) = runouts::all_in(node) {
+        if !opponents_empty(reach, trav) {
+            super::river::all_in(ctx, pay, trav, reach, out, board, false, node.work() > PAR_WORK);
+        }
+        return;
     }
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
@@ -1434,9 +1449,21 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, row
     a.acc = acc;
 }
 
+/// The value of an all-in before the river, as every measuring walk counts it: with suit twins an opponent plays apart valued apart.
+/// Whether `node` is one.
+fn measured_all_in(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) -> bool {
+    let Some(pay) = runouts::all_in(node) else { return false };
+    let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
+    super::river::all_in(ctx, pay, trav, &refs, out, board, true, node.work() > PAR_WORK);
+    true
+}
+
 pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
     if opponents_empty(reach, trav) {
         out.fill(0.0);
+        return;
+    }
+    if measured_all_in(ctx, node, trav, reach, out, board) {
         return;
     }
     match node {
@@ -1511,8 +1538,12 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
         best.fill(0.0);
         return;
     }
-    if super::river::in_phases(ctx, node, board) && super::river::fits(node) {
+    if super::river::in_phases(ctx, node) && super::river::fits(node) {
         return super::river::values_both(ctx, node, trav, reach, avg, best, board);
+    }
+    if measured_all_in(ctx, node, trav, reach, avg, board) {
+        best.copy_from_slice(avg);
+        return;
     }
     match node {
         Node::Terminal(t) => {
@@ -1617,6 +1648,9 @@ where
 }
 
 fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
+    if measured_all_in(ctx, node, trav, reach, out, board) {
+        return;
+    }
     match node {
         Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {

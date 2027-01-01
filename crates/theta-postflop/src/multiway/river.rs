@@ -1,33 +1,39 @@
-//! `solver::cfr` over a 3-player river or turn subtree in three phases, so its terminals are valued several at a time
+//! `solver::cfr` over a 3-player subtree of one street in three phases, so its terminals are valued several at a time
 //! (`lanes.rs`), as `solver/fast`'s `river.rs` does 2-way: every decision's strategy and reaches on the way down,
 //! then the terminals (grouped by kernel, several at a time), then values and updates on the way up. The operations
 //! at each decision and terminal, and their numbers, are `cfr_node`'s, so the bits are too
 //! (`river_phases_give_the_recursive_bits`).
 //!
-//! On the turn the river deals wait until the way down is done. A deal with decisions is `cfr_node`'s, each river a walk
-//! of its own; the all-in runouts of the turn's lines (one showdown per river card) are valued together, card by card
-//! (`runouts`), so that they share sweeps: alone, each has a table to itself. Safe code only.
+//! Before the river the deals wait until the way down is done. A deal with decisions is `cfr_node`'s, each card a walk
+//! of its own; the all-ins of the street's lines are valued together, board by board (`runouts.rs` has the boards), so that
+//! they share sweeps: alone, each has a table to itself. `all_in` does the same for one all-in, whoever walks and for any
+//! number of players. Safe code only.
 
 use std::cell::{Cell, RefCell};
 
 use rayon::prelude::*;
 
 use super::lanes;
+use super::runouts::{self, Final, Part};
 use super::scratch::Buf;
 use super::showdown::Route;
 use super::solver::{
-    both_own, both_theirs, cfr_node, learn, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
+    both_own, both_theirs, cfr_node, learn, opponents_empty, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
 };
-use super::solver::{chance_factor, chance_sum_rows, deal, values_both as both_values};
-use super::tree::{ChanceNode, Node, TerminalNode};
+use super::solver::{chance_factor, values_both as both_values};
+use super::tree::{Node, TerminalNode};
 use crate::cards::Card;
 use crate::simd::v;
-use crate::twins::Own;
+use crate::tree::Mirror;
+use crate::twins::{self, Own};
 
 /// Players of the lane kernels.
-const N: usize = 3;
+const LANE_PLAYERS: usize = 3;
 
-/// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows (a turn's count stops at its river deals,
+/// Most players of a walk (`tree::build`).
+const N: usize = 4;
+
+/// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows (the count stops at the next card's deals,
 /// which are walks of their own).
 pub(super) fn fits(node: &Node) -> bool {
     fn count(node: &Node, left: &mut usize) -> bool {
@@ -41,17 +47,16 @@ pub(super) fn fits(node: &Node) -> bool {
     count(node, &mut crate::kernel::phase_rows())
 }
 
-/// Whether `cfr` takes `node` as a whole subtree if it `fits`: a turn or river decision of a 3-player game without bunching weights
+/// Whether `cfr` takes `node` as a whole subtree if it `fits`: a decision of a 3-player game without bunching weights
 /// (they scale reaches per terminal), with the phases on (`kernel::phases`, the default).
 #[inline]
-pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
+pub(super) fn in_phases(ctx: &Ctx, node: &Node) -> bool {
     #[cfg(test)]
     if OFF.get() {
         return false;
     }
     matches!(node, Node::Action(_))
-        && ctx.n == N
-        && matches!(board.count_ones(), 4 | 5)
+        && ctx.n == LANE_PLAYERS
         && ctx.bunching.is_none()
         && crate::kernel::phases()
 }
@@ -139,37 +144,40 @@ fn spread(reach: &mut [f32], own: usize, below: usize, strat: &[f32], nh: usize)
     }
 }
 
-/// A river deal put off to the end of the way down: its chance node, the reaches there, where its values go.
+/// A deal put off to the end of the way down: its chance node, the reaches there, where its values go.
 struct Deal<C> {
     node: C,
     reach: [usize; N],
     out: usize,
 }
 
-impl<C> Deal<C> {
-    /// The same deal, its node seen as `node`.
-    fn at<D>(&self, node: D) -> Deal<D> {
-        Deal {
-            node,
-            reach: self.reach,
-            out: self.out,
+/// The all-ins of `deals`, by their payoffs, and the other deals.
+fn split<C>(deals: Vec<Deal<C>>, node: impl Fn(&C) -> &Node) -> (Vec<Deal<u32>>, Vec<Deal<C>>) {
+    let (mut ends, mut open) = (vec![], vec![]);
+    for d in deals {
+        match runouts::all_in(node(&d.node)) {
+            Some(pay) => ends.push(Deal { node: pay, reach: d.reach, out: d.out }),
+            None => open.push(d),
         }
     }
+    (ends, open)
 }
 
-/// `node`'s chance node when every card ends the hand (an all-in runout).
-fn runout(node: &Node) -> Option<&ChanceNode> {
-    match node {
-        Node::Chance(c) if c.children.iter().all(|n| matches!(n, Node::Terminal(_))) => Some(c),
-        _ => None,
-    }
-}
-
-/// The all-in runouts of `deals` and the other deals.
-fn split<C>(deals: Vec<Deal<C>>, node: impl Fn(&C) -> &Node) -> (Vec<Deal<C>>, Vec<Deal<C>>) {
-    deals
-        .into_iter()
-        .partition(|d| runout(node(&d.node)).is_some())
+/// The value of one all-in before the river for `trav` into `out` (payoffs `pay`, `runouts::all_in`).
+/// `measure`: as `values_both` counts it (`Ctx::left_out`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn all_in(ctx: &Ctx, pay: u32, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64, measure: bool, par: bool) {
+    let mut at = 0;
+    let end = Deal {
+        node: pay,
+        reach: std::array::from_fn(|p| {
+            let start = at;
+            at += reach.get(p).map_or(0, |r| r.len());
+            start
+        }),
+        out: 0,
+    };
+    Walk { ctx, trav, board, measure }.runouts(&[end], &reach.concat(), out, par);
 }
 
 /// `f` of each item, across threads when `par`, in order.
@@ -214,7 +222,7 @@ pub(super) fn values_both(
     best: &mut [f32],
     board: u64,
 ) {
-    let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| &reach[p][..]));
+    let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach.get(p).map_or(&[][..], |r| &r[..])));
     let w = Walk { ctx, trav, board, measure: true };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
@@ -230,17 +238,13 @@ pub(super) fn values_both(
     b.resize(vals.len(), 0.0);
     if !deals.is_empty() {
         let nt = avg.len();
-        let (allin, open) = split(deals, |n| n);
-        let allin: Vec<Deal<&ChanceNode>> = allin
-            .iter()
-            .filter_map(|d| runout(d.node).map(|c| d.at(c)))
-            .collect();
-        w.runouts(&allin, reach, vals, par);
-        for d in &allin {
+        let (ends, open) = split(deals, |n| n);
+        w.runouts(&ends, reach, vals, par);
+        for d in &ends {
             b[d.out..d.out + nt].copy_from_slice(&vals[d.out..d.out + nt]);
         }
         let done = each(open, par, |d: Deal<&Node>| {
-            let reach: Vec<Vec<f32>> = w.refs(reach, d.reach).iter().map(|r| r.to_vec()).collect();
+            let reach: Vec<Vec<f32>> = w.refs(reach, d.reach)[..ctx.n].iter().map(|r| r.to_vec()).collect();
             let (mut va, mut vb) = (vec![0.0; nt], vec![0.0; nt]);
             both_values(ctx, d.node, trav, &reach, &mut va, &mut vb, board);
             (d.out, va, vb)
@@ -267,7 +271,7 @@ pub(super) fn cfr(
     d: Disc,
     board: u64,
 ) {
-    let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach[p]));
+    let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach.get(p).copied().unwrap_or_default()));
     let w = Walk { ctx, trav, board, measure: false };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
@@ -276,15 +280,11 @@ pub(super) fn cfr(
     if !deals.is_empty() {
         let nt = out.len();
         let Scratch { reach, vals, .. } = &mut *s;
-        let (allin, open) = split(deals, |n| n);
-        let allin: Vec<Deal<&ChanceNode>> = allin
-            .iter()
-            .filter_map(|d| runout(d.node).map(|c| d.at(c)))
-            .collect();
-        w.runouts(&allin, reach, vals, par);
+        let (ends, open) = split(deals, |n| n);
+        w.runouts(&ends, reach, vals, par);
         let done = each(open, par, |x: Deal<&mut Node>| {
             let mut v = Buf::zeroed(nt);
-            cfr_node(ctx, x.node, trav, &w.refs(reach, x.reach), &mut v, d, board);
+            cfr_node(ctx, x.node, trav, &w.refs(reach, x.reach)[..ctx.n], &mut v, d, board);
             (x.out, v)
         });
         for (out, v) in done {
@@ -300,7 +300,7 @@ pub(super) fn cfr(
 
 impl Walk<'_> {
     fn hands(&self, p: usize) -> usize {
-        self.ctx.hands[p].len()
+        self.ctx.hands.get(p).map_or(0, Vec::len)
     }
 
     fn refs<'r>(&self, reach: &'r [f32], at: [usize; N]) -> [&'r [f32]; N] {
@@ -322,17 +322,13 @@ impl Walk<'_> {
         let (ctx, trav) = (self.ctx, self.trav);
         let nt = self.hands(trav);
         let refs = self.refs(&s.reach, at);
-        if refs
-            .iter()
-            .enumerate()
-            .any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0))
-        {
+        if opponents_empty(&refs[..ctx.n], trav) {
             // Unreached: `cfr_node`'s zero values, our decisions below still learn.
             cfr_node(
                 ctx,
                 node,
                 trav,
-                &refs,
+                &refs[..ctx.n],
                 &mut s.vals[out..out + nt],
                 d,
                 self.board,
@@ -351,7 +347,7 @@ impl Walk<'_> {
         }
         match node {
             Node::Terminal(t) => {
-                let route = ctx.terminal_route(t, trav, &refs, self.board);
+                let route = ctx.terminal_route(t, trav, &refs[..ctx.n], self.board);
                 s.jobs.push(Job {
                     pay: t.pay,
                     river: t.river,
@@ -384,89 +380,110 @@ impl Walk<'_> {
         }
     }
 
-    /// The values of the all-in runouts `deals` (`cfr_node` at each) into `vals`, river card by river card: a card's
-    /// showdowns of every line are jobs of one river.
-    fn runouts(&self, deals: &[Deal<&ChanceNode>], reach: &[f32], vals: &mut [f32], par: bool) {
+    /// The values of the all-ins before the river `ends` (their payoffs, `TerminalNode::pay`) into `vals`, board by board (`Ctx::runouts`): a board's
+    /// showdowns of every line are jobs of one river, so that they share sweeps.
+    fn runouts(&self, ends: &[Deal<u32>], reach: &[f32], vals: &mut [f32], par: bool) {
+        if ends.is_empty() {
+            return;
+        }
         let ctx = self.ctx;
         let nt = self.hands(self.trav);
-        // A turn's lines deal the same rivers.
-        for same in deals.chunk_by(|a, b| a.node.cards[..] == b.node.cards[..]) {
-            let cards: Vec<(usize, Card)> =
-                same[0].node.cards.iter().copied().enumerate().collect();
-            let rivers = each(cards, par, |(i, card)| {
-                let w = Walk {
-                    ctx,
-                    trav: self.trav,
-                    board: self.board | 1 << card,
-                    measure: false, // (no card comes after this one)
-                };
-                let mut s = SCRATCH.with_borrow_mut(|s| s.pop()).unwrap_or_default();
-                s.jobs.clear();
-                let mut ra = 0;
-                if s.vals.len() < same.len() * nt {
-                    s.vals.resize(same.len() * nt, 0.0);
-                }
-                for (k, d) in same.iter().enumerate() {
-                    let at = std::array::from_fn(|p| {
-                        let n = self.hands(p);
-                        let at = take(&mut s.reach, &mut ra, n);
-                        let row = &mut s.reach[at..at + n];
-                        row.copy_from_slice(&reach[d.reach[p]..d.reach[p] + n]);
-                        for &h in &ctx.card_hands[p][card as usize] {
-                            row[h as usize] = 0.0;
-                        }
-                        at
-                    });
-                    let Node::Terminal(t) = &d.node.children[i] else {
-                        unreachable!("an all-in runout")
-                    };
-                    let route = ctx.terminal_route(t, self.trav, &w.refs(&s.reach, at), w.board);
-                    s.jobs.push(Job {
-                        pay: t.pay,
-                        river: t.river,
-                        reach: at,
-                        out: k * nt,
-                        route,
-                    });
-                }
-                w.terminals(&mut s, false);
-                let mut out = s.vals[..same.len() * nt].to_vec();
-                for row in out.chunks_exact_mut(nt) {
-                    for &h in &ctx.card_hands[self.trav][card as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                }
-                SCRATCH.with_borrow_mut(|v| v.push(s));
-                out
+        let runouts = &ctx.runouts[&self.board];
+        let parts = each(runouts.parts.iter().collect(), par, |part: &Part| {
+            let finals = each(part.finals.iter().collect(), par, |end: &Final| {
+                let w = Walk { board: end.board, ..*self };
+                w.showdowns(ends, end, reach)
             });
-            let f = chance_factor(ctx, self.board);
-            let mut rows = Buf::zeroed(rivers.len() * nt);
-            for (k, d) in same.iter().enumerate() {
-                for (row, river) in rows.chunks_exact_mut(nt).zip(&rivers) {
-                    row.copy_from_slice(&river[k * nt..(k + 1) * nt]);
+            let mut sums = Buf::zeroed(ends.len() * nt);
+            for (k, (end, sum)) in ends.iter().zip(sums.chunks_exact_mut(nt)).enumerate() {
+                let row = |i: usize| &finals[i][k * nt..(k + 1) * nt];
+                let own = if self.measure { self.left_out(part, end, reach) } else { Own::NONE };
+                sum.copy_from_slice(row(0));
+                for i in 1..finals.len() {
+                    sum.iter_mut().zip(row(i)).for_each(|(o, &x)| *o += x);
                 }
-                let out = &mut vals[d.out..d.out + nt];
-                let own = if self.measure { self.left_out(d, reach) } else { Own::NONE };
-                chance_sum_rows(ctx, d.node, self.trav, &rows, |k| own.row(k).map(|r| &r[..]), out);
-                out.iter_mut().for_each(|o| *o *= f);
+                for (i, twin) in part.twins.iter().enumerate() {
+                    let v = own.row(i).map_or(row(twin.of), |r| &r[..]);
+                    sum.iter_mut().zip(ctx.suits.hands(twin.change, self.trav)).for_each(|(o, &h)| *o += v[h as usize]);
+                }
             }
+            sums
+        });
+        let mut factor = runouts.orders;
+        let mut board = self.board;
+        for &card in &runouts.parts[0].finals[0].cards {
+            factor *= chance_factor(ctx, board);
+            board |= 1 << card;
+        }
+        for (k, end) in ends.iter().enumerate() {
+            let out = &mut vals[end.out..end.out + nt];
+            out.copy_from_slice(&parts[0][k * nt..(k + 1) * nt]);
+            for sums in &parts[1..] {
+                out.iter_mut().zip(&sums[k * nt..(k + 1) * nt]).for_each(|(o, &x)| *o += x);
+            }
+            out.iter_mut().for_each(|o| *o *= factor);
         }
     }
 
-    /// The left-out cards of an all-in runout whose twin does not stand for them.
-    fn left_out(&self, d: &Deal<&ChanceNode>, reach: &[f32]) -> Own<Vec<f32>> {
-        if d.node.iso.is_empty() {
-            return Own::NONE;
+    /// The values of the all-ins `ends` on one board (`self.board`), one row of hands after the other; 0 for hands the board's cards take.
+    fn showdowns(&self, ends: &[Deal<u32>], on: &Final, reach: &[f32]) -> Vec<f32> {
+        let ctx = self.ctx;
+        let nt = self.hands(self.trav);
+        let mut s = SCRATCH.with_borrow_mut(|s| s.pop()).unwrap_or_default();
+        s.jobs.clear();
+        let mut used = 0;
+        if s.vals.len() < ends.len() * nt {
+            s.vals.resize(ends.len() * nt, 0.0);
         }
-        let reach: Vec<Vec<f32>> = self.refs(reach, d.reach).iter().map(|r| r.to_vec()).collect();
-        self.ctx.left_out(d.node, self.trav, &reach, |child, card, reach| {
-            let nt = self.hands(self.trav);
-            let (mut v, mut best) = (vec![0.0; nt], vec![0.0; nt]);
-            both_values(self.ctx, child, self.trav, &deal(self.ctx, reach, card), &mut v, &mut best, self.board | 1 << card);
-            for &h in &self.ctx.card_hands[self.trav][card as usize] {
-                v[h as usize] = 0.0;
-            }
-            v
+        for (k, end) in ends.iter().enumerate() {
+            let at = std::array::from_fn(|p| {
+                let n = self.hands(p);
+                let at = take(&mut s.reach, &mut used, n);
+                let row = &mut s.reach[at..at + n];
+                row.copy_from_slice(&reach[end.reach[p]..end.reach[p] + n]);
+                self.take_out(p, &on.cards, row);
+                at
+            });
+            let t = TerminalNode { pay: end.node, river: on.river, active: 0 };
+            let route = ctx.terminal_route(&t, self.trav, &self.refs(&s.reach, at)[..ctx.n], self.board);
+            s.jobs.push(Job { pay: end.node, river: on.river, reach: at, out: k * nt, route });
+        }
+        self.terminals(&mut s, false);
+        let mut out = s.vals[..ends.len() * nt].to_vec();
+        out.chunks_exact_mut(nt).for_each(|row| self.take_out(self.trav, &on.cards, row));
+        SCRATCH.with_borrow_mut(|v| v.push(s));
+        out
+    }
+
+    /// 0 for player `p`'s hands that hold one of `cards`.
+    fn take_out(&self, p: usize, cards: &[Card], row: &mut [f32]) {
+        for &h in self.ctx.card_hands.get(p).iter().flat_map(|by_card| cards.iter().flat_map(|&c| &by_card[c as usize])) {
+            row[h as usize] = 0.0;
+        }
+    }
+
+    /// The boards of `part` whose twin does not stand for them, because an opponent comes to this all-in in another way with the twins of a hand.
+    fn left_out(&self, part: &Part, end: &Deal<u32>, reach: &[f32]) -> Own<Vec<f32>> {
+        let ctx = self.ctx;
+        let twins = part.twins.iter().map(|t| Mirror { card: part.finals[t.of].cards[0], rep: t.of, pair: t.change });
+        let others: Vec<usize> = (0..ctx.n).filter(|&p| p != self.trav).collect();
+        let refs = self.refs(reach, end.reach);
+        let opponents: Vec<&[f32]> = others.iter().map(|&p| refs[p]).collect();
+        // (From the priced board's hands to this one's.)
+        let back = |i: usize, change: u8| ctx.suits.back(change, others[i]);
+        twins::left_out(&opponents, back, twins, &ctx.apart, |m, changed| {
+            let mut reach = vec![];
+            let at = std::array::from_fn(|p| {
+                let at = reach.len();
+                if let Some(i) = others.iter().position(|&o| o == p) {
+                    reach.extend_from_slice(&changed[i]);
+                } else {
+                    reach.resize(at + self.hands(p), 0.0);
+                }
+                at
+            });
+            let on = &part.finals[m.rep];
+            Walk { board: on.board, ..*self }.showdowns(&[Deal { node: end.node, reach: at, out: 0 }], on, &reach)
         })
     }
 
@@ -474,7 +491,10 @@ impl Walk<'_> {
     /// river solved on its own; terminals are nearly all of a river walk).
     fn terminals(&self, s: &mut Scratch, par: bool) {
         // (kernel, opponents, river); kernels without a lane form (0) are valued one by one.
+        // So is everything with bunching weights, which `terminal_refs` puts in.
+        let bunching = self.ctx.bunching.is_some();
         let key = |j: &Job| match j.route {
+            _ if bunching => (0, 0, 0, j.river),
             Route::TwoWay { l, d, om } => (1 + flat(&om) as u8, l, d, j.river),
             Route::Sweep { j: a, k: b, .. } => (3, a, b, j.river),
             Route::Semi { j: a, k: b, .. } => (4, a, b, j.river),
@@ -558,7 +578,7 @@ impl Walk<'_> {
                 ctx,
                 &t,
                 self.trav,
-                &self.refs(reach, j.reach),
+                &self.refs(reach, j.reach)[..ctx.n],
                 &mut one,
                 self.board,
             );
@@ -664,11 +684,7 @@ impl Walk<'_> {
     ) {
         let nt = self.hands(self.trav);
         let refs = self.refs(&s.reach, at);
-        if refs
-            .iter()
-            .enumerate()
-            .any(|(p, r)| p != self.trav && r.iter().all(|&x| x == 0.0))
-        {
+        if opponents_empty(&refs[..self.ctx.n], self.trav) {
             s.vals[out..out + nt].fill(0.0);
             s.steps.push(Step::Leaf);
             return;
@@ -684,7 +700,7 @@ impl Walk<'_> {
         }
         match node {
             Node::Terminal(t) => {
-                let route = self.ctx.terminal_route(t, self.trav, &refs, self.board);
+                let route = self.ctx.terminal_route(t, self.trav, &refs[..self.ctx.n], self.board);
                 s.jobs.push(Job {
                     pay: t.pay,
                     river: t.river,

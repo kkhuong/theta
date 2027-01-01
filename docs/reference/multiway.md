@@ -329,10 +329,14 @@ the same bits as before:
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
   evaluated once. `Game::gains` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
-- River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
+- An all-in before the river is priced once per board (`multiway/runouts.rs`): a turn and a river card make the same board in either order, so a flop all-in
+  has 1,176 boards and not 2,352, and boards that are suit twins are priced once over both cards together (344 on a flop of one suit with ranges that do not
+  tell the other suits apart). Three and four players, any payoffs, with bunching too. Where an opponent plays suit twins apart, a check prices each
+  twin board by itself. The tree keeps every card in its order, for the readers.
+- The subtrees of a street are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
   kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,
-  `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
+  `sweep_u`, `semi`, `folded_showdown`); before the river, the all-ins of all lines share the sweeps of each board. Each
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
   by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV

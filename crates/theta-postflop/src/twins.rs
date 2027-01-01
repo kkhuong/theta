@@ -45,7 +45,8 @@ fn same_under(reach: &[f32], swap: &[u32]) -> bool {
 /// Asks, at a deal of a measuring walk, for which left-out cards the twin's row stands.
 ///
 /// `opponents`: the reach of every player but the one being valued; `swap(i, pair)`: the swap table of the `i`-th of them.
-/// `left`: the cards left out (`Mirror::rep` names the twin). Where all opponents equal themselves under a card's swap the twin's row
+/// `left`: the cards left out (`Mirror::rep` names the twin; `Mirror::pair` is asked of `swap` only, so a caller may number more suit changes than
+/// swaps, up to 31: then `swap` leads from the twin's hands to the left-out card's). Where all opponents equal themselves under a card's swap the twin's row
 /// stands. Else `walk(card, reaches)` values the twin's subtree with every opponent's hands swapped, which is the left-out
 /// card's own subtree in the twin's frame, and `apart` counts the card. Rows come back in the order of `left`, so a sum over
 /// them does not depend on the threads.
@@ -57,9 +58,9 @@ pub(crate) fn left_out<'a, R: Send>(
     walk: impl Fn(Mirror, &[Vec<f32>]) -> R + Sync,
 ) -> Own<R> {
     // A bit per swap: asked once per deal. A dead-card river (`IDENTITY_PAIR`) swaps nothing.
-    let (mut asked, mut parted) = (1u8 << IDENTITY_PAIR, 0u8);
+    let (mut asked, mut parted) = (1u32 << IDENTITY_PAIR, 0u32);
     for m in left.clone() {
-        let bit = 1u8 << m.pair;
+        let bit = 1u32 << m.pair;
         if asked & bit == 0 {
             asked |= bit;
             if !opponents.iter().enumerate().all(|(i, r)| same_under(r, swap(i, m.pair))) {

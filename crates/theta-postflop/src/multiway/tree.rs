@@ -570,6 +570,15 @@ impl Node {
         }
     }
 
+    /// The work of a walk below it (`solver::alloc`'s measure; 0 at an end, which is never shared out).
+    pub fn work(&self) -> u64 {
+        match self {
+            Node::Action(a) => a.work,
+            Node::Chance(c) => c.work,
+            Node::Terminal(_) => 0,
+        }
+    }
+
     pub fn children_mut(&mut self) -> &mut [Node] {
         match self {
             Node::Action(a) => &mut a.children,
