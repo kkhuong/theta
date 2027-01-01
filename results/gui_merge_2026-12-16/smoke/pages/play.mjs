@@ -37,7 +37,7 @@ export default async function (t) {
   check('custom ante fields', anteBb && !anteBb.closest('[hidden]'));
   input(anteBb, '0.5');
   segBtn('BB ante').click();
-  check('custom BB ante 0.5bb: 100/200(100)', text('.pl-blinds') === '100/200(100)', text('.pl-blinds'));
+  check('custom BB ante 0.5bb: 100/200 BB ante 100', text('.pl-blinds') === '100/200 BB ante 100', text('.pl-blinds'));
   check('typing the ante kept the stack', $('input[aria-label="Stack in bb"]').value === '30');
   segBtn('Live (BB ante)').click();
   check('live: 100/200(200), custom fields hidden', text('.pl-blinds') === '100/200(200)' && !!anteBb.closest('[hidden]'), text('.pl-blinds'));
