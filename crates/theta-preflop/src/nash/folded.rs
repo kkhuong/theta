@@ -73,8 +73,7 @@ impl End {
 /// `run` of every job, on [`crate::resources::threads`] threads; each job on one, so the results do not depend on how many.
 pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Result<Vec<T>, theta_runtime::error::Error> {
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(jobs.len());
-    let stop = crate::interrupt::flag();
-    let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
+    let stopped = crate::interrupt::asker();
     if threads <= 1 {
         return jobs.iter().map(|job| { crate::interrupt::check()?; Ok(run(job)) }).collect();
     }

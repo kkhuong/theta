@@ -92,9 +92,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let equity = call.equity()?;
     let pot = call.pot;
-    if pot < 0.0 {
-        return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
-    }
     let players = &call.players;
     let given = amounts(call, &equity)?;
     let grain = counted(call, &given)?;
@@ -104,9 +101,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         }
     }
     theta_study::spots::resolved::countable(given.iter().map(|x| x.1.abs()), grain)?;
-    if let Some(x) = call.round_to.filter(|x| *x <= 0.0) {
-        return Err(format!("round_to {x}: a number of chips above 0"));
-    }
     let next_hands = equity.plays_next_hands();
     let tournament = !matches!(equity, EquityArgs::ChipEv { .. });
     let steps = [call.round_to, call.caps.as_ref().and_then(|c| c.bet_increment)];
@@ -132,9 +126,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let all_in = players.iter().any(|p| p.stack == 0.0);
     let counts = tournament || all_in;
     let of_folded = call.folded_invested.as_deref().unwrap_or(&[]);
-    if of_folded.iter().any(|x| *x < 0.0) {
-        return Err("'folded_invested' can't be negative".into());
-    }
     if all_in && !of_folded.is_empty() && players.iter().all(|p| p.invested.is_none()) {
         return Err("folded_invested without invested: say what each player in the pot put in too".into());
     }
@@ -150,16 +141,10 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         _ => None,
     };
     for (i, p) in call.players.iter().enumerate() {
-        if p.stack < 0.0 {
-            return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
-        }
         stacks.push(units(p.stack));
         ranges.push(range_of(&players[i], i)?);
         player_menus.push(menus(p.bets.as_ref(), &default_menus)?);
         sit_out.push(p.sit_out.unwrap_or(false));
-        if p.invested.is_some_and(|x| x < 0.0) {
-            return Err("'invested' can't be negative".into());
-        }
         invested.push(match share {
             Some(x) => units(p.stack + x) - units(p.stack),
             None => units(p.invested.unwrap_or(0.0)),
@@ -242,16 +227,8 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let (model, eq_rake) = equity_model(equity, start.len(), grain)?;
     let prizes = !matches!(model, EquityModel::ChipEv { .. });
     let typed = call.rake.as_ref().map(|r| (r.fraction, Some(r.cap.unwrap_or(f64::INFINITY))));
-    let rake = match theta_study::spots::resolved::rake_of(typed, eq_rake.map(|(fraction, cap)| (fraction, Some(cap))), prizes)? {
-        Some((f, c)) => {
-            let c = c.unwrap_or(f64::INFINITY);
-            if !(0.0..=1.0).contains(&f) || c < 0.0 {
-                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
-            }
-            Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
-        }
-        None => None,
-    };
+    let rake = theta_study::spots::resolved::rake_of(typed, eq_rake.map(|(fraction, cap)| (fraction, Some(cap))), prizes)?
+        .map(|(fraction, cap)| RakeRule { fraction, cap: cap.filter(|c| c.is_finite()).map_or(i64::MAX / 4, units) });
     let blinds = call.blinds()?;
     if next_hands && !blinds.named {
         warnings.push(Warning { code: "blinds_not_given", message: blinds::not_named() });

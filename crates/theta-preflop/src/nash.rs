@@ -512,8 +512,7 @@ impl EndSet {
         if let Some(fgs) = &valuation.fgs {
             fgs.prepare_ends(setup, &states, valuation.model.bounty());
         }
-        let stop = crate::interrupt::flag();
-        let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
+        let stopped = crate::interrupt::asker();
         let cores = crate::resources::threads_for(crate::tuning::Workload::Nash);
         // Few results: one at a time, each with FGS's own threads for the next hands.
         let threads = if total < 2 * cores { 1 } else { cores };
@@ -1505,8 +1504,7 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) -> Res
     }
     work.append(&mut rows);
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
-    let stop = crate::interrupt::flag();
-    let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
+    let stopped = crate::interrupt::asker();
     if threads <= 1 {
         work.iter_mut().take_while(|_| !stopped()).for_each(|w| w.run(table, compat));
         return crate::interrupt::check();

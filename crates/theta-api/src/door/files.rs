@@ -58,6 +58,12 @@ fn of(operation: &str) -> impl Iterator<Item = (Option<&'static str>, &'static s
     })
 }
 
+/// Whether the table has the operation's field.
+#[cfg(test)]
+pub(super) fn asks(operation: &str, field: &str) -> bool {
+    of(operation).any(|(inside, name, _)| inside.is_none() && name == field)
+}
+
 /// Writes `overwrite` into the operation's schema, beside each field that names a file it writes.
 /// (Without a default: those are part of the solve cache's keys and of a spot's fingerprint.)
 pub(super) fn document(operation: &str, schema: &mut Value) {

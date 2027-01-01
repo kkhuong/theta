@@ -84,10 +84,10 @@ fn numbers_and_words_are_never_bent() {
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth_3way": 1.7}), &["1.7"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth": 1.5}), &["1.5"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1.7, "big_blind": 2, "small_blind": 1, "ante": 0}}), &["1.7"]),
-        ("equity", json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [50], "other_bounty": -1}), &["bounties must be non-negative"]),
+        ("equity", json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [50], "other_bounty": -1}), &["equity.other_bounty must be at least 0"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 4, "small_blind": 5, "ante": 0}}), &["next_level: small_blind (5) is larger than big_blind (4)"]),
-        ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["bounties must be non-negative"]),
-        ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["bounties must be non-negative"]),
+        ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["equity.bounty.amount must be at least 0"]),
+        ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["equity.bounty.bounties.2 must be at least 0"]),
         ("players.0.sit_out", json!("yes"), &["yes"]),
         ("players.0.name", json!(7), &["7"]),
         ("bets.allin", json!("yes"), &["yes"]),
@@ -200,7 +200,7 @@ fn a_typed_third_is_in_the_file_as_typed() {
 #[test]
 fn a_list_is_no_object() {
     for (path, value) in [
-        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
+        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
         ("equity", json!(["icm", [50, 30, 20]])), ("equity.bounty", json!(["knockout", 5])), ("locks", json!([["", "a", {"x": "QQ"}]])),
     ] {
         let e = solve(&with(&spot(), &[(path, value.clone())])).unwrap_err();

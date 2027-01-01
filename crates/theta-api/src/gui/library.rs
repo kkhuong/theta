@@ -241,35 +241,35 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
         "ranges" => {
             let (root, done) = own_file::change(path, |root| {
                 let done = match a.action.as_str() {
-                "import" => {
-                    let [from] = &a.from[..] else { return Err("import of ranges takes one file in `from`".into()) };
-                    let count = organize::import_ranges(root, &read(from)?).map_err(|e| format!("Failed to import ranges from file:\n{from} ({e})"))?;
-                    Done {
-                        changed: true,
-                        // HRC names "Custom/Imported" whatever the folder is called.
-                        note: if theta_preflop::compat::hrc() {
-                            format!("{count} ranges were successfully imported into the Custom/Imported category.")
-                        } else {
-                            let folder = root.folders.last().and_then(|f| f.name.clone()).unwrap_or_default();
-                            format!("{count} ranges were successfully imported into the Custom/{folder} category.")
-                        },
-                        extra: vec![("imported", json!(count))],
+                    "import" => {
+                        let [from] = &a.from[..] else { return Err("import of ranges takes one file in `from`".into()) };
+                        let count = organize::import_ranges(root, &read(from)?).map_err(|e| format!("Failed to import ranges from file:\n{from} ({e})"))?;
+                        Done {
+                            changed: true,
+                            // HRC names "Custom/Imported" whatever the folder is called.
+                            note: if theta_preflop::compat::hrc() {
+                                format!("{count} ranges were successfully imported into the Custom/Imported category.")
+                            } else {
+                                let folder = root.folders.last().and_then(|f| f.name.clone()).unwrap_or_default();
+                                format!("{count} ranges were successfully imported into the Custom/{folder} category.")
+                            },
+                            extra: vec![("imported", json!(count))],
+                        }
                     }
-                }
-                // A range on the clipboard is pasted as "Copied Range" (`aE.e()` tries that first).
-                "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t, theta_preflop::compat::mode()).is_some()) => {
-                    let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default(), theta_preflop::compat::mode()).expect("just parsed");
-                    let selected = a.selected.as_deref().map(Address::parse).transpose()?;
-                    let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_preflop::range::format_range(&range)) };
-                    let at = organize::add_item(root, selected.as_ref(), item, false)?;
-                    Done { changed: true, note: String::new(), extra: vec![("created", json!(at.text())), ("pasted", json!(1))] }
-                }
-                _ => act(root, &a, false, &|a| {
-                    let text = a.range.as_deref().ok_or("add needs `range`")?;
-                    let range = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("not a valid range")?;
-                    Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
-                })?,
-            };
+                    // A range on the clipboard is pasted as "Copied Range" (`aE.e()` tries that first).
+                    "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t, theta_preflop::compat::mode()).is_some()) => {
+                        let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default(), theta_preflop::compat::mode()).expect("just parsed");
+                        let selected = a.selected.as_deref().map(Address::parse).transpose()?;
+                        let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_preflop::range::format_range(&range)) };
+                        let at = organize::add_item(root, selected.as_ref(), item, false)?;
+                        Done { changed: true, note: String::new(), extra: vec![("created", json!(at.text())), ("pasted", json!(1))] }
+                    }
+                    _ => act(root, &a, false, &|a| {
+                        let text = a.range.as_deref().ok_or("add needs `range`")?;
+                        let range = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("not a valid range")?;
+                        Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
+                    })?,
+                };
                 Ok((done.changed, done))
             })?;
             (range_tree(&root, &mut Vec::new(), &mut lines), done)
@@ -277,36 +277,36 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
         "structures" => {
             let (root, done) = own_file::change(path, |root| {
                 let done = match a.action.as_str() {
-                "import" => {
-                    if a.from.is_empty() {
-                        return Err("import needs the files in `from`".into());
+                    "import" => {
+                        if a.from.is_empty() {
+                            return Err("import needs the files in `from`".into());
+                        }
+                        let mut texts = Vec::new();
+                        for from in &a.from {
+                            let text = read(from)?;
+                            structure::parse_structures(&text).map_err(|e| format!("Failed to import structures from file:\n{from} ({e})"))?;
+                            texts.push(text);
+                        }
+                        let count = organize::import_structures(root, &texts)?;
+                        Done {
+                            changed: true,
+                            note: format!("{count} structures were successfully imported into the Custom/Imported category."),
+                            extra: vec![("imported", json!(count))],
+                        }
                     }
-                    let mut texts = Vec::new();
-                    for from in &a.from {
-                        let text = read(from)?;
-                        structure::parse_structures(&text).map_err(|e| format!("Failed to import structures from file:\n{from} ({e})"))?;
-                        texts.push(text);
-                    }
-                    let count = organize::import_structures(root, &texts)?;
-                    Done {
-                        changed: true,
-                        note: format!("{count} structures were successfully imported into the Custom/Imported category."),
-                        extra: vec![("imported", json!(count))],
-                    }
-                }
-                _ => act(root, &a, true, &|a| {
-                    let given = a.structure.as_ref().ok_or("add needs `structure`")?;
-                    let mut s = TournamentStructure::from_json(given)?;
-                    if let Some(name) = &a.name {
-                        s.set_name(name);
-                    }
-                    if s.raw_name.is_none() {
-                        s.set_name("New Structure");
-                    }
-                    // The editor files a copy (`StructureManagerEditor.b(StructureFolder, int, TournamentStructure)`).
-                    <StructureFolder as Folder>::copy_item(&s)
-                })?,
-            };
+                    _ => act(root, &a, true, &|a| {
+                        let given = a.structure.as_ref().ok_or("add needs `structure`")?;
+                        let mut s = TournamentStructure::from_json(given)?;
+                        if let Some(name) = &a.name {
+                            s.set_name(name);
+                        }
+                        if s.raw_name.is_none() {
+                            s.set_name("New Structure");
+                        }
+                        // The editor files a copy (`StructureManagerEditor.b(StructureFolder, int, TournamentStructure)`).
+                        <StructureFolder as Folder>::copy_item(&s)
+                    })?,
+                };
                 Ok((done.changed, done))
             })?;
             (structure_tree(&root, &mut Vec::new(), &mut lines), done)

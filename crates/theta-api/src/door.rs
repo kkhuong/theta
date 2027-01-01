@@ -53,6 +53,7 @@ const INSIDE: &[(&str, &str, &str)] = &[
     ("preflop_trust", "hand", "nash"),
     ("preflop_memory", "nash", "nash"),
     ("tree_preview", "nash", "nash"),
+    ("hand_config", "nash", "nash"),
 ];
 
 fn schema_of(operation: &str) -> Option<&'static Value> {

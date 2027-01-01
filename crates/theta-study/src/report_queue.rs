@@ -35,10 +35,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 const DONE_KEPT: usize = 20;
 const PACES_KEPT: usize = 50;
 
-/// The report this program is at.
 /// What a report is asked of.
 const REPORT: &str = "postflop_report";
 
+/// The report this program is at.
 struct Running {
     of: Waiting,
     cancel: Arc<AtomicBool>,

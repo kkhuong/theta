@@ -34,12 +34,15 @@ const NUMBERS: &[Row] = &[
     (&["big_blind"], COUNT, "The big blind, in chips."),
     (&["small_blind"], COUNT, "The small blind, in chips."),
     (&["ante"], COUNT, "The ante, in chips."),
-    (&["stack", "stacks", "table_stacks", "other_stacks", "others", "starting_stack", "average", "total_chips", "structure_chips", "chips"], COUNT, "Chips."),
+    (&["stacks", "starting_stack", "average", "total_chips", "structure_chips"], Above(0.0), "Chips."),
+    // (0: a player who is all-in already.)
+    (&["stack", "table_stacks", "other_stacks", "others", "chips"], COUNT, "Chips."),
     (&["invested", "folded_invested"], COUNT, "Chips put in before the spot starts."),
     (&["to"], COUNT, "Chips."),
-    (&["max_bet", "max_bet_total", "min_bet", "bet_increment", "round_to"], COUNT, "Chips."),
+    (&["max_bet", "max_bet_total", "min_bet", "bet_increment", "round_to"], Above(0.0), "Chips."),
     (&["parts_of_a_chip"], From(1.0), "Parts of a chip."),
-    (&["payouts", "extra", "prize_pool", "seat_value", "bounties", "bounty", "amount"], COUNT, "In the unit of the prizes."),
+    (&["payouts", "extra", "prize_pool", "bounties", "bounty", "amount"], COUNT, "In the unit of the prizes."),
+    (&["seat_value"], Above(0.0), "In the unit of the prizes."),
     (&["other_bounty"], COUNT, "The bounty of each player at the other tables, in the unit of the prizes."),
     (&["ante_bb"], SHARE, "Big blinds."),
     (&["to_bb", "depth_bb", "effective_bb", "max_effective_bb", "max_push_bb", "min_bb", "max_bb", "min_buyin", "max_buyin"], COUNT, "Big blinds."),
@@ -66,9 +69,9 @@ const NUMBERS: &[Row] = &[
     (&["max_active", "depth", "depth_3way", "detail_depth", "buckets"], COUNT, "0 or more."),
     // How long and how exact.
     (&["accuracy", "target_exploitability", "target"], COUNT, "% of the pot."),
-    (&["target_ci"], COUNT, "HRC's convergence indicator, in chips."),
+    (&["target_ci"], Above(0.0), "HRC's convergence indicator, in chips."),
     (&["floor_pct"], AboveUpTo(0.0, 100.0), "% of the pot."),
-    (&["iterations", "max_iterations", "min_iterations", "equilibrium_iterations"], COUNT, "Iterations."),
+    (&["iterations", "max_iterations", "min_iterations", "equilibrium_iterations", "until_iteration"], COUNT, "Iterations."),
     (&["check_every", "ci_interval"], COUNT, "Iterations between two looks at the accuracy."),
     (&["checks"], Between(2.0, 50.0), "Checks."),
     (&["smooth"], From(1.0), "Checks."),
@@ -76,6 +79,8 @@ const NUMBERS: &[Row] = &[
     (&["band_pp"], COUNT, "Percentage points."),
     (&["sweep", "steps"], COUNT, "0 or more."),
     (&["trace"], COUNT, "Iterations."),
+    (&["spike_grace"], COUNT, "A share of the iterations."),
+    (&["mccfr_samples"], From(1.0), "Deals for each player in an iteration."),
     (&["time_ms"], COUNT, "Milliseconds."),
     (&["level_hands"], COUNT, "Hands."),
     (&["level_minutes"], COUNT, "Minutes."),
@@ -85,7 +90,7 @@ const NUMBERS: &[Row] = &[
     // Places, people and lists.
     (
         &[
-            "action", "node", "open", "selected", "equity_action", "equity_node", "response_action", "response_node", "player", "players", "players_min", "players_max", "min_players",
+            "action", "node", "open", "selected", "equity_action", "equity_node", "response_action", "response_node", "player", "players", "seat", "players_min", "players_max", "min_players",
             "max_players", "hand", "id", "index", "limit", "lines", "max_postflop", "scope", "min_n", "first_hand",
         ],
         COUNT,

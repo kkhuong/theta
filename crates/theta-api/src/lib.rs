@@ -357,7 +357,7 @@ pub fn operations() -> Vec<Operation> {
                           bounties), node locks, estimate_only first. Returns each player's EV and best-response gain \
                           and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
                           how far from one it is.",
-            input_schema: postflop::multiway_schema(),
+            input_schema: postflop::multiway::schema(),
         },
         Operation {
             name: "postflop_load_multiway",

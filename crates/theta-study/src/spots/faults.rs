@@ -90,7 +90,7 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
     let folded = super::bunching::folded_hands(a.bunching.as_ref())?;
     let n = flops.len();
     let mut refused = None;
-    let suits_alike = e.tree_inputs().1.iter().all(|r| tells_no_suits(&r.0)) && a.bunching.is_none();
+    let suits_alike = e.tree_inputs().1.iter().all(theta_postflop::bunching::suit_symmetric) && a.bunching.is_none();
     for (flop, weight) in flops {
         let board = theta_postflop::cards::parse_board(&flop)?;
         let is_it = |other: &(String, f64)| theta_postflop::cards::parse_board(&other.0).is_ok_and(|b| crate::flopsets::same_flop(&b, &board, suits_alike));
@@ -119,15 +119,6 @@ pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealab
         )),
         _ => Ok(out),
     }
-}
-
-/// Whether the hands of every class are in a range (1326 weights) equally often, whatever their suits.
-fn tells_no_suits(range: &[f32]) -> bool {
-    let mut of_class = [None; theta_preflop::hands::NUM_CLASSES];
-    range.iter().enumerate().all(|(i, w)| {
-        let (a, b) = theta_postflop::cards::combo_cards(i);
-        *of_class[theta_preflop::hands::class_of_cards(a, b)].get_or_insert(w) == w
-    })
 }
 
 /// "2 flops left out: Kh7d2c, KsKd2c (Kh7d2c: ..)", from a report's `skipped_flops`.

@@ -119,7 +119,7 @@ pub struct StructureArgs {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    bounty_type: Option<String>,
+    bounty_type: Option<BountyArg>,
     #[serde(default)]
     bounty: Option<f64>,
     #[serde(default)]
@@ -156,15 +156,29 @@ fn read_structure(text: &str) -> Result<TournamentStructure, String> {
     found.ok_or_else(|| format!("\"{t}\" is neither a list of prizes, JSON, nor a built-in structure (see the structures operation)"))
 }
 
+/// A structure's bounty mode as an argument names it.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum BountyArg {
+    None,
+    Ko,
+    Pko,
+}
+
+impl From<BountyArg> for BountyType {
+    fn from(a: BountyArg) -> BountyType {
+        match a {
+            BountyArg::None => BountyType::None,
+            BountyArg::Ko => BountyType::Ko,
+            BountyArg::Pko => BountyType::Pko,
+        }
+    }
+}
+
 pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     let mut s = read_structure(&a.structure)?;
-    if let Some(t) = &a.bounty_type {
-        s.bounty_type = Some(match t.as_str() {
-            "none" => BountyType::None,
-            "ko" => BountyType::Ko,
-            "pko" => BountyType::Pko,
-            _ => return Err("bounty_type must be none, ko or pko".into()),
-        });
+    if let Some(t) = a.bounty_type {
+        s.bounty_type = Some(t.into());
     }
     if a.bounty.is_some() {
         s.bounty = a.bounty;
@@ -174,11 +188,6 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     }
     if a.chips.is_some() {
         s.chips = a.chips;
-    }
-    for x in [s.bounty, s.progressive_factor, s.chips].into_iter().flatten() {
-        if !x.is_finite() || x < 0.0 {
-            return Err("bounty, progressive_factor and chips must be non-negative numbers".into());
-        }
     }
     if s.bounty_type.is_none() {
         return Err("the structure's bountyType is not one of NONE, KO, PKO".into());

@@ -96,9 +96,6 @@ impl MoreOptions {
         save_viewer: Option<String>,
         own: Option<OwnRules>,
     ) -> Result<Self, String> {
-        if target_ci.is_some_and(|t| !(t > 0.0)) {
-            return Err("target_ci must be a positive number".into());
-        }
         let add_branch = match add {
             None => None,
             Some(add) => {

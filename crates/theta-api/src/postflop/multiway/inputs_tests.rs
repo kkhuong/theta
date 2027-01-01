@@ -112,7 +112,7 @@ fn a_call_is_refused_past_the_edge_and_not_before() {
         list(&call(fine));
     }
     for (bad, why) in [
-        (json!({"pot": -1}), "negative"), (json!({"pot": 0}), "pot"), (put_in([-1.0, 4.0, 4.0]), "can't be negative"), (rake(0.05, -1.0), "cap of at least 0"), (rake(1.5, 1.0), "between 0 and 1"),
+        (json!({"pot": 0}), "pot"), (rake(1.5, 1.0), "between 0 and 1"),
         (put_in([4.0, 4.0, 5.0]), "put in 13 and the pot is 12"), (json!({"equity": {"model": "continuation", "payouts": [50, 30, 20]}}), "unknown equity model continuation"),
     ] {
         // (As it is solved: a pot of nothing is refused when the game is built.)

@@ -235,8 +235,9 @@ pub fn rake() -> Fault {
     .field("rake")
 }
 
-pub fn rake_and_prizes() -> Fault {
-    say(Code::Rake, "Rake is for cash games; a tournament with prizes has none.", "Take the rake out, or choose chip EV.").field("rake")
+pub fn rake_and_prizes() -> Error {
+    const WHY: &str = "Rake is for cash games; a tournament with prizes has none.";
+    say(Code::Rake, WHY, "Take the rake out, or choose chip EV.").field("rake").error(WHY)
 }
 
 // ---------------------------------------------------------------- tournaments

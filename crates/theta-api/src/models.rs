@@ -105,7 +105,7 @@ fn trust_schema() -> Value {
         "properties": {
             "hand": {"type": "object", "description": "nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}."},
             "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "One level (default: hand.models.trust, else 1)."},
-            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "items": {"type": "number"}},
+            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "minItems": 1, "items": {"type": "number", "minimum": 0, "maximum": 1}},
         }
     })
 }
@@ -157,9 +157,6 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         Some(Sweep::Usual(true)) => SWEEP.to_vec(),
         Some(Sweep::Levels(levels)) => levels,
     };
-    if levels.is_empty() || levels.iter().any(|p| !(0.0..=1.0).contains(p)) {
-        return Err("trust levels are between 0 and 1".into());
-    }
     let hero = hero.ok_or("hand.models needs seats and a hero (the seat that exploits the models)")?;
     hand["models"]["trust"] = json!(levels[0]);
     let a: crate::nash::NashArgs = crate::parse(&hand)?;

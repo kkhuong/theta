@@ -128,8 +128,9 @@ fn the_types_say_what_the_server_answers() {
     seen.push(("Question", get(&format!("/api/jobs/{}/arguments", listed[0]["id"]))));
     seen.extend(listed.into_iter().map(|work| ("Work", work)));
 
-    let hand = |stack: u32| json!({"stacks": [1000, stack, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 5});
-    for args in [hand(1000), hand(0)] {
+    // (An ante that takes everything leaves no decision: the session fails as it builds.)
+    let hand = |ante: u32| json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": ante, "ante_type": "regular", "iterations": 5});
+    for args in [hand(0), hand(5000)] {
         let id = post("/api/live", args)["session"]
             .as_str()
             .unwrap()

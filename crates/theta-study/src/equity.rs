@@ -268,9 +268,6 @@ impl EquityArgs {
             EquityArgs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
                 check_payouts(&payouts)?;
                 check_bounty(&bounty, other_bounty)?;
-                if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                    return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
-                }
                 let method = match method {
                     MttMethodArg::Auto => crate::defaults::now().mtt_method,
                     MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
@@ -285,14 +282,8 @@ impl EquityArgs {
                 }
             }
             EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
-                if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
-                    return Err("a satellite needs at least one seat and a positive seat_value".into());
-                }
                 if seats > 1_000_000 {
                     return Err("a satellite has at most a million seats".into());
-                }
-                if extra.iter().any(|x| !x.is_finite() || *x < 0.0) {
-                    return Err("extra must be non-negative numbers".into());
                 }
                 check_bounty(&bounty, other_bounty)?;
                 if let Some(MilestoneArgs { target }) = milestone {
@@ -557,7 +548,7 @@ pub fn schema() -> Value {
                     "rake": {
                         "type": "object", "additionalProperties": false, "required": ["fraction", "cap"],
                         "properties": {
-                            "fraction": {"type": "number", "description": "Share of the pot, e.g. 0.05."},
+                            "fraction": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "Share of the pot, e.g. 0.05."},
                             "cap": {"type": "number", "description": "Largest rake per hand, in chips."},
                             "type": {
                                 "enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full",
@@ -577,12 +568,12 @@ pub fn schema() -> Value {
                     "seats": {"type": "integer", "minimum": 1, "description": "Places that win a seat."},
                     "seat_value": {"type": "number"},
                     "extra": {"type": "array", "items": {"type": "number"}, "default": []},
-                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
+                    "other_stacks": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
                     "bounty": bounty,
                     "other_bounty": {"type": "number", "default": 0},
                     "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
                                   "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
-                                  "properties": {"target": {"type": "number"}}}
+                                  "properties": {"target": {"type": "number", "exclusiveMinimum": 0}}}
                 }
             },
             {
@@ -591,7 +582,7 @@ pub fn schema() -> Value {
                 "properties": {
                     "model": {"const": "mtt_icm"},
                     "payouts": {"type": "array", "items": {"type": "number"}, "description": "All prizes from first place down."},
-                    "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players at the other tables, in chips."},
+                    "other_stacks": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Stacks of the players at the other tables, in chips."},
                     "bounty": bounty,
                     "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
                     "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."}

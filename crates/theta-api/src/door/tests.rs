@@ -48,7 +48,23 @@ fn a_value_that_means_nothing_is_refused_with_its_name() {
     assert!(refused("postflop_solve", spot("time_limit", json!(-1))).starts_with("time_limit must be "));
     assert_eq!(refused("postflop_solve", spot("cache", json!("false"))), "cache must be true or false, not the text \"false\"");
     assert_eq!(refused("nash", json!({"stacks": [1, 1], "big_blind": "100"})), "big_blind must be a number, not the text \"100\"");
-    assert_eq!(refused("nash", json!({"stacks": [1, -1]})), "stacks.1 must be at least 0, not -1");
+    assert_eq!(refused("nash", json!({"stacks": [1, -1]})), "stacks.1 must be above 0, not -1");
+    // Three players and more: the same words.
+    let seat = |stack: f64, invested: f64| json!({"stack": stack, "range": "QQ", "invested": invested});
+    let three = |more: Value| {
+        let mut call = json!({"board": "KcQd7h4s2c", "pot": 12, "ante": 0, "players": [seat(20.0, 4.0), seat(20.0, 4.0), seat(20.0, 4.0)]});
+        call.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call
+    };
+    for (more, says) in [
+        (json!({"pot": -1}), "pot must be above 0"), (json!({"folded_invested": [-1]}), "folded_invested.0 must be at least 0"), (json!({"round_to": 0}), "round_to must be above 0"),
+        (json!({"players": [seat(-1.0, 4.0), seat(20.0, 4.0)]}), "players.0.stack must be at least 0"), (json!({"players": [seat(20.0, -1.0), seat(20.0, 4.0)]}), "players.0.invested must be at least 0"),
+        (json!({"rake": {"fraction": 1.5, "cap": 1}}), "rake.fraction must be at least 0 and at most 1"), (json!({"rake": {"fraction": 0.05, "cap": -1}}), "rake.cap must be at least 0"),
+    ] {
+        assert!(refused("postflop_solve_multiway", three(more)).starts_with(says), "{says}");
+    }
+    let capped = json!({"stacks": [1, 1], "tree": {"type": "general", "max_bet": -1}});
+    assert!(refused("nash", capped).starts_with("tree.max_bet must be above 0"));
     assert_eq!(refused("nash", json!({"seed": 1.5})), "seed must be a whole number, not 1.5");
     assert!(refused("postflop_solve", spot("oop_range", json!({"gtow": {"combos": true}}))).starts_with("oop_range.gtow"));
     // Fields that stand beside a choice of forms.
@@ -153,4 +169,122 @@ fn a_live_session_has_the_same_door() {
     assert_eq!(std::fs::read_to_string(&notes).unwrap(), "my notes");
     crate::live::save(&id, &json!({"path": notes, "overwrite": true})).unwrap();
     crate::live::close(&id);
+}
+
+/// A limit stands in the schema alone: a number at its very edge is taken by the operation too. (Just past it the door has refused it: one that the operation
+/// refuses itself is a second limit for the same number.) Each call is whole but for the number that is tried.
+#[test]
+fn no_operation_has_a_limit_of_its_own() {
+    let river = json!({"board": "KcQd7h4s2c", "pot": 12, "stack": 20, "ante": 0, "oop_range": "KK,65s", "ip_range": "QQ", "max_iterations": 2, "threads": 1, "device": "cpu", "cache": false});
+    let hand = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 1, "threads": 1});
+    let with = |base: &Value, more: Value| {
+        let mut all = base.clone();
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    let three = json!({"board": "KcQd7h4s2c", "pot": 12, "ante": 0, "iterations": 1, "threads": 1, "device": "cpu", "cache": false, "players": [
+        {"stack": 20, "range": "KK", "invested": 4}, {"stack": 20, "range": "QQ", "invested": 4}, {"stack": 20, "range": "77", "invested": 4}]});
+    let satellite = json!({"model": "satellite", "seats": 1, "seat_value": 10, "extra": [4], "other_stacks": [500]});
+    let mtt = json!({"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": [500, 400]});
+    let calls = [
+        ("postflop_solve", with(&river, json!({"rake": {"fraction": 0.05, "cap": 3}, "caps": {"max_bet": 10}}))),
+        ("postflop_solve_multiway", with(&three, json!({"rake": {"fraction": 0.05, "cap": 3}, "caps": {"max_bet": 10}}))),
+        ("postflop_solve_multiway", with(&three, json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "folded_invested": [0]}))),
+        ("nash", hand.clone()),
+        ("nash", with(&hand, json!({"equity": satellite}))),
+        ("nash", with(&hand, json!({"equity": mtt}))),
+        ("nash", with(&hand, json!({"tree": {"type": "general", "max_bet": 500}}))),
+        ("nash", with(&hand, json!({"engine": "monte_carlo", "iterations": 10, "target_ci": 5}))),
+        ("icm", json!({"stacks": [5, 4, 3], "payouts": [50, 30, 20]})),
+        ("bubble_factors", json!({"stacks": [1000, 800, 500], "equity": {"model": "icm", "payouts": [50, 30]}})),
+        ("mtt_stacks", json!({"stacks": [10, 20, 30], "other_stacks": [10], "bounties": [1, 1, 1], "total_chips": 200})),
+        ("range", json!({"range": "AA", "fill": 0.5})),
+        ("structure", json!({"structure": "50,30,20", "bounty": 1})),
+        ("preflop_trust", json!({"hand": with(&hand, json!({"models": {"seats": {"BB": "station"}, "hero": "SB"}})), "trust": 0.5})),
+    ];
+    // What one number means for another stays with the operation: an effective stack of 0 is for an estimate only.
+    const TOGETHER: &[(&str, &str)] = &[("postflop_solve", "/stack")];
+    let mut own = Vec::new();
+    for (operation, call) in calls {
+        let took = crate::call(operation, &call);
+        assert!(took.is_ok(), "{operation} {call}: {}", took.err().unwrap_or_default());
+        for (at, edge) in edges(schema_of(operation).unwrap(), &call).into_iter().filter(|(at, _)| !TOGETHER.contains(&(operation, at))) {
+            let mut tried = call.clone();
+            *tried.pointer_mut(&at).unwrap_or_else(|| panic!("{at}")) = edge.clone();
+            if let Err(e) = crate::call(operation, &tried) {
+                own.push(format!("{operation} {at} = {edge}: {e}"));
+            }
+        }
+    }
+    assert!(own.is_empty(), "{}", own.join("\n"));
+}
+
+/// The numbers of a call with the edges of what their schema takes, each by its place.
+fn edges(schema: &Value, call: &Value) -> Vec<(String, Value)> {
+    fn walk(schema: &Value, v: &Value, at: &str, out: &mut Vec<(String, Value)>) {
+        for form in forms(schema).filter(|form| is_kind(v, form) && names_it(v, form)) {
+            match v {
+                Value::Number(_) => {
+                    let inside = |name: &str, by: f64| form[name].as_f64().map(|edge| if edge.fract() == 0.0 && by == 0.0 { json!(edge as i64) } else { json!(edge + by) });
+                    out.extend([inside("minimum", 0.0), inside("maximum", 0.0)].into_iter().flatten().map(|edge| (at.to_string(), edge)));
+                }
+                Value::Object(m) => m.iter().for_each(|(k, x)| if let Some(of) = schema::field(form, k) { walk(of, x, &format!("{at}/{k}"), out) }),
+                Value::Array(l) => if let (Some(of), Some(x)) = (entries(form), l.last()) { walk(of, x, &format!("{at}/{}", l.len() - 1), out) },
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(schema, call, "", &mut out);
+    out
+}
+
+/// An operation that writes a file asks before it writes over one: a field of these names is in the table, or here with who asks.
+#[test]
+fn every_file_that_is_written_is_asked_for() {
+    const WRITTEN: [&str; 4] = ["save", "save_viewer", "output", "save_to"];
+    const ELSEWHERE: &[(&str, &str)] = &[
+        ("structure.save_to", "a list, which is added to"), ("postflop_ladder.save_to", "a folder, with names of its own"), ("model_from_vault.save", "true or false"), ("tune.save", "true or false"),
+    ];
+    let mut missing = Vec::new();
+    for op in crate::operations() {
+        for name in properties(&op.input_schema).into_iter().flat_map(|p| p.keys()).filter(|k| WRITTEN.contains(&k.as_str())) {
+            let at = format!("{}.{name}", op.name);
+            if !files::asks(op.name, name) && !ELSEWHERE.iter().any(|e| e.0 == at) {
+                missing.push(at);
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Objects whose fields their schema leaves open, and who holds them. (Arguments of another operation: [`INSIDE`].)
+const OPEN: &[(&str, &str)] = &[
+    (".tree.settings", "a script's own settings"), ("nash.models.seats", "models::preflop: a profile's name or its numbers"), ("tracker_import.rows", "rows of somebody's database"),
+    ("postflop_solve.runout_bets", "spots::runout: cards as names"), (".bunching.read_from", "what a file names its ranges by"), ("postflop_solve_multiway.save_settings", "kept as it is"),
+    ("hand_config.settings", "HRC's own file"), ("library_edit.structure", "theta-library: a structure as HRC writes it"), ("postflop_report.villain_model.model", "models: a profile"),
+    ("my_hands.ranges", "ranges by the names of roles"), ("practice_", "a round or an item as it was answered"), ("postflop_report_save.", "a report as it was answered"), ("fast_pack.pack", "packs: each spot by its own operation's door"),
+    ("spot_fingerprint.args", "compared, not solved"), ("play_", "theta-play: the game as it was answered, its settings checked"), ("model_save.profile", "models: a profile"), ("postflop_play_as_model.model", "models: a profile"),
+];
+
+/// The door sees as far as the schema says: an object whose fields it does not name takes anything.
+#[test]
+fn every_object_names_its_fields() {
+    fn walk(schema: &Value, at: &str, dark: &mut Vec<String>) {
+        if kinds(schema).contains(&Kind::Object) && !forms(schema).any(|f| properties(f).is_some() || f.get("additionalProperties").is_some_and(Value::is_object)) {
+            dark.push(at.into());
+        }
+        for form in forms(schema) {
+            properties(form).into_iter().flatten().for_each(|(k, s)| walk(s, &format!("{at}.{k}"), dark));
+            [entries(form), form.get("additionalProperties")].into_iter().flatten().for_each(|s| walk(s, &format!("{at}[]"), dark));
+            alternatives(form).filter(|_| form != schema).into_iter().flatten().for_each(|s| walk(s, at, dark));
+        }
+    }
+    let mut dark = Vec::new();
+    for op in crate::operations() {
+        walk(&op.input_schema, op.name, &mut dark);
+    }
+    let open = |at: &String| OPEN.iter().any(|o| at.contains(o.0)) || INSIDE.iter().any(|(op, field, _)| *at == format!("{op}.{field}"));
+    dark.retain(|at| !open(at));
+    assert_eq!(dark, [""; 0]);
 }

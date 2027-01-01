@@ -184,7 +184,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("rake", json!({"fraction": 1.5})),
             "rake",
             "rake.fraction",
-            "at most 1, not 1.5",
+            "below 1, not 1.5",
         ),
         (
             "postflop_solve",
@@ -285,8 +285,8 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "nash",
             nash(json!({"stacks": [1000, 0, 1000]})),
             "stacks",
-            "stacks",
-            "must be a positive number of chips",
+            "stacks.1",
+            "stacks.1 must be above 0",
         ),
         (
             "nash",
@@ -408,7 +408,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
         addr,
         "POST",
         "/api/live",
-        &nash(json!({"stacks": [1000, 0, 1000]})),
+        &nash(json!({"ante": 5000, "ante_type": "regular"})),
     );
     let s = wait(
         addr,
@@ -503,7 +503,7 @@ fn a_failed_job_keeps_what_was_said() {
         (Some("pot"), Some("stack"))
     );
     // Live sessions keep theirs too.
-    let hand = json!({"stacks": [1000, 0, 1000], "big_blind": 100, "small_blind": 50, "ante": 0});
+    let hand = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 5000, "ante_type": "regular"});
     let (_, l) = ask(addr, "POST", "/api/live", &hand);
     let live = format!("/api/live/{}", l["session"].as_str().unwrap());
     let said = |v: &Value| ["error", "code", "field", "plain", "fix"].map(|k| v[k].clone());

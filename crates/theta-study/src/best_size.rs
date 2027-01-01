@@ -165,7 +165,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 None => table.push((flop, w, vec![(s, ev, ex)])),
             }
         }
-        if control::current().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+        if control::cancelled() {
             break;
         }
     }

@@ -921,7 +921,7 @@ pub fn solve_schema() -> Value {
                             "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
-                     "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
+                     "properties": {"fraction": {"type": "number", "minimum": 0, "exclusiveMaximum": 1, "description": "e.g. 0.05"},
                                     "cap": {"type": "number", "description": "Largest rake per hand, in chips (default none)."},
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,

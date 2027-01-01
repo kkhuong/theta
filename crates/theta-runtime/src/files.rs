@@ -303,8 +303,7 @@ pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), Error> {
 /// A path that begins with `~/`, as a shell would read it: in the home folder. (None: it does not, or there is no home.)
 pub fn in_home(path: &str) -> Option<String> {
     let rest = path.strip_prefix("~/")?;
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).filter(|h| !h.is_empty())?;
-    Some(PathBuf::from(home).join(rest).to_string_lossy().into_owned())
+    Some(crate::cache::home()?.join(rest).to_string_lossy().into_owned())
 }
 
 /// Whether a save may go to `path` now: its folder is there and takes a new file, no folder has its name, and a file that is there is not

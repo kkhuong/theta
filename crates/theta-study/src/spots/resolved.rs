@@ -283,7 +283,7 @@ pub fn rake_of(rake: Option<Share>, equity: Option<Share>, prizes: bool) -> Resu
     }
     let one = rake.or(equity);
     if prizes && one.is_some_and(|(fraction, _)| fraction != 0.0) {
-        return Err(said::rake_and_prizes().error("Rake is for cash games; a tournament with prizes has none."));
+        return Err(said::rake_and_prizes());
     }
     Ok(one)
 }

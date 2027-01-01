@@ -73,9 +73,6 @@ pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
 /// range editor brought it to a share of all hands.
 pub(crate) fn fill(a: &crate::RangeArgs, current: &range::Range) -> Result<range::Range, String> {
     let share = a.fill.expect("fill is given");
-    if !(0.0..=1.0).contains(&share) {
-        return Err("fill: a share of all hands between 0 and 1".into());
-    }
     let filler = match &a.ranking {
         None => RankedFiller::sklansky(),
         Some(values) => {

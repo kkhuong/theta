@@ -106,7 +106,7 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Stacks in chips before posting, in action order, ending with the blinds: \
                                 [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]."
             },
-            "big_blind": {"type": "number"},
+            "big_blind": {"type": "number", "exclusiveMinimum": 0},
             "small_blind": {"type": "number"},
             "ante": {"type": "number", "minimum": 0, "description": "In chips; 0: none. It is never assumed."},
             "ante_type": {
