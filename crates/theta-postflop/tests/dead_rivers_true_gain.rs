@@ -444,7 +444,7 @@ fn every_reader_answers_at_a_merged_river() {
                 assert_eq!(groups, b.smallest_groups(), "{p}");
                 for action in 0..a.actions().len() {
                     let of = |at: &OpenDecision| -> Vec<Vec<f64>> {
-                        let values = at.values(&[action], &groups, PlaysOn::AsSolved);
+                        let values = at.values(&[action], &groups, PlaysOn::AsSolved).unwrap();
                         let dealt = |row: &Vec<f32>| row.iter().zip(&at.met).map(|(&x, met)| x as f64 / met).collect();
                         values.iter().map(dealt).collect()
                     };

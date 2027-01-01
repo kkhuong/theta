@@ -21,8 +21,6 @@ pub mod matrix;
 pub mod preflop;
 use theta_runtime::error::{invalid_arguments, Context, Error};
 use theta_runtime::err;
-/// Hand grading, shared with theta-study's My Hands.
-pub use theta_grade as review;
 pub mod rules;
 pub mod session;
 pub mod solve;

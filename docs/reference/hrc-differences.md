@@ -513,7 +513,7 @@ postflop calculation the port made with it.
   text so far); the all-in raise is written as the whole stack, the part nobody can call coming
   back as an uncalled bet. The written files read back with Theta's PokerStars reader with
   their stacks and actions, and their books balance.
-- **Line statistics** (`mc/linestats.rs`, `line_stats.rs`). HRC: "PFR" and "VPIP" count
+- **Line statistics** (`theta-study/src/linestats/sampling.rs`). HRC: "PFR" and "VPIP" count
   raises and calls on every street; "WTSD" calls it a showdown when two players who acted did not
   fold, whether or not the river was reached, and ignores players without a decision (all-in from
   the blinds); the action at the sampled decision is drawn by a different rule than every later

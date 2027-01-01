@@ -1,6 +1,7 @@
 //! `open_decision.rs`: many groups a walk against one at a time, groups that add up to the whole range, twins that a turn parts.
 
 use super::PlaysOn;
+use crate::bunching::{Bunching, BunchingMethod};
 use crate::bunching_spots;
 use crate::cards::{card_str, parse_board};
 use crate::range::Range;
@@ -52,11 +53,11 @@ fn many_groups_a_walk_give_the_numbers_of_one() {
                 let at = g.open_decision(path).unwrap();
                 let groups = at.smallest_groups();
                 assert!(groups.len() > 48, "{board}: one walk takes them all");
-                let answers = at.next(&[1]).expect("he can answer a bet").1.len();
+                let answers = at.next(&[1]).unwrap().expect("he can answer a bet").1.len();
                 let bet_and_answers = (0..answers).map(|answer| vec![1, answer]);
                 for after in [vec![0], vec![1]].into_iter().chain(bet_and_answers) {
-                    let many = at.values(&after, &groups, PlaysOn::AsSolved);
-                    let one = at.values_group_by_group(&after, &groups);
+                    let many = at.values(&after, &groups, PlaysOn::AsSolved).unwrap();
+                    let one = at.values_group_by_group(&after, &groups).unwrap();
                     let bits = |values: &[Vec<f32>]| -> Vec<u32> {
                         values.iter().flatten().map(|x| x.to_bits()).collect()
                     };
@@ -88,7 +89,7 @@ fn the_groups_add_up_to_the_range() {
             let mut checked = 0;
             for action in 0..at.actions().len() {
                 let sum = |plays_on| {
-                    let values = at.values(&[action], &groups, plays_on);
+                    let values = at.values(&[action], &groups, plays_on).unwrap();
                     move |h: usize| values.iter().map(|group| group[h] as f64).sum::<f64>()
                 };
                 let by_best = sum(PlaysOn::Best {
@@ -161,8 +162,8 @@ fn a_turn_that_breaks_a_swap_parts_the_twins() {
             .map(|group| group.iter().map(|&p| hand_at(p)).collect())
             .collect();
         let (x, y) = (
-            a.values(&[0], &groups, PlaysOn::AsSolved),
-            b.values(&[0], &same, PlaysOn::AsSolved),
+            a.values(&[0], &groups, PlaysOn::AsSolved).unwrap(),
+            b.values(&[0], &same, PlaysOn::AsSolved).unwrap(),
         );
         for (x, y) in x.iter().zip(&y) {
             for h in 0..a.hands(a.player).len() {
@@ -174,4 +175,31 @@ fn a_turn_that_breaks_a_swap_parts_the_twins() {
             }
         }
     }
+}
+
+/// What the tree or the bunching weights cannot answer is refused: an action the decision does not have, one after the betting is over, none at
+/// all, and the best play with weights that only a walk per group knows.
+#[test]
+fn what_cannot_be_answered_is_refused() {
+    let mut g = game("Ks9d5c2h2d", false);
+    let folded = [Range::parse("22+,A2s+,KTs+,QTs+,ATo+").unwrap()];
+    let weights = Bunching::new(&folded, &g.cfg.board, BunchingMethod::Separable).unwrap();
+    g.set_bunching(&weights).unwrap();
+    g.iterate();
+    let at = g.open_decision("r:0").unwrap();
+    let groups = at.smallest_groups();
+    for after in [&[][..], &[9], &[1, 9], &[1, 1, 0]] {
+        assert!(at.next(after).is_err(), "next {after:?}");
+        assert!(at.strategy_after(after).is_err(), "strategy {after:?}");
+        let values = at.values(after, &groups, PlaysOn::AsSolved);
+        assert!(values.is_err(), "values {after:?}");
+    }
+    assert!(at.plays_on_well(9, 0.0).is_err());
+    assert!(!at.knows_best_play());
+    let as_solved = vec![false; at.met.len()];
+    let as_solved = &as_solved;
+    assert!(at
+        .values(&[0], &groups, PlaysOn::Best { as_solved })
+        .is_err());
+    assert!(at.values(&[0], &groups, PlaysOn::AsSolved).is_ok());
 }

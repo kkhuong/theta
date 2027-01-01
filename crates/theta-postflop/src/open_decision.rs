@@ -18,6 +18,7 @@ use crate::bunching::BunchingMethod;
 use crate::cards::Card;
 use crate::tree::{live_pairs, Action, ActionNode};
 use rayon::prelude::*;
+use theta_runtime::err;
 use theta_runtime::error::Error;
 
 /// How many groups one walk of the tree carries. Every walk works out the best reply to the whole range anew, so a wide batch shares it among many
@@ -103,12 +104,12 @@ impl<'g> OpenDecision<'g> {
     }
 
     /// Who acts after the actions `after` (by their places, from this decision on), and what he can do; None: the betting of
-    /// the street or the hand is over.
-    pub fn next(&self, after: &[usize]) -> Option<(usize, &'g [Action])> {
-        match self.follow(after).0 {
+    /// the street or the hand is over. Refused, here and below: actions that the tree does not have.
+    pub fn next(&self, after: &[usize]) -> Result<Option<(usize, &'g [Action])>, Error> {
+        Ok(match self.follow(after)?.0 {
             Node::Action(a) => Some((a.player, &a.actions)),
             _ => None,
-        }
+        })
     }
 
     /// The actions here.
@@ -117,11 +118,11 @@ impl<'g> OpenDecision<'g> {
     }
 
     /// The average strategy of the decision after `after` (`actions x hands`), where there is one.
-    pub fn strategy_after(&self, after: &[usize]) -> Option<Vec<f32>> {
-        match self.follow(after).0 {
+    pub fn strategy_after(&self, after: &[usize]) -> Result<Option<Vec<f32>>, Error> {
+        Ok(match self.follow(after)?.0 {
             Node::Action(a) => Some(self.game.average_at(a)),
             _ => None,
-        }
+        })
     }
 
     /// What the pot at the start of the tree is worth to the player, in the units of the values.
@@ -175,7 +176,7 @@ impl<'g> OpenDecision<'g> {
     }
 
     /// Whether [`PlaysOn::Best`] can be asked for: not with the bunching weights that only the walk of one group at a time
-    /// knows (every method but the marginal one). There the values are always by the average strategy.
+    /// knows (every method but the marginal one). There [`Self::values`] refuses it.
     pub fn knows_best_play(&self) -> bool {
         let bunching = self.game.t.bunching.as_deref();
         bunching.is_none_or(|b| b.method == BunchingMethod::Marginal)
@@ -189,12 +190,15 @@ impl<'g> OpenDecision<'g> {
         after: &[usize],
         groups: &[Vec<usize>],
         plays_on: PlaysOn<'_>,
-    ) -> Vec<Vec<f32>> {
+    ) -> Result<Vec<Vec<f32>>, Error> {
         if !self.knows_best_play() {
-            return self.values_group_by_group(after, groups);
+            return match plays_on {
+                PlaysOn::AsSolved => self.values_group_by_group(after, groups),
+                PlaysOn::Best { .. } => Err("the best play against a part of the range is not known with these bunching weights, only with the marginal ones".into()),
+            };
         }
         let (game, player) = (self.game, self.player);
-        let (node, reach) = self.follow(after);
+        let (node, reach) = self.follow(after)?;
         let hands = self.hands(player).len();
         let pay = game.pay_at(&self.board);
         let whole = match plays_on {
@@ -205,7 +209,7 @@ impl<'g> OpenDecision<'g> {
             }),
         };
         let masks = group_walk::masks(&game.t, player);
-        groups
+        Ok(groups
             .par_chunks(GROUPS_A_WALK)
             .flat_map_iter(|batch| {
                 let mut offsets = vec![0usize];
@@ -234,7 +238,7 @@ impl<'g> OpenDecision<'g> {
                     .map(<[f32]>::to_vec)
                     .collect::<Vec<_>>()
             })
-            .collect()
+            .collect())
     }
 
     /// [`Self::values`] by the average strategy, with a walk of the tree for each group: the plain way, which knows every
@@ -243,22 +247,22 @@ impl<'g> OpenDecision<'g> {
         &self,
         after: &[usize],
         groups: &[Vec<usize>],
-    ) -> Vec<Vec<f32>> {
-        let (node, reach) = self.follow(after);
-        groups
+    ) -> Result<Vec<Vec<f32>>, Error> {
+        let (node, reach) = self.follow(after)?;
+        Ok(groups
             .par_iter()
             .map(|group| {
                 let mut only = vec![0f32; reach.len()];
                 group.iter().for_each(|&hand| only[hand] = reach[hand]);
                 self.values_against(node, &only, true)
             })
-            .collect()
+            .collect())
     }
 
     /// Per hand of the player, whether after the action `action` its own play from there on loses no more than `may_lose`
     /// (per hand dealt) against the best reply to the other player's whole range. Suit twins alike: the walks read one from the other.
-    pub fn plays_on_well(&self, action: usize, may_lose: f64) -> Vec<bool> {
-        let (node, reach) = self.follow(&[action]);
+    pub fn plays_on_well(&self, action: usize, may_lose: f64) -> Result<Vec<bool>, Error> {
+        let (node, reach) = self.follow(&[action])?;
         let [own, best] =
             [true, false].map(|as_solved| self.values_against(node, &reach, as_solved));
         let mut well: Vec<bool> = own
@@ -268,7 +272,7 @@ impl<'g> OpenDecision<'g> {
             .map(|((own, best), met)| (best - own) as f64 <= may_lose * met)
             .collect();
         super::decisions::twin_class(&self.game.t, self.player, &self.board).all_or_none(&mut well);
-        well
+        Ok(well)
     }
 
     /// The player's values at `node` against `reach`, by his average strategy or by the best reply.
@@ -288,25 +292,28 @@ impl<'g> OpenDecision<'g> {
     }
 
     /// The node after the actions `after`, and the other player's reach there.
-    fn follow(&self, after: &[usize]) -> (&'g Node, Vec<f32>) {
+    fn follow(&self, after: &[usize]) -> Result<(&'g Node, Vec<f32>), Error> {
         let other = 1 - self.player;
         let mut reach = self.reach[other].clone();
         let (mut at, mut node) = (Some(self.node), None);
         for &action in after {
-            let a = at.expect("an action after the betting is over");
+            let a = at.ok_or("an action after the betting of the street or the hand is over")?;
+            let next = a
+                .children
+                .get(action)
+                .ok_or_else(|| err!("action {action}: the decision has {}", a.children.len()))?;
             if a.player == other {
                 let strategy = self.game.average_at(a);
                 let row = &strategy[action * reach.len()..][..reach.len()];
                 reach.iter_mut().zip(row).for_each(|(r, s)| *r *= s);
             }
-            let next = &a.children[action];
             at = match next {
                 Node::Action(a) => Some(a),
                 _ => None,
             };
             node = Some(next);
         }
-        (node.expect("at least one action"), reach)
+        Ok((node.ok_or("at least one action is needed")?, reach))
     }
 }
 

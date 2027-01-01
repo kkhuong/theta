@@ -6,7 +6,7 @@
 #
 # Two rules:
 #   1 A tests-only feature (FEATURES below) is turned on by no crate: it stands in a Cargo.toml only where it is made, in `required-features` of an
-#     example, test or benchmark, and under [dev-dependencies]. Not among the defaults, not in a dependency, not in another feature.
+#     example, test or benchmark, and under [dev-dependencies]. Not in the [workspace.dependencies] of them all, not among the defaults, not in a dependency, not in another feature.
 #   2 In the solver crates, a module or function named as such a twin (NAMES below) is compiled for tests only: a `#[cfg(..)]` with `test` in it
 #     stands before it, or it is in a file or module that is.
 # What it cannot see: a slow twin under another name. Name it with one of the words.
@@ -27,7 +27,7 @@ turned_on() {
     { sub(/(^|[ \t])#.*/, "") }
     table ~ /dev-dependencies/ { next }
     /^ *required-features *=/ { next }
-    { for (i = 1; i <= n; i++) if ($0 ~ "\"([a-z-]+/)?" feature[i] "\"") print FILENAME ": " table " turns on \"" feature[i] "\", which is for tests only" }
+    { for (i = 1; i <= n; i++) if ($0 ~ "[\"\047]([a-z0-9_-]+[?]?/)?" feature[i] "[\"\047]") print FILENAME ": " table " turns on \"" feature[i] "\", which is for tests only" }
   ' "$@"
 }
 
@@ -41,8 +41,8 @@ compiled_in() {
     /^ *#\[cfg\((any\(|all\()?test[,)]/ { pending = 1; whole = ($0 ~ /^#/); next }
     pending && /^ *#/ { next }
     pending { pending = 0; if (whole && $0 ~ /\{ *$/) skip = 1; next }
-    /^ *(pub(\([a-z]+\))? )?(mod|fn) / {
-      item = $0; sub(/^ *(pub(\([a-z]+\))? )?(mod|fn) /, "", item); sub(/[^A-Za-z0-9_].*/, "", item)
+    /^ *(pub *(\([^)]*\))? +)?((const|async|unsafe|extern( +"[^"]*")?) +)*(mod|fn) / {
+      item = $0; sub(/^ *(pub *(\([^)]*\))? +)?((const|async|unsafe|extern( +"[^"]*")?) +)*(mod|fn) +/, "", item); sub(/[^A-Za-z0-9_].*/, "", item)
       for (i = 1; i <= n; i++) if (index("_" item "_", "_" name[i] "_")) print FILENAME ":" FNR ": " item " is compiled into the program: put #[cfg(any(test, feature = \"reference\"))] before it"
     }' "$@"
 }
@@ -53,10 +53,14 @@ if [ "${1:-}" = --self-test ]; then
 [features]
 default = ["reference"]
 fast = ["theta-postflop/reference"]
+faster = ["theta-postflop?/reference"]
 reference = []
 # "reference"
 [dependencies]
 theta-postflop = { path = "../theta-postflop", features = ["checked-kernels"] }
+theta-preflop = { path = "../theta-preflop", features = ['reference'] }
+[workspace.dependencies]
+theta-postflop = { path = "crates/theta-postflop", features = ["reference"] }
 [dev-dependencies]
 theta-postflop = { path = "../theta-postflop", features = ["reference"] }
 [[example]]
@@ -76,16 +80,19 @@ impl Game {
 }
 #[cfg(feature = "gpu")]
 fn naive_sum() {}
+pub const fn naive_a() {}
+pub unsafe fn naive_b() {}
+pub(in crate::solver) fn naive_c() {}
 #[cfg(test)]
 mod tests {
     fn naive() {}
 }
 X
   got="$(turned_on "$T/Cargo.toml" | sed 's/.*toml: //; s/ turns.*//' | tr '\n' ' ')$(compiled_in "$T/a.rs" | sed 's/.*a\.rs:\([0-9]*\):.*/\1/' | tr '\n' ' ')"
-  [ "$got" = "[features] [features] [dependencies] 2 10 13 " ] && echo "tests-only code in a program found, in tests not: ok" || { echo "self-test: $got"; exit 1; }
+  [ "$got" = "[features] [features] [features] [dependencies] [dependencies] [workspace.dependencies] 2 10 13 14 15 16 " ] && echo "tests-only code in a program found, in tests not: ok" || { echo "self-test: $got"; exit 1; }
   exit 0
 fi
 
-FAULTS=$(turned_on crates/*/Cargo.toml
+FAULTS=$(turned_on Cargo.toml crates/*/Cargo.toml
   compiled_in $(find crates/theta-postflop/src crates/theta-preflop/src -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '/reference\.rs$' | sort))
 [ -z "$FAULTS" ] || { printf '%s\n' "$FAULTS"; exit 1; }

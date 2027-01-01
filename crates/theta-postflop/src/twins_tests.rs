@@ -331,7 +331,7 @@ fn values_against_groups_are_measured_as_twins_play() {
             let at = g.open_decision(path).unwrap();
             let nobody = vec![false; at.met.len()];
             let plays_on = if best { PlaysOn::Best { as_solved: &nobody } } else { PlaysOn::AsSolved };
-            let values = at.values(&[action], groups, plays_on);
+            let values = at.values(&[action], groups, plays_on).unwrap();
             values.iter().flat_map(|row| row.iter().zip(&at.met).map(|(&x, met)| x as f64 / met)).collect()
         };
         let mut g = solved();
@@ -355,8 +355,8 @@ fn values_against_groups_are_measured_as_twins_play() {
                 let before = g.left_out_walks();
                 let said = values(&g, path, action, &groups, false);
                 assert!(g.left_out_walks() > before, "{board} {storage} {path}: went unnoticed");
-                let one_by_one = at.values_group_by_group(&[action], &groups).concat();
-                let many = at.values(&[action], &groups, PlaysOn::AsSolved).concat();
+                let one_by_one = at.values_group_by_group(&[action], &groups).unwrap().concat();
+                let many = at.values(&[action], &groups, PlaysOn::AsSolved).unwrap().concat();
                 assert!(many.iter().zip(&one_by_one).all(|(x, y)| (x - y).abs() < 1e-4 * unit as f32), "{board} {storage} {path}: one group at a time");
                 // (A hand whose two best plays are worth the same may take another one, which pays it from other groups: the sum is the same.)
                 let sums = |values: Vec<f64>| -> Vec<f64> { (0..at.met.len()).map(|h| values.iter().skip(h).step_by(at.met.len()).sum()).collect() };

@@ -211,7 +211,7 @@ impl WhySplit {
     }
 }
 
-/// How loud an action is: fold 0, check or call 1, a bet or raise 2 + its amount. `Game::why`
+/// How loud an action is: fold 0, check or call 1, a bet or raise 2 + its amount. [`split`]
 /// explains the louder of two actions against the quieter.
 pub fn loudness(a: &Action) -> f64 {
     match a {
@@ -314,7 +314,7 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
     }
     // The other player's replies to the target, or (a call: the betting ends) one stand-in
     // reply, a call that every hand of his takes.
-    let answers = match at.next(&[target]) {
+    let answers = match at.next(&[target])? {
         Some((who, answers)) if who == o => Some(answers),
         _ if matches!(actions[target], Action::Call) => None,
         _ => return Err("the other player has no reply to this action".into()),
@@ -332,14 +332,16 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
         None => vec![Reply::Call],
     };
     let nr = replies.len();
-    let sigma_o = if closes { vec![1f32; no] } else { at.strategy_after(&[target]).expect("his replies") };
+    let sigma_o = if closes { vec![1f32; no] } else { at.strategy_after(&[target])?.ok_or("the other player has no reply to this action")? };
     // The actions up to each reply (the target alone for the stand-in reply).
     let after = |q: usize| if closes { vec![target] } else { vec![target, q] };
     let river = at.board.len() == 5;
     // On the river, after a raise: the acting player folds to it (`raised_behind` needs what folding brings).
-    let folds = |q: usize| match at.next(&after(q)) {
-        Some((who, back)) if river && replies[q] == Reply::Raise && who == p => back.iter().position(|x| matches!(x, Action::Fold)).map(|fold| [after(q), vec![fold]].concat()),
-        _ => None,
+    let folds = |q: usize| -> Result<Option<Vec<usize>>, Error> {
+        Ok(match at.next(&after(q))? {
+            Some((who, back)) if river && replies[q] == Reply::Raise && who == p => back.iter().position(|x| matches!(x, Action::Fold)).map(|fold| [after(q), vec![fold]].concat()),
+            _ => None,
+        })
     };
     let total: f64 = (0..na).map(mass).sum();
     let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
@@ -385,18 +387,18 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
         .collect();
     // The hands whose own play after an action is as good as the best; none: all of them play it.
     let own_after = |action: usize| match later {
-        Later::Best { within } if at.knows_best_play() && is_learned(share(action)) => Some(at.plays_on_well(action, within * at.pot_worth())),
-        _ => None,
+        Later::Best { within } if at.knows_best_play() && is_learned(share(action)) => at.plays_on_well(action, within * at.pot_worth()).map(Some),
+        _ => Ok(None),
     };
-    let (own_base, own_target) = (own_after(base), own_after(target));
+    let (own_base, own_target) = (own_after(base)?, own_after(target)?);
     let plays_on = |own: &Option<Vec<bool>>, after: &[usize]| {
         let plays_on = own.as_deref().map_or(PlaysOn::AsSolved, |as_solved| PlaysOn::Best { as_solved });
         at.values(after, &orbits, plays_on)
     };
     // Each piece's values after the base action, after each reply to the target, and after folding to a river raise.
-    let after_base = plays_on(&own_base, &[base]);
-    let after_reply: Vec<Vec<Vec<f32>>> = (0..nr).map(|q| plays_on(&own_target, &after(q))).collect();
-    let after_folding: Vec<Option<Vec<Vec<f32>>>> = (0..nr).map(|q| folds(q).map(|line| at.values(&line, &orbits, PlaysOn::AsSolved))).collect();
+    let after_base = plays_on(&own_base, &[base])?;
+    let after_reply: Vec<Vec<Vec<f32>>> = (0..nr).map(|q| plays_on(&own_target, &after(q))).collect::<Result<_, _>>()?;
+    let after_folding: Vec<Option<Vec<Vec<f32>>>> = (0..nr).map(|q| folds(q)?.map(|line| at.values(&line, &orbits, PlaysOn::AsSolved)).transpose()).collect::<Result<_, Error>>()?;
     let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
     if ng > SAME_HAND as usize {
         return Err(err!("opponent groups must be below {SAME_HAND}"));

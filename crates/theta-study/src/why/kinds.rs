@@ -40,7 +40,7 @@ pub fn has_draw(c: &Option<Category>) -> bool {
     c.is_some_and(|c| c.draws & (categories::FLUSH_DRAW | categories::NUT_FLUSH_DRAW | categories::OESD | categories::GUTSHOT) != 0)
 }
 
-/// What kind of bet a hand makes (`bet_kind`); its words are theta-study's (`theta_study::why`).
+/// What kind of bet a hand makes (`bet_kind`); its words are in `words.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BetKind {
     /// No part gains.
@@ -83,7 +83,7 @@ pub fn bet_kind(parts: &[f64; NP], kind: usize, has_draw: bool, river: bool) -> 
 }
 
 /// What kind of call a hand makes, from its split of a call against the fold (`call_kind`; GTOpen
-/// 1.52.0's kinds of call, re-implemented); its words are theta-study's (`theta_study::why`).
+/// 1.52.0's kinds of call, re-implemented); its words are in `words.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallKind {
     /// No part gains.
@@ -202,19 +202,6 @@ pub fn why_by_kind(view: &WhySplit, index: &[usize], kinds: &[usize], dealt: &[f
     s
 }
 
-/// A decision's strategy (`rows`: per action, per hand) with the actions `rare` played: each hand
-/// keeps `1 - share x rare` of its strategy and takes each rare action `share = 1 / (rare + 1)`
-/// more (GTOpen's `play_sometimes`).
-pub fn play_sometimes(rows: &mut [Vec<f64>], rare: &[usize]) {
-    let share = 1.0 / (rare.len() + 1) as f64;
-    let keep = 1.0 - share * rare.len() as f64;
-    for (k, row) in rows.iter_mut().enumerate() {
-        for x in row.iter_mut() {
-            *x = keep * *x + if rare.contains(&k) { share } else { 0.0 };
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,12 +268,5 @@ mod tests {
             assert_eq!(call_kind(&beats(0.5), 9, false, river), CallKind::Catcher);
         }
         assert_eq!(call_kind(&[0.01, 0.0, 0.0, 0.49, 0.0, -0.40, 0.0, 0.0, 0.50], 21, true, false), CallKind::Split);
-    }
-
-    #[test]
-    fn play_sometimes_mixes_the_rare_actions_in() {
-        let mut rows = vec![vec![1.0, 0.0], vec![0.0, 1.0], vec![0.0, 0.0]];
-        play_sometimes(&mut rows, &[2]);
-        assert_eq!(rows, vec![vec![0.5, 0.0], vec![0.0, 0.5], vec![0.5, 0.5]]);
     }
 }

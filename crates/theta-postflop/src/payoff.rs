@@ -9,7 +9,7 @@
 //! **A pot worth little to a player.** The kernels compute in f32 (and store in 16 bits), about 7 digits. Where the pot is a
 //! millionth of what the player holds anyway (a big stack in a satellite), values that carry the whole equity have none left
 //! for the pot. A table therefore stores each player's values counted from a [`TerminalTable::zero`]: 0, or where the pot is
-//! under a [`FAR`]th of the player's value the value of losing it. The strategies, best-response gains and WHY only see
+//! under a [`FAR`]th of the player's value the value of losing it. The strategies, best-response gains and the splits of a gain only see
 //! differences of values of one player; the readers of values (`Game::ev_fast`, `node_hand_evs`, ...) add the zero back.
 //!
 //! **Bunching.** The bunching weights are each board's own, and do not keep a deal's weight from street to street: a
@@ -366,7 +366,7 @@ mod tests {
 
     /// Every reader of values adds the table's zero back. A big stack almost sure of a seat, paid three ways: `set_icm`; the
     /// same whole equities through `set_terminal_values` (a study solve); and the prizes one seat lower (0 for a seat, -1 for
-    /// none), whose values the f32 kernel holds as they are. Gains, strategies and WHY are the same three times, and the
+    /// none), whose values the f32 kernel holds as they are. Gains, strategies and the splits of a gain are the same three times, and the
     /// EVs differ by the seat.
     #[test]
     fn readers_give_whole_values_where_the_pot_is_worth_little() {
@@ -438,7 +438,7 @@ mod tests {
             let gains = |g: &crate::Game| -> Vec<f64> {
                 let at = g.open_decision("r:0").unwrap();
                 let groups = at.smallest_groups();
-                let values = |action| at.values(&[action], &groups, PlaysOn::AsSolved).concat();
+                let values = |action| at.values(&[action], &groups, PlaysOn::AsSolved).unwrap().concat();
                 let weight = (0..groups.len()).flat_map(|_| at.met.iter());
                 values(1).iter().zip(&values(0)).zip(weight).map(|((x, y), met)| (x - y) as f64 / met).collect()
             };

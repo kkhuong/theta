@@ -1,8 +1,7 @@
 //! Hands that reach a decision, dealt one after the other and played to the end by the solved strategies
 //! ([`HandsFrom`]): what the decision is worth, and what happens after it, can be counted from them.
 //!
-//! As [`super::playout::SelfPlay`], which writes whole hands down, with two differences HRC's "Line EV Sampling" (the
-//! panel `C_V_` of its node dialog) has: the board may be given in part, and the sampled decision says which action was
+//! As [`super::playout::SelfPlay`], which writes whole hands down, with two differences: the board may be given in part, and the sampled decision says which action was
 //! taken. One [`HandsFrom`] serves many threads, each with its own [`Rng`] and [`Room`].
 
 use super::branch::{Branch, NoDeal, Stop, NEVER_FITS};
@@ -107,7 +106,7 @@ impl<'a> HandsFrom<'a> {
             let mut ranges = Vec::with_capacity(n);
             for player in 0..n {
                 let range = solver.reach_combos(node, player, &boards, buckets)?;
-                // The panel tests the sum; the sampler needs a hand left on the decision's board.
+                // The sum is HRC's test; the dealing needs a hand left on the decision's board.
                 if range.iter().sum::<f64>() <= 0.0 {
                     return Err(unreachable.into());
                 }

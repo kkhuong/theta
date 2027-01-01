@@ -250,7 +250,7 @@ lines played.
   sum of the strategy. These are the usual definitions; HRC's own (it labels the statistics
   experimental) differ, see "HRC bugs fixed". AF is raises over calls after the
   flop and AFq the share of streets seen with a raise. CBet, Fold CBet, Check-Raise, Donk and Probe are counted per street by the rules in
-  `mc/linestats.rs` (`LineStatsCollector`, `PlayerLineStats`, `FrequencyCounter`). Mean and
+  `theta-study/src/linestats/sampling.rs` (`LineStatsCollector`, `PlayerLineStats`, `FrequencyCounter`). Mean and
   deviation follow Commons Math's `SummaryStatistics` step for step.
 - HRC samples on all cores until stopped. `--threads N` (`threads`; 0 = all cores, default 1)
   samples on N threads, each with its own random stream derived from the seed
