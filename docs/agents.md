@@ -76,7 +76,8 @@ What to know about the tools:
   example `invalid arguments: missing field \`payouts\``. Read it, fix the call, try again.
 - Files (`path`, `save`, `output`, `file`, ..) must be inside the root directory. Relative paths are
   taken from the root: `"save": "spot.hrcz"` writes `~/theta/spot.hrcz`. A path outside is refused.
-- There is no progress or cancel over MCP. A Monte Carlo solve with millions of iterations, a deep
+- There is no progress or cancel over MCP. A Monte Carlo solve without `iterations` (it deals until the hand has settled, for a big table many minutes) or with
+  millions of them, a deep
   FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
   `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
 - `THETA_COMPAT=hrc` in `env` reproduces HRC's own bugs (README, "Known bugs and differences"); the

@@ -67,7 +67,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - small numbers of the study services (nothing to divide by, worth a sentence, a mistake): `theta-study/src/tolerances.rs: NOT_ZERO, WORTH_SAYING, LOSES`
 - played at all, for a split of reasons: `theta-postflop/src/why.rs: PLAYED, is_level`; a rare line before the flop: `theta-preflop/src/rare.rs: RARE, reached_text`
 - which accuracy a solve is held against, and whether it got there: `theta-runtime/src/gains.rs: Rule, Gains, worst_gain`; in words: `theta-study/src/accuracy.rs: not_reached`, `js/problem.js: weakerSide, stopText`, `js/stoprule.js: heldPct`
-- whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`
+- whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`; whether a sampled hand before the flop has settled, and its numbers: `theta-preflop/src/mc/settled.rs: Look, MIN_DEALS, SETTLED_GAIN_BB, SETTLED_MOVE_POINTS`
+- what chips are worth in the unit of the EVs (a big blind, a pot; under prizes too): `theta-preflop/src/mc/settled.rs: value_of_chips`
 - what an engine cannot do, with the reason: `theta-postflop/src/support.rs: refusal, Ask`
 
 ## Files, jobs, settings, errors

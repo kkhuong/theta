@@ -171,7 +171,7 @@ feature: [docs/DEVICES.md](docs/DEVICES.md). The measurements: [results/device_c
     theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
     theta nash --stacks 1500,1200,490 --blinds 100,50,0 --icm 50,30,20     # push/fold ranges under ICM
     theta nash ... --fgs                                                 # the same with FGS (automatic depth; --fgs 2 sets it)
-    theta nash ... --engine mc --iterations 100000000                    # any preflop tree, any number of players
+    theta nash ... --engine mc                                           # any preflop tree, any number of players; stops once it has settled
     theta nash ... --cash wa-1-3                                         # a live cash game (rake, bet caps)
     theta range "22+, A2s+, KTo+"                                        # range size and notation
     theta postflop --help                                                # 2-way postflop solves

@@ -640,6 +640,24 @@ to 13 digits (HRC adds it up over a hash map, in no fixed order). That includes 
 on a decision with locked actions (the locks go, as in HRC) and the indicator while one or two
 of the watched decisions have a frequency lock.
 
+**Until the hand has settled.** A hand before the flop that is given no number of deals (`nash` without `iterations`, `load` with
+`"until_settled": true`, `theta load --until-settled`) is dealt until all three hold (`theta_preflop::mc::settled`, decided 2027-01-01):
+
+1. at least 30 million hands are dealt;
+2. all seats together can gain less than 0.01bb by playing otherwise. The gain is measured on new deals and lies between two bounds; the upper one must be
+   small enough, since the lower one reads up to a third too small. While 0.01bb lies between the two, more new deals are taken, for each player up to 1 % of
+   the hands dealt;
+3. no decision the hand comes to at least 1 % of the time moved by 2 points or more the last time the number of hands doubled: how often the whole range
+   takes an action, the largest change.
+
+It looks at 30, 60, 120 million hands and so on. What is missing is in `quality.settled`, in the text and in the progress
+("At the look at 60 million: all seats together can still gain up to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points"). The time left is an estimate: a gain falls
+about as the hands grow, a movement about as their square root. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. Under
+prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt
+nothing more. A given number is dealt exactly and measured the same way, so a solve that stopped at 60 million on one thread has the answer of one asked for 60 million.
+Counted (enumerated) solves, Fast mode, calculations that begin after the flop and the rounds that find the ranges for exact flop values keep their numbers.
+Measurements: `results/preflop_stop_2027-01-01`.
+
 **Time left and progress.** While it samples towards a target HRC's job shows a status line, a
 progress bar and, once it can, when it expects to arrive:
 
@@ -670,10 +688,10 @@ indicator, the progress bar, the time left in milliseconds and as HRC's text, an
 line. Through the API: `theta_api::control::call_with(operation, arguments, Control { cancel,
 progress })` runs an operation with an `Arc<AtomicBool>` that stops it and a function that
 receives each progress as JSON (`phase`, `deals`, `total`, `elapsed_ms`, `deals_per_second`,
-`fraction`, `ci`, `target_ci`, `time_left_ms`, `eta`, `status`, `done`, `cancelled`);
+`fraction`, `ci`, `target_ci`, `time_left_ms`, `eta`, `status`, `done`, `cancelled`; `until_settled` where it is);
 `control::start`, `status`, `cancel` and `forget` do the same for a job on a thread of its own,
 which is what the HTTP server's `/api/jobs` offers. A stopped run returns everything as usual
-for the deals it has sampled, with `"cancelled": true`. A run without a target reports deals
+for the deals it has sampled, with `"cancelled": true`. A run with a number of deals reports deals
 and speed but no time left: HRC shows none there either. `theta nash --progress` prints the
 reports.
 

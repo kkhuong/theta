@@ -388,9 +388,13 @@ simple postflop bet rules.
 
     theta call nash '{"stacks":[2000,2000,2000,2000,2000,2000,2000,2000],"big_blind":100,"small_blind":50,"ante":13, "ante_type": "regular",
       "tree":{"type":"simple","preflop_sizes":["2bb","3x","all-in"]},"postflop":{"type":"basic"},
-      "engine":"monte_carlo","iterations":100000000,"save":"spot.hrcz","nodes":{"depth":0}}'
+      "engine":"monte_carlo","save":"spot.theta","nodes":{"depth":0}}'
 
-- `iterations` is dealt hands (100M takes a few minutes on all cores), `threads` (0 = all cores), `seed` for repeatable
+- Without `iterations` it deals until the hand has settled: 30 million hands at least, all seats together can gain less than 0.01bb, and no common
+  decision moved by 2 points or more the last time the hands doubled. That takes from seconds (heads-up) to many minutes (a big table), with no limit of its
+  own: stop it, or give `iterations`, which deals exactly that many. `quality.settled` says what is missing
+  ([solver reference](reference/solver.md), "Until the hand has settled"). `load` with `"until_settled": true` goes on with a saved hand.
+- `threads` (0 = all cores), `seed` for repeatable
   single-thread runs, `estimate_only: true` to see the memory needed first.
 - Results vary by about one point per action at 100M hands.
 - `runouts` (CLI `--runouts`, default 8): a showdown after the last decision's street (an all-in before the flop, a
@@ -2208,7 +2212,7 @@ More on Preflop:
   load one from a file (HRC JSON, SharkScope), save the payouts as a structure, a typical curve, clear. PKO: the share
   paid at once and the paid (KO-P$) column. **MTT stacks** (ICM with players left): from the field average or typed
   / pasted in bb, Generate… (total, players, average, randomize, shape), the server's summary and a distribution
-  chart. **Engine**: Monte Carlo or enumerated for either tree, samples, stop at a CI, iterations, play after the flop
+  chart. **Engine**: Monte Carlo or enumerated for either tree, how many hands to deal (until it has settled, or a number), stop at a CI, iterations, play after the flop
   and its bet size. **Betting tree** (full trees and cash): quick, HRC simple (open / 3-bet / 4-bet / 5-bet sizes,
   flats per raise, all-in threshold, SB complete), HRC advanced by position, or a script with its settings; postflop
   off / simple / advanced (per street, donk bets, final betting round); abstraction (buckets per street, or by hand
@@ -2717,7 +2721,7 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   `run.simplified` says what changed ("turn bet 66 (was 33,66,100)"). An explicit `accuracy` or `time_limit` wins
   over the mode's.
 - **Fast, preflop (`nash`):** the enumerated engine runs **150 iterations** instead of 300, Monte Carlo **250,000
-  deals** instead of 1,000,000, unless `iterations` is given. The equity model (ICM, MTT ICM, FGS depth, bounties)
+  deals** instead of going on until the hand has settled, unless `iterations` is given. The equity model (ICM, MTT ICM, FGS depth, bounties)
   is never changed: the mode changes how far the solver runs, not the question. Fictitious play does not converge
   evenly: measured 1.6 % of the pot on an 8-max MTT ICM spot (0.33 % at 300), 0.45 % on 6-max 25bb chip EV.
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, worst_gain, target_pct,

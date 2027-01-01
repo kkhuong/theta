@@ -133,7 +133,7 @@ theta --json call nash @open.json > open-answer.json
 # gives: seats ev nodes[].actions[].range
 ```
 
-- The hands dealt here are for a first look, and `quality` says so. For an answer take ten million or more, and see "Not good enough" below. Border hands go on moving from run to run
+- The hands dealt here are for a first look, and `quality` says so. For an answer leave `iterations` out: it then deals until the hand has settled (30 million hands at least: seconds for two players, many minutes for a big table; `--progress` shows how far it is), or take ten million or more. See "Not good enough" below. Border hands go on moving from run to run
   (one all raise, the next all fold) because both are worth the same: show them by the longest run, and call them optional.
 - Sizes: `theta ops nash.tree` (opens, 3-bets, 4-bets by seat, flat calls). Ask what sizes the player uses.
 - **A chart**: `range` turns each action's range into every hand's share of it.
@@ -167,7 +167,7 @@ theta --json call load '{"path": "open.theta", "iterations": 500000, "save": "op
 jq -c '.nodes[0].quality | {verdict, moved, about_equal_ev}' open-more.json
 ```
 
-- `load` with `iterations` deals on where the file stands: give it `to_do.iterations` if that is about a minute (look at how long the first run took), else ask the player.
+- `load` with `iterations` deals on where the file stands: give it `to_do.iterations` if that is about a minute (look at how long the first run took), else ask the player. `"until_settled": true` instead of `iterations` goes on until the hand has settled; `quality.settled.missing` says what it still lacks.
 - A second run to hold it against, from the start with other deals: the same call with `"reset": "all"`, another `seed` and another `save`.
 - **Still not good**: say what is not settled, by decision. "How often the button calls with these hands is not settled: it still moved by 14 points. That aces and kings raise and 72o folds is the same in both runs."
 - **One decision is not solved** (`nodes[].quality` with `not_good` `decision`): hardly any deal came there. No numbers from it. Give that seat the range people really have (a lock), or solve it aimed there with `solve_branch`.

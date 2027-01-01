@@ -1,0 +1,36 @@
+# A sampled preflop solve stops when its hand has settled (2027-01-01)
+
+**Decided by the owner, 2027-01-01.** The rule and its numbers: `theta_preflop::mc::settled`. What a user reads: [solver reference](../reference/solver.md), "Until
+the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../results/preflop_stop_2027-01-01/README.md).
+
+## How it is built
+
+- One place says whether a hand has settled: `mc/settled.rs` (`Look`). It asks the two measures that were there, `measure` (the gain on new deals) and `learnt`
+  (how far each decision moved), and measures nothing of its own.
+- One sampling loop, `McSolver::sample_until`, with three ends (`Until`): a number of deals, HRC's indicator, settled.
+- The strategies are remembered at 30 million hands, its doublings and halvings (they were at powers of two), so at a look the older copy is that of exactly half
+  the hands. Two copies, as before.
+
+## What was settled by measurement
+
+- **"No frequency moved"**: how often the range takes an action, at every decision the hand comes to at least 1 % of the time.
+- **The gain is an interval.** The lower bound reads up to a third too small, the upper one holds the noise of the new deals. The upper one must be under 0.01bb.
+  20,000 new deals a player leave it far too wide on a big table, so more are taken, four times as many at a try, only while 0.01bb lies between the bounds
+  (the lower one less two errors), up to 1 % of the hands dealt for each player. Undecided at the end is not settled.
+
+## What the change could break, looked at before
+
+| Place | What could go wrong without an error | What notices |
+|---|---|---|
+| a call that gives its own number | it deals another number | `preflop_settles.rs: a_number_is_dealt_exactly` |
+| the rounds before exact flop values took the call's number | 30 million and more in every round | `realize::round_deals`: a call without a number gives them the old default |
+| calculations that begin after the flop | the rule is about hands before the flop | they keep their number; the engine refuses `Settled` there |
+| who stops it | another answer than a solve asked for as many | `it_stops_by_itself_with_the_answer_of_as_many_hands` (one thread) |
+| a file, a session, `.hrcz` | a settled hand is solved again; or a rough one counts as settled | the same test; a file without a measure is measured first |
+| chips and prizes | a big blind in the wrong unit (the setup counts hundredths, the EVs do not) | `settled::tests::what_a_big_blind_is_worth` |
+| a number that is none | it would never stop | a hand that cannot be measured ends at its first look, and says that nothing is measured |
+| nodelocks | the lock's cost counts as gain left | the measure leaves locked actions as they are (`accuracy::tests::a_lock_is_kept`) |
+| Stop during or after a look | the caller waits for a long measure | the looks see the flag; a stopped run is measured briefly (`Care::Quick`) |
+| forms kept by the browser | the old 10 million stays for everybody who had opened the page | the field has a new name |
+
+GPU kernels: not touched. They deal in batches, so a copy may be taken some thousand hands after a doubling; how far it moved is scaled by the true ratio.
