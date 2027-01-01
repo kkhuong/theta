@@ -66,3 +66,12 @@ impl RarelyPlayed {
         )
     }
 }
+
+/// The sentence for `call` set to a frequency where the player could also raise, against a bet the solve hardly ever makes
+/// (`call_value::BETS_AT_LEAST`): 9 of 21 such nodelocks took wrong hands (results/lock_folds_2027-01-01, "Open").
+pub(super) fn call_of_a_rare_bet(call: &Action) -> String {
+    format!(
+        "{}: the solve makes the bet it answers less than 1 % of the time, so which hands call now, and the EVs after it, depend on how the solve happened to end; better set the fold, or nodelock the range by hand",
+        call.label
+    )
+}

@@ -866,8 +866,8 @@ at the node, before and after):
   happened to leave there no longer decide who folds (results/lock_folds_2027-01-01: 16 wrong of 45 before, none now). Against any other bet
   nothing changed. The exploit ladder's overfold and overcall, and the app's *Set frequencies*, go by it too. A **bet or raise** the solve
   makes under 3 % of the time has no such rule yet: `warnings` says how rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range by hand. A **call** set where
-  the player could also raise still goes by the EVs of the solve: against a bet hardly ever made, set the fold instead. Three players or more
-  have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
+  the player could also raise still goes by the EVs of the solve: against a bet made under 1 % of the time `warnings` says so; set the
+  fold instead. Three players or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's

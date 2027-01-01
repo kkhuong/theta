@@ -8,7 +8,7 @@ use super::aim::Again;
 use super::run::StoppedBy;
 use super::call_value::CallValue;
 use super::exploit::Fit;
-use super::rarely_played::RarelyPlayed;
+use super::rarely_played::{call_of_a_rare_bet, RarelyPlayed};
 use theta_runtime::error::Error;
 
 #[derive(Deserialize)]
@@ -685,6 +685,17 @@ impl LockArgs {
         let one = self.frequency.as_ref().and_then(|asked| Some((action_index(actions, &asked.action).ok()?, asked.frequency)));
         (0..actions.len()).map(|k| typed(k).or(one.filter(|(at, _)| *at == k).map(|(_, share)| share))).collect()
     }
+
+    /// The call, where this nodelock sets it to a frequency, the player could also raise, and the solve hardly ever makes the bet he faces.
+    fn call_of_a_rare_bet(&self, spot: &mut Spot, path: &str) -> Result<Option<Action>, Error> {
+        let Some(asked) = &self.frequency else { return Ok(None) };
+        let actions = spot.actions(path)?;
+        let set = &actions[action_index(&actions, &asked.action)?];
+        let NodeKind::Decision { player, .. } = spot.node(path)? else { return Ok(None) };
+        let could_raise = actions.iter().any(|action| action.action == Kind::Raise);
+        let warned = set.action == Kind::Call && could_raise && CallValue::at(spot, path, player, &actions)?.is_some();
+        Ok(warned.then(|| set.clone()))
+    }
 }
 
 pub fn lock(args: &Value) -> Result<Output, String> {
@@ -734,6 +745,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut fit = None;
     let mut short = None;
     let mut rare: Option<RarelyPlayed> = None;
+    let mut rare_call = None;
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
@@ -749,6 +761,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 let asked = a.shares_asked(&spot.actions(t)?);
                 if let Some(found) = RarelyPlayed::of(&played_by_the_solve(&mut spot, t)?, &asked) {
                     rare = Some(found.rarer(rare.take()));
+                }
+                if rare_call.is_none() {
+                    rare_call = a.call_of_a_rare_bet(&mut spot, t)?;
                 }
             }
             edit.remember(&spot, t)?;
@@ -846,6 +861,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     if let Some(rare) = rare {
         warn(&mut out, &mut text, rare.sentence());
+    }
+    if let Some(call) = rare_call {
+        warn(&mut out, &mut text, call_of_a_rare_bet(&call));
     }
     Ok(Output { json: out, text })
 }
