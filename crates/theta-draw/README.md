@@ -329,3 +329,11 @@ One round alone, the rest played as trained (120 lines each):
 | 2-max, 279,200 passes | 4.1% | 3.0% |
 | 3-max, 240,920 passes | 4.2% | 4.1% |
 | 6-max, 1,000,740 passes | 4.5% | 4.5% |
+
+## Think-through, lessons for a net that values draw 2 (2027-01-01)
+
+1. **Why?** Draw 1 alone gives up 1.1% of the pot as it is played at 2-max and 3-max and 2.0% at 6-max (12 lines each), and up to 20% on rare lines. Solved like draw 2 it has some 150 times the lines: minutes and 8 GB a spot. With the worth of every draw 2 spot at hand it is as small as draw 3.
+2. **Who else uses this?** Nobody yet. `duel::worth` is the solver of draw 2 that gives values in place of a strategy.
+3. **Silent mistakes:** values of the wrong player (the first to act comes first in both halves), or that do not add up (`a_lesson_shares_out_the_pot`); a net shown ranges no lesson had (so lessons start from good and blind lines alike and go on by made-up rules); hands grouped otherwise than where the net is used (`kinds_print` is kept with the lessons).
+4. **Small first:** 56 lessons on four cores in 65 s, each solved to 0.5% of the pot.
+5. **Only for deep stacks,** where nobody can be all in: a stack that runs out would be one more number to learn.

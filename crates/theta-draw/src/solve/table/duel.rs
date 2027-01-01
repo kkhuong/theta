@@ -75,6 +75,30 @@ pub(in crate::solve) fn solve(
     target: f64,
     most: u32,
 ) -> Result<(TableStrategy, f64), SolveError> {
+    let (duel, passes, off) = solved(spec, at, target, most)?;
+    Ok((duel.strategy(u64::from(passes)), off))
+}
+
+/// What the rest at `at` is worth, solved as by [`solve`], to every kind of the two players, the lower seat first: net
+/// chips of the whole hand, times the chance to share no card with the other's range.
+pub(in crate::solve) fn worth(
+    spec: &TableSpec,
+    at: &Place,
+    target: f64,
+    most: u32,
+) -> Result<([Vec<f32>; 2], f64), SolveError> {
+    let (duel, _, off) = solved(spec, at, target, most)?;
+    let of = |p: usize| duel.walk(0, p, &duel.ranges[1 - p], Walk::Average);
+    Ok(([of(0), of(1)], off))
+}
+
+/// The solved rest, after how many passes, and what a perfect opponent still wins of the pot.
+fn solved(
+    spec: &TableSpec,
+    at: &Place,
+    target: f64,
+    most: u32,
+) -> Result<(Duel, u32, f64), SolveError> {
     let duel = Duel::new(spec, at)?;
     let pot = f64::from(at.hand.pot());
     for pass in 1..=most {
@@ -91,7 +115,7 @@ pub(in crate::solve) fn solve(
         if pass % LOOK == 0 || pass == most {
             let off = duel.loss() / pot;
             if off <= target || pass == most {
-                return Ok((duel.strategy(u64::from(pass)), off));
+                return Ok((duel, pass, off));
             }
         }
     }

@@ -27,9 +27,9 @@ mod tests;
 mod trainer;
 mod view;
 
-pub(super) use duel::solve;
+pub(super) use duel::{solve, worth};
 pub(super) use rest::{loss, Place};
-pub(super) use spec::bets;
+pub(super) use spec::{after, bets};
 pub use spec::{Crowd, Detail, Pots, TableSpec, DEEP_STACK};
 pub(super) use strategy::At;
 pub use strategy::{play, Player, TableStrategy};

@@ -90,6 +90,16 @@ impl TableStrategy {
         &self.spec
     }
 
+    /// Groups of hands that share a strategy.
+    pub fn hand_groups(&self) -> usize {
+        self.labels.len()
+    }
+
+    /// Tells one way to group hands from another.
+    pub fn kinds_print(&self) -> u64 {
+        self.labels.print()
+    }
+
     pub fn passes(&self) -> u64 {
         self.passes
     }

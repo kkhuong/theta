@@ -218,7 +218,7 @@ pub(in crate::solve) fn bets(h: &Hand, spec: &TableSpec) -> Vec<BetAction> {
     b
 }
 
-pub(super) fn after(h: &Hand, a: Act) -> Hand {
+pub(in crate::solve) fn after(h: &Hand, a: Act) -> Hand {
     let mut x = h.clone();
     match a {
         Act::Bet(b) => x.bet(b),
