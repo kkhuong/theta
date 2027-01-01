@@ -4,7 +4,7 @@
 #   scripts/check-repeats.sh [--self-test | --found | --lower]     (--found: the counts now; --lower: write the smaller ones into the list)
 #
 # Counts, crate by crate, what should be a field, an enum or one shared list, and compares with scripts/repeats_counts.txt. More than there fails:
-#   lookup     a value read by text (`answer["ev"]`, `.get("ev")`): read a struct's field instead
+#   lookup     a value read by text (`answer["ev"]`, `.get("ev")`, `.pointer(..)`): read a struct's field instead
 #   word       a choice compared by text (`x == "cpu"`, a match arm `"cpu" =>`): an enum, read once where the text comes in
 #   positions  a list of positions written out: ask the one that is there (theta-cards/src/positions.rs, not counted)
 # And one that is 0 in every crate, tests in src/ too:
@@ -27,7 +27,7 @@ kinds() {
     /^ *\/\// { next }
     # (`out["ev"] = ...` writes an answer; it reads nothing.)
     { read = $0; sub(/^ *[A-Za-z_.]+(\["[a-z_]+"\])+ = /, "", read) }
-    read ~ /[A-Za-z_)?\]]\["[a-z_]+"\]/ || read ~ /\.(get|get_mut|pointer)\("[a-z_\/]+"\)/ { print "lookup" }
+    read ~ /[A-Za-z_)?\]]\["[a-z_]+"\]/ || read ~ /\.(get|get_mut)\("[a-z_]+"\)/ || read ~ /\.pointer(_mut)?\(/ { print "lookup" }
     /(==|!=) "[a-z_]+"/ || /^ *(\| )?"[a-z_+0-9-]+"( \| "[^"]+")* =>/ { print "word" }
     /"(LJ|HJ)", *"(HJ|CO)", *"(CO|BTN|BU)"/ { print "positions" }
   ' "$@" /dev/null
@@ -65,6 +65,7 @@ fn f() {
     // v["ev"]
     let a = v["ev"].as_f64();
     let b = v.get("ev");
+    let c = v.pointer_mut(&format!("/{seat}/ev"));
     out["ev"] = json!(1);
     out["ev"] = v["ev"].clone();
     if x == "cpu" {}
@@ -79,7 +80,7 @@ mod tests {
 }
 X
     got=$(kinds "$T/a.rs" | sort | uniq -c | awk '{ printf "%s%s ", $2, $1 }')
-    [ "$got" = "lookup3 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
+    [ "$got" = "lookup4 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
     mkdir "$T/src"; printf '// var("THETA_A")\nstd::env::var("THETA_A");\nstd::env::var_os("THETA_A");\nstd::env::var("HOME");\n' > "$T/src/a.rs"
     [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\n' > "$T/n"; printf 'a lookup 2\na word 5\n' > "$T/l"

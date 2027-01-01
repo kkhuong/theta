@@ -1153,7 +1153,7 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
 
 /// What of the spot is checked or measured by here; the solve reads all of it.
 #[derive(Deserialize)]
-struct OfTheSpot {
+struct SpotToSize {
     board: Option<String>,
     pot: Option<f64>,
     small_blind: Option<f64>,
@@ -1191,7 +1191,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if !base.is_object() {
         return Err("spot: an object".into());
     }
-    let own: OfTheSpot = crate::parse(&base)?;
+    let own: SpotToSize = crate::parse(&base)?;
     let m = base.as_object_mut().ok_or("spot: an object")?;
     for (k, given) in [("equity", own.equity.is_some()), ("table", own.table.is_some())] {
         if given {

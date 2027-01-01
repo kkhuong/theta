@@ -215,14 +215,14 @@ impl McSolver {
 
     /// The answer's `run` block: the decision and what became of it. The device is the GPU only when it ran every deal of
     /// the hand's samplings; a failure mid-run and deals the kernel refused say why the CPU ran the rest.
-    pub fn run_block(&self) -> Option<serde_json::Value> {
+    pub fn run_block(&self) -> Option<theta_runtime::device::RunDevice> {
         let mut run = self.run_device.clone()?;
         if let Some(gpu) = self.gpu() {
             if gpu.deals > 0 {
                 run.gpu_kernel = Some(g::kernel_name(&gpu.device).into());
             }
             if let Some(why) = gpu.failure() {
-                run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+                run.gpu_failure = Some(why.into());
                 run.device = "cpu".into();
             }
             if let Some(why) = gpu.refused() {
@@ -237,7 +237,7 @@ impl McSolver {
                 });
             }
         }
-        Some(run.to_json())
+        Some(run)
     }
 
     /// The deals of this hand from now on on the GPU (the decision is the caller's: `mc_gpu::decide`). `strict`

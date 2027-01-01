@@ -245,7 +245,7 @@ fn a_lock_made_mid_run_is_held_on_the_device() {
         }
         assert_eq!(s.iterations, 10_000);
         assert_eq!(
-            s.run_block().unwrap()["device"],
+            s.run_block().unwrap().device,
             "gpu",
             "{:?}",
             s.run_block()
@@ -299,8 +299,8 @@ fn auto_goes_by_the_race_of_locked_hands() {
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 1000, "locked in between");
         let run = s.run_block().unwrap();
-        let note = run["device_note"].as_str().unwrap();
-        assert!(run["device"] == "cpu" && note.contains("nodelock"), "{run}");
+        let note = run.device_note.as_deref().unwrap();
+        assert!(run.device == "cpu" && note.contains("nodelock"), "{run:?}");
         // The caller knows of locks to come.
         lock(&mut s, 0, false);
         s.choose_device_with_locks(theta_runtime::device::Wanted::Auto, None, true).unwrap();
@@ -398,12 +398,12 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
         sample(&mut s, 500).unwrap();
         let run = s.run_block().unwrap();
         assert_eq!(
-            (&run["device"], s.iterations),
-            (&serde_json::json!("cpu"), 500),
-            "{run}"
+            (run.device.as_str(), s.iterations),
+            ("cpu", 500),
+            "{run:?}"
         );
-        assert!(run["device_note"].as_str().unwrap().contains(why), "{run}");
-        assert!(run.get("gpu_kernel").is_none(), "{run}");
+        assert!(run.device_note.as_deref().unwrap().contains(why), "{run:?}");
+        assert!(run.gpu_kernel.is_none(), "{run:?}");
     }
     let e = hand(0).choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap_err();
     assert!(
@@ -416,13 +416,13 @@ fn a_missing_device_is_a_refusal_not_a_failure() {
         s.choose_device(theta_runtime::device::Wanted::Auto, None).unwrap();
     });
     let run = s.run_block().unwrap();
-    assert_eq!(run["device"], "cpu", "{run}");
+    assert_eq!(run.device, "cpu", "{run:?}");
     assert!(
-        run["device_note"]
-            .as_str()
+        run.device_note
+            .as_deref()
             .unwrap()
             .contains("no device on this machine"),
-        "{run}"
+        "{run:?}"
     );
 }
 
@@ -444,8 +444,8 @@ fn a_broken_launch_is_never_a_result() {
             );
             assert_eq!(gpu.deals(), good as u64 * 1024, "{how:?} after {good}");
             assert_eq!(s.iterations, 5000, "{how:?}: the CPU dealt the rest");
-            assert_eq!(run["device"], "cpu", "{run}");
-            assert_eq!(run["gpu_failure"]["device"], "gpu", "{run}");
+            assert_eq!(run.device, "cpu", "{run:?}");
+            assert!(run.gpu_failure.is_some(), "{run:?}");
             assert!(s.ev().iter().all(|v| v.is_finite()), "{how:?}");
             let launches = device.0.borrow().launches.len();
             sample(&mut s, 1000).unwrap();

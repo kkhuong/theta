@@ -132,7 +132,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
     let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
-    let (said, mut passed_over) = multiway::Contents::read(&index, &a.file)?;
+    let (said, passed_over) = multiway::Contents::read(&index, &a.file)?;
     let mut call = said.typed();
     let read = &said.inputs;
     read.blinds()?.say(&mut call.small_blind, &mut call.big_blind, &mut call.ante, &mut call.ante_type, call.equity.as_ref());
@@ -165,12 +165,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         ..call
     };
     let kept = call.kept().said();
-    let mut out = multiway_of(call, kept, Some((a.file.clone(), said)))?;
+    let mut out = multiway_of(call, kept, Some((a.file.clone(), said)), passed_over)?;
     out.json["file"] = json!(a.file);
-    if !passed_over.is_empty() {
-        passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
-        out.json["file_info"]["notes"] = json!(passed_over);
-    }
     out.json["spot"] = settings;
     out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
     Ok(out)
@@ -178,7 +174,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     let (call, given) = read_call(args)?;
-    multiway_of(call, given, None)
+    multiway_of(call, given, None, vec![])
 }
 
 /// A call of `postflop_solve_multiway` as its solve reads it. Second: with the files the arguments name read, nothing else changed (a save keeps these).
@@ -207,15 +203,16 @@ fn who_folded(call: &mut multiway::Call) -> Result<(Option<Value>, Option<Value>
     Ok((asked.clone(), asked.filter(|_| counts)))
 }
 
-/// `given`: the settings for a save, as given (cash preset, bunching). `file`: the game of a file and how it was solved, which win over what `call` names.
-fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, multiway::Contents)>) -> Result<Output, String> {
+/// `given`: the settings for a save, as given (cash preset, bunching). `file`: the game of a file and how it was solved, which win over what `call` names;
+/// `passed_over`: what is to be said of it.
+fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, multiway::Contents)>, passed_over: Vec<String>) -> Result<Output, String> {
     let seats = call.seats.clone();
     let (asked, bunching) = who_folded(&mut call)?;
     if call.save.is_some() {
         call.save_settings = given;
     }
     let folds = bunching.clone();
-    let beside = multiway::Beside { file, folds, seats };
+    let beside = multiway::Beside { file, passed_over, folds, seats };
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(call, None, &beside)?;
@@ -230,8 +227,8 @@ fn multiway_of(mut call: multiway::Call, given: Value, file: Option<(String, mul
                 n.report(&mut info);
             }
             // (The owner, 2026-12-24: keep the cheap method for three players and say so.)
-            if let Some(m) = b["method"].as_str().filter(|m| *m != "marginal") {
-                info["note"] = json!(format!("asked for {m}: three and more players are always solved with the marginal method"));
+            if let Some(m) = crate::postflop_bunching::method(&b)?.filter(|m| *m != Default::default()) {
+                info["note"] = json!(format!("asked for {}: three and more players are always solved with the marginal method", crate::postflop_bunching::method_name(m)));
             }
             let mut out = multiway::solve_with(call, Some(&tables), &beside)?;
             out["bunching"] = info;

@@ -73,7 +73,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
             Ok(Range::parse(t).map_err(refused)?.0)
         }
         Value::Object(v) if v.len() == 1 && v.contains_key("gtow") => {
-            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
+            let src: theta_study::gtow::Source = theta_runtime::objects::held(&v["gtow"]).map_err(|e| format!("range: gtow: {e}"))?;
             Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
         }
         _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
@@ -87,7 +87,7 @@ pub(super) fn counted(call: &Call, given: &[(String, f64)]) -> Result<Grain, Str
 }
 
 /// A call with everything it leaves out filled in: the only place that asks a default. Second: amounts that no grain holds.
-pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seats>) -> Result<(inputs::Inputs, Vec<Value>), String> {
+pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seats>) -> Result<(inputs::Inputs, Vec<Warning>), String> {
     let board = parse_board(&call.board)
         .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let equity = call.equity()?;
@@ -141,7 +141,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let share = match call.players.iter().filter(|p| p.invested.is_some()).count() {
         0 if counts && pot > 0.0 => {
             let decides = if all_in { ". It decides who can win which pot: a player with a stack of 0 wins no side pot of the others, and with equal shares there is none" } else { "" };
-            warnings.push(json!({"code": "invested_not_given", "message": format!("invested is not given: each of the {n} players is taken to have put in an equal share of the pot, {} chips{decides}", pot / n as f64)}));
+            warnings.push(Warning { code: "invested_not_given", message: format!("invested is not given: each of the {n} players is taken to have put in an equal share of the pot, {} chips{decides}", pot / n as f64) });
             Some(pot / n as f64)
         }
         given if counts && given > 0 && given < n => {
@@ -188,7 +188,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         iso_swaps: [false; 6],
     };
     if let Some(said) = theta_study::spots::min_bet::lifted(caps_v.smallest_bet(), call.blinds()?).filter(|_| theta_postflop::multiway::tree::smallest_bet_matters(&cfg)) {
-        warnings.push(json!({"code": "smallest_bet", "message": said}));
+        warnings.push(Warning { code: "smallest_bet", message: said });
     }
     // Table: the players in the hand, then the other seats (`others`: chips), unless seats are given.
     let others = call.others()?;
@@ -256,7 +256,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     };
     let blinds = call.blinds()?;
     if next_hands && !blinds.named {
-        warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
+        warnings.push(Warning { code: "blinds_not_given", message: blinds::not_named() });
     }
     if next_hands {
         blinds.for_next_hands(raised)?;
@@ -318,7 +318,7 @@ pub(super) mod tests {
     }
 
     /// The list of a call, and what the call is told.
-    fn list(more: Value) -> (Value, Vec<Value>) {
+    fn list(more: Value) -> (Value, Vec<Warning>) {
         let (list, warnings) = filled_in(&typed(more.clone()), None, None).unwrap_or_else(|e| panic!("{more}: {e}"));
         (json!(list), warnings)
     }
@@ -360,7 +360,7 @@ pub(super) mod tests {
     fn what_is_left_out_is_filled_in() {
         let (v, said) = list(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": [7]}));
         assert_eq!((&v["payoffs"]["stacks"], &v["payoffs"]["behind"]), (&json!([24.0, 39.0, 64.0, 7.0]), &json!([20.0, 35.0, 60.0, 7.0])));
-        assert_eq!(said[0]["code"], "invested_not_given");
+        assert_eq!(said[0].code, "invested_not_given");
         assert_eq!(list(json!({"rake": {"fraction": 0.05}})).0["rake"], json!({"fraction": 0.05, "cap": null, "on_folds": true}));
         let seats = |elsewhere: Value| list(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100, "other_stacks": elsewhere}})).0["payoffs"]["model"].clone();
         assert_eq!((&seats(json!([500]))["name"], &seats(json!([500]))["other_stacks"]), (&json!("mtt_icm"), &json!([500.0])));

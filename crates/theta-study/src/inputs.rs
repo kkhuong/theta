@@ -56,13 +56,13 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
         spot["runout_bets"] = Value::Array(runout::rules_json(&spot["runout_bets"])?);
     }
     for who in ["oop_range", "ip_range"] {
-        if spot[who].get("gtow").is_some_and(|g| g.get("file").is_some()) {
-            resolve_range(&mut spot[who]).map_err(|e| format!("{who}: {e}"))?;
+        if let Some(range) = spot.get_mut(who) {
+            resolve_range(range).map_err(|e| format!("{who}: {e}"))?;
         }
     }
     for (i, p) in spot.get_mut("players").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
-        if p.get("range").is_some() {
-            resolve_range(&mut p["range"]).map_err(|e| format!("players[{i}].range: {e}"))?;
+        if let Some(range) = p.get_mut("range") {
+            resolve_range(range).map_err(|e| format!("players[{i}].range: {e}"))?;
         }
     }
     if let Some(b) = spot.get_mut("bunching").filter(|b| !b.is_null()) {
@@ -89,7 +89,7 @@ pub fn without_paths(args: &mut Value) {
 /// `{"gtow": {"file": ..}}` as the weights the file gives.
 pub(crate) fn resolve_range(range: &mut Value) -> Result<(), String> {
     if range.get("gtow").is_some_and(|g| g.get("file").is_some()) {
-        let src: crate::gtow::Source = serde_json::from_value(range["gtow"].clone()).map_err(|e| format!("gtow: {e}"))?;
+        let src: crate::gtow::Source = theta_runtime::objects::held(&range["gtow"]).map_err(|e| format!("gtow: {e}"))?;
         *range = json!({"gtow": {"combos": crate::gtow::weights(&src)?}});
     }
     Ok(())

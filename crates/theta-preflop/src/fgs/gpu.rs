@@ -634,7 +634,7 @@ impl Run {
         let mut run = self.decision.clone()?;
         let s = self.stats();
         if let Some(why) = &s.failed {
-            run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+            run.gpu_failure = Some(why.into());
         }
         if self.on_device && s.hands == 0 {
             run.device = "cpu".into();
