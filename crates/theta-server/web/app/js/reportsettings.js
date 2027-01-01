@@ -3,18 +3,27 @@
 // tests/report_settings.rs.
 import { sendSettings } from './advancedmodel.js';
 
+/** @import { Setting } from '#types/settings' */
+/** @typedef {import('./amounts.js').Form} Form */
+/** @typedef {Partial<import('./simsmodel.js').Pos>} Pos */
+
 export const REPORT_GROUPS = [['model', 'Against a player model'], ['how', 'How it is solved'], ['size', 'Best size']];
 
+/** @param {Form} f */
 const noModel = (f) => (f.villain ? '' : 'no player model is chosen');
+/** @param {unknown} text */
 const sizesIn = (text) => String(text).split(/[,;\s]+/).filter(Boolean).map((x) => Number(x.replace(/%$/, '')));
 
-/** The settings; `models` the player models there are ([{ name, kind }] of model_list), `pos` the two players' positions. */
+/** The settings; `models` the player models there are ([{ name, kind }] of model_list), `pos` the two players' positions.
+ *  @param {{ models?: Array<{ name: string, kind?: string }>, pos?: Pos }} [options] @returns {Setting[]} */
 export function reportSettings({ models = [], pos = {} } = {}) {
+  /** @param {'oop' | 'ip'} k */
   const who = (k) => (pos[k] ? `${k.toUpperCase()} (${pos[k]})` : k.toUpperCase());
+  /** @type {Array<[string, string]>} */
   const players = [['ip', who('ip')], ['oop', who('oop')]];
   return [
     { key: 'villain', arg: 'villain_model.model', group: 'model', label: 'Player model', kind: 'select', def: '',
-      options: [['', 'None'], ...models.map((m) => [m.name, `${m.name}${m.kind === 'vault' ? ' (VAULT)' : m.kind === 'preset' ? ' (preset)' : ''}`])],
+      options: [['', 'None'], ...models.map((m) => /** @type {[string, string]} */ ([m.name, `${m.name}${m.kind === 'vault' ? ' (VAULT)' : m.kind === 'preset' ? ' (preset)' : ''}`]))],
       help: 'One player plays the model on every flop and the other adapts. Every flop is solved twice' },
     { key: 'villainPlayer', arg: 'villain_model.player', group: 'model', label: 'Who plays it', kind: 'select', def: 'ip', options: players, off: noModel, help: 'The other player is you' },
     { key: 'villainAggressor', arg: 'villain_model.aggressor', group: 'model', label: 'Last raiser before the flop', kind: 'select', def: 'none', options: [['none', 'Not said'], ...players], off: noModel,
@@ -39,7 +48,8 @@ export function reportSettings({ models = [], pos = {} } = {}) {
   ];
 }
 
-/** The settings of a report on this spot: a player model is a read on one player, so with other positions it is taken off. */
+/** The settings of a report on this spot: a player model is a read on one player, so with other positions it is taken off.
+ *  @template {{ positions?: string, more: Form }} P @param {P} pref @param {Pos} [pos] */
 export function forPositions(pref, pos = {}) {
   const at = `${pos.oop || ''} ${pos.ip || ''}`;
   if (pref.positions !== at) for (const k of ['villain', 'villainPlayer', 'villainAggressor', 'villainTrust']) delete pref.more[k];
@@ -47,18 +57,21 @@ export function forPositions(pref, pos = {}) {
   return pref;
 }
 
-/** Every model name in the settings is one of the list only where the list is known: without it any name goes. */
+/** Every model name in the settings is one of the list only where the list is known: without it any name goes. @param {Form} more */
 const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] });
 
-/** Puts the report's own settings into postflop_report's arguments. `sizes`: the report's bet menu. */
+/** Puts the report's own settings into postflop_report's arguments. `sizes`: the report's bet menu.
+ *  @template {object} A @param {A} args @param {Form} [more] @param {string} [sizes] */
 export const addReport = (args, more = {}, sizes = 'gtow') => sendSettings(reportSettings(lists(more)).filter((s) => !s.best), { ...more, sizes }, args);
-/** Puts Best size's settings into postflop_best_size's arguments. */
+/** Puts Best size's settings into postflop_best_size's arguments.
+ *  @template {{ cache?: unknown }} A @param {A} args @param {Form} [more] @param {string} [sizes] */
 export const addBestSize = (args, more = {}, sizes = 'spot') => {
   const a = sendSettings(reportSettings(lists(more)).filter((s) => s.best || s.sweeps), { ...more, sizes }, args);
   delete a.cache; // Its flops are reports with an answer of their own each: `refresh` is for them, and this operation has no other cache.
   return a;
 };
-/** What Best size says a size loses a hand: in the page's unit (`unit`: bb or chips), or under a payout model prize money. */
+/** What Best size says a size loses a hand: in the page's unit (`unit`: bb or chips), or under a payout model prize money.
+ *  @param {string} loss @param {{ equity?: { model?: string } | null } | null | undefined} spot */
 export const lossText = (loss, spot, unit = 'bb') => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? unit : 'in prize money'} a hand`;
-/** Best size solves both players at equilibrium: said where the report's settings have a player model. */
+/** Best size solves both players at equilibrium: said where the report's settings have a player model. @param {Form} [more] */
 export const notInBestSize = (more = {}) => (more.villain ? ` Both players play the equilibrium here: Best size does not take the player model (${more.villain}).` : '');

@@ -980,6 +980,7 @@ export interface Arguments {
     players: Array<Record<string, unknown>>;
     pot: number;
     rake?: Record<string, unknown>;
+    round_to?: number;
     rules?: "fixed" | "hrc";
     save?: string;
     save_precision?: "f32" | "strategy16";
@@ -3542,14 +3543,7 @@ export interface Answers {
   };
   postflop_auto_sizing: {
     bunching: { method: string; reason: string; };
-    chosen: Array<{
-      kind: string;
-      player: string;
-      sizes: Array<string>;
-      split: { allin: number; b33?: number; b75?: number; call?: number; check?: number; fold?: number; r55?: number; };
-      street: string;
-      use: { allin: number; b33?: number; b75?: number; r55?: number; };
-    }>;
+    chosen: Array<{ kind: string; player: string; sizes: Array<string>; split: Record<string, number>; street: string; use: Record<string, number>; }>;
     ev_lost: { ip_bb: number; ip_pct_pot: number; oop_bb: number; oop_pct_pot: number; };
     handle: string;
     method: string;
@@ -3628,8 +3622,8 @@ export interface Answers {
           nodelocked_loss_bb: number;
           nodelocked_loss_pct_pot: number;
           slot: string;
-          split: { allin: number; b150?: number; b33?: number; b75?: number; call?: number; check?: number; fold?: number; r55?: number; };
-          use: { allin: number; b150?: number; b33?: number; b75?: number; r55?: number; };
+          split: Record<string, number>;
+          use: Record<string, number>;
         }>;
         solve: {
           decisions: Array<{
@@ -3664,8 +3658,8 @@ export interface Answers {
       eqr: { ip: number; oop: number; };
       ev: { ip: number; oop: number; };
       flops: number;
-      ip: { b33?: number; b75?: number; bet?: number; check: number; };
-      oop: { b33?: number; b75?: number; bet?: number; check: number; };
+      ip: Record<string, number>;
+      oop: Record<string, number>;
       points: number;
       same_as?: string;
       share: number;
@@ -3679,8 +3673,8 @@ export interface Answers {
       eqr: { ip: number; oop: number; };
       ev: { ip: number; oop: number; };
       flops: number;
-      ip: { b33: number; b75: number; bet: number; check: number; };
-      oop: { b33: number; b75: number; bet: number; check: number; };
+      ip: Record<string, number>;
+      oop: Record<string, number>;
       points: number;
       share: number;
     };
@@ -3690,8 +3684,8 @@ export interface Answers {
       eqr: { ip: number; oop: number; };
       ev: { ip: number; oop: number; };
       flop: string;
-      ip: { b33: number; b75: number; check: number; };
-      oop: { b33: number; b75: number; check: number; };
+      ip: Record<string, number>;
+      oop: Record<string, number>;
       weight: number;
     }>;
     flops: number;
@@ -3707,8 +3701,8 @@ export interface Answers {
       eqr: { ip: number; oop: number; };
       ev: { ip: number; oop: number; };
       flops: number;
-      ip: { b33?: number; b75?: number; bet?: number; check: number; };
-      oop: { b33?: number; b75?: number; bet?: number; check: number; };
+      ip: Record<string, number>;
+      oop: Record<string, number>;
       points: number;
       share: number;
     };

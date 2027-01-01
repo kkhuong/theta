@@ -32,16 +32,10 @@
         },
         "flops": "number",
         "ip": {
-          "b33?": "number",
-          "b75?": "number",
-          "bet?": "number",
-          "check": "number"
+          "*": "number"
         },
         "oop": {
-          "b33?": "number",
-          "b75?": "number",
-          "bet?": "number",
-          "check": "number"
+          "*": "number"
         },
         "points": "number",
         "same_as?": "string",
@@ -70,16 +64,10 @@
       },
       "flops": "number",
       "ip": {
-        "b33": "number",
-        "b75": "number",
-        "bet": "number",
-        "check": "number"
+        "*": "number"
       },
       "oop": {
-        "b33": "number",
-        "b75": "number",
-        "bet": "number",
-        "check": "number"
+        "*": "number"
       },
       "points": "number",
       "share": "number"
@@ -103,14 +91,10 @@
         },
         "flop": "string",
         "ip": {
-          "b33": "number",
-          "b75": "number",
-          "check": "number"
+          "*": "number"
         },
         "oop": {
-          "b33": "number",
-          "b75": "number",
-          "check": "number"
+          "*": "number"
         },
         "weight": "number"
       }
@@ -138,16 +122,10 @@
       },
       "flops": "number",
       "ip": {
-        "b33?": "number",
-        "b75?": "number",
-        "bet?": "number",
-        "check": "number"
+        "*": "number"
       },
       "oop": {
-        "b33?": "number",
-        "b75?": "number",
-        "bet?": "number",
-        "check": "number"
+        "*": "number"
       },
       "points": "number",
       "share": "number"

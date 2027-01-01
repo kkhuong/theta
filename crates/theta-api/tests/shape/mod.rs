@@ -30,9 +30,10 @@ pub struct Field {
     pub shape: Shape,
 }
 
-/// Fields are written in snake case in every answer; any other key (`AKs`, `BTN`, `r:0:c`, `12`) is data.
+/// Fields are written in snake case in every answer; any other key (`AKs`, `BTN`, `r:0:c`, `12`) is data, and so is an action (`b33`).
 fn is_field(key: &str) -> bool {
-    key.starts_with(|c: char| c.is_ascii_lowercase()) && key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    let action = key.len() > 1 && key.starts_with(['b', 'r']) && key[1..].chars().all(|c| c.is_ascii_digit());
+    !action && key.starts_with(|c: char| c.is_ascii_lowercase()) && key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 fn any_of(shapes: impl Iterator<Item = Shape>) -> Box<Shape> {

@@ -133,12 +133,17 @@ export function fromNamed(map) {
 // ---------- combos (1326, theta's order: card = rank*4 + suit with suits c d h s; combo hi*(hi-1)/2 + lo) ----------
 
 const SUIT_ORDER = 'cdhs';
-/** @param {string} card */
-export const cardIndex = (card) => RANKS.indexOf(card[0].toUpperCase()) * 4 + SUIT_ORDER.indexOf(card[1].toLowerCase());
-/** @param {string} hand */
+/** Index 0..51 of a card "As", below 0 for what is none. @param {string} card */
+export function cardIndex(card) {
+  const r = RANKS.indexOf(String(card[0]).toUpperCase());
+  const s = SUIT_ORDER.indexOf(String(card[1]).toLowerCase());
+  return r < 0 || s < 0 ? -1 : r * 4 + s;
+}
+/** The place of a combo "AhKh", its cards in either order, below 0 for what is none. @param {string} hand */
 export function comboIndex(hand) {
   const a = cardIndex(hand.slice(0, 2));
   const b = cardIndex(hand.slice(2, 4));
+  if (a < 0 || b < 0 || a === b) return -1;
   const hi = Math.max(a, b);
   const lo = Math.min(a, b);
   return (hi * (hi - 1)) / 2 + lo;

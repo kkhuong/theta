@@ -17,15 +17,28 @@
 
 import { seatLabels } from './positions.js';
 import { ACTION_COLORS } from './actions.js';
+import { CLASS_INDEX } from './range.js';
+import { CLASS_NAMES } from './simsmodel.js';
 
+/** @import { Arguments, Answers } from '#types/operations' */
+/** What is chosen in the tree. @typedef {{ format?: string, stage?: string, players?: number, depth?: number }} Selection */
+/** @typedef {{ id: string, players?: number | null, depth?: number | null, children?: TreeNode[] }} TreeNode */
+/** @typedef {{ code: string, allin?: boolean, freq?: number, size?: number | null, shares?: number[], label?: string }} ChartAction */
+/** What the Library shows. @typedef {{ sel?: Selection, favourites?: boolean, sources?: string[], view?: string, downloaded?: boolean, query?: string }} Shown */
+
+/** @param {string | null | undefined} line */
 export const tokensOf = (line) => String(line || '').split('-').filter(Boolean);
 
+/** @type {Record<string, string>} */
 const FORMAT_LABEL = { cash: 'Cash', chipev: 'MTT ChipEV', icm: 'MTT ICM', bounty: 'Bounty' };
+/** @type {Record<string, string>} */
 const STAGE_LABEL = { near_bubble: 'Near bubble', bubble: 'Bubble', itm: 'ITM', final_table: 'Final table', other: 'Other' };
+/** @param {number} n */
 const playersLabel = (n) => (n === 2 ? 'Heads-up' : n >= 6 ? `${n}-max` : `${n}-handed`);
+/** @param {number} x */
 const num = (x) => String(Math.round(x * 1000) / 1000);
 
-/** The breadcrumb of a selection. */
+/** The breadcrumb of a selection. @param {Selection} [sel] */
 export function selCrumbs(sel = {}) {
   const out = [];
   if (sel.format) out.push(FORMAT_LABEL[sel.format] || sel.format);
@@ -35,8 +48,10 @@ export function selCrumbs(sel = {}) {
   return out;
 }
 
-/** The arguments of library_spots: the tree's selection, the source switches, All / Downloaded / Theta only, a search. */
+/** The arguments of library_spots: the tree's selection, the source switches, All / Downloaded / Theta only, a search.
+ *  @param {Shown} state @param {{ library?: string, reference?: string[] }} [folders] */
 export function spotsArgs(state, folders = {}) {
+  /** @type {Record<string, any>} (any: library_spots' arguments; who calls it has their type) */
   const a = {};
   if (folders.library) a.library = folders.library;
   if (folders.reference?.length) a.reference = folders.reference.map((p) => ({ path: p }));
@@ -56,8 +71,9 @@ export function spotsArgs(state, folders = {}) {
   return a;
 }
 
-/** The selection of a tree node: path [format, stage?, players, depth] of node ids. */
+/** The selection of a tree node: path [format, stage?, players, depth] of node ids. @param {TreeNode[] | null | undefined} tree @param {string[]} path */
 export function selOf(tree, path) {
+  /** @type {Selection} */
   const sel = {};
   let level = tree || [];
   let numbers = 0;
@@ -81,18 +97,20 @@ export function selOf(tree, path) {
   return sel;
 }
 
-/** The depth leaves under the selection's format, stage and players (the phone's depth chips). */
+/** The depth leaves under the selection's format, stage and players (the phone's depth chips).
+ *  @param {TreeNode[] | null | undefined} tree @param {Selection} [sel] */
 export function depthsAt(tree, sel = {}) {
   const f = (tree || []).find((n) => n.id === sel.format);
   if (!f) return [];
   let level = f.children || [];
-  if (sel.stage) level = (level.find((n) => n.id === sel.stage) || {}).children || [];
+  if (sel.stage) level = level.find((n) => n.id === sel.stage)?.children || [];
   else if (level.length && level[0].players == null) level = level.flatMap((s) => s.children || []);
   const p = level.find((n) => n.players === sel.players);
   return p ? p.children || [] : [];
 }
 
-/** The colour of an action: all-in purple, raises red from the biggest, call / check green, fold blue. */
+/** The colour of an action: all-in purple, raises red from the biggest, call / check green, fold blue.
+ *  @param {ChartAction} a @param {number} index @param {ChartAction[]} list */
 export function actionColor(a, index, list) {
   const code = String(a.code || '');
   if (a.allin && !code.startsWith('C')) return ACTION_COLORS.allin;
@@ -104,43 +122,33 @@ export function actionColor(a, index, list) {
   return ACTION_COLORS.fold;
 }
 
-/** The actions of a chart with their colours (freq 0..1). */
+/** The actions of a chart with their colours (freq 0..1). @param {{ actions?: ChartAction[] } | null | undefined} grid */
 export function chartActions(grid) {
   const list = grid?.actions || [];
   return list.map((a, i) => ({ ...a, freq: (a.freq ?? 0) / 100, color: actionColor(a, i, list) }));
 }
 
-/** The small 13x13's cell k (chart order): one coloured part per action taken, flex in %. */
+/** The small 13x13's cell k (chart order): one coloured part per action taken, flex in %.
+ *  @param {{ actions?: ChartAction[] } | null | undefined} grid @param {number} k */
 export function miniCell(grid, k) {
   const acts = chartActions(grid);
   return acts.map((a) => ({ color: a.color, flex: Math.round((a.shares?.[k] ?? 0) * 1000) / 10 })).filter((p) => p.flex > 0);
 }
 
-/** Chart order (AA AKs .. A2s / AKo KK ..) -> the server's class order index (simspremodel.js SERVER_CLASSES). */
-const R = 'AKQJT98765432';
-const S = '23456789TJQKA';
-export const CHART_CLASSES = Array.from({ length: 169 }, (_, k) => {
-  const i = Math.floor(k / 13);
-  const j = k % 13;
-  return i === j ? R[i] + R[j] : i < j ? `${R[i]}${R[j]}s` : `${R[j]}${R[i]}o`;
-});
-function serverIndex(cls) {
-  const a = S.indexOf(cls[0]);
-  const b = S.indexOf(cls[1]);
-  if (a === b) return a * 13 + a;
-  return cls[2] === 's' ? Math.max(a, b) * 13 + Math.min(a, b) : Math.min(a, b) * 13 + Math.max(a, b);
-}
-const TO_SERVER = CHART_CLASSES.map(serverIndex);
+/** A chart's classes in the server's order: AA AKs .. A2s / AKo KK .. (simsmodel.js) to 22 .. AA (range.js). */
+const TO_SERVER = CLASS_NAMES.map((name) => CLASS_INDEX.get(name) ?? -1);
+/** @param {number[]} row */
 const toServer = (row) => { const out = Array(169).fill(0); row.forEach((x, k) => { out[TO_SERVER[k]] = x; }); return out; };
 
 /**
  * A reference decision (library_spot with line) as preflopNode's input: seats, actor, the table after the line, each
  * action (kind, amount in bb, frequency, strategy in the server's order), the reach. Strategy only: no EV, EQ, EQR.
+ * @param {Answers['library_spot']} answer @param {{ players: number, line: string }} options @returns {import('./simspremodel.js').PreflopInput}
  */
 export function refNode(answer, { players, line }) {
-  const node = answer.node;
+  const { node, table: st } = answer;
+  if (!node || !st) throw new Error('This reference has no decision here.');
   const seats = seatLabels(players);
-  const st = answer.table;
   const acts = (node.grid.actions || []).map((a) => {
     const code = String(a.code);
     const kind = code === 'F' ? 'fold' : code === 'X' ? 'check' : code === 'C' ? (a.allin ? 'allin' : 'call') : a.allin ? 'allin' : 'raise';
@@ -156,7 +164,8 @@ export function refNode(answer, { players, line }) {
 }
 
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-/** A compact chart of library_spots (charts: true): per action 169 characters, the index in 0-9A-Za-z times 2 %. */
+/** A compact chart of library_spots (charts: true): per action 169 characters, the index in 0-9A-Za-z times 2 %.
+ *  @param {{ actions?: ChartAction[], enc?: string[] } | null | undefined} chart */
 export function decodeChart(chart) {
   if (!chart?.actions?.length) return null;
   return {

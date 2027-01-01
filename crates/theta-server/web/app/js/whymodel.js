@@ -16,6 +16,11 @@
 
 import { dealtOf } from './simsmodel.js';
 
+/** @import { Answers } from '#types/operations' */
+/** @typedef {Answers['postflop_why']} Why */
+/** Parts of a gain by name. @typedef {{ [part: string]: number | undefined }} Parts */
+/** Which kinds of hand a part comes from. @typedef {{ [part: string]: Array<{ kind: string, amount: number }> | undefined }} From */
+
 /** What a bet gains, in the order of postflop_why's parts; colours only for this view (not actions). */
 export const REASONS = [
   { key: 'value', label: 'Value', color: '#2f8f83', ink: '#ffffff' },
@@ -31,6 +36,7 @@ export const COSTS = [
   { key: 'bloat', label: 'Bloat' },
 ];
 
+/** @type {Record<string, { label: string, tip: string }>} */
 const CALL = {
   value: { label: 'Favourite', tip: 'Hands you have more than half the equity against: the call wins chips from them' },
   draw: { label: 'Underdog, gains', tip: 'Hands you have at most half the equity against, and the call still wins chips from them' },
@@ -39,6 +45,7 @@ const CALL = {
   split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
 };
 
+/** @param {string} part @param {{ river?: boolean, closes?: boolean, base?: string }} [options] */
 export function partWords(part, { river = false, closes = false, base = 'check' } = {}) {
   if (closes && CALL[part]) return CALL[part];
   // The action explained may be a raise, so no tip calls it a bet.
@@ -63,9 +70,11 @@ export function partWords(part, { river = false, closes = false, base = 'check' 
   }
 }
 
-/** `best` says that the other action is the solve's best: the quieter one (`base`) when yours is the louder (`target`). */
+/** `best` says that the other action is the solve's best: the quieter one (`base`) when yours is the louder (`target`).
+ *  @param {{ best?: unknown, yours?: string | null }} w */
 export const bestSide = (w) => (w.best && w.yours ? (w.yours === 'target' ? 'base' : 'target') : null);
 
+/** @param {string | null | undefined} label */
 export function baseOf(label) {
   const l = String(label || '');
   return /^fold/i.test(l) ? 'fold' : /^call/i.test(l) ? 'call' : /^check/i.test(l) || !l ? 'check' : /^raise/i.test(l) ? 'raise' : 'bet';
@@ -78,25 +87,32 @@ const NAMED = 2;
 const LEAST = 0.05;
 const SMALL = 0.01;
 
+/** @param {Array<{ kind: string, amount: number }> | null | undefined} list @param {Parts | null | undefined} parts @param {string} part */
 function names(list, parts, part) {
   const all = Math.abs(parts?.[part] ?? 0);
-  const moved = Object.values(parts || {}).reduce((s, x) => s + Math.abs(x || 0), 0);
+  const moved = Object.values(parts || {}).map((x) => Math.abs(x || 0)).reduce((s, x) => s + x, 0);
   if (!(all >= SMALL * moved)) return [];
   return (list || []).filter((x) => Math.abs(x.amount) >= LEAST * all).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, NAMED).map((x) => x.kind);
 }
+/** @param {{ from?: From, bet_parts?: Parts }} line @param {string} part */
 export const lineNames = (line, part) => names(line.from?.[part], line.bet_parts, part);
+/** @param {{ who?: From, parts?: Parts }} split @param {string} part */
 export const handNames = (split, part) => names(split.who?.[part], split.parts, part);
 
 /** The combos of a cell (rows of postflop_why's `hands`) as one: weighted parts (four gains, the split, the costs) that
- *  add up to the gain, and every kind of hand and of bet its combos are, the most common first. */
+ *  add up to the gain, and every kind of hand and of bet its combos are, the most common first.
+ *  @param {Array<Omit<Why['hands'][number], 'who' | 'base_frequency' | 'frequency'>> | null | undefined} hands */
 export function classWhy(hands) {
   const rows = (hands || []).filter((x) => x.weight > 0);
   const w = rows.reduce((s, x) => s + x.weight, 0);
   if (!(w > 0)) return null;
   // The parts split a difference of EVs: by how often the hand is dealt. What the combos are goes by reach.
   const d = rows.reduce((s, x) => s + dealtOf(x), 0);
+  /** @param {(x: { gain: number, parts: Parts }) => number} f */
   const mean = (f) => (d > 0 ? rows.reduce((s, x) => s + dealtOf(x) * f(x), 0) / d : 0);
+  /** @param {string} k */
   const part = (k) => mean((x) => x.parts?.[k] || 0);
+  /** @param {(x: { kind: string, bet: string }) => string} f */
   const all = (f) => {
     const by = new Map();
     for (const x of rows) if (f(x)) by.set(f(x), (by.get(f(x)) || 0) + x.weight);
@@ -108,9 +124,10 @@ export function classWhy(hands) {
 }
 
 /** "AKs, flush draw / ace high, value bet / bluff"; where the bets of the columns ([{ name, v: classWhy(...) }]) are of
- *  different kinds, each with its name: "KQo, middle pair, b33 block bet, b100 bluff". */
+ *  different kinds, each with its name: "KQo, middle pair, b33 block bet, b100 bluff".
+ *  @param {string} cls @param {Array<{ name: string, v: { bets: string[], kinds: string[] } | null }>} columns */
 export function classHeading(cls, columns) {
-  const cols = columns.filter((c) => c.v);
+  const cols = columns.flatMap(({ name, v }) => (v ? [{ name, v }] : []));
   if (!cols.length) return `${cls}, not in range here`;
   const bets = cols.map((c) => c.v.bets.map((b) => (b === 'none' ? 'no gain' : b)).join(' / '));
   const same = bets.every((b) => b === bets[0]);

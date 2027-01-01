@@ -69,7 +69,7 @@ eq('node: actions most aggressive first', n.actions.map((a) => a.label), ['All-i
 near('node: pot', n.pot, 4.5);
 near('node: AA all-in share', n.cells.AA.strategy[0], 0.1);
 near('node: 72o fold share', n.cells['72o'].strategy[3], 0.4);
-eq('node: chart AA is server 168', L.CHART_CLASSES[0], 'AA');
+eq('node: chart AA is server 168', S.CLASS_NAMES[0], 'AA');
 
 // The strip: seats that folded one after another become one card.
 const seat = (i, pos, label, freq, status = 'past') => ({ kind: 'seat', index: i, status, pos, stack: 25, acts: [{ label: 'Raise 2bb', freq: 1 - freq, chosen: label !== 'Fold' }, { label: 'Fold', freq, chosen: label === 'Fold' }] });

@@ -28,6 +28,11 @@ export interface AppDialog extends HTMLDialogElement {
 }
 
 declare global {
+  interface NumberConstructor {
+    /** What passes is a number, never null. */
+    isFinite(x: unknown): x is number;
+    isInteger(x: unknown): x is number;
+  }
   interface Window {
     /** Theta's own window (theta-desktop). */
     __TAURI_INTERNALS__?: { invoke(command: string, args?: object): Promise<unknown> };

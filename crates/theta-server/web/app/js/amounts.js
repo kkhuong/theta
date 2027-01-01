@@ -5,7 +5,7 @@ import { setView } from './answerunit.js';
 import { numbersIn } from './payouts.js';
 
 /** What a field of a form holds: a number, or what somebody typed. @typedef {number | string | null | undefined} Typed */
-/** A form of the 2-way or 3-way page. @typedef {Record<string, any>} Form (any: its fields are of every kind and are read and written by their names) */
+/** A form of the 2-way or 3-way page. @typedef {import('#types/settings').Form} Form */
 /** The blinds and the ante of a question. @typedef {{ big_blind?: number | null, small_blind?: number | null, ante?: number | null, ante_type?: string | null, rules?: string | null, parts_of_a_chip?: number | null,
  *  equity?: { model?: string, next_level?: { ante?: number | null } | null } | null }} Asked */
 

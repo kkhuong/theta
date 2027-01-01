@@ -8,6 +8,10 @@
 
 import { h, button } from './ui.js';
 
+/** A row: what it says and does; or a line between rows (`sep`), a heading (`group`). @typedef {{ label?: string, run?: () => unknown, disabled?: boolean, title?: string | null, keys?: string, sep?: boolean, group?: string }} MenuItem
+ *  @type {{ el: HTMLElement, outside: (e: Event) => void, focusBack: HTMLElement | null } | null} */
+
+
 let open = null;
 
 export function closeMenu() {
@@ -19,10 +23,12 @@ export function closeMenu() {
   back?.focus?.({ preventScroll: true });
 }
 
+/** @param {Element | MouseEvent | null | undefined} at @param {Array<MenuItem | null | false | undefined>} items */
 export function popupMenu(at, items) {
   closeMenu();
-  const list = items.filter(Boolean);
+  const list = items.filter((x) => !!x);
   const el = h('div', { class: 'mn', role: 'menu' });
+  /** @type {HTMLButtonElement[]} */
   const buttons = [];
   for (const it of list) {
     if (it.sep) { el.append(h('div', { class: 'mn-sep', role: 'separator' })); continue; }
@@ -36,7 +42,7 @@ export function popupMenu(at, items) {
   const enabled = () => buttons.filter((b) => !b.disabled);
   el.addEventListener('keydown', (e) => {
     const bs = enabled();
-    const i = bs.indexOf(document.activeElement);
+    const i = bs.findIndex((b) => b === document.activeElement);
     if (e.key === 'ArrowDown') { bs[(i + 1) % bs.length]?.focus(); e.preventDefault(); } else if (e.key === 'ArrowUp') { bs[(i - 1 + bs.length) % bs.length]?.focus(); e.preventDefault(); } else if (e.key === 'Home') { bs[0]?.focus(); e.preventDefault(); } else if (e.key === 'End') { bs[bs.length - 1]?.focus(); e.preventDefault(); } else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); e.preventDefault(); } else if (e.key.length === 1 && /\S/.test(e.key)) {
       const k = e.key.toLowerCase();
       const from = i + 1;
@@ -54,14 +60,17 @@ export function popupMenu(at, items) {
   const vh = window.innerHeight || 768;
   el.style.left = `${Math.max(4, Math.min(x, vw - 240))}px`;
   el.style.top = `${Math.max(4, Math.min(y, vh - 80))}px`;
-  const outside = (e) => { if (!el.contains(e.target) && e.target !== anchor) closeMenu(); };
+  /** @param {Event} e */
+  const outside = (e) => { if (!el.contains(/** @type {Node} */ (e.target)) && e.target !== anchor) closeMenu(); };
   document.addEventListener('pointerdown', outside, true);
-  open = { el, outside, focusBack: anchor || document.activeElement };
+  const focused = document.activeElement;
+  open = { el, outside, focusBack: anchor instanceof HTMLElement ? anchor : focused instanceof HTMLElement ? focused : null };
   enabled()[0]?.focus({ preventScroll: true });
   return el;
 }
 
-/** A button that opens a menu under itself; `items` may be a function, read on each open. */
+/** A button that opens a menu under itself; `items` may be a function, read on each open.
+ *  @param {string} label @param {() => Array<MenuItem | null | false | undefined>} items @param {{ kind?: string, title?: string }} [options] */
 export function menuButton(label, items, { kind = 'ghost sm', title } = {}) {
   const b = button(`${label} ▾`, null, { kind, title });
   b.setAttribute('aria-haspopup', 'menu');

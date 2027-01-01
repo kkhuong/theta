@@ -1,4 +1,12 @@
 {
+  "postflop_close": {
+    "closed": {
+      "[]": "string"
+    },
+    "open": {
+      "[]": []
+    }
+  },
   "postflop_node": {
     "board?": "string",
     "cards?": {

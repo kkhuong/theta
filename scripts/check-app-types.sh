@@ -29,6 +29,9 @@ silenced() {
     /@(type|param|returns|typedef|property|template)[^{]*\{(.*[^a-zA-Z_.])?any[^a-zA-Z_:]/ && !/\(any: / { print f "(" FNR ",1): error: `any` without its reason, \"(any: why)\"" }' "$@" /dev/null
 }
 
+# FAULTS FILE.js: the lines of that file.
+of() { awk -v f="$2(" 'index($0, f) == 1' "$1"; }
+
 # FAULTS LIST: the lines that count: every fault of a file that is not on the list, those of EVERYWHERE in the others, and a listed file without any.
 judge() {
   awk -v everywhere="error $EVERYWHERE:" '
@@ -67,10 +70,10 @@ fi
 { faults "$TYPES"; silenced $(ls "$JS"/*.js | grep -vxF "$(sed "s#^#$JS/#" "$LIST")"); } > "$T/found"
 case "${1:-}" in
   --lower)
-    { grep '^#' "$LIST"; grep -v '^#' "$LIST" | while IFS= read -r f; do grep -qF "$f(" "$T/found" && echo "$f"; done; } > "$T/list"
+    { grep '^#' "$LIST"; grep -v '^#' "$LIST" | while IFS= read -r f; do [ -n "$(of "$T/found" "$f")" ] && echo "$f"; done; } > "$T/list"
     cp "$T/list" "$LIST" ;;
   *.js)
-    for f in "$@"; do grep -F "$(basename "$f")(" "$T/found"; done | sort -u; exit 0 ;;
+    for f in "$@"; do of "$T/found" "$(basename "$f")"; done | sort -u; exit 0 ;;
   "") ;;
   *) sed -n '2,/^set /p' "$0" | grep '^#'; exit 2 ;;
 esac

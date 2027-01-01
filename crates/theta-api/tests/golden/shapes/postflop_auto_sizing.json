@@ -12,20 +12,11 @@
           "[]": "string"
         },
         "split": {
-          "allin": "number",
-          "b33?": "number",
-          "b75?": "number",
-          "call?": "number",
-          "check?": "number",
-          "fold?": "number",
-          "r55?": "number"
+          "*": "number"
         },
         "street": "string",
         "use": {
-          "allin": "number",
-          "b33?": "number",
-          "b75?": "number",
-          "r55?": "number"
+          "*": "number"
         }
       }
     },
@@ -250,21 +241,10 @@
                 "nodelocked_loss_pct_pot": "number",
                 "slot": "string",
                 "split": {
-                  "allin": "number",
-                  "b150?": "number",
-                  "b33?": "number",
-                  "b75?": "number",
-                  "call?": "number",
-                  "check?": "number",
-                  "fold?": "number",
-                  "r55?": "number"
+                  "*": "number"
                 },
                 "use": {
-                  "allin": "number",
-                  "b150?": "number",
-                  "b33?": "number",
-                  "b75?": "number",
-                  "r55?": "number"
+                  "*": "number"
                 }
               }
             },

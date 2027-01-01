@@ -253,8 +253,8 @@ export function clearProblem(el, scope = null) {
   for (const x of scope ? marked(scope, 'problem') : []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
 }
 
-/** The elements of `scope` with data-`name`. @param {HTMLElement} scope @param {string} name @returns {HTMLElement[]} */
-const marked = (scope, name) => [...scope.querySelectorAll(`[data-${name}]`)].filter((x) => x instanceof HTMLElement);
+/** The elements of `scope` with data-`name`. @param {ParentNode} scope @param {string} name @returns {HTMLElement[]} */
+export const marked = (scope, name) => [...scope.querySelectorAll(`[data-${name}]`)].filter((x) => x instanceof HTMLElement);
 
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
@@ -291,6 +291,9 @@ export function named(name, el) { el.dataset.arg = name; return el; }
 
 // ---------- dialog ----------
 
+/** One button that only closes. @type {any} (any: its null is the `V` of whichever dialog has no buttons of its own) */
+const CLOSE = [['Close', null, 'primary']];
+
 /**
  * A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape or a click
  * outside it). tall: the body may use the window's height (the range editor: its grid fits the window).
@@ -298,11 +301,11 @@ export function named(name, el) { el.dataset.arg = name; return el; }
  * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
  * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
  * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
- * @template [V=string | true]
- * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V | null, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null }} options
+ * @template [V=null]
+ * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null }} options
  * @returns {Promise<V | null>}
  */
-export function dialog({ title, body, buttons = /** @type {const} */ ([['Close', null, 'primary']]), width = 520, tall = false, dirty = null }) {
+export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false, dirty = null }) {
   return new Promise((resolve) => {
     /** @type {AppDialog} */
     const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });

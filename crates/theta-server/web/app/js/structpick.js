@@ -21,7 +21,8 @@ export async function structureLibraryPath() {
   return joinPath(info.workspace, 'theta-structures.json', info.separator);
 }
 
-const bountyText = (s) => ({ ko: 'KO', pko: 'PKO' }[s.bounty_type] || '');
+/** @param {{ bounty_type?: string | null }} s */
+const bountyText = (s) => (s.bounty_type === 'ko' ? 'KO' : s.bounty_type === 'pko' ? 'PKO' : '');
 
 /** The structure picker is the Tools page's (structures.js): one list for the form, ICM and bubble factors. */
 export { pickStructure } from './structures.js';
@@ -36,6 +37,7 @@ export async function loadStructureFile() {
   return s;
 }
 
+/** @param {import('#types/operations').Arguments['structure']} args */
 export async function saveStructureAs(args) {
   const library = await structureLibraryPath();
   const input = h('input', { type: 'text', 'aria-label': 'Name' });

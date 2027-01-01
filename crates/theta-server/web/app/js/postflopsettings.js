@@ -4,29 +4,47 @@
 import { blindOf, shown, stepOf } from './amounts.js';
 import { isTournament } from './payouts.js';
 
+/** @import { GridValue, Setting } from '#types/settings' */
+/** @typedef {import('./amounts.js').Form} Form */
+
 /** The groups, in order: id, title. */
 export const GROUPS = [
   ['tree', 'Betting tree'], ['stop', 'When the solve stops'], ['memory', 'Memory'], ['device', 'Where it runs'], ['how', 'Algorithm'],
 ];
 
+/** @param {Form} f */
 const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
+/** @param {Form} f */
 const pio = (f) => (f.algorithm && f.algorithm !== 'theta' ? 'only with Theta\'s algorithm' : '');
-/** The answer is the last iterate, not an average: low memory and compact storage. */
+/** The answer is the last iterate, not an average: low memory and compact storage. @param {Form} f */
 const lastIterate = (f) => f.storage === 'compact' || (f.lowMemory === 'on' && !['16bit', 'compact_avg'].includes(f.storage));
+/** @param {Form} f */
 const settling = (f) => (f.settle === 'off' ? 'the settled check is off' : '');
+/** @param {number} n @param {string} street @returns {(f: Form) => string} */
 const gone = (n, street) => (f) => (cards(f) > n ? `the ${street} is dealt` : '');
 const LAST_ITERATE = ['dcfr+', 'pcfr+', 'pdcfr+', 'sapcfr+', 'apcfr+', 'apdcfr+', 'sapdcfr+', 'iro-prm+'];
-/** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
+/** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). @type {Array<[string, string, string?]>} */
 export const AVERAGING = [['', 'Automatic', 't⁴ on turns and on flops with an SPR of 1 or more; t² on flops with an SPR under 1 and on rivers; DCFR+ with low memory and compact storage'],
   ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
-/** Research methods (docs/reference/research-methods.md): not in the menu, a spot solved with one keeps it. */
+/** Research methods (docs/reference/research-methods.md): not in the menu, a spot solved with one keeps it. @type {Array<[string, string]>} */
 const RESEARCH = [['dcfr-pf', 'DCFR, postflop-solver\'s'], ['linear', 'Linear'], ['pcfr+', 'PCFR+'], ['pdcfr+', 'PDCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['sapdcfr+', 'SAPDCFR+'], ['iro-prm+', 'IRO-PRM+']];
+/** @param {string} v @returns {(f: Form) => string} */
 const variantOff = (v) => (f) => ((lastIterate(f) || f.storage === 'compact_avg') && !LAST_ITERATE.includes(v) ? 'low memory and compact storage need DCFR+' : '');
+/** @param {string} on @param {string} off @returns {Array<[string, string]>} */
 const onOff = (on, off) => [['on', on], ['off', off]];
-/** One threshold of the settled check: `settle` becomes an object that holds it ("early": { early: true }). */
+/** One threshold of the settled check: `settle` becomes an object that holds it ("early": { early: true }).
+ *  @param {string} k @returns {Pick<Setting, 'send'>} */
 const settlePart = (k) => ({ send(v, a) { if (typeof a.settle !== 'object') a.settle = a.settle === 'early' ? { early: true } : {}; a.settle[k] = Number(v); } });
+/** @param {string} arg @returns {Pick<Setting, 'send'>} */
 const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
 
+/** A choice of the averaging menu. @type {(value: string, label: string, hidden: boolean) => import('#types/settings').Option} */
+const averaging = (value, label, hidden) => [value, label, null, variantOff(value), hidden];
+/** Which streets of a menu are over. @type {Record<string, (f: Form) => string>} */
+const DEALT = { flop: gone(3, 'turn'), turn: gone(4, 'river') };
+/** @type {Record<string, string>} */
+const UNPRUNED = { linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' };
+/** @type {Setting[]} */
 export const POSTFLOP_SETTINGS = [
   // ---------- betting tree ----------
   { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Tree preset', kind: 'select', def: '',
@@ -35,21 +53,23 @@ export const POSTFLOP_SETTINGS = [
   { key: 'ownSizes', arg: 'bets.oop', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
     rows: [['oopBet', 'OOP bets'], ['oopRaise', 'OOP raises'], ['donk', 'OOP leads'], ['ipBet', 'IP bets'], ['ipRaise', 'IP raises']],
     cols: [['flop', 'Flop'], ['turn', 'Turn'], ['river', 'River']],
-    colOff: { flop: gone(3, 'turn'), turn: gone(4, 'river') },
+    colOff: DEALT,
     off: (f) => (f.treePreset ? 'the whole tree is chosen above' : ''),
     help: '% of the pot; blank: as above. A lead is OOP\'s bet into the player who bet last. Every size grows the tree',
     send(v, args, f) {
+      /** @type {Record<string, [string, string]>} */
       const part = { oopBet: ['oop', 'bet'], oopRaise: ['oop', 'raise'], donk: ['oop', 'donk'], ipBet: ['ip', 'bet'], ipRaise: ['ip', 'raise'] };
       args.bets ??= {};
       for (const [col, street, text] of cellsText(v)) {
-        if (this.colOff[street]?.(f)) continue;
+        if (DEALT[street]?.(f)) continue;
         const [who, kind] = part[col];
         ((args.bets[who] ??= {})[street] ??= {})[kind] = text;
       }
     },
     read(args) {
+      /** @type {GridValue} */
       const out = {};
-      for (const [who, kinds] of [['oop', { bet: 'oopBet', raise: 'oopRaise', donk: 'donk' }], ['ip', { bet: 'ipBet', raise: 'ipRaise' }]]) {
+      for (const [who, kinds] of Object.entries({ oop: { bet: 'oopBet', raise: 'oopRaise', donk: 'donk' }, ip: { bet: 'ipBet', raise: 'ipRaise' } })) {
         for (const [street, b] of Object.entries(args.bets?.[who] || {})) for (const [k, col] of Object.entries(kinds)) if (b?.[k] != null) (out[col] ??= {})[street] = sizeText(b[k]);
       }
       // A lead given for both players is OOP's: IP never leads.
@@ -58,11 +78,11 @@ export const POSTFLOP_SETTINGS = [
     } },
   { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
-  ...[['flop', 3], ['turn', 4], ['river', 5]].map(([street, n]) => ({
+  ...Object.entries({ flop: 3, turn: 4, river: 5 }).map(([street, n]) => /** @type {Setting} */ ({
     key: `commit${street[0].toUpperCase()}${street.slice(1)}`, arg: `allin_commit.${street}`, group: 'tree', label: `All-in from, ${street}`, kind: 'num', def: '', unit: '% of the stack', min: 1, max: 100, scale: 0.01, defText: () => 'off',
     off: n < 5 ? gone(n, street === 'flop' ? 'turn' : 'river') : undefined,
     help: 'A bet or raise of at least this much of the stack is all-in; GTO Wizard uses 65',
-    read: (args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
+    read: (/** @type {any} (any: a question) */ args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
   })),
   { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
     help: 'Live cap: the most one player can put in on a street' },
@@ -122,25 +142,26 @@ export const POSTFLOP_SETTINGS = [
     help: 'Pio\'s own algorithms, to compare; slower, without bunching and tournament payouts' },
   { key: 'variant', arg: 'cfr_variant', group: 'how', label: 'Averaging', kind: 'select', def: '', how: true, off: pio,
     options: [AVERAGING[0],
-      ...[...AVERAGING.slice(1), ['dcfr+', 'DCFR+']].map(([v, l]) => [v, l, null, variantOff(v)]), ...RESEARCH.map(([v, l]) => [v, l, null, variantOff(v), true])],
+      ...[...AVERAGING.slice(1), ['dcfr+', 'DCFR+']].map(([v, l]) => averaging(v, l, false)), ...RESEARCH.map(([v, l]) => averaging(v, l, true))],
     help: 'How iterations are weighted. A higher power usually takes fewer iterations to the same accuracy, but more on some polar rivers. t², t³ and t⁴ run on the GPU too, the others on the CPU' },
-  { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: (f) => pio(f) || ({ linear: 'linear converges far more slowly with it', 'iro-prm+': 'IRO-PRM+ skips no actions' }[f.variant] || ''), ...bool('prune'), options: onOff('On', 'Off'),
+  { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: (f) => pio(f) || (UNPRUNED[f.variant] || ''), ...bool('prune'), options: onOff('On', 'Off'),
     help: '8 to 16 % less work on a turn, slower for a very accurate solve; CPU' },
   { key: 'isomorphic', arg: 'isomorphic', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, ...bool('isomorphic'), options: onOff('On', 'Off'),
     off: (f) => pio(f) || (cards(f) === 5 ? 'a river has no cards to come' : ''),
     help: 'Cards that differ only by suit are solved once. Off: the same answer, up to 3 times the memory' },
 ];
 
+/** @param {GridValue | null | undefined} v */
 function cellsText(v) {
   return Object.entries(v || {}).flatMap(([r, cols]) => Object.entries(cols || {}).map(([c, t]) => [r, c, String(t ?? '').trim()])).filter((x) => x[2] !== '');
 }
 
-/** The size text of the form for a street's bets or raises as postflop_solve takes them (text, list or lists by level). */
+/** The size text of the form for a street's bets or raises as postflop_solve takes them (text, list or lists by level). @param {unknown} x */
 export function sizeText(x) {
   if (x == null) return '';
   if (!Array.isArray(x)) return String(x);
-  return x.some(Array.isArray) ? x.map((level) => [].concat(level).join(',')).join(' | ') : x.join(',');
+  return x.some(Array.isArray) ? x.map((level) => [level].flat().join(',')).join(' | ') : x.join(',');
 }
 
-/** Why a form's bunching does not reach the solver, or '': Pio's algorithms do not take it (the 3-way form has none of them). */
+/** Why a form's bunching does not reach the solver, or '': Pio's algorithms do not take it (the 3-way form has none of them). @param {Form} f */
 export const bunchingOff = (f) => (f.live ? '' : pio(f));
