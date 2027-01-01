@@ -24,7 +24,7 @@ AsKd2c7h9s	core None Some(2286986337452033) Some([0, 2286984185774081, 228698418
 AsKd2c7h9s3d	core None Some(2286986337452065) None	postflop None Ok([51, 45, 0, 22, 31, 5])	multiway None Ok([51, 45, 0, 22, 31, 5])
 AsKd	core None Some(2286984185774080) None	postflop None Ok([51, 45])	multiway None Ok([51, 45])
 As Kd 2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
-As,Kd,2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+As,Kd,2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Err("bad board 'As,Kd,2c'")	multiway None Err("bad board 'As,Kd,2c'")
 as kd 2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
 AsAs2c	core None Some(2251799813685249) Some([0, 2251799813685249])	postflop None Err("duplicate card As")	multiway None Err("duplicate card As")
 AsKd2c 7h	core None Some(2286984189968385) Some([0, 2286984185774081, 2286984189968385])	postflop None Ok([51, 45, 0, 22])	multiway None Ok([51, 45, 0, 22])
