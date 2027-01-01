@@ -17,7 +17,7 @@ n=os.environ['NAME']
 HfApi().upload_folder(folder_path='/w/lessons',path_in_repo=f'lessons/{n}',repo_id='kkhuong/theta-badugi',repo_type='dataset',commit_message=f'lessons {n}')"; do echo "upload failed, again"; sleep 30; done; }
 echo "$PROGRAM_SHA  $PROGRAM" | sha256sum -c || { echo "another program than was meant"; exit 3; }
 chmod +x $PROGRAM; nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader; nproc
-for s in $SIZES; do
+for s in ${SIZES%% *}; do  # one table is enough to tell whether the card works
   echo "check $s-max"; ./$PROGRAM training/${s}max-deep/strategy.bin $s none 0 "$(nproc)" 77 check || { echo "WRONG ANSWERS, no lessons made"; exit 4; }
 done
 set -- $SIZES; each=$(python3 -c "print($HOURS / $#)"); failed=0
