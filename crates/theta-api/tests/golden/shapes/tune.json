@@ -26,22 +26,41 @@
       "features": {
         "[]": []
       },
-      "gpu_adapter": "null",
+      "gpu_adapter": [
+        "null",
+        "string"
+      ],
       "knobs": "string",
       "memory_gb": "number",
       "os": "string",
-      "performance_cores": "null",
+      "performance_cores": [
+        "null",
+        "number"
+      ],
       "races": "number",
       "theta_version": "string"
     },
     "gpu?": {
-      "adapter": "null",
+      "adapter": [
+        "null",
+        "string"
+      ],
       "hardware": {
-        "[]": []
+        "[]": {
+          "driver": "string",
+          "name": "string",
+          "vendor": "string"
+        }
       },
-      "software": "null",
+      "software": [
+        "boolean",
+        "null"
+      ],
       "usable": "boolean",
-      "why_unused": "null"
+      "why_unused": [
+        "null",
+        "string"
+      ]
     },
     "knobs?": {
       "*": {

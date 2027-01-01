@@ -442,6 +442,9 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
             Ok(o) => {
                 assert!(!want_error, "{name} step {i}: {op} should have failed");
                 shape::add(&mut shapes, op, &o.json);
+                if let Some(other) = on_another_machine(op, &o.json) {
+                    shape::add(&mut shapes, op, &other);
+                }
                 if let Some(keep) = step.get("keep").and_then(Value::as_object) {
                     for (k, p) in keep {
                         let v = o.json.pointer(p.as_str().unwrap()).unwrap_or_else(|| panic!("{name} step {i}: no {p}")).clone();
@@ -486,6 +489,19 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
 }
 
 /// What of a case's answers the recorded shapes do not have. (Fields that are missing now are among the differences of the answers.)
+/// The same answer on a machine with a graphics card and two kinds of cores: what it tells of the machine is of another kind there than where the
+/// shapes were recorded (a name for null, a list that is not empty). None: nothing in it depends on the machine.
+fn on_another_machine(op: &str, answer: &Value) -> Option<Value> {
+    if op != "tune" || answer.get("gpu").is_none() {
+        return None;
+    }
+    let mut other = answer.clone();
+    other["gpu"] = json!({"hardware": [{"vendor": "", "name": "", "driver": ""}], "usable": true, "adapter": "", "software": false, "why_unused": ""});
+    other["fingerprint"]["performance_cores"] = json!(0);
+    other["fingerprint"]["gpu_adapter"] = json!("");
+    Some(other)
+}
+
 fn new_shapes(name: &str, got: &shape::Answers) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(shape_file(name)) else { return vec!["no recorded shapes (record with GOLDEN_UPDATE=1)".into()] };
     let known = shape::from_json(&serde_json::from_str(&text).unwrap());

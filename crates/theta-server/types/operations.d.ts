@@ -4014,15 +4014,21 @@ export interface Answers {
       cpu: string;
       cpu_walk: string;
       features: Array<never>;
-      gpu_adapter: null;
+      gpu_adapter: null | string;
       knobs: string;
       memory_gb: number;
       os: string;
-      performance_cores: null;
+      performance_cores: null | number;
       races: number;
       theta_version: string;
     };
-    gpu?: { adapter: null; hardware: Array<never>; software: null; usable: boolean; why_unused: null; };
+    gpu?: {
+      adapter: null | string;
+      hardware: Array<{ driver: string; name: string; vendor: string; }>;
+      software: boolean | null;
+      usable: boolean;
+      why_unused: null | string;
+    };
     knobs?: Record<string, { default: string; neutral: string; source: string; value: number | string; what: string; }>;
     limits?: { available_memory_mb: number; busy: boolean; cores: number; load_1m: number; memory_limit_mb: number; threads: number; tune_threads: number; };
     profile?: null;
