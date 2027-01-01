@@ -49,8 +49,8 @@ impl Decision {
     /// Whether nodelocks leave a bucket nothing to choose.
     fn decided_by_locks(&self, bucket: usize) -> bool {
         // (All actions but one locked: the last takes what they leave.)
-        let locked = self.locks.iter().filter(|l| l.is_some()).count();
-        locked + 1 >= self.children.len() || self.holds(bucket)
+        let (locked, _, _) = self.locked_at(bucket);
+        locked.iter().filter(|&&l| l).count() + 1 >= self.children.len() || self.holds(bucket)
     }
 
     /// The strategy of a bucket as every answer, grid and export has it: [`Self::average`], and [`NOT_SOLVED`] for every

@@ -121,8 +121,9 @@ impl McSolver {
             return Ok(false);
         }
         let flags = (d.fold_despite_check, d.check_continues);
+        let compat = self.setup.compat;
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        d.lock_current(action)?;
+        d.lock_current(action, compat)?;
         // The end is now reached by everything played after the decision.
         let from = self.nodes[node].path.len();
         self.nodes[end].edge = self.nodes[end].path[from..].to_vec();

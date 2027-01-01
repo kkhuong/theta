@@ -176,3 +176,68 @@ fn what_it_cannot_do_is_refused_before_the_first_deal() {
     assert!(call("nash", exact).unwrap_err().contains("rare_spots"));
     assert!(call("nash", hand(json!({"rare_spots": {"node": "[C7]"}}))).is_err());
 }
+
+/// A common decision some of whose hands no deal has reached.
+fn partly_solved(answer: &Value) -> String {
+    let d = decisions(answer).find(|d| d["mark"].is_null() && d["unsolved"]["share"].as_f64().is_some_and(|s| s > 0.02 && s < 0.9));
+    d.expect("a common decision solved in part")["path"].as_str().unwrap().to_string()
+}
+
+/// "Lock as played" has nothing to lock for a hand that was never dealt there: it stays unsolved, in the file too, and is still learnt.
+#[test]
+fn a_lock_as_played_invents_nothing() {
+    let dir = TempDir::new("lock-as-played");
+    let [file, small] = ["hand.theta", "small.theta"].map(|n| dir.file(n));
+    let plain = call("nash", hand(json!({}))).unwrap();
+    let path = partly_solved(&plain);
+    let steps: Vec<Value> = (0..2).map(|a| json!({"lock": {"node": path, "action": a, "range": "current"}})).collect();
+    let locked = call("nash", hand(json!({"steps": steps, "save": file, "detail": ["reach", "locks"]}))).unwrap();
+    call("convert", json!({"input": file, "output": small, "precision": "strategy16"})).unwrap();
+    let was = at(&plain, &path);
+    let views = [
+        locked.clone(),
+        call("load", json!({"path": file, "full": true})).unwrap(),
+        call("load", json!({"path": file, "lazy": true, "nodes": {"open": [path], "depth": 0}})).unwrap(),
+        call("load", json!({"path": small, "full": true})).unwrap(),
+    ];
+    for (i, view) in views.iter().enumerate() {
+        let is = at(view, &path);
+        assert_eq!(is["unsolved"]["hands"], was["unsolved"]["hands"], "view {i}");
+        for (a, b) in is["actions"].as_array().unwrap().iter().zip(was["actions"].as_array().unwrap()) {
+            let near = |x: &Value, y: &Value| x.is_null() == y.is_null() && (x.as_f64().unwrap_or(0.0) - y.as_f64().unwrap_or(0.0)).abs() < 1e-4;
+            assert!(near(&a["frequency"], &b["frequency"]), "view {i}: {} for {}", a["frequency"], b["frequency"]);
+            // (Decision by decision the answer has ranges, no strategies.)
+            let hands = a["strategy"].as_array().into_iter().flatten().zip(b["strategy"].as_array().unwrap());
+            assert!(hands.into_iter().all(|(x, y)| near(x, y)), "view {i}");
+        }
+    }
+    assert!(at(&locked, &path)["actions"].as_array().unwrap().iter().all(|a| a["locked"] == true));
+    let more = call("load", json!({"path": file, "threads": 1, "iterations": 200_000, "full": true})).unwrap();
+    let share = |d: &Value| d["unsolved"]["share"].as_f64().unwrap_or(0.0);
+    assert!(share(at(&more, &path)) < share(was), "the open hands are learnt");
+}
+
+/// Where the line before it is never played, nobody gets to a decision: nothing was solved there, in the exact engine either.
+#[test]
+fn a_decision_nobody_gets_to_is_not_solved() {
+    let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 50, "full": true,
+        "cache": false, "steps": [{"lock": {"node": "[]", "action": 1, "range": "AA:0"}}, {"iterate": {"iterations": 50}}]});
+    let answer = call("nash", args).unwrap();
+    let bb = decisions(&answer).find(|d| d["path"].as_str().unwrap().starts_with("[R")).unwrap();
+    assert_eq!((&bb["reached"], &bb["mark"]), (&json!(0.0), &json!("not_solved_yet")), "{bb}");
+    assert!(bb["study"]["note"].as_str().unwrap().contains("Nobody gets here"), "{}", bb["study"]["note"]);
+}
+
+/// An ordinary decision with hands left out is dealt to when somebody asks for it, and only then.
+#[test]
+fn the_hands_left_out_of_a_common_decision_are_solved_when_asked_for() {
+    let plain = call("nash", hand(json!({}))).unwrap();
+    let path = partly_solved(&plain);
+    let solved = call("nash", hand(json!({"rare_spots": {"node": path}}))).unwrap();
+    assert!(solved["rare_spots"]["finished"].as_u64().unwrap() >= 1);
+    let share = |a: &Value| at(a, &path)["unsolved"]["share"].as_f64().unwrap_or(0.0);
+    assert!(share(&solved) < 0.1 * share(&plain), "{} of {}", share(&solved), share(&plain));
+    for d in decisions(&solved).filter(|d| !from(&path, d["path"].as_str().unwrap())) {
+        assert_eq!(d, at(&plain, d["path"].as_str().unwrap()));
+    }
+}

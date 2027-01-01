@@ -107,8 +107,9 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
         }
         Some(buckets) => buckets.clone(),
         None if lock.range.trim() == "current" => {
+            let compat = solver.setup.compat;
             let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
-            return decision.lock_current(action);
+            return decision.lock_current(action, compat);
         }
         None => mc_lock_frequencies(solver, node, action, &lock.range, lock.board.as_deref())?,
     };
@@ -727,9 +728,9 @@ pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>, Option
 /// and the files asked for.
 impl McOptions {
     /// Whether the run has parts after its first sampling that can still fail (locks, a branch,
-    /// steps): a live session then keeps a copy of the hand to go back to.
+    /// steps): a live session then keeps a copy of the hand to go back to. (Rare spots cannot: what they refuse is refused first.)
     pub(crate) fn has_later_parts(&self) -> bool {
-        !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty() || self.rare_spots.is_some()
+        !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty()
     }
 
     /// Whether the run deals any hands.
@@ -847,7 +848,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
     }
-    rarespots::check(a.rare_spots.as_ref(), solver.setup.compat)?;
+    rarespots::check(a, solver)?;
     let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;

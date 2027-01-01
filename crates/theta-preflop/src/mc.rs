@@ -853,7 +853,8 @@ pub struct Decision {
     fold_despite_check: bool,
     /// ... and the check does not end the hand.
     check_continues: bool,
-    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest.
+    /// Actions fixed to a frequency per bucket (`my`); `None` for the rest. A bucket with [`NOT_SOLVED`] is not locked: it had no
+    /// strategy when its action was locked as it was played ([`Self::lock_current`]).
     locks: Vec<Option<Vec<f64>>>,
     /// Updates that [`Self::visits`] leaves out: those of warm-up rounds ([`McSolver::count_from_here`]).
     /// 32 bits, in what was padding: a warm-up past 4 billion updates of one decision would show the rest.
@@ -861,6 +862,13 @@ pub struct Decision {
     /// Each bucket's regrets and weight at the end of the warm-up: [`Self::action_values`] is what came after. Empty
     /// without a warm-up. Shown values only: never saved, and not subtracted from what [`Self::values`] saves.
     warm_values: Box<[f64]>,
+}
+
+/// Of a bucket's locked frequencies, one per action ([`NOT_SOLVED`]: not locked): which are locked, they, and their sum.
+fn locked_in(fixed: Vec<f64>) -> (Vec<bool>, Vec<f64>, f64) {
+    let locked = fixed.iter().map(|f| !f.is_nan()).collect();
+    let total = fixed.iter().copied().map(or_nothing).sum();
+    (locked, fixed, total)
 }
 
 /// The strategy of a node with locked actions (`NodeStrategyStore.a(double[],
@@ -956,7 +964,7 @@ impl Decision {
     /// action: the average strategy, except after the flop in a whole hand,
     /// where HRC keeps no average per bucket and this is the current strategy.
     pub fn average(&self, bucket: usize) -> Vec<f64> {
-        if self.is_locked() {
+        if self.is_locked_for(bucket) {
             // HRC has this for nodes that keep strategy sums per bucket only (it fails on the
             // others); a node without them shares out what the locks leave by its regrets.
             let n = self.children.len();
@@ -972,6 +980,10 @@ impl Decision {
         self.locks.iter().any(Option::is_some)
     }
 
+    fn is_locked_for(&self, bucket: usize) -> bool {
+        self.locks.iter().flatten().any(|f| !f[bucket].is_nan())
+    }
+
     /// The first action is a fold although checking is free (it is never played then, unless it is locked).
     #[cfg(test)]
     pub(crate) fn folds_beside_a_check(&self) -> bool {
@@ -981,22 +993,19 @@ impl Decision {
     /// Whether the locks fix all that a bucket's hands do here.
     fn holds(&self, bucket: usize) -> bool {
         self.is_locked() && {
-            let total: f64 = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-            total >= 1.0 || self.locks.iter().all(Option::is_some)
+            let (locked, _, total) = self.locked_at(bucket);
+            total >= 1.0 || locked.iter().all(|&l| l)
         }
     }
 
     /// Which actions are locked, their frequencies for a bucket, and the sum of those.
     fn locked_at(&self, bucket: usize) -> (Vec<bool>, Vec<f64>, f64) {
-        let locked: Vec<bool> = self.locks.iter().map(Option::is_some).collect();
-        let fixed: Vec<f64> = self.locks.iter().map(|l| l.as_ref().map_or(f64::NAN, |f| f[bucket])).collect();
-        let total = self.locks.iter().flatten().map(|f| f[bucket]).sum();
-        (locked, fixed, total)
+        locked_in(self.locks.iter().map(|l| l.as_ref().map_or(NOT_SOLVED, |f| f[bucket])).collect())
     }
 
     /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`), in the hand's mode `compat`.
     fn current(&self, bucket: usize, out: &mut [f64], compat: Compat) {
-        if !self.is_locked() {
+        if !self.is_locked_for(bucket) {
             return self.store.current(bucket, self.fold_despite_check, out);
         }
         let n = self.children.len();
@@ -1029,7 +1038,7 @@ impl Decision {
         let new: Vec<f64> = frequencies.iter().map(|f| f.clamp(0.0, 1.0)).collect();
         for (bucket, &mine) in new.iter().enumerate() {
             let others: f64 =
-                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| f[bucket]).sum();
+                self.locks.iter().enumerate().filter(|&(a, _)| a != action).filter_map(|(_, l)| l.as_ref()).map(|f| or_nothing(f[bucket])).sum();
             let total = others + mine;
             if total > 1.0 {
                 let scale = (1.0 - mine) / (total - mine);
@@ -1044,15 +1053,16 @@ impl Decision {
         Ok(())
     }
 
-    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`).
-    pub fn lock_current(&mut self, action: usize) -> Result<(), String> {
+    /// Locks `action` at the frequencies it has now (`my.a(int, boolean)`). Hands without a strategy have none to lock: they stay open. HRC
+    /// mode (`compat`) locks them at what HRC shows, every action equally often.
+    pub fn lock_current(&mut self, action: usize, compat: Compat) -> Result<(), String> {
         if self.locks.get(action).is_some_and(Option::is_some) {
             return Ok(());
         }
         if action >= self.children.len() {
             return Err(format!("the node has no action {action}"));
         }
-        let now: Vec<f64> = (0..self.buckets()).map(|b| self.average(b)[action]).collect();
+        let now: Vec<f64> = (0..self.buckets()).map(|b| self.shown(b, compat)[action]).collect();
         self.drop_targets();
         self.locks[action] = Some(now);
         Ok(())

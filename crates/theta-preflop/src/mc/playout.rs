@@ -120,7 +120,7 @@ impl<'a> SelfPlay<'a> {
                 for player in 0..n {
                     let range = solver.reach_combos(node, player, &boards, buckets)?;
                     if range.iter().all(|&w| w == 0.0) {
-                        return Err(format!("player {player} never reaches this decision on this board"));
+                        return Err(format!("{} never gets here on this board", solver.seats()[player]));
                     }
                     ranges.push(Some(range));
                 }

@@ -36,7 +36,8 @@ pub(crate) fn schema() -> Value {
         "description": format!("Monte Carlo, last: solve rare spots. {{\"node\": …}}: the decision that is looked at, after those on the way to it; \
             \"all\": every one of the hand (default: none). Each decision marked not_solved_yet (reached under 0.1 % of the time, with under \
             {SOLVED_VISITS} visits) gets {AIMED_DEALS} deals of its own, from the ranges that lead to it, from the top down. Every other \
-            decision stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. One whose ranges never fit \
+            decision stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. `node` gets them too when it is no rare one \
+            but has hands without a strategy (unsolved). One whose ranges never fit \
             together (three players on AA) is refused and said. The answer's rare_spots has what was done; after \"all\" the hand and its file \
             keep it too (rare_pass). Not in HRC mode."),
         "anyOf": [
@@ -65,11 +66,16 @@ struct Refused {
     why: String,
 }
 
-/// Refused before the first deal of the call: what `rare_spots` cannot do.
-pub(super) fn check(arg: Option<&RareSpotsArg>, compat: theta_preflop::betting::Compat) -> Result<(), Error> {
-    match arg.is_some() && compat.is_hrc() {
-        true => Err("rare_spots: not in HRC mode, whose answers are HRC's".into()),
-        false => Ok(()),
+/// Refused before the first deal of the call: what `rare_spots` cannot do. After that it cannot fail: a live session keeps no copy of the hand for it.
+pub(super) fn check(a: &McOptions, solver: &McSolver) -> Result<(), Error> {
+    let Some(arg) = &a.rare_spots else { return Ok(()) };
+    if solver.setup.compat.is_hrc() {
+        return Err("rare_spots: not in HRC mode, whose answers are HRC's".into());
+    }
+    // (A part before it may make the decision: a branch, a step. Those keep the copy.)
+    match arg {
+        RareSpotsArg::Opened(o) if !a.has_later_parts() => solver.unsolved_spots(branch::find_decision(solver, &o.node)?).map(drop),
+        _ => solver.unsolved_spots(0).map(drop),
     }
 }
 
@@ -128,17 +134,4 @@ pub(super) fn say(done: Option<Done>, pass: Option<RarePass>, value: &mut Value,
         text.push_str(&format!("  and {} more\n", refused.len() - REFUSED_SHOWN));
     }
     value["rare_spots"] = json!(done);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use theta_preflop::betting::Compat;
-
-    #[test]
-    fn hrc_mode_refuses_it() {
-        let arg = RareSpotsArg::Every(Every::All);
-        assert!(check(Some(&arg), Compat::Hrc).unwrap_err().to_string().contains("not in HRC mode"));
-        assert_eq!((check(Some(&arg), Compat::Fixed), check(None, Compat::Hrc)), (Ok(()), Ok(())));
-    }
 }

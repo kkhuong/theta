@@ -43,10 +43,10 @@ export function rareNote(node, seats, labelAt, named) {
   const aiming = run?.aiming === node.path;
   /** @type {import('./rarespots.js').Aimed | undefined} */
   const aimed = run?.aimed?.get(node.path);
-  const said = mark && !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
-  // (Once refused, it would be again.)
-  const again = mark?.kind === 'not_solved_yet' && !aiming && !solver.busy() && !aimed?.error && !aimed?.refused?.length && (run?.session || run?.file);
-  if (!mark && !missing) return null;
+  const said = !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
+  // (Once refused, it would be again; and deals that left a hand out once do so for want of its cards.)
+  const again = (mark?.kind === 'not_solved_yet' || missing && !aimed) && !aimed?.error && !aimed?.refused?.length && solver.canAim();
+  if (!mark && !missing && !said && !aiming) return null;
   return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
     mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
     aiming ? progressRow() : null,

@@ -340,6 +340,7 @@ async function follow(run, request, each) {
 }
 
 async function sample(run, iterations, targetCi, { reset = null, sampling = null, threads = 0, branch = null } = {}) {
+  forgetSpots(run);
   run.state = 'running';
   run.cancelled = false;
   emit('state');
@@ -428,8 +429,12 @@ function backToFile(run) {
 
 // ---------- rare spots: solved when they are opened ----------
 
-/** Whether deals can be aimed at a spot of the hand on screen now. */
-const canAim = (run) => run?.state === 'idle' && !run.aiming && (run.spot.engine || run.engine) === 'monte_carlo' && !notSampledOn(run.spot.args);
+/** Whether deals can be aimed at a spot of the hand on screen now. (run.small: its file has the strategies only, nothing to deal on from.) */
+export const canAim = (run = current) => run?.state === 'idle' && !run.aiming && !run.small && !!(run.session || run.file)
+  && (run.spot.engine || run.engine) === 'monte_carlo' && !notSampledOn(run.spot.args);
+
+/** The hand goes on or is changed: what was done for its spots before says nothing of it any more. */
+function forgetSpots(run) { run.aimed = null; }
 
 /**
  * Solves the rare spot at `path` with deals of its own, and first the unsolved ones on the way to it (load's rare_spots: the server knows
@@ -464,6 +469,7 @@ export async function solveRareSpot(path) {
   }
   emit('state');
   emit('result');
+  await autosaveRun(run);
 }
 
 /** A decision came on screen: one that is not solved yet is solved, once. A hand shown from its file has to be read whole before that, which can
@@ -529,6 +535,7 @@ export async function view(path, which = 'main', { fresh = false } = {}) {
     const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
     if (answer.iterations != null && which === 'main') current.iterations = answer.iterations;
     if (which === 'main' && result.ci != null) current.ci = result.ci;
+    if (which === 'main') run.small = result.file_info?.contents === 'strategy';
     return { result, nodes, root: result.selection?.root || '[]' };
   })();
   cache.set(key, promise);
@@ -752,6 +759,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
       await ensureSession(run);
       if (!run.session) throw new Error('The hand could not be loaded for changes.');
       run.state = 'running';
+      forgetSpots(run);
       emit('state');
       const answer = await live.run(run.session, { steps, wait: true, nodes: { open: [], depth: 0 } });
       run.revision = answer.revision;

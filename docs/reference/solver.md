@@ -1495,7 +1495,9 @@ out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of tw
   almost never take these actions, so another solve can have others, and then another answer.
 
 The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
-decision whose whole strategy is locked. The numbers and the choice are in one place
+decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)
+there is nothing to solve a decision against: `"not_solved_yet"` in either engine. A spot dealt to and stopped counts by the same
+10,000 visits as any other. The numbers and the choice are in one place
 (`theta_preflop::rare`: `RARE`, `SOLVED_VISITS`, `LineReach::mark`); a decision that is not rare has no mark, however few deals.
 
 `led_off`
@@ -1510,12 +1512,18 @@ the hook (cancelable: a handler that takes it calls `preventDefault`).
 thousands gets there. Deals aimed at the decision, from the ranges that lead to it (as `solve_branch`), do: 100,000 of them
 (`rare::AIMED_DEALS`; ten times as many did no better, `docs/design/finish_rare_spots_2026-12-29.md`). A spot is solved for the
 ranges above it, so an unsolved decision above it comes first. Below a rare decision everything is rare, so no common decision
-is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Each decision draws
+is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Only when `node` itself is a
+common decision with hands no deal has reached (`unsolved`) is it dealt to, because somebody asked for just that; the app has the button,
+and does not do it by itself. Each decision draws
 cards of its own from the call's `seed`.
 
 `"all"` is the pass over every such decision, the fewest actions first, so each comes after those above it and a stop leaves the
 rarest. It is off by default. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
-regrets of the whole hand takes it back.
+regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
+the marks read those.
+
+A lock "as played" (`range: "current"`) on a decision with hands no deal has reached leaves those hands open: they stay unsolved and are learnt by
+later deals. In the file their locked frequency is not a number; an `.hrcz` gets what HRC shows, every action equally often.
 
 ## Preflop: memory before a build
 

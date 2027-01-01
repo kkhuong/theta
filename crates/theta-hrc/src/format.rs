@@ -332,7 +332,9 @@ fn encode(save: &Save) -> Result<Entries, String> {
                     header(record.kind, record.buckets, record.locked.len(), length);
                     for (action, frequencies) in &record.locked {
                         data.extend((*action as i32).to_le_bytes());
-                        data.extend(frequencies.iter().flat_map(|f| f.to_le_bytes()));
+                        // (A hand without a strategy, which a lock as played leaves open: HRC knows no such, and shows every action equally often.)
+                        let open = 1.0 / children.len() as f32;
+                        data.extend(frequencies.iter().flat_map(|&f| if f.is_nan() { open } else { f }.to_le_bytes()));
                     }
                     data.extend(record.values.iter().flat_map(|f| f.to_le_bytes()));
                 }

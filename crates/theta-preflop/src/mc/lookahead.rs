@@ -165,7 +165,7 @@ mod tests {
     }
 
     fn branch(ranges: Vec<Vec<f64>>) -> Branch {
-        Branch::new(0, vec![0], ranges, Compat::Fixed).unwrap()
+        Branch::new(0, vec![0], ranges, Compat::Fixed, &[]).unwrap()
     }
 
     /// `places` is the most combos any suits of the gone cards leave: never fewer (that would deal wrong shares), nor more.

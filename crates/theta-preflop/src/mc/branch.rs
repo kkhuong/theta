@@ -82,8 +82,8 @@ const FITS_COUNTED: u64 = 50;
 const MAX_AHEAD: usize = 5;
 
 impl Branch {
-    /// Sampling below `node` with the weight of each hand class for every player.
-    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, compat: Compat) -> Result<Self, String> {
+    /// Sampling below `node` with the weight of each hand class for every player. `seats`: their names, for a refusal.
+    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, compat: Compat, seats: &[String]) -> Result<Self, String> {
         let class = &combos().class;
         let mut samplers = Vec::with_capacity(ranges.len());
         for (player, range) in ranges.iter().enumerate() {
@@ -91,7 +91,7 @@ impl Branch {
             let min = range.iter().cloned().fold(f64::INFINITY, f64::min);
             if max == 0.0 {
                 // HRC warns in its dialog and fails if one goes on.
-                return Err(format!("player {player} never reaches this decision with the current strategies"));
+                return Err(format!("{} never gets here with the current strategies", seats[player]));
             }
             samplers.push(if min == max {
                 None
@@ -392,7 +392,7 @@ impl McSolver {
         }
         let line = self.line_to(node);
         let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_along(&line, p)).collect();
-        Branch::new(node, actors, ranges, self.setup.compat)
+        Branch::new(node, actors, ranges, self.setup.compat, &self.seats())
     }
 
     /// One attempt to deal the hands of the players with a range (`lw.a(int[], long, int)`, whose number is the one left
@@ -895,17 +895,16 @@ pub fn saved_strategy(kind: u32, actions: usize, values: &[f64], locked: &[(usiz
     let kind = StoreKind::from_code(kind)?;
     let regrets = kind.prefix(actions) + kind.header(actions) + kind.row(actions) * bucket;
     let base = if kind.bucket_sums() { regrets + actions + usize::from(kind.weight()) } else { regrets };
-    let values = values.get(base..base + actions)?;
-    let mut flags = vec![false; actions];
-    let mut fixed = vec![f64::NAN; actions];
-    let mut total = 0.0;
+    let learnt = values.get(base..base + actions)?;
+    let mut fixed = vec![super::NOT_SOLVED; actions];
     for (action, frequencies) in locked {
-        let frequency = *frequencies.get(bucket)?;
-        *flags.get_mut(*action)? = true;
-        fixed[*action] = frequency;
-        total += frequency;
+        *fixed.get_mut(*action)? = *frequencies.get(bucket)?;
     }
-    Some(super::locked_strategy(values, &flags, &fixed, total, false))
+    let (flags, fixed, total) = super::locked_in(fixed);
+    if !flags.contains(&true) {
+        return super::average_of(kind.code(), actions, values, bucket);
+    }
+    Some(super::locked_strategy(learnt, &flags, &fixed, total, false))
 }
 
 /// Where the update counter is among the saved values of a node.

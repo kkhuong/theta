@@ -168,7 +168,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
                     let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
-                None => d.lock_current(action).unwrap(),
+                None => d.lock_current(action, theta_preflop::compat::mode()).unwrap(),
             }
         }
         if let Some(reset) = input["reset"].as_str() {

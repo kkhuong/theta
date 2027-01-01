@@ -6,7 +6,7 @@
 //! dealt to. So the solve's own strategies stay as they are, to the last bit.
 
 use super::branch::Stop;
-use super::{McSolver, NodeKind, Rng};
+use super::{McSolver, Rng};
 use crate::rare::{line_reach, Mark, McLines, RarePass, AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::error::Error;
 
@@ -36,11 +36,22 @@ pub struct Aimed {
 }
 
 impl McSolver {
-    /// The decisions marked as not solved yet on the way to decision `to`, itself included, from the top down. An error for a
+    /// The decisions to solve for decision `to`, from the top down: those marked as not solved yet on the way to it, and `to` if it is one or
+    /// has hands without a strategy. (Then an ordinary decision can be dealt to: somebody asked for just that.) An error for a
     /// calculation without decisions before the flop.
     pub fn unsolved_spots(&self, to: usize) -> Result<Vec<usize>, Error> {
         let line: Vec<usize> = self.line_to(to).into_iter().map(|(at, _)| at).chain([to]).collect();
-        self.unsolved_among(line)
+        let mut spots = self.unsolved_among(line)?;
+        if spots.last() != Some(&to) && self.leaves_hands_out(to) {
+            spots.push(to);
+        }
+        Ok(spots)
+    }
+
+    /// Whether a decision before the flop has no strategy for a hand that gets there.
+    fn leaves_hands_out(&self, at: usize) -> bool {
+        let Some(d) = self.nodes[at].decision().filter(|d| d.street == 0) else { return false };
+        self.reach_classes(at, d.actor).iter().enumerate().any(|(hand, &w)| w > 0.0 && !d.solved(hand))
     }
 
     /// Every decision marked as not solved yet, the fewest actions into the hand first: so each one comes after those above it, and what
@@ -84,14 +95,16 @@ impl McSolver {
         if !spots.is_empty() {
             self.changed_without_deals("rare spots were solved after the last deals of the whole hand: the players' EVs are from before them; deal over the whole tree");
         }
+        let enough = |solver: &McSolver, at: usize| solver.nodes[at].decision().is_some_and(|d| d.visited_enough());
+        let enough_before: Vec<bool> = spots.iter().map(|&at| enough(self, at)).collect();
         for (done, &node) in spots.iter().enumerate() {
             (aim.between)(self, done, spots.len(), node);
             if stopped(aim) {
                 out.left.extend(&spots[done..]);
                 break;
             }
-            // (Deals aimed at a decision above can have been enough.)
-            if matches!(&self.nodes[node].kind, NodeKind::Decision(d) if d.visited_enough()) {
+            // (Deals aimed at a decision above can have been enough. One that had enough before is here for its hands left out.)
+            if !enough_before[done] && enough(self, node) {
                 out.finished.push(node);
                 continue;
             }

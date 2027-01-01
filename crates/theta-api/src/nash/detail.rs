@@ -572,6 +572,7 @@ fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], p
     if let Some(mark) = line.mark(solved) {
         node["mark"] = json!(mark);
         let what = match mark {
+            Mark::NotSolvedYet if p == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
             Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
             Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
         };

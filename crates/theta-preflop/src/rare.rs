@@ -29,7 +29,7 @@ pub const AIMED_DEALS: u64 = 100_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mark {
-    /// Too few deals came by: its numbers are not a strategy.
+    /// Too few deals came by, or nobody gets there: its numbers are not a strategy.
     NotSolvedYet,
     /// Solved, for ranges that hardly ever get there.
     RareLine,
@@ -82,9 +82,10 @@ pub struct LineReach {
 
 impl LineReach {
     /// The mark of the decision at the end of the line; None: it is no rare one. `solved`: enough deals came by
-    /// ([`crate::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal).
+    /// ([`crate::mc::Decision::visited_enough`]; always in the enumerated engine, which counts every deal). Where nobody gets there is nothing
+    /// to solve it against, whatever the count.
     pub fn mark(&self, solved: bool) -> Option<Mark> {
-        match (self.reached < RARE, solved) {
+        match (self.reached < RARE, solved && self.reached > 0.0) {
             (false, _) => None,
             (true, false) => Some(Mark::NotSolvedYet),
             (true, true) => Some(Mark::RareLine),

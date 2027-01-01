@@ -61,4 +61,33 @@ eq('its neighbour is drawn', M.cellView(node.cells.AA, node.actions).parts.lengt
 const none = P.preflopNode({ path: '[]', seats: ['SB', 'BB'], actor: 0, bb: 100, state, reach, acts: [{ token: 'F', kind: 'fold', frequency: null, strategy: row(0) }] });
 eq('no hand solved: no frequency', [none.actions[0].freq, M.pct(none.actions[0].freq)], [null, '–']);
 
+// The page's hand (solve.js) over a server that only answers: a spot is solved when it is opened, once; after more deals it is a new question.
+globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
+globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const [V, A] = [await load('solve.js'), await load('api.js')];
+const runs = [];
+let refused = [];
+Object.assign(A.live, {
+  create: async () => 's1', status: async () => ({ state: 'idle', revision: runs.length, deals: 1 }), cancel: async () => {}, close: async () => {},
+  run: async (_, body) => { runs.push(body); return { revision: runs.length, deals: 1, result: body.rare_spots ? { rare_spots: { ...done, refused } } : {} }; },
+  result: async () => ({ result: { nodes: [], file_info: { contents: 'strategy' } } }),
+});
+await V.solve({ engine: 'monte_carlo', args: { stacks: [1, 1] }, iterations: 10, work: 'w', memoryChecked: true });
+const spot = { path: '[F]', mark: 'not_solved_yet' };
+const asked = () => runs.filter((r) => r.rare_spots).length;
+const open = async () => { V.opened(spot); await new Promise((r) => { setTimeout(r, 20); }); };
+await open(); await open();
+eq('opened twice, solved once', [asked(), runs.at(-1).rare_spots, V.current.aimed.get('[F]').finished], [1, { node: '[F]' }, 1]);
+refused = [{ seat: 'BB', why: 'no deal fits' }];
+await V.cont(10, null, { reset: 'all' });
+eq('more deals: what was said before is gone', V.current.aimed, null);
+await open();
+eq('and it is solved again', [asked(), V.current.aimed.get('[F]').refused.length], [2, 1]);
+await V.applySteps([{ unlock: {} }]);
+eq('a change of the hand too', V.current.aimed, null);
+eq('a hand with its regrets can be dealt on', V.canAim(), true);
+await V.view('[]');
+eq('one that has strategies only cannot', V.canAim(), false);
+
 console.log(JSON.stringify({ checks }));

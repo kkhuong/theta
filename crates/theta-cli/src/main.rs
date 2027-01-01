@@ -902,6 +902,15 @@ fn call(name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     Ok(theta_api::call(name, args)?)
 }
 
+/// Puts the arguments that were given into a call's.
+fn put_given<'a>(arguments: &mut Value, given: impl IntoIterator<Item = (&'a str, Option<Value>)>) {
+    for (name, value) in given {
+        if let Some(value) = value {
+            arguments[name] = value;
+        }
+    }
+}
+
 /// Runs a Monte Carlo operation, with its progress on standard error if asked for.
 fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     if !progress {
@@ -996,11 +1005,7 @@ fn more_arguments(more: &MoreArgs, arguments: &mut Value) -> Result<(), Error> {
         ("ci_interval", more.target_ci.map(|_| json!(more.ci_interval))),
         ("save_viewer", more.save_viewer.as_ref().map(|v| json!(v))),
     ];
-    for (name, value) in optional {
-        if let Some(value) = value {
-            arguments[name] = value;
-        }
-    }
+    put_given(arguments, optional);
     Ok(())
 }
 
@@ -1623,11 +1628,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 ("chips", chips.map(|v| json!(v))),
                 ("save_to", save_to.as_ref().map(|v| json!(v))),
             ];
-            for (key, value) in optional {
-                if let Some(v) = value {
-                    args[key] = v;
-                }
-            }
+            put_given(&mut args, optional);
             call("structure", &args)
         }
         Command::Ranges { file, add } => {
@@ -1713,11 +1714,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 ("target_ci", target_ci.map(|v| json!(v))),
                 ("save_viewer", save_viewer.as_ref().map(|v| json!(v))),
             ];
-            for (name, value) in optional {
-                if let Some(value) = value {
-                    args[name] = value;
-                }
-            }
+            put_given(&mut args, optional);
             call("subtree_from", &args)
         }
         Command::Import { file, with_text } => {
