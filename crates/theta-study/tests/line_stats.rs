@@ -2,7 +2,7 @@
 //! (HRC's definitions are its own: docs/reference/hrc-differences.md).
 
 use theta_preflop::betting::{Action, ActionKind};
-use theta_preflop::mc::linestats::LineStats;
+use theta_study::linestats::sampling::LineStats;
 
 fn a(street: u8, player: u8, kind: ActionKind) -> Action {
     Action { street, player, kind, amount: 0, all_in: false, grain: Default::default() }

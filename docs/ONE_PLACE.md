@@ -57,6 +57,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Equity and values of a solve
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-study/src/rangetools.rs: three_way`
+- hands dealt below a decision before the flop (or on its board) and played to the end: `theta-preflop/src/mc/hands_from.rs: HandsFrom`; whole hands written down: `theta-preflop/src/mc/playout.rs: SelfPlay`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
 - going through every decision of a player in a solved tree, with both players' reach and average play, and locking there: `theta-postflop/src/decisions.rs: lock_decisions, SolvedDecision, unlock_decisions`; what the locks cost: `theta-postflop/src/estimate.rs: decision_lock_bytes`

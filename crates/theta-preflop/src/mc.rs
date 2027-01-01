@@ -93,7 +93,7 @@ pub mod bunching {
 mod convergence;
 pub mod memory;
 pub mod progress;
-pub mod linestats;
+pub mod hands_from;
 pub mod live;
 mod lookahead;
 pub mod playout;
@@ -104,7 +104,7 @@ mod runouts;
 mod saved;
 mod view;
 
-pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
+pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch, Stop};
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use progress::{Progress, RunControl, TimeLeft};

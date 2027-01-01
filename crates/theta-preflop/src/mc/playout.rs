@@ -195,3 +195,16 @@ pub(super) fn play(solver: &McSolver, rng: &mut Rng, deal: &mut Deal, mut index:
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sampled decision is drawn by the rule of every decision, also where a frequency is hit exactly.
+    #[test]
+    fn the_running_sum_decides() {
+        for (r, action) in [(0.5, 0), (0.25, 0), (0.75, 1)] {
+            assert_eq!(choose(&[0.5, 0.5], r), action, "{r}");
+        }
+    }
+}
