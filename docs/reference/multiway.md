@@ -333,6 +333,12 @@ the same bits as before:
   has 1,176 boards and not 2,352, and boards that are suit twins are priced once over both cards together (344 on a flop of one suit with ranges that do not
   tell the other suits apart). Three and four players, any payoffs, with bunching too. Where an opponent plays suit twins apart, a check prices each
   twin board by itself. The tree keeps every card in its order, for the readers.
+- With few hands, what those all-ins come to is kept between rounds (`multiway/kept.rs`): how often each hand wins does not depend on how anybody plays, so
+  it is counted once, when the game is built, for every set of hands (one of each player), and a round only adds it up. Two players in: three tables of
+  how many boards the one wins, they tie, the other wins, for every pot they play; more in: one table a payoff. Kept while there are at most 1,000 sets
+  of hands for each board a table stands for (a turn with about 36 hands each, three players; a flop with about 105) and the tables take at most 64 MB, the
+  starting board's first. They are part of the memory the estimate and the answer name; a solve that is short of memory goes without, and so do
+  bunching and the evaluators `general` and `brute`.
 - A walk for a player stops where that player has folded, if what the fold costs is settled there (`Ctx::end_for`). The payoff tables say so when a game is
   built (`payoff::folds_are_settled`): with chips it is, raked or not; with prizes and bounties it is not, and the walk goes on. Nor does it stop with
   bunching, where each board has its own weight.

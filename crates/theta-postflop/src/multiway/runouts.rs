@@ -27,8 +27,9 @@ struct Change {
 
 impl Suits {
     /// `swaps`: the swaps that hold on the starting board; `perm[player][swap]`: the hands with the two suits swapped.
-    pub fn new(swaps: &[bool; 6], perm: &[Vec<Vec<u32>>]) -> Suits {
-        let same: Vec<Vec<u32>> = perm.iter().map(|p| (0..p.iter().map(Vec::len).max().unwrap_or(0) as u32).collect()).collect();
+    /// `hands`: each player's.
+    pub fn new(swaps: &[bool; 6], perm: &[Vec<Vec<u32>>], hands: &[Vec<u16>]) -> Suits {
+        let same: Vec<Vec<u32>> = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let mut all: Vec<Change> = (0..IDENTITY_PAIR as usize)
             .map(|k| {
                 let hands: Vec<Vec<u32>> = if swaps[k] { perm.iter().map(|p| p[k].clone()).collect() } else { vec![] };
@@ -70,6 +71,12 @@ impl Suits {
     /// The changes that leave every one of `dealt` as it is.
     fn keeping(&self, dealt: u64) -> Vec<u8> {
         (0..self.all.len() as u8).filter(|&k| self.all[k as usize].to.is_some_and(|to| cards_of(dealt).all(|c| to[(c & 3) as usize] == c & 3))).collect()
+    }
+
+    /// The cards that `change` makes `cards`.
+    pub fn undo(&self, change: u8, cards: u64) -> u64 {
+        let to = self.all[change as usize].to.expect("a change the game allows");
+        cards_of(!0 >> 12).filter(|&c| cards >> (c & !3 | to[(c & 3) as usize]) & 1 != 0).fold(0, |m, c| m | 1 << c)
     }
 
     fn change(&self, change: u8, cards: u64) -> u64 {
@@ -155,22 +162,33 @@ impl Runouts {
         Runouts { parts, orders: to_come as f32 }
     }
 
+    /// Every board there is, once: the board that is priced for it, and the change of suits that leads there (nothing changed for a priced one).
+    pub fn each_board(&self, mut f: impl FnMut(&Final, u8)) {
+        for part in &self.parts {
+            part.finals.iter().for_each(|end| f(end, IDENTITY_PAIR));
+            part.twins.iter().for_each(|twin| f(&part.finals[twin.of], twin.change));
+        }
+    }
+
     /// The lists of every board an all-in of the tree below `root` waits on, by board. `start`: the starting board; `rivers`: `Ctx::rivers`' boards.
     pub fn of_tree(root: &Node, start: u64, suits: &Suits, rivers: impl Iterator<Item = u64>) -> HashMap<u64, Runouts> {
-        fn go(node: &Node, board: u64, found: &mut Vec<u64>) {
-            match node {
-                Node::Chance(_) if all_in(node).is_some() => found.push(board),
-                Node::Chance(c) => c.children.iter().zip(c.cards.iter()).filter(|_| board.count_ones() < 4).for_each(|(n, &card)| go(n, board | 1 << card, found)),
-                Node::Action(a) => a.children.iter().for_each(|n| go(n, board, found)),
-                Node::Terminal(_) => {}
-            }
-        }
-        let mut found = vec![];
-        go(root, start, &mut found);
-        found.sort_unstable();
-        found.dedup();
+        let mut found = std::collections::BTreeSet::new();
+        each_all_in(root, start, &mut |board, _| {
+            found.insert(board);
+        });
         let rivers: HashMap<u64, u32> = rivers.zip(0..).collect();
         found.into_iter().map(|board| (board, Runouts::new(board, board & !start, suits, &rivers))).collect()
+    }
+}
+
+/// Every all-in before the river below `node`: the board it waits on and its payoffs. `board`: the cards there at `node`.
+pub(super) fn each_all_in(node: &Node, board: u64, f: &mut impl FnMut(u64, u32)) {
+    match node {
+        Node::Chance(_) if all_in(node).is_some() => f(board, node.first_pay()),
+        // (After a river card nobody waits for a board.)
+        Node::Chance(c) if board.count_ones() < 4 => c.children.iter().zip(c.cards.iter()).for_each(|(n, &card)| each_all_in(n, board | 1 << card, f)),
+        Node::Action(a) => a.children.iter().for_each(|n| each_all_in(n, board, f)),
+        _ => {}
     }
 }
 

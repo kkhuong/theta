@@ -389,6 +389,15 @@ impl Walk<'_> {
         }
         let ctx = self.ctx;
         let nt = self.hands(self.trav);
+        if let Some(kept) = ctx.kept_on(self.board) {
+            let worth = each(ends.iter().collect(), par, |end: &Deal<u32>| {
+                let (pay, mut worth) = (end.node as usize, Buf::uninit(nt));
+                kept.worth(end.node, &ctx.folded[pay], &ctx.payoffs[pay], self.trav, &self.refs(reach, end.reach)[..ctx.n], &mut worth);
+                worth
+            });
+            ends.iter().zip(worth).for_each(|(end, worth)| vals[end.out..end.out + nt].copy_from_slice(&worth));
+            return;
+        }
         let runouts = &ctx.runouts[&self.board];
         let parts = each(runouts.parts.iter().collect(), par, |part: &Part| {
             let finals = each(part.finals.iter().collect(), par, |end: &Final| {

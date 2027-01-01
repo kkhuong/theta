@@ -33,6 +33,55 @@ Seconds of all rounds, the median of 2 (flops) or 3 runs, the builds in turn; be
 
 Prizes, bounties and bunching walk on as before. Each decision says who has folded: 8 bytes more.
 
+## 3. What those all-ins come to is kept between rounds (`multiway/kept.rs`)
+
+Seconds of a round, one thread, the last of 4 (4 players: of 2); before = with 1 and 2. Counting is done once, when the game is built.
+
+| Spot | Before | After | | Counting, s | Memory, MB |
+|---|---|---|---|---|---|
+| Flop, middle | 0.513 | 0.372 | -27 % | 0.27 | 58 to 102 |
+| Flop, middle, prizes | 0.506 | 0.329 | -35 % | 0.26 | 58 to 102 |
+| Flop, thin | 0.134 | 0.093 | -31 % | 0.01 | 36 to 37 |
+| Flop, 85 / 66 / 61 hands | 1.116 | 1.023 | -8 % | 0.32 | 83 to 92 |
+| Flop, thin, 4 players | 13.03 | 7.81 | -40 % | 0.3 | 266 to 294 |
+| Turn, thin, 4 players | 0.101 | 0.085 | -16 % | under 0.01 | 5 to 5 |
+
+*The limits.* With 311,000 sets of hands on a turn (85 / 63 / 58) 40 rounds took 1.02 s instead of 0.86, so a showdown a board is quicker there; with 44,000 they
+took a little less. With 1.3 million on a flop a round was 10 % quicker, but the tables took 61 MB and 15 rounds to pay for the counting. So: at most 1,000 sets a board.
+
+*How sensitive a solve is.* On the turn of `turn_solve_matches_brute_force` (KcQd7h4s, a few hands each) the kept all-ins move player A's EV by 0.014 of a pot of 30 after 40 rounds,
+where without them the quick evaluator and brute force agree to the bit. So does any last digit: one range times 1.0000001, without them, moves it by 0.015, 0.005 and 0.006
+(players A, B, C), and by up to 0.044 after 80 rounds. What can be gained after 160 rounds is 0.023 with them, 0.030 without, 0.024 to 0.027 in the controls. The test now values
+the same strategies with both evaluators (within 1e-4).
+
+## 1, 2 and 3 together, beside main (`f2aa0236b`)
+
+`until.mjs`, 4 threads, one run (turns and river of three: median of 3); seconds with the building, in brackets rounds.
+
+| Spot | to 0.3 %, main | now | to 0.1 %, main | now |
+|---|---|---|---|---|
+| River, wide | 0.04 (50) | 0.04 (50) | 0.06 (80) | 0.05 (80) |
+| Turn, middle | 0.37 (90) | 0.32 (90) | 0.60 (140) | 0.46 (130) |
+| Turn, wide | 1.51 (60) | 1.34 (60) | 2.45 (110) | 2.28 (110) |
+| Turn, thin, 4 players | 2.05 (60) | 1.43 (60) | 3.44 (110) | 2.65 (130) |
+| Flop, middle | 15.69 (80) | 9.57 (80) | 23.14 (120) | 15.16 (130) |
+| Flop of one suit, middle | 3.24 (50) | 2.25 (50) | 5.02 (80) | 3.38 (80) |
+| Flop, thin | 3.23 (70) | 2.22 (70) | 10.15 (210) | 5.49 (200) |
+
+A fixed number of rounds: flop, wide, 20 rounds 31.1 to 23.7 s; flop, middle, prizes, 40 rounds 11.1 to 6.5; flop, thin, 4 players, 8 rounds 38.0 to 19.1; turn, wide, prizes,
+48 rounds level (1.71 and 1.87 before, 1.83 and 1.71 after). 1 and 4 threads give the same numbers to the last digit (turn middle, flop thin, 20 rounds).
+
+## Tried in a throwaway copy, and not built
+
+One run each, some with other work on the machine.
+
+| Idea | What came out |
+|---|---|
+| The two-player plan of checks (`check_timing.rs`), or a check every 10 rounds, for 3 players | 6 turns and 6 rivers: time over the ideal 32 % (every 25, today), 22 % (every 10), 23 % (the plan) to 0.3 %; 21, 22 and 24 % to 0.1 %. No clear gain |
+| The first 8, 16 or 20 rounds on a quarter or an eighth of the next cards | 6 turns, each against the same averages without it: between 24 % less and 25 % more time; nothing to rely on |
+| Lines none of our hands plays: keep their value, look again every 4, 8 or 16 rounds | 4 to 8 % on turns, 7 % on the middle flop, about a third on the thin flop; a wide river needs 104 rounds instead of 76 to 0.1 % |
+| Averages by t^4 | about 10 % fewer rounds, as in the study |
+
 ## Recorded answers that moved (all by 2, chips only)
 
 - `theta-postflop/tests/data/pinned_answers.tsv`: the four chip rows of 3+ players on a turn (`f32`, `16bit`, `low_memory`, `unlocked-at-20`), EVs and gains by less than 1e-6 chips.
@@ -40,4 +89,4 @@ Prizes, bounties and bunching walk on as before. Each decision says who has fold
 
 ## Not measured
 
-GTOpen beside it, and seconds to 0.3 % and 0.1 % of the pot. The time estimate before a solve still counts a flop's all-ins twice, so it says a little too much there.
+GTOpen beside it. Graphics cards: their kernels are as they were, and were not compared. The time estimate before a solve still counts a flop's all-ins twice, so it says a little too much there.

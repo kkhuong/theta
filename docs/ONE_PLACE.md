@@ -45,7 +45,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
 - an odd chip of a split pot: `theta-cards/src/pots.rs: chop`
-- the boards an all-in before the river ends on, 3 and 4 players: `theta-postflop/src/multiway/runouts.rs: Runouts, all_in`; what one is worth: `theta-postflop/src/multiway/river.rs: all_in`
+- the boards an all-in before the river ends on, 3 and 4 players: `theta-postflop/src/multiway/runouts.rs: Runouts, all_in`; what one is worth: `theta-postflop/src/multiway/river.rs: all_in`; counted once for all rounds: `theta-postflop/src/multiway/kept.rs: Waiting`
 - rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders and a pasted lobby: `theta-payout/src/ladder.rs: standard, parse_lobby`

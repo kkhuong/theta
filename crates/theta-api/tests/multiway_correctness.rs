@@ -719,7 +719,9 @@ fn compressed_storage_close_to_f32() {
     }
 }
 
-/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot.
+/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot. The same strategies are valued by both;
+/// two solves, one with each, are only held to end as good as each other: here a range weight changed in its last bit moves an EV by 0.02 after 40 rounds
+/// (results/multiway_walk_2027-01-01).
 #[test]
 fn turn_solve_matches_brute_force() {
     let args = json!({
@@ -743,10 +745,13 @@ fn turn_solve_matches_brute_force() {
             b.iterate();
         }
         let (ef, gf) = f.exploitability();
-        let (eb, gb) = b.exploitability();
+        let (own, own_gain) = b.exploitability();
+        f.ctx.kind = Kind::Brute;
+        let (eb, gb) = f.exploitability();
         for i in 0..3 {
-            assert!((ef[i] - eb[i]).abs() < 1e-3, "{eq}: ev {ef:?} vs {eb:?}");
-            assert!((gf[i] - gb[i]).abs() < 1e-3, "{eq}: gain {gf:?} vs {gb:?}");
+            assert!((ef[i] - eb[i]).abs() < 1e-4, "{eq}: ev {ef:?} vs {eb:?}");
+            assert!((gf[i] - gb[i]).abs() < 1e-4, "{eq}: gain {gf:?} vs {gb:?}");
+            assert!((ef[i] - own[i]).abs() < 0.05 && (gf[i] - own_gain[i]).abs() < 0.05, "{eq}: two solves: {ef:?}, {gf:?} and {own:?}, {own_gain:?}");
         }
         if eq["model"] == "chip_ev" {
             assert!((ef.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ef:?}");

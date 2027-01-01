@@ -15,6 +15,7 @@ use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TerminalNode, TreeConfig};
 use crate::twins::TwinTable;
+use super::kept;
 use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
@@ -53,6 +54,9 @@ pub struct Ctx {
     /// The suit changes the game allows, and on which boards an all-in before the river ends, by the board it waits on.
     pub suits: Suits,
     pub runouts: std::collections::HashMap<u64, Runouts>,
+    /// What is kept of those all-ins between rounds, by the same board: counted when the game is built, not when a walk first asks. The counting is shared
+    /// out to threads, and a thread that waits for it in a walk could be given another part of the walk, which waits for it too.
+    pub(super) kept: std::collections::HashMap<u64, kept::Waiting>,
     /// What a player loses by folding is settled there (`payoff::folds_are_settled`).
     pub folds_settled: bool,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
@@ -112,6 +116,11 @@ impl Ctx {
         }
     }
 
+    /// What is kept of the all-ins that wait on `board`, if anything is. Bunching weights differ from board to board: then nothing.
+    pub(super) fn kept_on(&self, board: u64) -> Option<&kept::Waiting> {
+        if self.bunching.is_some() || self.kind != Kind::Fast { None } else { self.kept.get(&board) }
+    }
+
     /// The end where a walk for `trav` stops: an end of the hand, or where `trav` has folded and nothing that comes can change what that costs (then an
     /// end like any other below, with no showdown). Bunching weights differ from board to board, so with them it is not settled.
     pub(super) fn end_for(&self, node: &Node, trav: usize) -> Option<TerminalNode> {
@@ -147,9 +156,27 @@ pub struct Estimate {
     pub bytes: usize,
     /// The same with 16-bit regrets and strategy sums.
     pub bytes_packed: usize,
+    /// Of both: what is kept of the all-ins (`kept.rs`), which a game does without where memory is short.
+    pub(super) keep: kept::Plan,
     /// Work units per iteration (see `UNIT_SECONDS`).
     pub work: f64,
     pub cpu_seconds_per_iteration: f64,
+}
+
+impl Estimate {
+    /// As the game is built in `max_memory` bytes (`compress`: `Game::new_with`'s). Short of memory it first goes without the kept all-ins, then takes
+    /// fewer bits.
+    pub fn within(self, max_memory: usize, compress: Option<bool>) -> Estimate {
+        let wanted = if compress == Some(true) { self.bytes_packed } else { self.bytes };
+        if wanted > max_memory { self.without_kept() } else { self }
+    }
+
+    fn without_kept(mut self) -> Estimate {
+        let bytes = std::mem::take(&mut self.keep).bytes;
+        self.bytes -= bytes;
+        self.bytes_packed -= bytes;
+        self
+    }
 }
 
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
@@ -228,10 +255,11 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
 /// Estimate without allocating the solver state (the tree skeleton is built).
 pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> Result<Estimate, Error> {
     let (_, hands, _, built) = prepare(cfg, ranges)?;
-    Ok(estimate_built(&built, &hands, payoff))
+    Ok(estimate_built(&built, &hands, payoff, cfg.board.iter().fold(0, |m, &c| m | 1 << c)))
 }
 
-fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel) -> Estimate {
+fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel, board: u64) -> Estimate {
+    let keep = kept::Plan::of(&built.root, board, &built.ends, &hands.iter().map(Vec::len).collect::<Vec<_>>());
     let n = hands.len();
     let chip = payoff.value.chip_ev();
     let nh: Vec<f64> = hands.iter().map(|h| h.len() as f64).collect();
@@ -289,8 +317,9 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
         action_nodes: built.action_nodes,
         terminals: built.terminals,
         rivers: built.rivers.len(),
-        bytes: state + skeleton + tables + rivers,
-        bytes_packed: state / 2 + skeleton + tables + rivers,
+        bytes: state + skeleton + tables + rivers + keep.bytes,
+        bytes_packed: state / 2 + skeleton + tables + rivers + keep.bytes,
+        keep,
         work,
         cpu_seconds_per_iteration: work * UNIT_SECONDS,
     }
@@ -544,7 +573,9 @@ impl Game {
         let (board_mask, hands, init, built) = prepare(&cfg, ranges)?;
         let mut cfg = cfg;
         cfg.iso_swaps = range_swaps(&cfg, ranges);
-        let est = estimate_built(&built, &hands, payoff);
+        // (The other evaluators are what the quick one is checked against: they keep nothing.)
+        let est = estimate_built(&built, &hands, payoff, board_mask);
+        let est = if kind == Kind::Fast { est.within(max_memory, compress) } else { est.without_kept() };
         let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
         let mem = if packed { est.bytes_packed } else { est.bytes };
         if mem > max_memory {
@@ -605,7 +636,7 @@ impl Game {
             payoffs.push(payoff.table(key, &mut cache)?);
         }
         let folds_settled = crate::multiway::payoff::folds_are_settled(&built.ends, &payoffs);
-        let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
+        let folded: Vec<Vec<bool>> = built.ends.iter().map(|k| k.folded.clone()).collect();
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
         let ctab = crate::multiway::showdown::combo_table();
@@ -632,8 +663,9 @@ impl Game {
                     .collect()
             })
             .collect();
-        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &perm);
+        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &perm, &hands);
         let runouts = Runouts::of_tree(&root, board_mask, &suits, rivers.iter().map(|r| r.board));
+        let kept = est.keep.count(&kept::Given { hands: &hands, rivers: &rivers, runouts: &runouts, suits: &suits, payoffs: &payoffs, folded: &folded });
         let mut game = Game {
             ctx: Ctx {
                 n,
@@ -652,6 +684,7 @@ impl Game {
                 perm,
                 suits,
                 runouts,
+                kept,
                 folds_settled,
                 bunching: None,
                 routes: vec![],

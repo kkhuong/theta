@@ -13,6 +13,7 @@
 //! - `lanes`: `showdown`'s 3-player kernels for several terminals of one river at once, one per SIMD lane.
 //! - `river`: the solver's walk over one street's subtree in phases, so that its terminals can be valued in lanes.
 //! - `runouts`: the boards an all-in before the river can end on, each priced once whatever the order of its cards.
+//! - `kept`: with few hands, what those all-ins come to hand against hand, counted once and kept between rounds.
 //! - `solver`: Discounted CFR and the other CFR variants with vectors over hands; per-player best-response
 //!   gain; locks; MCCFR for comparison.
 //! - `bunching`: the folded players' card removal (weights from `crate::bunching`).
@@ -28,6 +29,7 @@ pub use full::{solve_full, ManyAsk};
 pub mod inputs;
 pub mod payoff;
 mod river;
+mod kept;
 pub mod runouts;
 pub mod run;
 pub mod save;

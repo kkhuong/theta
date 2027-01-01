@@ -17,7 +17,7 @@ pub(super) struct Run {
 
 pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
     let Run { threads, iterations, every, max_mem, compress } = run;
-    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
+    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?.within(max_mem, compress);
     let cores = threads as f64;
     // Each exploitability check costs about two iterations.
     let iters = iterations as f64 * (1.0 + 2.0 / every as f64);

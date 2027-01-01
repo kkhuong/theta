@@ -1,5 +1,5 @@
 //! Where a walk may stop before the end of the hand, against walking on. An all-in before the river priced once per board: against every order of
-//! every card in every suit with each showdown counted deal by deal. Our own fold (`Ctx::end_for`): against the walk that goes on after it.
+//! every card in every suit with each showdown counted deal by deal; and so what is kept of it (`kept.rs`). Our own fold (`Ctx::end_for`): against the walk that goes on after it.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -31,6 +31,11 @@ impl EndValue for Value {
 
 /// All-in or nothing on `board`, stacks of four sizes' worth of side pots.
 fn game(board: &str, players: usize, chips: bool, twins: bool) -> Game {
+    let (cfg, ranges, payoff) = spot(board, players, chips, twins);
+    Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(false)).unwrap()
+}
+
+fn spot(board: &str, players: usize, chips: bool, twins: bool) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
     let units = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks = &[40.0, 12.0, 25.0, 25.0][..players];
     let only = StreetMenu { bet: vec![], raise: vec![], allin: true };
@@ -57,7 +62,7 @@ fn game(board: &str, players: usize, chips: bool, twins: bool) -> Game {
         rake: None,
         baseline: stacks.to_vec(),
     };
-    Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(false)).unwrap()
+    (cfg, ranges, payoff)
 }
 
 /// The all-ins before a card is dealt with different payoffs, in the tree's order.
@@ -143,6 +148,12 @@ fn each_board_once_is_worth_what_every_order_is() {
             full.set_bunching(3, &weight).unwrap();
             twins.set_bunching(3, &weight).unwrap();
         }
+        // (With bunching nothing is kept.)
+        let (full_kept, twins_kept) = (game(board, players, chips, false), game(board, players, chips, true));
+        for (g, kept) in [(&mut full, &full_kept), (&mut twins, &twins_kept)] {
+            assert!(kept.ctx.kept_on(kept.ctx.board_mask).is_some(), "{what}: nothing is kept");
+            g.ctx.kept.clear();
+        }
         let (long, short) = (all_ins(&full), all_ins(&twins));
         assert!(!long.is_empty() && long.len() == short.len(), "{what}");
         for apart in [false, true] {
@@ -157,8 +168,18 @@ fn each_board_once_is_worth_what_every_order_is() {
                         let mut got = vec![9.0; want.len()];
                         let walked = g.left_out_walks();
                         river::all_in(&g.ctx, all_in(node).unwrap(), trav, &refs, &mut got, g.ctx.board_mask, true, false);
-                        for (h, (&x, &y)) in got.iter().zip(&want).enumerate() {
-                            assert!((x as f64 - y).abs() <= 2e-6 * scale, "{what}, {suits}, twins apart {apart}, player {trav}, hand {h}: {x}, every order {y}");
+                        let close = |got: &[f32], how: &str| {
+                            for (h, (&x, &y)) in got.iter().zip(&want).enumerate() {
+                                assert!((x as f64 - y).abs() <= 2e-6 * scale, "{what}, {suits}, {how}, twins apart {apart}, player {trav}, hand {h}: {x}, every order {y}");
+                                assert!(y != 0.0 || x == 0.0, "{what}, {suits}, {how}, player {trav}, hand {h}: {x} where no deal is");
+                            }
+                        };
+                        close(&got, "priced");
+                        if !bunching {
+                            let mut kept = vec![9.0; want.len()];
+                            let g = if suits == "twins" { &twins_kept } else { &full_kept };
+                            river::all_in(&g.ctx, all_in(node).unwrap(), trav, &refs, &mut kept, g.ctx.board_mask, true, false);
+                            close(&kept, "kept");
                         }
                         if !apart {
                             assert_eq!(g.left_out_walks(), walked, "{what}: equal twins are read from each other");
@@ -234,4 +255,22 @@ fn a_fold_is_settled_for_chips_and_open_for_prizes() {
         stops.clear_bunching();
         assert!(stopped(&stops, &stops.root), "{board}, {players} players: no walk stops");
     }
+}
+
+/// A game keeps its all-ins only where there is memory for them, says so in its size, and gives the same answer without; the evaluators that the quick
+/// one is checked against never keep any.
+#[test]
+fn without_memory_nothing_is_kept_and_the_answer_is_the_same() {
+    let (cfg, ranges, payoff) = spot("Qh9h5h2h", 3, true, true);
+    let build = |kind, memory| Game::new_with(cfg.clone(), &ranges, &payoff, kind, memory, Some(false)).unwrap();
+    let mut with = build(Kind::Fast, 1 << 30);
+    let mut without = build(Kind::Fast, with.memory_bytes - 1);
+    assert!(!with.ctx.kept.is_empty() && without.ctx.kept.is_empty() && without.memory_bytes < with.memory_bytes);
+    assert!(build(Kind::General, 1 << 30).ctx.kept.is_empty() && build(Kind::Brute, 1 << 30).ctx.kept.is_empty());
+    for _ in 0..20 {
+        with.iterate();
+        without.iterate();
+    }
+    let (a, b) = (with.gains(), without.gains());
+    assert!(a.ev.iter().zip(&b.ev).chain(a.gain.iter().zip(&b.gain)).all(|(x, y)| (x - y).abs() < 1e-3), "{a:?}, {b:?}");
 }
