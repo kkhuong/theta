@@ -54,6 +54,12 @@ pub struct Work {
     pub ties: Vec<u64>,
 }
 
+impl Default for Work {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Work {
     pub fn new() -> Self {
         Self {
@@ -81,6 +87,12 @@ pub struct Scratch {
     better_card: Vec<u32>,
     tie_total: Vec<u32>,
     tie_card: Vec<u32>,
+}
+
+impl Default for Scratch {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Scratch {
