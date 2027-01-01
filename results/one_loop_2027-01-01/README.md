@@ -23,3 +23,30 @@ Turn f32 and the two with folded cards first read +4.5, +10.6 and +0.2 % on shor
 
 **What could have broken, and what would notice:** our decisions that no opponent reaches stop learning (solves stall at several % of the pot), or hands that stand still learn: both were put in on purpose, and the
 comparison with the old walk failed. Compact storage's lent rivers, suit twins, dead-card rivers: the same comparison, and `pinned_answers`.
+
+# Landing 2: two to four players of the general solver learn there too
+
+`multiway/river.rs: Round` brings their game to the loop: what an end is worth, how a card is dealt, the all-ins of a street together, every street in phases from three players on (four went node by node before).
+
+**The same bits** as landing 1: three players on river, turn and flop, f32 and 16-bit, chips and prizes, with suit twins and without, 1 and 4 threads (`cpu_speed`; pot 9 bb with a 1 bb ante in it). Four players: EVs and gains to the
+last printed digit on two turns and a flop. In the tests, against the old walk kept as reference (`multiway/walk_before_tests.rs`): two, three and four players, side pots, prizes, suit twins, both storages, every rule but
+Monte Carlo, no strategy sums, folded players' cards, a locked player whose bets nobody sees. Two players in street.rs: unchanged, to the bit.
+
+**Time**, fastest of 12 to 20 (four players and the prizes turn: of 3, one thread); minus is quicker:
+
+| spot | 1 thread | 4 threads |
+|---|---|---|
+| 3 players, river: chips f32 / prizes 16-bit | -4.3 / -6.1 % | -4.5 / -6.2 % |
+| 3 players, turn @0.5: chips f32 / prizes 16-bit | -2.7 / -1.7 % | -3.5 / -1.1 % |
+| 3 players, turn_mid_prizes_3 | -8.0 % | |
+| 3 players, flop @0.5: chips f32 / 16-bit | | -10.5 / -10.7 % |
+| 4 players: turn_thin_4 / turn_mid_4 / flop_thin_4 | -6.7 / -3.0 / -7.6 % | |
+| 2 players (street.rs, f32): river / turn @0.5 / flop @0.5 | +0.2 / -0.5 % / | +0.2 / -1.6 / -0.4 % |
+| 2 players, turn @0.5, 16-bit | +0.2 % | +1.1 % (median -0.9 %) |
+
+Instructions of a round, one thread: 3 players -3.0 to -4.6 %, 2 players the same.
+
+**Where nobody comes to our decision** each game keeps its rule (`DISCOUNTS_WHERE_NOBODY_COMES`): two players discount the regrets there, three and more leave them, as both 3-way GPU kernels do. The trial's README says why not one rule.
+
+**What could have broken, and what notices:** suit twins no longer tied after an update (left out at first; the comparison saw it only once its board had twins, so it has now), and the two-player rule for unreached decisions: both make
+the comparison fail. A solve told to stop leaves at the next card or the next end, in phases as well.

@@ -12,7 +12,7 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{FEW_DEALS, FEW_HANDS, combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, TerminalNode, TreeConfig, MAX_PLAYERS};
+use crate::multiway::tree::{build, ActionNode, Built, EndKey, Node, Packed, TerminalNode, TreeConfig};
 use crate::twins::TwinTable;
 use super::kept;
 use super::river::{price_all_in, Purpose};
@@ -540,6 +540,13 @@ pub(super) struct Disc {
     pub(super) sums: bool,
 }
 
+impl Disc {
+    /// DCFR and nothing more: what `street::learn` does.
+    pub(super) fn is_plain(&self) -> bool {
+        !self.pred && !self.plus && self.sums && self.inst == 1.0 && self.adaptive.is_none()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Avg,
@@ -899,9 +906,8 @@ impl Game {
         if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
     }
 
-    /// One DCFR iteration (every player updates once).
-    pub fn iterate(&mut self) {
-        self.iterations += 1;
+    /// What the rule says for this round (`iterations`, from 1).
+    pub(super) fn disc(&self) -> Disc {
         let t = self.iterations as f32;
         // x^1.5 as x * sqrt(x): IEEE-exact on every OS (no C library `pow`), as the 2-way kernel.
         let ta = { let x = (t - 1.0).max(0.0); x * x.sqrt() };
@@ -934,12 +940,18 @@ impl Game {
             }
         };
         let hold = self.hold_from.is_some_and(|h| self.iterations >= h);
-        let d = if hold { Disc { pos: d.pos.max(1.0), hat: d.hat.max(1.0), ..d } } else { d };
+        if hold { Disc { pos: d.pos.max(1.0), hat: d.hat.max(1.0), ..d } } else { d }
+    }
+
+    /// One iteration (every player updates once).
+    pub fn iterate(&mut self) {
+        self.iterations += 1;
+        let d = self.disc();
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {
             let mut out = vec![0f32; self.ctx.hands[trav].len()];
-            cfr(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
+            super::river::learn_round(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
         }
     }
 
@@ -1340,158 +1352,9 @@ pub(super) fn unseen_cards(board: u64, players: usize) -> usize {
     52 - board.count_ones() as usize - 2 * players
 }
 
-/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. A street's subtree goes through
-/// `river::cfr` (the same bits).
-fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    if super::river::in_phases(ctx, node) && !opponents_empty(reach, trav) && super::river::fits(node) {
-        return super::river::cfr(ctx, node, trav, reach, out, d, board);
-    }
-    cfr_node(ctx, node, trav, reach, out, d, board)
-}
-
-/// `cfr` at one node, its children through `cfr`.
-pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    let n = ctx.n;
-    // Worth 0 to the traverser where some opponent has no reach (every terminal value is a sum over the opponents'
-    // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
-    // their regrets and adds its own reach times its current strategy to their strategy sums, whatever the
-    // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
-    // best responses exploit: the 2-way walks' `street::nodes` (results/b200_stall_2026-12-23), for 3 ways
-    // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
-    if opponents_empty(reach, trav) {
-        out.fill(0.0);
-        // (Who has folded learns nothing more.)
-        if reach[trav].iter().all(|&x| x == 0.0) || node.has_folded(trav) {
-            return;
-        }
-        match node {
-            Node::Terminal(_) => return,
-            Node::Action(a) if a.player != trav => {
-                // An opponent's decision: every child stays without that opponent's reach, so the reaches pass down
-                // as they are (only the traverser's matters below) and the opponent's regret match is not needed.
-                let nt = out.len();
-                let one = |child: &mut Node| {
-                    let mut row = Buf::zeroed(nt);
-                    cfr(ctx, child, trav, reach, &mut row, d, board);
-                };
-                if a.work > PAR_WORK {
-                    a.children.par_iter_mut().for_each(one);
-                } else {
-                    a.children.iter_mut().for_each(one);
-                }
-                return;
-            }
-            // The traverser's decision (children worth 0: its regrets only discounted, its strategy sums updated) and
-            // chance nodes (each card's subtree the same way) go on below.
-            _ => {}
-        }
-    }
-    if let Some(t) = ctx.end_for(node, trav) {
-        // (One end can take seconds: `showdown/hardly_dealt.rs`.)
-        if ctx.given_up() {
-            return out.fill(0.0);
-        }
-        return terminal_refs(ctx, &t, trav, reach, out, board);
-    }
-    if runouts::all_in_payoff(node).is_some() {
-        if !opponents_empty(reach, trav) {
-            price_all_in(ctx, node, trav, reach, out, board, Purpose::Learn);
-        }
-        return;
-    }
-    match node {
-        Node::Terminal(_) => unreachable!("`end_for` has it"),
-        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
-        Node::Chance(c) => {
-            let c: &mut crate::multiway::tree::ChanceNode = c;
-            let f = chance_factor(ctx, board);
-            let par = c.work > PAR_WORK;
-            let nt = out.len();
-            // One buffer for the children's values (rows of nt), no vector per child.
-            let mut rows = Buf::zeroed(c.children.len() * nt);
-            let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &Card))| {
-                // Every player's reach with the card's hands removed, in one buffer.
-                let total: usize = reach[..n].iter().map(|r| r.len()).sum();
-                let mut dealt = Buf::uninit(total);
-                let mut at = 0;
-                for p in 0..n {
-                    let r = &mut dealt[at..at + reach[p].len()];
-                    r.copy_from_slice(reach[p]);
-                    ctx.take_out(p, card, r);
-                    at += reach[p].len();
-                }
-                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
-                let mut rest: &[f32] = &dealt;
-                for r in refs.iter_mut().take(n).zip(reach) {
-                    let (a, b) = rest.split_at(r.1.len());
-                    *r.0 = a;
-                    rest = b;
-                }
-                cfr(ctx, child, trav, &refs[..n], row, d, board | 1 << card);
-                ctx.take_out(trav, card, row);
-            };
-            if par {
-                rows.par_chunks_mut(nt).zip(c.children.par_iter_mut().zip(c.cards.par_iter())).for_each(one);
-            } else {
-                rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
-            }
-            // (A solving walk does not ask: its rows are tied.)
-            chance_sum_rows(ctx, c, trav, &rows, out);
-            for o in out.iter_mut() {
-                *o *= f;
-            }
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let nh = ctx.hands[p].len();
-            let na = a.actions.len();
-            let (strat, decoded) = play(a, nh, &d);
-            let nt = out.len();
-            let mut rows = Buf::zeroed(na * nt);
-            // Only the acting player's reach changes below an action.
-            let run = |(row, (child, srow)): (&mut [f32], (&mut Node, &[f32]))| {
-                let mut rp = Buf::uninit(reach[p].len());
-                for ((o, &r), &s) in rp.iter_mut().zip(reach[p]).zip(srow) {
-                    *o = r * s;
-                }
-                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
-                refs[..n].copy_from_slice(reach);
-                refs[p] = &rp;
-                cfr(ctx, child, trav, &refs[..n], row, d, board);
-            };
-            if a.work > PAR_WORK {
-                rows.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(strat.par_chunks(nh))).for_each(run);
-            } else {
-                rows.chunks_mut(nt).zip(a.children.iter_mut().zip(strat.chunks(nh))).for_each(run);
-            }
-            if p == trav {
-                learn(a, &strat, decoded, &rows, reach[p], out, d);
-            } else {
-                sum_rows(&rows, out);
-            }
-        }
-    }
-}
-
-/// The sum of the action rows (the values below an opponent's decision) into `out`.
-pub(super) fn sum_rows(rows: &[f32], out: &mut [f32]) {
-    let nt = out.len();
-    out.copy_from_slice(&rows[..nt]);
-    for v in rows[nt..].chunks_exact(nt) {
-        for (o, &x) in out.iter_mut().zip(v) {
-            *o += x;
-        }
-    }
-}
-
-/// The current strategy of a decision in an iteration (and the regrets it decoded, for `learn`).
-pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
-    if d.pred { (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None) } else { a.current_strategy_decoded(nh) }
-}
-
 /// The traverser's decision after its children: the node's value from the action rows `rows` and the strategy it
 /// played (`play`), then the regret and strategy-sum updates (`own`: its reach).
-pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, rows: &[f32], own: &[f32], out: &mut [f32], d: Disc) {
+pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<&mut [f32]>, rows: &[f32], own: &[f32], out: &mut [f32], d: Disc) {
     let nt = out.len();
     let nh = nt;
     let na = a.actions.len();
@@ -1953,7 +1816,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {

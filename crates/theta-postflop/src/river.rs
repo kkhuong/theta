@@ -84,7 +84,7 @@ pub(crate) struct Jobs {
     table: Option<Arc<Showdown>>,
 }
 
-type Scratch = street::Scratch<2, Jobs>;
+type Scratch = street::Scratch<Jobs>;
 
 impl Jobs {
     fn clear(&mut self) {
@@ -165,6 +165,7 @@ impl Ctx<'_> {
 }
 
 impl street::Game<2> for Ctx<'_> {
+    const DISCOUNTS_WHERE_NOBODY_COMES: bool = true;
     type Node = Node;
     type Jobs = Jobs;
     fn walker(&self) -> usize {
@@ -248,7 +249,7 @@ impl street::Game<2> for Ctx<'_> {
         show_pair(jobs, children, pair, self.trav, self.pay, reach[1 - self.trav], cfv, self.g.hands[self.trav].len());
         Some(pair)
     }
-    fn value(&self, jobs: &mut Jobs, rows: &[f32], vals: &mut [f32]) {
+    fn value(&self, jobs: &mut Jobs, rows: &[f32], vals: &mut [f32], _split: bool) {
         terminals(self.g, self.trav, jobs, rows, vals);
     }
     fn update(&self, a: &mut ActionNode, reach: Reaches<'_, 2>, down: DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {

@@ -269,14 +269,18 @@ impl Packed {
     /// the regrets too with `all`) and `THETA_EXACT_DITHER`; to nearest with `THETA_MULTIWAY_STOCHASTIC=0`
     /// (`set_stochastic_rounding(false)`).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
-        let mode = if stochastic_rounding() { crate::tree::stochastic_mode() } else { 0 };
-        self.store_with(regrets, strat, mode, crate::tree::exact_dither());
+        self.store_with(regrets, strat, rounding_mode(), crate::tree::exact_dither());
     }
 
     /// `store` with the rounding given: `mode` as `tree::stochastic_mode` (0 nearest, 1 all stochastic, 2 the sums
     /// stochastic), `exact` the full dither (`tree::sr16_exact`). The stochastic rows use the 2-way rows' seed and
     /// dither (`tree::dither_seed`, `tree::dither`): reproducible on any thread count.
     pub fn store_with(&mut self, regrets: &[f32], strat: &[f32], mode: u8, exact: bool) {
+        self.store_regrets_with(regrets, mode, exact);
+        self.store_sums_with(strat, mode, exact);
+    }
+
+    fn store_regrets_with(&mut self, regrets: &[f32], mode: u8, exact: bool) {
         let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
         self.rscale = rmax / 32767.0;
         let inv = if rmax > 0.0 { 32767.0 / rmax } else { 0.0 };
@@ -285,6 +289,9 @@ impl Packed {
         } else {
             crate::tree::near_fill_i16(&mut self.regrets[..], regrets, inv);
         }
+    }
+
+    fn store_sums_with(&mut self, strat: &[f32], mode: u8, exact: bool) {
         let smax = strat.iter().fold(0f32, |m, &x| m.max(x));
         self.sscale = smax / 65535.0;
         let inv = if smax > 0.0 { 65535.0 / smax } else { 0.0 };
@@ -294,6 +301,69 @@ impl Packed {
             for (o, &x) in self.strat.iter_mut().zip(strat) {
                 *o = (x * inv).round() as u16;
             }
+        }
+    }
+}
+
+/// `tree::stochastic_mode` for these rows: 0 (to the nearest) with [`stochastic_rounding`] off.
+fn rounding_mode() -> u8 {
+    if stochastic_rounding() { crate::tree::stochastic_mode() } else { 0 }
+}
+
+impl crate::street::PackedRows for Packed {
+    fn load_regrets(&self, to: &mut [f32]) {
+        to.iter_mut().zip(self.regrets.iter()).for_each(|(o, &x)| *o = x as f32 * self.rscale);
+    }
+    fn store_regrets(&mut self, from: &[f32], _hands: usize) {
+        self.store_regrets_with(from, rounding_mode(), crate::tree::exact_dither());
+    }
+    fn load_sums(&self, to: &mut [f32]) {
+        to.iter_mut().zip(self.strat.iter()).for_each(|(o, &x)| *o = x as f32 * self.sscale);
+    }
+    fn store_sums(&mut self, from: &[f32]) {
+        self.store_sums_with(from, rounding_mode(), crate::tree::exact_dither());
+    }
+}
+
+impl crate::street::Decision for ActionNode {
+    type Node = Node;
+    type Packed = Packed;
+    fn player(&self) -> usize {
+        self.player
+    }
+    fn children(&mut self) -> &mut [Node] {
+        &mut self.children
+    }
+    fn regrets(&self) -> &[f32] {
+        &self.regrets
+    }
+    fn packed(&self) -> Option<&Packed> {
+        self.packed.as_deref()
+    }
+    fn lock(&self) -> Option<(&[bool], &[f32])> {
+        self.lock.as_deref().map(|l| (&l.mask[..], &l.strategy[..]))
+    }
+    fn learns(&self) -> bool {
+        true
+    }
+    /// (Locked hands go on learning here; what they learn is not played.)
+    fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
+        crate::street::Stored { regrets: &mut self.regrets, sums: &mut self.strat_sum, packed: self.packed.as_deref_mut(), held: None }
+    }
+}
+
+impl crate::street::Node for Node {
+    type Decision = ActionNode;
+    fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn actions(&self) -> Option<&[Node]> {
+        match self {
+            Node::Action(a) => Some(&a.children),
+            _ => None,
         }
     }
 }
@@ -378,14 +448,18 @@ impl ActionNode {
 
     /// `update` with the 16-bit regrets already decoded (`current_strategy_decoded` of this visit: the rows have not
     /// changed since), so they are not decoded twice.
-    pub fn update_decoded(&mut self, regrets: Option<Buf>, f: impl FnOnce(&mut [f32], &mut [f32])) {
+    pub fn update_decoded(&mut self, regrets: Option<&mut [f32]>, f: impl FnOnce(&mut [f32], &mut [f32])) {
         match &mut self.packed {
             Some(p) => {
-                let mut r = regrets.unwrap_or_else(|| p.regrets_buf());
+                let mut own = None;
+                let r = match regrets {
+                    Some(decoded) => decoded,
+                    None => &mut own.insert(p.regrets_buf())[..],
+                };
                 debug_assert_eq!(r.len(), p.regrets.len());
                 let mut s = p.strat_buf();
-                f(&mut r, &mut s);
-                p.store(&r, &s);
+                f(r, &mut s);
+                p.store(r, &s);
             }
             None => f(&mut self.regrets, &mut self.strat_sum),
         }
