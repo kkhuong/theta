@@ -14,10 +14,10 @@
 //! precision. Results are equal to HRC's bit for bit.
 
 
-use crate::hands::NUM_CLASSES;
-use crate::preflop;
-use crate::preflop3;
-use crate::range::Range;
+use theta_preflop::hands::NUM_CLASSES;
+use theta_preflop::preflop;
+use theta_preflop::preflop3;
+use theta_preflop::range::Range;
 
 /// The showdown outcomes of two players in the order of [`two_way`]: each
 /// digit is a player's place (`EvalResultHandler.ResultIndex2w`).
@@ -135,8 +135,8 @@ pub use theta_cards::ranked::RankedFiller;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hands::class_index;
-    use crate::range::{fraction, parse_range};
+    use theta_preflop::hands::class_index;
+    use theta_preflop::range::{fraction, parse_range};
 
     #[test]
     fn two_ranges() {

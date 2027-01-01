@@ -12,6 +12,7 @@
 
 import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
+import { formSizes } from './betsizes.js';
 import * as M from './practicemodel.js';
 import { solveSpotFields, spotForm } from './postflopform.js';
 
@@ -124,7 +125,7 @@ export function practicePage() {
     const s = item.open?.spot;
     if (!s) return;
     const big = item.big_blind || 1;
-    const bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
+    const bets = formSizes(s.bets);
     // The decision's own question: nothing of the form's last spot stays (postflopform.js).
     const { fields, note } = solveSpotFields(s, big, 'bb');
     store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2) }));

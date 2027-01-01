@@ -10,7 +10,7 @@
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
 //!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
-//!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
+//!   decision is graded with Play's grading (`theta_grade::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
@@ -51,7 +51,7 @@ use crate::equity::AnteKind;
 use crate::spots::action::{Action, Kind, Taken};
 use crate::spots::exploit::{explain, WhyArgs};
 use crate::spots::same_combo;
-use theta_preflop::grade::grade;
+use theta_grade::grade;
 use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;
@@ -1167,7 +1167,7 @@ fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Acti
     })
 }
 
-/// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
+/// How loud a tree action is (`crate::why::split::loudness`): fold 0, check or call 1, a bet or raise 2 +
 /// its street total. WHY explains the louder of two actions against the quieter.
 fn loudness(a: &Action) -> f64 {
     match a.action {
@@ -1355,7 +1355,7 @@ fn odds_for(d: &Graded, m: &Money, equity: Option<f64>, whys: &[(usize, usize, W
     // semi-bluff before the river).
     let plain = || -> Option<(bool, bool)> {
         let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
-        weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
+        weak.then_some((true, has_draw || crate::why::kinds::is_draw_kind(hand_kind)))
     };
     let mut bluffs: Vec<(usize, Bluff)> = Vec::new();
     for (k, &j) in reads_wanted.iter().enumerate() {

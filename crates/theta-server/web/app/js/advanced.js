@@ -126,7 +126,7 @@ function settingField(s, form, set) {
     control = h('div', { class: 'adv-grid' }, h('table', null, h('thead', null, h('tr', null, h('td'), s.cols.map(([, cl]) => h('th', { scope: 'col' }, cl)))), h('tbody', null, rows)));
     inputs = [...control.querySelectorAll('input')];
   } else if (s.kind === 'json') {
-    const box = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
+    const box = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': s.label, value: value() ?? '' });
     box.addEventListener('input', () => put(box.value));
     control = box;
     inputs = [box];
@@ -167,6 +167,7 @@ function settingField(s, form, set) {
       const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
       if (col) i.title = cellOff;
+      if (s.kind === 'json' && 'placeholder' in i) i.placeholder = s.placeholder?.(f) ?? '';
       if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
     }
     let choice = '';

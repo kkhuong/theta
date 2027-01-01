@@ -9,7 +9,7 @@ use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::river::{price_all_in, Purpose};
 use crate::multiway::showdown::{Kind, Terminal};
 use crate::multiway::solver::{chance_factor, deal, estimate, Build, Ctx, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::multiway::tree::{Caps, TreeConfig, UNIT};
 use theta_runtime::error::Error;
 
 /// Chips, or something like prize money: twice the chips are worth less than twice as much, and what one has depends on what the others have.
@@ -47,10 +47,9 @@ fn spot(
 ) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
     let units = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks = &[40.0, 12.0, 25.0, 25.0][..players];
-    let only = StreetMenu {
-        bet: vec![],
-        raise: vec![],
+    let only = crate::street_sizes::StreetSizes {
         allin: true,
+        ..Default::default()
     };
     let cfg = TreeConfig {
         board: crate::cards::parse_board(board).unwrap(),
@@ -64,6 +63,7 @@ fn spot(
         chip: UNIT,
         sit_out: vec![false; players],
         iso_swaps: [twins; 6],
+        allin_commit: [0.0; 3],
     };
     let ranges: Vec<Vec<f32>> = ["AKs,77", "KQs,A5s", "QQ,T9s", "JTs,55"][..players]
         .iter()

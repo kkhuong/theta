@@ -104,7 +104,10 @@
             "ev_vs_best?": {
               "[]": "number"
             },
-            "frequency": "number",
+            "frequency": [
+              "null",
+              "number"
+            ],
             "frequency_reached?": "number",
             "locked?": "boolean",
             "range": "string",
@@ -131,8 +134,14 @@
         "reached?": "number",
         "reached_text?": "string",
         "seat": "string",
+        "solvable?": "boolean",
         "street": "number",
         "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number",
+          "why": "string"
+        },
         "visits": "number"
       }
     },

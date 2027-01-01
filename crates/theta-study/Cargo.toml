@@ -6,8 +6,10 @@ edition = "2021"
 description = "Study services: flop reports, My Hands, line stats, quizzes, player models, the review of imported hands. Layer 3: engines, compatibility crates and theta-runtime, no theta-api. The 2-way postflop sessions (spots) are here"
 
 [dependencies]
+theta-cards = { path = "../theta-cards" }
 theta-preflop = { path = "../theta-preflop" }
 theta-postflop = { path = "../theta-postflop" }
+theta-grade = { path = "../theta-grade" }
 theta-history = { path = "../theta-history" }
 # HRC's FGS depth rules (`fgsdepth`), the default depth of the `equity` argument.
 theta-hrc = { path = "../theta-hrc" }

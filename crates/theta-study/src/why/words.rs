@@ -1,13 +1,12 @@
-//! The words of `postflop_why`'s lines: the name of each kind of hand (`theta_postflop::exploit::why_kind`) and of
-//! each kind of bet (`theta_postflop::exploit::BetKind`). The engine returns the kinds as numbers and an enum; the
-//! text is the service's (refactor phase 6, docs/ARCHITECTURE.md). The hand-category names come from theta-cards'
+//! The words of `postflop_why`'s lines: the name of each kind of hand (`super::kinds::why_kind`) and of
+//! each kind of bet (`super::kinds::BetKind`). The hand-category names come from theta-cards'
 //! category vocabulary (`MADE_LABELS`, `DRAW_LABELS`), which the categories operation shows too.
 
-use theta_postflop::exploit::BetKind;
+use super::kinds::{BetKind, CallKind};
 use theta_preflop::categories::{DRAW_LABELS, MADE_LABELS};
 
-/// The name of a kind of hand (`theta_postflop::exploit::WHY_KINDS` kinds): a made hand, else its best draw, else ace
-/// high / king high / nothing; any number past them, the same hand (`theta_postflop::solver::why::SAME_HAND`).
+/// The name of a kind of hand (`super::kinds::WHY_KINDS` kinds): a made hand, else its best draw, else ace
+/// high / king high / nothing; any number past them, the same hand (`super::split::SAME_HAND`).
 pub fn kind_label(k: usize) -> &'static str {
     match k {
         0..=14 => MADE_LABELS[k],
@@ -44,8 +43,7 @@ pub fn bet_label(kind: BetKind, river: bool, same: bool) -> &'static str {
 }
 
 /// The name of a kind of call (a call explained against the fold).
-pub fn call_label(kind: theta_postflop::exploit::CallKind) -> &'static str {
-    use theta_postflop::exploit::CallKind;
+pub fn call_label(kind: CallKind) -> &'static str {
     match kind {
         CallKind::None => "none",
         CallKind::Catcher => "bluff-catcher",
@@ -74,6 +72,6 @@ mod tests {
     /// 22 on 9s8s6d calls mostly on its gain against open-enders it is ahead of now: it need not improve.
     #[test]
     fn a_made_hand_that_calls_as_the_underdog_need_not_improve() {
-        assert_eq!(call_label(theta_postflop::exploit::CallKind::Improve), "underdog call");
+        assert_eq!(call_label(CallKind::Improve), "underdog call");
     }
 }

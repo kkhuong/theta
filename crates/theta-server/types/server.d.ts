@@ -136,6 +136,8 @@ export interface LiveStatus extends Partial<Omit<Refusal, 'error'>> {
   autosave_seconds?: number;
   readers?: number;
   deals?: number;
+  /** A save waits until a group of rare spots is done. */
+  save_waits?: boolean;
 }
 
 export interface LiveResult {

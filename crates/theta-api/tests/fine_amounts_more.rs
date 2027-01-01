@@ -138,7 +138,7 @@ fn three_way(scale: f64, equity: Value) -> Value {
         "table_stacks": [x(23.0), x(12.0625), x(40.125), x(17.8125)],
         "big_blind": x(1.0), "small_blind": x(0.5), "ante": x(0.125), "ante_type": "regular",
         "caps": {"min_bet": x(1.0)},
-        "equity": equity, "bets": {"bet": [37, 80], "raise": [60], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
+        "equity": equity, "bets": {"bet": [37, 80, "a"], "raise": [60]}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     })
 }
 
@@ -280,7 +280,7 @@ fn a_three_way_step_of_a_third() {
     let spot = |x: f64| json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "ante": 0, "round_to": x / 3.0, "cap": 2, "bunching": "none",
         "players": [{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ,A5s"}, {"name": "BB", "stack": 7.0 * x, "range": "AK,77,65s"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,AQ,JTs"}],
-        "caps": {"min_bet": x}, "bets": {"bet": [11, 71], "raise": [61], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
+        "caps": {"min_bet": x}, "bets": {"bet": [11, 71, "a"], "raise": [61]}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     });
     let (a, b) = (call("postflop_solve_multiway", &spot(1.0)), call("postflop_solve_multiway", &spot(3.0)));
     assert_eq!(a.get("warnings"), None, "{}", a["warnings"]);

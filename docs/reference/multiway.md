@@ -36,16 +36,17 @@ terminal of one walk per traverser after some iterations, by kind, against the r
     {"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,..."},
     {"name": "CO",  "stack": 97.5, "range": "..."},
     {"name": "BTN", "stack": 60,   "range": "...",
-     "bets": {"river": {"bet": [75], "allin": true}},     // optional per-player menu override
      "invested": 2.5,                     // optional: chips put in before the board: who can win which pot (below), and tournament payoffs; for all players or none: equal shares
      "seat": 4,                           // optional: seat at the table (with "table_stacks")
      "sit_out": false}                    // optional: only action at the first decision is fold
   ],
-  "bets": {"bet": [33, 75], "raise": [100], "allin": true},   // every street, or
-  // "bets": {"flop": {...}, "turn": {...}, "river": {...}},
-  "cap": 3,                               // bets + raises per street (default 4)
+  "bets": {"bet": "33,75,a", "raise": "100 | a",              // as two players': every street,
+           "river": {"bet": "75", "donk": "25"},              // one street,
+           "BTN": {"river": "75,a"}},                         // one player, by name
+  "cap": 3,                               // bets + raises per street (default 4, or one more than caps.max_raises_per_street)
   "allin_threshold": 0.0,                 // a size leaving < this x pot behind becomes all-in
-  "round_to": 1,                          // bet totals are rounded to this many chips (default 1)
+  "allin_commit": {"turn": 0.65},         // a size putting in this share of what can be called becomes all-in
+  "round_to": 1,                          // bet totals are rounded to this many chips (default: whole chips, or 0.01 where whole chips would move a bet)
   "caps": {"max_bet": 300, "max_bet_total": null, "max_raises_per_street": 3,
            "bet_increment": 1, "min_bet": null},          // live caps (theta-preflop tree/caps.rs)
   "rake": {"fraction": 0.10, "cap": 5},   // or equity.rake with chip_ev
@@ -105,11 +106,19 @@ Amounts are chips; internally hundredths of a chip, or finer where the call's am
 (USAGE.md, Conventions; a pot of 7.375 is 7.375). `parts_of_a_chip` (100, 10000, 1000000) says it
 instead; the settings of a file name it where its spot was counted otherwise than a new one is. An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
 bet and raise is one big blind where `big_blind` or `cash` is given (`caps.min_bet`: a larger one, or `"none"`; docs/reference/solver.md), rounded up to a
-multiple of `round_to`, else `round_to` (one chip unless given). Bounty lists and `others` are in
+multiple of `round_to`, else `round_to`. A raise goes up by at least the last bet or raise of the street, blinds named or not. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
+
+**The order of the players.** `players` is the order they act in after the flop: the blinds first, the button last. Players whose `name` is a seat (U9 to BB; BU is BTN; GTO Wizard's UTG,
+UTG+1.. where `seats.players` says the table's size), or to whom `table_stacks` gives a `seat`, are refused in another order: it would be another game. A player with any other name is taken
+where the list has them. Heads-up the big blind comes first, as the button posts the small blind and is BTN or SB; with more dealt in, or nothing said, SB comes before BB. Two were dealt in
+where `seats.players` is 2, the table has two, `bunching` is "nobody folded" with two in the pot, or FGS or continuation plays on with nobody else at the table. Refused too: more players in
+the pot than were dealt in, one seat twice, a seat the table does not have (CO with `seats.players` 3, SB with `dead_sb`), and a name that is another seat than the place in `table_stacks`.
+`postflop_solve` goes by the same rules for `seats`, and so do the files of both when they are opened. "Nobody folded" with more dealt in than
+are in the pot is refused as well. A name that is a seat only at a table of a known size (UTG without `seats.players`) is taken where it is listed, and the answer says so (`seats_not_known`).
 
 ## Alike suits
 
@@ -579,8 +588,10 @@ report leaves such flops out and lists them (`skipped_flops`).
   So a checker facing a bet all-in for less than the big blind may only call or fold; where the call names no big blind (and no `min_bet`) it is not known, and he may raise.
   (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
-- Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
-  set `round_to` (e.g. 0.1 for stacks in big blinds). A largest bet (`caps`) is rounded down to a multiple; one below it is refused.
+- The bet sizes (`bets`) and every rule that makes bets of them are two players' ([solver.md](solver.md), "Postflop trees"): one reader, one set of rules. `runout_bets`
+  (sizes by the card) is for two players only.
+- A donk bet with three and more players is a bet into whoever bet or raised last on the street before, as long as that player still has to act.
+- Bet totals are rounded to `round_to` chips (default: whole chips, or hundredths where whole chips would move a first bet by more than 3 %, as with two players). A largest bet (`caps`) is rounded down to a multiple; one below it is refused.
 - `allin_threshold` compares what is left of the most an opponent still in can call, for the size really played (after the smallest raise and the caps). Until
   2026-12-30 it counted chips nobody could call.
 - Values are per dealt combination of hands (all players' starting ranges, exact card removal).

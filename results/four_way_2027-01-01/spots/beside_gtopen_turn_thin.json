@@ -25,10 +25,10 @@
  ],
  "bets": {
   "bet": [
-   50
+   50,
+   "a"
   ],
-  "raise": [],
-  "allin": true
+  "raise": []
  },
  "cap": 2,
  "round_to": 0.01,

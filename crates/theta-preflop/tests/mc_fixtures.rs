@@ -168,7 +168,8 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
                     let range = theta_preflop::range::parse_range(range).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
-                None => d.lock_current(action).unwrap(),
+                // (As HRC locks "what it plays": a hand that learnt nothing at every action equally often, where `lock_current` leaves it open.)
+                None => d.lock(action, &(0..d.buckets()).map(|b| d.average(b)[action]).collect::<Vec<_>>()).unwrap(),
             }
         }
         if let Some(reset) = input["reset"].as_str() {

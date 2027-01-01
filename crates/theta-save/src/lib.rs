@@ -199,6 +199,9 @@ impl Save {
     /// Everything `solver` knows. `settings` is the file's `settings.json`;
     /// theta-hrc's `settings::hand_settings` makes the part HRC needs to load it.
     pub fn of_solver(solver: &McSolver, settings: Value) -> Result<Save, Error> {
+        if solver.is_half_learnt() {
+            return Err("this hand is in the middle of solving rare spots: save it once the group of spots at hand is done".into());
+        }
         // An action's amount has 48 bits in the file.
         if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
             return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
@@ -256,6 +259,7 @@ impl Save {
         save.game["method"] = solver.method();
         save.settings[inputs::FINGERPRINT] = json!(of_its_settings(solver, &save.settings));
         save.settings[inputs::METHOD] = json!(inputs::Method::of(solver));
+        inputs::put_rare_pass(&mut save.settings, solver.rare_pass);
         match &solver.stale {
             Some(why) => save.settings[inputs::STALE] = json!(why),
             None => drop(save.settings.as_object_mut().and_then(|s| s.shift_remove(inputs::STALE))),

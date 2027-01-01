@@ -1,6 +1,6 @@
 //! The b200 flop stall (results/b200_stall_2026-12-23): small reproductions of tree_study's 3bp100_co_btn_t84r tree.
 //!
-//!   cargo run --release -p theta-postflop --example b200_stall -- SIZES ITERS [ref|fast] [key=value ...]
+//!   cargo run --release -p theta-postflop --features reference --example b200_stall -- SIZES ITERS [ref|fast] [key=value ...]
 //!
 //! SIZES: the aggressor's (IP's) flop bets, e.g. 20,25,33,50,70,75,80,100,150,200. Keys: board= pot= stack= (bb)
 //! oop= ip= (ranges) every= (print interval) later= (turn/river bets, e.g. 75) fraise= (flop raise %) cap=

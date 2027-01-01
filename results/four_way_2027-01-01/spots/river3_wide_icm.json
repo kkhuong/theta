@@ -21,12 +21,12 @@
  ],
  "bets": {
   "bet": [
-   50
+   50,
+   "a"
   ],
   "raise": [
    100
-  ],
-  "allin": true
+  ]
  },
  "cap": 2,
  "isomorphism": false,

@@ -76,7 +76,7 @@ fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
         let x = |c: f64| chips(c, scale);
         let player = |stack: f64| json!({"stack": x(stack), "invested": x(2.0), "range": "AA,KK,QQ"});
         let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": x(8.0), "ante": 0, "round_to": x(0.005), "players": [player(40.0), player(short), player(40.0)],
-            "big_blind": x(1.0), "bets": {"bet": [25], "raise": [60], "allin": true}});
+            "big_blind": x(1.0), "bets": {"bet": [25, "a"], "raise": [60]}});
         let parsed = multiway::parse(&args).unwrap();
         assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
         let mut tree = build(&parsed.cfg, 1_000_000).unwrap();
