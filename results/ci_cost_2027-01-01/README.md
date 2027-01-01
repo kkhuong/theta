@@ -20,6 +20,10 @@ x86-64-v3 1,439 on Linux and 1,437 on Windows), no name twice, and what a system
 | GPU, Linux | 57 | 18, and over 50: in three since |
 | Whole run | 73, of 850 machine minutes | everything but that GPU job 49, of 730 machine minutes |
 
+A second run, 53104793615, balanced with each system's own times, without x86-64-v3's tests and with the Linux GPU job in three: **47 minutes, 696 machine minutes**, the same tests by name.
+Windows 32, 32, 28, 47; macOS 39, 33, 38; Linux x86_64 38, 36, 31; ARM 36, 27; the GPU jobs 19 to 40. The 47 was a slow machine, not a heavy part: the same tests took 1.5 times as long there as in the first run.
+Without it the run would have ended at about 44. So a full run is 40 to 50 minutes, by the machines GitHub gives.
+
 ## What each job found
 
 | Job | Minutes | Commits with something found alone | What it was |
