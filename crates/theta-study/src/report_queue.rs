@@ -378,7 +378,7 @@ pub fn schema() -> Value {
             "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate"],
                        "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args)."},
             "args": {"type": "object", "description": "add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...)."},
-            "id": {"type": "integer", "description": "remove, result: the report's number (from add or list)."},
+            "id": {"type": "integer", "description": "remove, result: the report's number (from add or list). stop: the report meant; refused when another one runs."},
             "label": {"type": "string", "description": "add: a name for the list (default: pot, stack and flops)."},
             "summary": {"type": "boolean", "default": false, "description": "result: leave out the per-flop rows."},
         }
@@ -478,6 +478,7 @@ fn answer(q: &mut Queue, a: Args) -> Result<Output, String> {
             Ok(Output { json: json!({"removed": id, "waiting": q.waiting.len()}), text: format!("Report {id} taken out of the queue") })
         }
         "stop" => match &q.running {
+            Some(r) if a.id.is_some_and(|id| id != r.id) => Err(format!("report {} is running, not {}", r.id, a.id.unwrap_or_default())),
             Some(r) => {
                 r.cancel.store(true, Ordering::Relaxed);
                 let next = q.waiting.front().map(|i| i.id);

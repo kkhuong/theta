@@ -564,8 +564,6 @@ dialog > .toasts { position: absolute; }
 .rp-short summary { cursor: pointer; }
 .rp-short ul { margin: 4px 0 6px 18px; padding: 0; }
 .rp-short li { margin: 2px 0; }
-.rp-queue ul.rp-wait { list-style: none; margin: 2px 0 6px; padding: 0; }
-.rp-queue ul.rp-wait li { display: flex; align-items: center; gap: 6px; }
 .pf-rare { border-left: 3px solid var(--warn, #d08a00); padding: 6px 10px; margin: 6px 0; background: color-mix(in srgb, var(--warn, #d08a00) 8%, transparent); }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
@@ -2046,6 +2044,9 @@ dd.im-v-mistake { color: var(--danger); }
 .sr-run { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; font-size: 12.5px; font-weight: 600; background: #006FCF; color: #FFFFFF; cursor: pointer; }
 .sr-run.done, .sr-run:disabled { background: #EDEDED; color: #595959; cursor: default; }
 .sr-prog { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #595959; }
+.sr-queue { padding: 2px 0 6px; font-size: 12px; color: #595959; }
+.sr-queue ul { list-style: none; margin: 2px 0; padding: 0; display: grid; gap: 4px; }
+.sr-queue .sr-prog { flex-wrap: wrap; }
 .sr-prog-bar { flex: 0 0 160px; height: 6px; border-radius: 3px; background: #EDEDED; overflow: hidden; }
 .sr-prog-bar > span { display: block; height: 100%; background: #006FCF; }
 .sr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
