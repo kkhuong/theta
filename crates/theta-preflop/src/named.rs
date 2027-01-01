@@ -2,9 +2,27 @@
 //! the caller's chips. Nothing opens or solves by these words.
 
 use crate::betting::{AnteType, HandSetup, Straddle};
+use crate::compat::Compat;
 use crate::nash::{Bounty, EquityModel};
-use crate::positions::seat_names;
+use crate::positions::{hrc_names, names, seat_names};
 use serde_json::{json, Value};
+
+/// The players as a person reads them, in charts, tables and exports, in the order they act before the flop: our names (U9 .. BTN SB BB; U10 and on before
+/// them), in HRC's compatibility mode HRC's. What a caller names seats by is [`seat_names`].
+pub fn shown_names(players: usize, skip_sb: bool, compat: Compat) -> Vec<String> {
+    let named = if compat == Compat::Hrc { hrc_names(players, skip_sb) } else { our_names(players, skip_sb) };
+    named.unwrap_or_else(|| (0..players).map(|p| format!("P{p}")).collect())
+}
+
+fn our_names(players: usize, skip_sb: bool) -> Option<Vec<String>> {
+    // Without a small blind the seats before it move up: the same table with one player more, but for its small blind.
+    let seats = players + usize::from(skip_sb);
+    let mut all: Vec<String> = (10..=seats).rev().map(|n| format!("U{n}")).chain(names(seats).iter().map(|s| s.to_string())).collect();
+    if skip_sb {
+        all.retain(|s| s != "SB");
+    }
+    (all.len() == players).then_some(all)
+}
 
 /// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
 pub fn ante_type(t: AnteType) -> &'static str {
@@ -206,6 +224,18 @@ pub fn differs(said: &Value, built: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_person_reads_our_names_of_the_seats() {
+        let shown_names = |players, skip_sb| our_names(players, skip_sb).unwrap();
+        assert_eq!(shown_names(2, false), ["SB", "BB"]);
+        assert_eq!(shown_names(4, false), ["CO", "BTN", "SB", "BB"]);
+        assert_eq!(shown_names(3, true), ["CO", "BTN", "BB"]);
+        assert_eq!(shown_names(9, false), crate::positions::names(9));
+        assert_eq!(shown_names(10, false)[..2], ["U10", "U9"]);
+        assert_eq!(shown_names(9, true)[..2], ["U10", "U9"]);
+        assert_eq!(our_names(1, false), None);
+    }
 
     #[test]
     fn a_tournament_in_words() {

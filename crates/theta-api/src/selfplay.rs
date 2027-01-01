@@ -59,7 +59,7 @@ fn default_batch() -> u64 {
     5000
 }
 fn default_prefix() -> String {
-    "HRC|".to_string()
+    if theta_preflop::compat::hrc() { "HRC|" } else { "" }.to_string()
 }
 fn default_seed() -> u64 {
     1
@@ -79,7 +79,7 @@ pub fn schema() -> Value {
             "format": {"type": "string", "enum": ["tournament", "cash"],
                        "description": "Header and amounts of a tournament hand or of a cash game hand. \
                                        Default: cash for a raked chip-EV hand, else tournament, as in HRC."},
-            "prefix": {"type": "string", "default": "HRC|", "description": "Put before every position name to make the player names."},
+            "prefix": {"type": "string", "default": "", "description": "Put before every position name to make the player names (in HRC's compatibility mode HRC| by default)."},
             "postfix": {"type": "string", "default": "", "description": "Put after every position name."},
             "output": {"type": "string", "description": "Write a zip archive of the text files here. Without it the text is returned."},
             "seed": {"type": "integer", "default": 1, "description": "Seed; every file has its own generator derived from it."},

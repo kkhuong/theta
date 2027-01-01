@@ -16,7 +16,7 @@ export const CASH_PRESETS = {
   },
   wa3510: {
     title: '3-5-10', text: 'Washington: $3/$5 with a $10 third blind, $5 steps, $300 max bet, 3 raises.',
-    form: { ...cashFields('wa-3-5-10'), straddle: false, players: 9, stack: 1000, openSize: 3, threeBet: 3 },
+    form: { ...cashFields('wa-3-5-10'), straddle: false, players: 9, stack: 1000, openSize: 4, threeBet: 3 },
   },
 };
 
@@ -97,9 +97,9 @@ export const ADVANCED_FIELDS = {
     ['flats3', 'Calls of a 3-bet', '', 'How many may call a 3-bet. Blank: 1.'],
     ['flats4', 'Calls of a 4-bet', '', 'How many may call a 4-bet. Blank: 1.'],
     ['callers', 'Re-raises add the callers\u2019 money', '1', 'A 3-bet or 4-bet adds this share of what the callers of the raise put in: 3x an open of 3 is 9, over two callers 15 with 1 here. Blank: 0 (no).'],
-    ['seatOpen', 'Opens by seat (BB)', 'UTG 2.5, BU 2.2', 'A seat\u2019s own open sizes (each adds 1 BB per limper); they win over Opens.'],
+    ['seatOpen', 'Opens by seat (BB)', 'CO 2.5, BTN 2.2', 'A seat\u2019s own open sizes (each adds 1 BB per limper); they win over Opens.'],
     ['seat3', '3-bets by seat (x)', 'SB 4, BB 4.5', 'A seat\u2019s own 3-bet sizes, in and out of position.'],
-    ['seat4', '4-bets by seat (x)', 'BU 2.2', 'A seat\u2019s own 4-bet (and 5-bet) sizes.'],
+    ['seat4', '4-bets by seat (x)', 'BTN 2.2', 'A seat\u2019s own 4-bet (and 5-bet) sizes.'],
   ],
   postflop: [
     ['flopBet', 'Flop bets (% pot)', '33, 75', ''],
@@ -147,7 +147,7 @@ function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
     if (!(c >= 0)) throw new Error('Re-raises add the callers\u2019 money: a share, 0 or more (1: all of it).');
     t.caller_extra = c;
   }
-  // Sizes by seat: "UTG 2.5, BU 2.2" (several sizes of one seat: "UTG 2.5 3").
+  // Sizes by seat: "CO 2.5, BTN 2.2" (several sizes of one seat: "CO 2.5 3").
   const labels = seatLabels(form.players);
   const bySeat = (key, field, unit, name, opts) => {
     const text = String(a[key] || '').trim();

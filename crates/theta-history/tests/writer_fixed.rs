@@ -138,7 +138,7 @@ fn pots_are_named_as_pokerstars_names_them() {
         collected(&fixed),
         [
             ("SB".into(), "600 from side pot-1".into()),
-            ("BU".into(), "900 from main pot".into())
+            ("BTN".into(), "900 from main pot".into())
         ]
     );
     assert!(
@@ -243,7 +243,7 @@ fn short_ante_is_all_the_player_posts() {
     check(ok, &fixed);
     assert!(fixed.contains("SB: posts the ante 0.50 and is all-in\nBB: posts the ante 1\nBB: posts big blind 100\n"), "{fixed}");
     assert!(!fixed.contains("posts small blind"), "{fixed}");
-    assert!(fixed.contains("BU: calls 100\nBB: checks\n"), "{fixed}");
+    assert!(fixed.contains("BTN: calls 100\nBB: checks\n"), "{fixed}");
     assert!(
         fixed.contains("Seat 2: SB (small blind) showed [Ks Kh] and lost"),
         "{fixed}"
@@ -319,8 +319,10 @@ fn bounty_after_an_elimination() {
             Some(Bounty::Knockout(7.5)),
         );
         check(ok, &text);
+        // (HRC's name of the button in HRC's mode, ours otherwise.)
+        let button = if m == Compat::Hrc { "BU" } else { "BTN" };
         assert!(
-            text.contains("BU wins $7.50 for the elimination of BB\n"),
+            text.contains(&format!("{button} wins $7.50 for the elimination of BB\n")),
             "{text}"
         );
     }

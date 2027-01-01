@@ -58,7 +58,9 @@ export async function copyCsv(ctx) {
   const action = defaultAction(ctx, acts);
   if (action === 0 && !isMc(ctx)) throw new Error('The first action (usually the fold) has no EVs against itself: select another action.');
   const content = await exportContent(ctx, spec(ctx, 'csv', { action }));
-  await copyText(content, `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
+  // (Its head says whose numbers they are.)
+  const head = `Hand,${/[,"]/.test(acts[action].label) ? `"${acts[action].label.replaceAll('"', '""')}"` : acts[action].label},EV`;
+  await copyText(content.replace(/^Hand,Played,EV/, head), `Copied ${content.trim().split('\n').length - 1} hands of ${acts[action].label} as CSV`);
   return content;
 }
 
@@ -299,7 +301,7 @@ export async function handHistories(ctx) {
   const total = num(APP.exportHands, { min: 1, step: 1, label: 'Total hands' });
   const batch = num(SOLVER.handsPerFile, { min: 500, max: 50000, step: 1, label: 'Hands per file' });
   const format = select([['tournament', 'Tournament'], ['cash', 'Cash game']], raked ? 'cash' : 'tournament', null, { label: 'History format' });
-  const prefix = text('HRC|', { label: 'Player prefix', mono: true });
+  const prefix = text('', { label: 'Player prefix', mono: true });
   const postfix = text('', { label: 'Player postfix', mono: true });
   const firstHand = num('', { min: 1, step: 1, label: 'First hand number', placeholder: 'from the clock' });
   const date = text('', { label: 'Date in the headers', mono: true, placeholder: '2026/01/02 03:04:05 UTC' });

@@ -146,9 +146,10 @@ pub fn player_names(
     prefix: Option<&str>,
     postfix: Option<&str>,
 ) -> Result<Vec<String>, String> {
-    let names = theta_preflop::positions::hrc_names(players, skip_sb)
-        .ok_or("position names exist for 1 to 10 players")?;
-    Ok(names
+    if !(1..=10).contains(&players) {
+        return Err("position names exist for 1 to 10 players".into());
+    }
+    Ok(theta_preflop::named::shown_names(players, skip_sb, compat::mode())
         .iter()
         .map(|name| format!("{}{name}{}", prefix.unwrap_or(""), postfix.unwrap_or("")))
         .collect())
@@ -447,16 +448,17 @@ impl Writer {
         let number = self.next_hand;
         self.next_hand += 1;
         let (small, big) = (self.amount(setup.small_blind), self.amount(setup.big_blind));
+        let program = if compat::hrc() { "HRC" } else { "THETA" };
         let table_name = match self.format {
             Format::Tournament => {
                 let _ = writeln!(
                     out,
-                    "PokerStars Hand #{number}: Tournament #{}, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - \
+                    "PokerStars Hand #{number}: Tournament #{}, $100+$5 USD {program} TOURNAMENT SELFPLAY Hold'em No Limit - \
                      Level I ({small}/{big}) - {}",
                     self.created + file,
                     self.date
                 );
-                "1"
+                "1".to_string()
             }
             Format::Cash => {
                 let _ = writeln!(
@@ -464,7 +466,7 @@ impl Writer {
                     "PokerStars Game #{number}:  Hold'em No Limit ({small}/{big}) - {}",
                     self.date
                 );
-                "HRC CASHGAME SELFPLAY"
+                format!("{program} CASHGAME SELFPLAY")
             }
         };
         let _ = writeln!(
