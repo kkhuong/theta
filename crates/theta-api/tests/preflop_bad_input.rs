@@ -228,6 +228,8 @@ fn a_list_is_no_object_anywhere() {
         ("tree_preview", json!({"nash": hand(json!({"locks": [["[]", 0, "22+"]]}))})),
         ("preflop_memory", json!([hand(json!({}))])),
         ("preflop_trust", json!({"hand": hand(json!({"models": [{}, "BB"]}))})),
+        ("subtree_from", json!({"path": "none.theta", "node": 0, "board": "Kh7d2c", "tree": ["push_fold"]})),
+        ("subtree_from", json!({"path": "none.theta", "node": 0, "board": "Kh7d2c", "postflop": ["off"]})),
         ("range", json!(["22+"])),
     ];
     for (name, args) in cases {
