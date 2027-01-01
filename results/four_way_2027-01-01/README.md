@@ -117,6 +117,7 @@ new in turn, the quickest of 15 runs (a second look at the same program moves by
 | River, narrow | 0.271 | 0.270 | -0.3 % |
 | Turn, thin | 0.333 | 0.335 | +0.7 % |
 | Turn, middle | 0.596 | 0.600 | +0.6 % |
+| Flop, thin | 2.429 | 2.463 | +1.4 % |
 | River, wide | 0.389 | 0.383 | -1.4 % |
 | River, widest | 0.312 | 0.307 | -1.6 % |
 | River, one player middle, three widest (`one_few_river`) | 0.593 | 0.594 | +0.1 % |
