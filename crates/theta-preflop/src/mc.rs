@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
 mod gpu;
+mod learnt;
 pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
@@ -1227,22 +1228,6 @@ impl Decision {
         if kind.sums_apart() {
             self.store.read_in();
         }
-    }
-
-    /// Counts all updates so far as `most`, where there were more: what was learnt stays as it is, but counts no more than that beside what comes.
-    /// (The sums grow with the square of the count: an update counts as often as there were updates before it.)
-    pub(crate) fn count_at_most(&mut self, most: u64) {
-        let updates = self.store.visits.load(Ordering::Relaxed);
-        // (What a frequency lock keeps are no such sums.)
-        if updates <= most || self.store.target.is_some() {
-            return;
-        }
-        let share = most as f64 / updates as f64;
-        self.store.data[1..].iter().chain(&self.store.written).for_each(|cell| cell.set(cell.get() * share * share));
-        self.warm_values.iter_mut().for_each(|value| *value *= share * share);
-        self.warm_up = (f64::from(self.warm_up) * share) as u32;
-        self.store.data[0].set(most as f64);
-        self.store.visits.store(most, Ordering::Relaxed);
     }
 
     /// Number of buckets at this decision.

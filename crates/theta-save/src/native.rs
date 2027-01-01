@@ -55,8 +55,8 @@ const NO_STREET: u8 = 0xff;
 /// What an end's street is written with: a file from before ends had one has a 0 there, which must not pass for "before the flop".
 const STREET: u8 = 0x10;
 
-/// Refuses a file of a Theta from before the seed, the ends' streets, `stale` and the checksum of the settings were kept (2026-12-29), or before the pass over
-/// the rare spots, and in 16 bits which hands were never updated and how often a decision was, were (2026-12-31), with the way out where there is one. `ends`: all of its ends say theirs.
+/// Refuses a file of an earlier Theta that lacks the seed, the ends' streets, `stale`, the checksum of the settings or what the passes over the rare spots did
+/// (in 16 bits also which hands have no strategy and how often a decision was dealt to), with the way out where there is one. `ends`: all of its ends say theirs.
 fn earlier(meta: &Value, ends: bool) -> Result<(), Error> {
     let (exact, method) = (&meta[crate::enumerated::KEY], &meta["settings"]["method"]);
     let without = |v: &Value| v.is_object() && v.get("seed").is_none();

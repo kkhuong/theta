@@ -78,7 +78,7 @@ export function preflopSims({ edit, classic, flop }) {
     });
     made.shown = node;
     made.named = view.result?.seats || seats;
-    made.evText = (ev) => `${(ev * bbPerEv).toFixed(3)} bb`;
+    made.evUnit = { each: bbPerEv, name: 'bb' };
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
     return made;
   }
@@ -160,7 +160,7 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, evText: nd.evText }) : null),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, unit: nd.evUnit }) : null),
     onNode: (nd) => {
       store.set('preflop.simPath', nd.path);
       if (which() === 'main') solver.opened(nd.shown);

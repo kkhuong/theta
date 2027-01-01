@@ -416,13 +416,10 @@
             "reached": 0.0,
             "reached_text": "<0.1%",
             "mark": "not_solved_yet",
+            "mark_text": "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
             "study": {
-              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a real opponent, give SB a player model that takes F at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
-              "steps": [
-                "Open player models for SB (the seat that left the solution).",
-                "Make the model take F at the first decision (as often as you think the player does).",
-                "Solve again (RE-SOLVE): the other seats then answer that player."
-              ],
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+              "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
               "hook": {
                 "flow": "player_model",
                 "seat": 0,
@@ -819,13 +816,10 @@
               "reached": 0.0,
               "reached_text": "<0.1%",
               "mark": "not_solved_yet",
+              "mark_text": "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
               "study": {
-                "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a real opponent, give SB a player model that takes F at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
-                "steps": [
-                  "Open player models for SB (the seat that left the solution).",
-                  "Make the model take F at the first decision (as often as you think the player does).",
-                  "Solve again (RE-SOLVE): the other seats then answer that player."
-                ],
+                "note": "Reached <0.1% of the time: the solution leaves this line when SB takes F (<0.1% of the hands that get there). Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy. To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
+                "how": "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play against that player, not the equilibrium of this game.",
                 "hook": {
                   "flow": "player_model",
                   "seat": 0,

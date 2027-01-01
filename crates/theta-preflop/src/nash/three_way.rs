@@ -8,6 +8,7 @@ use super::folded::on_threads;
 use super::*;
 use crate::bunching::three_way::{measure, Shift, NOISE};
 use crate::bunching::FolderModel;
+use crate::rare::share_of_all_hands;
 
 /// Measured again at the earliest when the solve has half as many iterations again: until then one iteration in `n` moves a range by a share of it only.
 const WAIT: f64 = 1.5;
@@ -46,11 +47,6 @@ pub(super) struct EndShift {
     total: OnceLock<Option<Vec<f64>>>,
 }
 
-/// The share of all hands in a range.
-fn mass(range: &[f64]) -> f64 {
-    range.iter().zip(prior()).map(|(r, p)| r * p).sum()
-}
-
 impl EndShift {
     pub(super) fn new(folders: Folders) -> Self {
         EndShift { folders, ranges: Vec::new(), at: 0, noise: 0.0, edited: false, shift: [None, None, None], total: OnceLock::new() }
@@ -62,7 +58,7 @@ impl EndShift {
         }
         self.ranges.iter().zip(now).enumerate().any(|(i, (was, is))| {
             let apart: f64 = was.iter().zip(is).zip(prior()).map(|((a, b), p)| (a - b).abs() * p).sum();
-            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(PLAYED) } else { mass(was) };
+            let whole = if i < self.folders.len() { (1.0 - share_of_all_hands(was)).max(PLAYED) } else { share_of_all_hands(was) };
             apart > MOVED * whole
         })
     }
@@ -142,7 +138,7 @@ fn measured(jobs: &[&EndShift]) -> Vec<[Option<Arc<Shift>>; 3]> {
     let sides: Vec<(usize, usize)> = (0..jobs.len()).flat_map(|j| (0..3).map(move |local| (j, local))).collect();
     let mut done = on_threads(&sides, |&(j, local)| {
         let ranges = &jobs[j].ranges[jobs[j].folders.len()..];
-        let others: f64 = (0..3).filter(|&l| l != local).map(|l| mass(&ranges[l])).product();
+        let others: f64 = (0..3).filter(|&l| l != local).map(|l| share_of_all_hands(&ranges[l])).product();
         (others >= RARE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
     })
     .into_iter();

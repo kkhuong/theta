@@ -142,10 +142,15 @@ impl Branch {
         Dealing { ahead: Some(Arc::new(ahead)), drawn, ..self.draw_by_draw(players, dead) }
     }
 
+    /// Whether hands drawn in this way fit in at least one draw of [`SELDOM`].
+    fn fits_readily(&self, dealing: &Dealing) -> bool {
+        self.fits(dealing, SELDOM * FITS_COUNTED, FITS_COUNTED)
+    }
+
     /// Draw by draw where that fits often enough, else looking ahead.
     fn dealing(&self, players: &[usize], dead: CardSet) -> Dealing {
         let drawn = self.draw_by_draw(players, dead);
-        if self.fits(&drawn, SELDOM * FITS_COUNTED, FITS_COUNTED) {
+        if self.fits_readily(&drawn) {
             drawn
         } else {
             self.looking_ahead(players, dead)
@@ -162,10 +167,10 @@ impl Branch {
         (0..self.samplers.len()).filter(|&p| self.samplers[p].is_some() && Some(p) != skip).collect()
     }
 
-    /// Settles that the hands are drawn one by one, where that fits readily: in at least one draw of [`SELDOM`]. False where it does not.
+    /// Settles that the hands are drawn one by one, where they fit readily ([`Self::fits_readily`]). False where it does not.
     pub(super) fn deals_readily(&mut self) -> bool {
         let ways = self.skipped().into_iter().map(|skip| self.draw_by_draw(&self.dealt_from_ranges(skip), 0));
-        let ready: Option<Vec<Dealing>> = ways.map(|way| self.fits(&way, SELDOM * FITS_COUNTED, FITS_COUNTED).then_some(way)).collect();
+        let ready: Option<Vec<Dealing>> = ways.map(|way| self.fits_readily(&way).then_some(way)).collect();
         self.dealings = ready.unwrap_or_default();
         !self.dealings.is_empty()
     }
@@ -342,7 +347,7 @@ impl McSolver {
     }
 
     /// [`Self::reach_classes`] at the end of a line ([`Self::line_to`]).
-    pub(super) fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
+    pub(crate) fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
         self.play_along(vec![1.0; NUM_CLASSES], line, player, |at, action| self.action_strategy(at, action))
     }
 

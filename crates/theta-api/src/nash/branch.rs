@@ -57,7 +57,7 @@ struct AddBranch {
 }
 
 /// Why the deals of a `solve_branch` never run on the GPU.
-pub(super) const BRANCH_ON_CPU: &str = "the deals of a solve_branch run on the CPU only";
+pub(super) const BRANCH_ON_CPU: &str = "deals below one decision (solve_branch, rare_spots) run on the CPU only";
 
 /// See the fields of the same names in the operations' arguments.
 pub(super) struct MoreOptions {

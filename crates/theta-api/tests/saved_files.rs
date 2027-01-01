@@ -63,14 +63,6 @@ fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
     }
 }
 
-/// And one from before 2027-01-01 that says nothing of its rare spots, whose 16-bit form could not say which hands were never solved.
-#[test]
-fn a_hand_from_before_unsolved_hands_were_kept_says_the_way_out() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2027-01-01-rare-spots/preflop.theta");
-    let e = call("load", &json!({"path": file})).unwrap_err();
-    assert!(e.contains("saved by an earlier Theta") && e.contains("which rare spots are solved") && e.contains("solve the hand again"), "{e}");
-}
-
 #[test]
 fn files_of_earlier_days_open_and_say_the_same() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");

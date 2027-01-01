@@ -15,14 +15,14 @@ const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, w
 
 // The marks, in the page's names of the seats.
 const seats = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-const page = { seats, evText: (ev) => `${ev.toFixed(3)} bb` };
-const rare = (mark) => R.markOf({ mark, reached_text: '<0.1%', led_off: { player: 2, seat: 'LJ', action: 'C1237.5', frequency: 0.012 } }, page, 'Call 12.38bb');
+const page = { seats, unit: { each: 0.5, name: 'bb' } };
+const rare = (mark) => R.markOf({ mark, mark_text: 'What the server says it means.', reached_text: '<0.1%', led_off: { player: 2, seat: 'LJ', action: 'C1237.5', frequency: 0.012 } }, page, 'Call 12.38bb');
 eq('no mark', R.markOf({ reached_text: '12.0%' }, page), null);
-eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Too few deals came by, so the numbers here are not a strategy. The hand gets here <0.1% of the time. The solution leaves this line when LJ takes "Call 12.38bb" (1.2% of the hands that get there).']);
+eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'What the server says it means. The hand gets here <0.1% of the time. The solution leaves this line when LJ takes "Call 12.38bb" (1.2% of the hands that get there).']);
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
-eq('a rare line is solved', rare('rare_line').text.startsWith('This spot is solved, but for ranges that hardly ever get here.'), true);
-
-eq('a rare line of a sampled hand says both', R.markOf({ mark: 'rare_line', visits: 100000, gain: 0.0471, reached: 0.0001, reached_text: '<0.1%' }, page, '').text, 'This spot itself is solved: 100,000 deals came by, and by what it learnt other play would win 0.047 bb more a hand. But the ranges that get here rest on few deals, so another solve can have others, and give other frequencies here. The hand gets here <0.1% of the time.');
+const sampled = (gain) => R.markOf({ mark: 'rare_line', mark_text: 'It is solved.', visits: 100000, gain, reached: 0.0001, reached_text: '<0.1%' }, page, '').text;
+eq('a sampled one says its deals and what it could gain, in the page\'s unit', sampled(0.0942), 'It is solved. 100,000 deals came by, and by what they taught, other play would win at least 0.047bb more a hand. The hand gets here <0.1% of the time.');
+eq('next to nothing is no gain', [sampled(0.0009), sampled(undefined)].map((text) => text.includes('at least')), [false, false]);
 
 // What became of a spot solved when it was opened. The server says UTG for the page's U8, BU for BTN.
 const names = { from: ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BU', 'SB', 'BB'], to: seats };
@@ -30,7 +30,7 @@ const done = { deals_each: 100000, learned: 1, finished: 1, refused: [], left: 0
 eq('nothing done', [R.aimedText(undefined, names), R.aimedText({ ...done, finished: 0 }, names)], ['', '']);
 eq('solved', R.aimedText(done, names), 'Theta solved it with 100,000 deals that get here.');
 eq('solved with others', R.aimedText({ ...done, learned: 3, finished: 2 }, names).endsWith('The 2 other rare decisions of this line went on learning with it, each against what the others play now.'), true);
-eq('stopped', R.aimedText({ ...done, finished: 0, left: 1, stopped: true }, names), 'Stopped early. The deals until then are kept.');
+eq('stopped', R.aimedText({ ...done, finished: 0, left: 1, stopped: true }, names), 'Stopped early, so this spot is as it was before.');
 eq('refused, in the page\'s names', R.aimedText({ ...done, finished: 0, refused: [{ seat: 'BB', why: 'the ranges of UTG (AA 97%, KK 3%) and BU (AA 100%) never fit together' }] }, names), 'BB\'s decision could not be solved: the ranges of U8 (AA 97%, KK 3%) and BTN (AA 100%) never fit together');
 
 eq('one reason for two decisions', R.aimedText({ ...done, finished: 0, refused: [{ seat: 'CO', why: 'no deal fits' }, { seat: 'BU', why: 'no deal fits' }] }, names), "BTN's decision could not be solved: no deal fits");

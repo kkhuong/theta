@@ -14,7 +14,7 @@
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
 use crate::betting::format_path;
-use crate::hands::{class_weight, NUM_CLASSES};
+use crate::hands::{class_weight, NUM_CLASSES, NUM_COMBOS};
 use std::collections::HashMap;
 
 /// A decision reached less often than this is marked ([`Mark`]).
@@ -110,20 +110,24 @@ pub fn play_on(range: &mut [f64], strategy: &[f64]) {
     range.iter_mut().zip(strategy).for_each(|(r, s)| *r *= s);
 }
 
+/// The share of all hands that a range by hand class holds.
+pub fn share_of_all_hands(range: &[f64]) -> f64 {
+    (0..NUM_CLASSES).map(|class| range[class] * f64::from(class_weight(class))).sum::<f64>() / NUM_COMBOS as f64
+}
+
 /// How often `players` players' hands reach the end of `steps` (from the root), and the step that
 /// led off the solution.
 pub fn line_reach(steps: &[Step], players: usize) -> LineReach {
     let mut reach = vec![vec![1.0f64; NUM_CLASSES]; players];
-    let mass = |r: &[f64]| (0..NUM_CLASSES).map(|c| r[c] * class_weight(c) as f64).sum::<f64>() / 1326.0;
     let mut p = 1.0;
     let mut led: Option<LedOff> = None;
     for s in steps {
         let before = p;
         // The action's frequency among the hands that reach this decision.
-        let m0 = mass(&reach[s.actor]);
+        let m0 = share_of_all_hands(&reach[s.actor]);
         play_on(&mut reach[s.actor], &s.strategy);
-        let m1 = mass(&reach[s.actor]);
-        p = reach.iter().map(|r| mass(r)).product();
+        let m1 = share_of_all_hands(&reach[s.actor]);
+        p = reach.iter().map(|r| share_of_all_hands(r)).product();
         if led.is_none() && before >= RARE && p < RARE {
             led = Some(LedOff { actor: s.actor, label: s.label.clone(), at: s.parent, frequency: if m0 > 0.0 { m1 / m0 } else { 0.0 } });
         }
@@ -190,22 +194,15 @@ impl<'a> McLines<'a> {
     /// The line from the root to decision `at`; `None` when a decision on the way is not by hand
     /// class (no line of this tree can be marked then).
     pub fn line(&self, at: usize) -> Option<Vec<Step>> {
-        use crate::mc::NodeKind;
-        let solver = self.solver;
-        let mut steps = Vec::new();
-        let mut i = at;
-        while let Some(parent) = self.parents[i] {
-            let NodeKind::Decision(d) = &solver.nodes[parent].kind else { break };
-            let Some(k) = d.children.iter().position(|&c| c == i) else { break };
-            if d.buckets() != NUM_CLASSES {
-                return None;
-            }
-            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|c| d.average(c)[k]).collect();
-            steps.push(Step { parent, actor: d.actor, label: step_label(&solver.nodes[i].edge), strategy });
-            i = parent;
+        let (solver, way) = (self.solver, self.way(at));
+        let step = |(parent, action): (usize, usize)| {
+            let d = solver.nodes[parent].decision()?;
+            Some(Step { parent, actor: d.actor, label: step_label(&solver.nodes[d.children[action]].edge), strategy: solver.action_strategy(parent, action) })
+        };
+        if !self.by_class(&way) {
+            return None;
         }
-        steps.reverse();
-        Some(steps)
+        way.into_iter().map(step).collect()
     }
 
     /// [`crate::mc::McSolver::line_to`] decision `at`.
@@ -216,10 +213,14 @@ impl<'a> McLines<'a> {
     /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`crate::mc::McSolver::reach_classes`]
     /// for one decision; here the parents are known, for all of them.)
     pub fn range_at(&self, at: usize) -> Vec<f64> {
-        let mut range = vec![1.0; NUM_CLASSES];
-        let actor = self.solver.nodes[at].decision().map(|d| d.actor);
-        self.line(at).iter().flatten().filter(|s| Some(s.actor) == actor).for_each(|s| play_on(&mut range, &s.strategy));
-        range
+        match self.solver.nodes[at].decision() {
+            Some(d) if self.by_class(&self.way(at)) => self.solver.reach_along(&self.way(at), d.actor),
+            _ => vec![1.0; NUM_CLASSES],
+        }
+    }
+
+    fn by_class(&self, way: &[(usize, usize)]) -> bool {
+        way.iter().all(|&(at, _)| self.solver.nodes[at].decision().is_some_and(|d| d.buckets() == NUM_CLASSES))
     }
 }
 

@@ -289,7 +289,7 @@ export interface Arguments {
       three_way?: boolean;
       type: "leafnet";
     };
-    rare_spots?: "all" | { node: number | string; };
+    rare_spots?: "all" | "time" | { node: number | string; };
     rng_state?: Array<number>;
     runouts?: number;
     sampling?: "plain" | "explore" | "pruned";
@@ -519,7 +519,7 @@ export interface Arguments {
     node?: number;
     nodes?: { depth?: number; open?: Array<string | number>; selected?: string | number; };
     path: string;
-    rare_spots?: "all" | { node: number | string; };
+    rare_spots?: "all" | "time" | { node: number | string; };
     raw?: boolean;
     reset?: "none" | "sums" | "all";
     rng_state?: Array<number>;
@@ -3363,7 +3363,7 @@ export interface Answers {
         units: string;
         who: {
           bluff: Array<{ amount: number; kind: string; }>;
-          draw: Array<{ amount: number; kind: string; }>;
+          draw?: Array<{ amount: number; kind: string; }>;
           pays: Array<{ amount: number; kind: string; }>;
           raised: Array<{ amount: number; kind: string; }>;
         };
@@ -3384,7 +3384,7 @@ export interface Answers {
         units: string;
         who: {
           bluff: Array<{ amount: number; kind: string; }>;
-          draw: Array<{ amount: number; kind: string; }>;
+          draw?: Array<{ amount: number; kind: string; }>;
           pays: Array<{ amount: number; kind: string; }>;
           raised: Array<{ amount: number; kind: string; }>;
         };
@@ -4044,7 +4044,7 @@ export interface Answers {
     actions: Array<{ best_frequency: number; label: string; solved_frequency: number; token: string; }>;
     grid: Record<string, { best_ev: number; combos: number; gain: number; strategy: Array<number>; }>;
     handle: string;
-    hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; }>;
+    hands: Array<{ best: number; best_ev: number; ev: number; gain: number; hand: string; values: Array<number>; weight: number; worth: Array<number>; }>;
     note: string;
     path: string;
     player: string;

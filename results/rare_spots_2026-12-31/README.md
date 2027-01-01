@@ -30,9 +30,9 @@ Loss of a spot, chips a hand (100 = 1 big blind; ICM in the prizes' unit), mean 
 | satellite | 0.04 → 0.19 (5.1) | 3.09 → **1.11** (6.6) | 0.12 → 0.15 (0.2) |
 | ChipEV, 30M deals | 0.29 → 0.33 (2.2) | 30.2 → **6.1** (23) | 2.3 → 13.2 (29) |
 
-- **Solved rare spots read worse, and why that is no step back.** Their "before" is the best answer to a player below them who plays badly: once that player is solved, the
-  same strategy loses more. With these spots left exactly as they were (row "held" below) they lose 113 on average, not 10. But with 1,000,000 visits before and 400,000 deals now they
-  also have more noise than they had. Over 5 chips (0.05 big blinds) worse at 20M: ChipEV `[R220, F, R550]`, `[R220, R550, F]` and `[R220, C170, R550]` (BTN's answers
+- **Solved rare spots on ChipEV read worse, and a part of it is real, about 0.04 big blinds.** Their "before" is the best answer to a player below them who plays badly: once that
+  player is solved, the same strategy loses more. Left exactly as they were (row "held" below) they lose 113 on average, not 10. But with up to 1,000,000 visits before and 400,000 deals
+  now they also have more noise than they had: a second way of measuring (the review's, other seeds) puts 2.3 to 6.3 chips, about 4 of the 10, down to that. Over 5 chips (0.05 big blinds) worse at 20M: ChipEV `[R220, F, R550]`, `[R220, R550, F]` and `[R220, C170, R550]` (BTN's answers
   to a re-raise), up to 20 chips.
 - **Common decisions are the same to the last bit.** Their loss moves because those below them play better: ICM seed 2 `[C100, F, R220]` goes from 0.1 to 8 or more with every way
   of aiming that was tried.

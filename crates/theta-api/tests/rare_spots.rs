@@ -21,7 +21,9 @@ fn call(op: &str, args: Value) -> Result<Value, String> {
 }
 
 fn at<'a>(answer: &'a Value, path: &str) -> &'a Value {
-    decisions(answer).find(|d| d["path"] == path).unwrap_or_else(|| panic!("no {path}"))
+    decisions(answer)
+        .find(|d| d["path"] == path)
+        .unwrap_or_else(|| panic!("no {path}"))
 }
 
 /// What the answer says of a run that refused nothing.
@@ -37,9 +39,15 @@ fn from(top: &str, path: &str) -> bool {
 
 /// The rare spot furthest down a line with an unsolved one above it, and that one.
 fn two_in_a_row(answer: &Value) -> (String, String) {
-    let unsolved: Vec<&str> = decisions(answer).filter(|d| d["mark"] == "not_solved_yet").map(|d| d["path"].as_str().unwrap()).collect();
+    let unsolved: Vec<&str> = decisions(answer)
+        .filter(|d| d["mark"] == "not_solved_yet")
+        .map(|d| d["path"].as_str().unwrap())
+        .collect();
     let above = |p: &str| unsolved.iter().filter(|t| **t != p && from(t, p)).count();
-    let low = unsolved.iter().find(|p| above(p) == 1).expect("a rare spot below another");
+    let low = unsolved
+        .iter()
+        .find(|p| above(p) == 1)
+        .expect("a rare spot below another");
     let top = unsolved.iter().find(|t| *t != low && from(t, low)).unwrap();
     (top.to_string(), low.to_string())
 }
@@ -57,7 +65,11 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
     for path in [&top, &low] {
         let d = at(&solved, path);
         assert_eq!(d["mark"], "rare_line", "{path}");
-        assert!(d["visits"].as_u64().unwrap() >= SOLVED_VISITS, "{path}: {}", d["visits"]);
+        assert!(
+            d["visits"].as_u64().unwrap() >= SOLVED_VISITS,
+            "{path}: {}",
+            d["visits"]
+        );
         assert!(at(&plain, path)["visits"].as_u64().unwrap() < SOLVED_VISITS);
         assert!(d["gain"].as_f64().unwrap() >= 0.0, "{path}: {}", d["gain"]);
     }
@@ -70,13 +82,26 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
         }
     }
     assert!(same > 100, "{same}");
-    assert_eq!(solved["players"], plain["players"], "the players' EVs are from the deals of the whole hand");
-    assert!(solved["stale"].as_str().is_some_and(|s| s.contains("rare spots")), "{}", solved["stale"]);
+    assert_eq!(
+        solved["players"], plain["players"],
+        "the players' EVs are from the deals of the whole hand"
+    );
+    assert!(
+        solved["stale"]
+            .as_str()
+            .is_some_and(|s| s.contains("rare spots")),
+        "{}",
+        solved["stale"]
+    );
     assert!(plain["stale"].is_null() && plain["rare_spots"].is_null());
 
     // The same from the file (it goes on with other cards, so only what was done is the same), and there is nothing left to do then.
     let again = dir.file("again.theta");
-    let loaded = call("load", json!({"path": file, "threads": 1, "rare_spots": {"node": low}, "save": again})).unwrap();
+    let loaded = call(
+        "load",
+        json!({"path": file, "threads": 1, "rare_spots": {"node": low}, "save": again}),
+    )
+    .unwrap();
     assert_eq!(loaded["rare_spots"], solved["rare_spots"]);
     let nothing = call("load", json!({"path": again, "rare_spots": {"node": low}})).unwrap();
     assert_eq!(nothing["rare_spots"], done(0, 0, 0));
@@ -87,12 +112,24 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
 #[test]
 fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
     let dir = TempDir::new("rare-pass");
-    let [file, small, more, anew] = ["hand.theta", "small.theta", "more.theta", "anew.theta"].map(|n| dir.file(n));
+    let [file, small, more, anew] =
+        ["hand.theta", "small.theta", "more.theta", "anew.theta"].map(|n| dir.file(n));
     let plain = call("nash", hand(json!({}))).unwrap();
     let passed = call("nash", hand(json!({"rare_spots": "all", "save": file}))).unwrap();
-    let was = decisions(&plain).filter(|d| d["mark"] == "not_solved_yet").count();
-    let (finished, refused) = (passed["rare_spots"]["finished"].as_u64().unwrap(), passed["rare_spots"]["refused"].as_array().unwrap());
-    assert_eq!((finished as usize + refused.len(), &passed["rare_spots"]["left"]), (was, &json!(0)));
+    let was = decisions(&plain)
+        .filter(|d| d["mark"] == "not_solved_yet")
+        .count();
+    let (finished, refused) = (
+        passed["rare_spots"]["finished"].as_u64().unwrap(),
+        passed["rare_spots"]["refused"].as_array().unwrap(),
+    );
+    assert_eq!(
+        (
+            finished as usize + refused.len(),
+            &passed["rare_spots"]["left"]
+        ),
+        (was, &json!(0))
+    );
     let pass = json!({"seed": 1, "deals_each": AIMED_DEALS, "under_visits": SOLVED_VISITS, "finished": finished, "refused": refused.len(), "left": 0});
     assert_eq!(passed["rare_pass"], pass);
     assert!(plain["rare_pass"].is_null(), "off unless it is asked for");
@@ -105,24 +142,56 @@ fn the_pass_solves_every_rare_spot_and_the_file_says_so() {
                 common += 1;
             }
             Some("rare_line") => {}
-            mark => assert!(refused.iter().any(|r| r["path"] == path), "{path}: {mark:?}"),
+            mark => assert!(
+                refused.iter().any(|r| r["path"] == path),
+                "{path}: {mark:?}"
+            ),
         }
     }
     assert!(common > 50 && was > 50, "{common} common, {was} rare");
     assert_eq!(passed["players"], plain["players"]);
 
-    call("convert", json!({"input": file, "output": small, "precision": "strategy16"})).unwrap();
+    call(
+        "convert",
+        json!({"input": file, "output": small, "precision": "strategy16"}),
+    )
+    .unwrap();
     let on = |args: Value, save: &str| {
         let mut all = json!({"path": file, "threads": 1, "save": save});
-        all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+        all.as_object_mut()
+            .unwrap()
+            .extend(args.as_object().unwrap().clone());
         call("load", all).unwrap()["rare_pass"].clone()
     };
-    for (name, args) in [("loaded", json!({"path": file})), ("lazy", json!({"path": file, "lazy": true, "nodes": {"open": [], "depth": 0}})), ("16 bits", json!({"path": small}))] {
+    for (name, args) in [
+        ("loaded", json!({"path": file})),
+        (
+            "lazy",
+            json!({"path": file, "lazy": true, "nodes": {"open": [], "depth": 0}}),
+        ),
+        ("16 bits", json!({"path": small})),
+    ] {
         assert_eq!(call("load", args).unwrap()["rare_pass"], pass, "{name}");
     }
-    assert_eq!(on(json!({"iterations": 1000}), &more), pass, "more deals leave what it solved");
-    assert_eq!(call("load", json!({"path": file, "threads": 1, "rare_spots": "all"})).unwrap()["rare_pass"], pass, "a second pass with nothing to do leaves what the first did");
-    assert_eq!(on(json!({"iterations": 1000, "reset": "all"}), &anew), Value::Null, "nothing of it is left");
+    assert_eq!(
+        on(json!({"iterations": 1000}), &more),
+        pass,
+        "more deals leave what it solved"
+    );
+    assert_eq!(
+        call(
+            "load",
+            json!({"path": file, "threads": 1, "rare_spots": "all"})
+        )
+        .unwrap()["rare_pass"],
+        pass,
+        "a second pass with nothing to do leaves what the first did"
+    );
+    assert_eq!(
+        on(json!({"iterations": 1000, "reset": "all"}), &anew),
+        Value::Null,
+        "nothing of it is left"
+    );
     assert!(call("load", json!({"path": anew})).unwrap()["rare_pass"].is_null());
 }
 
@@ -138,12 +207,15 @@ fn ranges_that_collide_are_refused_with_the_seats() {
     assert_eq!((refused.len(), &done["left"]), (1, &json!(0)), "{done}");
     assert_eq!(refused[0]["path"], call2);
     let why = refused[0]["why"].as_str().unwrap();
-    assert!(why.contains("AA 100%") && why.contains("fit together"), "{why}");
+    assert!(
+        why.contains("AA 100%") && why.contains("fit together"),
+        "{why}"
+    );
     assert_eq!(at(&answer, call2)["mark"], "not_solved_yet");
 }
 
 #[test]
-fn stopped_in_the_middle_it_keeps_what_was_dealt_and_says_so() {
+fn stopped_in_the_middle_it_leaves_all_as_it_was_and_says_so() {
     let plain = call("nash", hand(json!({}))).unwrap();
     let (_, low) = two_in_a_row(&plain);
     let control = Control::default();
@@ -160,28 +232,66 @@ fn stopped_in_the_middle_it_keeps_what_was_dealt_and_says_so() {
             }
         }
     };
-    let control = Control { progress: Some(Arc::new(progress)), ..control };
-    let answer = call_with("nash", &hand(json!({"rare_spots": {"node": low}})), control).unwrap().json;
-    let learned = answer["rare_spots"]["learned"].as_u64().unwrap();
-    assert_eq!(answer["rare_spots"], done(learned, 0, 2));
+    let control = Control {
+        progress: Some(Arc::new(progress)),
+        ..control
+    };
+    let answer = call_with("nash", &hand(json!({"rare_spots": {"node": low}})), control)
+        .unwrap()
+        .json;
+    assert_eq!(answer["rare_spots"], done(0, 0, 2));
     assert_eq!(answer["cancelled"], true);
     let seen = seen.lock().unwrap();
-    assert_eq!((seen.len(), &seen[0]["fraction"]), (2, &json!(0.0)), "{seen:?}");
-    let was: u64 = decisions(&plain).map(|d| d["visits"].as_u64().unwrap()).sum();
-    assert!(decisions(&answer).map(|d| d["visits"].as_u64().unwrap()).sum::<u64>() > was, "the deals until then are kept");
+    assert!(seen.len() == 2 && seen[0]["fraction"] == 0.0, "{seen:?}");
+    assert_eq!(
+        (&answer["nodes"], &answer["stale"]),
+        (&plain["nodes"], &Value::Null),
+        "half solved it would be worse than before"
+    );
+}
+
+/// How long the pass would take, before anybody starts it.
+#[test]
+fn the_time_of_the_pass_is_said_and_nothing_is_changed() {
+    let plain = call("nash", hand(json!({}))).unwrap();
+    let asked = call("nash", hand(json!({"rare_spots": "time"}))).unwrap();
+    let unsolved = decisions(&plain)
+        .filter(|d| d["mark"] == "not_solved_yet")
+        .count();
+    let needs = &asked["rare_spots"];
+    assert_eq!(needs["spots"], unsolved);
+    assert!(
+        needs["learn"].as_u64() >= needs["spots"].as_u64()
+            && needs["seconds"].as_f64().unwrap() > 0.0,
+        "{needs}"
+    );
+    assert_eq!(
+        (&asked["nodes"], &asked["stale"], &asked["rare_pass"]),
+        (&plain["nodes"], &Value::Null, &Value::Null)
+    );
 }
 
 #[test]
 fn what_it_cannot_do_is_refused_before_the_first_deal() {
-    let exact = hand(json!({"engine": "enumerated", "stacks": [1000, 1000], "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 10, "rare_spots": {"node": 0}}));
+    let exact = hand(
+        json!({"engine": "enumerated", "stacks": [1000, 1000], "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 10, "rare_spots": {"node": 0}}),
+    );
     assert!(call("nash", exact).unwrap_err().contains("rare_spots"));
     assert!(call("nash", hand(json!({"rare_spots": {"node": "[C7]"}}))).is_err());
 }
 
 /// A common decision some of whose hands no deal has reached.
 fn partly_solved(answer: &Value) -> String {
-    let d = decisions(answer).find(|d| d["mark"].is_null() && d["unsolved"]["share"].as_f64().is_some_and(|s| s > 0.02 && s < 0.9));
-    d.expect("a common decision solved in part")["path"].as_str().unwrap().to_string()
+    let d = decisions(answer).find(|d| {
+        d["mark"].is_null()
+            && d["unsolved"]["share"]
+                .as_f64()
+                .is_some_and(|s| s > 0.02 && s < 0.9)
+    });
+    d.expect("a common decision solved in part")["path"]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 /// "Lock as played" has nothing to lock for a hand that was never dealt there: it stays unsolved, in the file too, and is still learnt.
@@ -191,31 +301,76 @@ fn a_lock_as_played_invents_nothing() {
     let [file, small] = ["hand.theta", "small.theta"].map(|n| dir.file(n));
     let plain = call("nash", hand(json!({}))).unwrap();
     let path = partly_solved(&plain);
-    let steps: Vec<Value> = (0..2).map(|a| json!({"lock": {"node": path, "action": a, "range": "current"}})).collect();
-    let locked = call("nash", hand(json!({"steps": steps, "save": file, "detail": ["reach", "locks"]}))).unwrap();
-    call("convert", json!({"input": file, "output": small, "precision": "strategy16"})).unwrap();
+    let steps: Vec<Value> = (0..2)
+        .map(|a| json!({"lock": {"node": path, "action": a, "range": "current"}}))
+        .collect();
+    let locked = call(
+        "nash",
+        hand(json!({"steps": steps, "save": file, "detail": ["reach", "locks"]})),
+    )
+    .unwrap();
+    call(
+        "convert",
+        json!({"input": file, "output": small, "precision": "strategy16"}),
+    )
+    .unwrap();
     let was = at(&plain, &path);
     let views = [
         locked.clone(),
         call("load", json!({"path": file, "full": true})).unwrap(),
-        call("load", json!({"path": file, "lazy": true, "nodes": {"open": [path], "depth": 0}})).unwrap(),
+        call(
+            "load",
+            json!({"path": file, "lazy": true, "nodes": {"open": [path], "depth": 0}}),
+        )
+        .unwrap(),
         call("load", json!({"path": small, "full": true})).unwrap(),
     ];
     for (i, view) in views.iter().enumerate() {
         let is = at(view, &path);
-        assert_eq!(is["unsolved"]["hands"], was["unsolved"]["hands"], "view {i}");
-        for (a, b) in is["actions"].as_array().unwrap().iter().zip(was["actions"].as_array().unwrap()) {
-            let near = |x: &Value, y: &Value| x.is_null() == y.is_null() && (x.as_f64().unwrap_or(0.0) - y.as_f64().unwrap_or(0.0)).abs() < 1e-4;
-            assert!(near(&a["frequency"], &b["frequency"]), "view {i}: {} for {}", a["frequency"], b["frequency"]);
+        assert_eq!(
+            is["unsolved"]["hands"], was["unsolved"]["hands"],
+            "view {i}"
+        );
+        for (a, b) in is["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(was["actions"].as_array().unwrap())
+        {
+            let near = |x: &Value, y: &Value| {
+                x.is_null() == y.is_null()
+                    && (x.as_f64().unwrap_or(0.0) - y.as_f64().unwrap_or(0.0)).abs() < 1e-4
+            };
+            assert!(
+                near(&a["frequency"], &b["frequency"]),
+                "view {i}: {} for {}",
+                a["frequency"],
+                b["frequency"]
+            );
             // (Decision by decision the answer has ranges, no strategies.)
-            let hands = a["strategy"].as_array().into_iter().flatten().zip(b["strategy"].as_array().unwrap());
+            let hands = a["strategy"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .zip(b["strategy"].as_array().unwrap());
             assert!(hands.into_iter().all(|(x, y)| near(x, y)), "view {i}");
         }
     }
-    assert!(at(&locked, &path)["actions"].as_array().unwrap().iter().all(|a| a["locked"] == true));
-    let more = call("load", json!({"path": file, "threads": 1, "iterations": 200_000, "full": true})).unwrap();
+    assert!(at(&locked, &path)["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["locked"] == true));
+    let more = call(
+        "load",
+        json!({"path": file, "threads": 1, "iterations": 200_000, "full": true}),
+    )
+    .unwrap();
     let share = |d: &Value| d["unsolved"]["share"].as_f64().unwrap_or(0.0);
-    assert!(share(at(&more, &path)) < share(was), "the open hands are learnt");
+    assert!(
+        share(at(&more, &path)) < share(was),
+        "the open hands are learnt"
+    );
 }
 
 /// Where the line before it is never played, nobody gets to a decision: nothing was solved there, in the exact engine either.
@@ -224,9 +379,22 @@ fn a_decision_nobody_gets_to_is_not_solved() {
     let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 50, "full": true,
         "cache": false, "steps": [{"lock": {"node": "[]", "action": 1, "range": "AA:0"}}, {"iterate": {"iterations": 50}}]});
     let answer = call("nash", args).unwrap();
-    let bb = decisions(&answer).find(|d| d["path"].as_str().unwrap().starts_with("[R")).unwrap();
-    assert_eq!((&bb["reached"], &bb["mark"]), (&json!(0.0), &json!("not_solved_yet")), "{bb}");
-    assert!(bb["study"]["note"].as_str().unwrap().contains("Nobody gets here"), "{}", bb["study"]["note"]);
+    let bb = decisions(&answer)
+        .find(|d| d["path"].as_str().unwrap().starts_with("[R"))
+        .unwrap();
+    assert_eq!(
+        (&bb["reached"], &bb["mark"]),
+        (&json!(0.0), &json!("not_solved_yet")),
+        "{bb}"
+    );
+    assert!(
+        bb["study"]["note"]
+            .as_str()
+            .unwrap()
+            .contains("Nobody gets here"),
+        "{}",
+        bb["study"]["note"]
+    );
 }
 
 /// An ordinary decision with hands left out is dealt to when somebody asks for it, and only then.
@@ -237,7 +405,12 @@ fn the_hands_left_out_of_a_common_decision_are_solved_when_asked_for() {
     let solved = call("nash", hand(json!({"rare_spots": {"node": path}}))).unwrap();
     assert!(solved["rare_spots"]["finished"].as_u64().unwrap() >= 1);
     let share = |a: &Value| at(a, &path)["unsolved"]["share"].as_f64().unwrap_or(0.0);
-    assert!(share(&solved) < 0.1 * share(&plain), "{} of {}", share(&solved), share(&plain));
+    assert!(
+        share(&solved) < 0.1 * share(&plain),
+        "{} of {}",
+        share(&solved),
+        share(&plain)
+    );
     for d in decisions(&solved).filter(|d| !from(&path, d["path"].as_str().unwrap())) {
         assert_eq!(d, at(&plain, d["path"].as_str().unwrap()));
     }

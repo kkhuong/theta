@@ -1499,14 +1499,14 @@ there is nothing to solve a decision against: `"not_solved_yet"` in either engin
 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
 
 `gain` of a marked decision of a sampled hand (in the unit of its EVs): what the player would win a hand there by always taking the best action, by the EVs the decision
-learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. Of a
+learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. It is a number from below: of 228 solved
+spots 17 lost over 20 chips where it read low. Of a
 decision that did not learn together with the others it says little: 3 chips where the exact engine has 0.4, or 1 where it has 170.
 
 `led_off`
 is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
-taken at (`at`, a path) and how often the hands that got there took it. `study` says how to study the line: give that
-seat a player model that takes the action and solve again (the result is how to play against that player, not the
-equilibrium of the game); `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
+taken at (`at`, a path) and how often the hands that got there took it. `mark_text` says what the mark means and `study.how` how to study the line (give that
+seat a player model that takes the action and solve again); the pages show both, so these words are written once. `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
 player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
@@ -1526,9 +1526,10 @@ common decision with hands no deal has reached (`unsolved`) is it dealt to, beca
 and does not do it by itself. Each decision draws
 cards of its own from the call's `seed`.
 
-`"all"` is the pass over every such decision. It is off by default. Stopped, it leaves every decision with the rounds it had; those under 100,000 visits are `left`, also
-one that was solved before and had begun to learn on. Started again it goes on, and adds what the stopped one had finished. With nothing to do it leaves the
-note of the pass before. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
+`"all"` is the pass over every such decision. It is off by default. It takes one family of rare decisions after the other, each whole or not at all: stopped, the one it was at
+is put back to the last bit (in the middle of the rounds a decision that was solved before knows less than it did, against others who are half solved). Started again
+it does the rest, and comes to the same as never having stopped (`mc/rarespots.rs`, tests). `rare_pass` counts what all passes over the hand finished.
+It can take many times as long as the solve, so it first times a few families (about a second; taken back) and says how long it will take; `"time"` says only that. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
 the marks read those.
 

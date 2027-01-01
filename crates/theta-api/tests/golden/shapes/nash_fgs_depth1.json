@@ -25,6 +25,7 @@
           "seat": "string"
         },
         "mark?": "string",
+        "mark_text?": "string",
         "path": "string",
         "player": "number",
         "reached": "number",
@@ -38,10 +39,8 @@
             "seat": "number",
             "seat_name": "string"
           },
-          "note": "string",
-          "steps": {
-            "[]": "string"
-          }
+          "how": "string",
+          "note": "string"
         },
         "type": "string"
       }

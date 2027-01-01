@@ -17,8 +17,7 @@
 
 use super::branch::{Branch, Stop};
 use super::{McSolver, NodeKind, SeedOf};
-use crate::hands::{class_weight, NUM_CLASSES};
-use crate::rare::{AIMED_DEALS, OLD_COUNTS_AS, ROUNDS};
+use crate::rare::{share_of_all_hands, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS};
 use theta_runtime::error::Error;
 
 /// How much the average ranges count beside those of the moment. (2 % and 10 % did alike.)
@@ -60,7 +59,7 @@ impl Arrivals {
 }
 
 /// Whether what a decision learnt before the turns counts less ([`OLD_COUNTS_AS`]).
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub(super) enum Before {
     CountsLess,
     CountsInFull,
@@ -72,7 +71,7 @@ pub(super) struct Learner {
     /// The way to it from the root ([`McSolver::line_to`]).
     line: Vec<(usize, usize)>,
     /// The step of the way from which on the decisions learn too; the length of the way for the top one itself.
-    top: usize,
+    top_step: usize,
     before: Before,
     /// Who comes here on average, as it was at the first turn.
     on_average: Option<Arrivals>,
@@ -81,11 +80,16 @@ pub(super) struct Learner {
 }
 
 impl Learner {
-    pub(super) fn new(node: usize, line: Vec<(usize, usize)>, top: usize, before: Before) -> Self {
+    pub(super) fn new(
+        node: usize,
+        line: Vec<(usize, usize)>,
+        top_step: usize,
+        before: Before,
+    ) -> Self {
         Learner {
             node,
             line,
-            top,
+            top_step,
             before,
             on_average: None,
             visits: 0,
@@ -94,7 +98,9 @@ impl Learner {
 
     /// The first decision of its line that learns.
     pub(super) fn top(&self) -> usize {
-        self.line.get(self.top).map_or(self.node, |&(at, _)| at)
+        self.line
+            .get(self.top_step)
+            .map_or(self.node, |&(at, _)| at)
     }
 
     /// Whether decision `at` is above it.
@@ -102,9 +108,9 @@ impl Learner {
         self.line.iter().any(|&(above, _)| above == at)
     }
 
-    /// A learner asked for though its decision is common ([`Before::CountsInFull`]).
-    pub(super) fn is_common(&self) -> bool {
-        self.before == Before::CountsInFull
+    /// The same decision before its first turn.
+    pub(super) fn anew(&self) -> Self {
+        Self::new(self.node, self.line.clone(), self.top_step, self.before)
     }
 }
 
@@ -112,20 +118,15 @@ impl McSolver {
     /// Every player's range at a learner when the decisions above it that learn too play as `play` says, and the share of the player's hands
     /// at the top that this is. Above the top all play as the solution does.
     fn ranges_of_arrivals(&self, learner: &Learner, play: Play) -> (Vec<Vec<f64>>, Vec<f64>) {
-        let (solution, learning) = learner.line.split_at(learner.top);
-        let hands = |range: &[f64]| {
-            (0..NUM_CLASSES)
-                .map(|class| range[class] * f64::from(class_weight(class)))
-                .sum::<f64>()
-        };
+        let (solution, learning) = learner.line.split_at(learner.top_step);
         let of_player = |player: usize| {
             let start = self.reach_along(solution, player);
-            let all = hands(&start);
+            let all = share_of_all_hands(&start);
             let range = self.play_along(start, learning, player, |at, action| match play {
                 Play::Now => self.strategy_now(at, action),
                 Play::OnAverage => self.action_strategy(at, action),
             });
-            let share = hands(&range) / all;
+            let share = share_of_all_hands(&range) / all;
             (range, share)
         };
         (0..self.setup.players()).map(of_player).unzip()
@@ -193,7 +194,7 @@ impl McSolver {
         stop: &Stop,
     ) -> Result<(), Error> {
         // (Above the top nobody learns: who comes there now are those who do on average.)
-        let is_top = learner.top == learner.line.len();
+        let is_top = learner.top_step == learner.line.len();
         let now = if is_top {
             None
         } else {
@@ -227,52 +228,5 @@ impl McSolver {
         arrivals.branch.stop_when(stop.clone());
         self.run_branch_parallel(&arrivals.branch, deals, threads, seed)?;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::betting::HandSetup;
-    use crate::mc::{McSolver, NodeKind, Rng, Sampling};
-    use crate::nash::EquityModel;
-    use crate::tree::TreeRules;
-
-    /// Counting for less changes how much new deals move a decision, not what it says.
-    #[test]
-    fn what_was_learnt_stays_when_it_counts_less() {
-        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
-        let mut hand = McSolver::new(
-            setup,
-            EquityModel::ChipEv { rake: None },
-            2,
-            &TreeRules::PushFold,
-            Sampling::Explore,
-            Rng::new([3, 1, 4, 1]),
-        )
-        .unwrap();
-        hand.run(20_000);
-        let NodeKind::Decision(root) = &mut hand.nodes[0].kind else {
-            panic!("the root decides")
-        };
-        let says = |d: &super::super::Decision| {
-            (0..169)
-                .flat_map(|hand| [d.average(hand), d.action_values(hand).unwrap()].concat())
-                .collect::<Vec<f64>>()
-        };
-        let (visits, before) = (root.visits(), says(root));
-        root.count_at_most(1_000);
-        assert!(
-            visits > 10_000 && root.visits() == 1_000,
-            "{visits}, then {}",
-            root.visits()
-        );
-        for (was, is) in before.iter().zip(says(root)) {
-            assert!(
-                (was.is_nan() && is.is_nan()) || (was - is).abs() <= 1e-9 * was.abs().max(1.0),
-                "{was}, then {is}"
-            );
-        }
-        root.count_at_most(5_000);
-        assert_eq!(root.visits(), 1_000, "never more than there were");
     }
 }

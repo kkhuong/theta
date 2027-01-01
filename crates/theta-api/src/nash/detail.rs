@@ -580,7 +580,11 @@ pub(crate) fn gain_shown(d: &Decision, range: &[f64], detail: &Detail) -> Option
     d.gain(range).map(|gain| detail.shown(gain))
 }
 
-/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `gain`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
+/// How a rare line is studied against somebody who plays it: `study.how`. (The pages show these words too; they name the seat and the action themselves.)
+const HOW_TO_STUDY: &str = "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play \
+    against that player, not the equilibrium of this game.";
+
+/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `mark_text`, `gain`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
 fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
@@ -591,33 +595,27 @@ fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: 
         if let Some(gain) = sampled.as_ref().and_then(|s| (s.gain)()) {
             node["gain"] = json!(gain);
         }
-        let what = match mark {
+        // (What a mark means is written here only; the pages show it.)
+        let means = match mark {
             Mark::NotSolvedYet if p == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
-            Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
-            Mark::RareLine if sampled.is_some() => "It is solved itself (see visits, and gain: what the player could still win there by other play), but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
-            Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
+            Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy.",
+            Mark::RareLine if sampled.is_some() => "This spot itself is solved, but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
+            Mark::RareLine => "This spot is solved, but for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
         };
+        node["mark_text"] = json!(means);
         if let Some(l) = &line.led_off {
             let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));
             let note = format!(
                 "Reached {} of the time: the solution leaves this line when {} takes {} ({} of the hands that get there). \
-                 {what} To study this line against a real opponent, give {} a player \
-                 model that takes {} at that decision, then solve again: the result is how to play against that player, not \
-                 the equilibrium of this game.",
+                 {means} {HOW_TO_STUDY}",
                 reached_text(p),
                 seat,
                 action,
-                reached_text(l.frequency),
-                seat,
-                action
+                reached_text(l.frequency)
             );
             node["study"] = json!({
                 "note": note,
-                "steps": [
-                    format!("Open player models for {seat} (the seat that left the solution)."),
-                    format!("Make the model take {action} at {} (as often as you think the player does).", if at == "[]" { "the first decision" } else { &at }),
-                    "Solve again (RE-SOLVE): the other seats then answer that player.".to_string(),
-                ],
+                "how": HOW_TO_STUDY,
                 "hook": {"flow": "player_model", "seat": l.actor, "seat_name": seat, "action": action, "path": at},
             });
             node["led_off"] = json!({"seat": seat, "player": l.actor, "action": action, "at": at, "frequency": l.frequency});
@@ -696,7 +694,7 @@ mod rare_tests {
         let mut node = json!({"type": "decision"});
         mark_rare(&mut node, &deeper, None, &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["mark"], "rare_line");
-        assert!(node["study"]["note"].as_str().unwrap().contains("It is solved, for ranges that hardly ever get here"));
+        assert!(node["study"]["note"].as_str().unwrap().contains("solved, but for ranges that hardly ever get here"));
         let mut node = json!({"type": "decision"});
         mark_rare(&mut node, &deeper, few(), &seats, 2, &|i| format!("[{i}]"));
         assert_eq!((&node["mark"], &node["gain"]), (&json!("not_solved_yet"), &json!(0.5)));

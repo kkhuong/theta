@@ -100,7 +100,7 @@ fn rare_spots_lose(answer: &Value) -> f64 {
     losses.iter().sum::<f64>() / losses.len() as f64
 }
 
-/// One seed of `judge.mjs`. Before decisions learnt together (2027-01-01) the pass left 0.11 to 0.13 big blinds a spot, by seed; since then 0.035 to 0.04.
+/// One seed of `judge.mjs`. Decisions that learn together leave 0.035 to 0.04 big blinds a spot here, by seed; each alone, 0.11 to 0.13.
 #[test]
 fn after_the_pass_rare_spots_are_solved_by_the_exact_engine_too() {
     let passed = nash(table(

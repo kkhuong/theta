@@ -39,6 +39,9 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - what an action of an answer is: `theta-study/src/spots/action.rs: Action, Taken, Node`; in the words of a report ("bets b75"): `theta-study/src/report_summary.rs: short_key, verb`; on the Sims screen: `js/simsmodel.js: postflopLabel, postflopShort`
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`
 
+## Hidden for now
+- features the app does not offer, and what their pages say: `js/paused.js: PAUSED_FEATURES, isPaused, pausedPageText`
+
 ## Betting, pots, payoffs
 - what may be bet and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Limits, act, new_street, next_to_act`
 - the same before the flop and in HRC's trees: `theta-preflop/src/betting.rs: BettingState, Position, least_raise`; Play, two players: `theta-play/src/rules.rs: Table`
@@ -55,22 +58,22 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
-- EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: best_values`
+- EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth` to compare and grade (by the hand's best later play), `action_values` to put a hand's actions in order for a nodelock (its own EVs, the best play only where one is missing)
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
 - a hand's strategy before the flop as it is shown, none for a hand never dealt there: `theta-preflop/src/mc/view.rs: shown, NOT_SOLVED, or_nothing`; the mean of those that
   have one, and the share without: `theta-preflop/src/mc/view.rs: mean_of_the_solved, without_strategy, share_of, share_of_classes`; in an answer: `theta-api/src/nash/unsolved.rs: Unsolved`
-- a range after its hands took an action, by class: `theta-preflop/src/rare.rs: play_on`; the range at a decision: `theta-preflop/src/mc/branch.rs: reach_classes`, of many: `theta-preflop/src/rare.rs: range_at`
-- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS`; its words, app: `js/rarespots.js: markOf, unsolvedText`
-- deals aimed at rare spots, one or all: `theta-preflop/src/mc/rarespots.rs: rare_spots_at, finish_rare_spots, aim_at`; how they learn together: `theta-preflop/src/mc/together.rs: take_turn`; what a decision could still gain, by what it learnt: `theta-preflop/src/mc/view.rs: gain`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
+- a range after its hands took an action, by class: `theta-preflop/src/rare.rs: play_on`; the range at a decision: `theta-preflop/src/mc/branch.rs: reach_classes`, of many: `theta-preflop/src/rare.rs: range_at`; the share of all hands in a range: `theta-preflop/src/rare.rs: share_of_all_hands`
+- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS, OLD_COUNTS_AS, ROUNDS`; its words: `theta-api/src/nash/detail.rs: mark_rare` (`mark_text`, `study.how`), shown by `js/rarespots.js: markOf`; hands without a strategy, app: `js/rarespots.js: unsolvedText`
+- deals aimed at rare spots, one or all: `theta-preflop/src/mc/rarespots.rs: rare_spots_at, finish_rare_spots, aim_at`; how they learn together: `theta-preflop/src/mc/together.rs: take_turn`; what a decision has learnt, kept, put back or counted for less: `theta-preflop/src/mc/learnt.rs: learnt_below, put_back, count_at_most`; what a decision could still gain, by what it learnt: `theta-preflop/src/mc/view.rs: gain`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
 
 ## Small, equal, exact enough
 - small numbers of the study services (nothing to divide by, worth a sentence, a mistake): `theta-study/src/tolerances.rs: NOT_ZERO, WORTH_SAYING, LOSES`
-- played at all, for a split of reasons: `theta-postflop/src/why.rs: PLAYED, is_level`; a rare line before the flop: `theta-preflop/src/rare.rs: RARE, reached_text`
+- played at all, for a split of reasons: `theta-postflop/src/why.rs: is_learned, is_level`; a rare line before the flop: `theta-preflop/src/rare.rs: RARE, reached_text`
 - which accuracy a solve is held against, and whether it got there: `theta-runtime/src/gains.rs: Rule, Gains, worst_gain`; in words: `theta-study/src/accuracy.rs: not_reached`, `js/problem.js: weakerSide, stopText`, `js/stoprule.js: heldPct`
 - whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`
 - what an engine cannot do, with the reason: `theta-postflop/src/support.rs: refusal, Ask`

@@ -3,13 +3,14 @@
 
 import * as solver from './solve.js';
 import { button, h, dialog, progressBar, toast } from './ui.js';
+import { isPaused } from './paused.js';
 import { aimedText, markOf, unsolvedText } from './rarespots.js';
 
-/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. @param {string} seat @param {string} taken @param {object} hook */
-async function study(seat, taken, hook) {
+/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. @param {string} seat @param {string} taken @param {{ hook: object, how: string }} line the server's `study` */
+async function study(seat, taken, { hook, how }) {
   const v = await dialog({
     title: 'How to study this line',
-    body: [h('p', null, `The solution hardly ever comes here, because ${seat} almost never takes "${taken}". To play against somebody who does, give ${seat} a player model that takes it there and solve again. The answer is then how to play against that player, not the equilibrium of this game.`)],
+    body: [h('p', null, `The solution hardly ever comes here, because ${seat} almost never takes "${taken}". ${how}`)],
     buttons: [['Close', null], ['Open player models', 'model', 'primary']],
   });
   if (v !== 'model') return;
@@ -31,12 +32,11 @@ function progressRow() {
 }
 
 /** The note of `node` (a decision of a view), or null. `page`: as the page names and writes things, with `labelAt(path, token)`, its name of an action, and
- *  `named`, the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object } }} node
+ *  `named`, the server's names of the seats. @param {import('./rarespots.js').RareNode & { path: string, player: number, study?: { hook: object, how: string } }} node
  *  @param {import('./rarespots.js').Page & { labelAt: (path: string, token: string) => string, named: ReadonlyArray<string> }} page */
 export function rareNote(node, page) {
   const { seats, labelAt, named } = page;
   const led = node.led_off;
-  const hook = node.study?.hook;
   const taken = led ? labelAt(led.at, led.action) : '';
   const mark = markOf(node, page, taken);
   const missing = unsolvedText(node, seats[node.player]);
@@ -54,5 +54,6 @@ export function rareNote(node, page) {
     said ? h('p', null, said) : null,
     missing ? h('p', null, missing) : null,
     again ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => solver.solveRareSpot(node.path) }, 'Solve this spot')) : null,
-    mark && led && hook ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => study(seats[led.player], taken, hook) }, 'How to study this line')) : null);
+    // (The way to study it is a player model.)
+    mark && led && node.study && !isPaused('playerModels') ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => study(seats[led.player], taken, /** @type {{ hook: object, how: string }} */ (node.study)) }, 'How to study this line')) : null);
 }
