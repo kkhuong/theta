@@ -349,7 +349,17 @@ One round alone, the rest played as trained (120 lines each):
 ## Think-through, the card's solver in this program (2027-01-01)
 
 1. **Why?** In PyTorch four fifths of a card's time go to small steps between products. `table/card.rs` does a whole round of betting in one thread for each bucket, and a showdown row by row as the processor does. It is CubeCL: one source for CUDA, Vulkan and Metal.
-2. **Same logic twice?** The rules, lines and payoffs are read off the trees of `duel.rs`, the fading is one function, and lessons take either solver (`lessons::Question`). The walk itself is written twice, and a test holds both together, bucket by bucket (`card_gaps`): after 20 passes within 0.003% of the pot. Then rounding grows, and it is no mistake: after 100 passes the card is up to 0.24% from the processor for the hands held and 0.91% in the worst bucket, and a processor given its ranges changed by a millionth is 0.18% and 0.60% from itself. A lesson is no surer than that.
+2. **Same logic twice?** The rules, lines and payoffs are read off the trees of `duel.rs`, the fading is one function, and lessons take either solver (`lessons::Question`). The walk itself is written twice, and a test holds both together, bucket by bucket (`card_gaps`), before rounding grows. Grown rounding is no mistake: a processor given its ranges changed by a millionth ends somewhere else too, and a lesson is no surer than that. Two spots, three such solves each, in % of the pot:
+
+   | Passes | Apart, hands held | Apart, worst bucket | A perfect opponent wins |
+   |---|---|---|---|
+   | 50 | 0.08 to 0.36 | 2.2 | 1.1 to 1.3 |
+   | 100 | 0.04 to 0.29 | 1.7 | 0.38 to 0.45 |
+   | 200 | 0.02 to 0.11 | 0.70 | 0.12 to 0.14 |
+   | 400 | 0.01 to 0.05 | 0.53 | 0.04 to 0.06 |
+   | 800 | 0.00 to 0.03 | 0.20 | 0.02 |
+
 3. **Found on the way:** the processor leaves out ways the other's whole range never takes, and what is known there does not fade. The card walks them all. Both settle equally well (after 40 passes 0.41 and 0.42, 0.56 and 0.52 chips from perfect). `Duel::skips` turns it off to compare.
 4. **Lessons come once each.** A review found one in ten repeated, as common lines were made up again and again.
 5. **Silent mistake a second review found before any lesson was made:** players were numbered by seat, and the card took who acts first from the first spot of a batch. With the button in, the higher seat acts first; with it out, the lower. Such a batch was solved as another game, and the share a perfect opponent wins looked fine, as it was counted in that game too. Both tests were of two players, who always sit alike. Now `duel.rs` numbers the players by who acts first, so all spots have one tree, `Batch::new` refuses one that goes another way, the tests mix seats, and `draw_two_lessons ... check` holds a card to the processor on spots as they are made.
+6. **And a third, found by that check on an RTX 4090 before any lesson:** some spots were up to 22% of the pot off. The card added a regret to what the choice is worth and then took off what the strategy is worth, so a regret of 1e-10 in a way all but never taken was lost beside 0.01, and a hand with one choice left played all alike. The gain is now one number before it is added (`card::learn`). The tests' ranges were too even to show it; one spot is now between two of sharp ranges, and fails with the old sum (1.7% of the pot after 20 passes).

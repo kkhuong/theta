@@ -58,6 +58,13 @@ fn scale(policy: &mut Array<f32>, choices: u32) {
     }
 }
 
+/// A regret after one more pass, in which the choice did better by `gain` than the strategy. `gain` comes as one number: a
+/// small regret added to what the choice is worth would be lost in it, and a hand that had one choice left would play all.
+#[cube]
+fn learn(was: f32, gain: f32, gains: f32, losses: f32) -> f32 {
+    select(was > 0.0f32, was * gains, was * losses) + gain
+}
+
 /// From the other's range at the start of each round to what it brings to every decision. `settled` takes, for each
 /// decision, the chips that are sure there times the range (the range itself where the player acts), `shown` those the
 /// better hand wins. `out` takes the range at each way out. A range of `reach` serves `share` rounds.
@@ -218,8 +225,7 @@ fn bet_up(
                     for c in 0..choices {
                         let at = (first * CHOICES + c as usize) * k + bucket;
                         let was = regrets[at];
-                        let was = select(was > 0.0f32, was * gains, was * losses);
-                        regrets[at] = was + each[c as usize] - all;
+                        regrets[at] = learn(was, each[c as usize] - all, gains, losses);
                     }
                 }
             } else {
@@ -469,8 +475,8 @@ fn draw_own(
                     for c in 0..2u32 {
                         let at = (draw * 2 + c as usize) * k + bucket;
                         let was = regrets[at];
-                        let was = select(was > 0.0f32, was * gains, was * losses);
-                        regrets[at] = was + select(c == 0u32, pat, drawn) - all;
+                        let gain = select(c == 0u32, pat, drawn) - all;
+                        regrets[at] = learn(was, gain, gains, losses);
                     }
                 }
             }
@@ -1063,13 +1069,14 @@ mod tests {
     use crate::solve::table::spec::{after, bets};
     use crate::solve::tree::Act;
 
-    /// Two spots after draw 2 of three players: the small blind folded and nobody bet since, and the button folded, with
-    /// more chips and a strong range.
+    /// Three spots after draw 2 of three players: the small blind folded and nobody bet since; the button folded, with more
+    /// chips and a strong range; and the same between two who hold little but the best and the worst, so that some ways
+    /// are all but never taken and regrets there are small beside what the hands are worth.
     fn spots() -> (TableSpec, Vec<Place>) {
         let spec = TableSpec::whole_hand(3, 400, 1);
         let buckets = buckets(spec.max_draw);
         let n = buckets.len() as f32;
-        let spot = |folds: usize, raise: bool| {
+        let spot = |folds: usize, raise: bool, sharp: bool| {
             let mut hand = Hand::start(spec.setup.clone()).unwrap();
             while hand.street() != Street::Draw2 {
                 let b = bets(&hand, &spec);
@@ -1085,7 +1092,7 @@ mod tests {
                 };
                 hand = after(&hand, act);
             }
-            let tilt = |i: usize| if raise { i as f32 / n } else { 1.0 };
+            let high = |i: usize| i as f32 / n;
             let range = |t: &dyn Fn(usize) -> f32| -> Vec<f32> {
                 let all: Vec<f32> = buckets
                     .share
@@ -1098,11 +1105,26 @@ mod tests {
             };
             Place {
                 hand,
-                ranges: vec![range(&|_| 1.0), range(&tilt), range(&|_| 1.0)],
+                ranges: if sharp {
+                    vec![
+                        range(&|i| high(i).powi(40)),
+                        range(&|i| high(i).powi(40)),
+                        range(&|i| high(i).powi(20) + (1.0 - high(i)).powi(20)),
+                    ]
+                } else if raise {
+                    vec![range(&|_| 1.0), range(&high), range(&|_| 1.0)]
+                } else {
+                    vec![range(&|_| 1.0); 3]
+                },
                 buckets: buckets.clone(),
             }
         };
-        (spec.clone(), vec![spot(1, false), spot(0, true)])
+        let spots = vec![
+            spot(1, false, false),
+            spot(0, true, false),
+            spot(0, true, true),
+        ];
+        (spec.clone(), spots)
     }
 
     fn no_card() -> bool {
