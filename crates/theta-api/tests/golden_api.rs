@@ -43,9 +43,11 @@
 //! THETA_PLAY_DIR / THETA_MODELS_DIR / THETA_TUNING_FILE in a temporary directory.
 
 mod shape;
+mod stopping;
 
 use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -360,6 +362,64 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 
 /// The recorded form of a case's answers, and their shapes.
 fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
+    run_case_with(name, case, &mut stopping::NotTold)
+}
+
+/// A step of a case that is about to be called.
+struct Step<'a> {
+    index: usize,
+    op: &'a str,
+    args: Value,
+    /// Its answer stands for itself: no error is wanted, and nothing is waited for.
+    is_plain_call: bool,
+}
+
+/// Looks on while a case is run.
+trait Onlooker {
+    /// Before the step is called; `plain` is how an answer is compared. `Break`: the run ends here.
+    fn before(&mut self, step: &mut Step, plain: &dyn Fn(&Answer) -> Option<Value>) -> ControlFlow<()>;
+    /// What the step gave.
+    fn after(&mut self, step: &Step, plain: Option<Value>);
+}
+
+type Answer = Result<theta_api::Output, String>;
+
+/// `$copy` {from, to}: a copy of a file (operations that change a file work on a copy, never on a fixture), `$write` {path, text}, `$sqlite` {db, sql}: a
+/// database made by the sqlite3 program from SQL text. Steps of the runner itself; false: an operation.
+fn run_own_step(op: &str, args: &Value, place: &str) -> bool {
+    let text = |k: &str| args[k].as_str().unwrap_or_else(|| panic!("{place}: {op} needs {k}"));
+    match op {
+        "$copy" => {
+            std::fs::copy(text("from"), text("to")).unwrap_or_else(|e| panic!("{place}: $copy: {e}"));
+        }
+        "$write" => std::fs::write(text("path"), text("text")).unwrap(),
+        "$sqlite" => {
+            use std::io::Write;
+            let mut child = std::process::Command::new("sqlite3").arg(text("db")).stdin(std::process::Stdio::piped()).spawn().expect("the sqlite3 program");
+            child.stdin.take().unwrap().write_all(text("sql").as_bytes()).unwrap();
+            assert!(child.wait().unwrap().success(), "{place}: sqlite3 failed");
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The answer of `op`, asked again until it says what `until` waits for.
+fn call_until(op: &str, args: &Value, until: Option<&Value>, place: &str) -> Answer {
+    let start = Instant::now();
+    loop {
+        let answer = theta_api::call(op, args);
+        let Some(until) = until else { return answer };
+        let pointer = until["pointer"].as_str().unwrap();
+        if answer.as_ref().is_ok_and(|o| o.json.pointer(pointer) == Some(&until["equals"])) {
+            return answer;
+        }
+        assert!(start.elapsed() < Duration::from_secs(120), "{place}: {op} never reached {until}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn run_case_with(name: &str, case: &Value, onlooker: &mut dyn Onlooker) -> (Value, shape::Answers) {
     let guard = TempDir::new(&format!("golden-api-{name}"));
     let tmp = theta_runtime::tempdir::canonical(&guard).unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -381,35 +441,13 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
     let text_mask = strings(case.get("text_mask"));
     let mut out = vec![];
     let mut shapes = shape::Answers::new();
-    let mut background: BTreeMap<String, std::thread::JoinHandle<Result<theta_api::Output, String>>> = BTreeMap::new();
+    let mut background: BTreeMap<String, std::thread::JoinHandle<Answer>> = BTreeMap::new();
     for (i, step) in case["steps"].as_array().expect("steps").iter().enumerate() {
         let op = step["op"].as_str().expect("op");
         let args = ctx.subst(step.get("args").unwrap_or(&json!({})));
-        // Setup steps of the runner itself, not operations: "$copy" {from, to} copies a file
-        // (operations that change a file work on a copy, never on a fixture), "$write" {path, text},
-        // "$sqlite" {db, sql}: a database made by the sqlite3 program from SQL text.
-        let a = |k: &str| args[k].as_str().unwrap_or_else(|| panic!("{name} step {i}: {op} needs {k}")).to_string();
-        match op {
-            "$copy" => {
-                std::fs::copy(a("from"), a("to")).unwrap_or_else(|e| panic!("{name}: $copy: {e}"));
-                continue;
-            }
-            "$write" => {
-                std::fs::write(a("path"), a("text")).unwrap();
-                continue;
-            }
-            "$sqlite" => {
-                use std::io::Write;
-                let mut child = std::process::Command::new("sqlite3")
-                    .arg(a("db"))
-                    .stdin(std::process::Stdio::piped())
-                    .spawn()
-                    .expect("the sqlite3 program");
-                child.stdin.take().unwrap().write_all(a("sql").as_bytes()).unwrap();
-                assert!(child.wait().unwrap().success(), "{name}: sqlite3 failed");
-                continue;
-            }
-            _ => {}
+        let place = format!("{name} step {i}");
+        if run_own_step(op, &args, &place) {
+            continue;
         }
         let mut step_mask = mask.clone();
         step_mask.extend(strings(step.get("mask")));
@@ -418,24 +456,22 @@ fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
             background.insert(name.to_string(), std::thread::spawn(move || theta_api::call(&op, &args)));
             continue;
         }
-        let until = step.get("until");
+        // An answer as it is compared; None: refused, or it says that it was stopped.
+        let plain = |answer: &Answer| answer.as_ref().ok().filter(|o| !o.was_stopped()).map(|o| normalise(&o.json, &ctx, &step_mask, ""));
+        let is_plain_call = step.get("until").is_none() && step.get("join").is_none() && step["error"] != true;
+        let mut asked = Step { index: i, op, args, is_plain_call };
+        if onlooker.before(&mut asked, &plain).is_break() {
+            return (json!(out), shapes);
+        }
         let start = Instant::now();
-        let joined = step.get("join").and_then(Value::as_str).map(|j| background.remove(j).expect("join: no such background step").join().unwrap());
-        let res = if let Some(r) = joined { r } else { loop {
-            let r = theta_api::call(op, &args);
-            let Some(u) = until else { break r };
-            let p = u["pointer"].as_str().unwrap();
-            if let Ok(o) = &r {
-                if o.json.pointer(p) == Some(&u["equals"]) {
-                    break r;
-                }
-            }
-            assert!(start.elapsed() < Duration::from_secs(120), "{name} step {i}: {op} never reached {u}");
-            std::thread::sleep(Duration::from_millis(50));
-        } };
+        let res = match step.get("join").and_then(Value::as_str) {
+            Some(j) => background.remove(j).expect("join: no such background step").join().unwrap(),
+            None => call_until(op, &asked.args, step.get("until"), &place),
+        };
         if start.elapsed() > Duration::from_secs(2) {
             eprintln!("  slow step: {name} step {i} ({op}) {:.1} s", start.elapsed().as_secs_f64());
         }
+        onlooker.after(&asked, plain(&res));
         let quiet = step.get("quiet").and_then(Value::as_bool).unwrap_or(false);
         let want_error = step.get("error").and_then(Value::as_bool).unwrap_or(false);
         match res {
@@ -902,6 +938,38 @@ fn api_golden_3() {
 fn the_shards_hold_every_case_once() {
     let all: Vec<String> = (0..SHARDS).flat_map(shard_names).collect();
     assert_eq!(all, case_names());
+}
+
+/// Every operation is told to stop in each of its cases ([`stopping`]).
+fn stopped_operations_say_so(shard: usize) {
+    let _alone = ONE_SHARD.lock().unwrap_or_else(|e| e.into_inner());
+    let _env = setup_env();
+    let mut unsaid = Vec::new();
+    let filter = std::env::var("GOLDEN_FILTER").unwrap_or_default();
+    for name in shard_names(shard).into_iter().filter(|name| name.contains(&filter)) {
+        unsaid.extend(stopping::unsaid(&name, &read_case(&name)));
+    }
+    assert!(unsaid.is_empty(), "{} answers:\n{}", unsaid.len(), unsaid.join("\n"));
+}
+
+#[test]
+fn stopped_operations_say_so_0() {
+    stopped_operations_say_so(0);
+}
+
+#[test]
+fn stopped_operations_say_so_1() {
+    stopped_operations_say_so(1);
+}
+
+#[test]
+fn stopped_operations_say_so_2() {
+    stopped_operations_say_so(2);
+}
+
+#[test]
+fn stopped_operations_say_so_3() {
+    stopped_operations_say_so(3);
 }
 
 /// Every operation has a golden case: a step of some case calls it (the runner's own `$` steps are not operations).

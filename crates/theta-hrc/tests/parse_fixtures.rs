@@ -6,7 +6,6 @@
 //! port refuses the boards of more than five cards that HRC's parser reads.
 
 use serde_json::Value;
-use theta_preflop::cards::Board;
 use theta_preflop::range::parse_combo_range_checked;
 
 #[test]
@@ -42,7 +41,7 @@ fn parsers_equal_hrc() {
             }
             ranges += 1;
         } else {
-            let ours = Board::parse(input)
+            let ours = theta_hrc::settings::board_of_file(input)
                 .map(|b| b.streets.iter().map(|s| s.to_string()).collect::<Vec<_>>());
             let theirs: Option<Vec<String>> = hrc["boards"]
                 .as_array()

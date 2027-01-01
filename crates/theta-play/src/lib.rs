@@ -112,6 +112,8 @@ fn with_session(
 ) -> Result<(Session, bool), Error> {
     if let Some(state) = state {
         let mut s: Session = serde_json::from_value(state).context("invalid state")?;
+        // (As play_new checked them: a caller may hand back another game than it got.)
+        s.settings.check().context("invalid state: settings")?;
         let l = lock_for(&s.id);
         let _g = l.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut s)?;

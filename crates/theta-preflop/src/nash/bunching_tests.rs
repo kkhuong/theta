@@ -331,6 +331,52 @@ fn a_class_the_folder_blocks_has_a_value() {
     }
 }
 
+/// The same for all hands together: the two live hands block everything the folders' table knows of a raiser's folds (aces, and both hold aces), and
+/// the raiser has begun to fold a little else since. The showdown counts, and the table has nothing for it: the value was 0 / 0 for everybody
+/// (a raked cash game with 8 or 9 players ended in "best-response gain is NaN").
+#[test]
+fn a_showdown_the_folder_blocks_has_a_value() {
+    let mut s = raise_tree(Bunching::Folded);
+    let aces = crate::hands::class_index("AA").unwrap();
+    let target = (0..s.nodes.len())
+        .find(|&i| s.nodes[i].end().is_some_and(|e| e.kind == EndKind::Showdown2 && e.triple.is_some()))
+        .expect("a showdown after a third player folded");
+    let live = s.nodes[target].players.clone();
+    // Plays towards the showdown with these frequencies, and any other action with the rest.
+    let play = |s: &mut Solver, node: usize, towards: usize, often: &dyn Fn(usize) -> f64| {
+        let n = s.nodes[node].decision().unwrap().children.len();
+        let other = usize::from(towards == 0);
+        let row = |h: usize| (0..n).map(|a| if a == towards { often(h) } else if a == other { 1.0 - often(h) } else { 0.0 }).collect();
+        s.set_class_strategies(node, &(0..N).map(row).collect::<Vec<Vec<f64>>>()).unwrap();
+    };
+    let (mut at, mut fold) = (target, None);
+    while let Some((parent, position)) = s.nodes[at].parent {
+        let actor = s.nodes[parent].decision().unwrap().actor;
+        let folds = s.folds_at(parent, position);
+        if folds {
+            fold = Some((parent, position));
+        }
+        play(&mut s, parent, position, &|h| f64::from(h == aces || !(folds || live.contains(&actor))));
+        at = parent;
+    }
+    s.iterate(0).unwrap();
+    let (parent, position) = fold.expect("the third player folded");
+    play(&mut s, parent, position, &|h| if h == aces { 1.0 } else { 0.001 });
+
+    let end = s.nodes[target].end().unwrap();
+    assert!(end.total <= EPS && end.weight() > EPS, "the showdown is no longer one of these: {} {}", end.total, end.weight());
+    for p in 0..3 {
+        let even = live.iter().position(|&l| l == p).map(|local| end.hand_evs(p, Some(local)).ev[aces]);
+        let all = end.ev(p).ev;
+        // Aces against aces: the class is everything there is.
+        assert!(even.is_none_or(|e| (e - all).abs() < 1e-9), "seat {p}: {even:?} for the class, {all} for all hands");
+        assert!(end.hand_evs(p, None).ev.iter().all(|e| e.is_finite()) && all.is_finite(), "seat {p}");
+        assert!(s.exploitability(p).unwrap().is_finite(), "seat {p}");
+    }
+    let sum: f64 = (0..3).map(|p| end.ev(p).ev).sum();
+    assert!((sum - s.start_equity().unwrap().iter().sum::<f64>()).abs() < 1e-6, "{sum}");
+}
+
 /// Every way to read a node says the same: the classes' values, averaged over the hands a player has there, are the node's value,
 /// and their weights the node's (theta-study's range plots add them up). The classes know the cards of both ranges and the
 /// totals only how often the actor's range is left, hence the margins: 2 % of a node's weight, 0.2 % of the chips on the table

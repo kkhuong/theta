@@ -39,6 +39,11 @@ pub fn for_now(watch: Option<Watch>) -> crate::scoped::ForNow<RefCell<Option<Wat
     crate::scoped::for_now(&WATCH, watch)
 }
 
+/// This thread's watch.
+pub(crate) fn current() -> Option<Watch> {
+    WATCH.with(|w| w.borrow().clone())
+}
+
 /// Whether the work of this thread has been asked to stop.
 pub fn stopped() -> bool {
     WATCH.with(|w| w.borrow().as_ref().is_some_and(|w| w.stop.load(Ordering::Relaxed)))
@@ -48,6 +53,12 @@ pub fn stopped() -> bool {
 /// Simulation values the next hands in parallel; the watch is this thread's only).
 pub fn flag() -> Option<Arc<AtomicBool>> {
     WATCH.with(|w| w.borrow().as_ref().map(|w| w.stop.clone()))
+}
+
+/// [`stopped`] as a question that other threads can ask for the work of this one.
+pub fn asker() -> impl Fn() -> bool + Clone + Send + Sync {
+    let flag = flag();
+    move || flag.as_ref().is_some_and(|stop| stop.load(Ordering::Relaxed))
 }
 
 /// Fails with [`STOPPED`] when the work of this thread has been asked to stop.

@@ -31,6 +31,10 @@ pub trait Folder: Sized + Clone {
     /// `setName(String)`.
     fn rename(&mut self, name: &str);
     fn rename_item(item: &mut Self::Item, name: &str);
+    /// What a library of this kind is called, the list a folder of it has, and the names its items have.
+    const KIND: &'static str;
+    const LIST: &'static str;
+    const ITEM: &'static [&'static str];
     fn parse(text: &str) -> Result<Self, String>;
     fn text(&self) -> String;
     /// Items in this folder and below.
@@ -71,6 +75,9 @@ impl Folder for RangeFolder {
     fn rename_item(item: &mut SavedRange, name: &str) {
         item.name = Some(name.to_string());
     }
+    const KIND: &'static str = "ranges";
+    const LIST: &'static str = "ranges";
+    const ITEM: &'static [&'static str] = &["name", "range"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_ranges(text)
     }
@@ -111,6 +118,9 @@ impl Folder for StructureFolder {
     fn rename_item(item: &mut TournamentStructure, name: &str) {
         item.set_name(name);
     }
+    const KIND: &'static str = "structures";
+    const LIST: &'static str = "structures";
+    const ITEM: &'static [&'static str] = &["name", "bountyType", "bounty", "progressiveFactor", "chips", "prizes"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_structures(text)
     }

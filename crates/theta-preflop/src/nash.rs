@@ -512,8 +512,7 @@ impl EndSet {
         if let Some(fgs) = &valuation.fgs {
             fgs.prepare_ends(setup, &states, valuation.model.bounty());
         }
-        let stop = crate::interrupt::flag();
-        let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
+        let stopped = crate::interrupt::asker();
         let cores = crate::resources::threads_for(crate::tuning::Workload::Nash);
         // Few results: one at a time, each with FGS's own threads for the next hands.
         let threads = if total < 2 * cores { 1 } else { cores };
@@ -1469,8 +1468,9 @@ const TABLE_ROWS: usize = N;
 
 /// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent (and so
 /// is each row of a table task); every number is computed by the same code from the same inputs,
-/// so the result does not depend on the number of threads.
-fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
+/// so the result does not depend on the number of threads. Fails once the work of this thread is asked to stop
+/// ([`crate::interrupt`]: only while there is no result yet).
+fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) -> Result<(), theta_runtime::error::Error> {
     enum Work<'a> {
         Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
         Triple(&'a mut TripleTask),
@@ -1500,22 +1500,24 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
     }
     work.append(&mut rows);
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
+    let stopped = crate::interrupt::asker();
     if threads <= 1 {
-        work.iter_mut().for_each(|w| w.run(table));
-        return;
+        work.iter_mut().take_while(|_| !stopped()).for_each(|w| w.run(table));
+        return crate::interrupt::check();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Work>> = work.into_iter().map(Mutex::new).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                crate::resources::as_worker(|| loop {
+                crate::resources::as_worker(|| while !stopped() {
                     let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
                     slot.lock().unwrap().run(table);
                 })
             });
         }
     });
+    crate::interrupt::check()
 }
 
 impl End {
@@ -1717,11 +1719,9 @@ impl End {
                 if let Some(share) = self.shifted_total() {
                     return WeightedEv { ev: share.iter().zip(&self.equity[player]).map(|(s, e)| s * e).sum(), weight };
                 }
-                let mut sum = 0.0;
-                for k in 0..self.outcomes() {
-                    sum += self.outcome_total[k] * self.equity[player][k];
-                }
-                WeightedEv { ev: sum / self.total, weight }
+                let ev = |outcomes: &[f64], total: f64| outcomes.iter().zip(&self.equity[player]).map(|(o, e)| o * e).sum::<f64>() / total;
+                let ev = self.blocked_outcomes().map_or_else(|| ev(&self.outcome_total, self.total), |(outcomes, total)| ev(&outcomes, total));
+                WeightedEv { ev, weight }
             }
         }
     }
@@ -1756,7 +1756,7 @@ impl End {
                 let mut evs = match local {
                     // Not in the node: every class has the node's average EV.
                     None => {
-                        let reached = self.total > EPS;
+                        let reached = self.total > EPS || self.blocked_outcomes().is_some();
                         let ev = if reached { self.ev(player).ev } else { f64::NAN };
                         HandEvs::uniform(vec![ev; N], if reached { self.weight() } else { 0.0 })
                     }
@@ -2205,6 +2205,7 @@ impl Solver {
     pub fn iterate(&mut self, count: usize) -> Result<(), String> {
         let (slots, reach_slots) = (self.ev_slots(), self.reach_slots());
         for _ in 0..count {
+            crate::interrupt::check()?;
             self.refresh_bunching()?;
             self.compute_evs(0, &vec![false; slots])?;
             self.update(0, &vec![None; reach_slots])?;
@@ -2429,7 +2430,7 @@ impl Solver {
         let mut tasks = std::mem::take(&mut self.tasks);
         let table = preflop3::table()?;
         if !self.flush_on_gpu(&mut tasks)? {
-            run_tasks(&mut tasks, table);
+            run_tasks(&mut tasks, table)?;
         }
         // HRC applies the showdown tables first, then the triples.
         for task in &tasks {
@@ -2641,7 +2642,7 @@ impl Solver {
             self.push_reach(children[i], actor, &delta)?;
         }
         self.strategies_set();
-        self.refresh_tilts(node);
+        self.refresh_tilts(node)?;
         Ok(())
     }
 

@@ -1,2 +1,3 @@
 # Two places that are alike and have to stay two (scripts/check-copies.mjs): FILE:NAME FILE:NAME the reason. Not counted and never told as new.
 # A reason is why one function for both would be wrong or slower (with the measurement), not that it was quicker to write it twice.
+crates/theta-api/src/door/numbers.rs:NUMBERS crates/theta-api/src/door/numbers.rs:NUMBERS rows of one table: each is another field with its own range and unit, and nothing is calculated in any of them

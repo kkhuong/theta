@@ -57,9 +57,15 @@ pub struct Ctx {
     pub routes_kind: Kind,
     /// Left-out cards the measuring walks valued on their own so far (`Game::left_out_walks`).
     pub(super) apart: std::sync::atomic::AtomicU64,
+    /// Set while a walk runs whose game is thrown away if it is asked to stop ([`Game::iterate_or_give_up`]).
+    give_up: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Ctx {
+    fn given_up(&self) -> bool {
+        self.give_up.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
     /// Every (payoff table, traverser)'s kernel under `kind` (`Ctx::routes`).
     pub fn plan_routes(&mut self, kind: Kind) {
         let n = self.n;
@@ -635,6 +641,7 @@ impl Game {
                 routes: vec![],
                 routes_kind: kind,
                 apart: Default::default(),
+                give_up: None,
             },
             root,
             iterations: 0,
@@ -776,6 +783,16 @@ impl Game {
         }
         go(&mut self.root);
         self.last_iterate = true;
+    }
+
+    /// [`Self::iterate`] that leaves at the next card once `stop` is set, with [`theta_runtime::interrupt::STOPPED`]. The
+    /// game then holds half an iteration and is good for nothing: only for a solve that has no result to lose.
+    pub fn iterate_or_give_up(&mut self, stop: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), Error> {
+        self.ctx.give_up = Some(stop.clone());
+        self.iterate();
+        let given_up = self.ctx.given_up();
+        self.ctx.give_up = None;
+        if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
     }
 
     /// One DCFR iteration (every player updates once).
@@ -1262,6 +1279,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     }
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
+        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);

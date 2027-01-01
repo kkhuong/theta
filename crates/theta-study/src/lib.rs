@@ -43,7 +43,7 @@ pub mod plots;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
-mod progress;
+pub mod progress;
 pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;

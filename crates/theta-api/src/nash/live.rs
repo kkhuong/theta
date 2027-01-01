@@ -33,11 +33,13 @@
 use serde::Serialize;
 use theta_runtime::fault::Told;
 use super::*;
+use crate::door;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use theta_runtime::running::{self, Id, Kind, Question, Work};
 
 #[cfg(test)]
 #[path = "live_tests.rs"]
@@ -174,11 +176,14 @@ struct Shared {
     discard: AtomicBool,
     /// The amounts of the hand that were rounded ([`super::rounding_warnings`]): every result says so, as `nash` does.
     rounded: Vec<Warning>,
+    started: SystemTime,
+    /// What it was made with.
+    asked: OnceLock<Question>,
 }
 
 impl Shared {
     fn new(mc: Option<mc::McStatus>, rounded: Vec<Warning>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded })
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new() })
     }
 
     /// The hand as it is shown, with the warnings about rounded amounts.
@@ -394,6 +399,9 @@ fn new_id() -> String {
     format!("{:016x}", hasher.finish())
 }
 
+/// Names a file a session is read from.
+const PATH: &str = "path";
+
 /// Starts a session from the arguments of `nash` (enumerated engine; `iterations` is the first
 /// run, `steps` are done after it) and returns its id. The work is done on a thread of the
 /// session: [`status`] is `"building"`, then `"running"`, then `"idle"`, or `"failed"` with the
@@ -402,6 +410,16 @@ fn new_id() -> String {
 /// With `"path"` (a complete save), or `"engine": "monte_carlo"` and the arguments of `nash`,
 /// the session holds a hand of the Monte Carlo engine instead ([`mc`]).
 pub fn create(args: &Value) -> Result<String, String> {
+    let operation = if args.get(PATH).is_some() { "load" } else { "nash" };
+    let id = start(&*door::enter(operation, args)?)?;
+    if let Ok((shared, _)) = find(&id) {
+        let _ = shared.asked.set(Question { operation: operation.into(), arguments: args.clone() });
+    }
+    Ok(id)
+}
+
+/// [`create`], of arguments that went through the door.
+fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
     // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
     // Which kind of session: the arguments are read whole by whoever builds it.
@@ -421,8 +439,8 @@ pub fn create(args: &Value) -> Result<String, String> {
     };
     let id = if let Some(path) = path.filter(|p| exact::is_one(p)) {
         // A solved hand of the enumerated engine: there at once, and it goes on where it stopped.
-        if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != "path") {
-            return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
+        if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != PATH) {
+            return Err(theta_runtime::err!("{key}: a session read from a file of the enumerated engine takes its path only"));
         }
         let rounded = theta_hrc::files::settings_of_file(&path).map(|s| exact::rounded(&s)).unwrap_or_default();
         let shared = Shared::new(None, rounded);
@@ -506,7 +524,17 @@ pub fn wait(id: &str) -> Option<Value> {
 /// Checks the `view` of a result (as [`result`] takes it) without asking a session for anything,
 /// so that a request can be refused before it changes the hand.
 pub fn check_view(view: &Value) -> Result<(), Error> {
-    crate::parse::<ReportArgs>(view).map(|_| ()).map_err(Error::Rejected)
+    view_of(view).map(drop)
+}
+
+fn view_of(view: &Value) -> Result<ReportArgs, Error> {
+    of_nash(view)
+}
+
+/// Some of `nash`'s arguments, through its door.
+fn of_nash<T: serde::de::DeserializeOwned>(given: &Value) -> Result<T, Error> {
+    let given = door::enter("nash", given).map_err(|e| Error::Rejected(e.into()))?;
+    crate::parse(&given).map_err(Error::Rejected)
 }
 
 /// Does steps (as `steps` of `nash`) to the hand as it is. Returns at once; the session is
@@ -514,7 +542,11 @@ pub fn check_view(view: &Value) -> Result<(), Error> {
 /// `iterate` among them are done together or, if one is refused, not at all; with one they are
 /// done in order up to the first that is refused or cancelled.
 pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
-    let steps: Vec<session::Step> = crate::parse(steps).map_err(Error::Rejected)?;
+    #[derive(serde::Deserialize)]
+    struct Steps {
+        steps: Vec<session::Step>,
+    }
+    let Steps { steps } = of_nash(&json!({"steps": steps}))?;
     let (shared, commands) = find(id)?;
     {
         let mut status = shared.status.lock().unwrap();
@@ -544,7 +576,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     if hand.is_some() {
         return mc::view(&shared, &commands, view).map(|v| shared.said(v)).and_then(|v| describe_mode(id, v));
     }
-    let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
+    let view = view.map(view_of).transpose()?;
     let failed = || match &*shared.status.lock().unwrap() {
         status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
@@ -605,6 +637,31 @@ pub fn summary() -> Value {
         "autosave_seconds": registry.limits.autosave.as_secs(),
         "sessions": sessions,
     })
+}
+
+/// The sessions, for the list of what works here.
+pub(crate) fn works() -> Vec<Work> {
+    let registry = registry().lock().unwrap();
+    let work = |(id, session): (&String, &Session)| {
+        let shared = &session.shared;
+        let status = shared.status.lock().unwrap();
+        Work {
+            kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
+            state: match status.state {
+                State::Building | State::Running => running::State::Running,
+                State::Idle => running::State::Idle,
+                State::Failed => running::State::Failed,
+            },
+            stopping: status.state.busy() && shared.cancel.load(Ordering::Relaxed), started: Some(running::since_1970(shared.started)), caller_waits: false,
+            progress: status.progress.clone(),
+        }
+    };
+    registry.sessions.iter().map(work).collect()
+}
+
+/// What a session was made with. `None` for an unknown one.
+pub fn arguments(id: &str) -> Option<Question> {
+    registry().lock().unwrap().sessions.get(id)?.shared.asked.get().cloned()
 }
 
 /// Sessions that are building or calculating.

@@ -290,7 +290,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         Ok((g, unlock_at, loaded))
     };
     let run = || -> Result<Value, String> {
-        let (mut g, unlock_at, loaded) = make()?;
+        let (mut g, unlock_at, loaded) = {
+            let _watched = crate::control::building();
+            theta_runtime::interrupt::phase("tree")?;
+            let made = make()?;
+            theta_runtime::interrupt::check()?;
+            made
+        };
         // Before the solve: a line that is not there must not cost one.
         for line in call.lines.iter().flatten() {
             theta_postflop::multiway::tree::find(&g.root, line, parsed.cfg.chip).map_err(|e| format!("lines: {e}"))?;
@@ -309,6 +315,24 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if !parsed.chip_ev {
             guard.detector.min_rise_pct = 0.0;
         }
+        // Where the solve is, to whoever watches it. `ended`: the last word, and whether it was stopped.
+        let accuracy = std::cell::Cell::new(None);
+        let tell = |step: &run::Step, ended: Option<bool>| {
+            if let Some(c) = step.check.as_ref().filter(|_| parsed.chip_ev) {
+                accuracy.set(Some(c.max_gain_pct_pot));
+            }
+            let Some(told) = crate::control::current().and_then(|c| c.progress) else { return };
+            let status = match accuracy.get() {
+                Some(pct) => format!("Iteration {} of at most {}: no player can gain more than {pct:.3}% of the pot", step.iteration, step.cap),
+                None => format!("Iteration {} of at most {}", step.iteration, step.cap),
+            };
+            let mut report = theta_study::progress::Solving {
+                iterations: step.iteration as u64, cap: step.cap as u64, from: before, elapsed: solving.elapsed(), status, done: ended.is_some(), cancelled: ended == Some(true),
+            }
+            .report();
+            report["exploitability_pct"] = json!(accuracy.get());
+            told(&report);
+        };
         let plan = run::Plan {
             iterations,
             every,
@@ -332,7 +356,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             let (ev, gain) = g.exploitability();
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
-        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
+        if solves {
+            tell(&run::Step { iteration: g.iterations, cap: iterations, check: None }, None);
+        }
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |step| {
+            tell(step, None);
+            let Some(c) = &step.check else { return };
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -342,7 +371,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         })?;
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
         notes.extend(saving::note(&mut g, call.compress, loaded.as_ref(), &routed, ran));
-        let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        let run::Outcome { cancelled, ev, gain, guard, root_values } = routed.outcome;
+        if cancelled && g.iterations == 0 {
+            return Err(theta_runtime::interrupt::STOPPED.into());
+        }
+        let most = gain.iter().copied().fold(0.0, f64::max);
+        let last = run::Check { iteration: g.iterations, max_gain: most, max_gain_pct_pot: 100.0 * most / pot };
+        tell(&run::Step { iteration: g.iterations, cap: iterations, check: Some(last) }, Some(cancelled));
         if let Some(i) = compared.filter(|_| !solves) {
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
@@ -434,6 +469,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
+        theta_runtime::control::mark_stopped(&mut out, cancelled);
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
@@ -480,16 +516,16 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     {
         use theta_postflop::gpu_fault::inject;
         let carried = inject(None);
-        let (r, left) = pool.install(theta_runtime::files::carry(|| {
+        let (r, left) = pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| {
             inject(carried);
             let r = run();
             (r, inject(None))
-        }));
+        })));
         inject(left);
         r
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pool.install(theta_runtime::files::carry(run))
+    pool.install(theta_runtime::control::carry(theta_runtime::files::carry(run)))
 }
 
 /// The chips at a node in the caller's chips, lists in the order of `players`; at a decision also what its player has to call, the
@@ -655,8 +691,8 @@ pub fn schema() -> Value {
     let menu = json!({
         "type": "object",
         "properties": {
-            "bet": {"type": "array", "items": {"type": "number"}, "description": "bet sizes, % of the pot"},
-            "raise": {"type": "array", "items": {"type": "number"}, "description": "raise sizes, % of the pot after calling"},
+            "bet": theta_study::spots::sizes_schema("Bets in % of the pot"),
+            "raise": theta_study::spots::sizes_schema("Raises in % of the pot after calling"),
             "allin": {"type": "boolean", "description": "always offer an all-in"}
         }
     });
@@ -669,6 +705,7 @@ pub fn schema() -> Value {
     let mut s = json!({
         "type": "object",
         "required": ["board", "pot", "players"],
+        "description": "A spot of two to four players (docs/reference/multiway.md, \"Input\").",
         "properties": {
             "board": {"type": "string", "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""},
             "pot": {"type": "number", "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says"},
@@ -680,7 +717,8 @@ pub fn schema() -> Value {
                     "properties": {
                         "name": {"type": "string"},
                         "stack": {"type": "number", "description": "chips behind"},
-                        "range": {"type": "string", "description": "range text or 1326 weights (space/comma separated)"},
+                        "range": {"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {\"gtow\": {file, line, actor}} as postflop_solve's",
+                                  "oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": false, "required": ["gtow"], "properties": {"gtow": theta_study::gtow::source_schema()}}]},
                         "bets": bets.clone(),
                         "invested": {"type": "number", "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts"},
                         "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
@@ -693,16 +731,19 @@ pub fn schema() -> Value {
             "cap": {"type": "integer", "default": 4},
             "allin_threshold": {"type": "number", "default": 0},
             "round_to": {"type": "number", "default": 1, "description": "bet totals rounded to this many chips"},
-            "caps": {"type": "object", "properties": {
+            "caps": {"type": "object", "description": "The betting limits of a cash game.", "properties": {
                 "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
                 "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": theta_study::spots::min_bet::schema()}},
-            "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
-            "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
+            "rake": {"type": "object", "description": "{fraction, cap}", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
+            "equity": theta_study::equity::schema(),
+            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},
+            "bunching": theta_study::spots::bunching::schema(),
+            "seats": theta_study::spots::bunching::seats_schema(),
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
             "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
-            "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
-                "line": {"type": "string"}, "player": {"description": "name or index"},
+            "locks": {"type": "array", "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
+                "line": {"type": "string"}, "player": {"type": ["string", "integer"], "description": "name or index"},
                 "strategy": {"type": "object", "additionalProperties": range.clone(), "description": "action token -> range"},
                 "combos": range, "until_iteration": {"type": "integer"}}}},
             "iterations": {"type": "integer", "default": 1000},

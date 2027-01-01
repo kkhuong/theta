@@ -17,6 +17,8 @@ Options:
           The board on the decision's street
       --no-tune
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --replace
+          Replace the files the command writes where there are some; without it an export asks first
       --round <ROUND>
           Decimals kept of the range weights copied over (HRC's "Round Range Weights") [default: 2]
       --runout <RUNOUT>
