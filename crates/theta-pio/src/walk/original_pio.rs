@@ -138,18 +138,6 @@ pub(crate) fn original_pio_range_lanes(hands: &[Vec<(Card, Card)>; 2]) -> i32 {
     n
 }
 
-pub(crate) fn original_pio_shorts(node: &Node) -> [u16; 2] {
-    let invested = match node {
-        Node::Action(a) => a.invested,
-        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
-        // A chance node after a check or a call has equal shorts. The lead
-        // predicate only cares whether the two shorts differ, so a tie here
-        // matches that node.
-        Node::Chance(_) => [0.0, 0.0],
-    };
-    [invested[0].round() as u16, invested[1].round() as u16]
-}
-
 /// True when the child's chip-short order is the reverse of the parent's,
 /// or the parent is tied and the child is not.
 pub(crate) fn original_pio_lead_flip(parent: [u16; 2], child: [u16; 2]) -> bool {
@@ -171,10 +159,10 @@ pub(crate) fn original_pio_leads(node: &Node) -> i32 {
         Node::Fold { .. } | Node::Showdown { .. } => 0,
         Node::Chance(c) => c.children().first().map(original_pio_leads).unwrap_or(0),
         Node::Action(a) => {
-            let parent = original_pio_shorts(node);
+            let parent = invested_shorts(node);
             let mut n = 0i32;
             for child in &a.children {
-                if original_pio_lead_flip(parent, original_pio_shorts(child)) {
+                if original_pio_lead_flip(parent, invested_shorts(child)) {
                     n += 1;
                 }
             }
@@ -203,8 +191,8 @@ pub(crate) fn original_pio_chip_ratio(node: &Node) -> f32 {
             let Some(child) = a.children.first() else {
                 return nested;
             };
-            let parent = original_pio_shorts(node);
-            let child_s = original_pio_shorts(child);
+            let parent = invested_shorts(node);
+            let child_s = invested_shorts(child);
             let actor = a.player;
             let diff = f32::from(child_s[actor]) - f32::from(parent[1 - actor]);
             let den = a.pot as f32 + 2.0 * f32::from(parent[0].min(parent[1]));
@@ -389,17 +377,11 @@ pub(crate) fn original_pio_start_action(
     if n == 0 || a.strat_sum.len() != n_act * n {
         return;
     }
-    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(a_pio));
     let share = 1.0 / n_act as f32;
     let mut row = vec![0.0f32; n_act];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let idx = combo_index(c1, c2);
-        let byte_at = strength.as_ref().map_or(idx, |pos| pos[idx] as usize);
-        if mask_owned
-            .as_deref()
-            .is_some_and(|bytes| bytes.get(byte_at).copied().unwrap_or(0) != 0)
-        {
+    for (h, &hand) in mine.iter().enumerate() {
+        if lanes.of(hand).is_some_and(|lane| held.holds(lane)) {
             continue;
         }
         let mut acc = 0.0f32;
@@ -423,25 +405,11 @@ pub(crate) fn original_pio_init(
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
-    match node {
-        Node::Action(a) => {
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            let n_act = a.actions.len();
-            if n_act >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
-                original_pio_start_action(a, a_pio, hands, small);
-            }
-            for child in &mut a.children {
-                original_pio_init(child, pio, hands, small);
-            }
+    each_decision(node, pio, &mut |a, slot| {
+        if a.actions.len() >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
+            original_pio_start_action(a, slot, hands, small);
         }
-        Node::Chance(ch) => {
-            for child in ch.children_mut().iter_mut() {
-                original_pio_init(child, pio, hands, small);
-            }
-        }
-        _ => {}
-    }
+    });
 }
 
 /// `vrcpps` lanes of `weight = p / (p + 0.07)` in `0x14008f4e0`.

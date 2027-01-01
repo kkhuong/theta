@@ -65,18 +65,7 @@ pub fn v4l_set_strategy_pack(
     if a.strat_sum.len() != n_act * n {
         return false;
     }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
-        return false;
-    }
-    let (c1, c2) = hands[h];
-    let combo = combo_index(c1, c2);
-    let lane = if a.board.len() == 5 {
-        river_strength_pos(&a.board)[combo] as usize
-    } else {
-        combo
-    };
-    if lane >= width {
+    if Lanes::on(&a.board).of(hands[h]).is_none() {
         return false;
     }
     let expect = (3 * n_act - 2) * n;
@@ -124,7 +113,7 @@ pub fn v4l_action0_class_lanes(
 impl V4Large {
     /// Hand `h`'s strategy from the rows `first` on (0: now, `2 * n_act - 1`: the anchor), which hold all actions but the last; `floor`: that one not below 0.
     #[inline]
-    fn hand(&self, first: usize, n: usize, h: usize, out: &mut [f32], floor: bool) {
+    pub(crate) fn hand(&self, first: usize, n: usize, h: usize, out: &mut [f32], floor: bool) {
         let last = out.len() - 1;
         let mut sum = 0.0;
         for k in 0..last {

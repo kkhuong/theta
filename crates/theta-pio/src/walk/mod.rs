@@ -42,7 +42,7 @@ use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
 use crate::iso::{board_swaps, image_card, suit_iso, SuitIso};
-use crate::river_order::{river_cached, river_lock_scatter, RiverEntry, river_published_order, river_removal_on, river_strength_pos};
+use crate::river_order::{river_cached, river_lock_scatter, RiverEntry, river_published_order, river_removal_on};
 use theta_postflop::cards::{combo_index, Card, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
@@ -446,23 +446,6 @@ pub(crate) fn v4_play_held_rows(a: &mut ActionNode, a_pio: &mut PioSlot, hands: 
     }
 }
 
-/// The hands a combo lock freezes: a nonzero byte (1326 bytes in combo order; on the river in strength
-/// order, as `eval::river_lock_scatter` stores them). Was theta-postflop's `fast::combo_lock_mask`.
-pub fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<bool> {
-    let pos = (board.len() == 5).then(|| river_strength_pos(board));
-    hands
-        .iter()
-        .map(|&(a, b)| {
-            let i = combo_index(a, b);
-            let k = match &pos {
-                Some(pos) => pos[i] as usize,
-                None => i,
-            };
-            bytes.get(k).is_some_and(|&x| x != 0)
-        })
-        .collect()
-}
-
 /// Stop after `show_strategy_pp`'s fill on a flop or turn root.
 ///
 /// `Newline` is `putchar('\n')` at `0x1401ebc33`. `Printf` is `ja`
@@ -542,10 +525,12 @@ pub(crate) fn invested_shorts(n: &Node) -> [u16; 2] {
         // node's `+0x2e` is not the first runout.
         Node::Chance(_) => return [0, 0],
     };
-    [
-        inv[0].round().clamp(0.0, 65535.0) as u16,
-        inv[1].round().clamp(0.0, 65535.0) as u16,
-    ]
+    shorts_of(inv)
+}
+
+/// Chips as Pio keeps them in a node: whole, in 16 bits.
+pub(crate) fn shorts_of(invested: [f64; 2]) -> [u16; 2] {
+    invested.map(|x| x.round().clamp(0.0, 65535.0) as u16)
 }
 
 /// `vmaxss` against a running max. A lone NaN is dropped. Two zeros keep
@@ -903,79 +888,31 @@ pub(crate) fn v4_show_anchor(
     dead: &DeadActions,
     large: bool,
 ) {
-    match node {
-        Node::Action(a) => {
-            let n_act = a.actions.len();
-            let n = g.hands[a.player].len();
-            if !a.locked
-                && a.strat_sum.len() == n_act * n
-                && ((2..=16).contains(&n_act) || (large && n_act > 16))
-            {
-                let slot = pio.slot(a.id);
-                let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(&slot));
-                let free: Vec<usize> = (0..n).filter(|&h| lanes.of(g.hands[a.player][h]).is_some_and(|lane| !held.holds(lane))).collect();
-                let mut shown = false;
-                if large {
-                    if let Some(row) = slot
-                        .as_ref()
-                        .and_then(|p| p.v4_large.as_ref())
-                        .filter(|r| r.planes.len() == (3 * n_act - 2) * n)
-                    {
-                        let at = (2 * n_act - 1) * n;
-                        for h in free.iter().copied() {
-                            let mut sum = 0.0f32;
-                            for k in 0..n_act - 1 {
-                                let v = row.planes[at + k * n + h];
-                                a.strat_sum[k * n + h] = v;
-                                sum += v;
-                            }
-                            a.strat_sum[(n_act - 1) * n + h] = (1.0 - sum).max(0.0);
-                        }
-                        shown = true;
-                    }
-                } else if let Some(row) = slot.as_ref().and_then(|p| p.v4.as_ref()) {
-                    let n_word = n_act - 1;
-                    if row.anchor_word.len() == n_word * n && row.anchor_byte.len() == n {
-                        let mut out = [0.0f32; 16];
-                        for h in free.iter().copied() {
-                            if n_act == 2 {
-                                let (w0, w1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
-                                out[0] = w0;
-                                out[1] = w1;
-                            } else {
-                                let mut words = [0u16; 15];
-                                for (k, w) in words.iter_mut().enumerate().take(n_word) {
-                                    *w = row.anchor_word[k * n + h];
-                                }
-                                decode_wide(
-                                    &words[..n_word],
-                                    row.anchor_byte[h],
-                                    &mut out[..n_act],
-                                );
-                            }
-                            for (k, &o) in out.iter().enumerate().take(n_act) {
-                                a.strat_sum[k * n + h] = o;
-                            }
-                        }
-                        shown = true;
-                    }
-                }
-                drop(slot);
-                if shown {
-                    if let Some(m) = dead_mask(dead, a.id, n_act) {
-                        mask_dead_strategy(a, m, n);
-                    }
-                }
-            }
-            for c in a.children.iter_mut() {
-                v4_show_anchor(g, c, pio, dead, large);
-            }
+    // (After every iteration from the 30th on: on one core it took a fifth to a third of a turn's solve on four.)
+    each_decision_at_once(node, pio, &|a, slot| {
+        let (n_act, n) = (a.actions.len(), g.hands[a.player].len());
+        if a.locked || a.strat_sum.len() != n_act * n || n_act < 2 || (!large && n_act > 16) {
+            return;
         }
-        Node::Chance(c) => {
-            for ch in c.children_mut().iter_mut() {
-                v4_show_anchor(g, ch, pio, dead, large);
-            }
+        let Some(stored) = slot.as_ref() else { return };
+        let (small, wide) = (stored.v4.as_ref(), stored.v4_large.as_ref());
+        let small = small.filter(|row| !large && row.anchor_word.len() == (n_act - 1) * n && row.anchor_byte.len() == n);
+        let wide = wide.filter(|row| large && row.planes.len() == (3 * n_act - 2) * n);
+        if small.is_none() && wide.is_none() {
+            return;
         }
-        _ => {}
-    }
+        let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(slot));
+        let mut played = vec![0.0f32; n_act];
+        for h in (0..n).filter(|&h| lanes.of(g.hands[a.player][h]).is_some_and(|lane| !held.holds(lane))) {
+            if let Some(row) = wide {
+                row.hand(2 * n_act - 1, n, h, &mut played, true);
+            } else if let Some(row) = small {
+                played.copy_from_slice(&v4_unpack(n_act, |k| row.anchor_word[k * n + h], row.anchor_byte[h])[..n_act]);
+            }
+            played.iter().enumerate().for_each(|(k, &x)| a.strat_sum[k * n + h] = x);
+        }
+        if let Some(m) = dead_mask(dead, a.id, n_act) {
+            mask_dead_strategy(a, m, n);
+        }
+    });
 }

@@ -133,18 +133,7 @@ pub fn v4_set_strategy_pack(
     if a.strat_sum.len() != n_act * n {
         return;
     }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
-        return;
-    }
-    let (c1, c2) = hands[h];
-    let combo = combo_index(c1, c2);
-    let lane = if a.board.len() == 5 {
-        river_strength_pos(&a.board)[combo] as usize
-    } else {
-        combo
-    };
-    if lane >= width {
+    if Lanes::on(&a.board).of(hands[h]).is_none() {
         return;
     }
     let n_word = n_act - 1;
@@ -182,36 +171,17 @@ pub fn v4_set_strategy_pack(
 /// written at both byte bases. One child stays a null pointer. Seventeen
 /// or more actions stay `None`.
 pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
-    match node {
-        Node::Action(a) => {
-            let a = &mut **a;
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            let n_act = a.actions.len();
-            let n = hands[a.player].len();
-            if (2..=16).contains(&n_act)
-                && !a.locked
-                && a_pio.as_ref().is_none_or(|p| p.v4.is_none())
-                && n > 0
-                && a.strat_sum.len() == n_act * n
-            {
-                a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-                // (What Theta's nodelock shows is in the strategy row already: until 2026-12-26 a first command wrote over it.)
-                if a.strategy_lock().is_none() {
-                    v4_equal_action(a, a_pio, &hands[a.player]);
-                }
-            }
-            for child in &mut a.children {
-                v4_install_build_payload(child, pio, hands);
+    each_decision(node, pio, &mut |a, slot| {
+        let (n_act, n) = (a.actions.len(), hands[a.player].len());
+        let without = slot.as_ref().is_none_or(|p| p.v4.is_none());
+        if (2..=16).contains(&n_act) && !a.locked && without && n > 0 && a.strat_sum.len() == n_act * n {
+            slot.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
+            // (What Theta's nodelock shows is in the strategy row already: until 2026-12-26 a first command wrote over it.)
+            if a.strategy_lock().is_none() {
+                v4_equal_action(a, slot, &hands[a.player]);
             }
         }
-        Node::Chance(c) => {
-            for child in c.children_mut().iter_mut() {
-                v4_install_build_payload(child, pio, hands);
-            }
-        }
-        Node::Fold { .. } | Node::Showdown { .. } => {}
-    }
+    });
 }
 
 /// Lane count from `0x1400b75c0` after `0x1401881a0` expands `*(node)`.
@@ -268,7 +238,7 @@ fn v4_equal_word(n_act: usize) -> u16 {
 }
 
 /// A hand's strategy from its packed words (one for each action but the last) and its selector byte.
-fn v4_unpack(n_act: usize, word: impl Fn(usize) -> u16, byte: u8) -> [f32; 16] {
+pub(crate) fn v4_unpack(n_act: usize, word: impl Fn(usize) -> u16, byte: u8) -> [f32; 16] {
     let mut out = [0.0f32; 16];
     if n_act == 2 {
         (out[0], out[1]) = decode_pair(word(0), byte);
@@ -979,10 +949,6 @@ pub fn v4_lock_copy(
     if n_act <= 1 || (!a.locked && a_pio.as_ref().is_none_or(|p| p.combo_lock.is_none())) {
         return;
     }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
-        return;
-    }
     let n = hands.len();
     if a.strat_sum.len() != n_act * n {
         return;
@@ -991,24 +957,8 @@ pub fn v4_lock_copy(
     if !large && flags & 0x8000_0000 == 0 {
         return;
     }
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let mut take = vec![false; n];
-    for h in 0..n {
-        let (c1, c2) = hands[h];
-        let combo = combo_index(c1, c2);
-        let lane = strength
-            .as_ref()
-            .map(|pos| pos[combo] as usize)
-            .unwrap_or(combo);
-        if lane >= width {
-            continue;
-        }
-        take[h] = a.locked
-            || a_pio
-                .as_ref()
-                .and_then(|p| p.combo_lock.as_ref())
-                .is_some_and(|mask| mask.get(lane).is_some_and(|b| *b != 0));
-    }
+    let (lanes, held) = (Lanes::on(&a.board), HeldLanes::of(a_pio));
+    let take: Vec<bool> = hands.iter().map(|&hand| lanes.of(hand).is_some_and(|lane| a.locked || held.holds(lane))).collect();
     if large {
         snap_v4_large(a, a_pio, n_act, n, &take);
     } else {

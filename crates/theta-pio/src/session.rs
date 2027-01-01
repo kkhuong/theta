@@ -32,7 +32,7 @@ use theta_postflop::cards::{
     rank, suit, Card, NUM_COMBOS,
 };
 use crate::equity::equity_vs;
-use crate::river_order::{river_lock_scatter, river_strength_pos};
+use crate::river_order::river_lock_scatter;
 use crate::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
 use crate::os::{c_strerror, cpu_cycles, host_memory, process_memory};
 #[cfg(test)]
@@ -42,6 +42,7 @@ use theta_postflop::deals::NoDeal;
 use theta_postflop::range::Range;
 use theta_postflop::solver::{average, Game};
 use crate::walk::{
+    class_lanes, rows_on_lanes, shorts_of, Lanes,
     original_pio_diff_lane_count,
     original_pio_set_equal_tree, original_pio_strategy_pp, pio_cfr_diff_lane_count,
     pio_cfr_strategy_pp, StrategyPpStop,
@@ -7577,31 +7578,8 @@ fn append_fresh_strats(
 /// regret block: one row per action, stride `hand_width`. A river lane is
 /// the strength position. A flop or turn lane is the combo index.
 fn pio_cfr_action0_lanes(a: &theta_postflop::tree::ActionNode, hands: &[(Card, Card)]) -> Option<[f32; 169]> {
-    let count = a.actions.len();
-    let n = hands.len();
-    if count < 2 || n == 0 || a.regrets.len() != count * n {
-        return None;
-    }
-    let width = hand_width(&a.board).max(0) as usize;
-    if width == 0 {
-        return None;
-    }
-    let mut packed = vec![0.0f32; count * width];
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    for (h, &(c1, c2)) in hands.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let lane = strength
-            .as_ref()
-            .map(|pos| pos[combo] as usize)
-            .unwrap_or(combo);
-        if lane >= width {
-            continue;
-        }
-        for k in 0..count {
-            packed[k * width + lane] = a.regrets[k * n + h];
-        }
-    }
-    let front = pio_cfr_regret_share(&packed, count, width);
+    let (packed, width) = rows_on_lanes(a, hands, &a.regrets)?;
+    let front = pio_cfr_regret_share(&packed, a.actions.len(), width);
     let mut lanes = [0.0f32; 169];
     let show = width.min(169);
     lanes[..show].copy_from_slice(&front[..show]);
@@ -7618,32 +7596,8 @@ fn original_pio_action0_lanes(
     a: &theta_postflop::tree::ActionNode,
     hands: &[(Card, Card)],
 ) -> Option<[f32; 169]> {
-    let count = a.actions.len();
-    let n = hands.len();
-    if count < 2 || n == 0 || a.strat_sum.len() != count * n {
-        return None;
-    }
-    let width = hand_width(&a.board).max(0) as usize;
-    if width == 0 {
-        return None;
-    }
-    let mut front = vec![0.0f32; width];
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    for (h, &(c1, c2)) in hands.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let lane = strength
-            .as_ref()
-            .map(|pos| pos[combo] as usize)
-            .unwrap_or(combo);
-        if lane >= width {
-            continue;
-        }
-        front[lane] = a.strat_sum[h];
-    }
-    let mut lanes = [0.0f32; 169];
-    let show = width.min(169);
-    lanes[..show].copy_from_slice(&front[..show]);
-    Some(lanes)
+    let (count, n) = (a.actions.len(), hands.len());
+    (count >= 2 && n > 0 && a.strat_sum.len() == count * n).then(|| class_lanes(&Lanes::on(&a.board), hands, 0.0, |h| a.strat_sum[h]))
 }
 
 fn strat_tree_has_wide_action(n: &Node) -> bool {
@@ -8008,12 +7962,7 @@ fn scan_f32(s: &str) -> Option<f32> {
 /// copy. The lane is the strength position, and a blocked combo is not
 /// one. A flop or a turn uses the combo index against `hand_width`.
 fn strategy_lane_live(board: &[Card], combo: usize) -> bool {
-    let lane = if board.len() == 5 {
-        river_strength_pos(board)[combo] as usize
-    } else {
-        combo
-    };
-    lane < hand_width(board) as usize
+    Lanes::on(board).of_combo(combo).is_some()
 }
 
 /// UCRT `%f`. A numeric prefix is kept, including an overflow to Inf.
@@ -8374,8 +8323,7 @@ fn scan_u16_max(s: &str) -> Option<u16> {
 fn icm_terminal_short(n: &Node) -> u16 {
     match n {
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => {
-            let a = invested[0].round().clamp(0.0, 65535.0) as u16;
-            let b = invested[1].round().clamp(0.0, 65535.0) as u16;
+            let [a, b] = shorts_of(*invested);
             a.max(b)
         }
         Node::Action(a) => a.children.iter().map(icm_terminal_short).max().unwrap_or(0),
@@ -10076,8 +10024,7 @@ fn round_up_showdown(root: &Node) -> bool {
     let Node::Showdown { invested, .. } = &child.children[0] else {
         return false;
     };
-    let a = invested[0].round().clamp(0.0, 65535.0) as u16;
-    let b = invested[1].round().clamp(0.0, 65535.0) as u16;
+    let [a, b] = shorts_of(*invested);
     a == b
 }
 

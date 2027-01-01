@@ -17,7 +17,10 @@ impl Lanes {
 
     /// None: a hand without a lane (blocked by the board).
     pub fn of(&self, hand: (Card, Card)) -> Option<usize> {
-        let combo = combo_index(hand.0, hand.1);
+        self.of_combo(combo_index(hand.0, hand.1))
+    }
+
+    pub fn of_combo(&self, combo: usize) -> Option<usize> {
         let at = self.river.as_ref().map_or(combo, |river| usize::from(river.pos[combo]));
         (at < self.width).then_some(at)
     }
@@ -44,10 +47,21 @@ impl HeldLanes {
         HeldLanes(slot.as_ref().and_then(|p| p.combo_lock.clone()))
     }
 
-    /// Whether the hand on the lane keeps its strategy: its byte is not 0, or there is none.
+    /// Whether the hand on the lane keeps its strategy.
     pub fn holds(&self, lane: usize) -> bool {
-        self.0.as_deref().is_some_and(|bytes| bytes.get(lane).copied().unwrap_or(1) != 0)
+        self.0.as_deref().is_some_and(|bytes| lane_held(bytes, lane))
     }
+}
+
+/// Whether a combo lock with these bytes holds the lane: its byte is not 0. (Pio's block is longer than its 1326 bytes and zeroed: a lane past them is free.)
+fn lane_held(bytes: &[u8], lane: usize) -> bool {
+    bytes.get(lane).is_some_and(|&byte| byte != 0)
+}
+
+/// The hands a combo lock freezes. `bytes`: 1326 in combo order, on the river by strength, as `river_lock_scatter` stores them.
+pub fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<bool> {
+    let lanes = Lanes::on(board);
+    hands.iter().map(|&hand| lanes.of(hand).is_some_and(|lane| lane_held(bytes, lane))).collect()
 }
 
 /// What a v4 walk learns from at a decision at time `t`: the value of each action for every hand, and the matchups (`gate`).
@@ -101,6 +115,21 @@ pub(crate) fn each_decision(node: &mut Node, pio: &PioNodes, f: &mut impl FnMut(
         }
         Node::Chance(c) => c.children_mut().iter_mut().for_each(|child| each_decision(child, pio, f)),
         Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+/// [`each_decision`] on all cores before the river, in no order: `f` changes nothing but its own decision.
+pub(crate) fn each_decision_at_once(node: &mut Node, pio: &PioNodes, f: &(impl Fn(&mut ActionNode, &mut PioSlot) + Sync)) {
+    let below = |child: &mut Node| each_decision_at_once(child, pio, f);
+    match node {
+        Node::Action(a) if a.board.len() < 5 => {
+            let mut slot = pio.slot(a.id);
+            f(a, &mut slot);
+            drop(slot);
+            a.children.par_iter_mut().for_each(below);
+        }
+        Node::Chance(c) => c.children_mut().par_iter_mut().for_each(below),
+        river => each_decision(river, pio, &mut |a, slot| f(a, slot)),
     }
 }
 
@@ -180,25 +209,24 @@ pub(crate) fn play_equally(
     }
 }
 
-/// The rows of a flop or turn decision by lane, from `stored` (a row per action, a number per hand); None on another street, or without them.
-pub(crate) fn rows_by_lane(a: &ActionNode, hands: &[Vec<(Card, Card)>; 2], stored: &[f32]) -> Option<(Vec<f32>, usize)> {
-    let (n_act, width) = (a.actions.len(), hand_width(&a.board));
-    if !matches!(a.board.len(), 3 | 4) || n_act < 2 || a.player > 1 || width <= 0 {
+/// The rows of a decision by lane, from `stored` (a row per action, a number per hand of `mine`), and their width; None without them.
+pub(crate) fn rows_on_lanes(a: &ActionNode, mine: &[(Card, Card)], stored: &[f32]) -> Option<(Vec<f32>, usize)> {
+    let (n_act, n, lanes) = (a.actions.len(), mine.len(), Lanes::on(&a.board));
+    if n_act < 2 || n == 0 || stored.len() != n_act * n {
         return None;
     }
-    let (mine, width) = (&hands[a.player], width as usize);
-    let n = mine.len();
-    if n == 0 || stored.len() != n_act * n {
-        return None;
-    }
-    let mut rows = vec![0.0f32; n_act * width];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = combo_index(c1, c2);
-        if at < width {
-            (0..n_act).for_each(|k| rows[k * width + at] = stored[k * n + h]);
+    let mut rows = vec![0.0f32; n_act * lanes.width];
+    for (h, &hand) in mine.iter().enumerate() {
+        if let Some(lane) = lanes.of(hand) {
+            (0..n_act).for_each(|k| rows[k * lanes.width + lane] = stored[k * n + h]);
         }
     }
-    Some((rows, width))
+    Some((rows, lanes.width))
+}
+
+/// [`rows_on_lanes`] of a flop or turn decision; None on another street.
+pub(crate) fn rows_by_lane(a: &ActionNode, hands: &[Vec<(Card, Card)>; 2], stored: &[f32]) -> Option<(Vec<f32>, usize)> {
+    (matches!(a.board.len(), 3 | 4) && a.player <= 1).then(|| rows_on_lanes(a, &hands[a.player], stored))?
 }
 
 /// [`rows_by_lane`] of a decision that `show_strategy_pp` prints: seven actions at the most, and a lane for every combo.
