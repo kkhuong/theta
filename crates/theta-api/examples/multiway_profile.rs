@@ -1,10 +1,10 @@
 //! Where a 3-way solve's time goes (results/3way_speed_2026-12-21): builds the spot as the operation does (16-bit
-//! storage and suit isomorphism as the JSON asks), times ITERS solver iterations on one thread, then walks the tree
+//! storage and suit isomorphism as the JSON asks), times ITERS solver iterations on THREADS threads (default one), then walks the tree
 //! once per traverser with the reaches the solver passes (current strategies) and times every terminal evaluation
 //! by kind (not sampled). The terminals' share of an iteration is their total over the iteration's time; the rest is
 //! the walk (regret matching, 16-bit decode / encode, the regret update, dealing cards, buffers).
 //!
-//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS]`
+//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS] [THREADS]`
 //!
 //! Prints the iterations' times, the terminal counts and microseconds per evaluation by kind, the kernels' total
 //! per walk and their share, and a fingerprint of the regrets after the iterations (to check that two builds agree).
@@ -114,6 +114,7 @@ fn fingerprint(node: &Node, h: &mut u64) {
 fn main() {
     let path = std::env::args().nth(1).expect("spot.json");
     let iters: usize = std::env::args().nth(2).and_then(|x| x.parse().ok()).unwrap_or(3);
+    let threads: usize = std::env::args().nth(3).and_then(|x| x.parse().ok()).unwrap_or(1);
     let args: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let p = parse(&args).unwrap();
     let compress = args.get("compress").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -121,7 +122,7 @@ fn main() {
     if args.get("isomorphism").and_then(|v| v.as_bool()) == Some(false) {
         cfg.iso_swaps = [false; 6];
     }
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     pool.install(|| {
         let t0 = Instant::now();
         let mut g = Game::new_with(cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
@@ -143,7 +144,7 @@ fn main() {
         }
         let mut h = 0xcbf29ce484222325u64;
         fingerprint(&g.root, &mut h);
-        println!("iterations (s, one thread): {:?}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>());
+        println!("iterations (s, {threads} threads): {:?}, all {:.4}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>(), times.iter().sum::<f64>());
         println!("fingerprint of the regrets and sums after {iters}: {h:016x}");
         let t0 = Instant::now();
         let (ev, gain) = g.exploitability();

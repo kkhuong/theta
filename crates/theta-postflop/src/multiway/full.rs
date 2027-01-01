@@ -258,9 +258,9 @@ mod tests {
             .unwrap();
             assert_eq!((f.ev.len(), f.gains.len(), f.with.storage.as_str()), (n, n, "f32"), "{what}");
             if prizes {
-                // Prize money of the players in the hand: never more than the pool, back through the record's own units.
+                // Prize money of the players in the hand: never more than the pool (four players share all of it: to f32 rounding), back through the record's own units.
                 let money: f64 = (0..n).map(|p| f.ev_total[p] * f.swing[p] / pot + f.lose[p]).sum();
-                assert!(money > 0.0 && money < 100.0, "{what}: {money}");
+                assert!(money > 0.0 && money < 100.0 + 1e-4, "{what}: {money}");
                 assert!(f.chip_ev.as_ref().unwrap().iter().flatten().all(|x| x.is_finite()));
             } else {
                 for t in [&f.ev_total, &f.checkdown_total] {

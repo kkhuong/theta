@@ -8,9 +8,9 @@
 //! ```
 //!
 //! where `u_i` depends only on the weak order of the hands of the players still in (who beats whom).
-//! Three evaluators:
+//! The evaluators:
 //!
-//! - `brute`: the sum as written, any number of players: O(n^(N-1)) per hand. Tests and 4-way spots.
+//! - `brute`: the sum as written, any number of players: O(n^(N-1)) per hand. Tests only.
 //! - `fast` (2 or 3 players): when `u_i` depends only on how `h` compares with each opponent (always
 //!   true for chip EV, with side pots and rake: a player's winnings only depend on the pots they win),
 //!   the value is `sum_{a,c} U[a][c] * mass(b in a, c in c)` over the classes (weaker, tied, stronger
@@ -19,6 +19,8 @@
 //!   in strength order (`sweep_u`), so a hand costs O(1) plus its ~4 (n_j + n_k) / 47 touching hands.
 //!   When only one opponent's comparison matters (the other folded; the traverser folded), `two_way`:
 //!   O(1) plus ~4 n_d / 47 per hand. Since 2026-12-16; the kernel before is `reference.rs`.
+//! - `four.rs` (4 players, the same kind of payoff): one sweep per pot over the masses of the three opponents' deals.
+//! - `ordered.rs` (4 players, any payoff): `four.rs` for its part by class, and O(n) per hand for the rest.
 //! - `semi` (3 players in, any payoff: ICM, bounties, FGS): the `sweep_u` value for the payoff with
 //!   b < c, plus the masses of ordered pairs (b > c, b = c) that correct it, from one merged sweep of
 //!   the two opponents (`PairSweep`); the traverser folded: `folded_showdown`, the same way.
@@ -29,7 +31,12 @@
 
 use crate::multiway::payoff::code_of;
 
+mod four;
+#[cfg(test)]
+mod four_tests;
+mod ordered;
 mod reference;
+mod triples;
 
 /// Everything a terminal evaluation needs.
 pub struct Terminal<'a> {
@@ -313,8 +320,10 @@ impl std::ops::Deref for Opponents {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Route {
     Brute,
-    /// Four players, chip EV (`four`).
-    Four,
+    /// Four players, chip EV (`four.rs`): the payoff by the classes of the three opponents.
+    Four { u: four::ByClass },
+    /// Four players, any payoff (`ordered.rs`): its part by class, and the rest by pairs.
+    Ordered { u: four::ByClass },
     /// Two players (`heads_up`).
     HeadsUp,
     /// One opponent's comparison matters (`two_way`): the live opponent, the other, the payoff by class.
@@ -497,7 +506,10 @@ impl Terminal<'_> {
     pub fn route(&self, kind: Kind) -> Route {
         match kind {
             Kind::Brute => Route::Brute,
-            Kind::Fast if self.n() == 4 && self.separable4() => Route::Four,
+            Kind::Fast if self.n() == four::OPPONENTS + 1 => match self.payoff_by_three_classes() {
+                (u, true) => Route::Four { u },
+                (u, false) => Route::Ordered { u },
+            },
             _ if self.n() > 3 => Route::Brute,
             Kind::Fast if self.separable() => self.fast_route(),
             Kind::Fast if self.n() == 3 && self.folded.iter().all(|f| !f) => self.semi_route(),
@@ -515,7 +527,8 @@ impl Terminal<'_> {
     pub fn eval_routed(&self, route: &Route, out: &mut [f32]) {
         match *route {
             Route::Brute => self.brute(out),
-            Route::Four => self.four(out),
+            Route::Four { u } => self.sweep_four(&u, |h, v| out[h] = v as f32),
+            Route::Ordered { u } => self.any_four(&u, |h, v| out[h] = v as f32),
             Route::HeadsUp => self.heads_up(out),
             Route::TwoWay { l, d, om } => self.two_way(out, l as usize, d as usize, om),
             Route::Sweep { j, k, u } => self.sweep_u(j as usize, k as usize, &u, |h, v| out[h] = v as f32),
@@ -597,18 +610,22 @@ impl Terminal<'_> {
 
     /// Brute force over all opponents' hands.
     pub fn brute(&self, out: &mut [f32]) {
+        self.brute_values(|h, v| out[h] = v as f32)
+    }
+
+    fn brute_values(&self, mut emit: impl FnMut(usize, f64)) {
         let n = self.n();
         let cc = combo_cards_table();
         let opp = self.opponents();
-        for (h, o) in out.iter_mut().enumerate() {
-            let ch = self.hands[self.trav][h] as usize;
+        for (h, &ch) in self.hands[self.trav].iter().enumerate() {
+            let ch = ch as usize;
             let (a, b) = cc[ch];
             let used = 1u64 << a | 1u64 << b;
             let mut s = vec![None; n];
             if !self.folded[self.trav] {
                 s[self.trav] = Some(self.strength[ch] as u32);
             }
-            *o = self.brute_rec(&opp, 0, used, &mut s) as f32;
+            emit(h, self.brute_rec(&opp, 0, used, &mut s));
         }
     }
 
@@ -1494,167 +1511,36 @@ impl Terminal<'_> {
         PAIRS.with(|t| *t.borrow_mut() = Some(ps));
     }
 
-    /// Four players: whether the traverser's payoff depends only on how its hand compares with each
-    /// opponent's (chip EV), checked on every weak order.
-    pub fn separable4(&self) -> bool {
-        let opp = self.opponents();
-        let me = if self.folded[self.trav] { None } else { Some(4u32) };
+    /// Four players: the traverser's payoff by the classes of the three opponents' hands (`payoff_by_class`), and whether
+    /// that is all of it. Where it depends on more (ICM, bounties), each cell is what most of its orders pay: the fewer
+    /// orders pay something else, the less is left for `ordered.rs`.
+    fn payoff_by_three_classes(&self) -> (four::ByClass, bool) {
         // Opponent classes: weaker {1, 2, 3}, tie {4}, stronger {5, 6, 7}.
-        let class: [&[u32]; 3] = [&[1, 2, 3], &[4], &[5, 6, 7]];
-        for x in 0..3 {
-            for y in 0..3 {
-                for z in 0..3 {
-                    let mut first = None;
-                    for &a in class[x] {
-                        for &b in class[y] {
-                            for &c in class[z] {
-                                let mut st = [None; 4];
-                                st[self.trav] = me;
-                                for (o, v) in opp.iter().zip([a, b, c]) {
-                                    st[*o] = (!self.folded[*o]).then_some(v);
-                                }
-                                let v = self.u(&st);
-                                match first {
-                                    None => first = Some(v),
-                                    Some(f) if f != v => return false,
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        true
-    }
-
-    /// Four players, separable payoff: condition on the last opponent's hand d. For each d, the other two
-    /// opponents' reaches lose the hands touching d, and the 3-player fast path runs once per class of d
-    /// relative to h (d weaker, tied, stronger: the payoff table sliced accordingly); each hand takes the
-    /// slice of its own class. O(n_d x 3 x n x 52) per terminal.
-    pub fn four(&self, out: &mut [f32]) {
+        const CLASS: [&[u32]; 3] = [&[1, 2, 3], &[4], &[5, 6, 7]];
         let opp = self.opponents();
-        // Condition on the opponent with the fewest live hands.
-        let l = *opp.iter().min_by_key(|&&p| self.reach[p].iter().filter(|&&x| x != 0.0).count()).unwrap();
-        let rest: Vec<usize> = opp.iter().copied().filter(|&p| p != l).collect();
-        let view = [self.trav, rest[0], rest[1]];
-        let hands3: Vec<Vec<u16>> = view.iter().map(|&p| self.hands[p].clone()).collect();
-        let folded3: Vec<bool> = view.iter().map(|&p| self.folded[p]).collect();
-        let order3: Option<Vec<Vec<u32>>> = self.order.map(|o| view.iter().map(|&p| o[p].clone()).collect());
-        // Three tables for the 3-player view (players 0 = traverser, 1, 2), d weaker / tied / stronger than h.
-        let n4 = 4;
-        let mut tables = vec![vec![0f32; crate::multiway::payoff::codes(3) * 3]; 3];
-        let reps: [Option<u32>; 4] = [None, Some(1), Some(2), Some(3)];
-        for (cls, table) in tables.iter_mut().enumerate() {
-            for &a in &reps {
-                for &b in &reps {
-                    for &c in &reps {
-                        let s3 = [a, b, c];
-                        // Consistent with folds; the traverser's strength (when in) decides d's.
-                        if (0..3).any(|i| folded3[i] != s3[i].is_none()) {
-                            continue;
-                        }
-                        let mut st = [None; 4];
-                        for i in 0..3 {
-                            st[view[i]] = s3[i].map(|v| 2 * v);
-                        }
-                        let base = a.map_or(4, |v| 2 * v);
-                        st[l] = (!self.folded[l]).then_some(match cls {
-                            0 => base - 1,
-                            1 => base,
-                            _ => base + 1,
-                        });
-                        let code3 = code_of(&s3);
-                        for i in 0..3 {
-                            table[code3 * 3 + i] = self.table[code_of(&st) * n4 + view[i]];
-                        }
-                    }
-                }
+        let value = |strengths: [u32; four::OPPONENTS]| {
+            let mut s = [None; four::OPPONENTS + 1];
+            s[self.trav] = (!self.folded[self.trav]).then_some(4);
+            for (&o, x) in opp.iter().zip(strengths) {
+                s[o] = (!self.folded[o]).then_some(x);
             }
-        }
-        use rayon::prelude::*;
-        let cc = combo_cards_table();
-        let n_out = out.len();
-        let trav_hands = &self.hands[self.trav];
-        let classes = if self.folded[l] { 1 } else { 3 };
-        // One conditioning hand d: its contribution to every traverser hand.
-        let one = |di: usize, acc: &mut Vec<f64>, tmp: &mut Vec<Vec<f32>>| {
-            let cd = self.hands[l][di];
-            let rd = self.reach[l][di];
-            if rd == 0.0 {
-                return;
-            }
-            let (d1, d2) = cc[cd as usize];
-            let dm = 1u64 << d1 | 1u64 << d2;
-            let masked: Vec<Vec<f32>> = rest
-                .iter()
-                .map(|&p| {
-                    self.hands[p]
-                        .iter()
-                        .zip(self.reach[p])
-                        .map(|(&c, &r)| {
-                            let (a, b) = cc[c as usize];
-                            if dm & (1u64 << a | 1u64 << b) != 0 { 0.0 } else { r }
-                        })
-                        .collect()
-                })
-                .collect();
-            if masked.iter().any(|m| m.iter().all(|&x| x == 0.0)) {
-                return;
-            }
-            let empty: Vec<f32> = vec![];
-            let refs: Vec<&[f32]> = vec![&empty, &masked[0], &masked[1]];
-            for (cls, t) in tmp.iter_mut().enumerate().take(classes) {
-                let term = Terminal {
-                    trav: 0,
-                    hands: &hands3,
-                    strength: self.strength,
-                    n_strength: self.n_strength,
-                    reach: &refs,
-                    table: &tables[cls],
-                    folded: &folded3,
-                    board: self.board | dm,
-                    order: order3.as_deref(),
-                };
-                term.fast(t);
-            }
-            let sd = self.strength[cd as usize];
-            for (h, a) in acc.iter_mut().enumerate() {
-                let ch = trav_hands[h] as usize;
-                let (h1, h2) = cc[ch];
-                if dm & (1u64 << h1 | 1u64 << h2) != 0 {
-                    continue;
-                }
-                let cls = if classes == 1 {
-                    0
-                } else {
-                    let sh = self.strength[ch];
-                    if sd < sh { 0 } else if sd == sh { 1 } else { 2 }
-                };
-                *a += rd as f64 * tmp[cls][h] as f64;
-            }
+            self.u(&s)
         };
-        let nd = self.hands[l].len();
-        let acc: Vec<f64> = (0..nd)
-            .into_par_iter()
-            .with_min_len(8)
-            .fold(
-                || (vec![0f64; n_out], vec![vec![0f32; n_out]; 3]),
-                |(mut acc, mut tmp), di| {
-                    one(di, &mut acc, &mut tmp);
-                    (acc, tmp)
-                },
-            )
-            .map(|(acc, _)| acc)
-            .reduce(|| vec![0f64; n_out], |mut a, b| {
-                for (x, y) in a.iter_mut().zip(b) {
-                    *x += y;
-                }
-                a
-            });
-        for (o, a) in out.iter_mut().zip(acc) {
-            *o = a as f32;
+        let orders = |x: &'static [u32], y: &'static [u32], z: &'static [u32]| -> Vec<f64> {
+            x.iter().flat_map(|&a| y.iter().flat_map(move |&b| z.iter().map(move |&c| [a, b, c]))).map(value).collect()
+        };
+        let most = |of: &[f64]| *of.iter().max_by_key(|x| of.iter().filter(|y| y == x).count()).expect("every cell has an order");
+        let mut exact = true;
+        let mut cell = |of: Vec<f64>| {
+            exact &= of.iter().all(|x| *x == of[0]);
+            most(&of)
+        };
+        if self.folded[self.trav] {
+            // There is nothing to compare with: one cell.
+            return ([[[cell(orders(CLASS[0], CLASS[0], CLASS[0])); 3]; 3]; 3], exact);
         }
+        let u = CLASS.map(|x| CLASS.map(|y| CLASS.map(|z| cell(orders(x, y, z)))));
+        (u, exact)
     }
 }
 
@@ -1662,7 +1548,7 @@ impl Terminal<'_> {
 mod tests {
     use super::*;
 
-    fn rng(state: &mut u64) -> u64 {
+    pub(super) fn rng(state: &mut u64) -> u64 {
         *state ^= *state << 13;
         *state ^= *state >> 7;
         *state ^= *state << 17;
