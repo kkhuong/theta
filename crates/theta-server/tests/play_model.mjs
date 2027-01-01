@@ -24,7 +24,7 @@ eq('read: none, spaces and separators', M.parseBlinds(' 1,000 / 2,000 '), { sb: 
 eq('read: sb over bb is not blinds', M.parseBlinds('200/100'), null);
 eq('read: parts of a chip are not rounded', M.parseBlinds('0.5/1(0.125)'), null);
 eq('read: as live rooms write it', M.parseBlinds('1000/2000/2000'), { sb: 1000, bb: 2000, ante: 2000, ante_type: 'bb' });
-eq('a size typed', ['1,5', '2.25', '7bb', '1,000', '1.000', 'x', ''].map((t) => M.parseSize(t, 'bb', 100)), [150, 225, 700, 100000, NaN, NaN, NaN]);
+eq('a size typed', ['1,5', '2.25', '7bb', '1,000', '1.000', 'x', ''].map((t) => M.parseSize(t, 'bb', 100)), [NaN, 225, 700, 100000, 100, NaN, NaN]);
 eq('read: half typed is not blinds', M.parseBlinds('100/'), null);
 eq('read: two different antes are not blinds', M.parseBlinds('100(25)/200(50)'), null);
 for (const l of [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }, { sb: 10, bb: 20, ante: 0, ante_type: 'none' }, { sb: 300, bb: 600, ante: 75, ante_type: 'regular' }]) {
@@ -33,7 +33,7 @@ for (const l of [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }, { sb: 10, bb: 
 eq('session blinds: live', M.sessionBlinds('live'), '100/200(200)');
 eq('session blinds: online', M.sessionBlinds('online'), '100(25)/200(25)');
 eq('session blinds: none', M.sessionBlinds('none'), '100/200');
-eq('session blinds: custom BB ante 0.5bb', M.sessionBlinds('custom', { anteBb: 0.5, anteType: 'bb' }), '100/200(100)');
+eq('session blinds: custom BB ante 0.5bb', M.sessionBlinds('custom', { anteBb: 0.5, anteType: 'bb' }), '100/200 BB ante 100');
 
 // Levels from CSV, compact lines and JSON.
 eq('csv with a header', M.parseLevels('sb,bb,ante,ante_type\n10,20,0,none\n15,30,30,bb\n20,40,5,regular').levels,
@@ -47,6 +47,8 @@ eq('no levels is an error', !!err, true);
 // Nothing about an ante is assumed.
 const refused = (t) => { try { M.parseLevels(t); return 'taken'; } catch (e) { return e.message; } };
 eq('a level without its ante, or without who posts it', ['10,20', '[{"sb": 10, "bb": 20}]', '10,20,5', '10,20,5,none', '[{"sb": 10, "bb": 20, "ante": 5}]'].map((t) => /(say the ante|without its type)/.exec(refused(t))?.[0]), ['say the ante', 'say the ante', 'without its type', 'without its type', 'without its type']);
+eq('csv with thousands', M.parseLevels('1,000, 2,000, 2,000, bb\n1500\t3,000\t3000\tbb').levels, [{ sb: 1000, bb: 2000, ante: 2000, ante_type: 'bb' }, { sb: 1500, bb: 3000, ante: 3000, ante_type: 'bb' }]);
+for (const [t, part] of [['1,000,2,000,2,000', 'blinds must be'], ['12,5; 25; 0', 'Use a point for decimals: 12.5.'], ['100/200(25)', 'Who posts the ante of 25'], ['10,x,0', '"x" is not a number'], ['10,20,0\nfoo,bar', 'blinds are numbers']]) eq(`refused: ${t}`, refused(t).includes(part), true);
 eq('levels as csv round trip', M.parseLevels(M.levelsCsv([{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }])).levels, [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }]);
 
 // The levels table and the match request.
@@ -61,7 +63,7 @@ eq('all rows', M.levelRows({ ...form, levels: Array(12).fill(live[0]) }, { all: 
 eq('problem: stack', M.matchProblem({ ...form, stack: 40000 }), 'Starting stack: at most 32,767 chips');
 eq('problem: half a hand', M.matchProblem({ ...form, pace: 'hands', every: 2.5 }), 'Hands per level: a whole number');
 eq('problem: none', M.matchProblem(form), null);
-eq('a custom ante is asked for', [{}, { anteBb: 0.2 }, { anteBb: 0.2, anteType: 'bb' }, { anteBb: 0 }].map((x) => [M.sessionProblem({ stackBb: 40, ante: 'custom', anteBb: '', anteType: '', ...x }), M.sessionBlinds('custom', x)]), [['Ante: enter its size, 0 for none', '100/200(?)'], ['Ante: choose who posts it', '100/200(?)'], [null, '100/200(40)'], [null, '100/200']]);
+eq('a custom ante is asked for', [{}, { anteBb: 0.2 }, { anteBb: 0.2, anteType: 'bb' }, { anteBb: 0 }].map((x) => [M.sessionProblem({ stackBb: 40, ante: 'custom', anteBb: '', anteType: '', ...x }), M.sessionBlinds('custom', x)]), [['Ante: enter its size, 0 for none', '100/200(?)'], ['Ante: choose who posts it', '100/200(?)'], [null, '100/200 BB ante 40'], [null, '100/200']]);
 eq('problem: session stack', M.sessionProblem({ stackBb: 5, ante: 'none' }), 'Stack: 10 to 200bb');
 const requests = {
   match_time: M.matchArgs(form),

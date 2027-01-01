@@ -2,7 +2,7 @@
 // requests), amounts in bb or chips, bet sizes in theta's notation (bNN, rNN), the bet panel's chips and its
 // size state, the seat map of a table of any size (desktop oval and phone felt) and the tags under the seats.
 // play.js draws it; tests/play_model.mjs drives it in node (tests/play_model.rs).
-import { amountIn, blindsOf, readBlinds } from './typed.js';
+import { amountIn, blindsOf, readAmount, readBlinds } from './typed.js';
 
 // ---------- numbers and amounts ----------
 
@@ -94,14 +94,15 @@ export function parseLevels(text) {
     if (['regular', 'each', 'all'].includes(s)) return 'regular';
     throw new Error(`ante type "${x}" (none, regular, bb, bb_ante_first)`);
   };
-  const size = (x, where) => { if (String(x ?? '').trim() === '') throw new Error(`${where}: say the ante, 0 for none`); return Number(x); };
+  const amount = (x, where) => { const { value, why } = readAmount(x); if (why !== undefined || value === null) throw new Error(`${where}: ${why ?? 'a blind is missing.'}`); return value; };
+  const size = (x, where) => { if (String(x ?? '').trim() === '') throw new Error(`${where}: say the ante, 0 for none`); return amount(x, where); };
   if (t.startsWith('[') || t.startsWith('{')) {
     const v = JSON.parse(t);
     const list = Array.isArray(v) ? v : v.levels;
     if (!Array.isArray(list) || !list.length) throw new Error('no levels in the JSON');
     const levels = list.map((l, i) => {
       if (typeof l === 'string') { const p = parseBlinds(l); if (!p) throw new Error(`level ${i + 1}: "${l}"`); return p; }
-      const sb = Number(l.sb); const bb = Number(l.bb); const ante = size(l.ante, `level ${i + 1}`);
+      const sb = amount(l.sb, `level ${i + 1}`); const bb = amount(l.bb, `level ${i + 1}`); const ante = size(l.ante, `level ${i + 1}`);
       if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`level ${i + 1}: blinds must be positive with sb <= bb`);
       return { sb, bb, ante, ante_type: ante > 0 ? typeOf(l.ante_type, ante) : 'none' };
     });
@@ -119,12 +120,13 @@ export function parseLevels(text) {
     if (!s || s.startsWith('#')) continue;
     const compact = parseBlinds(s);
     if (compact) { levels.push(compact); continue; }
-    const f = s.split(/[,;\t]/).map((x) => x.trim());
-    if (!(f.length >= 2 && f[0] !== '' && Number.isFinite(Number(f[0])))) {
-      if (!levels.length) continue; // a header
-      throw new Error(`"${s}": blinds are numbers`);
-    }
-    const sb = Math.round(Number(f[0])); const bb = Math.round(Number(f[1])); const ante = Math.round(size(f[2], `"${s}"`));
+    // (Columns: with a space after each comma between them, a bare one stands between thousands.)
+    const f = s.split(/[;\t]/.test(s) ? /[;\t]/ : /,\s/.test(s) ? /,\s+/ : ',').map((x) => x.trim());
+    const number = /^[$€£]?[\d.]/.test(f[0]);
+    if (!number && !levels.length) continue; // a header
+    if (!number) throw new Error(`"${s}": blinds are numbers`);
+    if (f.length < 2) readBlinds(s); // (Says what is not read in it.)
+    const sb = Math.round(amount(f[0], `"${s}"`)); const bb = Math.round(amount(f[1], `"${s}"`)); const ante = Math.round(size(f[2], `"${s}"`));
     if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`"${s}": blinds must be positive with sb <= bb`);
     levels.push({ sb, bb, ante, ante_type: ante > 0 ? typeOf(f[3], ante) : 'none' });
   }

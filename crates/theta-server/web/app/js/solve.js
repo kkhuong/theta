@@ -276,13 +276,7 @@ async function solveMc(run) {
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
     : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
-  run.session = await live.create(create);
-  run.created = Date.now();
-  run.state = 'building';
-  emit('state');
-  remember();
-  const opened = await waitIdle(run.session, run, { onTick: () => emit('progress') });
-  run.deals = opened.deals;
+  run.deals = (await begin(run, create)).deals;
   if (spot.open) {
     // An opened file: show it as it is; the user samples more with Continue.
     run.state = 'idle';
@@ -291,6 +285,16 @@ async function solveMc(run) {
   const deals = await defaultDeals(spot);
   await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
   run.saved = false;
+}
+
+/** Begins the session of a run and waits until it has done what it was created for. Resolves to its status. */
+async function begin(run, create) {
+  run.session = await live.create(create);
+  run.created = Date.now();
+  run.state = 'building';
+  emit('state');
+  remember();
+  return waitIdle(run.session, run, { onTick: () => emit('progress') });
 }
 
 const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : SOLVER.deals);
@@ -302,15 +306,10 @@ async function solveValued(run, work) {
   run.target = iterations;
   run.userTarget = !!spot.targetCi;
   run.valuing = true;
-  run.session = await live.create({
+  const status = await begin(run, {
     ...spot.args, engine: 'monte_carlo', iterations, threads: Number(settings.get('threads')) || 0, work, autosave_seconds: 0, mode: spot.mode || studyMode(),
     ...(spot.targetCi ? { target_ci: spot.targetCi, ci_interval: Math.max(500_000, Math.round(iterations / 20)) } : {}),
   });
-  run.created = Date.now();
-  run.state = 'building';
-  emit('state');
-  remember();
-  const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
   run.revision = status.revision;
   run.deals = status.deals;
   run.cancelled = !!run.cancelled;
