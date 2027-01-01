@@ -346,6 +346,13 @@ One round alone, the rest played as trained (120 lines each):
    A file of lessons now has one source, its settings beside it, and is never added to by another; a run stops at the first wrong or torn lesson; the made-up ranges hold more pat hands, a quarter of the lessons being the trained strategy's own play up to draw 2.
 4. **Speed, spots solved to some 0.4% of the pot (60 passes):** an RTX 4090 41,000 an hour ($0.89), an M3 Pro beside a training some 2,400, four cores some 3,000. Four fifths of the card's time go to small steps between the products, so a native kernel that joins them has most to win; `torch.compile` made it slower, 16-bit products were not tried.
 
+## Think-through, draw 1 with a net (2027-01-01)
+
+1. **Who else uses this?** `table/duel.rs` can now stop after a round (`laid_until`); everyone else lays out to the end as before. `net.rs` is the one place that reads and runs a net, `table/draw_one.rs` solves with it, `draw_one.rs` and the example `grade_draw_one` say how good that is. Nothing in Study uses it yet.
+2. **Same logic twice?** The net is written in Python, where it is trained, and here. Each file brings a spot with its answer, and a reader that does not find it again refuses the file. Ranges, pots and values of a spot are put in the net's terms in one place (`Place::asked`, `Place::answer`), for lessons and for questions.
+3. **Silent mistakes:** players swapped between the tree and the net (both put the first to act first, and a start in the middle of the round is refused); a net wrong about what follows, which the solver cannot see, as it reckons its own loss by the net too. So `Grader` solves all 144 spots that follow without the net and counts the loss by those.
+4. **Limits:** two deep players. A perfect opponent's gain after draw 2 is left out of the grade: those spots are themselves some 0.06% from solved.
+
 ## Think-through, the card's solver in this program (2027-01-01)
 
 1. **Why?** In PyTorch four fifths of a card's time go to small steps between products. `table/card.rs` does a whole round of betting in one thread for each bucket, and a showdown row by row as the processor does. It is CubeCL: one source for CUDA, Vulkan and Metal.

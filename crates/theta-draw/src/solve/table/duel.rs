@@ -10,8 +10,9 @@ use super::rest::Place;
 use super::spec::{after, bets, Detail, Pots, TableSpec};
 use super::strategy::{normalise, TableStrategy};
 use super::view::View;
-use crate::rules::{side_pots, Hand};
+use crate::rules::{side_pots, Hand, Street};
 use std::sync::{Arc, Mutex, MutexGuard};
+use theta_runtime::error::Error;
 use theta_runtime::resources::threads;
 
 /// Every bucket is held at least this much of the time. An average strategy counts only what a player brings, so without it
@@ -32,6 +33,15 @@ pub(super) struct End {
 pub(super) enum Way {
     On(usize),
     Over(End),
+    /// To what is not laid out: a [`Leaf`].
+    Leaf(usize),
+}
+
+/// A spot where the tree stops though the hand goes on, and the players' chips in it.
+struct Leaf {
+    hand: Hand,
+    pot: f32,
+    paid: [f32; 2],
 }
 
 pub(super) struct Node {
@@ -88,6 +98,11 @@ pub(super) struct Duel {
     pub ranges: [Vec<f32>; 2],
     /// Ways the other's whole range takes no more than this are not walked. What is known of them does not fade then.
     pub skips: f32,
+    /// The last round laid out, with its draw.
+    until: Street,
+    leaves: Vec<Leaf>,
+    /// What each leaf is worth to every bucket of the two, in its pots, against the part of the other's range it can meet.
+    beyond: Vec<[Vec<f32>; 2]>,
 }
 
 /// A strategy for the rest of the hand at `at`, of whom a perfect opponent wins no more than `target` of the pot on
@@ -114,6 +129,27 @@ pub(in crate::solve) fn worth(
     Ok((duel.worth(false), off))
 }
 
+/// What many spots of one game are worth after `passes` passes, on the graphics card where this program has one built in.
+pub(in crate::solve) fn worth_of_many(
+    spec: &TableSpec,
+    spots: &[&Place],
+    passes: u32,
+) -> Result<Vec<[Vec<f32>; 2]>, Error> {
+    /// What a card of 24 GB has room for.
+    #[cfg(feature = "gpu-cubecl")]
+    const AT_ONCE: usize = 128;
+    #[cfg(feature = "gpu-cubecl")]
+    let all = spots
+        .chunks(AT_ONCE)
+        .map(|some| super::card::worth_all(spec, some, passes));
+    #[cfg(not(feature = "gpu-cubecl"))]
+    let all = spots
+        .iter()
+        .map(|at| Ok(vec![worth(spec, at, 0.0, passes)?]));
+    let all: Vec<_> = all.collect::<Result<Vec<_>, Error>>()?;
+    Ok(all.into_iter().flatten().map(|x| x.0).collect())
+}
+
 /// The solved rest, after how many passes, and what a perfect opponent still wins of the pot.
 fn solved(
     spec: &TableSpec,
@@ -137,6 +173,11 @@ fn solved(
 
 impl Duel {
     pub fn new(spec: &TableSpec, at: &Place) -> Result<Duel, SolveError> {
+        Self::laid_until(spec, at, Street::Draw3)
+    }
+
+    /// Only the rounds to `until`. What comes after is a leaf, and someone else has to say what it is worth ([`Self::know`]).
+    pub fn laid_until(spec: &TableSpec, at: &Place, until: Street) -> Result<Duel, SolveError> {
         let live: Vec<usize> = (0..at.hand.n()).filter(|&s| !at.hand.folded(s)).collect();
         let &[low, high] = &live[..] else {
             return Err(SolveError::PlayersLeft {
@@ -164,11 +205,14 @@ impl Duel {
             nodes: Vec::new(),
             seats: [a, b],
             skips: NEVER,
+            until,
+            leaves: Vec::new(),
+            beyond: Vec::new(),
             ranges: [a, b].map(|s| at.ranges[s].iter().map(|x| x.max(TRACE)).collect()),
         };
         match duel.lay(&at.hand) {
             Way::On(_) => Ok(duel),
-            Way::Over(_) => Err(SolveError::NoDecision),
+            Way::Over(_) | Way::Leaf(_) => Err(SolveError::NoDecision),
         }
     }
 
@@ -178,7 +222,7 @@ impl Duel {
         let ways = |x: &Node| -> Vec<Option<usize>> {
             let to = |way: &Way| match way {
                 Way::On(node) => Some(*node),
-                Way::Over(_) => None,
+                Way::Over(_) | Way::Leaf(_) => None,
             };
             x.ways.iter().map(to).collect()
         };
@@ -210,6 +254,14 @@ impl Duel {
         let Some(view) = View::of(h, &self.spec) else {
             return Way::Over(self.end(h));
         };
+        if h.street().index() > self.until.index() {
+            self.leaves.push(Leaf {
+                hand: h.clone(),
+                pot: h.pot() as f32,
+                paid: self.seats.map(|s| h.contrib(s) as f32),
+            });
+            return Way::Leaf(self.leaves.len() - 1);
+        }
         let acts: Vec<Act> = if view.draw {
             (0..=self.spec.max_draw).map(Act::Draw).collect()
         } else {
@@ -288,6 +340,12 @@ impl Duel {
     fn down(&self, way: &Way, p: usize, range: &[f32], walk: Walk) -> Vec<f32> {
         match way {
             Way::On(node) => self.walk(*node, p, range, walk),
+            Way::Leaf(leaf) => {
+                let (chips, worth) = (&self.leaves[*leaf], &self.beyond[*leaf][p]);
+                let met = self.buckets.clear(range);
+                let net = worth.iter().map(|v| v * chips.pot - chips.paid[p]);
+                net.zip(met).map(|(v, m)| v * m).collect()
+            }
             Way::Over(end) => {
                 let times = |x: f32| range.iter().map(|r| r * x).collect::<Vec<_>>();
                 let even = (end.even != 0.0).then(|| times(end.even));
@@ -343,6 +401,7 @@ impl Duel {
                         let v = self.walk(*next, p, part, walk);
                         value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
                     }
+                    Way::Leaf(_) => unreachable!("a draw comes before what is not laid out"),
                     Way::Over(end) => {
                         add(&mut sure, part, end.sure[p]);
                         if end.even != 0.0 {
@@ -424,8 +483,67 @@ impl Duel {
         })
     }
 
+    /// The spot at every leaf, with the ranges the two bring there, each 1 in all: by what they play now, or on `average`.
+    /// Nobody else has a range. And how often the two come there, card clashes left aside.
+    pub fn arrivals(&self, average: bool) -> Vec<(f32, Place)> {
+        let walk = if average {
+            Walk::Average
+        } else {
+            Walk::Learn([1.0; 3])
+        };
+        let mut brought = vec![[Vec::new(), Vec::new()]; self.leaves.len()];
+        self.bring(0, self.ranges.clone(), walk, &mut brought);
+        let spot = |(leaf, mut two): (&Leaf, [Vec<f32>; 2])| {
+            let mut ranges = vec![vec![0.0; self.buckets.len()]; leaf.hand.n()];
+            let mut often = 1.0;
+            for (&seat, range) in self.seats.iter().zip(&mut two) {
+                // Nobody comes by a way never taken, and yet it has to be worth something.
+                range.iter_mut().for_each(|x| *x = x.max(1e-30));
+                let all: f32 = range.iter().sum();
+                ranges[seat] = range.iter().map(|x| x / all).collect();
+                often *= all;
+            }
+            let spot = Place {
+                hand: leaf.hand.clone(),
+                ranges,
+                buckets: self.buckets.clone(),
+            };
+            (often, spot)
+        };
+        self.leaves.iter().zip(brought).map(spot).collect()
+    }
+
+    fn bring(&self, at: usize, ranges: [Vec<f32>; 2], walk: Walk, out: &mut [[Vec<f32>; 2]]) {
+        let (node, buckets, k) = (&self.nodes[at], &*self.buckets, self.buckets.len());
+        let mut took = self.policy(node, walk);
+        for part in took.chunks_mut(k) {
+            part.iter_mut()
+                .zip(&ranges[node.actor])
+                .for_each(|(x, r)| *x *= r);
+        }
+        for (c, way) in node.ways.iter().enumerate() {
+            let mut next = ranges.clone();
+            next[node.actor] = if node.view.draw {
+                let (left, c) = (node.view.left as usize, c as u8);
+                buckets.replaced(&buckets.sent(&took, left, c), left, c)
+            } else {
+                took[c * k..(c + 1) * k].to_vec()
+            };
+            match way {
+                Way::On(to) => self.bring(*to, next, walk, out),
+                Way::Leaf(leaf) => out[*leaf] = next,
+                Way::Over(_) => {}
+            }
+        }
+    }
+
+    /// From now on the leaves are worth this, in the order of [`Self::arrivals`].
+    pub fn know(&mut self, beyond: Vec<[Vec<f32>; 2]>) {
+        self.beyond = beyond;
+    }
+
     /// What a perfect opponent wins on average by leaving the average strategy, in chips.
-    fn loss(&self) -> f64 {
+    pub fn loss(&self) -> f64 {
         self.loss_by(&self.worth(false), &self.worth(true))
     }
 
@@ -441,7 +559,7 @@ impl Duel {
         (gain(0) + gain(1)) / 2.0
     }
 
-    fn strategy(&self, passes: u64) -> TableStrategy {
+    pub fn strategy(&self, passes: u64) -> TableStrategy {
         let sums: Vec<(View, Vec<f64>)> = self
             .nodes
             .iter()
@@ -458,7 +576,7 @@ impl Duel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::{BetAction, Street};
+    use crate::rules::BetAction;
     use crate::solve::hand_buckets::buckets;
 
     /// A spot after draw 2 with nobody having bet, where each player lacks every third bucket, not the same ones.

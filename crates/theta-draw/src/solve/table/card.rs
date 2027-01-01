@@ -598,7 +598,7 @@ impl Shapes {
     fn of(duel: &Duel) -> Shapes {
         let on = |way: &Way| match way {
             Way::On(node) => Some(*node),
-            Way::Over(_) => None,
+            Way::Over(_) | Way::Leaf(_) => None,
         };
         let draws = |n: &usize| duel.nodes[*n].view.draw;
         let ways = |nodes: &[usize]| -> Vec<usize> {
@@ -649,6 +649,7 @@ impl Round {
             for (w, way) in node.ways.iter().enumerate() {
                 let (what, to) = match way {
                     Way::Over(_) => (OVER, 0),
+                    Way::Leaf(_) => unreachable!("a card plays every hand to its end"),
                     Way::On(x) => match one.iter().position(|y| y == x) {
                         Some(to) => (ON, to as u32),
                         None => {
@@ -1077,7 +1078,7 @@ fn row(all: &[f32], s: usize, buckets: usize) -> &[f32] {
 
 fn laid_out(spec: &TableSpec, spots: &[&Place]) -> Result<Vec<Duel>, Error> {
     let duels: Result<_, _> = spots.iter().map(|at| Duel::new(spec, at)).collect();
-    duels.map_err(Error::from_cause)
+    Ok(duels?)
 }
 
 /// What the average strategy of each spot and the best answer to it are worth, after `passes` passes.

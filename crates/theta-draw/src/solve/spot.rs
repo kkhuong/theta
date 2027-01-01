@@ -7,6 +7,7 @@ use super::pairs::Policy;
 use super::table::{bets, loss, At, Place, TableStrategy};
 use super::tree::{Act, Node};
 use crate::hands::combos;
+use crate::hands::draw_value::Rng;
 use crate::rules::{BetAction, Hand, Setup, Street};
 use theta_cards::badugi::{ace_low, evaluate};
 
@@ -342,6 +343,41 @@ impl TableStrategy {
         }
         let before = &line[..line.len() - choices.len()];
         (h.actor().is_some() && players(&h).len() == 2).then_some(before)
+    }
+
+    /// A line to the betting after a draw (`street`) with two players left, and how often it is played: by the strategy, but
+    /// each action picked blindly in this share (`blind`) of cases. None when the line went elsewhere.
+    pub fn some_line(
+        &self,
+        street: Street,
+        blind: f64,
+        rng: &mut Rng,
+    ) -> Option<(Vec<Choice>, f64)> {
+        let (mut line, mut often) = (Vec::new(), 1.0);
+        while self.until(&line, street).is_none() {
+            let Reached::Decision(x) = self.line(&line).ok()?.reached else {
+                return None;
+            };
+            // More than two are left at that round.
+            if x.street.index() >= street.index() {
+                return None;
+            }
+            let share = |i: usize| x.rows.iter().map(|r| r.weight * r.chances[i]).sum();
+            let mix: Vec<f64> = (0..x.choices.len()).map(share).collect();
+            let pick = if rng.unit() < blind {
+                rng.below(mix.len())
+            } else {
+                let mut left = rng.unit() * mix.iter().sum::<f64>();
+                let hit = mix.iter().position(|m| {
+                    left -= m;
+                    left < 0.0
+                });
+                hit.unwrap_or(mix.len() - 1)
+            };
+            often *= mix[pick];
+            line.push(x.choices[pick]);
+        }
+        Some((line, often))
     }
 
     /// What a perfect opponent wins on average from this strategy after `line`, with the ranges the line brings, as a

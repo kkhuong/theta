@@ -6,7 +6,7 @@
 
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
-use super::spot::Reached;
+use super::net;
 use super::table::{after, bets, worth, Place, TableStrategy};
 #[cfg(feature = "gpu-cubecl")]
 use super::table::{card_grades, card_steps, worth_all, CardGrade};
@@ -84,10 +84,7 @@ const PASSES: u32 = 400;
 /// A spot to solve, made up by [`question`].
 pub struct Question {
     place: Place,
-    /// The two players' seats, the first to act first.
-    seats: [usize; 2],
-    /// The part of the other's range each bucket of the two can meet.
-    met: [Vec<f32>; 2],
+    asked: net::Question,
 }
 
 /// A spot made up from `rng`. None when the line it began with ended, left more than two players, or led to a range of
@@ -107,73 +104,51 @@ pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Questi
         return Ok(None);
     };
     play_on(strategy, &mut place, rng);
-    let hand = &place.hand;
-    let Some(first) = hand.actor().filter(|_| hand.street() == Street::Draw2) else {
+    if place.hand.street() != Street::Draw2 || place.hand.actor().is_none() {
         return Ok(None);
-    };
-    let other = (0..hand.n()).find(|&s| s != first && !hand.folded(s));
-    let seats = [first, other.ok_or(SolveError::NotADecision)?];
+    }
+    let asked = place.asked()?;
     // The table of who meets whom is a close fit, and fails against a range of hardly more than one bucket.
-    let met = [1, 0].map(|p: usize| place.buckets.clear(&place.ranges[seats[p]]));
-    let enough = met.iter().flatten().all(|&m| m >= LEAST_MET);
-    Ok(enough.then_some(Question { place, seats, met }))
+    let met = asked.ranges.iter().flat_map(|r| place.buckets.clear(r));
+    let enough = met.fold(f32::INFINITY, f32::min) >= LEAST_MET;
+    Ok(enough.then_some(Question { place, asked }))
 }
 
 impl Question {
-    /// The pot in big bets, and the ranges.
-    fn pot(&self) -> f32 {
-        let hand = &self.place.hand;
-        hand.pot() as f32 / hand.stakes().big_bet() as f32
-    }
-
-    fn ranges(&self) -> [Vec<f32>; 2] {
-        self.seats.map(|s| self.place.ranges[s].clone())
-    }
-
     /// The same number for the same spot: common lines are made up again and again, and one of each is enough.
     pub fn print(&self) -> u64 {
         let mut hash = DefaultHasher::new();
-        self.pot().to_bits().hash(&mut hash);
-        let ranges = self.ranges();
-        ranges
-            .iter()
-            .flatten()
-            .for_each(|x| x.to_bits().hash(&mut hash));
+        let net::Question { pot, ranges } = &self.asked;
+        let numbers = std::iter::once(pot).chain(ranges.iter().flatten());
+        numbers.for_each(|x| x.to_bits().hash(&mut hash));
         hash.finish()
     }
 
     /// The lesson, from what the spot is worth to the two players (`duel::worth`).
-    fn answered(&self, (mut worth, off): ([Vec<f32>; 2], f64)) -> Lesson {
-        let hand = &self.place.hand;
-        let pot = hand.pot() as f32;
-        for ((v, met), &seat) in worth.iter_mut().zip(&self.met).zip(&self.seats) {
-            let paid = hand.contrib(seat) as f32;
-            v.iter_mut()
-                .zip(met)
-                .for_each(|(v, m)| *v = (*v / m + paid) / pot);
-        }
+    fn answered(&self, (worth, off): ([Vec<f32>; 2], f64)) -> Result<Lesson, SolveError> {
+        Ok(self.lesson(self.place.answer(worth)?, off as f32))
+    }
+
+    fn lesson(&self, values: [Vec<f32>; 2], off: f32) -> Lesson {
+        let net::Question { pot, ranges } = self.asked.clone();
         Lesson {
-            pot: self.pot(),
-            ranges: self.ranges(),
-            values: worth,
-            off: off as f32,
+            pot,
+            ranges,
+            values,
+            off,
         }
     }
 
     /// The lesson, solved on the processor to `target` of the pot.
     pub fn solve(&self, strategy: &TableStrategy, target: f64) -> Result<Lesson, SolveError> {
         let solved = worth(strategy.spec(), &self.place, target, PASSES)?;
-        Ok(self.answered(solved))
+        self.answered(solved)
     }
 
     /// The lesson left for a solver outside this program.
     pub fn open(&self) -> Lesson {
-        Lesson {
-            pot: self.pot(),
-            ranges: self.ranges(),
-            values: self.ranges().map(|r| vec![0.0; r.len()]),
-            off: f32::INFINITY,
-        }
+        let none = self.asked.ranges.each_ref().map(|r| vec![0.0; r.len()]);
+        self.lesson(none, f32::INFINITY)
     }
 }
 
@@ -185,11 +160,8 @@ pub fn solve_on_card(
     passes: u32,
 ) -> Result<Vec<Lesson>, Error> {
     let solved = worth_all(strategy.spec(), &places(questions), passes)?;
-    Ok(questions
-        .iter()
-        .zip(solved)
-        .map(|(q, x)| q.answered(x))
-        .collect())
+    let all = questions.iter().zip(solved).map(|(q, x)| q.answered(x));
+    Ok(all.collect::<Result<_, _>>()?)
 }
 
 /// The card held to the processor on these spots: how far one step of it is from the processor's at most within `steps`
@@ -222,32 +194,9 @@ fn played(
     rng: &mut Rng,
 ) -> Result<Option<Place>, SolveError> {
     let blind = if rng.below(2) == 0 { 0.0 } else { rng.unit() };
-    let mut line = Vec::new();
-    while strategy.until(&line, until).is_none() {
-        let Ok(Reached::Decision(spot)) = strategy.line(&line).map(|x| x.reached) else {
-            return Ok(None);
-        };
-        // More than two are left at that round.
-        if spot.street.index() >= until.index() {
-            return Ok(None);
-        }
-        let often = |i: usize| {
-            spot.rows
-                .iter()
-                .map(|r| r.weight * r.chances[i])
-                .sum::<f64>()
-        };
-        let mut left = rng.unit();
-        let played = (0..spot.choices.len()).find(|&i| {
-            left -= often(i);
-            left < 0.0
-        });
-        let pick = match played {
-            Some(i) if rng.unit() >= blind => i,
-            _ => rng.below(spot.choices.len()),
-        };
-        line.push(spot.choices[pick]);
-    }
+    let Some((line, _)) = strategy.some_line(until, blind, rng) else {
+        return Ok(None);
+    };
     match strategy.walk(&line) {
         Ok(walk) => Ok(Some(walk.place)),
         Err(SolveError::NeverPlayed) => Ok(None),

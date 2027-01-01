@@ -10,6 +10,10 @@ The net is told the pot, both ranges, and four plain numbers of every bucket: wh
 what it wins if everyone with a badugi stands pat, the others draw and nobody bets, standing pat and drawing; and how much of
 the other's range it can meet. It answers with a part of its own for every bucket and with how much each plain number counts.
 The two players' values are then moved by the same amount so that together they win exactly the pot.
+
+NET is read by `crates/theta-draw/src/solve/net.rs`, all little-endian: the word BADUGIN1, then as u64 the print of the hand
+buckets, their number, the width and the number of steps; as f32 the weights in the order of `weights`, each matrix output by
+output; and last a spot and the net's answer to it, which the reader must find again.
 """
 import argparse
 import json
@@ -52,7 +56,7 @@ class Net(nn.Module):
         super().__init__()
         self.tables, n = [buckets], buckets.n  # in a list: tables are not weights
         self.first = nn.Linear(2 * n + 2, width)
-        self.middle = nn.ModuleList([nn.Sequential(nn.LayerNorm(width), nn.Linear(width, width), nn.GELU(), nn.Linear(width, width))
+        self.middle = nn.ModuleList([nn.Sequential(nn.LayerNorm(width), nn.Linear(width, width), nn.ReLU(), nn.Linear(width, width))
                                      for _ in range(depth)])
         self.last = nn.LayerNorm(width)
         self.own, self.counts = nn.Linear(width, 2 * n), nn.Linear(width, 2 * (PLAIN + 1))
@@ -86,6 +90,25 @@ class Net(nn.Module):
         often = ranges * met
         both = often.sum((1, 2)) / 2
         return out + ((1 - (often * out).sum((1, 2)) / both) / 2)[:, None, None]
+
+
+def weights(net):
+    yield from (net.first.weight, net.first.bias)
+    for norm, up, _, down in net.middle:
+        yield from (norm.weight, norm.bias, up.weight, up.bias, down.weight, down.bias)
+    for x in (net.last, net.own, net.counts):
+        yield from (x.weight, x.bias)
+
+
+def write(net, lessons, path):
+    pot, ranges, _ = lessons.batch(lessons.apart[:1])
+    with torch.no_grad():
+        example = [pot, ranges, net(pot, ranges)]
+    about = [int(lessons.buckets.about["buckets_print"], 16), lessons.buckets.n, net.first.out_features, len(net.middle)]
+    with open(path, "wb") as f:
+        f.write(b"BADUGIN1" + np.array(about, "<u8").tobytes())
+        for x in [*weights(net), *example]:
+            f.write(x.detach().cpu().numpy().astype("<f4").tobytes())
 
 
 def gaps(net, lessons, rows):
@@ -162,7 +185,7 @@ def main():
         net = train(lessons, rows, a.minutes)
         report(net, lessons, len(rows))
     if a.what == "train":
-        torch.save({"weights": net.state_dict(), "lessons": a.lessons, "count": len(rows), "buckets": lessons.buckets.about["buckets_print"]}, a.net)
+        write(net, lessons, a.net)
 
 
 if __name__ == "__main__":

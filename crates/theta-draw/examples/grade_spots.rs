@@ -13,41 +13,7 @@
 use std::path::Path;
 use theta_draw::hands::draw_value::Rng;
 use theta_draw::rules::Street;
-use theta_draw::solve::spot::{Choice, Reached};
 use theta_draw::solve::table::{TableSpec, TableStrategy};
-
-/// A line to `street` with two players left, and how often it is played. Each action is picked blindly this often.
-fn line(
-    s: &TableStrategy,
-    street: Street,
-    blind: f64,
-    rng: &mut Rng,
-) -> Option<(Vec<Choice>, f64)> {
-    let (mut line, mut often) = (Vec::new(), 1.0);
-    loop {
-        if s.until(&line, street).is_some() {
-            return Some((line, often));
-        }
-        let Reached::Decision(x) = s.line(&line).ok()?.reached else {
-            return None;
-        };
-        let mix: Vec<f64> = (0..x.choices.len())
-            .map(|i| x.rows.iter().map(|r| r.weight * r.chances[i]).sum())
-            .collect();
-        let pick = if rng.unit() < blind {
-            rng.below(mix.len())
-        } else {
-            let mut left = rng.unit() * mix.iter().sum::<f64>();
-            let hit = mix.iter().position(|m| {
-                left -= m;
-                left < 0.0
-            });
-            hit.unwrap_or(mix.len() - 1)
-        };
-        often *= mix[pick];
-        line.push(x.choices[pick]);
-    }
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -80,7 +46,7 @@ fn main() {
     while all.len() < lines {
         let played = all.len() % 2 == 0;
         let blind = if played { 0.0 } else { rng.unit() };
-        let Some((line, often)) = line(&s, street, blind, &mut rng) else {
+        let Some((line, often)) = s.some_line(street, blind, &mut rng) else {
             continue;
         };
         // None: training never was there at all.

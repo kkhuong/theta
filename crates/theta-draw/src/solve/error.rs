@@ -3,6 +3,8 @@
 use crate::rules::RuleError;
 use std::fmt;
 use std::sync::Arc;
+use theta_runtime::error::Case;
+use theta_runtime::fault::Fault;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SolveError {
@@ -115,6 +117,12 @@ impl std::error::Error for SolveError {
             SolveError::Rules(e) => Some(e),
             _ => None,
         }
+    }
+}
+
+impl Case for SolveError {
+    fn fault(&self) -> Option<Fault> {
+        None
     }
 }
 

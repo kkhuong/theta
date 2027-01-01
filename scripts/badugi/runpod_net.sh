@@ -11,8 +11,8 @@ echo "$PROGRAM_SHA  bin/draw_two_net.py" | sha256sum -c || { echo "another progr
 python3 -c "import torch; print(torch.__version__, torch.cuda.get_device_name())"
 L=$(ls lessons/$NAME/*.bin); failed=0
 [ -z "${COUNTS:-}" ] || python3 bin/draw_two_net.py curve $L --counts $COUNTS --minutes $MINUTES 2>&1 | tee out/curve.log || failed=1
-python3 bin/draw_two_net.py train out/net.pt $L --minutes $(python3 -c "print(3 * $MINUTES)") 2>&1 | tee out/train.log || failed=1
-[ -s out/net.pt ] || failed=1
+python3 bin/draw_two_net.py train out/net.bin $L --minutes $(python3 -c "print(3 * $MINUTES)") 2>&1 | tee out/train.log || failed=1
+[ -s out/net.bin ] || failed=1
 until python3 -c "
 import os
 from huggingface_hub import HfApi

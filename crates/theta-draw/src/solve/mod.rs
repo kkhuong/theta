@@ -3,7 +3,9 @@
 //! - [`last_round`]: exact, for the betting after the last draw.
 //! - [`draw_three`]: that, for the two ranges a table's strategy brings there.
 //! - [`draw_two`]: the rest of the hand from draw 2 on, in the same way, by hand buckets.
+//! - [`draw_one`]: draw 1 alone, with a net for what follows.
 //! - [`lessons`]: solved spots from draw 2 on, for a net to learn what such a spot is worth.
+//! - `net`: that net, read and asked.
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`table`]: two to six players, with whole ranges.
@@ -13,6 +15,7 @@
 
 pub mod blueprint;
 mod checkpoint;
+pub mod draw_one;
 pub mod draw_three;
 pub mod draw_two;
 mod error;
@@ -20,6 +23,7 @@ mod hand_buckets;
 pub mod last_round;
 pub mod lessons;
 pub mod library;
+mod net;
 pub mod pairs;
 pub mod ranges;
 #[cfg(test)]
