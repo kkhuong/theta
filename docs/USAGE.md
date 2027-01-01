@@ -866,12 +866,14 @@ at the node, before and after):
   `frequencies`: several actions' shares at once, in `postflop_node`'s order; `null` leaves one to the others, which share what is left of each
   hand as in the solve. The rule, for one action or several: the range gives up as little EV as it can for every number to be met, the fold
   being one action like the others; suit twins take the same. (EV is a hand's own, as the app shows it; how many hands it meets does not count.)
+  A fold of 50 % alone and the same fold among several numbers can take different hands: alone, each hand that goes on does what it likes best;
+  with raises set to 0 % a hand that only raises well has nothing left to go on with, and folds in the place of one that calls well.
   `preview: true` only answers the `strategy` a nodelock would set, per hand, and its `warnings`; it changes nothing (the app's Nodelock panel
   shows it).
   **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go
   first, against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to
   leave there say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it. Hands whose bet somebody
-  nodelocked bet as they were set to; the others fill up, and so does play that is only held as solved (`earlier`). The exploit ladder's
+  nodelocked bet as they were set to; the others fill up, each by as much as if all did, and so does play that is only held as solved (`earlier`). The exploit ladder's
   overfold and overcall go by it too. A **bet or raise** the solve makes under 3 % of the time has no such rule: `warnings` says how
   rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range by hand. Which hands call
   and which raise a bet made under 1 % of the time goes by the EVs of the solve, and `warnings` says that they depend on it. Three players

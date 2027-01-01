@@ -74,6 +74,93 @@ fn who_folds_to_a_bet_hardly_ever_made_does_not_hang_on_the_solve() {
     );
 }
 
+/// A range typed for every hand but one: the one left out fills up by as much as it would beside all others, not by all that is missing, and the
+/// folds cost no more against the typed range than the cheapest would.
+#[test]
+fn one_hand_left_out_of_a_typed_range_is_not_half_of_it() {
+    let handle = "rare-left-out";
+    solved(handle, "dcfr");
+    let names: Vec<String> = hands(handle, "").into_keys().collect();
+    let left_out = names
+        .iter()
+        .find(|hand| hand.starts_with("5d5") || hand.starts_with("5c5"))
+        .unwrap()
+        .as_str();
+    let bets = |hand: &str| match hand.as_bytes() {
+        [b'J', _, b'J', _] | [b'9', _, b'9', _] => 0.1,
+        [b'K', _, b'T', _] | [b'T', _, b'K', _] => 0.04,
+        _ => 0.0,
+    };
+    let mix = |hand: &str| json!([0.5, 0.5 - bets(hand), bets(hand)]);
+    let typed: Map<String, Value> = names
+        .iter()
+        .filter(|hand| *hand != left_out)
+        .map(|hand| (hand.clone(), mix(hand)))
+        .collect();
+    let folds = || {
+        let asked = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true, "frequency": {"action": "fold", "frequency": 0.45}});
+        let strategy = lock::lock(&asked).unwrap().json["strategy"]
+            .as_object()
+            .unwrap()
+            .clone();
+        strategy
+            .into_iter()
+            .map(|(hand, mix)| (hand, mix[0].as_f64().unwrap()))
+            .collect::<HashMap<String, f64>>()
+    };
+    locked(handle, "", json!({"strategy": typed}));
+    assert!(
+        call_value(handle, TWICE_THE_POT).is_some(),
+        "the hand left out fills up"
+    );
+    let but_one = folds();
+    locked(
+        handle,
+        "",
+        json!({"strategy": {(left_out): [0.5, 0.5, 0.0]}}),
+    );
+    assert!(
+        call_value(handle, TWICE_THE_POT).is_none(),
+        "every hand is named"
+    );
+    // What a call wins against the typed range, in shares of the pot; the folds of the cheapest 45 %.
+    let scale = get(handle).unwrap().lock().unwrap().scale;
+    let facing: Vec<(f64, f64, String)> = hands(handle, TWICE_THE_POT)
+        .into_iter()
+        .filter_map(|(hand, x)| {
+            let (fold, call) = (x["action_ev"][0].as_f64()?, x["action_ev"][1].as_f64()?);
+            Some(((call - fold) / scale, x["weight"].as_f64()?, hand))
+        })
+        .collect();
+    let all: f64 = facing.iter().map(|hand| hand.1).sum();
+    let given_up: f64 = facing
+        .iter()
+        .map(|(worth, weight, hand)| worth * weight * but_one[hand])
+        .sum::<f64>()
+        / all;
+    let mut cheapest = facing.clone();
+    cheapest.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut left = facing
+        .iter()
+        .map(|(_, weight, hand)| weight * but_one[hand])
+        .sum::<f64>();
+    let least: f64 = cheapest
+        .iter()
+        .map(|(worth, weight, _)| {
+            let taken = weight.min(left);
+            left -= taken;
+            worth * taken
+        })
+        .sum::<f64>()
+        / all;
+    assert!(
+        given_up - least < 0.005,
+        "{} of the pot given up",
+        given_up - least
+    );
+    close(&json!({"handle": handle})).unwrap();
+}
+
 /// Which hands count as set: those of the last nodelock with `partial`, which frees the others, and none of before an `unlock_all`.
 #[test]
 fn a_nodelock_forgets_the_hands_it_frees() {

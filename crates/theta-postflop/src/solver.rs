@@ -1502,7 +1502,7 @@ impl Game {
     }
 
     /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), its hands take it
-    /// more often, all by as much, until it is. Those of `as_they_are` (by hand; past its end: no) do not. Also whether anything was filled.
+    /// more often, all by as much as is missing. Those of `as_they_are` (by hand; past its end: no) do not. Also whether anything was filled.
     pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32, as_they_are: &[bool]) -> Result<(PathNode<'_>, bool), Error> {
         let tokens = crate::tree::path_tokens(path)?;
         let last = tokens.len().saturating_sub(1);
@@ -2341,12 +2341,13 @@ pub fn showdown_values(
     v
 }
 
-/// How much more often (a share of the time) each hand of `reach` that `fills` has to take an action for the whole range to take it `at_least` of
-/// the time, where each takes it `took`. 0: it does, or no hand fills.
+/// How much more often (a share of the time) each hand of `reach` that `fills` takes an action: as much as every hand would have to for the whole
+/// range to take it `at_least` of the time, where each takes it `took`. Where some hands do not fill, the range stays below that: the few others must
+/// not make up for them, or one hand alone would be half of the range. 0: it is taken that often, or no hand fills.
 fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32, fills: impl Fn(usize) -> bool) -> f32 {
     let sum = |part: &dyn Fn(usize) -> f32| reach.iter().enumerate().map(|(h, &r)| r as f64 * part(h) as f64).sum::<f64>();
     let (all, taking, filling) = (sum(&|_| 1.0), sum(&took), sum(&|h| fills(h) as u8 as f32));
-    if filling <= 0.0 { 0.0 } else { ((at_least as f64 * all - taking) / filling).max(0.0) as f32 }
+    if filling <= 0.0 { 0.0 } else { (at_least as f64 - taking / all).max(0.0) as f32 }
 }
 
 #[cfg(test)]
