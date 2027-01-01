@@ -56,6 +56,7 @@ use theta_preflop::positions::{Position, GROUPS};
 use crate::Output;
 use serde::Deserialize;
 use theta_runtime::gains::Rule;
+use theta_runtime::amount::big_blinds_text;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -851,7 +852,7 @@ fn first_flop_action_for(line: &[String], oop: bool) -> bool {
 }
 
 fn short(a: &Action, bb: f64) -> String {
-    let amount = fmt_bb(a.amount.unwrap_or(0.0) / bb);
+    let amount = big_blinds_text(a.amount.unwrap_or(0.0) / bb);
     match a.action {
         Kind::Fold => "fold".into(),
         Kind::Check => "check".into(),
@@ -864,18 +865,6 @@ fn short(a: &Action, bb: f64) -> String {
 /// What the smaller tree is, said with each decision it graded.
 const SMALL_TREE: &str = "the full tree was over the memory limit: solved with one flop bet size (50%) and only check or all-in on the turn and river, so bets there are graded against those";
 
-/// Big blinds as the app writes them: two decimals under 10 bb, one from 10 bb, trailing zeros dropped ("7.5", "3.13",
-/// "34.3", "2").
-fn fmt_bb(x: f64) -> String {
-    // Halves away from zero, as the app's numbers (3.125 -> 3.13).
-    let s = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    }
-}
-
 /// A tree action in Theta's own names, as the app writes them (simsmodel.js postflopLabel): "Fold", "Check",
 /// "Call 1.9bb", "b33 (1.9bb)", "r50 (6.8bb)" (rNN: the raise as % of the pot after calling, Pio's convention, to
 /// the street total shown), "All-in 36.8bb" (what it puts in now). `mine`: the player's chips on the street before it.
@@ -885,10 +874,10 @@ fn theta_name(a: &Action, mine: f64, bb: f64) -> String {
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
-        Kind::Call => format!("Call {}bb", fmt_bb(amount / bb)),
-        _ if a.is_allin() => format!("All-in {}bb", fmt_bb(amount / bb)),
-        Kind::Bet => format!("b{pct} ({}bb)", fmt_bb(amount / bb)),
-        Kind::Raise => format!("r{pct} ({}bb)", fmt_bb((mine + amount) / bb)),
+        Kind::Call => format!("Call {}bb", big_blinds_text(amount / bb)),
+        _ if a.is_allin() => format!("All-in {}bb", big_blinds_text(amount / bb)),
+        Kind::Bet => format!("b{pct} ({}bb)", big_blinds_text(amount / bb)),
+        Kind::Raise => format!("r{pct} ({}bb)", big_blinds_text((mine + amount) / bb)),
     }
 }
 
@@ -914,7 +903,7 @@ fn fmt_chips(x: f64) -> String {
 /// "Bet 3.13 bb (50%)", "Raise 9.38 bb (60%)", "All-in 34.3 bb" (the amount is what the action puts in now, as the
 /// tree's own labels).
 fn label_bb(a: &Action, bb: f64) -> String {
-    let (amount, pct) = (fmt_bb(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
+    let (amount, pct) = (big_blinds_text(a.amount.unwrap_or(0.0) / bb), a.pct_pot.unwrap_or(0.0));
     match a.action {
         Kind::Fold => "Fold".into(),
         Kind::Check => "Check".into(),
@@ -929,7 +918,7 @@ fn label_bb(a: &Action, bb: f64) -> String {
 /// 6 bb", "Call 2 bb", "All-in 34.3 bb", "Check", "Fold". A hand history's "raise" is a bet when nobody has bet on
 /// the street yet.
 fn played_text(kind: Does, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
-    let amount = fmt_bb(added / bb);
+    let amount = big_blinds_text(added / bb);
     match kind {
         Does::Fold => "Fold".into(),
         Does::Check => "Check".into(),
@@ -998,7 +987,7 @@ fn replay_actions(h: &Hand) -> Vec<Replayed> {
                 Verb::Bet => format!("bets {x}{all_in}"),
                 Verb::Raise => format!("raises to {x}{all_in}"),
             };
-            Replayed { act: a.clone(), verb, text: words(format!("{} bb", fmt_bb(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
+            Replayed { act: a.clone(), verb, text: words(format!("{} bb", big_blinds_text(a.chips() / bb))), chips: words(fmt_chips(a.chips())) }
         })
         .collect()
 }
@@ -1617,8 +1606,8 @@ mod tests {
         assert_eq!(played_text(Does::Raise, false, 1500.0, false, 200.0), "Bet 7.5 bb");
         assert_eq!(played_text(Does::Raise, true, 1200.0, false, 200.0), "Raise 6 bb");
         assert_eq!(played_text(Does::Call, true, 400.0, false, 200.0), "Call 2 bb");
-        assert_eq!(fmt_bb(11.875), "11.9");
-        assert_eq!(fmt_bb(2.0), "2");
+        assert_eq!(big_blinds_text(11.875), "11.9");
+        assert_eq!(big_blinds_text(2.0), "2");
     }
 
     #[test]
