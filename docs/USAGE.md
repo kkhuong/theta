@@ -1963,7 +1963,7 @@ Reference: [solver reference](reference/solver.md) ("Save files", "theta's save 
 Operations: `import_hands` (each hand with the `nash` arguments to solve it), `review_hands`, `tracker_import`
 (HM2/PT4 queries). Reference: [hand histories](reference/hand-histories.md).
 
-**My hands** (`my_hands`; the GUI's My hands page, `M`): the hero's decisions checked against theta's solves.
+**My hands** (`my_hands`; the GUI's My hands page, `M`): the hero's decisions checked against theta's solves. Paused since January 2027: it has known faults, and the app hides it for now.
 
     theta --json call my_hands '{"path":"hands.txt","max_postflop":12}'
     theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20],"max_push_bb":12,"postflop":false}'
@@ -2081,7 +2081,7 @@ browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-fil
 the autosave and the recent files in the real window.
 
 **Practice** (`practice_round`, `practice_grade`, `practice_score`; the GUI's Practice page, `X`; after GTOpen 1.60.0,
-reimplemented): your own decisions from a My hands review, dealt again one at a time. Nothing is solved: the review
+reimplemented): your own decisions from a My hands review, dealt again one at a time; paused with My hands. Nothing is solved: the review
 has already graded every decision against Theta's solves.
 
     theta --json call practice_round '{"review": REVIEW, "by": "spot", "leak": "Flop · facing a c-bet", "hands": 12, "seed": 7}'
@@ -2113,8 +2113,8 @@ has already graded every decision against Theta's solves.
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the sections Sims (the Sims home: start a tournament, postflop or cash spot, open a file, continue a
-recent sim; Preflop `P`, Postflop `F`), Play (`G`), Practice (`X`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
-editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
+recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (Import `I`) and Tools (Tools `K`, Range
+editor `R`, Files `D`; Practice `X`, My hands `M` and Models `O` are paused for now), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
 you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
@@ -2958,7 +2958,7 @@ Reference: [play.md](reference/play.md) (rules, theta's policy, safe re-solving,
 A player model is a saved opponent: preflop frequencies by position and spot, and postflop tendencies by street.
 Every number carries its evidence: **measured** (counted in hand histories, with the sample size `n`), **estimated**
 (typed in, a preset, or worked out from other numbers), or **equilibrium** (no number: the seat plays theta's
-equilibrium there). Study only: no HUD, overlays or site connectors. After GTOpen's player models (ideas only).
+equilibrium there). Study only: no HUD, overlays or site connectors. After GTOpen's player models (ideas only). Paused since January 2027: player models have known faults, and the app hides them for now.
 
 **Manage models** (`model_list`, `model_get`, `model_save`, `model_copy`, `model_delete`; the GUI's Models page, `O`).
 Profiles are JSON files in the models folder (`THETA_MODELS_DIR`, else `models/` in theta's user data dir:

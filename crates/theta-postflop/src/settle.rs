@@ -209,10 +209,13 @@ pub fn window_band(snaps: &[&Snapshot], window: usize, span: f64, smooth: usize)
     Some(band * 100.0)
 }
 
+/// The most iterations between two checks where the caller names no spacing.
+pub const MOST_BETWEEN_CHECKS: u64 = 50;
+
 /// The default check spacing of theta's solve loop (theta-study's `pace`): after `iteration` iterations
-/// the next check comes a quarter of them later, 10 to 50.
+/// the next check comes a quarter of them later, 10 to [`MOST_BETWEEN_CHECKS`].
 pub fn spacing(iteration: u64) -> u64 {
-    (iteration / 4).clamp(10, 50)
+    (iteration / 4).clamp(10, MOST_BETWEEN_CHECKS)
 }
 
 impl Settle {

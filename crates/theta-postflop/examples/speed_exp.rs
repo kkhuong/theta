@@ -466,7 +466,7 @@ fn run_gpu(
             let mut sv = theta_postflop::gpu_subtree::SubtreeSolver::new(g)?;
             loop {
                 let t = Instant::now();
-                sv.iterate(every)?;
+                theta_postflop::gpu_need::in_commands(every, |n| sv.iterate(n))?;
                 sv.sync_strategy_sums(g);
                 secs += t.elapsed().as_secs_f64();
                 it += every;
