@@ -6,6 +6,7 @@
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
+use theta_runtime::quality::{Limit, Quality};
 
 /// Two made-up flop decisions (a fold that misses a call, a call played right), BTN opens, BB calls, 0.125bb antes.
 fn review() -> Value {
@@ -19,6 +20,7 @@ fn review() -> Value {
     };
     let table = json!({"board": "Ks7d2c", "pot_bb": 7.85, "to_call_bb": 1.95, "behind_bb": 36.8, "at": 2,
                        "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
+    let quality = Quality::of_gain(Limit::Flop, Some(0.05));
     let replay = |h: &str| {
         json!({"hand": h, "hero": 1, "positions": ["BTN", "BB"], "big_blind": 100.0, "ante": 12.5, "ante_type": "regular", "players": [{"name": "a", "seat": 1, "stack": 4000.0}, {"name": "b", "seat": 2, "stack": 4000.0}],
         "actions": [{"street": 0, "player": 0, "action": "raise", "verb": "raise", "amount": 220.0}, {"street": 0, "player": 1, "action": "call", "verb": "call", "amount": 120.0}]})
@@ -26,10 +28,10 @@ fn review() -> Value {
     json!({
         "decisions": [
             {"hand": "h1", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "As4s", "class": "A4s",
-             "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.99, 0.95), "table": table,
+             "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.99, 0.95), "table": table, "quality": quality,
              "odds": {"call": {"pot": 7.85, "call": 1.95, "pot_odds": 0.19898, "equity": 0.346, "eqr": 0.86}}},
             {"hand": "h2", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "Jd8d", "class": "J8s",
-             "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(1.2, 1.1), "table": table},
+             "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(1.2, 1.1), "table": table, "quality": quality},
         ],
         "replays": [replay("h1"), replay("h2")],
     })

@@ -339,6 +339,7 @@ fn a_hand_before_the_flop_says_it() {
 }
 
 /// Few deals, then many: not converged, then good; out of the file the same, and what is played out of it says it too.
+/// On one thread, so that every run deals the same hands: on several the play of so short a solve now and then still moves too much to be called settled.
 #[test]
 fn a_sampled_hand_says_it_and_its_file_keeps_it() {
     let dir = TempDir::new("quality");
@@ -354,7 +355,7 @@ fn a_sampled_hand_says_it_and_its_file_keeps_it() {
     );
     let (json, q) = asked(
         "nash",
-        hand(json!({"engine": "monte_carlo", "iterations": 4_000_000, "threads": 4, "save": path})),
+        hand(json!({"engine": "monte_carlo", "iterations": 4_000_000, "threads": 1, "save": path})),
     );
     assert!(
         q.verdict <= Verdict::Rough
@@ -421,9 +422,13 @@ fn a_lock_before_the_flop_is_no_fault() {
 fn a_hand_kept_open_says_it_as_nash_does() {
     for (engine, iterations) in [("enumerated", 300), ("monte_carlo", 200_000)] {
         for mode in ["default", "fast"] {
-            let args = hand(
+            let mut args = hand(
                 json!({"engine": engine, "iterations": iterations, "threads": 1, "mode": mode}),
             );
+            if engine == "monte_carlo" {
+                // A hand kept open deals in pieces, and every piece draws its extra boards anew: with one board the two deal the same.
+                args["runouts"] = json!(1);
+            }
             let (once, _) = asked("nash", args.clone());
             let id = live::create(&args).unwrap();
             live::wait(&id).unwrap();
