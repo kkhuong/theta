@@ -3,6 +3,16 @@
 
 use std::path::PathBuf;
 
+/// The person's home folder, from `HOME`; none where it is not set or empty (a service, a container): a path made from an empty one would be a
+/// folder of wherever the program was started.
+pub fn home() -> Option<PathBuf> {
+    home_of(std::env::var_os("HOME"))
+}
+
+fn home_of(variable: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    variable.filter(|h| !h.is_empty()).map(PathBuf::from)
+}
+
 /// theta's cache directory: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` (macOS),
 /// `%LOCALAPPDATA%\theta\cache` (Windows), `$XDG_CACHE_HOME/theta` or `~/.cache/theta` (Linux
 /// and other Unix). The solve cache (theta-api) and the table cache share it.
@@ -11,7 +21,7 @@ pub fn cache_dir() -> Option<PathBuf> {
         return Some(d);
     }
     if cfg!(target_os = "macos") {
-        return std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/theta"));
+        return home().map(|h| h.join("Library/Caches/theta"));
     }
     if cfg!(windows) {
         return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("theta").join("cache"));
@@ -19,7 +29,7 @@ pub fn cache_dir() -> Option<PathBuf> {
     if let Some(x) = std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(x).join("theta"));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/theta"))
+    home().map(|h| h.join(".cache/theta"))
 }
 
 /// `THETA_CACHE=off` (or 0, false, no): the solve cache is off (theta-api, theta-study's report queue).
@@ -78,25 +88,17 @@ pub fn migrate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<
     Ok(n)
 }
 
-/// Copies `from` to `to` through a temporary file beside `to`, renamed in place once whole: a copy that failed
-/// part way (disk full, the app closed) used to leave a cut-short `to`, which every later migration then kept as
-/// "already there" and the cache read as a table. The sync opens the file for writing: Windows refuses to flush a
-/// read-only handle ("Access is denied").
+/// Copies `from` to `to`, whole or not at all: a copy that failed part way (disk full, the app closed) used to leave a cut-short `to`, which every
+/// later migration then kept as "already there" and the cache read as a table. On the disk before it counts, for `from` is deleted after it.
 fn copy_whole(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    let mut part = to.as_os_str().to_owned();
-    part.push(format!(".{}.part", std::process::id()));
-    let part = std::path::PathBuf::from(part);
-    let done = std::fs::copy(from, &part).and_then(|_| std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|_| crate::files::replace(&part, to));
-    if done.is_err() {
-        let _ = std::fs::remove_file(&part);
-    }
-    done
+    let mut source = std::fs::File::open(from)?;
+    crate::files::write_whole_with(to, true, |e| e, |out| std::io::copy(&mut source, out).map(|_| ()))
 }
 
 /// Equity realization's table cache: `realize` in [`cache_dir`]; the tables of `~/.cache/theta/realize`, where
 /// theta kept them on every system before, move there on first use.
 pub fn realize_dir() -> Option<PathBuf> {
-    let legacy = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(|h| PathBuf::from(h).join(".cache/theta/realize"));
+    let legacy = home().map(|h| h.join(".cache/theta/realize"));
     subdir("realize", legacy)
 }
 
@@ -121,6 +123,14 @@ mod tests {
         assert_eq!(migrate(&old, &new).unwrap(), 0);
         assert_eq!(migrate(&new, &new).unwrap(), 0);
         assert_eq!(migrate(&base.join("none"), &new).unwrap(), 0);
+    }
+
+    /// An empty HOME made the cache a folder of wherever theta was started.
+    #[test]
+    fn an_empty_home_is_none() {
+        assert_eq!(home_of(Some("".into())), None);
+        assert_eq!(home_of(None), None);
+        assert_eq!(home_of(Some("me".into())), Some(PathBuf::from("me")));
     }
 
     /// A copy that fails leaves nothing at the destination (a cut-short file there was kept forever).

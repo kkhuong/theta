@@ -13,6 +13,7 @@ import { decorate } from './actions.js';
 import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
 import { settings, displayArg } from './settings.js';
 import { fileOut } from './files.js';
+import { downloadFile } from './filebrowser.js';
 import { problemOf } from './problem.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const isMc = (ctx) => (ctx.run?.engine || ctx.spot?.engine) === 'monte_carlo';
 export const hasSolve = (ctx) => !!ctx.run && (!!ctx.run.session || !!ctx.run.file) && !!ctx.last && !!ctx.path;
-const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || '')?.[1] || '').toLowerCase();
+export const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p || '')?.[1] || '').toLowerCase();
 /** A hand opened from a viewer save (.hrcv): the tree of its first street only, no sampling. */
 export const isViewer = (ctx) => !ctx.run?.session && extOf(ctx.run?.file) === 'hrcv';
 export const isBusy = (ctx) => !!ctx.run && ['starting', 'building', 'running'].includes(ctx.run.state);
@@ -205,14 +206,6 @@ export function downloadBlob(name, content, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-/** Fetches a file of the server through the browser (a download of /api/fs/download). */
-export function downloadServerFile(path) {
-  const a = h('a', { href: fs.downloadUrl(path), download: splitPath(path).name, hidden: true });
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
-
 /** A path in a folder of its own in the server's work directory: a result fetched as a download. */
 export async function scratchPath(name) {
   const info = await fs.info();
@@ -253,7 +246,7 @@ export function outputTarget(defaultName) {
     },
     deliver(r) {
       if (r.download) {
-        downloadServerFile(r.path);
+        downloadFile(r.path);
         setTimeout(() => fs.remove(r.path), 120000);
         toast(`Downloading ${r.name}`);
       } else toast(`Saved ${r.path}`);
