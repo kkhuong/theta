@@ -72,6 +72,9 @@ Millionths of a second an end, within solves of a turn, one core, 16 rounds, two
   processor's own instructions (AVX2): it multiplies and adds in one, reads four of the traverser's hands at once, and clears only the rows it wrote. Theta's is plain Rust. Which of
   these makes the difference was not looked into.
 
+**With the one table of pairs** (`pairs.rs`, shared with four players) the nine wide spots above are level with the numbers before it, and the limits of `ends_by_pairs` still sit where the times
+cross. Clearing only the written rows in `by_order.rs` was tried: 0 to 2.5 % on four spots with prizes, within the noise, so left out.
+
 ## One end of a hand
 
 Millionths of a second, one thread, x86-64-v3, every end alone. The opponents' hands that are there: half, and nine in ten.
