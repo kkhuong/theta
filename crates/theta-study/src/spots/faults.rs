@@ -52,7 +52,7 @@ pub(super) fn pot_or_stack(pot: f64) -> Fault {
 pub(super) fn board(text: &str, error: &str) -> String {
     let problem = match theta_postflop::cards::parse_board(text) {
         Err(NoBoard::Twice(_)) => "A card is on the board twice.".to_string(),
-        _ => format!("\"{}\" is not a board.", text.trim()),
+        _ => format!("\"{}\" is not a board. Write it like Kh7d2c.", text.trim()),
     };
     said::board(&problem).text(format!("board \"{text}\": {error}"))
 }
@@ -160,11 +160,11 @@ mod tests {
                 "A card is on the board twice.",
                 "duplicate card Ks",
             ),
-            ("Ks7h2x", "\"Ks7h2x\" is not a board.", "bad card '2x'"),
+            ("Ks7h2x", "\"Ks7h2x\" is not a board. Write it like Kh7d2c.", "bad card '2x'"),
             (
                 "duplicate",
-                "\"duplicate\" is not a board.",
-                "bad board 'duplicate'",
+                "\"duplicate\" is not a board. Write it like Kh7d2c.",
+                "Write the board like Kh7d2c.",
             ),
         ] {
             let e = crate::spots::solve(&serde_json::json!({"board": board, "pot": 10, "ante": 0, "stack": 10, "oop_range": "AA", "ip_range": "KK", "bunching": "none", "device": "cpu"})).err().unwrap();

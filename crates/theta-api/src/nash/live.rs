@@ -38,7 +38,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use theta_runtime::running::{self, Id, Kind, Question, Work};
 
 #[cfg(test)]
 #[path = "live_tests.rs"]
@@ -175,11 +176,14 @@ struct Shared {
     discard: AtomicBool,
     /// The amounts of the hand that were rounded ([`super::rounding_warnings`]): every result says so, as `nash` does.
     rounded: Vec<Warning>,
+    started: SystemTime,
+    /// What it was made with.
+    asked: OnceLock<Question>,
 }
 
 impl Shared {
     fn new(mc: Option<mc::McStatus>, rounded: Vec<Warning>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded })
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded, started: SystemTime::now(), asked: OnceLock::new() })
     }
 
     /// The hand as it is shown, with the warnings about rounded amounts.
@@ -406,7 +410,16 @@ const PATH: &str = "path";
 /// With `"path"` (a complete save), or `"engine": "monte_carlo"` and the arguments of `nash`,
 /// the session holds a hand of the Monte Carlo engine instead ([`mc`]).
 pub fn create(args: &Value) -> Result<String, String> {
-    let args = &*door::enter(if args.get(PATH).is_some() { "load" } else { "nash" }, args)?;
+    let operation = if args.get(PATH).is_some() { "load" } else { "nash" };
+    let id = start(&*door::enter(operation, args)?)?;
+    if let Ok((shared, _)) = find(&id) {
+        let _ = shared.asked.set(Question { operation: operation.into(), arguments: args.clone() });
+    }
+    Ok(id)
+}
+
+/// [`create`], of arguments that went through the door.
+fn start(args: &Value) -> Result<String, String> {
     // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
     // Which kind of session: the arguments are read whole by whoever builds it.
@@ -624,6 +637,31 @@ pub fn summary() -> Value {
         "autosave_seconds": registry.limits.autosave.as_secs(),
         "sessions": sessions,
     })
+}
+
+/// The sessions, for the list of what works here.
+pub(crate) fn works() -> Vec<Work> {
+    let registry = registry().lock().unwrap();
+    let work = |(id, session): (&String, &Session)| {
+        let shared = &session.shared;
+        let status = shared.status.lock().unwrap();
+        Work {
+            kind: Kind::Live, id: Id::Name(id.clone()), operation: shared.asked.get().map_or("nash", |q| &q.operation).into(),
+            state: match status.state {
+                State::Building | State::Running => running::State::Running,
+                State::Idle => running::State::Idle,
+                State::Failed => running::State::Failed,
+            },
+            stopping: status.state.busy() && shared.cancel.load(Ordering::Relaxed), started: Some(running::since_1970(shared.started)), caller_waits: false,
+            progress: status.progress.clone(),
+        }
+    };
+    registry.sessions.iter().map(work).collect()
+}
+
+/// What a session was made with. `None` for an unknown one.
+pub fn arguments(id: &str) -> Option<Question> {
+    registry().lock().unwrap().sessions.get(id)?.shared.asked.get().cloned()
 }
 
 /// Sessions that are building or calculating.

@@ -235,6 +235,10 @@ pub fn rake() -> Fault {
     .field("rake")
 }
 
+pub fn rake_and_prizes() -> Fault {
+    say(Code::Rake, "Rake is for cash games; a tournament with prizes has none.", "Take the rake out, or choose chip EV.").field("rake")
+}
+
 // ---------------------------------------------------------------- tournaments
 
 /// `field`: "equity.payouts", or "payouts" where an operation takes them bare.

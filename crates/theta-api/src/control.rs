@@ -13,13 +13,13 @@
 //! can be seen and stopped too; who takes the question in stops it when whoever asked has gone.
 
 use crate::Output;
-use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
 use theta_runtime::fault::Told;
 use theta_runtime::registry::{self, Limits, Registry};
+use theta_runtime::running::{newest_first, since_1970, Id, Kind, Question, State, Work};
 
 /// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
 /// theta-runtime since refactor phase 4, so that the services (theta-study, theta-play) see it without the API.
@@ -89,15 +89,6 @@ struct Job {
     progress: Arc<Mutex<Option<Value>>>,
     /// Once it is over.
     outcome: Arc<Mutex<Option<Outcome>>>,
-}
-
-/// Where a job stands.
-#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum State {
-    Running,
-    Done,
-    Failed,
 }
 
 impl Job {
@@ -216,24 +207,20 @@ pub fn running() -> usize {
     all().iter().filter(|(_, job)| !job.is_over()).count()
 }
 
-/// Every job, the newest first: as [`status`] says it, without results, with when it `started` (ms since 1970), the `seconds` it took so far and whether
-/// somebody is `waiting` for its answer.
+/// All that works here or waits to: the jobs, the live hands and the flop reports, the newest first.
 pub fn list() -> Value {
-    let mut all = all();
-    all.sort_by_key(|(id, _)| std::cmp::Reverse(*id));
-    let told = |(id, job): (u64, Job)| {
-        let took = job.outcome.lock().unwrap().as_ref().map_or_else(|| job.begun.elapsed(), |(_, took)| *took);
-        json!({
-            "job": id, "operation": job.operation, "state": job.state(), "stopping": job.is_stopping(), "started": job.started.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
-            "seconds": (took.as_secs_f64() * 10.0).round() / 10.0, "waiting": job.waited, "progress": job.progress.lock().unwrap().clone(),
-        })
+    let job = |(id, job): (u64, Job)| Work {
+        kind: Kind::Job, id: Id::Number(id), state: job.state(), stopping: job.is_stopping(), started: Some(since_1970(job.started)),
+        caller_waits: job.waited, progress: job.progress.lock().unwrap().clone(), operation: job.operation,
     };
-    json!({"jobs": all.into_iter().map(told).collect::<Vec<_>>()})
+    let mut all: Vec<Work> = all().into_iter().map(job).chain(crate::live::works()).chain(theta_study::report_queue::works()).collect();
+    newest_first(&mut all);
+    json!({"jobs": all})
 }
 
-/// What a job was asked: `{"operation", "arguments"}`. `None` for an unknown number.
-pub fn arguments(id: u64) -> Option<Value> {
-    jobs().peek(&id).map(|job| json!({"operation": job.operation, "arguments": *job.arguments}))
+/// What a job was asked. `None` for an unknown number.
+pub fn arguments(id: u64) -> Option<Question> {
+    jobs().peek(&id).map(|job| Question { operation: job.operation, arguments: job.arguments.as_ref().clone() })
 }
 
 /// Where a job stands: `{"job", "operation", "state": "running" | "done" |

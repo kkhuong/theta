@@ -879,7 +879,7 @@ fn street_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "properties": {
         "bet": sizes_schema("Bets in % of the pot"),
         "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
-                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street."},
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too."},
         "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
     }})
 }
@@ -1068,7 +1068,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
     let (TreeSetup { board, isomorphic }, inputs) = read_inputs(&mut e, a, fast, seated.as_ref(), bunching)?;
     let (tree, ranges) = inputs.tree()?;
     e.set_tree_inputs(tree, ranges);
-    let board_len = board.split_whitespace().collect::<String>().len() / 2;
+    let board_len = crate::mode::board_cards(&board);
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| storage::default_limit_mb(available_mb));
@@ -1126,7 +1126,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         if !fast && kernel != Default::default() {
             return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
         }
-        let board_cards = board.split_whitespace().collect::<String>().len() / 2;
+        let board_cards = crate::mode::board_cards(&board);
         // What the solve is made of, for the list of what each solver can do (theta-postflop `support`); `gpu`: where a GPU would run it.
         let theta_postflop::kernel::KernelOptions { variant, prune, last_iterate } = kernel;
         let made_of = Ask {
@@ -1259,7 +1259,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
         estimate.method.push_str(&format!(" Time scaled by {x:.2}: this machine's measured speed (theta tune)."));
     }
     if let Some(b) = bunching {
-        let cards = board.split_whitespace().collect::<String>().len() / 2;
+        let cards = crate::mode::board_cards(&board);
         estimate.bunching = bunching::estimate(b, est.hands, cards)?;
         if let Some(n) = narrow.as_ref().filter(|_| a.estimate_only) {
             n.report(&mut estimate.bunching);
@@ -1413,7 +1413,7 @@ fn tree_stack_of(stack: f64) -> f64 {
 /// Sizes of the first street that whole chips would move by more than 3% of themselves; when
 /// there are any, the spot is built in hundredths of a chip so every size is exact.
 fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let street = ["flop", "turn", "river"][cards.clamp(3, 5) - 3];
     let mut out = Vec::new();
     for line in bet_commands(&a.bets, cards.clamp(3, 5))? {
@@ -1603,7 +1603,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let cost = bunching::expected_cost(a.bunching.as_ref(), &a.board, &mut e, est.hands, cards)?;
     Ok(cost.seconds + per * scale * cost.time_factor * est.iterations as f64)
 }
@@ -1622,7 +1622,7 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
     if budget <= 0.0 || full <= budget / 3.0 {
         return Ok((a.clone(), None));
     }
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let streets = &STREETS[cards.clamp(3, 5) - 3..];
     let default = json!({"bet": "33,75", "raise": "60"});
     let mut last = None;

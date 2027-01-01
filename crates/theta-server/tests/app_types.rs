@@ -124,6 +124,10 @@ fn the_types_say_what_the_server_answers() {
         ));
     }
 
+    let listed = get("/api/jobs")["jobs"].as_array().unwrap().clone();
+    seen.push(("Question", get(&format!("/api/jobs/{}/arguments", listed[0]["id"]))));
+    seen.extend(listed.into_iter().map(|work| ("Work", work)));
+
     let hand = |stack: u32| json!({"stacks": [1000, stack, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 5});
     for args in [hand(1000), hand(0)] {
         let id = post("/api/live", args)["session"]

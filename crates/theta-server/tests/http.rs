@@ -449,9 +449,6 @@ fn jobs_report_progress_and_can_be_cancelled() {
     }
 }
 
-/// A job that is stopped before it has anything to show (while its tree is built, the equity
-/// tables are made or a file is read) reports that phase and then fails with the one error
-/// that says so.
 /// A plain call is on the list of what runs while its caller waits, with what it was asked, and stops when the caller goes away: a program with a time
 /// limit of its own left a solve on every core that nobody could see or stop.
 #[test]
@@ -464,8 +461,8 @@ fn a_plain_call_is_listed_and_ends_with_its_caller() {
         "max_iterations": 2_000_000_000u64, "cache": false});
     let mine = || {
         let all = get(addr, "/api/jobs").json();
-        let of = |job: &Value| get(addr, &format!("/api/jobs/{}/arguments", job["job"])).json();
-        all["jobs"].as_array().unwrap().iter().find(|j| j["operation"] == "postflop_solve" && of(j)["arguments"]["pot"] == pot).cloned()
+        let of = |job: &Value| get(addr, &format!("/api/jobs/{}/arguments", job["id"])).json();
+        all["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == "job" && j["operation"] == "postflop_solve" && of(j)["arguments"]["pot"] == pot).cloned()
     };
     let wait_for = |what: &str, done: &dyn Fn() -> bool| {
         let started = std::time::Instant::now();
@@ -480,21 +477,38 @@ fn a_plain_call_is_listed_and_ends_with_its_caller() {
     write!(caller, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
     wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
     let job = mine().unwrap();
-    assert_eq!((&job["state"], &job["waiting"]), (&json!("running"), &json!(true)));
-    assert!(job["started"].as_u64().unwrap() > 1_700_000_000_000 && job["seconds"].is_number(), "{job}");
+    assert_eq!((&job["state"], &job["caller_waits"]), (&json!("running"), &json!(true)));
+    assert!(job["started"].as_u64().unwrap() > 1_700_000_000_000, "{job}");
     drop(caller);
     let took = wait_for("the solve goes on without its caller", &|| mine().is_none());
     assert!(took < Duration::from_secs(20), "{took:?}");
 
     // A job is on it too, and stays when it is over.
     let id = post(addr, "/api/jobs/range", &json!({"range": "AA"})).json()["job"].clone();
-    let listed = || get(addr, "/api/jobs").json()["jobs"].as_array().unwrap().iter().find(|j| j["job"] == id).cloned().expect("the job is listed");
+    let listed = || get(addr, "/api/jobs").json()["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == "job" && j["id"] == id).cloned().expect("the job is listed");
     wait_for("the job does not end", &|| listed()["state"] == "done");
-    assert_eq!((&listed()["waiting"], listed().get("result")), (&json!(false), None));
+    assert_eq!((&listed()["caller_waits"], listed().get("result")), (&json!(false), None));
     assert_eq!(get(addr, &format!("/api/jobs/{id}/arguments")).json(), json!({"operation": "range", "arguments": {"range": "AA"}}));
     assert_eq!(get(addr, "/api/jobs/999999999/arguments").status, 404);
+
+    // So are a live hand and a flop report.
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 2});
+    let session = post(addr, "/api/live", &hand).json()["session"].clone();
+    let asked = json!({"spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA", "ip_range": "QQ", "max_iterations": 2}, "flops": ["Ks7d2c"]});
+    let report = post(addr, "/api/report_queue", &json!({"action": "add", "args": asked})).json()["result"]["id"].clone();
+    let state = |kind: &str, id: &Value| {
+        let all = get(addr, "/api/jobs").json();
+        all["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == kind && j["id"] == *id).map(|j| j["state"].as_str().unwrap().to_string()).expect(kind)
+    };
+    wait_for("the hand is not solved", &|| state("live", &session) == "idle");
+    wait_for("the report does not end", &|| state("report", &report) == "done");
+    assert_eq!(get(addr, &format!("/api/live/{}/arguments", session.as_str().unwrap())).json(), json!({"operation": "nash", "arguments": hand}));
+    assert_eq!(post(addr, "/api/report_queue", &json!({"action": "arguments", "id": report})).json()["result"], json!({"operation": "postflop_report", "arguments": asked}));
 }
 
+/// A job that is stopped before it has anything to show (while its tree is built, the equity
+/// tables are made or a file is read) reports that phase and then fails with the one error
+/// that says so.
 #[test]
 fn jobs_can_be_cancelled_while_they_build() {
     let server = start();

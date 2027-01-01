@@ -238,7 +238,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` | In the unit of the prizes. |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1211,7 +1211,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` | In the unit of the prizes. |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1475,7 +1475,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` | In the unit of the prizes. |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -1909,7 +1909,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `extra` | array of number |  | `[]` |  |
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
-| `other_bounty` | number |  | `0` | In the unit of the prizes. |
+| `other_bounty` | number |  | `0` | The bounty of each player at the other tables, in the unit of the prizes. |
 | `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
@@ -2336,9 +2336,9 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args). |
+| `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" \| "arguments" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args); arguments: what a report was asked (id). |
 | `args` | object |  |  | add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...). |
-| `id` | integer |  |  | remove, result: the report's number (from add or list). |
+| `id` | integer |  |  | remove, result, arguments: the report's number (from add or list). stop: the report meant; refused when another one runs. |
 | `label` | string |  |  | add: a name for the list (default: pot, stack and flops). |
 | `summary` | boolean |  | `false` | result: leave out the per-flop rows. |
 

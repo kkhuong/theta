@@ -240,13 +240,11 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     }
     let raised = equity.raised_ante();
     let (model, eq_rake) = equity_model(equity, start.len(), grain)?;
-    let rake = call.rake.as_ref().map(|r| (r.fraction, r.cap.unwrap_or(f64::INFINITY)));
-    if let (Some(a), Some(b)) = (rake, eq_rake) {
-        theta_study::spots::resolved::two_rakes((a.0, Some(a.1)), (b.0, Some(b.1)))?;
-    }
-    let rake = rake.or(eq_rake);
-    let rake = match rake {
+    let prizes = !matches!(model, EquityModel::ChipEv { .. });
+    let typed = call.rake.as_ref().map(|r| (r.fraction, Some(r.cap.unwrap_or(f64::INFINITY))));
+    let rake = match theta_study::spots::resolved::rake_of(typed, eq_rake.map(|(fraction, cap)| (fraction, Some(cap))), prizes)? {
         Some((f, c)) => {
+            let c = c.unwrap_or(f64::INFINITY);
             if !(0.0..=1.0).contains(&f) || c < 0.0 {
                 return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
             }

@@ -22,6 +22,7 @@
 //!   `"iterations"` and `"progress"` of the same moment. During a run that is the hand between
 //!   two iterations.
 //! * `POST /api/live/<id>/cancel` ends the run of iterations in progress, keeping those done.
+//! * `GET /api/live/<id>/arguments` says what it was made with: `{"operation", "arguments"}`.
 //! * `DELETE /api/live/<id>` forgets the session.
 //! * `GET /api/live` lists the sessions, their memory and the limits.
 //!
@@ -109,7 +110,8 @@ pub fn handle(method: &str, rest: &str, body: &[u8]) -> Answer {
         Some("wait") if reading => {
             live::wait(id).map_or_else(unknown, |status| Answer::Json(200, status))
         }
-        Some("wait") => Answer::MethodNotAllowed("GET, HEAD"),
+        Some("arguments") if reading => live::arguments(id).map_or_else(unknown, |asked| Answer::Json(200, json!(asked))),
+        Some("wait" | "arguments") => Answer::MethodNotAllowed("GET, HEAD"),
         Some("cancel" | "steps" | "result" | "run" | "save") if method != "POST" => {
             Answer::MethodNotAllowed("POST")
         }

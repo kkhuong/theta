@@ -847,9 +847,8 @@ fn development_file(file: &str, reading: bool) -> Option<Reply> {
 /// long calculation can be watched and stopped:
 ///
 /// * `POST /api/jobs/<operation>` with the arguments starts one: `{"job": n}`;
-/// * `GET /api/jobs` lists every job and every operation somebody waits for the answer of
-///   (`POST /api/<operation>`), newest first: `{"jobs": [{"job", "operation", "state", "stopping", "started", "seconds",
-///   "waiting", "progress"}]}`;
+/// * `GET /api/jobs` lists what works here or waits to: the jobs, every operation somebody waits for the answer of
+///   (`POST /api/<operation>`), the live hands and the flop reports, newest first ([`theta_runtime::running::Work`]);
 /// * `GET /api/jobs/<n>/arguments` says what it was asked: `{"operation", "arguments"}`;
 /// * `GET /api/jobs/<n>` says where it stands: `{"job", "operation", "state": "running" | "done" |
 ///   "failed", "stopping", "progress": {..} | null}` and, once it is over, `"result"` and `"text"` or `"error"`;
@@ -868,7 +867,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
     if let Ok(id) = first.parse::<u64>() {
         return match (request.method.as_str(), action) {
             ("GET" | "HEAD", None) => theta_api::control::status(id).map_or_else(|| unknown(id), |status| Reply::json(200, &status)),
-            ("GET" | "HEAD", Some("arguments")) => theta_api::control::arguments(id).map_or_else(|| unknown(id), |asked| Reply::json(200, &asked)),
+            ("GET" | "HEAD", Some("arguments")) => theta_api::control::arguments(id).map_or_else(|| unknown(id), |asked| Reply::json(200, &json!(asked))),
             ("POST", Some("cancel")) if theta_api::control::cancel(id) => Reply::json(200, &json!({"job": id, "cancelling": true})),
             ("DELETE", None) if theta_api::control::forget(id) => Reply::json(200, &json!({"job": id})),
             ("POST", Some("cancel")) | ("DELETE", None) => unknown(id),

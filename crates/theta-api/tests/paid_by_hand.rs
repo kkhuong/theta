@@ -225,6 +225,8 @@ impl Spot {
             }
         };
         let rake = d.chance(60).then(|| ([0.03, 0.05, 0.1][d.roll(3) as usize], d.chance(60).then(|| d.chips(1, 5, parts))));
+        // (Rake is for cash games.)
+        let rake = rake.filter(|_| matches!(prizes, Prizes::Chips));
         Spot { pot, behind, share, others, rake, on_folds: d.chance(60), prizes, parts }
     }
 

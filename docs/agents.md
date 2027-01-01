@@ -112,8 +112,8 @@ What to know about the tools:
 | `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs` | what runs: `{"jobs": [..]}`, newest first, each `job`, `operation`, `state`, `started` (ms since 1970), `seconds`, `progress` and `waiting` (true: a plain `POST /api/<operation>` somebody waits for; it is listed while it runs, and ends by itself when its caller goes away) |
-| `GET /api/jobs/<n>/arguments` | `{"operation", "arguments"}`: what it was asked |
+| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
+| `GET /api/jobs/<n>/arguments`, `GET /api/live/<id>/arguments` | `{"operation", "arguments"}`: what it was asked |
 | `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |

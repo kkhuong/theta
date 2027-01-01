@@ -200,7 +200,7 @@ pub(super) fn apply(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     let Some(v) = a.runout_bets.as_ref().filter(|v| !v.is_null()) else {
         return Ok(());
     };
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let base = e.sizes();
     let r = parse(v, cards, &base)?;
     e.set_runout(r);

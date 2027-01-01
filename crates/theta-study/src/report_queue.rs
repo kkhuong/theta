@@ -26,6 +26,7 @@ use theta_runtime::files::Turn;
 use crate::Output;
 use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use theta_runtime::running::{Id, Kind, Question, State, Work};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +36,9 @@ const DONE_KEPT: usize = 20;
 const PACES_KEPT: usize = 50;
 
 /// The report this program is at.
+/// What a report is asked of.
+const REPORT: &str = "postflop_report";
+
 struct Running {
     of: Waiting,
     cancel: Arc<AtomicBool>,
@@ -351,7 +355,7 @@ fn worker() {
         drop(q);
         let control = Control { cancel, progress: Some(Arc::new(move |v: &Value| *progress.lock().unwrap() = v.clone())) };
         let t0 = std::time::Instant::now();
-        let result = control::under(control, || crate::host::call("postflop_report", &args)).map(|o| o.json);
+        let result = control::under(control, || crate::host::call(REPORT, &args)).map(|o| o.json);
         let seconds = t0.elapsed().as_secs_f64();
         // (An answer that cannot be read gives no pace; `list` says so.)
         let solved = result.as_ref().ok().and_then(|r| Finished::of(r).ok()).filter(|f| !f.cached && !f.flops.is_empty());
@@ -395,10 +399,10 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["action"],
         "properties": {
-            "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate"],
-                       "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args)."},
+            "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate", "arguments"],
+                       "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args); arguments: what a report was asked (id)."},
             "args": {"type": "object", "description": "add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...)."},
-            "id": {"type": "integer", "description": "remove, result: the report's number (from add or list)."},
+            "id": {"type": "integer", "description": "remove, result, arguments: the report's number (from add or list). stop: the report meant; refused when another one runs."},
             "label": {"type": "string", "description": "add: a name for the list (default: pot, stack and flops)."},
             "summary": {"type": "boolean", "default": false, "description": "result: leave out the per-flop rows."},
         }
@@ -406,13 +410,33 @@ pub fn schema() -> Value {
 }
 
 impl Running {
-    fn told(&self) -> Value {
+    /// Its progress without the rows of the flops done.
+    fn seen(&self) -> Value {
         let mut progress = self.progress.lock().unwrap().clone();
         if let Some(m) = progress.as_object_mut() {
             m.remove("partial");
         }
-        json!({"id": self.of.id, "label": self.of.label, "added": self.of.added, "started": self.started, "stopping": self.cancel.load(Ordering::Relaxed), "progress": progress})
+        progress
     }
+
+    fn told(&self) -> Value {
+        json!({"id": self.of.id, "label": self.of.label, "added": self.of.added, "started": self.started, "stopping": self.cancel.load(Ordering::Relaxed), "progress": self.seen()})
+    }
+}
+
+/// The reports that run and wait, and those that are over and kept, for the list of what works in this program.
+pub fn works() -> Vec<Work> {
+    let mut q = queue().lock().unwrap();
+    load(&mut q);
+    // (A file that cannot be read is said by `list`; here are then the reports of this program.)
+    let _ = exchange(&mut q, |_| (false, ()));
+    let work = |id: u64, state: State, started: Option<f64>| Work {
+        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
+    };
+    let running = q.running.iter().map(|r| Work { stopping: r.cancel.load(Ordering::Relaxed), progress: Some(r.seen()), ..work(r.of.id, State::Running, Some(r.started)) });
+    let waiting = q.waiting().map(|w| work(w.id, State::Waiting, None));
+    let done = q.done.iter().map(|d| work(d.id, if d.result.is_ok() { State::Done } else { State::Failed }, Some(d.finished - d.seconds)));
+    running.chain(waiting).chain(done).collect()
 }
 
 impl Queue {
@@ -461,7 +485,7 @@ fn answer(q: &mut Queue, a: Args) -> Result<Output, String> {
             if crate::parse::<Only>(&args)?.estimate_only == Some(true) {
                 return Err("add: a queued report solves; ask estimate for the time".into());
             }
-            crate::host::check("postflop_report", &args)?;
+            crate::host::check(REPORT, &args)?;
             let estimate = estimate_for(q, &args)?;
             let label = a.label.map_or_else(|| label_of(&args), Ok)?;
             let (id, ahead) = exchange(q, |stored| {
@@ -513,7 +537,14 @@ fn answer(q: &mut Queue, a: Args) -> Result<Output, String> {
             }
             Ok(Output { json: json!({"removed": id, "waiting": q.waiting().count()}), text: format!("Report {id} taken out of the queue") })
         }
+        "arguments" => {
+            let id = a.id.ok_or("arguments: give id")?;
+            let mut all = q.running.iter().map(|r| &r.of).chain(q.waiting()).map(|w| (w.id, &w.args)).chain(q.done.iter().map(|d| (d.id, &d.args)));
+            let (_, asked) = all.find(|(of, _)| *of == id).ok_or_else(|| format!("no report {id} (the last {DONE_KEPT} finished ones are kept)"))?;
+            Ok(Output { json: json!(Question { operation: REPORT.into(), arguments: asked.clone() }), text: format!("Report {id}: {asked}") })
+        }
         "stop" => match &q.running {
+            Some(r) if a.id.is_some_and(|id| id != r.of.id) => Err(format!("report {} is running, not {}", r.of.id, a.id.unwrap_or_default())),
             Some(r) => {
                 r.cancel.store(true, Ordering::Relaxed);
                 let next = q.waiting().next().map(|i| i.id);

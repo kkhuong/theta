@@ -216,7 +216,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("cap", json!(-1)),
             "value",
             "cap",
-            "cap must be at least 1",
+            "cap must be at least 0",
         ),
         (
             "postflop_solve_multiway",

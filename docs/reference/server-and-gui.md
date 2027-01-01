@@ -84,10 +84,13 @@ An error without a `code` has its text only. In the code, whoever makes an error
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 
-**What runs.** `GET /api/jobs` lists it, newest first: every job, and every operation somebody waits for the answer of
-(`POST /api/<operation>`, `waiting: true`), each with its `state`, `seconds` and last `progress`. `GET
-/api/jobs/<n>/arguments` says what it was asked, so that a page that was loaded again can show it. A plain call stops
-when its caller goes away (a closed page, a program's own time limit).
+**What runs.** `GET /api/jobs` lists it, newest first: `{"jobs": [{"kind", "id", "operation", "state", "stopping", "started", "caller_waits", "progress"}]}`.
+`kind`: `job` (a job, or an operation somebody waits for the answer of: `caller_waits`), `live` (a hand kept in memory) or `report` (a flop
+report of the queue). `state`: `waiting`, `running`, `idle` (a live hand that calculates nothing now), `done` or `failed`; `started`: ms since 1970,
+null while it waits. What it was asked, so that a page that was loaded again can show it: `GET /api/jobs/<id>/arguments`, `GET
+/api/live/<id>/arguments`, and `report_queue`'s action `arguments`. Each is stopped where it lives: `POST /api/jobs/<id>/cancel`, `POST
+/api/live/<id>/cancel`, `report_queue`'s `stop` with its `id` (`remove` while it waits). A plain call stops when its caller goes away (a closed page, a
+program's own time limit). Calls over MCP by stdio run in a program of their own and are not in the list.
 
 A long calculation can run as a job, to be watched and stopped (`theta_api::control`):
 `POST /api/jobs/<operation>` with the arguments answers `{"job": n}` at once; `GET /api/jobs/<n>`

@@ -1238,7 +1238,13 @@ export interface Arguments {
     turn_class?: "overcard" | "pairs_top" | "pairs_lower" | "flush" | "straight" | "blank";
     turn_line?: string;
   };
-  report_queue: { action: "add" | "list" | "remove" | "stop" | "result" | "estimate"; args?: Record<string, unknown>; id?: number; label?: string; summary?: boolean; };
+  report_queue: {
+    action: "add" | "list" | "remove" | "stop" | "result" | "estimate" | "arguments";
+    args?: Record<string, unknown>;
+    id?: number;
+    label?: string;
+    summary?: boolean;
+  };
   postflop_report_save: {
     flop: Record<string, unknown>;
     overwrite?: boolean;
@@ -3331,6 +3337,7 @@ export interface Answers {
       line?: string;
       loss?: number;
       loss_bb: number;
+      mapped?: string;
       mix?: Array<{ ev: number; ev_bb: number; frequency: number; kind: string; label: string; label_chips: string; name: string; }>;
       odds?: { bluffs: Array<{ action: string; best: boolean; folds: number; mine: boolean; needs: number; pot: number; risk: number; semi: boolean; }>; };
       open?: {
@@ -3343,11 +3350,7 @@ export interface Answers {
           accuracy_of: string;
           ante: number;
           ante_type: string;
-          bets: {
-            flop: { bet: Array<number>; raise: Array<string>; };
-            river: { bet: Array<string>; raise: Array<string>; };
-            turn: { bet: Array<string>; raise: Array<string>; };
-          };
+          bets: { flop: { bet: string; raise: string; }; river: { bet: string; raise: string; }; turn: { bet: string; raise: string; }; };
           big_blind: number;
           board: string;
           bunching: { default: string; depth_bb: number; in_pot: Array<string>; players: number; raiser: string; three_bettor: string; };
@@ -3382,7 +3385,12 @@ export interface Answers {
         solved: boolean;
         target: string;
         units: string;
-        who: { bluff: Array<{ amount: number; kind: string; }>; pays: Array<{ amount: number; kind: string; }>; raised: Array<{ amount: number; kind: string; }>; };
+        who: {
+          bluff: Array<{ amount: number; kind: string; }>;
+          draw: Array<{ amount: number; kind: string; }>;
+          pays: Array<{ amount: number; kind: string; }>;
+          raised: Array<{ amount: number; kind: string; }>;
+        };
       };
       whys?: Array<{
         base: string;
@@ -3398,7 +3406,12 @@ export interface Answers {
         solved: boolean;
         target: string;
         units: string;
-        who: { bluff: Array<{ amount: number; kind: string; }>; pays: Array<{ amount: number; kind: string; }>; raised?: Array<{ amount: number; kind: string; }>; };
+        who: {
+          bluff: Array<{ amount: number; kind: string; }>;
+          draw: Array<{ amount: number; kind: string; }>;
+          pays: Array<{ amount: number; kind: string; }>;
+          raised: Array<{ amount: number; kind: string; }>;
+        };
         yours: string;
       }>;
     }>;
