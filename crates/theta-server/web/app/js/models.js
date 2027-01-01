@@ -11,6 +11,9 @@
 //   playAsModelSection(opts)           the postflop "Play as model" box (lock a model onto a player)
 //   evidenceBadge(x)                   measured (n) / estimated / equilibrium
 //
+// While player models are paused (paused.js) nobody puts one on: the sections are not there, modelsArg sends none, and a spot
+// that has one already says so with the button that takes it off (modelOnNote).
+//
 // Ideas from GTOpen's Manage models, evidence badges and Play as model (github.com/MatthewPDingle/
 // GTOpen, Apache-2.0); reimplemented.
 
@@ -20,6 +23,7 @@ import { run } from './api.js';
 import { GROUPS } from './positions.js';
 import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
 import { trustPanel } from './exploit.js';
+import { MODELS_PAUSED, isPaused } from './paused.js';
 
 const PRE_ACTIONS = ['fold', 'call', 'raise', 'allin'];
 const PRE_SIZES = [['raise_to_bb', 'open bb'], ['raise_x', 're-raise x']];
@@ -256,13 +260,19 @@ export function modelsPage() {
   return { el };
 }
 
+/** What a spot with a player model on it says while player models are paused: who plays what, and the button that takes it off.
+ *  @param {string} who "BTN plays as nit" @param {() => unknown} takeOff */
+const modelOnNote = (who, takeOff) => h('div', { class: 'note md-on', role: 'status' }, h('span', null, `${who}. ${MODELS_PAUSED}`),
+  button('Take it off and solve again', () => takeOff(), { kind: 'sm' }));
+
 // ---------- preflop: models on seats ----------
 
 /**
  * The preflop setup's Player models section. `state` = { seats: {seat: name}, hero, trust (null | 0..1) },
- * kept by the page; `seats` the seat labels; `onChange()` after an edit.
+ * kept by the page; `seats` the seat labels; `onChange()` after an edit. Paused: null, and `state` stays as it was saved.
  */
 export function seatModelsSection(state, seats, onChange) {
+  if (isPaused('playerModels')) return null;
   const body = h('div', { class: 'md-seats' });
   const sec = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Player models', h('a', { href: '#/models', class: 'small' }, 'Manage')), body);
   listModels().then((models) => draw(models)).catch(() => draw([]));
@@ -292,8 +302,9 @@ export function seatModelsSection(state, seats, onChange) {
   return sec;
 }
 
-/** The models argument of nash for the section's state, or null. */
+/** The models argument of nash for the section's state, or null (none chosen, or paused). */
 export function modelsArg(state) {
+  if (isPaused('playerModels')) return null;
   const seats = state?.seats || {};
   if (!Object.keys(seats).length) return null;
   const m = { seats: { ...seats } };
@@ -307,10 +318,18 @@ export function modelsArg(state) {
   return m;
 }
 
+/** While player models are paused: the note of a preflop answer (`result` of nash, or of an opened file) solved with models, else null.
+ *  `takeOff()` solves it again without them. */
+export function seatModelsNote(result, takeOff) {
+  const on = Object.entries(result?.models?.seats || {});
+  if (!isPaused('playerModels') || !on.length) return null;
+  return modelOnNote(on.map(([seat, x]) => `${seat} plays as ${x.model}`).join(', '), takeOff);
+}
+
 /**
  * The side panel's models box on the preflop page: the decision's model numbers and evidence
  * (`result.models.nodes`), and with trust and a hero the readout, the slider and Sweep.
- * opts = { unit, points, sweep(level|'sweep') }.
+ * opts = { unit, points, sweep(level|'sweep'), note: what stands for the trust while player models are paused (seatModelsNote) }.
  */
 export function preflopModelsPanel(result, nodePath, opts = {}) {
   const m = result?.models;
@@ -343,7 +362,9 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
     }
   }
   const r = m.trust_readout;
-  if (r && opts.sweep) {
+  if (isPaused('playerModels')) {
+    parts.push(opts.note);
+  } else if (r && opts.sweep) {
     parts.push(trustPanel({ hero: r.hero, level: r.trust, points: opts.points?.length ? opts.points : [r], on: true, unit: opts.unit }, opts.sweep));
   } else if (m.hero && opts.sweep) {
     parts.push(h('p', { class: 'small faint' }, 'Turn on Trust the read in the setup to weigh the models against safety.'));
@@ -353,10 +374,30 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
 
 // ---------- postflop: play as model ----------
 
+/** Puts a model on a player of the open spot, or takes it off (`args.off`), and solves again. `opts` as for playAsModelSection. */
+async function playAsModel(opts, args) {
+  try {
+    const r = await opts.runJobFn('postflop_play_as_model', args);
+    const short = r?.model?.never_folds;
+    if (short) toast(`${short.decisions} decision${short.decisions === 1 ? '' : 's'} fold${short.decisions === 1 ? 's' : ''} less than the model's number: ${short.why}`);
+    if (r?.model?.over_100) toast(r.model.over_100);
+    if (r) { toast(args.off ? 'Model off' : `${r.model.player} plays as ${r.model.model}: ${r.model.decisions} decisions locked`); opts.onDone?.(r); }
+  } catch (e) { toast(e, 'error'); }
+}
+
+/** While player models are paused: the note of an open postflop spot with a model on it, else null. `opts` as for playAsModelSection. */
+export function playedModelNote(opts) {
+  const on = opts.model();
+  if (!isPaused('playerModels') || !on) return null;
+  return modelOnNote(`${on.player} plays as ${on.model || 'a player model'}`, () => { if (!opts.busy()) playAsModel(opts, { handle: opts.handle(), off: true }); });
+}
+
 /**
- * The postflop page's Play as model box. opts = { handle(), seats: {oop, ip} labels, busy(), onDone(result), runJobFn }.
+ * The postflop page's Play as model box. opts = { handle(), model() the one that is on ({ player, model }), seats: {oop, ip} labels, busy(),
+ * onDone(result), runJobFn }. Paused: null (playedModelNote says what is on).
  */
 export function playAsModelSection(opts) {
+  if (isPaused('playerModels')) return null;
   const pref = { model: '', player: 'ip', aggressor: 'ip', ...store.get('postflop.playAsModel', {}) };
   const body = h('div', { class: 'sec md-play' });
   pref.more ??= {};
@@ -381,14 +422,9 @@ export function playAsModelSection(opts) {
     const handle = opts.handle();
     if (!handle || opts.busy?.()) return;
     if (!off && !pref.model) { toast('Choose a model', 'error'); return; }
-    try {
-      const args = off ? { handle, off: true } : adv.send({ handle, model: pref.model, player: pref.player, aggressor: pref.aggressor });
-      const r = await opts.runJobFn('postflop_play_as_model', args);
-      const short = r?.model?.never_folds;
-      if (short) toast(`${short.decisions} decision${short.decisions === 1 ? '' : 's'} fold${short.decisions === 1 ? 's' : ''} less than the model's number: ${short.why}`);
-      if (r?.model?.over_100) toast(r.model.over_100);
-      if (r) { toast(off ? 'Model off' : `${r.model.player} plays as ${r.model.model}: ${r.model.decisions} decisions locked`); opts.onDone?.(r); }
-    } catch (e) { toast(e, 'error'); }
+    let args = { handle, off: true };
+    try { if (!off) args = adv.send({ handle, model: pref.model, player: pref.player, aggressor: pref.aggressor }); } catch (e) { toast(e, 'error'); return; }
+    await playAsModel(opts, args);
   }
   return body;
 }

@@ -1,4 +1,5 @@
 // Player models (#/models): the list, the editor, copy a preset to a profile and delete it.
+export const before = (t) => t.bringBack('playerModels');
 export default async function (t) {
   const { $, $$, text, go, until, check, click, dialog, sleep, input } = t;
   await go('#/models');

@@ -480,6 +480,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Theory goes back. Below: the lines that change most (one row per line and action, the change in points per step).
   CSV / JSON export (`postflop_ladders`); a spot with several ladders has a picker. Ladders come back with a `.theta`
   file.
+- **Paused** (2027-01-01): My hands with Practice, and player models, have known faults and are hidden: not in the top bar, under no key, on no
+  form, in no report. `js/paused.js` has one switch for each; setting it to false brings all of it back. A saved link says that the page is
+  paused. A spot solved with a player model still opens, says who plays as what, and has **Take it off and solve again**. What is written
+  below of these pages holds with the switches back.
 - **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;

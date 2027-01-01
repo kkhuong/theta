@@ -35,7 +35,7 @@ import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
-import { playAsModelSection } from './models.js';
+import { playAsModelSection, playedModelNote } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
@@ -653,6 +653,7 @@ export function postflopPage() {
         used: () => showUsed(solveInfo, solveInfo?.spot || store.get('postflop.solvedArgs', null)),
       });
       reports = reportsFor(sims, { pos, info, model });
+      sims.below = () => playedModelNote(asModel);
       sims.solveTick = solveTick;
       simsHandle = handle;
       clear(simHost, sims.el);
@@ -1041,7 +1042,7 @@ export function postflopPage() {
     solveTick++;
     lockCompare = null;
     locks.reset();
-    locks.refresh();
+    readLocks();
     const n = await run('postflop_node', { handle, line: 'r:0' });
     solveInfo = { ...n.results, board: n.board };
     history.length = 0;
@@ -1112,6 +1113,25 @@ export function postflopPage() {
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
     job = runJob(op, { ...again(), ...args }, (p) => progress(p, started));
     try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
+  }
+
+  const asModel = {
+    handle: () => handle, model: () => locks.model, busy: () => !!job, runJobFn: runModel,
+    onDone: async () => {
+      solveTick++;
+      locks.solved();
+      await locks.refresh();
+      await go(path);
+      if (!simHost.hidden) showSims(store.get('postflop.simPath', 'r:0'));
+    },
+  };
+
+  /** Reads the nodelocks of a spot just opened. The page may be there before them: a player model that is on is said on it. */
+  async function readLocks() {
+    await locks.refresh();
+    if (!locks.model) return;
+    if (!simHost.hidden) showSims(store.get('postflop.simPath', 'r:0'));
+    else if (node) draw();
   }
 
   async function runTrust(level) {
@@ -1221,7 +1241,7 @@ export function postflopPage() {
     }
     parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here', helpLink('eqr')), rangesRow));
     if (deco) parts.push(lockSection(deco));
-    if (deco && handle) parts.push(playAsModelSection({ handle: () => handle, busy: () => !!job, runJobFn: (op, args) => runModel(op, args), onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(path); } }));
+    if (deco && handle) parts.push(playAsModelSection(asModel));
     if (deco && locks.count) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
     if (solveInfo) {
       const r = node.results || solveInfo;
@@ -1238,7 +1258,7 @@ export function postflopPage() {
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
     }
-    clear(sideBody, parts);
+    clear(sideBody, playedModelNote(asModel), parts);
   }
 
   /** A range's EV · EQ · EQR line (postflop_node's players.*.values; EQR only at a decision). */
@@ -1509,7 +1529,7 @@ export function postflopPage() {
       stale.clear();
       solveTick++;
       locks.reset();
-      locks.refresh();
+      readLocks();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
       treeFile = /\.theta$/i.test(path) && !study ? path : null;
       treeAuto = null;
@@ -1544,7 +1564,7 @@ export function postflopPage() {
     if (!kept) throw new Error('another spot');
     solveInfo = { ...kept, ...n.results, board: n.board };
     if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
-    locks.refresh();
+    readLocks();
     await go(p);
   }
   /** The switch "bb / Chips": what is on screen of the open spot follows it. (A solve that runs is shown in it when it is there.) */

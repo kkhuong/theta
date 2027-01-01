@@ -13,6 +13,8 @@ const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const R = await load('reportsettings.js');
 const M = await load('advancedmodel.js');
 const P = await load('patternsmodel.js');
+const { PAUSED_FEATURES } = await load('paused.js');
+PAUSED_FEATURES.playerModels = false; // what the settings do with the feature there; paused: at the end
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const refuses = (name, run, arg, says) => { try { run(); bad.push(`${name}: not refused`); } catch (e) { if (e.arg !== arg || !e.message.includes(says)) bad.push(`${name}: ${e.arg}: ${e.message}`); } };
