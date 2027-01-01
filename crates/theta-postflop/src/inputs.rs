@@ -367,6 +367,7 @@ mod tests {
             caps: pt::StreetCaps { max_bet: Some(9.0), max_bet_total: Some(12.0), max_raises: Some(2), bet_increment: Some(0.5), min_bet: Some(1.5) },
             chip_unit: 0.25, allin_commit: [0.5, 0.6, 0.7],
             runout: pt::RunoutSizes { rules: vec![rule(Some((0.5, 1.5)), None), rule(Some((1.5, f64::INFINITY)), None), rule(None, Some(&["c", "c"]))] }, pio_rounding: false,
+            inside: None,
         };
         assert_eq!(Tree::of(&config).unwrap().config().unwrap(), config);
     }
