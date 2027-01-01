@@ -14,14 +14,20 @@
 //!
 //! What the measure says of one solve with more and more new deals: how many are enough.
 //!
+//!   ... --example mc_accuracy -- settles SPOT [TIMES] [SEED]
+//!
+//! A solve that stops by itself: what it finds at each look, and how far its play then is from TIMES as many deals with another seed (4; 0: no such solve).
+//! Further spots: p8 players with 20bb (p8r), the same with one bet size after the flop, hands grouped by class (p8post).
+//!
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
 
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::hands::class_weight;
-use theta_preflop::mc::{McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
+use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
+use theta_preflop::mc::settled::{next_look, value_of_chips, Look};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::rare;
-use theta_preflop::tree::{CheckRules, GeneralRules, TreeRules};
+use theta_preflop::tree::{BasicPostflop, CheckRules, GeneralRules, PostflopRules, TreeRules};
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -29,11 +35,14 @@ fn main() {
     if a[0] == "moves" {
         return moves(&a[1], number(2, 100_000_000));
     }
+    if a[0] == "settles" {
+        return settles(&a[1], number(2, 4), number(3, 1));
+    }
     if a[0] == "deals" {
         return by_deals(&a[1], number(2, 1_000_000));
     }
     let (solve, measure, seed) = (number(1, 1_000_000), number(2, 30_000), number(3, 1));
-    let Spot { setup, model, rules, pot } = spot(&a[0]);
+    let Spot { setup, model, rules, pot, .. } = spot(&a[0]);
     let n = setup.players();
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
@@ -62,6 +71,7 @@ struct Spot {
     setup: HandSetup,
     model: EquityModel,
     rules: TreeRules,
+    postflop: PostflopRules,
     /// The blinds and the ante, in the unit of the EVs.
     pot: f64,
 }
@@ -73,9 +83,9 @@ fn spot(name: &str) -> Spot {
         let mut s = HandSetup::new(bbs(stacks), bb, bb / 2, bb);
         s.ante_type = AnteType::BigBlindAnteFirst;
         let model = if payouts.is_empty() { EquityModel::ChipEv { rake: None } } else { EquityModel::Icm { payouts: payouts.to_vec(), bounty: None } };
-        (s, model, payouts.iter().take(stacks.len()).sum::<f64>())
+        (s, model)
     };
-    let (setup, model, prizes) = match name {
+    let (setup, model) = match name {
         "hu10" => hand(&[10.0, 10.0], &[]),
         "hu20" => hand(&[20.0, 20.0], &[]),
         "hu25r" => hand(&[25.0, 25.0], &[]),
@@ -83,12 +93,14 @@ fn spot(name: &str) -> Spot {
         "p6" | "p6r" => hand(&[if name == "p6" { 12.0 } else { 30.0 }; 6], &[]),
         "ft3" => hand(&[12.0, 20.0, 15.0], &[50.0, 30.0, 20.0]),
         "ft6" | "ft6r" => hand(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5], &[50.0, 32.0, 22.0, 16.0, 12.5, 10.0]),
+        "p8r" | "p8post" => hand(&[20.0; 8], &[]),
         _ => panic!("no such spot"),
     };
-    let rules = if name.ends_with('r') { TreeRules::General(GeneralRules::default()) } else { TreeRules::PushFold };
-    let chips: i64 = setup.stacks.iter().sum();
-    let pot = (2 * setup.big_blind + setup.small_blind) as f64 * if prizes > 0.0 { prizes / chips as f64 } else { 1.0 };
-    Spot { setup, model, rules, pot }
+    let postflop = if name.ends_with("post") { PostflopRules::Basic(BasicPostflop::default()) } else { PostflopRules::Off };
+    let rules = if name.ends_with('r') || postflop != PostflopRules::Off { TreeRules::General(GeneralRules::default()) } else { TreeRules::PushFold };
+    let start = McSolver::new(setup.clone(), model.clone(), 3, &TreeRules::PushFold, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap().start_equity().unwrap();
+    let pot = value_of_chips(&setup, &start, 2 * setup.big_blind + setup.small_blind);
+    Spot { setup, model, rules, postflop, pot }
 }
 
 /// A decision of a solve: how often each action is taken, and what each is worth over the first, by hand class.
@@ -143,7 +155,7 @@ fn apart(now: &Seen, best: &Seen) -> [f64; 6] {
 }
 
 fn by_deals(name: &str, solve: u64) {
-    let Spot { setup, model, rules, pot } = spot(name);
+    let Spot { setup, model, rules, pot, .. } = spot(name);
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let players = setup.players();
     let mut mc = McSolver::new(setup, model, players, &rules, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap();
@@ -161,7 +173,7 @@ fn by_deals(name: &str, solve: u64) {
 }
 
 fn moves(name: &str, reference: u64) {
-    let Spot { setup, model, rules, pot } = spot(name);
+    let Spot { setup, model, rules, pot, .. } = spot(name);
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let solved = |deals: u64, seed: u64| {
         let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
@@ -187,5 +199,46 @@ fn moves(name: &str, reference: u64) {
         let worst_of = |k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
         print!("{name}\t{}\t{}\t{deals}\t{seconds:.2}\t{measured:.2}\t{:.3}\t{:.3}\t{:.3}", best.iter().len().min(mc.nodes.iter().filter(|n| n.decision().is_some()).count()), pairs.len(), worst.at_least / pot * 100.0, worst.error / pot * 100.0, most / pot * 100.0);
         println!("{}", (0..6).map(|k| format!("\t{:.2}", worst_of(k))).collect::<String>() + &format!("\t{:.2}\t{:.2}\t{under_visited}", points, noise));
+    }
+}
+
+/// Solves until the hand has settled, as a call without a number of deals does, and holds the play at every look against `times` as many deals with
+/// another seed.
+fn settles(name: &str, times: u64, seed: u64) {
+    let Spot { setup, model, rules, postflop, pot } = spot(name);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let new = |seed| {
+        let (players, check) = (if postflop == PostflopRules::Off { 3 } else { setup.players() }, CheckRules::app(false));
+        McSolver::with_postflop(setup.clone(), model.clone(), players, &rules, &postflop, check, Box::new(ClassBuckets), Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap()
+    };
+    let mut mc = new(seed);
+    let started = std::time::Instant::now();
+    let mut dealing = 0.0;
+    let mut at_looks = vec![];
+    println!("spot\tseed\tthreads\tdeals\tdealing_s\tlooking_s\tnew_deals\tgain_at_least_bb\terror_bb\tgain_at_most_bb\tmoved_pp\tline\tsettled");
+    let mut dealt = 0;
+    while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled()) {
+        let begun = std::time::Instant::now();
+        mc.run_parallel(next_look(dealt) - dealt, threads, seed);
+        dealing += begun.elapsed().as_secs_f64();
+        dealt = next_look(dealt);
+        let look = mc.look(threads).unwrap().expect("something is measured");
+        let farthest = look.farthest.clone().expect("remembered at half the deals");
+        println!("{name}\t{seed}\t{threads}\t{dealt}\t{dealing:.0}\t{:.0}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.2}\t{}\t{}", started.elapsed().as_secs_f64() - dealing, mc.accuracy.as_ref().unwrap().deals_each,
+            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled());
+        at_looks.push((look, seen(&mc, pot)));
+    }
+    if times == 0 {
+        return;
+    }
+    let mut best = new(seed + 98);
+    best.run_parallel(times * dealt, threads, seed + 98);
+    let best = seen(&best, pot);
+    println!("spot\tseed\tdeals\treference_deals\tdecisions\tworst_range_pp\tmean_range_pp\tworst_hand_pp\tmean_hand_pp");
+    for (look, now) in at_looks {
+        let pairs: Vec<[f64; 6]> = now.iter().zip(&best).filter_map(|(n, b)| Some(apart(n.as_ref()?, b.as_ref()?))).collect();
+        let worst = |k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
+        let mean = |k: usize| pairs.iter().map(|p| p[k]).sum::<f64>() / pairs.len() as f64;
+        println!("{name}\t{seed}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}", look.deals, times * dealt, pairs.len(), worst(0), mean(0), worst(1), mean(1));
     }
 }
