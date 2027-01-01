@@ -774,7 +774,7 @@ fn turn_solve_matches_brute_force() {
         }
         let ((ef, gf), (eb, gb)) = (f.exploitability(), b.exploitability());
         for i in 0..3 {
-            assert!((ef[i] - eb[i]).abs() < 1e-3 && (gf[i] - gb[i]).abs() < 1e-3, "{eq}: two solves: {ef:?}, {gf:?} and {eb:?}, {gb:?}");
+            assert!((ef[i] - eb[i]).abs() < 1e-4 && (gf[i] - gb[i]).abs() < 1e-4, "{eq}: two solves: {ef:?}, {gf:?} and {eb:?}, {gb:?}");
         }
         for _ in 5..40 {
             f.iterate();

@@ -34,7 +34,7 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, how: &Build) -> Result
     if !need.fits {
         parsed.warnings.push(said_of("suits_untested", format!(
             "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",
-            mb(need.needed_bytes()),
+            mb(need.needed_bytes),
             mb(how.max_memory)
         )));
     } else {

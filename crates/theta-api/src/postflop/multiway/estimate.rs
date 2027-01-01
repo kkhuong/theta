@@ -38,7 +38,7 @@ pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
         "compressed": e.packed,
         "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,
         "est_seconds": e.cpu_seconds_per_iteration * scale * iters / speedup,
-        "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; 0.8 to 1.6 times what an iteration took on 15 spots with 3 and 4 players (not tried: 4 players with prizes); the first iterations take longer, and so does a loaded machine",
+        "est_model": "work units per iteration (the ends of the hand by players in and payoffs, decisions, chance deals; for the quick evaluator: brute and general take far longer) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; 0.8 to 1.6 times what an iteration took on 15 spots with 3 and 4 players (not tried: 4 players with prizes); the first iterations take longer, and so does a loaded machine",
     });
     if let Some(x) = tuned {
         out["speed_scale"] = json!(x);

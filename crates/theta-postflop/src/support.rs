@@ -231,7 +231,7 @@ fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
             (sixteen && !sums, A::Storage, "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)"),
         ]),
         (Method::Many(a), S::ManyCpu) => those(&[
-            (!(2..=MAX_PLAYERS).contains(&players), A::Players, "this engine takes two to four players"),
+            (!(2..=MAX_PLAYERS).contains(&players), A::Players, &format!("this engine takes 2 to {MAX_PLAYERS} players")),
             (a == M::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
             (a == M::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
             (a == M::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
