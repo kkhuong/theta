@@ -20,7 +20,7 @@ use theta_runtime::err;
 use theta_runtime::error::Error;
 
 pub const STREETS: [&str; 3] = ["flop", "turn", "river"];
-const KINDS: [&str; 3] = ["bet", "raise", "donk"];
+pub(crate) const KINDS: [&str; 3] = ["bet", "raise", "donk"];
 
 /// The raise levels a list may name.
 const MOST_LEVELS: usize = 16;
@@ -189,7 +189,7 @@ pub fn menus(
 }
 
 /// The sizes of `kind` that one place of `bets` gives: an object by its names, sizes alone as its bets.
-fn of_kind<'a>(place: &'a Value, kind: &str) -> Option<&'a Value> {
+pub(crate) fn of_kind<'a>(place: &'a Value, kind: &str) -> Option<&'a Value> {
     match place {
         Value::Object(names) => names.get(kind),
         sizes => (kind == "bet").then_some(sizes),
@@ -236,6 +236,12 @@ fn check_names(bets: &Value, players: &[String]) -> Result<(), Error> {
             "a player cannot be called \"{name}\": that is a part of bets"
         ));
     }
+    if let Some(twice) = (1..players.len()).find(|&i| players[..i].contains(&players[i])) {
+        return Err(err!(
+            "players: two of them are called \"{}\": give each a name of its own",
+            players[twice]
+        ));
+    }
     let Some(top) = bets.as_object() else {
         return Err("bets: an object".into());
     };
@@ -275,17 +281,41 @@ fn check_names(bets: &Value, players: &[String]) -> Result<(), Error> {
 fn check_name(name: &str, v: &Value, place: &str, players: &[String]) -> Result<(), Error> {
     match name {
         _ if KINDS.contains(&name) => Ok(()),
-        _ if STREETS.contains(&name) => match v.as_object().and_then(|m| m.keys().find(|k| !KINDS.contains(&k.as_str()))) {
+        _ if STREETS.contains(&name) => match v
+            .as_object()
+            .and_then(|m| m.keys().find(|k| !KINDS.contains(&k.as_str())))
+        {
             Some(k) if k == "allin" => Err(no_flag(&format!("{place}.{name}"))),
-            Some(k) => Err(err!("{place}.{name}: unknown kind \"{k}\" ({})", KINDS.join(", "))),
+            Some(k) => Err(err!(
+                "{place}.{name}: unknown kind \"{k}\" ({})",
+                KINDS.join(", ")
+            )),
             None => Ok(()),
         },
         "allin" => Err(no_flag(place)),
-        OUT_OF_POSITION | IN_POSITION if players.len() == 2 => Err(err!("{place}: \"{name}\": the seats are given here, so name the player: {} acts first after the flop, {} last", players[0], players[1])),
         _ => {
-            let names: Vec<&str> = players.iter().map(String::as_str).chain(STREETS).chain(KINDS).collect();
-            Err(err!("{place}: unknown key \"{name}\" ({})", names.join(", ")))
+            by_seat_here(name, place, players)?;
+            let names: Vec<&str> = players
+                .iter()
+                .map(String::as_str)
+                .chain(STREETS)
+                .chain(KINDS)
+                .collect();
+            Err(err!(
+                "{place}: unknown key \"{name}\" ({})",
+                names.join(", ")
+            ))
         }
+    }
+}
+
+/// Refuses `oop` and `ip` where the two players have names.
+pub(super) fn by_seat_here(name: &str, place: &str, players: &[String]) -> Result<(), Error> {
+    match players {
+        [first, last] if [OUT_OF_POSITION, IN_POSITION].contains(&name) && !players.iter().any(|p| p == name) => {
+            Err(err!("{place}: \"{name}\": the seats are given here, so name the player: {first} acts first after the flop, {last} last"))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -314,46 +344,23 @@ pub(crate) fn two_players_of(spot: &Value) -> Result<[String; 2], Error> {
 
 // ---------------------------------------------------------------- what whole chips do to a size
 
-/// The step of the bets of a tree whose call names none: whole chips, or the fine one where whole chips would move a bet.
+/// The step of the bets of a tree whose call names none: whole chips, or the fine one where whole chips would move a first bet of `street` by more than
+/// [`MOVED`] of itself. `behind`: the most that can be called.
 pub fn chip_step(menus: &[[StreetSizes; 3]], street: usize, pot: f64, behind: f64) -> f64 {
-    if moved_by_whole_chips(menus, street, pot, behind).is_empty() {
-        1.0
-    } else {
+    let moved = menus.iter().flat_map(|m| &m[street].bet).any(|percent| {
+        let chips = percent / 100.0 * pot;
+        let played = chips.round().max(1.0);
+        chips > 0.0 && chips < behind && ((played - chips) / chips).abs() > MOVED
+    });
+    if moved {
         crate::defaults::now().fine_chip_unit
+    } else {
+        1.0
     }
-}
-
-/// A first bet that whole chips move by more than [`MOVED`] of itself.
-pub(crate) struct MovedByWholeChips {
-    pub percent: f64,
-    pub chips: f64,
-    pub played: f64,
 }
 
 /// The share of itself by which a bet may move before the spot is counted in parts of a chip.
 const MOVED: f64 = 0.03;
-
-/// The bets of `street` that a tree in whole chips plays as another size; `behind`: the most that can be called.
-pub(crate) fn moved_by_whole_chips(
-    menus: &[[StreetSizes; 3]],
-    street: usize,
-    pot: f64,
-    behind: f64,
-) -> Vec<MovedByWholeChips> {
-    let percents = menus.iter().flat_map(|m| m[street].bet.iter().copied());
-    let moved = percents.filter_map(|percent| {
-        let chips = percent / 100.0 * pot;
-        let played = chips.round().max(1.0);
-        (chips > 0.0 && ((played - chips) / chips).abs() > MOVED && chips < behind).then_some(
-            MovedByWholeChips {
-                percent,
-                chips,
-                played,
-            },
-        )
-    });
-    moved.collect()
-}
 
 // ---------------------------------------------------------------- the schema
 
@@ -389,7 +396,7 @@ pub fn schema() -> Value {
     // (No `type` for a player's own: the reader says what to write where something else stands under a name.)
     json!({"type": "object", "properties": menus_schema(),
         "additionalProperties": {"properties": menus_schema(), "description": "One player's own sizes, by the player's name: an object like this one. They win over those for everybody."},
-        "description": format!("Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given (\"BB\", \"BTN\"), else \"oop\" and \"ip\". The more exact place wins. Default on every street: bet \"{}\", raise \"{}\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then the re-raise and later), or an array of lists. \"a\" in any list of a street offers the all-in as every bet and raise of it.", crate::defaults::TODAY.bet, crate::defaults::TODAY.raise)})
+        "description": format!("Bet sizes by street, for every player; bet, raise and donk beside the streets are for every street. Under a player's name the same for that player alone: the name given in players; with two players their seats where seats are given (\"BB\", \"BTN\"), else \"oop\" and \"ip\". The more exact place wins. Default on every street: bet \"{}\", raise \"{}\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then the re-raise and later), or an array of lists. \"a\" in any list of a player's street offers that player the all-in there as every bet and every raise, in a donk list too. The last to act has no donk bet: a donk list for everybody counts for the others, \"a\" and all, and one under the last player's name is refused.", crate::defaults::TODAY.bet, crate::defaults::TODAY.raise)})
 }
 
 #[cfg(test)]

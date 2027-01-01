@@ -56,7 +56,30 @@ fn files_with_the_old_sizes_of_three_players_are_refused_in_plain_words() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2027-01-01-menus/3way-f32.theta");
     let e = call("postflop_load_multiway", &json!({"file": file})).unwrap_err();
     let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-    assert!(e.contains("bet sizes of 3 and more players in another form: solve it again") && plain.contains("older version"), "{e} / {plain}");
+    assert!(e.contains("bet sizes of 3 and more players in the form of two: solve the spot again") && plain.contains("older version"), "{e} / {plain}");
+}
+
+/// Two players had their own sizes as `oop` and `ip`, whatever seats the spot gave.
+#[test]
+fn a_file_with_own_sizes_beside_seats_by_oop_and_ip_is_refused_in_plain_words() {
+    let dir = theta_runtime::tempdir::TempDir::new("own-sizes");
+    let (good, older) = (dir.path().join("good.theta"), dir.path().join("older.theta"));
+    let args = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "seats": {"oop": "BB", "ip": "BTN"}, "bunching": "none",
+        "bets": {"bet": "50", "raise": "", "BB": {"turn": "33"}}, "runout_bets": [{"street": "river", "BTN": {"bet": "75"}}], "max_iterations": 3, "threads": 1, "save": good});
+    call("postflop_solve", &args).unwrap();
+    call("postflop_load", &json!({"file": good})).unwrap();
+    let bytes = std::fs::read(&good).unwrap();
+    for (place, seat, was) in [("/bets", "BB", "oop"), ("/runout_bets/0", "BTN", "ip")] {
+        let old = |m: &mut Value| {
+            let at = m["settings"]["spot"].pointer_mut(place).unwrap().as_object_mut().unwrap();
+            let own = at.remove(seat).unwrap();
+            at.insert(was.into(), own);
+        };
+        std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, old)).unwrap();
+        let e = call("postflop_load", &json!({"file": older})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("own bet sizes under the player's seat: solve the spot again") && plain.contains("older version"), "{place}: {e} / {plain}");
+    }
 }
 
 /// A hand before the flop without something that the files of earlier days lacked: refused, with the way out. (The other kinds are made in `exact_saves.rs`.)

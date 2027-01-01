@@ -520,7 +520,7 @@ back, with the same numbers, the next time their handle is used.
 - **Ranges:** Pio text (`"AA,KK:0.5,AhKh"`, or 1326 weights in Pio's hand order), HRC notation (`"22+, A2s+, KTo+,
   76s:0.5"`), `{"gtow": {...}}` (GTO Wizard, section 11) or `{"combos": [1326 weights]}`.
 - **Bet sizes** (`bets`), like Pio's tree builder: per street (`flop`, `turn`, `river`) for both players, and per player
-  (`oop`, `ip`) to override: `bet` (% of the pot), `raise` (% of the pot after calling), `donk` (OOP leading into the
+  to override, under the player's name (`oop` and `ip`; where the call gives `seats`, the two seats instead, as `"BB"` and `"BTN"`): `bet` (% of the pot), `raise` (% of the pot after calling), `donk` (OOP leading into the
   previous street's aggressor); `"a"` adds an all-in, `""` none. Default `bet "33,75"`, `raise "60"`. Also `cap`
   (bets + raises per street), `allin_threshold` (Pio's add-all-in threshold). CLI: `--bet`, `--raise` for every
   street, `--bets JSON` for the rest.
@@ -550,7 +550,7 @@ back, with the same numbers, the next time their handle is used.
   after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
   `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
   or raise named by the bettor's chips since the root, as in `r:0:c:b170:c`; `""` = no action before the street;
-  absent = any line); `oop` / `ip` replace that player's kinds on the street (kinds left out keep `bets`). The
+  absent = any line); `oop` / `ip` (the two seats, as `"BB"` and `"BTN"`, where the call gives `seats`) replace that player's kinds on the street (kinds left out keep `bets`). The
   first matching rule wins; decisions no rule matches keep `bets`. Suit isomorphism mirrors a card only when every menu
   below it matches under the suit swap, and the compact storage gives each river card its own subtree (no shared river
   subtrees), so a per-runout tree can take more memory than the same tree with one menu (`estimate` counts it

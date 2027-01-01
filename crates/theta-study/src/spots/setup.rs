@@ -38,10 +38,8 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
         e.check_deals(&bunching::folded_hands(a.bunching.as_ref())?)?;
         return Ok(TreeSetup { board, isomorphic });
     }
-    // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
-    if !rounding_warnings(a)?.is_empty() {
-        e.set_chip_unit(crate::defaults::now().fine_chip_unit);
-    }
+    // (Whole chips would move 75% of a 10-chip pot, 7.5: then it is hundredths.)
+    e.set_chip_unit(chip_step(a)?);
     apply_caps(e, a);
     runout::apply(e, a)?;
     // Every way in (a solve, an estimate, a model's memory) refuses a spot no hands can be dealt in, by the cards alone: before the

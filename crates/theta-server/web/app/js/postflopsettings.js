@@ -4,6 +4,7 @@
 import { blindOf, shown, stepOf } from './amounts.js';
 import { treeSettings, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
+import { seatsArg } from './postflopform.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -66,7 +67,7 @@ export const POSTFLOP_SETTINGS = [
     read: (a, chips) => (a.chip_unit != null ? Number((a.chip_unit / chips).toPrecision(10)) : chips > 1 ? Number((1 / chips).toPrecision(10)) : '') },
   { key: 'runoutBets', arg: 'runout_bets', group: 'tree', label: 'Sizes by runout', kind: 'json', def: '', lines: true,
     off: (f) => (cards(f) === 5 ? 'the river is dealt' : ''),
-    placeholder: '[{"street": "river", "cards": "4h 9s", "oop": {"bet": "75"}, "ip": {"bet": "33"}}]',
+    placeholder: (f) => { const [first, last] = twoNames(seatsArg(f)); return `[{"street": "river", "cards": "${cards(f) === 4 ? '9s' : '4h 9s'}", "${first}": {"bet": "75"}, "${last}": {"bet": "33"}}]`; },
     help: 'A list of rules: other bets on some turn or river cards, lines or SPRs. The first rule that fits counts' },
   // ---------- when it stops ----------
   { key: 'timeLimit', arg: 'time_limit', group: 'stop', label: 'Time limit', kind: 'num', def: '', unit: 'seconds', min: 1, how: true, defText: (f) => (f.fast ? '60 in Fast mode' : 'none'),

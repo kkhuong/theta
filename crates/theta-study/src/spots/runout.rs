@@ -74,6 +74,7 @@ pub(super) fn parse(v: &Value, board_cards: usize, players: &[String; 2], base: 
         let m = r.as_object().ok_or_else(|| format!("{what}: an object"))?;
         for k in m.keys() {
             if !matches!(k.as_str(), "street" | "cards" | "line" | "spr" | "note") && !players.contains(k) {
+                bets::by_seat_here(k, &what, players)?;
                 return Err(format!("{what}: unknown key \"{k}\" (street, cards, line, spr, {}, note)", players.join(", ")));
             }
         }

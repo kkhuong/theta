@@ -1214,7 +1214,7 @@ every level.
   other.
 - **Any number of players.** One type holds the sizes (`street_sizes::StreetSizes`), one function says what of them a decision offers
   (`betting_rules::Turn::plays`) and one reader takes them from a call (theta-study `spots/bets.rs`), so the same text is the same game with two players and with
-  more (`theta-api/tests/one_bet_menu.rs`). A donk bet is one into the last aggressor of the street before, who still has to act on this one.
+  more (`theta-api/tests/one_bet_menu.rs`). A donk bet is one into the last aggressor of the street before, who still has to act on this one; the last to act has none, and sizes for one under that player's name are refused.
 - `allin_commit` (`TreeConfig::allin_commit`, per street; API number or `{"flop", "turn", "river"}`): a bet or raise
   that puts in at least that share of the actor's chips behind becomes all-in, kept once, last. GTO Wizard's
   all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept

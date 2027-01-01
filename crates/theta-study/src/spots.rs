@@ -784,7 +784,7 @@ pub fn solve_schema() -> Value {
             "chip_unit": {"type": "number", "exclusiveMinimum": 0,
                           "description": "Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly."},
             "runout_bets": {"type": ["array", "object"],
-                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"spr\": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), \"oop\" / \"ip\": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
+                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"spr\": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), and a player's own {bet, raise, donk} as in bets, under the player's name there: \"oop\" / \"ip\", or the two seats where seats are given (\"BB\", \"BTN\"); kinds left out keep bets}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
                             "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
@@ -1277,21 +1277,9 @@ fn tree_stack_of(stack: f64) -> f64 {
     if stack >= 1.0 { stack.trunc() } else { stack }
 }
 
-/// Sizes of the first street that whole chips would move by more than 3% of themselves; when
-/// there are any, the spot is built in hundredths of a chip so every size is exact.
-fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
-    let street = a.first_street();
-    let mut out = Vec::new();
-    for bets::MovedByWholeChips { percent, chips, played } in bets::moved_by_whole_chips(&a.menus()?, street, a.pot, a.stack) {
-        let w = format!(
-            "a {percent}% bet ({chips:.2} chips) is played as {played} chips ({:.0}% of the pot): the engine bets whole chips; give amounts in smaller units (pot {} becomes {}) for exact sizes",
-            played / a.pot * 100.0, a.pot, a.pot * 100.0
-        );
-        if !out.contains(&w) {
-            out.push(w);
-        }
-    }
-    Ok(out)
+/// The step of the bets of a spot's tree: the call's, else [`bets::chip_step`].
+fn chip_step(a: &SolveArgs) -> Result<f64, String> {
+    Ok(a.chip_unit.map_or_else(|| a.menus().map(|menus| bets::chip_step(&menus, a.first_street(), a.pot, a.stack)), Ok)?)
 }
 
 /// Fills in the smallest bet ([`min_bet::fill`]), then rake and caps from a cash preset (`cash`), where the arguments do not give them.
@@ -1485,7 +1473,7 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Option<Simplified>), String> {
     for (i, level) in crate::mode::SIMPLIFY_LEVELS.iter().enumerate() {
         let mut b = a.clone();
         b.bets = Some(crate::mode::simplify_bets(&a.bets, *level, streets, &players));
-        let cap = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1));
+        let cap = caps::wagers_given(a.cap, a.caps.as_ref());
         b.cap = Some(cap.map_or(level.cap, |c| c.min(level.cap)));
         let secs = estimated_seconds(&b, accuracy)?;
         let text = crate::mode::simplification_text(a.bets.as_ref().unwrap_or(&json!({})), b.bets.as_ref().unwrap(), &players, cap, b.cap.unwrap());
@@ -2561,9 +2549,7 @@ fn load_spot(path: &str, resolve_again: bool, plain: bool, device: Option<Wanted
         let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
-        if !rounding_warnings(&a)?.is_empty() {
-            e.set_chip_unit(crate::defaults::now().fine_chip_unit);
-        }
+        e.set_chip_unit(chip_step(&a)?);
         apply_caps(&mut e, &a);
         runout::apply(&mut e, &a)?;
         let folds = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None)));

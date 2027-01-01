@@ -548,26 +548,23 @@ pub fn simplify_bets(bets: &Option<Value>, level: Simplify, streets: &[&str], pl
 /// A short description of what a simplification changed, for the accuracy sentence ("flop bets 33,75 of
 /// 25,33,50,75,a; cap 3 of 4").
 pub fn simplification_text(before: &Value, after: &Value, players: &[String; 2], cap_before: Option<u32>, cap_after: u32) -> String {
+    use crate::spots::bets::{by_street, of_kind, KINDS, STREETS};
     let mut parts = Vec::new();
-    let mut walk = |path: String, b: &Value, a: &Value| {
-        if b != a {
-            parts.push(format!("{path} {} (was {})", a.as_str().unwrap_or(""), b.as_str().unwrap_or("default")));
-        }
-    };
-    for street in ["flop", "turn", "river"] {
-        for kind in ["bet", "raise", "donk"] {
-            let b = before.get(street).and_then(|s| s.get(kind)).map(|v| keep_sizes(v, usize::MAX)).unwrap_or(Value::Null);
-            let a = after.get(street).and_then(|s| s.get(kind)).cloned().unwrap_or(Value::Null);
-            if !a.is_null() {
-                walk(format!("{street} {kind}"), &b, &a);
-            }
-        }
-        for player in players {
-            for kind in ["bet", "raise", "donk"] {
-                let b = before.get(player).and_then(|p| p.get(street)).and_then(|s| s.get(kind)).map(|v| keep_sizes(v, usize::MAX)).unwrap_or(Value::Null);
-                let a = after.get(player).and_then(|p| p.get(street)).and_then(|s| s.get(kind)).cloned().unwrap_or(Value::Null);
-                if !a.is_null() {
-                    walk(format!("{player} {street} {kind}"), &b, &a);
+    // (Sizes for every street count on each.)
+    let [before, after] = [before, after].map(|bets| {
+        let mut bets = bets.clone();
+        by_street(&mut bets, players, &STREETS);
+        bets
+    });
+    let places = |street: &str| std::iter::once((vec![street.to_string()], String::new())).chain(players.iter().map(|p| (vec![p.clone(), street.to_string()], format!("{p} ")))).collect::<Vec<_>>();
+    for street in STREETS {
+        for (path, whose) in places(street) {
+            for kind in KINDS {
+                let sizes = |bets: &Value| path.iter().try_fold(bets, |at, name| at.get(name)).and_then(|place| of_kind(place, kind)).map(|v| keep_sizes(v, usize::MAX));
+                let (was, is) = (sizes(&before), sizes(&after));
+                if let Some(is) = is.filter(|is| was.as_ref() != Some(is)) {
+                    let text = |v: &Value| v.as_str().map(String::from);
+                    parts.push(format!("{whose}{street} {kind} {} (was {})", text(&is).unwrap_or_default(), was.as_ref().and_then(text).unwrap_or_else(|| "default".into())));
                 }
             }
         }
@@ -637,6 +634,15 @@ mod tests {
         assert_eq!(b["turn"], json!({"bet": "33,75", "raise": "60"}));
         let b = simplify_bets(&None, SIMPLIFY_LEVELS[2], &["river"], &players);
         assert_eq!(b, json!({"river": {"bet": "33", "raise": "60"}}));
+        // Sizes for every street, or a street's alone, are what they were; what is as small already is no change.
+        let text = |bets: Value, level: usize| {
+            let after = simplify_bets(&Some(bets.clone()), SIMPLIFY_LEVELS[level], &["flop", "turn", "river"], &players);
+            simplification_text(&bets, &after, &players, Some(2), 2)
+        };
+        assert_eq!(text(json!({"bet": "50", "raise": ""}), 0), "the same sizes");
+        assert_eq!(text(json!({"flop": "50", "turn": [66], "river": 75, "raise": "60"}), 0), "the same sizes");
+        assert!(text(json!({"bet": "25,50,75,100", "raise": "60"}), 2).contains("flop bet 50 (was 25,50,75,100)"), "{}", text(json!({"bet": "25,50,75,100", "raise": "60"}), 2));
+        assert!(text(json!({"bet": "50", "raise": "60", "oop": {"bet": "25,50,75"}}), 2).contains("oop turn bet 50 (was 25,50,75)"));
         assert_eq!(accuracy_text(1.43), "accurate to 1.4% of the pot");
         assert_eq!(accuracy_text(0.456), "accurate to 0.46% of the pot");
     }

@@ -121,8 +121,7 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
     }
     theta_runtime::poker::solved(v)?;
     if of_the_old_menus(v) {
-        let why = "It is from an earlier Theta, which wrote the bet sizes of 3 and more players in another form: solve it again";
-        return Err(theta_runtime::fault::said::file_version(Some(false)).error(why));
+        return Err(theta_runtime::fault::said::earlier_theta("the bet sizes of 3 and more players in the form of two", "solve the spot again"));
     }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(format!("what the spot is built from: {e}")).caused_by(e))
 }
