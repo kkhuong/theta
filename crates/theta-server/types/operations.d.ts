@@ -1325,7 +1325,12 @@ export interface Answers {
   range: { combos: number; fraction: number; hands: Record<string, number>; notation: string; };
   equity: { by_hand?: Record<string, number>; equities: Array<number>; equity: number; lose?: number; outcomes: Record<string, number>; tie?: number; win?: number; };
   icm: { equities: Array<number>; };
-  icm_bust_outs: { busts: Array<{ chips_to: null | number; equity: number; gain: number; player: number; }>; equity: number; player: number; };
+  icm_bust_outs: {
+    busts: Array<{ chips_to: null | number; chips_to_seat?: string; equity: number; gain: number; player: number; seat?: string; }>;
+    equity: number;
+    player: number;
+    seat: string;
+  };
   eval: { strength: number; };
   nash: {
     accuracy?: {

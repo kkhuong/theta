@@ -14,12 +14,15 @@
           "null",
           "number"
         ],
+        "chips_to_seat?": "string",
         "equity": "number",
         "gain": "number",
-        "player": "number"
+        "player": "number",
+        "seat?": "string"
       }
     },
     "equity": "number",
-    "player": "number"
+    "player": "number",
+    "seat": "string"
   }
 }

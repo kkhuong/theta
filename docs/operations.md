@@ -158,7 +158,7 @@ What it is worth to a player who folds that somebody else goes out, by ICM, for 
 | `payouts` | array of number | yes |  | Prizes from first place down. |
 | `player` | integer | yes |  | Who folds while somebody else goes out: a place in stacks, from 0. |
 | `chips_to` | "biggest" \| "player" \| "others" \| integer |  | `"biggest"` | Who gets the chips of the one who goes out. "biggest": the biggest stack beside him that is not player's (the first of equals). "player": player himself. "others": everybody still in but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out. |
-| `at_table` | integer |  |  | How many of the stacks, from the first on, sit at one table; the rest sit at others, and "biggest" looks among those who sit with the one who goes out. Default: all at one table. |
+| `at_table` | integer |  |  | How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others, and "biggest" looks among those who sit with the one who goes out. Default: all at one table. |
 
 
 ## eval
