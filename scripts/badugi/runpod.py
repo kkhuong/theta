@@ -1,7 +1,8 @@
-"""Badugi work on a rented Runpod machine, which reads from and writes to the private Hugging Face dataset.
+"""Badugi work on a rented Runpod machine, which reads from and writes to the Hugging Face dataset.
 
     python3 scripts/badugi/runpod.py train PLAYERS HOURS [--cpu cpu5c] [--cores 16]   costs money: ask first
     python3 scripts/badugi/runpod.py solve NAME HOURS [--gpu ID]                      the same: answers lessons/NAME
+    python3 scripts/badugi/runpod.py lessons NAME HOURS PROGRAM [--sizes 3 4 5 6] [--seed 1]   the same: makes lessons/NAME
     python3 scripts/badugi/runpod.py log POD
     python3 scripts/badugi/runpod.py stop POD                                         loses what is not uploaded
 
@@ -64,6 +65,13 @@ def solve(a):
            {"NAME": a.name, "PROGRAM_SHA": hashlib.sha256((pathlib.Path(__file__).parent / "draw_two_gpu.py").read_bytes()).hexdigest()})
 
 
+def lessons(a):
+    """PROGRAM is the example `draw_two_lessons` built with gpu-cubecl-cuda, as uploaded to bin/draw_two_lessons_cuda."""
+    launch(f"badugi-{a.name}", "runpod_lessons.sh", a.hours, 45, {"gpu": {"id": a.gpu, "count": 1}},
+           {"NAME": a.name, "SIZES": " ".join(map(str, a.sizes)), "SEED": str(a.seed),
+            "PROGRAM_SHA": hashlib.sha256(pathlib.Path(a.program).read_bytes()).hexdigest()})
+
+
 def log(a):
     end = time.time() + 8
     try:
@@ -93,6 +101,14 @@ def main():
     s.add_argument("hours", type=float)
     s.add_argument("--gpu", default="NVIDIA GeForce RTX 4090")
     s.set_defaults(run=solve)
+    s = sub.add_parser("lessons")
+    s.add_argument("name")
+    s.add_argument("hours", type=float)
+    s.add_argument("program")
+    s.add_argument("--sizes", type=int, nargs="+", default=[3, 4, 5, 6])
+    s.add_argument("--seed", type=int, default=1)
+    s.add_argument("--gpu", default="NVIDIA GeForce RTX 4090")
+    s.set_defaults(run=lessons)
     for name, run in (("log", log), ("stop", lambda a: call("DELETE", f"/pods/{a.pod}"))):
         s = sub.add_parser(name)
         s.add_argument("pod")

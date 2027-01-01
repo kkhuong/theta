@@ -3,7 +3,8 @@
 //!     cargo run --release -p theta-draw --example draw_two_lessons -- FILE PLAYERS OUT HOURS [THREADS] [SEED] [HOW]
 //!
 //! HOW: `processor` solves each to 0.2% of the pot, `card` (feature `gpu-cubecl`) 100 passes of 128 side by side, `open`
-//! leaves them to `scripts/badugi/draw_two_gpu.py`.
+//! leaves them to `scripts/badugi/draw_two_gpu.py`. `check` makes none: it holds the card to the processor on spots like
+//! those it is to solve, and fails where they differ. Run it on every sort of card before `card`.
 //!
 //! OUT grows by one record a lesson, all little-endian `f32`: the pot in big bets, what a perfect opponent still wins,
 //! and then the two ranges and the two rows of values, each of BUCKETS numbers, the first to act first. OUT.json says what
@@ -27,6 +28,12 @@ use theta_runtime::resources;
 const ON_CARD: (u32, usize) = (100, 128);
 /// To what share of the pot the processor solves.
 const TARGET: f64 = 0.002;
+/// A lesson this far from solved, as a share of the pot, says that something is wrong.
+const FAR: f32 = 0.05;
+/// `check`: passes, spots, and by what share of the pot one bucket of one spot may differ. A mistake shows in the first,
+/// before rounding grows; by 100 passes two processors that round differently are up to 1% apart too.
+#[cfg(feature = "gpu-cubecl")]
+const CHECKS: [(u32, usize, f32); 2] = [(20, 128, 0.001), (100, 24, 0.05)];
 
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -73,6 +80,39 @@ fn on_card(s: &TableStrategy, spots: &[Question]) -> Result<Vec<Lesson>, Failure
     )?)
 }
 
+#[cfg(feature = "gpu-cubecl")]
+fn check(s: &TableStrategy, seed: u64) -> Result<(), Failure> {
+    use theta_draw::solve::lessons::gaps_on_card;
+    let mut rng = Rng::new(seed);
+    for (passes, many, limit) in CHECKS {
+        let mut spots = Vec::new();
+        while spots.len() < many {
+            spots.extend(question(s, &mut rng)?);
+        }
+        let begun = Instant::now();
+        let gaps = gaps_on_card(s, &spots, passes)?;
+        let most = gaps.iter().fold(0f32, |a, &x| a.max(x));
+        println!(
+            "{many} spots after {passes} passes: the worst bucket of the worst spot is {:.4}% of the pot from the processor's, \
+             of the usual spot {:.4}% ({:.0} s)",
+            100.0 * most,
+            100.0 * gaps.iter().sum::<f32>() / many as f32,
+            begun.elapsed().as_secs_f64()
+        );
+        if most > limit {
+            return Err(
+                format!("the card is wrong: no more than {}% may be", 100.0 * limit).into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "gpu-cubecl"))]
+fn check(_: &TableStrategy, _: u64) -> Result<(), Failure> {
+    Err("built without the feature gpu-cubecl".into())
+}
+
 #[cfg(not(feature = "gpu-cubecl"))]
 fn on_card(_: &TableStrategy, _: &[Question]) -> Result<Vec<Lesson>, Failure> {
     Err("built without the feature gpu-cubecl".into())
@@ -82,7 +122,7 @@ fn main() -> Result<(), Failure> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, out, hours, rest @ ..] = &args[..] else {
         eprintln!(
-            "draw_two_lessons FILE PLAYERS OUT HOURS [THREADS] [SEED] [processor | card | open]"
+            "draw_two_lessons FILE PLAYERS OUT HOURS [THREADS] [SEED] [processor | card | open | check]"
         );
         std::process::exit(2);
     };
@@ -91,13 +131,14 @@ fn main() -> Result<(), Failure> {
         .map_or(Ok(resources::threads()), |x| x.parse())?;
     let seed: u64 = rest.get(1).map_or(Ok(1), |x| x.parse())?;
     let word = rest.get(2).map_or("processor", |x| x);
+    let s = TableStrategy::open_filed(TableSpec::kept(players.parse()?), Path::new(file))?;
     let how = match word {
+        "check" => return check(&s, seed),
         "processor" => How::Processor,
         "card" => How::Card,
         "open" => How::Open,
-        _ => return Err(format!("{word}: processor, card or open").into()),
+        _ => return Err(format!("{word}: processor, card, open or check").into()),
     };
-    let s = TableStrategy::open_filed(TableSpec::kept(players.parse()?), Path::new(file))?;
     let end = Instant::now() + Duration::from_secs_f64(3600.0 * hours.parse::<f64>()?);
     let mut to = std::io::BufWriter::new(std::fs::File::create_new(out)?);
     let t = tables(&s);
@@ -182,10 +223,20 @@ fn main() -> Result<(), Failure> {
         }
         drop(answers);
         let (mut made, mut said) = (0, Instant::now());
+        let (mut off, mut worst) = (0.0, 0f32);
         for some in answered {
             for x in some.unwrap_or_else(|e| failed(&e)) {
                 if !x.values.iter().flatten().all(|v| v.is_finite()) {
                     failed(&format!("no number in lesson {made}"));
+                }
+                if how != How::Open {
+                    if x.off.is_nan() || x.off > FAR {
+                        failed(&format!(
+                            "lesson {made} is {} of the pot from solved",
+                            x.off
+                        ));
+                    }
+                    (off, worst) = (off + f64::from(x.off), worst.max(x.off));
                 }
                 to.write_all(&bytes(&x))
                     .unwrap_or_else(|e| failed(&format!("not written: {e}")));
@@ -202,8 +253,10 @@ fn main() -> Result<(), Failure> {
             }
         }
         println!(
-            "{made} lessons in {:.1} min",
-            begun.elapsed().as_secs_f64() / 60.0
+            "{made} lessons in {:.1} min, {:.3}% of the pot from solved, the worst {:.3}%",
+            begun.elapsed().as_secs_f64() / 60.0,
+            100.0 * off / f64::from(made.max(1)),
+            100.0 * worst
         );
         Ok(())
     })

@@ -1,4 +1,4 @@
-# Answers the spots of lessons/NAME (spots.bin) of the private dataset on a graphics card, for HOURS or until all are
+# Answers the spots of lessons/NAME (spots.bin) of the dataset on a graphics card, for HOURS or until all are
 # done, and uploads solved.bin every half hour and at the end.
 set -u; export DEBIAN_FRONTEND=noninteractive
 PROGRAM=bin/draw_two_gpu.py

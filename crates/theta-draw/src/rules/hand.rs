@@ -975,6 +975,33 @@ mod tests {
         assert!(!h.cap_on());
     }
 
+    /// Between two, the button is the small blind: first before the draw, and last in all betting and drawing after.
+    #[test]
+    fn heads_up_big_blind_acts_first_after_a_draw() {
+        let mut h = Hand::start(Setup::heads_up(1)).unwrap();
+        let mut order = Vec::new();
+        while let Some(seat) = h.actor() {
+            order.push((h.street().index(), h.phase() == Phase::Betting, seat));
+            if h.phase() != Phase::Betting {
+                h.draw(0).unwrap();
+            } else if h.legal_bets().contains(&BetAction::Check) {
+                h.bet(BetAction::Check).unwrap();
+            } else {
+                h.bet(BetAction::Call).unwrap();
+            }
+        }
+        let mut want = vec![(0, true, 0), (0, true, 1)];
+        for street in 0..4 {
+            if street > 0 {
+                want.extend([(street, true, 1), (street, true, 0)]);
+            }
+            if street < 3 {
+                want.extend([(street, false, 1), (street, false, 0)]);
+            }
+        }
+        assert_eq!(order, want);
+    }
+
     #[test]
     fn six_max_utg_acts_first() {
         let h = Hand::start(Setup::six_max(1)).unwrap();

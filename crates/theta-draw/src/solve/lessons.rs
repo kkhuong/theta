@@ -7,9 +7,9 @@
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
 use super::spot::Reached;
-#[cfg(feature = "gpu-cubecl")]
-use super::table::worth_all;
 use super::table::{after, bets, worth, Place, TableStrategy};
+#[cfg(feature = "gpu-cubecl")]
+use super::table::{card_gaps, worth_all};
 use super::tree::Act;
 use crate::hands::combos;
 use crate::hands::draw_value::Rng;
@@ -140,11 +140,8 @@ impl Question {
         hash.finish()
     }
 
-    /// The lesson, from what the spot is worth to the lower and to the higher seat (`duel::worth`).
+    /// The lesson, from what the spot is worth to the two players (`duel::worth`).
     fn answered(&self, (mut worth, off): ([Vec<f32>; 2], f64)) -> Lesson {
-        if self.seats[0] > self.seats[1] {
-            worth.reverse();
-        }
         let hand = &self.place.hand;
         let pot = hand.pot() as f32;
         for ((v, met), &seat) in worth.iter_mut().zip(&self.met).zip(&self.seats) {
@@ -192,6 +189,18 @@ pub fn solve_on_card(
         .zip(solved)
         .map(|(q, x)| q.answered(x))
         .collect())
+}
+
+/// The card against the processor: of each spot, by how many pots they differ at most over all buckets of both players, when
+/// both do the same `passes` passes.
+#[cfg(feature = "gpu-cubecl")]
+pub fn gaps_on_card(
+    strategy: &TableStrategy,
+    questions: &[Question],
+    passes: u32,
+) -> Result<Vec<f32>, String> {
+    let places: Vec<&Place> = questions.iter().map(|q| &q.place).collect();
+    card_gaps(strategy.spec(), &places, passes)
 }
 
 /// A spot at the start of the betting after a draw (`until`) with two players left, by the strategy. Of its actions some

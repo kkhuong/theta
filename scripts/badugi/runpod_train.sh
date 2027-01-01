@@ -1,4 +1,4 @@
-# One table size: goes on from the state in the private dataset, trains HOURS, uploads as it goes and at the end.
+# One table size: goes on from the state in the dataset, trains HOURS, uploads as it goes and at the end.
 set -u; export DEBIAN_FRONTEND=noninteractive
 until pip3 install -q --root-user-action=ignore huggingface_hub; do sleep 10; done
 mkdir -p /w && cd /w

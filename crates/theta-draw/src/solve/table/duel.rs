@@ -77,7 +77,7 @@ pub(super) struct Duel {
     pub buckets: Arc<BadugiHandBuckets>,
     spec: TableSpec,
     pub nodes: Vec<Node>,
-    /// The players as the hand seats them, and their ranges.
+    /// The players' seats and their ranges, the first to act first: so spots whose players sit elsewhere have one tree.
     seats: [usize; 2],
     pub ranges: [Vec<f32>; 2],
     /// Ways the other's whole range takes no more than this are not walked. What is known of them does not fade then.
@@ -96,7 +96,7 @@ pub(in crate::solve) fn solve(
     Ok((duel.strategy(u64::from(passes)), off))
 }
 
-/// What the rest at `at` is worth, solved as by [`solve`], to every bucket of the two players, the lower seat first: net
+/// What the rest at `at` is worth, solved as by [`solve`], to every bucket of the two players, the first to act first: net
 /// chips of the whole hand, times the chance to share no card with the other's range.
 pub(in crate::solve) fn worth(
     spec: &TableSpec,
@@ -132,11 +132,16 @@ fn solved(
 impl Duel {
     pub fn new(spec: &TableSpec, at: &Place) -> Result<Duel, SolveError> {
         let live: Vec<usize> = (0..at.hand.n()).filter(|&s| !at.hand.folded(s)).collect();
-        let &[a, b] = &live[..] else {
+        let &[low, high] = &live[..] else {
             return Err(SolveError::PlayersLeft {
                 found: live.len(),
                 want: 2,
             });
+        };
+        let [a, b] = if at.hand.actor() == Some(high) {
+            [high, low]
+        } else {
+            [low, high]
         };
         // With two players, who bet last and the exact pot tell the whole betting of a round.
         let two_way = Detail {
@@ -159,6 +164,23 @@ impl Duel {
             Way::On(_) => Ok(duel),
             Way::Over(_) => Err(SolveError::NoDecision),
         }
+    }
+
+    /// Whether every line of `other` goes as here, whatever it pays: who acts, what there is to choose, and where it leads.
+    #[cfg(feature = "gpu-cubecl")]
+    pub fn goes_like(&self, other: &Duel) -> bool {
+        let ways = |x: &Node| -> Vec<Option<usize>> {
+            let to = |way: &Way| match way {
+                Way::On(node) => Some(*node),
+                Way::Over(_) => None,
+            };
+            x.ways.iter().map(to).collect()
+        };
+        let alike = |(a, b): (&Node, &Node)| {
+            let of = |x: &Node| (x.actor, x.choices, x.view.draw, x.view.left);
+            of(a) == of(b) && ways(a) == ways(b)
+        };
+        self.nodes.len() == other.nodes.len() && self.nodes.iter().zip(&other.nodes).all(alike)
     }
 
     /// Both players learn once.

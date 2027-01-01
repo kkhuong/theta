@@ -19,7 +19,8 @@ use super::duel::{fade, Duel, Way};
 use super::rest::Place;
 use super::spec::TableSpec;
 use cubecl::prelude::*;
-use theta_runtime::cubecl_device::{device, CubeBuf};
+use theta_runtime::cubecl_device::{device, no_panic, CubeBuf};
+use theta_runtime::gpu_fault::DeviceError;
 
 /// Decisions of a round at most, and choices of one.
 const NODES: usize = 16;
@@ -729,8 +730,11 @@ impl Tables {
 }
 
 impl Batch {
-    /// Room on the card for `duels`, at least one, all of one game.
+    /// Room on the card for `duels`, at least one. Only what they pay may differ, as the card knows one tree.
     fn new(duels: &[Duel]) -> Result<Batch, String> {
+        if !duels[1..].iter().all(|d| duels[0].goes_like(d)) {
+            return Err("spots whose betting does not go alike".into());
+        }
         let (client, _) = device()?;
         let c = &client;
         let k = duels[0].buckets.len();
@@ -972,14 +976,34 @@ impl Batch {
     }
 
     /// What every spot is worth to each bucket of both players, a row a spot (`Duel::worth`).
-    fn worth(&self, walk: u32) -> Result<[Vec<f32>; 2], String> {
+    fn worth(&self, walk: u32) -> Result<[Vec<f32>; 2], DeviceError> {
         let of = |p: usize| {
             self.walk(p, walk, [1.0; 3]);
-            let worth = self.rounds[0].worth.read_f32(&self.client);
-            worth.map_err(String::from)
+            self.rounds[0].worth.read_f32(&self.client)
         };
         Ok([of(0)?, of(1)?])
     }
+}
+
+/// One player's row of spot `s`.
+fn row(all: &[f32], s: usize, buckets: usize) -> &[f32] {
+    &all[s * buckets..(s + 1) * buckets]
+}
+
+fn laid_out(spec: &TableSpec, spots: &[&Place]) -> Result<Vec<Duel>, String> {
+    let duels: Result<_, _> = spots.iter().map(|at| Duel::new(spec, at)).collect();
+    duels.map_err(|e| e.to_string())
+}
+
+/// What the average strategy of each spot and the best answer to it are worth, after `passes` passes.
+fn learned(duels: &[Duel], passes: u32) -> Result<[[Vec<f32>; 2]; 2], String> {
+    // A card that runs out of memory may panic, and who waits for lessons would wait for ever.
+    let solved = no_panic(|| {
+        let mut batch = Batch::new(duels).map_err(DeviceError::Other)?;
+        (0..passes).for_each(|_| batch.pass());
+        Ok([batch.worth(AVERAGE)?, batch.worth(BEST)?])
+    });
+    solved.map_err(String::from)
 }
 
 /// [`super::duel::worth`] of many spots of one game at once, after `passes` passes: what each is worth to every bucket of its
@@ -989,21 +1013,46 @@ pub(in crate::solve) fn worth_all(
     spots: &[&Place],
     passes: u32,
 ) -> Result<Vec<([Vec<f32>; 2], f64)>, String> {
-    let duels: Result<Vec<Duel>, _> = spots.iter().map(|at| Duel::new(spec, at)).collect();
-    let duels = duels.map_err(|e| e.to_string())?;
-    let mut batch = Batch::new(&duels)?;
-    (0..passes).for_each(|_| batch.pass());
-    let (played, best) = (batch.worth(AVERAGE)?, batch.worth(BEST)?);
-    let buckets = batch.buckets as usize;
-    let of = |all: &[Vec<f32>; 2], s: usize| {
-        [0, 1].map(|p| all[p][s * buckets..(s + 1) * buckets].to_vec())
-    };
+    let duels = laid_out(spec, spots)?;
+    let [played, best] = learned(&duels, passes)?;
     let solved = duels.iter().zip(spots).enumerate().map(|(s, (duel, at))| {
-        let played = of(&played, s);
-        let off = duel.loss_by(&played, &of(&best, s)) / f64::from(at.hand.pot());
+        let of = |all: &[Vec<f32>; 2]| [0, 1].map(|p| row(&all[p], s, duel.buckets.len()).to_vec());
+        let played = of(&played);
+        let off = duel.loss_by(&played, &of(&best)) / f64::from(at.hand.pot());
         (played, off)
     });
     Ok(solved.collect())
+}
+
+/// By how many pots the card and the processor differ at most in each spot, over every bucket of both players and for
+/// the average strategy as for the best answer, when both do `passes` passes.
+pub(in crate::solve) fn card_gaps(
+    spec: &TableSpec,
+    spots: &[&Place],
+    passes: u32,
+) -> Result<Vec<f32>, String> {
+    let mut duels = laid_out(spec, spots)?;
+    let card = learned(&duels, passes)?;
+    // The card walks every way, and so must the processor to know the same.
+    duels.iter_mut().for_each(|d| d.skips = -1.0);
+    let gap = |(s, (duel, at)): (usize, (&Duel, &&Place))| {
+        (1..=passes).for_each(|pass| duel.pass(pass));
+        let mut most = 0f32;
+        for (card, best) in card.iter().zip([false, true]) {
+            for (p, want) in duel.worth(best).iter().enumerate() {
+                let met = duel.buckets.clear(&duel.ranges[1 - p]);
+                let got = row(&card[p], s, met.len()).iter().zip(want).zip(&met);
+                // What is no number counts as no answer at all.
+                let far = got.map(|((x, y), met)| (x - y).abs() / met.max(1e-3));
+                most = far.fold(
+                    most,
+                    |a, x| if x.is_nan() { f32::INFINITY } else { a.max(x) },
+                );
+            }
+        }
+        most / at.hand.pot() as f32
+    };
+    Ok(duels.iter().zip(spots).enumerate().map(gap).collect())
 }
 
 #[cfg(test)]
@@ -1014,18 +1063,21 @@ mod tests {
     use crate::solve::table::spec::{after, bets};
     use crate::solve::tree::Act;
 
-    /// Two spots after draw 2: one where nobody bet before, and one with more chips where one range is strong.
+    /// Two spots after draw 2 of three players: the small blind folded and nobody bet since, and the button folded, with
+    /// more chips and a strong range.
     fn spots() -> (TableSpec, Vec<Place>) {
-        let spec = TableSpec::whole_hand(2, 400, 1);
+        let spec = TableSpec::whole_hand(3, 400, 1);
         let buckets = buckets(spec.max_draw);
         let n = buckets.len() as f32;
-        let spot = |raise: bool, strong: bool| {
+        let spot = |folds: usize, raise: bool| {
             let mut hand = Hand::start(spec.setup.clone()).unwrap();
             while hand.street() != Street::Draw2 {
                 let b = bets(&hand, &spec);
                 let quiet = |b: &&BetAction| matches!(b, BetAction::Check | BetAction::Call);
                 let act = if b.is_empty() {
                     Act::Draw(1)
+                } else if hand.actor() == Some(folds) {
+                    Act::Bet(BetAction::Fold)
                 } else if raise && hand.bets_made() < 2 {
                     Act::Bet(*b.last().unwrap())
                 } else {
@@ -1033,7 +1085,7 @@ mod tests {
                 };
                 hand = after(&hand, act);
             }
-            let tilt = |i: usize| if strong { i as f32 / n } else { 1.0 };
+            let tilt = |i: usize| if raise { i as f32 / n } else { 1.0 };
             let range = |t: &dyn Fn(usize) -> f32| -> Vec<f32> {
                 let all: Vec<f32> = buckets
                     .share
@@ -1046,69 +1098,55 @@ mod tests {
             };
             Place {
                 hand,
-                ranges: vec![range(&tilt), range(&|_| 1.0)],
+                ranges: vec![range(&|_| 1.0), range(&tilt), range(&|_| 1.0)],
                 buckets: buckets.clone(),
             }
         };
-        (spec.clone(), vec![spot(false, false), spot(true, true)])
+        (spec.clone(), vec![spot(1, false), spot(0, true)])
     }
 
+    fn no_card() -> bool {
+        let Err(e) = device() else {
+            return false;
+        };
+        assert!(!theta_runtime::environment::GPU_TEST.on(), "no card: {e}");
+        eprintln!("skipped: no card ({e})");
+        true
+    }
+
+    /// In one batch the button is in and out, so that other seats act first. Later than this, rounding grows: a processor
+    /// that is given its ranges changed by a millionth ends as far from itself as a card does.
     #[test]
     fn a_card_learns_what_the_processor_learns() {
-        let (spec, spots) = spots();
-        let duels =
-            || -> Vec<Duel> { spots.iter().map(|x| Duel::new(&spec, x).unwrap()).collect() };
-        let mut batch = match Batch::new(&duels()) {
-            Ok(x) => x,
-            Err(e) => {
-                assert!(!theta_runtime::environment::GPU_TEST.on(), "no card: {e}");
-                eprintln!("skipped: no card ({e})");
-                return;
-            }
-        };
-        // The card walks every way, and so must the processor to know the same.
-        let mut same = duels();
-        same.iter_mut().for_each(|d| d.skips = -1.0);
-        for pass in 1..=4 {
-            batch.pass();
-            same.iter().for_each(|d| d.pass(pass));
+        if no_card() {
+            return;
         }
-        let buckets = spots[0].buckets.len();
-        for (walk, best) in [(AVERAGE, false), (BEST, true)] {
-            let got = batch.worth(walk).unwrap();
-            for (s, duel) in same.iter().enumerate() {
-                for (got, want) in got.iter().zip(duel.worth(best)) {
-                    let got = &got[s * buckets..(s + 1) * buckets];
-                    for (i, (x, y)) in got.iter().zip(&want).enumerate() {
-                        assert!(
-                            (x - y).abs() < 0.005,
-                            "best {best}, spot {s}, bucket {i}: {x}, not {y} chips"
-                        );
-                    }
-                }
-            }
+        let (spec, spots) = spots();
+        for gap in card_gaps(&spec, &spots.iter().collect::<Vec<_>>(), 20).unwrap() {
+            assert!(gap < 2e-4, "{gap} of the pot");
         }
     }
 
     #[test]
-    fn a_batch_is_solved_as_well_as_one_by_one() {
-        let (spec, spots) = spots();
-        let Ok(solved) = worth_all(&spec, &spots.iter().collect::<Vec<_>>(), 60) else {
+    fn a_batch_is_solved_well() {
+        if no_card() {
             return;
-        };
-        for (at, ([a, b], off)) in spots.iter().zip(solved) {
-            let pot = f64::from(at.hand.pot());
-            assert!(off < 0.012, "{off}");
-            let (want, _) = super::super::duel::worth(&spec, at, 0.0, 60).unwrap();
-            for (got, want) in [a, b].iter().zip(&want) {
-                let far = got
-                    .iter()
-                    .zip(want)
-                    .map(|(x, y)| (x - y).abs())
-                    .sum::<f32>();
-                assert!(f64::from(far) / got.len() as f64 / pot < 0.01, "{far}");
-            }
         }
+        let (spec, spots) = spots();
+        for (_, off) in worth_all(&spec, &spots.iter().collect::<Vec<_>>(), 60).unwrap() {
+            assert!(off < 0.012, "{off} of the pot from solved");
+        }
+    }
+
+    #[test]
+    fn spots_of_another_game_are_refused() {
+        let (spec, spots) = spots();
+        let fewer = TableSpec {
+            max_bets: 2,
+            ..spec.clone()
+        };
+        let duels = [(&spec, 0), (&fewer, 1)].map(|(s, i)| Duel::new(s, &spots[i]).unwrap());
+        assert!(!duels[0].goes_like(&duels[1]));
     }
 
     /// How fast: SPOTS side by side, PASSES.
