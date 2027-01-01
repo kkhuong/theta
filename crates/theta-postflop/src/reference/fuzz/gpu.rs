@@ -13,7 +13,7 @@ use super::{gen, Report, Tally};
 use crate::gpu_check;
 use crate::kernel::CfrVariant;
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::Algorithm;
+use crate::method::CfrVariant;
 
 /// The GPU adds the same f32 numbers in another order, partly without the f64 accumulators the CPU uses.
 const LOOSE: f64 = 2.0;
@@ -242,7 +242,7 @@ fn random_3way_spots_on_every_gpu_solver() {
             (spec.prizes, spec.out, spec.folded, spec.last_iterate) =
                 (None, (vec![], vec![]), None, false);
             if spot3::step_variant(spec.algorithm).is_none() {
-                spec.algorithm = Algorithm::Dcfr;
+                spec.algorithm = CfrVariant::Dcfr;
             }
             if spec.cfg.stacks.len() != 3 || !spec.has_deal() {
                 continue;

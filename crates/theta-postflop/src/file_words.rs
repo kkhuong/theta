@@ -5,7 +5,7 @@
 use theta_runtime::error::{Context, Error};
 use theta_runtime::err;
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
-use crate::method::{Algorithm, KeptIn, Pio, SolvedBy};
+use crate::method::{Algorithm, CfrVariant, KeptIn, Pio, SolvedBy};
 use serde_json::Value;
 use theta_runtime::fault::said;
 
@@ -111,7 +111,8 @@ pub struct Method {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ManyMethod {
-    pub algorithm: crate::multiway::solver::Algorithm,
+    #[serde(deserialize_with = "crate::support::read_for_many")]
+    pub algorithm: CfrVariant,
     pub pruning: bool,
     pub answer: Answer,
     /// Where the random numbers of mccfr stand, 16 hex digits.
@@ -256,7 +257,7 @@ struct Typed {
 #[serde(untagged)]
 enum TypedAlgorithm {
     Two(Algorithm),
-    Many(#[allow(dead_code)] crate::multiway::solver::Algorithm),
+    Many(#[allow(dead_code)] CfrVariant),
 }
 
 impl Caller {

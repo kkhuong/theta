@@ -175,7 +175,7 @@ fn every_3way_gpu_kernel_against_the_reference() {
                 spot,
                 &g,
                 Path3 {
-                    algorithm: crate::multiway::solver::Algorithm::Dcfr,
+                    algorithm: crate::method::CfrVariant::Dcfr,
                     kind: Kind::Fast,
                 },
                 400,

@@ -15,7 +15,7 @@
 use theta_runtime::error::Error;
 use theta_postflop::estimate::{self, memory, Estimate, decision_lock_bytes, trusted_read_bytes};
 use theta_postflop::method::KeptIn;
-use theta_postflop::support::{self, refusal, Method, Rows, Solver};
+use theta_postflop::support::{self, refusal, Rows, Solver};
 use theta_postflop::tree::{CompactLevers, TreeCount};
 use theta_runtime::choice::{self, Choice};
 
@@ -255,7 +255,7 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
     let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers(), levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
     let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
     // What the CPU can do in each storage with what comes afterwards. (DCFR+ where the call names no variant: the compact storages' own.)
-    let method = Method::Two(ask.variant.unwrap_or(CfrVariant::DcfrPlus));
+    let method = ask.variant.unwrap_or(CfrVariant::DcfrPlus);
     let trust = matches!(after, After::TrustedRead(_));
     let can = |rows, sums| ask.fast && refusal(&support::Ask { rows, sums, method, locks: after.player().is_some(), trust, ..support::Ask::PLAIN }, Solver::Cpu).is_none();
     let options = Options {

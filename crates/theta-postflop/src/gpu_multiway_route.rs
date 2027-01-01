@@ -479,7 +479,7 @@ mod tests {
         assert!(r.backend == if there { backend() } else { "cpu" } && r.note.is_some(), "{} {:?}", r.backend, r.note);
         same(&r, &cpu);
         for device in [Device::Gpu, Device::Auto] {
-            let r = run(device, &|g| g.algorithm = crate::multiway::solver::Algorithm::PcfrPlus);
+            let r = run(device, &|g| g.algorithm = crate::method::CfrVariant::PcfrPlus);
             assert!(r.backend == "cpu" && r.note.as_deref().unwrap().contains("algorithm"), "{:?}", r.note);
         }
     }

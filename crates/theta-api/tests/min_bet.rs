@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use theta_api::postflop::multiway::inputs::Inputs as Many;
-use theta_postflop::multiway::solver::Algorithm;
+use theta_postflop::method::CfrVariant;
 use theta_postflop::multiway::tree as many;
 use theta_postflop::tree::{Action, Node};
 use theta_study::spots::resolved::Inputs;
@@ -117,7 +117,7 @@ fn tree(args: &Value, stacks: &[f64], big: f64) -> (Seen, String) {
         (0..3).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability_fast()))
     } else {
-        let mut g = Many::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}")).game(Algorithm::Dcfr, 1 << 30, Some(false)).unwrap();
+        let mut g = Many::of_call(args).unwrap_or_else(|e| panic!("{args}: {e}")).game(CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap();
         seen.many(&g.root, &start, "", big, g.ctx.cfg.chip as f64);
         (0..2).for_each(|_| g.iterate());
         (seen, format!("{:?}", g.exploitability()))

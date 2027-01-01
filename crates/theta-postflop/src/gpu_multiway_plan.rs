@@ -35,7 +35,8 @@ use crate::multiway::payoff::code_of;
 use crate::multiway::run::{Check, Outcome, Plan, Step};
 use theta_runtime::control::Control;
 use crate::multiway::showdown::Route;
-use crate::multiway::solver::{Algorithm, Game};
+use crate::method::CfrVariant;
+use crate::multiway::solver::Game;
 use crate::multiway::tree::{ActionNode, Node};
 use crate::run::{Now, Solve};
 use crate::settle::{Settle, SettleConfig};
@@ -208,7 +209,7 @@ pub struct Plan3 {
     pub decisions: Vec<u32>,
     /// Whether the game keeps strategy sums (not the low-memory last iterate).
     pub sums: bool,
-    pub algorithm: Option<Algorithm>,
+    pub algorithm: Option<CfrVariant>,
     /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
     pub df: bool,
     /// Per traverser and depth, the terminals (ranges into `list`) whose payoff for that traverser depends on the
@@ -407,7 +408,7 @@ pub fn split_payoff(table: &[f32], folded: &[bool], trav: usize) -> ([f32; 10], 
 
 /// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
 /// (positive regrets, negative regrets, strategy sums, CFR+ floor).
-pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
+pub fn discounts(alg: CfrVariant, t: u32) -> (f32, f32, f32, bool) {
     let tf = t as f32;
     let ta = {
         let x = (tf - 1.0).max(0.0);
@@ -415,19 +416,19 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
     };
     let lin = (tf - 1.0) / tf;
     match alg {
-        Algorithm::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
-        Algorithm::DcfrG3 => (ta / (ta + 1.0), 0.5, lin * lin * lin, false),
-        Algorithm::DcfrG4 => (ta / (ta + 1.0), 0.5, lin * lin * lin * lin, false),
-        Algorithm::DcfrPf => {
+        CfrVariant::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
+        CfrVariant::DcfrG3 => (ta / (ta + 1.0), 0.5, lin * lin * lin, false),
+        CfrVariant::DcfrG4 => (ta / (ta + 1.0), 0.5, lin * lin * lin * lin, false),
+        CfrVariant::DcfrPf => {
             let c = t - 1;
             let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
             let tg = (c - base4) as f32;
             let g = tg / (tg + 1.0);
             (ta / (ta + 1.0), 0.5, g * g * g, false)
         }
-        Algorithm::CfrPlus => (1.0, 1.0, lin, true),
-        Algorithm::Linear => (lin, lin, lin, false),
-        Algorithm::DcfrPlus => (ta / (ta + 1.0), 0.0, lin * lin * lin * lin, true),
+        CfrVariant::CfrPlus => (1.0, 1.0, lin, true),
+        CfrVariant::Linear => (lin, lin, lin, false),
+        CfrVariant::DcfrPlus => (ta / (ta + 1.0), 0.0, lin * lin * lin * lin, true),
         _ => (1.0, 1.0, 1.0, false),
     }
 }
@@ -1068,7 +1069,7 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
 /// deepest depth up: the depth's terminals (in batches of `slots`), its decisions and chance nodes (mode 0).
 pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
     s.iteration += 1;
-    let (pos, neg, gamma, plus) = discounts(plan.algorithm.unwrap_or(Algorithm::Dcfr), s.iteration);
+    let (pos, neg, gamma, plus) = discounts(plan.algorithm.unwrap_or(CfrVariant::Dcfr), s.iteration);
     for trav in 0..3u32 {
         let base = Params { pos, neg, gamma, plus: plus as u32, mode: 0, ..plan.params(trav) };
         let only = s.changed;

@@ -6,8 +6,7 @@
 
 use theta_runtime::error::Error;
 use crate::lock_error::LockError;
-use theta_runtime::err;
-use theta_runtime::choice::{self, Choice};
+use crate::method::CfrVariant;
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
@@ -474,7 +473,7 @@ pub struct Game {
     pub iterations: u32,
     /// Where MCCFR's generator stands ([`Self::mccfr`]); its file has it, so that a solve goes on with the numbers it would have drawn. 0: nothing drawn yet.
     pub drawn: u64,
-    pub algorithm: Algorithm,
+    pub algorithm: CfrVariant,
     pub action_nodes: usize,
     pub terminals: usize,
     pub memory_bytes: usize,
@@ -509,122 +508,6 @@ pub(super) struct Disc {
     pub(super) inst: f32,
     /// Keep strategy sums (false in low-memory mode).
     pub(super) sums: bool,
-}
-
-/// Regret / averaging schedule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Algorithm {
-    /// Discounted CFR (alpha 1.5, beta 0, gamma 2): the HU engine's choice.
-    Dcfr,
-    /// `Dcfr` with the averages weighted by t^3 / t^4 in place of t^2 (off unless asked; the 2-way `CfrVariant`s of the
-    /// same names, results/averaging_weight_2026-12-23).
-    DcfrG3,
-    DcfrG4,
-    /// postflop-solver's DCFR schedule: alpha 1.5, beta 0.5, gamma 3 counted from the last power
-    /// of 4 (the strategy sums restart at iterations 4, 16, 64, 256, ...), so early strategies
-    /// leave the average sooner.
-    DcfrPf,
-    /// CFR+ (regrets floored at 0, linear averaging).
-    CfrPlus,
-    /// Linear CFR (regrets and average weighted by t).
-    Linear,
-    /// Plain CFR, uniform averaging.
-    Vanilla,
-    /// External-sampling Monte Carlo CFR (one sampled deal per traverser per sample; for comparison).
-    Mccfr,
-    /// Predictive CFR+ (Farina, Kroer & Sandholm 2021): regret matching on regrets + the last instantaneous
-    /// regrets, regrets floored at 0, quadratic averaging.
-    PcfrPlus,
-    /// DCFR+ (Xu et al. 2024): positive regrets discounted with alpha 1.5, floored at 0, gamma 4.
-    DcfrPlus,
-    /// SAPCFR+ (Meng et al. 2025, arXiv 2503.12770): PCFR+ with the prediction's step 1/3.
-    SapcfrPlus,
-    /// APCFR+ (same paper): the prediction's step 1 / (1 + alpha) per hand, alpha adaptive, cap 5.
-    ApcfrPlus,
-    /// APDCFR+ (same paper, appendix C): d_t = 20 t^1.5 / (500 + t^1.5) on R in the prediction
-    /// and on the new regret, adaptive step (cap 9), averaging gamma 2.5.
-    ApdcfrPlus,
-}
-
-impl Algorithm {
-    pub fn parse(s: &str) -> Result<Algorithm, Error> {
-        Choice::read(s)
-    }
-
-    /// The word a call names it by, and a file says.
-    pub fn name(self) -> &'static str {
-        match self {
-            Algorithm::Dcfr => "dcfr",
-            Algorithm::DcfrG3 => "dcfr-g3",
-            Algorithm::DcfrG4 => "dcfr-g4",
-            Algorithm::DcfrPf => "dcfr-pf",
-            Algorithm::CfrPlus => "cfr+",
-            Algorithm::DcfrPlus => "dcfr+",
-            Algorithm::PcfrPlus => "pcfr+",
-            Algorithm::SapcfrPlus => "sapcfr+",
-            Algorithm::ApcfrPlus => "apcfr+",
-            Algorithm::ApdcfrPlus => "apdcfr+",
-            Algorithm::Linear => "linear",
-            Algorithm::Vanilla => "vanilla",
-            Algorithm::Mccfr => "mccfr",
-        }
-    }
-
-    /// Those menus, schemas and errors name; the others are research methods (as `CfrVariant::SHOWN`).
-    pub const SHOWN: [Algorithm; 7] =
-        [Algorithm::Dcfr, Algorithm::DcfrG3, Algorithm::DcfrG4, Algorithm::CfrPlus, Algorithm::DcfrPlus, Algorithm::Vanilla, Algorithm::Mccfr];
-
-    /// Whether its averages are weighted by a power of t that no other's may be mixed with.
-    pub fn averages_apart(self) -> bool {
-        matches!(self, Algorithm::DcfrG3 | Algorithm::DcfrG4)
-    }
-}
-
-impl Choice for Algorithm {
-    const ALL: &'static [Algorithm] = &[
-        Algorithm::Dcfr,
-        Algorithm::DcfrG3,
-        Algorithm::DcfrG4,
-        Algorithm::DcfrPf,
-        Algorithm::CfrPlus,
-        Algorithm::DcfrPlus,
-        Algorithm::PcfrPlus,
-        Algorithm::SapcfrPlus,
-        Algorithm::ApcfrPlus,
-        Algorithm::ApdcfrPlus,
-        Algorithm::Linear,
-        Algorithm::Vanilla,
-        Algorithm::Mccfr,
-    ];
-    const ALSO: &'static [(&'static str, Algorithm)] = &[
-        ("dcfr_pf", Algorithm::DcfrPf),
-        ("cfr_plus", Algorithm::CfrPlus),
-        ("dcfr_plus", Algorithm::DcfrPlus),
-        ("pcfr_plus", Algorithm::PcfrPlus),
-        ("sapcfr_plus", Algorithm::SapcfrPlus),
-        ("apcfr_plus", Algorithm::ApcfrPlus),
-        ("apdcfr_plus", Algorithm::ApdcfrPlus),
-    ];
-
-    fn name(self) -> &'static str {
-        Algorithm::name(self)
-    }
-
-    fn unknown(word: &str) -> Error {
-        err!("unknown algorithm '{word}' ({}; research methods: {})", Self::SHOWN.map(Algorithm::name).join(", "), crate::kernel::RESEARCH_METHODS)
-    }
-}
-
-impl serde::Serialize for Algorithm {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        choice::write(self, s)
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for Algorithm {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Algorithm, D::Error> {
-        choice::take(d)
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -836,7 +719,7 @@ impl Game {
             root,
             iterations: 0,
             drawn: 0,
-            algorithm: Algorithm::Dcfr,
+            algorithm: CfrVariant::Dcfr,
             action_nodes: built.action_nodes,
             terminals: built.terminals,
             memory_bytes: mem,
@@ -995,10 +878,10 @@ impl Game {
         let lin = (t - 1.0) / t;
         let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
         let d = match self.algorithm {
-            Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, ..base },
-            Algorithm::DcfrG3 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin, ..base },
-            Algorithm::DcfrG4 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin * lin, ..base },
-            Algorithm::DcfrPf => {
+            CfrVariant::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, ..base },
+            CfrVariant::DcfrG3 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin, ..base },
+            CfrVariant::DcfrG4 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin * lin, ..base },
+            CfrVariant::DcfrPf => {
                 // Iteration t (1-based) as postflop-solver's 0-based count c = t - 1.
                 let c = self.iterations - 1;
                 let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
@@ -1006,14 +889,15 @@ impl Game {
                 let g = tg / (tg + 1.0);
                 Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: g * g * g, ..base }
             }
-            Algorithm::CfrPlus => Disc { strat: lin, plus: true, ..base },
-            Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, ..base },
-            Algorithm::Vanilla | Algorithm::Mccfr => base,
-            Algorithm::PcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, ..base },
-            Algorithm::DcfrPlus => Disc { pos: ta / (ta + 1.0), neg: 0.0, strat: lin * lin * lin * lin, plus: true, ..base },
-            Algorithm::SapcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, pred_step: 1.0 / 3.0, ..base },
-            Algorithm::ApcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, adaptive: Some(5.0), ..base },
-            Algorithm::ApdcfrPlus => {
+            CfrVariant::CfrPlus => Disc { strat: lin, plus: true, ..base },
+            CfrVariant::Linear => Disc { pos: lin, neg: lin, strat: lin, ..base },
+            CfrVariant::Vanilla | CfrVariant::Mccfr => base,
+            CfrVariant::PcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, ..base },
+            CfrVariant::DcfrPlus => Disc { pos: ta / (ta + 1.0), neg: 0.0, strat: lin * lin * lin * lin, plus: true, ..base },
+            CfrVariant::SapcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, pred_step: 1.0 / 3.0, ..base },
+            CfrVariant::ApcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, adaptive: Some(5.0), ..base },
+            CfrVariant::PdcfrPlus | CfrVariant::SapdcfrPlus | CfrVariant::IroPrmPlus | CfrVariant::IregPrmPlus => unreachable!("support.rs refuses {} here", self.algorithm.name()),
+            CfrVariant::ApdcfrPlus => {
                 let tb = t * t.sqrt();
                 let dt = 20.0 * tb / (500.0 + tb);
                 Disc { neg: 0.0, strat: lin * lin * lin.sqrt(), plus: true, pred: true, hat: dt, inst: dt, adaptive: Some(9.0), ..base }

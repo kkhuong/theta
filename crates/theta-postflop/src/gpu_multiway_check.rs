@@ -1187,11 +1187,11 @@ mod metal {
         }
     }
 
-    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    /// The averages weighted by t^3 and t^4 (`CfrVariant::DcfrG3`, `DcfrG4`).
     #[test]
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_matches_the_cpu_river_under_other_averaging_weights() {
-        for a in [crate::multiway::solver::Algorithm::DcfrG3, crate::multiway::solver::Algorithm::DcfrG4] {
+        for a in [crate::method::CfrVariant::DcfrG3, crate::method::CfrVariant::DcfrG4] {
             let make = || {
                 let mut g = river_wide().game(false);
                 g.algorithm = a;
@@ -1426,7 +1426,7 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_refuses_with_the_reason() {
         let mut g = turn_small().game(false);
-        g.algorithm = crate::multiway::solver::Algorithm::PcfrPlus;
+        g.algorithm = crate::method::CfrVariant::PcfrPlus;
         assert!(plan::unsupported(&g).unwrap().contains("algorithm"));
         let g = turn_small().game(false);
         assert!(plan::unsupported(&g).is_none());

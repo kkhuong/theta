@@ -76,6 +76,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - which accuracy a solve is held against, and whether it got there: `theta-runtime/src/gains.rs: Rule, Gains, worst_gain`; in words: `theta-study/src/accuracy.rs: not_reached`, `js/problem.js: weakerSide, stopText`, `js/stoprule.js: heldPct`
 - whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`
 - what an engine cannot do, with the reason: `theta-postflop/src/support.rs: refusal, Ask`
+- the update rules (DCFR, CFR+, Monte Carlo ..) by name, for any number of players: `theta-postflop/src/method.rs: CfrVariant`; which solver has which, and which are offered: `theta-postflop/src/support.rs: variants, shown, named`
 
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`

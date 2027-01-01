@@ -12,7 +12,8 @@ use super::Report;
 use crate::bunching::{Bunching, BunchingMethod};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::{Algorithm, Game};
+use crate::method::CfrVariant;
+use crate::multiway::solver::Game;
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -79,7 +80,7 @@ pub struct Spec3 {
     pub prizes: Option<Prizes>,
     pub folded: Option<(Vec<FoldedRange>, usize)>,
     pub kind: Kind,
-    pub algorithm: Algorithm,
+    pub algorithm: CfrVariant,
     pub packed: bool,
     pub last_iterate: bool,
     pub locks: Vec<Lock3>,
@@ -153,8 +154,8 @@ impl Spec3 {
                 let len = if r.chance(0.2) && n < 4 { 3 } else { 4 };
                 s.reboard(r, len, 3);
                 s.cfg.iso_swaps = [true; 6];
-                if s.algorithm == Algorithm::Mccfr {
-                    s.algorithm = Algorithm::Dcfr;
+                if s.algorithm == CfrVariant::Mccfr {
+                    s.algorithm = CfrVariant::Dcfr;
                 }
                 s.kind = Kind::Fast;
                 // Longer only once the twins are tied: they drift, and the reported gain with them.
@@ -375,21 +376,21 @@ impl Spec3 {
         });
         let algorithm = if r.chance(0.65) {
             *r.pick(&[
-                Algorithm::Dcfr,
-                Algorithm::Dcfr,
-                Algorithm::CfrPlus,
-                Algorithm::Linear,
-                Algorithm::Vanilla,
-                Algorithm::DcfrPlus,
+                CfrVariant::Dcfr,
+                CfrVariant::Dcfr,
+                CfrVariant::CfrPlus,
+                CfrVariant::Linear,
+                CfrVariant::Vanilla,
+                CfrVariant::DcfrPlus,
             ])
         } else {
             *r.pick(&[
-                Algorithm::DcfrPf,
-                Algorithm::PcfrPlus,
-                Algorithm::SapcfrPlus,
-                Algorithm::ApcfrPlus,
-                Algorithm::ApdcfrPlus,
-                Algorithm::Mccfr,
+                CfrVariant::DcfrPf,
+                CfrVariant::PcfrPlus,
+                CfrVariant::SapcfrPlus,
+                CfrVariant::ApcfrPlus,
+                CfrVariant::ApdcfrPlus,
+                CfrVariant::Mccfr,
             ])
         };
         let iterations = match len {
@@ -436,8 +437,8 @@ impl Spec3 {
             folded,
             kind: *r.pick(&[Kind::Fast, Kind::Fast, Kind::General, Kind::Brute]),
             algorithm,
-            packed: algorithm != Algorithm::Mccfr && r.chance(0.3) || r.chance(0.03),
-            last_iterate: algorithm != Algorithm::Mccfr && r.chance(0.12),
+            packed: algorithm != CfrVariant::Mccfr && r.chance(0.3) || r.chance(0.03),
+            last_iterate: algorithm != CfrVariant::Mccfr && r.chance(0.12),
             locks,
             iterations,
             steps: if len == 5 {
@@ -699,8 +700,8 @@ impl Spec3 {
         if self.kind != Kind::Brute {
             push(&|s| s.kind = Kind::Brute);
         }
-        if self.algorithm != Algorithm::Dcfr {
-            push(&|s| s.algorithm = Algorithm::Dcfr);
+        if self.algorithm != CfrVariant::Dcfr {
+            push(&|s| s.algorithm = CfrVariant::Dcfr);
         }
         if self.cfg.iso_swaps[0] {
             push(&|s| s.cfg.iso_swaps = [false; 6]);
@@ -1034,13 +1035,13 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
     }
 }
 
-pub(super) fn step_variant(a: Algorithm) -> Option<Variant> {
+pub(super) fn step_variant(a: CfrVariant) -> Option<Variant> {
     match a {
-        Algorithm::Dcfr => Some(Variant::Dcfr),
-        Algorithm::CfrPlus => Some(Variant::PlusScaled),
-        Algorithm::Linear => Some(Variant::Linear),
-        Algorithm::Vanilla => Some(Variant::Vanilla),
-        Algorithm::DcfrPlus => Some(Variant::DcfrPlus),
+        CfrVariant::Dcfr => Some(Variant::Dcfr),
+        CfrVariant::CfrPlus => Some(Variant::PlusScaled),
+        CfrVariant::Linear => Some(Variant::Linear),
+        CfrVariant::Vanilla => Some(Variant::Vanilla),
+        CfrVariant::DcfrPlus => Some(Variant::DcfrPlus),
         _ => None,
     }
 }
@@ -1086,7 +1087,7 @@ pub fn run(spec: &Spec3) -> Report {
 }
 
 fn iterate(spec: &Spec3, g: &mut Game, rng: &mut u64) -> Result<(), Error> {
-    if spec.algorithm == Algorithm::Mccfr {
+    if spec.algorithm == CfrVariant::Mccfr {
         let done = g.iterations;
         g.mccfr(20, rng)?;
         g.iterations = done + 1;
@@ -1187,7 +1188,7 @@ fn run_inner(spec: &Spec3) -> Report {
     let locks = !reduced && !acts.is_empty();
     let variant = step_variant(spec.algorithm);
     let mut rng = 0x2545F4914F6CDD1D ^ spec.seed;
-    let mccfr_refused = spec.algorithm == Algorithm::Mccfr
+    let mccfr_refused = spec.algorithm == CfrVariant::Mccfr
         && (spec.folded.is_some()
             || g.ctx.cfg.iso_swaps.iter().any(|&x| x)
             || spec.last_iterate
@@ -1220,7 +1221,7 @@ fn run_inner(spec: &Spec3) -> Report {
             _ => {
                 if let Err(e) = iterate(spec, &mut g, &mut rng) {
                     r.tally.count("MCCFR found no deal");
-                    if spec.algorithm != Algorithm::Mccfr {
+                    if spec.algorithm != CfrVariant::Mccfr {
                         r.fail("3-way iterate", e);
                     }
                     return r;
@@ -1259,7 +1260,7 @@ fn extra(
     brute: Option<Rc<Folded>>,
     r: &mut Report,
 ) {
-    let mccfr = spec.algorithm == Algorithm::Mccfr;
+    let mccfr = spec.algorithm == CfrVariant::Mccfr;
     let replay = |b: &mut Game| {
         let mut rng = 0x2545F4914F6CDD1D ^ spec.seed;
         for it in 0..spec.iterations {
