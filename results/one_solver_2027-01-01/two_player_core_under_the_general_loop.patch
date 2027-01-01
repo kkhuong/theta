@@ -1,0 +1,67 @@
+--- a/crates/theta-postflop/src/multiway/solver.rs
++++ b/crates/theta-postflop/src/multiway/solver.rs
+@@ -26,7 +26,36 @@
+     pub n_strength: usize,
+ }
+ 
++/// Two players: the two-player solver's showdown core under this tree.
++pub struct Duo { tables: crate::solver::Tables, rivers: Vec<crate::tree::Showdown>, coef: Vec<[f64; 3]> }
++
++impl Duo {
++    fn of(ctx: &Ctx, rivers: &[Vec<Card>]) -> Duo {
++        let cc = combo_cards_table();
++        let hands: [Vec<(Card, Card)>; 2] = [0, 1].map(|p| ctx.hands[p].iter().map(|&c| cc[c as usize]).collect());
++        let mut tables = crate::solver::Tables::of_hands(hands.clone());
++        for p in 0..2 {
++            let mut at = vec![-1i32; 1326];
++            for (i, &c) in ctx.hands[1 - p].iter().enumerate() { at[c as usize] = i as i32; }
++            tables.same[p] = ctx.hands[p].iter().map(|&c| at[c as usize]).collect();
++        }
++        let rivers = rivers.iter().map(|b| crate::tree::showdown_of(&hands, b)).collect();
++        let refs: Vec<&[f32]> = ctx.init.iter().map(|v| v.as_slice()).collect();
++        let mut coef = vec![];
++        for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
++            for trav in 0..2 {
++                let t = Terminal { trav, hands: &ctx.hands, strength: &ctx.zero_strength, n_strength: 1, reach: &refs, table, folded, board: ctx.board_mask, order: None };
++                let w = t.weights(&[1 - trav]);
++                let (lose, tie, win) = (w[2][2], w[1][2] + w[2][2], w[0][2] + w[1][2] + w[2][2]);
++                coef.push([win - tie, lose - tie, tie]);
++            }
++        }
++        Duo { tables, rivers, coef }
++    }
++}
++
+ pub struct Ctx {
++    pub duo: Option<Duo>,
+     pub n: usize,
+     pub cfg: TreeConfig,
+     pub hands: Vec<Vec<u16>>,
+@@ -617,6 +646,7 @@
+             .collect();
+         let mut game = Game {
+             ctx: Ctx {
++                duo: None,
+                 n,
+                 cfg,
+                 hands,
+@@ -650,6 +680,7 @@
+             rake: payoff.rake,
+         };
+         game.ctx.plan_routes(kind);
++        if n == 2 && std::env::var_os("DUO").is_some() { game.ctx.duo = Some(Duo::of(&game.ctx, &built.rivers)); }
+         game.tie_twins();
+         game.verify_twins()?;
+         Ok(game)
+@@ -1193,6 +1224,11 @@
+ }
+ 
+ pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
++    if let Some(d) = &ctx.duo {
++        let [cw, cl, cm] = d.coef[t.pay as usize * 2 + trav];
++        if t.river == u32::MAX { return crate::solver::fast::fold_terminal(&d.tables, trav, reach[1 - trav], cm, board, out); }
++        return crate::solver::fast::showdown_terminal(&d.tables, &d.rivers[t.river as usize], trav, reach[1 - trav], (cw, cl, cm), board, out);
++    }
+     let term = ctx.terminal(t, trav, reach, board);
+     let route = ctx.route(t.pay as usize, trav, &term);
+     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
