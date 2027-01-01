@@ -205,8 +205,8 @@ impl Tree {
         let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
         let rule = |r: &RunoutRule| {
             Ok::<_, Error>(pt::RunoutRule {
-                street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| err!("no street: {}", r.street))?,
-                cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| err!("no card: {c}"))).transpose()).collect::<Result<_, _>>()?,
+                street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| err!("runout_rules: no street {:?} ({})", r.street, STREETS.join(", ")))?,
+                cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| err!("runout_rules: no card {c:?}"))).transpose()).collect::<Result<_, _>>()?,
                 line: r.line.as_ref().map(|l| Ok::<_, Error>(crate::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
                 spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
                 sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
@@ -214,7 +214,7 @@ impl Tree {
         };
         let [a, b] = t.stacks[..] else { return Err(err!("stacks: {} of them for two players", t.stacks.len())) };
         if !(a.is_finite() && b.is_finite()) {
-            return Err("a pot, a stack or a chip unit that cannot be".into());
+            return Err(err!("stacks: {a} and {b}, which cannot be"));
         }
         let config = pt::TreeConfig {
             board: crate::cards::parse_board(&t.board)?,
@@ -238,23 +238,25 @@ impl Tree {
 pub fn check(t: &TreeConfig) -> Result<(), Error> {
     let good = |x: f64| x.is_finite() && x >= 0.0;
     if !(t.pot > 0.0 && good(t.pot) && good(t.eff_stack) && good(t.chip_unit)) {
-        return Err("a pot, a stack or a chip unit that cannot be".into());
+        return Err(err!("pot {}, stack {}, chip_unit {}: the pot has to be above 0, the others 0 or more", t.pot, t.eff_stack, t.chip_unit));
     }
     if too_fine(t.chip_unit) {
         return Err(least_unit(t.chip_unit));
     }
     // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
     let menus = || t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
-    let wrong_size = |l: &Vec<f64>| l.iter().any(|x| !(*x > 0.0 && x.is_finite()));
-    if menus().any(|m| wrong_size(&m.bet) || wrong_size(&m.raise) || m.reraise.iter().any(wrong_size) || m.donk.as_ref().is_some_and(wrong_size)) {
-        return Err("bets and raises: % of the pot, above 0".into());
+    let all = |m: &pt::StreetSizes| [&m.bet, &m.raise].into_iter().chain(&m.reraise).chain(&m.donk).flatten().copied().collect::<Vec<f64>>();
+    if let Some(x) = menus().flat_map(all).find(|x| !(*x > 0.0 && x.is_finite())) {
+        return Err(err!("bets and raises: {x} % of the pot; a size is above 0"));
     }
     if !(good(t.allin_threshold) && t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0)) {
         return Err(err!("allin_threshold {} (0 or more) or allin_commit {:?} (0 to 1)", t.allin_threshold, t.allin_commit));
     }
     let c = &t.caps;
-    if [c.max_bet, c.max_bet_total, c.bet_increment, c.min_bet].iter().flatten().any(|x| !(*x > 0.0 && x.is_finite())) {
-        return Err("caps: amounts above 0".into());
+    for (name, cap) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
+        if let Some(x) = cap.filter(|x| !(*x > 0.0 && x.is_finite())) {
+            return Err(err!("caps.{name}: {x}; an amount is above 0"));
+        }
     }
     Ok(())
 }
@@ -263,7 +265,7 @@ pub fn check(t: &TreeConfig) -> Result<(), Error> {
 
 impl Rake {
     pub fn check(&self) -> Result<(), Error> {
-        if (0.0..1.0).contains(&self.fraction) && self.cap.is_none_or(|c| c >= 0.0) { Ok(()) } else { Err(theta_runtime::fault::said::rake().error("rake: fraction in [0, 1) and cap at least 0")) }
+        if (0.0..1.0).contains(&self.fraction) && self.cap.is_none_or(|c| c >= 0.0) { Ok(()) } else { Err(theta_runtime::fault::said::rake().error(format!("rake: fraction in [0, 1) and cap at least 0, not fraction {} and cap {}", self.fraction, self.cap.map_or("none".into(), |c| c.to_string())))) }
     }
 
     /// The rake that Pio's command reads, whose numbers have 32 bits (0.05 is 0.05000000074505806), and which is taken from every pot: what a spot of

@@ -62,8 +62,8 @@ impl Words {
     }
 
     fn checked(self) -> Result<Words, Error> {
-        if self.trusted_read.as_ref().is_some_and(|t| !(0.0..=1.0).contains(&t.trust)) {
-            return Err("trusted_read.trust: from 0 to 1".into());
+        if let Some(t) = self.trusted_read.as_ref().filter(|t| !(0.0..=1.0).contains(&t.trust)) {
+            return Err(err!("trusted_read.trust: from 0 to 1, not {}", t.trust));
         }
         Ok(self)
     }
@@ -243,7 +243,7 @@ impl Exact {
             let why = why.context("the numbers of the solve (enumerated)");
             said::file_unreadable("This file").error(why.to_string()).caused_by(why)
         };
-        let list = Inputs::among(&index.settings)?.ok_or("no list")?;
+        let list = Inputs::among(&index.settings)?.ok_or("the file has no list of what the hand is built from (settings.inputs)")?;
         let words = &index.meta[KEY];
         match (list.engine()?, words.is_object()) {
             (Engine::MonteCarlo, false) if words.is_null() => return Ok(None),

@@ -240,7 +240,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     if start < list.len() {
         groups.push((start, list.len()));
     }
-    let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), Error>> = groups
+    let chunks: Vec<Result<crate::save::StoredChunk, Error>> = groups
         .par_iter()
         .map(|&(a, b)| {
             let mut raw = Vec::new();

@@ -163,12 +163,12 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, Error> {
             if out.is_empty() {
                 continue; // a header
             }
-            return Err(err!("line {}: blinds are numbers", i + 1));
+            return Err(err!("line {}: blinds are numbers, not {line:?}", i + 1));
         };
         if f.get(2).is_none_or(|s| s.is_empty()) {
             return Err(err!("line {}: the ante is not given: sb,bb,ante,ante_type (an ante of 0 for none)", i + 1));
         }
-        let ante = num(2).ok_or(format!("line {}: the ante is a number", i + 1))?;
+        let ante = num(2).ok_or_else(|| err!("line {}: the ante is a number, not {line:?}", i + 1))?;
         let ante_type = match f.get(3).map(|s| s.to_ascii_lowercase()).as_deref() {
             None | Some("" | "none") => AnteType::None,
             Some("regular" | "each" | "all") => AnteType::Regular,
@@ -197,7 +197,7 @@ impl Tournament {
     /// The structure to play: the preset (if any) with every given field over it.
     pub fn resolve(&self) -> Result<Structure, Error> {
         let mut s = match &self.preset {
-            Some(p) => preset(p).ok_or(format!(
+            Some(p) => preset(p).ok_or_else(|| err!(
                 "unknown tournament preset \"{p}\" (turbo, hyper, live)"
             ))?,
             None => Structure {

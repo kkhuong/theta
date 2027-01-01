@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use session::{Session, Settings, HUMAN, THETA};
 use theta_runtime::gains::Rule;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use theta_runtime::registry::{self, Limits, Registry};
 
 /// What a Play call returns: the JSON for programs and a rendering for people.
@@ -112,13 +112,13 @@ fn with_session(
     if let Some(state) = state {
         let mut s: Session = serde_json::from_value(state).context("invalid state")?;
         let l = lock_for(&s.id);
-        let _g = l.lock().unwrap();
+        let _g = l.lock().unwrap_or_else(PoisonError::into_inner);
         f(&mut s)?;
         return Ok((s, true));
     }
     let id = &session.ok_or_else(|| invalid_arguments("missing field `session` (a session id from play_new; or `state`, the whole session)"))?;
     let l = lock_for(id);
-    let _g = l.lock().unwrap();
+    let _g = l.lock().unwrap_or_else(PoisonError::into_inner);
     let mut s = load(id)?;
     f(&mut s)?;
     save(&s)?;
@@ -877,7 +877,7 @@ pub fn play_review(args: &Value) -> Result<Output, Error> {
         let h = all
             .iter()
             .find(|h| h.number == n)
-            .ok_or(format!("no hand {n}"))?;
+            .ok_or_else(|| err!("no hand {n} in this session"))?;
         let r = h.result.as_ref();
         let v = json!({
             "session": s.id,

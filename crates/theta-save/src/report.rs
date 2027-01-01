@@ -133,7 +133,7 @@ impl Report {
     pub fn from_document(doc: Value) -> Result<(Report, u64), Error> {
         let Form { format, version } = words::part(&doc)?;
         if format != FORMAT {
-            return Err("not a theta report".into());
+            return Err(err!("not a Theta report (its format is {format:?}, a report's {FORMAT:?})"));
         }
         if version == 0 || version > DOCUMENT_VERSION {
             return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).error(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));

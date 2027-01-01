@@ -192,6 +192,7 @@ mod tests {
                 let mut g = [0.5, 0.0, 2.0];
                 g[i] = bad;
                 let e = worst_gain(&g).unwrap_err();
+                assert!(e.is(crate::fault::Code::BrokeDown), "{e:?}");
                 assert!(e.to_string().contains(&format!("({} of 3)", i + 1)), "{e}");
             }
         }

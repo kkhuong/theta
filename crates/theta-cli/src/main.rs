@@ -1713,7 +1713,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             if file == "-" {
                 std::io::stdin().read_to_end(&mut bytes).context("standard input")?;
             } else {
-                bytes = std::fs::read(file).context(&file)?;
+                bytes = std::fs::read(file).context(file)?;
             }
             let text = theta_api::decode_hand_history(&bytes);
             call("import_hands", &json!({"text": text, "include_text": with_text}))
@@ -1724,7 +1724,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             if file == "-" {
                 std::io::stdin().read_to_end(&mut bytes).context("standard input")?;
             } else {
-                bytes = std::fs::read(file).context(&file)?;
+                bytes = std::fs::read(file).context(file)?;
             }
             let text = theta_api::decode_hand_history(&bytes);
             call(
@@ -1813,7 +1813,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 src["text"] = json!(t);
             }
             if let Some(path) = combos {
-                let raw = std::fs::read_to_string(path).context(&path)?;
+                let raw = std::fs::read_to_string(path).context(path)?;
                 let numbers: Vec<f64> = raw
                     .split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
                     .filter(|t| !t.is_empty())
@@ -1831,7 +1831,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         Command::Call { operation, arguments } => {
             // `@file` reads the arguments from a file (long arguments, such as steps or EVs per hand).
             let text = match arguments.strip_prefix('@') {
-                Some(file) => std::fs::read_to_string(file).context(&file)?,
+                Some(file) => std::fs::read_to_string(file).context(file)?,
                 None => arguments.clone(),
             };
             let args: Value = serde_json::from_str(&text).context("arguments are not JSON")?;
@@ -1857,8 +1857,8 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             ModelsAction::Copy { from, to } => call("model_copy", &json!({"from": from, "to": to})),
             ModelsAction::Delete { name } => call("model_delete", &json!({"name": name})),
             ModelsAction::Save { name, file, overwrite } => {
-                let text = std::fs::read_to_string(file).context(&file)?;
-                let profile: Value = serde_json::from_str(&text).context(&file)?;
+                let text = std::fs::read_to_string(file).context(file)?;
+                let profile: Value = serde_json::from_str(&text).context(file)?;
                 call("model_save", &json!({"name": name, "profile": profile, "overwrite": overwrite}))
             }
             ModelsAction::Vault { player, site, format, tour_type, since, min_n, save, db, no_corrections } => {
@@ -1927,11 +1927,11 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 let mut t = if matches!(st.as_str(), "turbo" | "hyper" | "live") {
                     json!({"preset": st})
                 } else {
-                    let text = std::fs::read_to_string(st).context(&st)?;
+                    let text = std::fs::read_to_string(st).context(st)?;
                     if st.to_ascii_lowercase().ends_with(".csv") {
                         json!({"csv": text})
                     } else {
-                        let v: serde_json::Value = serde_json::from_str(&text).context(&st)?;
+                        let v: serde_json::Value = serde_json::from_str(&text).context(st)?;
                         if v.is_array() { json!({"levels": v}) } else { v }
                     }
                 };

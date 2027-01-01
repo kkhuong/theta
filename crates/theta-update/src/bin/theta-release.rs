@@ -87,8 +87,8 @@ fn write_new_key(path: &str) -> Result<String, Error> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(path).context(&path)?;
-    file.write_all(format!("{private}\n").as_bytes()).context(&path)?;
+    let mut file = options.open(path).context(path)?;
+    file.write_all(format!("{private}\n").as_bytes()).context(path)?;
     Ok(public)
 }
 

@@ -532,6 +532,11 @@ fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, AfterIteratio
     }
 }
 
+/// An iteration on the device under test.
+type Step<'a> = &'a mut dyn FnMut(&mut Game) -> Result<(), Error>;
+/// Its division: dividends, divisors.
+type Divide<'a> = &'a mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>;
+
 /// One iteration of `step` (a GPU kernel) from the CPU's 16-bit rows of each board, reduced and written out in full: every strategy-sum code of the flop and turn decisions, and every row's scale, is
 /// what the CPU gives (twins of a reduced tree the first twin's code) when it does the arithmetic as this device does: divides as it does (`divide`: dividends, divisors) and fuses what its compiler fuses, one of
 /// [`ways`], the same in every row of every board, to the last code. No share is allowed: rounding at the second twin's place moves as few as 0.25 % of the codes.
@@ -541,7 +546,7 @@ fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, AfterIteratio
 /// reduced tree's share of other codes at most [`MARGIN`] above the written-out one's. That the answers are true is `suit_twins_2way`'s to say (eight turns, on the device).
 ///
 /// `THETA_CODES_DUMP=FOLDER`: the codes, scales and quotients of a case that fits no way, to find the way elsewhere.
-pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: &mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>, step: &mut dyn FnMut(&mut Game) -> Result<(), Error>) {
+pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: Divide, step: Step) {
     let mut div = Division::new(divide);
     let (mut fit, mut wrong) = (ways(), vec![]);
     // On the reduced trees and the full ones: the flops' other codes and all codes, for a device that divides inexactly.

@@ -1373,7 +1373,7 @@ fn make(args: &Value) -> Result<Made, String> {
                 Job::Done(())
             }
             Ok(None) => Job::Stop,
-            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => Job::Refused(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone().into(), |x| x.1.to_string()).into()),
+            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => Job::Refused(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string()).into()),
             Err(e) => Job::Failed(e.into()),
         }
     };

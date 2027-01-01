@@ -85,7 +85,7 @@ pub fn publish_version(publish: &Publish) -> Result<(), Error> {
         let _ = git(&["branch", "--quiet", "-D", "release-tmp"]);
         git(&["checkout", "--quiet", "--orphan", "release-tmp"])?;
         std::fs::write(repo_dir.join(file), format!("{sealed}\n"))
-            .context(&file)?;
+            .context(file)?;
         git(&["add", "--", file])?;
         git(&[
             "-c",

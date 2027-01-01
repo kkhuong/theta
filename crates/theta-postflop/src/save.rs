@@ -464,7 +464,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     if start < list.len() {
         groups.push((start, list.len()));
     }
-    let compress = |&(a, b): &(usize, usize)| -> Result<(Vec<u8>, Vec<(u32, u32)>, u32), Error> {
+    let compress = |&(a, b): &(usize, usize)| -> Result<StoredChunk, Error> {
         let mut raw = Vec::new();
         let mut places = Vec::new();
         for (i, (_, node)) in list[a..b].iter().enumerate() {
@@ -571,6 +571,9 @@ fn layout(game: &Game, precision: Precision) -> Layout {
         hands: vec![hands(0), hands(1)],
     }
 }
+
+/// A chunk of decisions as the file holds it: packed, each record's place and length in it, and its length unpacked.
+pub(crate) type StoredChunk = (Vec<u8>, Vec<(u32, u32)>, u32);
 
 /// A line of a file's settings as the engine's operations name it.
 pub fn own_name(line: &str) -> Result<String, Error> {

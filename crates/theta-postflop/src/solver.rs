@@ -214,6 +214,9 @@ fn permute_in(x: &[f32], q: &[u32]) -> Vec<f32> {
     out
 }
 
+/// A player's EV and matchup weight per hand at a decision, and both players' reach there.
+pub type EvsAtANode = (Vec<f64>, Vec<f64>, [Vec<f32>; 2]);
+
 impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
@@ -253,10 +256,10 @@ impl Game {
         dead: Option<bool>,
     ) -> Result<Game, Error> {
         if !(3..=5).contains(&cfg.board.len()) {
-            return Err("board must have 3 to 5 cards".into());
+            return Err(err!("board must have 3 to 5 cards, not {}", cfg.board.len()));
         }
         if cfg.pot <= 0.0 || cfg.eff_stack <= 0.0 {
-            return Err("pot and effective stack must be positive".into());
+            return Err(err!("pot and effective stack must be positive, not {} and {}", cfg.pot, cfg.eff_stack));
         }
         crate::tree::check_amounts(&cfg)?;
         cfg.runout.check(cfg.board.len())?;
@@ -1377,7 +1380,7 @@ impl Game {
             }
         }
         if hero > 1 {
-            return Err("hero: 0 (OOP) or 1 (IP)".into());
+            return Err(err!("hero: 0 (OOP) or 1 (IP), not {hero}"));
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -1625,7 +1628,7 @@ impl Game {
 
     /// `node_ev_weight` at `path` (what UPI's `calc_ev` prints: chip EV per hand of `player`
     /// and its matchup weight, this game's hand order), on any card of an isomorphic build.
-    pub fn node_ev_weight_at(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>, [Vec<f32>; 2]), Error> {
+    pub fn node_ev_weight_at(&self, path: &str, player: usize) -> Result<EvsAtANode, Error> {
         let v = self.walk_path(path)?;
         let (ev, w) = match &v.perm {
             None => self.node_ev_weight(player, v.node, &v.reach[player], &v.reach[1 - player]),

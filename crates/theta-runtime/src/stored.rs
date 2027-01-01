@@ -74,17 +74,18 @@ pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, Error> {
     if size > most {
         return Err(err!("a part of the file says it is {:.0} GB unpacked: the file is damaged", size as f64 / 1e9));
     }
+    let damaged = |e: std::io::Error| Error::new("a part of the file is damaged and cannot be unpacked").caused_by(e);
     let out = if size <= AT_ONCE {
-        zstd::bulk::decompress(stored, size as usize).map_err(|_| "a part of the file is damaged and cannot be unpacked")?
+        zstd::bulk::decompress(stored, size as usize).map_err(damaged)?
     } else {
         let mut out = Vec::new();
-        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(|_| "a part of the file is damaged and cannot be unpacked")?;
+        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(damaged)?;
         out
     };
     if out.len() as u64 == size {
         Ok(out)
     } else {
-        Err("a part of the file has the wrong length".into())
+        Err(err!("a part of the file has the wrong length ({} bytes unpacked, {size} said): the file is damaged", out.len()))
     }
 }
 

@@ -163,7 +163,10 @@ pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
     })
 }
 
-fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built), Error> {
+/// The board as bits, and per player the hands that can be held and their weights, with the tree.
+type Prepared = (u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built);
+
+fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
     let n = cfg.players();
     if ranges.len() != n {
         return Err("one range per player".into());

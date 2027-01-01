@@ -456,7 +456,7 @@ fn table_of(setup: &HandSetup) -> Result<Table, Error> {
 }
 
 fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, Error> {
-    let grain = Grain::of_parts(t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    let grain = Grain::of_parts(t.parts_of_a_chip).ok_or_else(|| err!("parts_of_a_chip: 100, 10000 or 1000000, not {}", t.parts_of_a_chip))?;
     // (The user's own numbers, a third of a chip too: played as the nearest whole part of a chip.)
     let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(err!("{what}: {x} chips cannot be")) };
     let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(err!("{what}: {x} chips are too many")) });
@@ -484,7 +484,7 @@ fn prize(b: &Option<BountyForm>, players: usize) -> Result<Option<Prize>, Error>
     Ok(match b {
         None => None,
         Some(BountyForm::Knockout { amount }) => Some(Prize::Knockout(*amount)),
-        Some(BountyForm::Progressive { bounties, .. }) if bounties.len() != players => return Err("bounties: one per player".into()),
+        Some(BountyForm::Progressive { bounties, .. }) if bounties.len() != players => return Err(err!("bounties: {} for {players} players; one per player", bounties.len())),
         Some(BountyForm::Progressive { bounties, factor }) => Some(Prize::Progressive { bounties: bounties.clone(), factor: *factor }),
     })
 }
@@ -809,7 +809,7 @@ impl Inputs {
         }
         let (setup, model) = made.hand()?;
         if setup != *p.setup || payoffs_of(&model, &setup)? != counted {
-            return Err("the hand cannot be written down as it is".into());
+            return Err("the hand cannot be saved: read back from its settings it would have other stacks, blinds or prizes".into());
         }
         Ok(made)
     }
@@ -858,7 +858,7 @@ impl Inputs {
                 return Err(err!("start.hands: {} for {n} players", s.hands.len()));
             }
             self.subtree()?;
-            let board = self.board()?.ok_or("start.board")?;
+            let board = self.board()?.ok_or("start.board: missing")?;
             if line::to_file(&setup, &self.line()?, &board)? != s.line {
                 return Err(err!("start: the line {} is not one of the board {}", s.line, s.board));
             }
@@ -920,7 +920,7 @@ impl Inputs {
     /// The board and the ranges of a calculation that starts after the flop.
     pub fn subtree(&self) -> Result<Option<Subtree>, Error> {
         let Some(s) = &self.start else { return Ok(None) };
-        let board = self.board()?.ok_or("start.board")?;
+        let board = self.board()?.ok_or("start.board: missing")?;
         Ok(Some(Subtree { boards: board.streets, ranges: s.hands.iter().map(|h| h.as_ref().map(weights_of).transpose()).collect::<Result<_, _>>()? }))
     }
 
@@ -1040,7 +1040,7 @@ impl InAFile {
                 return Err(err!("method.sampling: \"{}\": plain, explore or pruned", m.sampling));
             }
             if m.boards_per_showdown == 0 {
-                return Err("method.boards_per_showdown: 0".into());
+                return Err("method.boards_per_showdown: 0; at least 1".into());
             }
         }
         if self.method.is_none() && self.inputs["algorithm"] == "monte_carlo" {

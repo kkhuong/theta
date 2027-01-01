@@ -365,7 +365,7 @@ impl Words<'_> {
     fn f32s(&mut self, n: usize) -> Result<Vec<f32>, Error> {
         let (head, tail) = self
             .bytes
-            .split_at_checked(n.checked_mul(4).ok_or("size overflow")?)
+            .split_at_checked(n.checked_mul(4).ok_or_else(|| err!("a node record of {n} numbers: more than a file can hold"))?)
             .ok_or("a node record ends early")?;
         self.bytes = tail;
         Ok(head

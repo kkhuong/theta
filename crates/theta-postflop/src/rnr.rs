@@ -147,7 +147,7 @@ impl Game {
     /// last level. 16-bit storage is refused; the fast isomorphism is synced and turned off.
     pub fn set_trust(&mut self, hero: usize, p: f64) -> Result<(), Error> {
         if hero > 1 {
-            return Err("hero: 0 (OOP) or 1 (IP)".into());
+            return Err(err!("hero: 0 (OOP) or 1 (IP), not {hero}"));
         }
         if !(0.0..=1.0).contains(&p) || !p.is_finite() {
             return Err(err!("trust {p}: between 0 and 1"));

@@ -1561,7 +1561,7 @@ impl GpuSolver {
         };
         let pipe = |name: &str| -> Result<Pipeline, Error> {
             let lib = if name == "term_ps" { &safe } else { &lib };
-            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
+            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or_else(|| err!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         if li && maxh as usize > 1326 {
@@ -2050,7 +2050,7 @@ impl GpuSolver {
                 .newLibraryWithSource_options_error(&NSString::from_str(&shader_li(locks)), Some(&opts))
                 .map_err(|e| err!("Metal shader (last iterate): {}", e.localizedDescription()))?;
             let pipe = |name: &str| -> Result<Pipeline, Error> {
-                let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
+                let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or_else(|| err!("no kernel {name}"))?;
                 dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
             };
             let up8 = pipe("up8")?;

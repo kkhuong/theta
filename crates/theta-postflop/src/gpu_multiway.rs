@@ -154,7 +154,7 @@ impl GpuMultiway {
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let lib = compile_df(&dev, df, &format!("#define MARG {}\n{SHADER}", !p.mq.is_empty() as u32), "3-way")?;
         let pipe = |name: &str| -> Result<Pipeline, Error> {
-            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
+            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or_else(|| err!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         let plan::Room { slots, pair_slots, tab_floats, need } = p.room(SCRATCH_BYTES);

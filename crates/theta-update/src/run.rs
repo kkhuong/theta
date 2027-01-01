@@ -106,7 +106,7 @@ impl<'a> Run<'a> {
                         self.timeout.as_secs()
                     ));
                 }
-                Err(e) => return Err(e).context(&self.program),
+                Err(e) => return Err(e).context(self.program),
             }
         };
         let _ = err.join();
