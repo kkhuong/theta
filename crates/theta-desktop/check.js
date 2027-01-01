@@ -80,7 +80,7 @@
     await step('download: a file of the server (Hand > Download to this computer)', async () => {
       const n = downloads.length;
       await api.fs.write(`${workspace}/theta-desktop-check-server.json`, '{"from":"server"}', true);
-      kit.downloadServerFile(`${workspace}/theta-desktop-check-server.json`);
+      (await import('/app/js/filebrowser.js')).downloadFile(`${workspace}/theta-desktop-check-server.json`);
       return { event: await until(() => downloads.length > n && downloads[downloads.length - 1], 15000) };
     });
 

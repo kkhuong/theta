@@ -85,12 +85,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: linux-lavapipe
-            os: ubuntu-24.04
-          - name: windows-lavapipe
-            os: windows-2025
-          - name: macos-dry-run
-            os: macos-15
+          - { name: linux-lavapipe, os: ubuntu-24.04 }
+          - { name: windows-lavapipe, os: windows-2025 }
+          - { name: macos-dry-run, os: macos-15 }
     steps:
       - name: Keep LF line endings (Windows)
         if: runner.os == 'Windows'
