@@ -196,6 +196,17 @@ fn exchange<R>(q: &mut Queue, edit: impl FnOnce(&mut Stored) -> (bool, R)) -> Re
     Ok(out)
 }
 
+/// Takes over what the file holds now; nobody waits for that. (What of it cannot be read is put aside, and that is a change.)
+fn look(q: &mut Queue) -> Result<(), theta_runtime::error::Error> {
+    let Some(path) = &q.file else { return Ok(()) };
+    let (stored, wrong) = theta_runtime::files::held(path)?.as_deref().map_or_else(Default::default, read_stored);
+    if !wrong.is_empty() {
+        return exchange(q, |_| (false, ()));
+    }
+    q.stored = stored;
+    Ok(())
+}
+
 /// Finds the file, once per process.
 fn load(q: &mut Queue) {
     if !q.loaded {
@@ -235,7 +246,7 @@ fn open(q: &mut Queue, path: PathBuf) {
         let _ = std::fs::create_dir_all(dir);
     }
     q.file = Some(path);
-    if let Err(e) = exchange(q, |_| (false, ())) {
+    if let Err(e) = look(q) {
         q.file = None;
         q.trouble = Some(format!("the report queue's file cannot be used ({e}), and the queue is kept in memory only"));
     }
@@ -429,7 +440,7 @@ pub fn works() -> Vec<Work> {
     let mut q = queue().lock().unwrap();
     load(&mut q);
     // (A file that cannot be read is said by `list`; here are then the reports of this program.)
-    let _ = exchange(&mut q, |_| (false, ()));
+    let _ = look(&mut q);
     let work = |id: u64, state: State, started: Option<f64>| Work {
         kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
     };
@@ -464,7 +475,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
 fn act(q: &mut Queue, a: Args) -> Result<Output, String> {
     let told = matches!(a.action.as_str(), "add" | "list");
     // (Another program may have changed it.)
-    exchange(q, |_| (false, ()))?;
+    look(q)?;
     let mut out = answer(q, a)?;
     let trouble = q.trouble.clone().filter(|_| told);
     if let Some(why) = trouble {
