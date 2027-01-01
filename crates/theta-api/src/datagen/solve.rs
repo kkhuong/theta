@@ -5,8 +5,8 @@
 use super::arrays::{self, f32s_of};
 use super::form::{self, List, Spot, View};
 use serde::{Deserialize, Serialize};
-use theta_postflop::kernel::CfrVariant;
-use theta_postflop::multiway::{self, solver::Algorithm};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway;
 use theta_postflop::realize::{self, FlopDevice, FlopFull, FullAsk};
 pub use theta_postflop::realize::SolvedWith;
 use theta_postflop::solver::{BuildOptions, Target};
@@ -220,10 +220,10 @@ pub fn solve_spot(s: &Spot, device: FlopDevice) -> Result<Solved, String> {
         }
         (List::Many(i), List::Many(down)) => {
             let algorithm = match (r.algorithm.as_str(), r.averaging) {
-                ("dcfr", 2) => Algorithm::Dcfr,
-                ("dcfr", 3) => Algorithm::DcfrG3,
-                ("dcfr", 4) => Algorithm::DcfrG4,
-                ("dcfr+", 4) => Algorithm::DcfrPlus,
+                ("dcfr", 2) => CfrVariant::Dcfr,
+                ("dcfr", 3) => CfrVariant::DcfrG3,
+                ("dcfr", 4) => CfrVariant::DcfrG4,
+                ("dcfr+", 4) => CfrVariant::DcfrPlus,
                 _ => return Err(unknown()),
             };
             let List::Many(chips) = s.inputs.in_chips()? else { return Err("the list in chips has other players".into()) };

@@ -1546,7 +1546,7 @@ fn check_model(vm: &VillainModel, spot: &ReportSpot) -> Result<(), String> {
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
 fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String> {
-    use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
+    use theta_postflop::support::{refusal, Ask, Rows, Solver};
     use theta_runtime::choice::{self, Asked};
     let asked = match spot.storage.as_deref().map(Asked::<Storage>::read).transpose() {
         Ok(asked) => choice::named(asked),
@@ -1557,7 +1557,7 @@ fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String>
         Some(Storage::Compact | Storage::CompactAvg) => (Rows::Compact, false),
         Some(Storage::F32) | None => (Rows::F32, spot.low_memory != Some(true)),
     };
-    let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
+    let method = theta_postflop::kernel::CfrVariant::DcfrPlus;
     refusal(&Ask { rows, sums, method, locks: true, trust: vm.partly_trusted().is_some(), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 

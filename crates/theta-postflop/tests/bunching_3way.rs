@@ -8,7 +8,8 @@ use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Countin
 use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::{combo_cards_table, Kind};
-use theta_postflop::multiway::solver::{build_without_sums, Algorithm, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{build_without_sums, Game};
 use theta_postflop::multiway::tree::{Node, StreetMenu, TreeConfig, UNIT};
 use theta_postflop::range::Range;
 
@@ -184,7 +185,7 @@ fn reduced_3way_answers_hold_on_the_full_tree() {
                         }
                         s => game(board, menus.clone(), ranges, iso, s == "16bit"),
                     };
-                    g.algorithm = Algorithm::parse("dcfr").unwrap();
+                    g.algorithm = CfrVariant::parse("dcfr").unwrap();
                     if on {
                         bunched(&mut g, board);
                     }

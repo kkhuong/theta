@@ -830,7 +830,7 @@ use theta_postflop::method::{Algorithm, KeptIn, Pio};
 use theta_runtime::choice::{self, Asked, Choice};
 use theta_runtime::device::Wanted;
 use theta_runtime::stored::Precision;
-use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Method, Payoff, Rows, Solver};
+use theta_postflop::support::{keeps_reduced, refusal_about, About, Ask, Payoff, Rows, Solver};
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -950,7 +950,7 @@ pub fn solve_schema() -> Value {
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
                         "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; takes no nodelocks: f32, low_memory or, for a player model, compact_avg). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (CPU only; auto chooses it only in a postflop_report with a villain_model, where f32 does not fit): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
-            "cfr_variant": {"anyOf": [{"type": "string", "enum": std::iter::once("auto").chain(theta_postflop::kernel::CfrVariant::SHOWN.iter().map(|v| v.name())).collect::<Vec<_>>()}, {"type": "string"}], "default": "auto",
+            "cfr_variant": {"anyOf": [{"type": "string", "enum": std::iter::once("auto").chain(theta_postflop::support::shown(Solver::Cpu).map(CfrVariant::name)).collect::<Vec<_>>()}, {"type": "string"}], "default": "auto",
                             "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr+ keeps regrets at or above 0. Research methods, none better on real spots, are taken by name too: docs/reference/research-methods.md."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Always off with two of the research methods (docs/reference/research-methods.md; the answer's warnings say so where you asked for it). Exploitability is still measured exactly."},
@@ -1144,7 +1144,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, In
                 Storage::CompactAvg => Rows::CompactSums,
             },
             sums: !last_iterate,
-            method: Method::Two(variant),
+            method: variant,
             prune: prune.is_some(),
             payoff: if payoffs.is_some() { Payoff::Tournament } else { Payoff::Chips },
             bunching: bunching.and_then(|b| bunching::method(b).ok().flatten()),

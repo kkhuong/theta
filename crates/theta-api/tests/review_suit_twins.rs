@@ -11,7 +11,8 @@ use theta_api::postflop::multiway::parse;
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::{combo_cards, combo_index, parse_board};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Node;
 use theta_postflop::range::Range;
 
@@ -213,7 +214,7 @@ struct Row {
 fn run(a: &Value, packed: bool, low: bool, folded: usize, iters: &[u32]) -> Vec<(u32, Row)> {
     let syms = symmetries(a);
     let mut red = build(a, true, packed, Kind::Fast);
-    red.algorithm = Algorithm::parse(&env("ALG", "dcfr")).unwrap();
+    red.algorithm = CfrVariant::parse(&env("ALG", "dcfr")).unwrap();
     if low {
         red.set_last_iterate();
     }

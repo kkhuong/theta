@@ -4,7 +4,7 @@
 use super::Parsed;
 use theta_runtime::warnings::Warning;
 use theta_postflop::multiway::solver::{Build, Game};
-use theta_postflop::support::{untested, Ask};
+use theta_postflop::support::{untested_for_many, Ask};
 
 /// What an answer says whose suit twins do not play alike (`Game::left_out_walks`).
 const TWINS_APART: &str = "Matching hands (the same cards in other suits) were played differently in this solve, which should not happen. The EVs and \
@@ -15,13 +15,13 @@ fn said_of(code: &'static str, message: String) -> Warning {
     Warning { code, message }
 }
 
-/// Solves nobody has tested with cards left out of the tree (`support::untested`) get the tree with every suit written out, and a warning that says so.
+/// Solves nobody has tested with cards left out of the tree (`support::untested_for_many`) get the tree with every suit written out, and a warning that says so.
 /// Where that does not fit in the memory of `how` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
 /// for the owner: results/twin_check_multiway_2026-12-25).
 /// (Not asked of a file's solve: it opens as it was solved.)
 pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, how: &Build) -> Result<(), String> {
     use theta_postflop::multiway::solver::{estimate, range_swaps};
-    let Some(what) = untested(ask) else { return Ok(()) };
+    let Some(what) = untested_for_many(ask) else { return Ok(()) };
     let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
     if parsed.cfg.board.len() == 5 || !swaps.contains(&true) {
         return Ok(());

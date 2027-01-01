@@ -3,9 +3,13 @@
 //! the machine is not here.
 
 use crate::bunching::BunchingMethod;
-use crate::kernel::{CfrVariant, KernelOptions};
-use crate::multiway::{self, showdown::Kind, solver::Algorithm, tree::MAX_PLAYERS};
+use crate::kernel::KernelOptions;
+use crate::method::CfrVariant;
+use crate::multiway::{self, showdown::Kind, tree::MAX_PLAYERS};
+use crate::method::RESEARCH_METHODS;
 use crate::tree::Node;
+use theta_runtime::err;
+use theta_runtime::error::Error;
 use crate::Game;
 
 /// Who solves. The first five take two players.
@@ -35,12 +39,6 @@ pub enum Rows {
     CompactSums,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Method {
-    Two(CfrVariant),
-    Many(Algorithm),
-}
-
 /// What a hand's end is worth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Payoff {
@@ -57,7 +55,7 @@ pub struct Ask {
     pub rows: Rows,
     /// Average strategies are kept (false: the last iterate, low memory).
     pub sums: bool,
-    pub method: Method,
+    pub method: CfrVariant,
     pub prune: bool,
     /// Regrets kept whole from an iteration on.
     pub hold: bool,
@@ -95,7 +93,7 @@ impl Ask {
         players: 2,
         rows: Rows::F32,
         sums: true,
-        method: Method::Two(CfrVariant::Dcfr),
+        method: CfrVariant::Dcfr,
         prune: false,
         hold: false,
         payoff: Payoff::Chips,
@@ -134,7 +132,7 @@ impl Ask {
             players: 2,
             rows,
             sums: !(game.is_last_iterate() || last_iterate || rows == Rows::Compact),
-            method: Method::Two(variant),
+            method: variant,
             prune: prune.is_some(),
             hold: game.regret_hold().is_some(),
             payoff: if game.payoff.is_some() { Payoff::Tournament } else if game.rake_fraction != 0.0 { Payoff::Rake } else { Payoff::Chips },
@@ -162,7 +160,7 @@ impl Ask {
             players: ctx.n,
             rows: if game.packed { Rows::Sixteen } else { Rows::F32 },
             sums: !game.last_iterate,
-            method: Method::Many(game.algorithm),
+            method: game.algorithm,
             hold: game.hold_from.is_some(),
             payoff: if ctx.add_back.iter().any(|&x| x != 0.0) { Payoff::Tournament } else if game.rake.is_some() { Payoff::Rake } else { Payoff::Chips },
             bunching: ctx.bunching.is_some().then_some(BunchingMethod::Marginal),
@@ -187,9 +185,9 @@ pub fn refusal_about(ask: &Ask, on: Solver, about: About) -> Option<String> {
 
 /// Every reason, by rank.
 fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
-    use {About as A, Algorithm as M, BunchingMethod as B, Solver as S};
+    use {About as A, BunchingMethod as B, CfrVariant as V, Solver as S};
     // (No payoff is refused anywhere: a new one does not compile until it is named here.)
-    let Ask { players, rows, sums, method, prune, hold, payoff: Payoff::Chips | Payoff::Rake | Payoff::Tournament, bunching, locks, trust, bonus, evaluator, reduced } = *ask;
+    let Ask { players, rows, sums, method: v, prune, hold, payoff: Payoff::Chips | Payoff::Rake | Payoff::Tournament, bunching, locks, trust, bonus, evaluator, reduced } = *ask;
     let those = |rules: &[(bool, About, &str)]| rules.iter().filter(|r| r.0).map(|r| Reason { about: r.1, text: r.2.into() }).collect();
     let (f32s, sixteen, compact, with_sums) = match rows {
         Rows::F32 => (true, false, false, false),
@@ -203,14 +201,17 @@ fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
         Some(B::Separable) => (false, true),
     };
     let split = on == S::Split;
-    match (method, on) {
-        (Method::Two(v), S::Cpu) => those(&[
+    let not_here = named(on, v).map_or_else(String::from, |_| String::new());
+    let unknown = (!has(on, v), A::Method, not_here.as_str());
+    match on {
+        S::Cpu => those(&[
             (players != 2, A::Players, "this engine takes two players"),
+            unknown,
             (sixteen && locks, A::Storage, NO_LOCKS_IN_16_BITS),
             (trust && !(f32s && sums), A::Storage, TRUST_NEEDS_SUMS),
             ((compact || !sums) && !v.clips_regrets(), A::Method, &format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory), not {}", v.name())),
         ]),
-        (Method::Two(v), S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split) => those(&[
+        S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split => those(&[
             (players != 2, A::Players, "this engine takes two players"),
             (locks && split, A::Extras, "node locks are not on the CPU+GPU split (device gpu runs them)"),
             (locks && sixteen, A::Storage, NO_LOCKS_IN_16_BITS),
@@ -230,24 +231,62 @@ fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
             // (No sums beside such rows since 2026-12-24: the kernels read and write both. theta-study never asks for it.)
             (sixteen && !sums, A::Storage, "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)"),
         ]),
-        (Method::Many(a), S::ManyCpu) => those(&[
+        S::ManyCpu => those(&[
             (!(2..=MAX_PLAYERS).contains(&players), A::Players, "this engine takes two to four players"),
-            (a == M::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
-            (a == M::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
-            (a == M::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
-            (a == M::Mccfr && reduced, A::Method, "MCCFR needs a tree without suit isomorphism"),
+            unknown,
+            (v == V::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
+            (v == V::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
+            (v == V::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
+            (v == V::Mccfr && reduced, A::Method, "MCCFR needs a tree without suit isomorphism"),
         ]),
-        (Method::Many(a), S::ManyGpu) => those(&[
+        S::ManyGpu => those(&[
             (players != 3, A::Players, &format!("{players} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)")),
             (evaluator != Kind::Fast, A::Extras, &format!("evaluator {evaluator:?} runs on the CPU")),
-            (match a {
-                M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::DcfrPlus => false,
-                M::Mccfr | M::PcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus => true,
-            }, A::Method, &format!("algorithm {} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)", a.name())),
+            (!has(on, v), A::Method, &format!("algorithm {} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)", v.name())),
             (hold, A::Method, HOLD),
         ]),
-        (Method::Two(_), S::ManyCpu | S::ManyGpu) | (Method::Many(_), _) => those(&[(true, A::Method, "the schedule of the other engine")]),
     }
+}
+
+/// Whether solver `on` has the update rule `v`, in some storage: the one list. (A new rule does not compile until every solver has an answer.)
+fn has(on: Solver, v: CfrVariant) -> bool {
+    use {CfrVariant as V, Solver as S};
+    match on {
+        S::Cpu => match v {
+            V::Dcfr | V::DcfrG3 | V::DcfrG4 | V::DcfrPf | V::Linear | V::DcfrPlus => true,
+            V::PcfrPlus | V::PdcfrPlus | V::SapcfrPlus | V::ApcfrPlus | V::ApdcfrPlus | V::SapdcfrPlus | V::IroPrmPlus | V::IregPrmPlus => true,
+            // (Nobody tested the first two here; no walk of two players samples deals.)
+            V::CfrPlus | V::Vanilla | V::Mccfr => false,
+        },
+        S::MetalSubtree | S::MetalBreadth | S::Cubecl | S::Split => v.averaging().is_some() || v == V::DcfrPlus,
+        S::ManyCpu => match v {
+            V::Dcfr | V::DcfrG3 | V::DcfrG4 | V::DcfrPf | V::Linear | V::DcfrPlus | V::CfrPlus | V::Vanilla => true,
+            V::PcfrPlus | V::SapcfrPlus | V::ApcfrPlus | V::ApdcfrPlus | V::Mccfr => true,
+            V::PdcfrPlus | V::SapdcfrPlus | V::IroPrmPlus | V::IregPrmPlus => false,
+        },
+        S::ManyGpu => has(S::ManyCpu, v) && !v.predictive() && v != V::Mccfr,
+    }
+}
+
+/// The update rules solver `on` has.
+pub fn variants(on: Solver) -> impl Iterator<Item = CfrVariant> {
+    CfrVariant::ALL.into_iter().filter(move |&v| has(on, v))
+}
+
+/// Those of them that menus and schemas name ([`CfrVariant::SHOWN`]).
+pub fn shown(on: Solver) -> impl Iterator<Item = CfrVariant> {
+    CfrVariant::SHOWN.into_iter().filter(move |&v| has(on, v))
+}
+
+/// `v`, asked for by name, where solver `on` has it: a word for another engine is refused like one that nobody knows.
+pub fn named(on: Solver, v: CfrVariant) -> Result<CfrVariant, Error> {
+    let names: Vec<&str> = shown(on).map(CfrVariant::name).collect();
+    has(on, v).then_some(v).ok_or_else(|| err!("{} is not for this number of players ({}; research methods: {RESEARCH_METHODS})", v.name(), names.join(", ")))
+}
+
+/// Reads the update rule of a call or a file of three or more players.
+pub fn read_for_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CfrVariant, D::Error> {
+    named(Solver::ManyCpu, serde::Deserialize::deserialize(d)?).map_err(theta_runtime::error::for_serde)
 }
 
 pub(crate) const NO_LOCKS_IN_16_BITS: &str = "storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), \
@@ -264,29 +303,28 @@ const HOLD: &str = "regrets kept whole from an iteration on (set_regret_hold, ho
 /// Two to four players by their engine: theta-api `multiway_twin_check.rs` goes through all of it with twins that play alike; twins set apart
 /// it measures for each number of players and storage, not for every combination. A new variant, schedule or evaluator does not compile until it is
 /// named here, and named tested it is.
-pub fn untested(ask: &Ask) -> Option<String> {
-    use {Algorithm as M, CfrVariant as V};
-    let algorithm = match ask.method {
-        Method::Many(a) => a,
-        Method::Two(V::Dcfr | V::DcfrG3 | V::DcfrG4 | V::DcfrPf | V::Linear | V::DcfrPlus | V::PcfrPlus | V::PdcfrPlus | V::SapcfrPlus | V::ApcfrPlus | V::ApdcfrPlus | V::SapdcfrPlus | V::IroPrmPlus) => return None,
-        // (Offered nowhere: theta-study refuses it.)
-        Method::Two(V::IregPrmPlus) => return Some("cfr_variant ireg-prm+".into()),
-    };
+pub fn untested_for_many(ask: &Ask) -> Option<String> {
     if !(2..=MAX_PLAYERS).contains(&ask.players) {
         return Some(format!("{} players", ask.players));
     }
-    match (ask.evaluator, algorithm) {
+    match (ask.evaluator, ask.method) {
         // The two that judge the fast one: they get the whole tree.
         (Kind::General, _) => Some("evaluator \"general\"".into()),
         (Kind::Brute, _) => Some("evaluator \"brute\"".into()),
-        (Kind::Fast, M::Mccfr) => Some("mccfr".into()),
-        (Kind::Fast, M::Dcfr | M::DcfrG3 | M::DcfrG4 | M::DcfrPf | M::CfrPlus | M::Linear | M::Vanilla | M::PcfrPlus | M::DcfrPlus | M::SapcfrPlus | M::ApcfrPlus | M::ApdcfrPlus) => None,
+        (Kind::Fast, v @ CfrVariant::Mccfr) => Some(v.name().into()),
+        (Kind::Fast, v) => (!has(Solver::ManyCpu, v)).then(|| v.name().into()),
     }
+}
+
+/// The same of the engine for two players.
+pub fn untested_for_two(ask: &Ask) -> Option<String> {
+    // (IREG-PRM+ is offered nowhere: theta-study refuses it.)
+    (!has(Solver::Cpu, ask.method) || ask.method == CfrVariant::IregPrmPlus).then(|| format!("cfr_variant {}", ask.method.name()))
 }
 
 /// What an answer for two players says of the mix of options it was solved with (`None`: nothing).
 pub fn note(ask: &Ask) -> Option<String> {
-    let what = untested(ask).filter(|_| ask.reduced)?;
+    let what = untested_for_two(ask).filter(|_| ask.reduced)?;
     Some(format!("matching suits were solved once, which has not been tested together with {what}"))
 }
 

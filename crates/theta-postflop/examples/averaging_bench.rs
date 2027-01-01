@@ -29,7 +29,6 @@ use std::time::Instant;
 use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Counting};
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, Kernel, KernelOptions, Pruning};
-use theta_postflop::multiway::solver::Algorithm;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{Node, StreetSizes, TreeConfig};
@@ -696,7 +695,7 @@ fn review_run(from: u64, to: u64) {
 
 fn three(filter: &str) {
     for class in ["river", "river_growing", "river_big", "turn_mid", "flop"].into_iter().filter(|c| c.contains(filter)) {
-        for a in [Algorithm::Dcfr, Algorithm::DcfrG3, Algorithm::DcfrG4] {
+        for a in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
             let mut g = gpu3_common::game(class);
             g.algorithm = a;
             let pot = if class.starts_with("river") { 9.0 } else if class.starts_with("turn") { 12.0 } else { 10.0 };

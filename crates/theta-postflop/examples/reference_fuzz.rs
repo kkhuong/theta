@@ -170,7 +170,7 @@ fn variants(seeds: std::ops::Range<u64>, only: &str) {
     use theta_postflop::kernel::{CfrVariant, KernelOptions};
     use theta_postflop::reference::fuzz::spot2::{Extra, Money, Spec2, Storage};
     for cards in [5, 4] {
-        for variant in CfrVariant::ALL {
+        for variant in theta_postflop::support::variants(theta_postflop::support::Solver::Cpu) {
             if !only.is_empty() && !only.split(',').any(|v| v == variant.name()) {
                 continue;
             }
@@ -216,7 +216,7 @@ fn twins(seeds: std::ops::Range<u64>, only: &str) {
         if !format!("{storage:?}").starts_with(&storages) {
             continue;
         }
-        for variant in CfrVariant::ALL {
+        for variant in theta_postflop::support::variants(theta_postflop::support::Solver::Cpu) {
             if !only.split(',').any(|v| v == variant.name()) {
                 continue;
             }

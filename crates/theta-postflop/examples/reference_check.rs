@@ -105,7 +105,7 @@ fn main() {
     }
     if family == "three" || family == "all" {
         use theta_postflop::multiway::showdown::Kind;
-        use theta_postflop::multiway::solver::Algorithm;
+        use theta_postflop::method::CfrVariant;
         use theta_postflop::reference::checks3::*;
         for seed in from..=to {
             for (street, lock, name) in [
@@ -116,12 +116,12 @@ fn main() {
                 let spot = Spot3::random(seed, street, lock);
                 for kind in [Kind::Fast, Kind::General] {
                     for algorithm in [
-                        Algorithm::Dcfr,
-                        Algorithm::CfrPlus,
-                        Algorithm::Linear,
-                        Algorithm::Vanilla,
-                        Algorithm::DcfrPlus,
-                        Algorithm::PcfrPlus,
+                        CfrVariant::Dcfr,
+                        CfrVariant::CfrPlus,
+                        CfrVariant::Linear,
+                        CfrVariant::Vanilla,
+                        CfrVariant::DcfrPlus,
+                        CfrVariant::PcfrPlus,
                     ] {
                         let path = Path3 { algorithm, kind };
                         let (t3, iters3) = if lock == Lock3::None {
