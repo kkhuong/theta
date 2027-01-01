@@ -36,6 +36,9 @@ export default async function (t) {
   r = await asked(() => run('postflop_save', { handle, save: tree, overwrite: true }));
   check('in place: no question', r.questions === 0 && !r.fault, r.fault?.message);
 
+  r = await asked(() => run('postflop_save', { handle, save: tree, overwrite: false }), 'Cancel');
+  check('a no is a no, over a solve too', r.questions === 1 && r.fault?.code === 'stopped', `${r.questions} ${r.fault?.message}`);
+
   const notes = at('notes.theta');
   await fs.write(notes, 'mine');
   r = await asked(() => run('postflop_save', { handle, save: notes }), 'Cancel');
@@ -60,6 +63,14 @@ export default async function (t) {
   r = await asked(() => run('nash', { ...hand, export: { format: 'csv', file: grid, action: 1 } }));
   check('an export inside a solve asks', r.questions === 1 && !r.fault && await textOf(grid) !== 'mine', `${r.questions} ${r.fault?.message}`);
 
+  const [one, two] = [at('one.txt'), at('two.csv')];
+  await fs.write(one, 'mine');
+  await fs.write(two, 'mine');
+  r = await asked(() => run('nash', { ...hand, save: one, export: { format: 'csv', file: two, action: 1 } }), 'Cancel');
+  check('two files: the first no ends it', r.questions === 1 && await textOf(one) === 'mine' && await textOf(two) === 'mine', `${r.questions}`);
+  r = await asked(() => run('nash', { ...hand, save: one, export: { format: 'csv', file: two, action: 1 } }));
+  check('two files: both are asked for', r.questions === 2, `${r.questions} ${r.fault?.message}`);
+
   // ---------- a live hand, and the page's own text files ----------
   const session = await live.create(hand);
   await until(async () => (await live.status(session)).state === 'idle', 20000);
@@ -76,8 +87,8 @@ export default async function (t) {
   await until(() => dialog()?.querySelector('input[aria-label="File name"]'), 8000);
   input(dialog().querySelector('input[aria-label="File name"]'), tree);
   click('Save', dialog().querySelector('footer'));
-  await until(() => /is already in this folder/.test(dialog()?.textContent || ''), 5000);
-  check('Save as over a solve asks in the dialog', /is already in this folder/.test(dialog()?.textContent || ''));
+  await until(() => /exists already/.test(dialog()?.textContent || ''), 5000);
+  check('Save as over a solve asks in the dialog', /exists already/.test(dialog()?.textContent || ''));
   click('Replace', dialog().querySelector('footer'));
   const target = await named;
   r = await asked(() => run('postflop_save', { handle, save: target.path, overwrite: target.overwrite }));

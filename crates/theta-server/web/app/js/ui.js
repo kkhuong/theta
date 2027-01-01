@@ -335,7 +335,9 @@ export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false
   });
 }
 
-askBeforeReplacing(async (question) => !!await dialog({ title: 'Replace the file?', body: h('p', null, question), buttons: [['Cancel', null], ['Replace', true, 'danger']] }));
+/** The one question before a file is replaced. `there`: what is there ("a.theta exists already."). @param {string} there @param {string} [no] the button that leaves it */
+export const askToReplace = async (there, no = 'Cancel') => !!await dialog({ title: 'Replace the file?', body: h('p', null, `${there} Replacing it cannot be undone.`), buttons: [[no, null], ['Replace', true, 'danger']] });
+askBeforeReplacing(askToReplace);
 
 // A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (the owner, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps

@@ -38,12 +38,12 @@ async function request(path, init) {
   return body;
 }
 
-/** Asks the person whether a file is replaced, in these words; the page's dialog (ui.js). @type {(question: string) => Promise<boolean>} */
+/** Asks the person whether what is there is replaced (`there`: "a.theta exists already."); the page's dialog (ui.js). @type {(there: string) => Promise<boolean>} */
 let mayReplace = async () => false;
-/** @param {(question: string) => Promise<boolean>} ask */
+/** @param {(there: string) => Promise<boolean>} ask */
 export const askBeforeReplacing = (ask) => { mayReplace = ask; };
 
-/** `args` with `overwrite` beside the argument `field` names ("save", "export.file"). @template Args @param {Args} args @param {string | null} field @returns {Args} */
+/** `args` with `overwrite` beside the argument `field` names ("save", "export.file"; no operation has a file inside a list). @template Args @param {Args} args @param {string | null} field @returns {Args} */
 function withOverwrite(args, field) {
   const inside = (field ?? '').split('.').slice(0, -1);
   /** @type {(value: any, path: string[]) => any} (any: arguments of whatever operation) */
@@ -52,18 +52,23 @@ function withOverwrite(args, field) {
 }
 
 /**
- * Does what may write over a file. Where one is there the server refuses before it starts; the person is asked once, and on a yes it is done again with
- * leave to replace it. On a no nothing was done: a Problem that is a note (isStop).
+ * Does what may write over a file. Where one is there the server refuses before it starts; the person is asked, and on a yes it is done again with
+ * leave to replace it (and asked again only for the file of another argument). On a no nothing was done: a Problem that is a note (isStop).
  * @template Args, Answer
  * @param {Args} args @param {(args: Args) => Promise<Answer>} send @returns {Promise<Answer>}
  */
 export async function askingToReplace(args, send) {
-  try {
-    return await send(args);
-  } catch (e) {
-    if (!(e instanceof Problem) || e.code !== 'file_there') throw e;
-    if (!await mayReplace(`${e.plain} Replace it?`)) throw new Problem('Not saved: the file that was there stays as it was.', { code: 'stopped' });
-    return send(withOverwrite(args, e.field));
+  /** @type {Set<string | null>} */
+  const said = new Set();
+  for (;;) {
+    try {
+      return await send(args);
+    } catch (e) {
+      if (!(e instanceof Problem) || e.code !== 'file_there' || said.has(e.field)) throw e;
+      if (!await mayReplace(e.plain)) throw new Problem('Not saved: what was there stays as it was.', { code: 'stopped' });
+      said.add(e.field);
+      args = withOverwrite(args, e.field);
+    }
   }
 }
 

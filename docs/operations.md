@@ -216,7 +216,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `plots` | array of object |  | `[]` | Enumerated engine: HRC's node plots as data, computed after everything else and returned as "plots", one entry per plot with "series" of [x, y] points. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 | `mode` | "default" \| "fast" |  | `"default"` | Study mode (docs/USAGE.md, "Fast mode and Default mode"). default: the exact solve, as without a mode. fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A fast question solved before in default mode (a fast pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `equity`: one of
 
@@ -657,7 +657,7 @@ Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's ext
 | `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default) keeps every number of the .hrcz, lossless and solvable further; strategy16 keeps each bucket's average strategy in 16 bits, for viewing (several times smaller; cannot be converted back to .hrcz). |
 | `level` | integer |  |  | For .theta: zstd level of the node chunks (default 3; higher is smaller and slower to write, as fast to read). |
 | `threads` | integer |  |  | Threads for compressing and decompressing chunks; 0 = THETA_THREADS or every core. |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## load
@@ -692,7 +692,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `steps` | array of object |  | `[]` | What is done to the hand after its first run, in order, as a user of HRC would: the calls keep no hand, so a session is replayed (the enumerated engine and a seeded Monte Carlo run on one thread repeat exactly). The result is the hand after the last step. |
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before any sampling, on every decision: HRC's "Reset Strategies" (sums: the average strategies are forgotten, the EVs stay) or "Reset Regret" (all: a full reset). |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `add_branch`: fields
 
@@ -821,7 +821,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `tree`: one of
 
@@ -1365,7 +1365,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `oop_range`: one of
 
@@ -1635,7 +1635,7 @@ Save a solved postflop spot with everything in it: a .theta file.
 | `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing). |
 | `ante` | number |  |  | The ante of the hand, in the spot's chips (0: none), for a spot that was solved without saying it: every file says it. What the spot says already is not changed. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts it, with an ante above 0 (as in postflop_solve). |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## postflop_load
@@ -1720,7 +1720,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and may be left out there by a call that saves nothing (such an answer is not kept in the solve cache). Every file says it, so a call that saves needs it. fgs and continuation play the next hands with it: there it has to be given. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 #### `players` (each item): fields
 
@@ -1902,7 +1902,7 @@ Open a multiway game saved by postflop_solve_multiway (save: a .theta file of ki
 | `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer. |
 | `save` | string |  |  | Write the game again (after the new iterations) to this .theta file. |
 | `save_precision` | "f32" \| "strategy16" |  |  |  |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## gtow_range
@@ -1992,7 +1992,7 @@ HRC's "Add Postflop Strategy Data" for a saved Monte Carlo hand (.hrcz): the pos
 | `path` | string | yes |  | A complete save (.hrcz). |
 | `save` | string |  |  | Where to write the converted hand. Default: over the file itself. |
 | `check` | boolean |  | `false` | Only report: how many postflop decisions store no averaged strategies, and HRC's warning for them. |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## change_abstraction
@@ -2007,7 +2007,7 @@ HRC's "Change Postflop Abstraction" for a saved Monte Carlo hand (.hrcz): other 
 | `abstraction` | string \| integer \| array of integer |  |  | The new bucket counts, as nash's abstraction: "512", "1024,256,256" (flop, turn, river) or "default". Left out: only the hand's current abstractions and the available ones are listed. |
 | `save` | string |  |  | Where to write the changed hand. Default: over the file itself. |
 | `check` | boolean |  | `false` | Only report what would be reset. |
-| `overwrite` | boolean |  |  | Replace the file also if it is no saved solve; without it that is refused. |
+| `overwrite` | boolean |  |  | true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused. |
 
 
 ## fgs_depth
