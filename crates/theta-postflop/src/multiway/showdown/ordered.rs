@@ -18,19 +18,15 @@
 //! Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! crates/solver/src/multiway4/ordered.rs).
 
-use super::few_hands::cards_of;
 use super::four::{ByClass, FEW_HANDS, OPPONENTS};
-use super::live::{LiveHand, CARDS};
-use super::{combo_table, Terminal};
+use super::hardly_dealt::with_sums;
+use super::live::{cards_held, cards_of, LiveHand, CARDS};
+use super::{combo_table, compare, Terminal, SAME, STRONGER, WEAKER};
 use crate::simd::v::{add, mul, sub, V};
 use std::cell::RefCell;
 
 const PLAYERS: usize = OPPONENTS + 1;
-/// Of two hands: the first weaker, both the same, the first stronger.
-const WEAKER: usize = 0;
-const SAME: usize = 1;
-const STRONGER: usize = 2;
-/// A mass or a price for each of these (and nothing: four fill a vector register).
+/// A mass or a price for each way two hands compare (and nothing: four fill a vector register).
 type Relation = V<4>;
 
 const fn choose3(c: usize) -> usize {
@@ -117,7 +113,7 @@ fn dense() -> Dense {
 }
 
 /// The gathered pairs (one hand of each of two opponents, without a common card).
-struct Pairs {
+struct GatheredPairs {
     places: Places,
     /// By set of at most three cards: the mass of the pairs that hold all of them.
     holding: Vec<Relation>,
@@ -127,9 +123,9 @@ struct Pairs {
 /// What the traverser gets by how his hand compares with his partner's, then the gathered hands with each other.
 type Prices = [Relation; 3];
 
-impl Pairs {
-    fn new() -> Pairs {
-        Pairs {
+impl GatheredPairs {
+    fn new() -> GatheredPairs {
+        GatheredPairs {
             places: Places {
                 combo: combo_table(),
             },
@@ -216,11 +212,9 @@ impl Pairs {
             of(places.two(a, b)),
         ));
         // Only the cards that the others hold are needed: near the cut they are few.
-        let held = others
-            .iter()
-            .fold(0u64, |cards, y| cards | 1 << y.low | 1 << y.high);
+        let held = cards_held(others);
         let mut one = [0.0; CARDS];
-        for c in cards_of(held & !(1 << a | 1 << b)) {
+        for c in cards_of(held & !x.mask()) {
             one[c] = worth(sub(
                 sub(add(of(places.two(a, c)), of(places.two(b, c))), of(ONE + c)),
                 of(places.three(c, a, b)),
@@ -228,10 +222,7 @@ impl Pairs {
         }
         // All four cards: each player holds two of them.
         let [first, second] = &self.passed;
-        let both = |r: &Passed, s: &Passed| {
-            let relation = (r.rank >= s.rank) as usize + (r.rank > s.rank) as usize;
-            r.reach * s.reach * price[relation]
-        };
+        let both = |r: &Passed, s: &Passed| r.reach * s.reach * price[compare(r.rank, s.rank)];
         let (ra, rb, sa, sb) = (&first[a], &first[b], &second[a], &second[b]);
         for y in others.iter().filter(|y| !x.shares_a_card(y)) {
             let (c, d) = y.cards();
@@ -291,8 +282,8 @@ impl Pairs {
 }
 
 /// With at most this many ways to give each player a hand, the deals are gone through (`count_with_care`): quicker than to prepare
-/// sweeps.
-const FEW_DEALS: usize = 3_000;
+/// sweeps (measured: results/four_way_2027-01-01, "Few deals").
+const FEW_DEALS: usize = 1_000;
 
 /// How the traverser's hand and his partner's compare, for a hand at the sweep's group and one still to come.
 fn nearer(way: Way) -> usize {
@@ -304,15 +295,13 @@ fn nearer(way: Way) -> usize {
 
 /// What a thread keeps from one terminal to the next (buffers only).
 struct Buffers {
-    pairs: Pairs,
+    pairs: GatheredPairs,
     order: Vec<u32>,
     ranges: [HandsByGroup; PLAYERS],
-    values: Vec<f64>,
-    left: Vec<f64>,
 }
 
 thread_local! {
-    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: Pairs::new(), order: vec![], ranges: Default::default(), values: vec![], left: vec![] });
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: GatheredPairs::new(), order: vec![], ranges: Default::default() });
 }
 
 /// One way to cut the deals in the middle: the traverser and `partner` on one side, `others` gathered by the sweep.
@@ -325,55 +314,70 @@ struct Cut<'a> {
 }
 
 impl Terminal<'_> {
-    /// Any payoff: its part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that
-    /// by pairs.
+    /// Any payoff: by pairs, or deal by deal where there are few.
     pub(super) fn any_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
-        if self.deals_at_most(FEW_DEALS) {
-            let mut values = vec![0.0; self.hands[self.trav].len()];
-            self.count_with_care(|_| true, &mut values);
-            return values
-                .into_iter()
-                .enumerate()
-                .for_each(|(h, value)| emit(h, value));
+        if !self.deals_at_most(FEW_DEALS) {
+            return self.any_four_by_pairs(u, emit);
         }
-        self.any_four_by_pairs(u, emit);
+        with_sums(|values, _| {
+            values.clear();
+            values.resize(self.hands[self.trav].len(), 0.0);
+            self.count_with_care(|_| true, values);
+            values.iter().enumerate().for_each(|(h, &v)| emit(h, v));
+        });
     }
 
-    /// `any_four` however few the deals.
+    /// Whether there are at most so many ways to give each player a hand of his.
+    fn deals_at_most(&self, most: usize) -> bool {
+        let hands = |p: usize| {
+            if p == self.trav {
+                self.hands[p].len()
+            } else {
+                self.reach[p].iter().filter(|x| **x != 0.0).count()
+            }
+        };
+        (0..self.n()).map(hands).product::<usize>() <= most
+    }
+
+    /// The payoff's part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that by pairs.
     pub(super) fn any_four_by_pairs(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
-        BUFFERS.with_borrow_mut(
-            |Buffers {
-                 pairs,
-                 order,
-                 ranges,
-                 values,
-                 left,
-             }| {
-                self.count_by_class(u, FEW_HANDS, values, left);
-                let ranks = self.ranges_by_group(order, ranges);
-                let opponents = self.opponents();
-                for at in 0..OPPONENTS {
-                    let others = [
-                        opponents[(at + 1) % OPPONENTS],
-                        opponents[(at + 2) % OPPONENTS],
-                    ];
-                    for way in [Way::Up, Way::Down] {
-                        let prices = self.prices(u, opponents[at], others, way);
-                        if prices.iter().flatten().any(|p| *p != [0.0; 4]) {
-                            Cut {
-                                ranges,
-                                traverser: self.trav,
-                                partner: opponents[at],
-                                others,
-                                way,
-                            }
-                            .sweep(pairs, &ranks, &prices, values);
+        with_sums(|values, left| {
+            self.count_by_class(u, FEW_HANDS, values, left);
+            self.add_beyond_class(u, values);
+            self.finish(values, left, emit);
+        });
+    }
+
+    /// Adds what the payoff is more or less than `u`, by pairs.
+    fn add_beyond_class(&self, u: &ByClass, values: &mut [f64]) {
+        BUFFERS.with_borrow_mut(|buffers| {
+            let Buffers {
+                pairs,
+                order,
+                ranges,
+            } = buffers;
+            let ranks = self.ranges_by_group(order, ranges);
+            let opponents = self.opponents();
+            for at in 0..OPPONENTS {
+                let others = [
+                    opponents[(at + 1) % OPPONENTS],
+                    opponents[(at + 2) % OPPONENTS],
+                ];
+                for way in [Way::Up, Way::Down] {
+                    let prices = self.prices(u, opponents[at], others, way);
+                    if prices.iter().flatten().any(|p| *p != [0.0; 4]) {
+                        Cut {
+                            ranges,
+                            traverser: self.trav,
+                            partner: opponents[at],
+                            others,
+                            way,
                         }
+                        .sweep(pairs, &ranks, &prices, values);
                     }
                 }
-                self.finish(values, left, emit);
-            },
-        );
+            }
+        });
     }
 }
 
@@ -382,7 +386,7 @@ impl Cut<'_> {
     /// apart, and where their nearest hands tie.
     fn sweep(
         &self,
-        pairs: &mut Pairs,
+        pairs: &mut GatheredPairs,
         ranks: &[u32],
         [apart, touching]: &[Prices; 2],
         values: &mut [f64],
@@ -412,7 +416,7 @@ impl Cut<'_> {
     /// The pairs of r's and s's hands whose later one is of this strength.
     fn gather(
         &self,
-        pairs: &mut Pairs,
+        pairs: &mut GatheredPairs,
         rank: u32,
         [r_passed, r_here, _]: [&[LiveHand]; 3],
         [s_passed, s_here, _]: [&[LiveHand]; 3],
@@ -431,7 +435,7 @@ impl Cut<'_> {
     }
 
     /// The traverser's hands with the partner's, the nearer of the two of this strength, beside all gathered pairs.
-    fn read(&self, pairs: &Pairs, group: usize, prices: &Prices, values: &mut [f64]) {
+    fn read(&self, pairs: &GatheredPairs, group: usize, prices: &Prices, values: &mut [f64]) {
         if pairs.is_empty() {
             return;
         }
@@ -560,13 +564,8 @@ impl Terminal<'_> {
 
     /// The payoff for this order less `u`'s for its classes.
     fn beyond_class(&self, u: &ByClass, ranks: &[u32; PLAYERS]) -> f64 {
-        let order: [Option<u32>; PLAYERS] =
-            std::array::from_fn(|p| (!self.folded[p]).then_some(ranks[p]));
         let opp = self.opponents();
-        let class = |i: usize| {
-            let (x, me) = (ranks[opp[i]], ranks[self.trav]);
-            (x >= me) as usize + (x > me) as usize
-        };
-        self.u(&order) - u[9 * class(0) + 3 * class(1) + class(2)] as f64
+        let class = [0, 1, 2].map(|i| compare(ranks[opp[i]], ranks[self.trav]));
+        self.pays(ranks) - u[9 * class[0] + 3 * class[1] + class[2]] as f64
     }
 }

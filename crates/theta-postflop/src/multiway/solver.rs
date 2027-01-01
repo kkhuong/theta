@@ -154,7 +154,8 @@ const FOUR_FLAT: f64 = 15.0;
 /// traverser and an opponent's, and per terminal.
 const FOUR_PAIR: f64 = 1.3;
 const FOUR_PAIRS_FIXED: f64 = 8_000.0;
-/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it.
+/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it. The estimate is then 0.9 to 2.1 times
+/// the measured time (results/four_way_2027-01-01, "The estimate").
 const FOUR_FEW: f64 = 0.35;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.

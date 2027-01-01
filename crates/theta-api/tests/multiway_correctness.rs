@@ -1027,8 +1027,7 @@ fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
 }
 
 /// Four players, hands that can hardly be dealt: nearly all of the others' weight lies on hands that block them. The quick count is a
-/// small difference of large numbers there; found in review (2027-01-01) as an EV of 0 for -11, and as a solve that broke down. Against
-/// the count of every deal.
+/// small difference of large numbers there: without more care an EV of -11 comes out as 0. Against the count of every deal.
 #[test]
 fn four_way_hands_that_can_hardly_be_dealt() {
     let players = |ranges: [String; 4], stacks: [u32; 4]| -> Value {

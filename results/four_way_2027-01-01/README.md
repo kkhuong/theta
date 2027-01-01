@@ -45,10 +45,10 @@ last column as about so much.
 | Spot | Hands | Iterations | Theta before that day (there) | Theta, one sweep for all | Theta now, few hands apart | GTOpen (there) | Theta takes |
 |---|---|---|---|---|---|---|---|
 | River, wide | 124-175 | 50 | 7.8 s | 0.50 s | 0.40 s | 0.21 s | 1.9x |
-| River, middle | 27-44 | 100 | 0.57 s | 0.25 s | 0.12 s | 0.066 s | 1.8x |
+| River, middle | 27-44 | 100 | 0.57 s | 0.25 s | 0.113 s | 0.066 s | 1.7x |
 | River, thin | 6-10 | 200 | 0.15 s | 0.10 s | 0.063 s | 0.054 s | 1.2x |
-| Turn, middle | 30-44 | 20 | 10.7 s | 4.30 s | 1.61 s | 0.79 s | 2.0x |
-| Turn, thin | 6-10 | 50 | 1.4 s | 1.15 s | 0.52 s | 0.25 s | 2.1x |
+| Turn, middle | 30-44 | 20 | 10.7 s | 4.30 s | 1.47 s | 0.79 s | 1.9x |
+| Turn, thin | 6-10 | 50 | 1.4 s | 1.15 s | 0.46 s | 0.25 s | 1.8x |
 | River, middle, ICM | 27-44 | 20 | 6.8 s | 0.139 s | 0.092 s | 0.060 s | 1.5x |
 
 So the one sweep alone, fastest by far on ranges of 500, was two to five times behind here. Going through the hands of the opponent who has fewest (up to 50) mended half of that.
@@ -65,7 +65,33 @@ The limit of 50, seconds by the most hands that are gone through (0: never):
 Tried and dropped: a table of the folded players' pairs beside each pairing of the last two hands, kept from end to end (it was made anew too often: 20 to 12 us an end, where going
 through few hands takes 7); everything that hangs on one opponent in one reading at the end (2 %).
 
-ICM with three hands a player (200 iterations of a river, one thread): 0.145 -> 0.082 s since few deals are gone through one by one.
+### Few deals
+
+Under ICM and bounties, ends with few ways to give everybody a hand are gone through deal by deal. The limit, seconds for 100 iterations of an ICM river on one thread, by hands a player
+(stacks, board and bets of `river_narrow_icm`, single combos; 0: never):
+
+| Hands | 0 | 300 | 1,000 | 2,000 | 3,000 | 10,000 | 30,000 |
+|---|---|---|---|---|---|---|---|
+| 3 | 0.068 | 0.041 | 0.042 | 0.042 | 0.042 | 0.042 | 0.041 |
+| 5 | 0.141 | 0.107 | 0.100 | 0.099 | 0.100 | 0.100 | 0.099 |
+| 7 | 0.159 | 0.138 | 0.142 | 0.143 | 0.144 | 0.144 | 0.144 |
+| 10 | 0.328 | 0.262 | 0.257 | 0.279 | 0.292 | 0.324 | 0.324 |
+| 14 | 0.649 | 0.553 | 0.503 | 0.513 | 0.532 | 0.646 | 0.705 |
+
+### The estimate
+
+CPU seconds an iteration, estimated before the solve and measured (10 iterations, one thread). Later iterations are quicker than the first, as hands drop out; turns gain most.
+
+| Spot | Estimate | Measured | |
+|---|---|---|---|
+| River, thin (6-10 hands) | 0.0006 | 0.0004 | 1.5x |
+| River, middle (27-44) | 0.0026 | 0.0029 | 0.9x |
+| River, narrow (46-62) | 0.0050 | 0.0046 | 1.1x |
+| River, wide (124-175) | 0.036 | 0.031 | 1.2x |
+| River, widest (350-590) | 0.124 | 0.088 | 1.4x |
+| Turn, thin | 0.101 | 0.048 | 2.1x |
+| Turn, middle | 0.446 | 0.272 | 1.6x |
+| Turn, narrow | 0.489 | 0.353 | 1.4x |
 
 ## Cores
 
@@ -75,7 +101,7 @@ thinks a four-player showdown costs was too little for narrow ranges, and was se
 ## Where the time goes now
 
 Terminals, nearly all of it. One evaluation, one thread, by hands a player (30-44 / 124-175 / 350-590): a fold 4 / 24 / 72 us, a showdown 6-7 / 83-88 / 160-175 us. Under ICM with 27-44
-hands, everybody in: 82 us, before few hands were gone through apart. (Earlier versions of this page had numbers about 30 us too high: the program that timed them worked out the payoffs by class anew for every end.)
+hands, everybody in: 82 us, before few hands were gone through apart.
 
 Under ICM the time grows with the square of the ranges, about 10 cycles for a pair of hands.
 

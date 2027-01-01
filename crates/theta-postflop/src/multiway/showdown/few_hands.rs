@@ -10,26 +10,11 @@
 //! the traverser's hands are asked at once, side by side in one register.
 
 use super::four::{Count, OPPONENTS};
-use super::live::{LiveHand, CARDS};
+use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
+use super::live::{cards_held, cards_of, LiveHand, CARDS};
 use crate::simd::v::{add, mul, sub, V};
 
-const LANES: usize = 4;
 type Four = V<LANES>;
-type Table = Box<[[f64; CARDS]; CARDS]>;
-
-fn table() -> Table {
-    Box::new([[0.0; CARDS]; CARDS])
-}
-
-/// A range, as far as it is in.
-struct Holdings {
-    /// At (c, d) and (d, c) the weight of the hand {c, d}.
-    weight: Table,
-    /// By card c: the cards d for which the hand {c, d} is in (bits).
-    partners: [u64; CARDS],
-    by_card: [f64; CARDS],
-    all: f64,
-}
 
 /// The pairs of hands of two opponents: what of them holds none of some cards.
 struct Pairs {
@@ -38,45 +23,28 @@ struct Pairs {
     touching: f64,
     /// What goes back to the pairs when a card is out, by card: for the hands with it, their weight times the other range's `by_card`
     /// of their other card, in both ranges, less twice the pairs with the same hand on it.
-    card_out: [f64; CARDS],
+    card_out: Row,
     /// The same for two cards out together: the pairs with the same hand on them, less those with one each and a third card in common.
-    both_out: Table,
+    both_out: Grid,
 }
 
 impl Pairs {
     fn new() -> Pairs {
         Pairs {
-            range: std::array::from_fn(|_| Holdings {
-                weight: table(),
-                partners: [0; CARDS],
-                by_card: [0.0; CARDS],
-                all: 0.0,
-            }),
+            range: std::array::from_fn(|_| Holdings::new()),
             touching: 0.0,
-            card_out: [0.0; CARDS],
-            both_out: table(),
+            card_out: ZERO,
+            both_out: grid(),
         }
     }
 
     fn clear(&mut self) {
-        let held = self
-            .range
-            .iter()
-            .flat_map(|r| r.partners.iter().enumerate())
-            .fold(0u64, |held, (c, with)| held | u64::from(*with != 0) << c);
-        for c in cards_of(held) {
-            self.both_out[c] = [0.0; CARDS];
-            for range in &mut self.range {
-                range.weight[c] = [0.0; CARDS];
-                range.partners[c] = 0;
-            }
-        }
-        for range in &mut self.range {
-            range.by_card = [0.0; CARDS];
-            range.all = 0.0;
+        let [one, other] = &mut self.range;
+        for c in cards_of(one.clear() | other.clear()) {
+            self.both_out[c] = ZERO;
         }
         self.touching = 0.0;
-        self.card_out = [0.0; CARDS];
+        self.card_out = ZERO;
     }
 
     fn add(&mut self, i: usize, (p, q): (usize, usize), w: f64) {
@@ -86,35 +54,24 @@ impl Pairs {
         } else {
             (second, first)
         };
-        let same = w * other.weight[p][q];
-        self.touching += same - w * (other.by_card[p] + other.by_card[q]);
+        let same = w * at(&other.weight[p], q);
+        self.touching += same - w * (at(&other.by_card, p) + at(&other.by_card, q));
         for (c, d) in [(p, q), (q, p)] {
-            self.card_out[c] += w * other.by_card[d] - 2.0 * same;
-            self.both_out[c][d] += same;
+            bump(
+                &mut self.card_out,
+                c,
+                w * at(&other.by_card, d) - 2.0 * same,
+            );
+            bump(&mut self.both_out[c], d, same);
             for e in cards_of(other.partners[d]) {
-                let linked = w * other.weight[d][e];
-                self.card_out[e] += linked;
-                self.both_out[c][e] -= linked;
-                self.both_out[e][c] -= linked;
+                let linked = w * at(&other.weight[d], e);
+                bump(&mut self.card_out, e, linked);
+                bump(&mut self.both_out[c], e, -linked);
+                bump(&mut self.both_out[e], c, -linked);
             }
-            mine.weight[c][d] += w;
-            mine.partners[c] |= 1 << d;
-            mine.by_card[c] += w;
         }
-        mine.all += w;
+        mine.add((p, q), w);
     }
-}
-
-/// The cards of a set (bits), lowest first.
-#[inline(always)]
-pub(super) fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
-    std::iter::from_fn(move || {
-        let card = set.trailing_zeros() as usize;
-        (set != 0).then(|| {
-            set &= set - 1;
-            card
-        })
-    })
 }
 
 /// What a card of the fewest hands means beside four of the traverser's hands {a, b}.
@@ -156,26 +113,31 @@ impl Pairs {
             let of = &mut of_card[c];
             for (i, r) in self.range.iter().enumerate() {
                 let row = &r.weight[c];
-                of.with_a[i] = a.map(|a| row[a]);
-                of.with_b[i] = b.map(|b| row[b]);
-                of.with_others[i] = sub([r.by_card[c]; LANES], add(of.with_a[i], of.with_b[i]));
+                of.with_a[i] = a.map(|a| at(row, a));
+                of.with_b[i] = b.map(|b| at(row, b));
+                of.with_others[i] =
+                    sub([at(&r.by_card, c); LANES], add(of.with_a[i], of.with_b[i]));
             }
             let row = &self.both_out[c];
             of.out = add(
-                [self.card_out[c]; LANES],
-                add(a.map(|a| row[a]), b.map(|b| row[b])),
+                [at(&self.card_out, c); LANES],
+                add(a.map(|a| at(row, a)), b.map(|b| at(row, b))),
             );
         }
         let [x, y] = &self.range;
         Beside {
             pairs: self,
-            cards: std::array::from_fn(|k| hands.get(k).map_or(!0, |h| 1 << h.low | 1 << h.high)),
-            left: [x, y]
-                .map(|r| each(&|a, b| r.all - r.by_card[a] - r.by_card[b] + r.weight[a][b])),
-            a_alone: [x, y].map(|r| each(&|a, b| r.by_card[a] - r.weight[a][b])),
-            b_alone: [x, y].map(|r| each(&|a, b| r.by_card[b] - r.weight[a][b])),
+            cards: std::array::from_fn(|k| hands.get(k).map_or(!0, LiveHand::mask)),
+            left: [x, y].map(|r| {
+                each(&|a, b| r.all - at(&r.by_card, a) - at(&r.by_card, b) + at(&r.weight[a], b))
+            }),
+            a_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, a) - at(&r.weight[a], b))),
+            b_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, b) - at(&r.weight[a], b))),
             fixed: each(&|a, b| {
-                self.touching + self.card_out[a] + self.card_out[b] + self.both_out[a][b]
+                self.touching
+                    + at(&self.card_out, a)
+                    + at(&self.card_out, b)
+                    + at(&self.both_out[a], b)
             }),
             of_card,
         }
@@ -189,7 +151,7 @@ impl Beside<'_> {
         let (of_c, of_d) = (&self.of_card[c], &self.of_card[d]);
         // By range: the weight of the hands with none of the four cards, and with just one of them.
         let of = [0, 1].map(|i| {
-            let cd = [self.pairs.range[i].weight[c][d]; LANES];
+            let cd = [at(&self.pairs.range[i].weight[c], d); LANES];
             [
                 add(
                     sub(sub(self.left[i], of_c.with_others[i]), of_d.with_others[i]),
@@ -202,7 +164,7 @@ impl Beside<'_> {
             ]
         });
         let mut pairs = add(
-            add(self.fixed, [self.pairs.both_out[c][d]; LANES]),
+            add(self.fixed, [at(&self.pairs.both_out[c], d); LANES]),
             add(of_c.out, of_d.out),
         );
         for n in 0..5 {
@@ -274,10 +236,7 @@ impl Count for FewHands {
         if self.his.is_empty() || self.pairs.range.iter().any(|r| r.all == 0.0) {
             return;
         }
-        let asked = self
-            .his
-            .iter()
-            .fold(0u64, |cards, (h, _)| cards | 1 << h.low | 1 << h.high);
+        let asked = cards_held(self.his.iter().map(|(h, _)| h));
         for hands in hands.chunks(LANES) {
             let beside = self.pairs.beside(hands, asked, &mut self.of_card);
             let mut sum = [0.0; LANES];

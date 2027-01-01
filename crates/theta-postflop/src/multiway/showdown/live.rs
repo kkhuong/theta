@@ -24,6 +24,12 @@ impl LiveHand {
         (self.low as usize, self.high as usize)
     }
 
+    /// Its cards as bits.
+    #[inline(always)]
+    pub fn mask(&self) -> u64 {
+        1 << self.low | 1 << self.high
+    }
+
     #[inline(always)]
     pub fn shares_a_card(&self, other: &LiveHand) -> bool {
         self.low == other.low
@@ -31,6 +37,24 @@ impl LiveHand {
             || self.high == other.low
             || self.high == other.high
     }
+}
+
+/// The cards of a set (bits), lowest first.
+#[inline(always)]
+pub(super) fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = set.trailing_zeros() as usize;
+        (set != 0).then(|| {
+            set &= set - 1;
+            card
+        })
+    })
+}
+
+/// Every card that one of these hands holds (bits).
+#[inline(always)]
+pub(super) fn cards_held<'a>(hands: impl IntoIterator<Item = &'a LiveHand>) -> u64 {
+    hands.into_iter().fold(0, |cards, h| cards | h.mask())
 }
 
 /// Everybody's live hands (kept by a thread as buffers from one terminal to the next).

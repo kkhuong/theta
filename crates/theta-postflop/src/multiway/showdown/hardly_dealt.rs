@@ -10,9 +10,8 @@
 //! order of all four hands is known then, so it takes any payoff.
 
 use super::live::{AllHands, LiveHand, CARDS};
-use super::{snap, Terminal};
+use super::{compare, doubled, places, snap, Terminal};
 use std::cell::RefCell;
-use std::cmp::Ordering;
 
 /// A hand is counted here when the deals left beside it weigh less than this part of all triples of hands. The quick counts are
 /// right to about 1e-14 of all triples: to 1e-8 of what is left, then, finer than the f32 a value is kept in.
@@ -22,11 +21,12 @@ const HARDLY: f64 = 1e-6;
 /// nothing then gains nothing by any action, and no strategy is learned from noise.
 const NOISE: f64 = 1e-8;
 
+/// The third opponent's hands beside two others are added up one by one where less than this part of his weight is left: what the two
+/// block is then nearly all of it, and the rest of the difference is rounding (as `HARDLY`, for one range).
+const HARDLY_A_HAND: f64 = 1e-6;
+
 /// Weights by card, and of all hands at the end.
 type ByCard = [f64; CARDS + 1];
-
-/// Places in strength among three other hands: below, at, between and above them.
-const PLACES: usize = 7;
 
 struct Careful {
     /// The opponents, the one with the fewest hands first and the one with the most last: those are not gone through for each
@@ -37,8 +37,8 @@ struct Careful {
     /// The third opponent's hands beside the first one's: by strength, the weight of those that are weaker, and last of all.
     strengths: Vec<u16>,
     weaker: Vec<ByCard>,
-    /// By the order of the three hands, then the place of the last: the payoff, once it was asked for.
-    prices: Vec<[Option<f64>; PLACES]>,
+    /// The payoffs that were asked for, by the order of three hands, then by where the last one stands among them (0 below to 6 above).
+    prices: [[Option<f64>; 7]; 27],
 }
 
 impl Careful {
@@ -48,15 +48,14 @@ impl Careful {
             left: Default::default(),
             strengths: vec![],
             weaker: vec![],
-            prices: vec![],
+            prices: [[None; 7]; 27],
         }
     }
 
     /// For another terminal.
     fn start(&mut self, theirs: &[Vec<LiveHand>; 3]) {
         self.who.sort_by_key(|&i| (theirs[i].len(), i));
-        self.prices.clear();
-        self.prices.resize(27, [None; PLACES]);
+        self.prices = [[None; 7]; 27];
     }
 
     /// The value of the hand `h`, every deal beside it times what it pays.
@@ -73,7 +72,7 @@ impl Careful {
             for at in 0..self.left[who[1]].len() {
                 let y = self.left[who[1]][at];
                 if !y.shares_a_card(&x) {
-                    value += x.reach * y.reach * self.beside(t, [h, &x, &y]);
+                    value += x.reach * y.reach * self.third_beside(t, h, &x, &y);
                 }
             }
         }
@@ -98,84 +97,53 @@ impl Careful {
     }
 
     /// The third opponent's hands beside the traverser's `h`, `x` and `y`, each times what the order of the four pays.
-    fn beside(&mut self, t: &Terminal, [h, x, y]: [&LiveHand; 3]) -> f64 {
-        let who = self.who;
-        let mut others = [h.strength, x.strength, y.strength];
-        others.sort_unstable();
-        let all = self.weaker[self.strengths.len()];
+    fn third_beside(&mut self, t: &Terminal, h: &LiveHand, x: &LiveHand, y: &LiveHand) -> f64 {
+        let [first, second, third] = self.who;
+        let known = [h.strength, x.strength, y.strength];
+        let order = 9 * compare(known[0], known[1])
+            + 3 * compare(known[0], known[2])
+            + compare(known[1], known[2]);
+        let prices = &mut self.prices[order];
+        // With his hand at `last` (strengths doubled: `places`).
+        let mut pays = |last: u32| {
+            let place: usize = known.iter().map(|&k| compare(last, doubled(k))).sum();
+            *prices[place].get_or_insert_with(|| {
+                let opponents = t.opponents();
+                let mut strengths = [0; 4];
+                strengths[t.trav] = doubled(h.strength);
+                strengths[opponents[first]] = doubled(x.strength);
+                strengths[opponents[second]] = doubled(y.strength);
+                strengths[opponents[third]] = last;
+                t.pays(&strengths)
+            })
+        };
         let (low, high) = y.cards();
         let without_y = |sum: &ByCard| sum[CARDS] - sum[low] - sum[high];
         // A hand with both cards of y was taken out twice.
-        let same = self.left[who[2]]
-            .iter()
-            .find(|o| o.cards() == y.cards())
-            .copied();
-        let mut mass = [0.0; PLACES];
-        let left = without_y(&all) + same.map_or(0.0, |o| o.reach);
-        if left > HARDLY * all[CARDS] {
-            let mut from = 0.0;
-            let mut up_to = |place: usize, strengths: usize| {
-                let to = without_y(&self.weaker[strengths]);
-                mass[place] += to - from;
-                from = to;
-            };
-            for (i, &s) in others
-                .iter()
-                .enumerate()
-                .filter(|&(i, s)| i == 0 || others[i - 1] != *s)
-            {
-                up_to(2 * i, self.strengths.partition_point(|&z| z < s));
-                up_to(2 * i + 1, self.strengths.partition_point(|&z| z <= s));
-            }
-            up_to(PLACES - 1, self.strengths.len());
-            if let Some(o) = same {
-                mass[place(o.strength, &others)] += o.reach;
-            }
-        } else {
-            for o in self.left[who[2]]
+        let same = self.left[third].iter().find(|o| o.cards() == y.cards());
+        let back = same.map_or(0.0, |o| o.reach);
+        let all = &self.weaker[self.strengths.len()];
+        if without_y(all) + back <= HARDLY_A_HAND * all[CARDS] {
+            return self.left[third]
                 .iter()
                 .filter(|o| !o.shares_a_card(x) && !o.shares_a_card(y))
-            {
-                mass[place(o.strength, &others)] += o.reach;
-            }
+                .map(|o| o.reach * pays(doubled(o.strength)))
+                .sum();
         }
-        let order = [(x, h), (y, h), (x, y)].iter().fold(0, |n, (a, b)| {
-            3 * n + (a.strength.cmp(&b.strength) as i8 + 1) as usize
-        });
-        let prices = &mut self.prices[order];
-        let mut value = 0.0;
-        for (place, &mass) in mass.iter().enumerate().filter(|(_, m)| **m != 0.0) {
-            let price = *prices[place].get_or_insert_with(|| {
-                // Every hand at twice its strength, so that there is room between two.
-                let rank = |z: u16| 2 * u32::from(z) + 2;
-                let last = if place % 2 == 1 {
-                    rank(others[place / 2])
-                } else {
-                    others
-                        .get(place / 2)
-                        .map_or(rank(others[2]) + 1, |&z| rank(z) - 1)
-                };
-                let mut ranks = [0; 3];
-                [ranks[who[0]], ranks[who[1]], ranks[who[2]]] =
-                    [rank(x.strength), rank(y.strength), last];
-                t.pays(rank(h.strength), &ranks) as f64
-            });
-            value += mass * price;
+        let mut value = same.map_or(0.0, |o| back * pays(doubled(o.strength)));
+        let mut sorted = known;
+        sorted.sort_unstable();
+        let mut weaker = 0.0;
+        for (strengths, last) in places(sorted, u16::MAX) {
+            let to = self.strengths.partition_point(|&z| z < strengths.end);
+            let up_to = without_y(&self.weaker[to]);
+            if up_to != weaker {
+                value += (up_to - weaker) * pays(last);
+            }
+            weaker = up_to;
         }
         value
     }
-}
-
-/// Where a strength stands among three sorted ones; with equal ones the first of them.
-fn place(z: u16, others: &[u16; 3]) -> usize {
-    for (i, other) in others.iter().enumerate() {
-        match z.cmp(other) {
-            Ordering::Less => return 2 * i,
-            Ordering::Equal => return 2 * i + 1,
-            Ordering::Greater => {}
-        }
-    }
-    PLACES - 1
 }
 
 /// What a thread keeps from one terminal to the next (buffers only).
@@ -186,6 +154,14 @@ struct Buffers {
 
 thread_local! {
     static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { careful: Careful::new(), all: AllHands::default() });
+}
+
+/// Two lists of a number for each of the traverser's hands: the values, and the weight of the deals beside it (buffers of the thread).
+pub(super) fn with_sums(count: impl FnOnce(&mut Vec<f64>, &mut Vec<f64>)) {
+    thread_local! {
+        static SUMS: RefCell<[Vec<f64>; 2]> = RefCell::default();
+    }
+    SUMS.with_borrow_mut(|[values, left]| count(values, left));
 }
 
 impl Terminal<'_> {
@@ -222,18 +198,6 @@ impl Terminal<'_> {
                 },
             );
         }
-    }
-
-    /// Whether there are at most so many ways to give each player a hand of his.
-    pub(super) fn deals_at_most(&self, most: usize) -> bool {
-        let hands = |p: usize| {
-            if p == self.trav {
-                self.hands[p].len()
-            } else {
-                self.reach[p].iter().filter(|x| **x != 0.0).count()
-            }
-        };
-        (0..self.n()).map(hands).product::<usize>() <= most
     }
 
     /// The values of the hands that `which` names.

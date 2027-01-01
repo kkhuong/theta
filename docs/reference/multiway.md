@@ -315,14 +315,14 @@ a sum over *deals*: one hand of each opponent, no card twice, none of them $a$ o
 one sees it. That is enough for two: of the pairs of hands that touch $h$, each is found from one of its hands. With three
 opponents, one can hold $\{a, c\}$, another $\{b, d\}$, and the third may hold $\{c, d\}$, which forbids the deal: this term is
 a product of the three players' card matrices, $\sum_{c,d} A_i[a,c]\,A_k[c,d]\,A_j[d,b]$, and no mass by card holds it. Going
-through the third opponent's hands one by one (the kernel until 2027-01-01) costs a whole 3-player sweep for each. So the
+through the third opponent's hands one by one costs a whole 3-player sweep for each. So the
 state is the three matrices, and the product is made when a hand is read.
 
 **Five hands.** The traverser has As Ks; the first opponent Qh Qd or As Qs, the second Jh Jd, the third Jh Th or 9c 9d, weight 1 each. Of
 the four ways to deal them two use the Jh twice: 2 deals. One of them has the As, none the Ks. Beside As Ks: 2 - 1 - 0 + 0 = 1. That
 is all the method does, without ever listing the deals.
 
-| Here | In `showdown/deals.rs` | What it holds |
+| Here | In `showdown/deals.rs` (the first three: `holdings.rs`) | What it holds |
 |---|---|---|
 | $A_i[c,d]$ | `weight` | the weight of opponent i's hand {c, d} |
 | $s_i[c]$ | `by_card` | the weight of his hands with card c |
@@ -429,9 +429,9 @@ With side pots and rake, or odd chips, rounding can make even a chip payoff hang
 
 **Hands that can hardly be dealt** (`showdown/hardly_dealt.rs`). All these counts start from $T_0 T_1 T_2$, every triple of hands, and take out what is blocked. f64 does
 that to about $10^{-14}$ of the triples. Where the others nearly always hold a card of $h$, what is left may be that small itself: with As Qs against three ranges that are
-aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and the first version gave an EV of 0 for -11 (found in review). So each count also gives the
+aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and an EV of -11 would come out as 0. So each count also gives the
 weight of the deals left beside each hand. Under $10^{-6}$ of the triples the hand is counted again: the blocked hands are left out first and only positive numbers are added,
-$O(n^2)$ for a hand. The same count serves ICM where there are at most 3,000 ways to give everybody a hand.
+$O(n^2)$ for a hand. The same count serves ICM where there are at most 1,000 ways to give everybody a hand.
 
 A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
 all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.

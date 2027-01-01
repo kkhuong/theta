@@ -15,7 +15,7 @@ use theta_postflop::multiway::showdown::{Kind, Terminal};
 use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Node;
 
-/// By kind of end; the third and fourth only with four players.
+/// By kind of end; the third only with four players (with three, one folded is the fourth).
 const NAMES: [&str; 5] =
     ["fold (one left)", "showdown, all in", "showdown, two opponents in", "showdown, one opponent in", "showdown, traverser folded"];
 
