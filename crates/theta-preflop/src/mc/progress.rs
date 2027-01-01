@@ -474,7 +474,7 @@ impl Run {
                 let more = if ended == Some(false) { 0 } else { expected - learnt };
                 Progress {
                     fraction: share(self.dealt + more),
-                    time_left_ms: (overall > 0.0 && ended.is_none()).then(|| (more as f64 / overall * 1000.0) as u64),
+                    time_left_ms: (overall > 0.0 && ended.is_none()).then_some((more as f64 / overall * 1000.0) as u64),
                     ..state
                 }
             }

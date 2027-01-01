@@ -1868,10 +1868,11 @@
           "settled": {
             "settled": false,
             "deals": 40000,
-            "gain_bb": 0.189949524,
+            "gain_at_least_bb": 0.160861177,
+            "gain_at_most_bb": 0.189949524,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.19bb",
+              "all seats together can still gain 0.16 to 0.19bb",
               "SB after SB limp, BB iso to 3bb moved 20.4 points"
             ]
           },
@@ -2149,10 +2150,10 @@
       },
       "text": {
         "$text_lines": 166,
-        "$sha": "13cf08d0d963c872",
+        "$sha": "5461c77ad4becc0c",
         "$head": [
           "<masked line>",
-          "quality: not converged: a player could still win about 3.0 % of the pot by playing otherwise; frequencies moved up to 20 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.19bb, SB after SB limp, BB iso to 3bb moved 20.4 points; too few deals came by at [F, C0.5] and 14 more. Solve on: about 360000 more deals",
+          "quality: not converged: a player could still win about 3.0 % of the pot by playing otherwise; frequencies moved up to 20 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain 0.16 to 0.19bb, SB after SB limp, BB iso to 3bb moved 20.4 points; too few deals came by at [F, C0.5] and 14 more. Solve on: about 360000 more deals",
           "BU    start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
@@ -4040,10 +4041,11 @@
           "settled": {
             "settled": false,
             "deals": 40000,
-            "gain_bb": 0.197316863,
+            "gain_at_least_bb": 0.163249118,
+            "gain_at_most_bb": 0.197316863,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.20bb",
+              "all seats together can still gain 0.16 to 0.20bb",
               "BB after BTN open to 15bb, SB call moved 15.2 points"
             ]
           },
@@ -4321,10 +4323,10 @@
       },
       "text": {
         "$text_lines": 168,
-        "$sha": "8a2a1412a509feee",
+        "$sha": "84e570f4a534c34b",
         "$head": [
           "<masked line>",
-          "quality: not converged: a player could still win about 2.7 % of the pot by playing otherwise; frequencies moved up to 15 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.20bb, BB after BTN open to 15bb, SB call moved 15.2 points; too few deals came by at [F, C0.5] and 15 more. Solve on: about 360000 more deals",
+          "quality: not converged: a player could still win about 2.7 % of the pot by playing otherwise; frequencies moved up to 15 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain 0.16 to 0.20bb, BB after BTN open to 15bb, SB call moved 15.2 points; too few deals came by at [F, C0.5] and 15 more. Solve on: about 360000 more deals",
           "BU    start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",

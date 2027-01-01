@@ -14,8 +14,9 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 ## What was settled by measurement
 
 - **"No frequency moved"**: how often the range takes an action, at every decision the hand comes to at least 1 % of the time.
-- **The gain is an interval.** The lower bound reads up to a third too small, the upper one holds the noise of the new deals. The upper one must be under 0.01bb.
-  20,000 new deals a player leave it far too wide on a big table, so more are taken, four times as many at a try, only while 0.01bb lies between the bounds
+- **The gain is an interval.** The lower bound reads too small (up to a third; with play after the flop five times: 0.04bb from 20,000 new deals, 0.21bb from
+  2 million), the upper one holds the noise of the new deals. The upper one must be under 0.01bb.
+  20,000 new deals a player leave it far too wide on a big table, so more are taken, sixteen times as many at a try, only while 0.01bb lies between the bounds
   (the lower one less two errors), up to 1 % of the hands dealt for each player. Undecided at the end is not settled.
 
 ## What the change could break, looked at before
@@ -34,3 +35,8 @@ the hand has settled". Measurements: [results/preflop_stop_2027-01-01](../../res
 | forms kept by the browser | the old 10 million stays for everybody who had opened the page | the field has a new name |
 
 GPU kernels: not touched. They deal in batches, so a copy may be taken some thousand hands after a doubling; how far it moved is scaled by the true ratio.
+
+## Open: big tables with play after the flop
+
+Eight players with 20bb and one bet size after the flop: 0.21 to 0.29bb after 30 million hands, 0.12 to 0.19bb after 120 million. It halves for four times the hands, so 0.01bb is
+tens of billions of hands away. No limit was invented: such a solve goes on until somebody stops it, and says what is missing. The owner decides.

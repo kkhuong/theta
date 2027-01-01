@@ -58,10 +58,11 @@ pub struct Accuracy {
 
 /// One new deal for each player measures this many the solve learnt from: a few % of its time.
 const SOLVED_PER_DEAL: u64 = 1000;
-/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]): then about a quarter of its time.
+/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]): with six
+/// players then about half as long as the dealing since the look before (results/preflop_stop_2027-01-01).
 const SOLVED_PER_DEAL_TO_DECIDE: u64 = 100;
-/// So many times the new deals at each further try.
-const MORE_TO_DECIDE: u64 = 4;
+/// So many times the new deals at each further try. Each deals anew, so small steps would be time lost.
+const MORE_TO_DECIDE: u64 = 16;
 /// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
 const FEWEST: u64 = 5_000;
 const MOST: u64 = 20_000;

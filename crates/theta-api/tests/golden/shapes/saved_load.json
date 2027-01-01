@@ -173,7 +173,8 @@
       },
       "settled?": {
         "deals": "number",
-        "gain_bb": "number",
+        "gain_at_least_bb": "number",
+        "gain_at_most_bb": "number",
         "missing": {
           "[]": "string"
         },

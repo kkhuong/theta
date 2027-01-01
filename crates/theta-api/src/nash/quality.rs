@@ -100,7 +100,7 @@ impl Sampled<'_> {
     /// By the rule a solve stops by itself with.
     fn settled(&self) -> Option<Settled> {
         let look = Look::of(self.accuracy?, self.pot.big_blind? / self.factor);
-        Some(Settled { settled: look.settled(), deals: look.deals, gain_bb: look.gain.at_most, missing: missing(&look, self.setup) })
+        Some(Settled { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.at_most, missing: missing(&look, self.setup) })
     }
 
     /// Of the whole hand.
@@ -156,7 +156,10 @@ impl Sampled<'_> {
 /// What keeps a hand from being settled, in words.
 fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
     let too_few = || format!("fewer than {} hands", rounded(MIN_DEALS));
-    let to_gain = || format!("all seats together can still gain up to {}bb", two_digits(look.gain.at_most));
+    let to_gain = || {
+        let (least, most) = (two_digits(look.gain.at_least.max(0.0)), two_digits(look.gain.at_most));
+        format!("all seats together can still gain {least} to {most}bb")
+    };
     let moved = || match &look.farthest {
         Some(f) => format!("{} moved {:.1} points", spot_in_words(&f.line, setup), f.points),
         None => "nobody knows yet how far the play still moves".into(),

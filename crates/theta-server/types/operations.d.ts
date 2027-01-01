@@ -1488,7 +1488,7 @@ export interface Answers {
       gain: { error_pct?: number; of: string; pct: number; };
       moved?: { line: string; pp: number; target_pp: number; };
       not_good?: Array<{ line: string; text: string; what: string; }>;
-      settled?: { deals: number; gain_bb: number; missing: Array<string>; settled: boolean; };
+      settled?: { deals: number; gain_at_least_bb: number; gain_at_most_bb: number; missing: Array<string>; settled: boolean; };
       text: string;
       to_do?: { do: string; iterations: number; text: string; };
       verdict: string;
@@ -1648,7 +1648,7 @@ export interface Answers {
       about_equal_ev: null | number;
       gain: { error_pct: number; of: string; pct: number; } | null;
       not_good?: Array<{ line?: string; text: string; what: string; }>;
-      settled?: { deals: number; gain_bb: number; missing: Array<string>; settled: boolean; };
+      settled?: { deals: number; gain_at_least_bb: number; gain_at_most_bb: number; missing: Array<string>; settled: boolean; };
       text: string;
       to_do: { do: string; iterations?: number; text: string; };
       verdict: string;

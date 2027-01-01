@@ -119,8 +119,9 @@ pub struct Settled {
     pub settled: bool,
     /// The hands dealt so far.
     pub deals: u64,
-    /// All seats together can gain at most this, big blinds.
-    pub gain_bb: f64,
+    /// What all seats together can still gain lies between these two, but for the noise of the measure; big blinds.
+    pub gain_at_least_bb: f64,
+    pub gain_at_most_bb: f64,
     /// What keeps it from being settled, each in a few words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<String>,

@@ -787,14 +787,14 @@
           "node": "[]",
           "unit": "BB",
           "content": {
-            "$string_len": 3133,
-            "$sha": "b9f0d521316d8310",
-            "$head": "# quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.44bb, nobody knows yet how far the play still moves; too few deal"
+            "$string_len": 3135,
+            "$sha": "48e326ee2c585451",
+            "$head": "# quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few de"
           }
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "hand",
             "pct": 16.3514412,
@@ -803,10 +803,11 @@
           "settled": {
             "settled": false,
             "deals": 30000,
-            "gain_bb": 0.436832686,
+            "gain_at_least_bb": 0.418006928,
+            "gain_at_most_bb": 0.436832686,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.44bb",
+              "all seats together can still gain 0.42 to 0.44bb",
               "nobody knows yet how far the play still moves"
             ]
           },
@@ -858,9 +859,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "2e8d4b3ee532778f",
+        "$sha": "6e769a1d1ffcc9b6",
         "$head": [
-          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -1310,7 +1311,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "hand",
             "pct": 16.3514412,
@@ -1319,10 +1320,11 @@
           "settled": {
             "settled": false,
             "deals": 30000,
-            "gain_bb": 0.436832686,
+            "gain_at_least_bb": 0.418006928,
+            "gain_at_most_bb": 0.436832686,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.44bb",
+              "all seats together can still gain 0.42 to 0.44bb",
               "nobody knows yet how far the play still moves"
             ]
           },
@@ -1374,9 +1376,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "2e8d4b3ee532778f",
+        "$sha": "6e769a1d1ffcc9b6",
         "$head": [
-          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: a player could still win about 17 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.42 to 0.44bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",
@@ -2359,7 +2361,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.32bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
+          "text": "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.31 to 0.32bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
           "gain": {
             "of": "hand",
             "pct": 12.8278235,
@@ -2368,10 +2370,11 @@
           "settled": {
             "settled": false,
             "deals": 32000,
-            "gain_bb": 0.321417894,
+            "gain_at_least_bb": 0.307363652,
+            "gain_at_most_bb": 0.321417894,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.32bb",
+              "all seats together can still gain 0.31 to 0.32bb",
               "nobody knows yet how far the play still moves"
             ]
           },
@@ -2423,9 +2426,9 @@
       },
       "text": {
         "$text_lines": 31,
-        "$sha": "dd624578c3f7687f",
+        "$sha": "bea15a7ac1caba04",
         "$head": [
-          "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.32bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
+          "quality: not converged: a player could still win about 14 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.31 to 0.32bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250, R2000] and 1 more. Solve on: about 290000 more deals",
           "SB    start  2000.0000  ev  1989.1719  (-10.8281)",
           "BB    start  2000.0000  ev  2010.8281  (+10.8281)",
           "",
@@ -2876,7 +2879,7 @@
         "stale": "dealt below one decision only: the players' EVs are from before; deal over the whole tree",
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.41bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "text": "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.39 to 0.41bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "gain": {
             "of": "hand",
             "pct": 13.8601649,
@@ -2885,10 +2888,11 @@
           "settled": {
             "settled": false,
             "deals": 30000,
-            "gain_bb": 0.41375593,
+            "gain_at_least_bb": 0.388297546,
+            "gain_at_most_bb": 0.41375593,
             "missing": [
               "fewer than 30 million hands",
-              "all seats together can still gain up to 0.41bb",
+              "all seats together can still gain 0.39 to 0.41bb",
               "nobody knows yet how far the play still moves"
             ]
           },
@@ -2940,9 +2944,9 @@
       },
       "text": {
         "$text_lines": 33,
-        "$sha": "ead2bee91b9cfc51",
+        "$sha": "17d68639529210d0",
         "$head": [
-          "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.41bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
+          "quality: not converged: a player could still win about 15 % of the pot by playing otherwise; how far the frequencies still move is not measured; not settled yet: fewer than 30 million hands, all seats together can still gain 0.39 to 0.41bb, nobody knows yet how far the play still moves; too few deals came by at [C50, R250] and 3 more. Solve on: about 270000 more deals",
           "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
           "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
           "",

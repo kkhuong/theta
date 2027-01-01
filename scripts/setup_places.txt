@@ -120,7 +120,7 @@ crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted 
 crates/theta-postflop/examples | tree | 50 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
 crates/theta-preflop/examples | bunching | 8 | check | the same (examples, counted together)
-crates/theta-preflop/examples | hand | 19 | check | the same (examples, counted together)
+crates/theta-preflop/examples | hand | 17 | check | the same (examples, counted together)
 crates/theta-script/examples | table | 1 | check | the same (examples, counted together)
 crates/theta-study/examples | game | 2 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-study/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)

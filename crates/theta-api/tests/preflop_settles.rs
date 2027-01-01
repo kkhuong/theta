@@ -67,8 +67,8 @@ fn stopped_it_says_what_is_missing() {
     let out = call_with("nash", &hand(json!({"tree": {"type": "general"}})), Control { progress: Some(Arc::new(progress)), ..control }).unwrap();
     assert_eq!((&out.json["iterations"], &out.json["cancelled"]), (&json!(100_000), &json!(true)));
     let s = settled(&out.json);
-    assert!(!s.settled && s.gain_bb > 0.01, "{s:?}");
-    assert!(s.missing.len() == 3 && s.missing[1].starts_with("all seats together can still gain up to ") && s.missing[2].ends_with(" points"), "{s:?}");
+    assert!(!s.settled && s.gain_at_most_bb > 0.01, "{s:?}");
+    assert!(s.missing.len() == 3 && s.missing[1].starts_with("all seats together can still gain ") && s.missing[2].ends_with(" points"), "{s:?}");
     let seen = seen.lock().unwrap();
     let told: Vec<&Value> = seen.iter().filter(|p| p.get("until_settled").is_some()).collect();
     assert_eq!((&told[0]["total"], &told[0]["ci"]), (&json!(FIRST_LOOK), &Value::Null));

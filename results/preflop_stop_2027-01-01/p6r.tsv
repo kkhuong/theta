@@ -1,0 +1,12 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled
+p6r	1	4	30000000	25	1	20000	0.0391	0.0024	0.1875	4.32	[F, F, R4600, F]	false
+p6r	1	4	60000000	51	1	20000	0.0214	0.0025	0.1674	3.28	[F, F, R4600, F]	false
+p6r	1	4	120000000	99	32	1200000	0.0146	0.0004	0.0188	1.11	[F, F, F, F, C1000, R6000]	false
+p6r	1	4	240000000	198	117	2400000	0.0081	0.0002	0.0107	1.40	[F, F, F, R4600]	false
+p6r	1	4	480000000	397	154	1280000	0.0042	0.0002	0.0081	1.16	[R4600, F, F, F]	true
+spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
+p6r	1	30000000	1920000000	43	4.43	1.00	10.24	3.19
+p6r	1	60000000	1920000000	43	2.03	0.66	8.60	2.45
+p6r	1	120000000	1920000000	47	2.50	0.48	5.61	1.77
+p6r	1	240000000	1920000000	47	1.61	0.31	4.36	1.31
+p6r	1	480000000	1920000000	47	0.87	0.23	3.08	0.92

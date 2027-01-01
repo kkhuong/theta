@@ -9,8 +9,8 @@
 //! The solve looks at [`MIN_DEALS`] hands and at every doubling of it. A look measures nothing of its own: the gain is [`McSolver::measure`]'s, how far
 //! the decisions moved is [`McSolver::learnt`]'s. The loop that asks is [`McSolver::sample_until`].
 //!
-//! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads up to a third too small, so
-//! a hand passes only when even the upper one, [`Gain::at_most`](super::Gain::at_most), is small enough. With few new deals the upper one is mostly their
+//! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a
+//! third without play after the flop, five times with it (results/preflop_stop_2027-01-01). So a hand passes only when even the upper one, [`Gain::at_most`](super::Gain::at_most), is small enough. With few new deals the upper one is mostly their
 //! noise: while the limit lies between the two, the measure deals more of them ([`AllSeats::undecided`]).
 //!
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.

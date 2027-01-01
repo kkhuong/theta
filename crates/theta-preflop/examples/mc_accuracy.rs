@@ -14,9 +14,9 @@
 //!
 //! What the measure says of one solve with more and more new deals: how many are enough.
 //!
-//!   ... --example mc_accuracy -- settles SPOT [TIMES] [SEED]
+//!   ... --example mc_accuracy -- settles SPOT [TIMES] [SEED] [MOST_DEALS]
 //!
-//! A solve that stops by itself: what it finds at each look, and how far its play then is from TIMES as many deals with another seed (4; 0: no such solve).
+//! A solve that stops by itself: what it finds at each look, and how far its play then is from TIMES as many deals with another seed (4; 0: no such solve). MOST_DEALS: it ends there, settled or not.
 //! Further spots: p8 players with 20bb (p8r), the same with one bet size after the flop, hands grouped by class (p8post).
 //!
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
@@ -36,16 +36,17 @@ fn main() {
         return moves(&a[1], number(2, 100_000_000));
     }
     if a[0] == "settles" {
-        return settles(&a[1], number(2, 4), number(3, 1));
+        return settles(&a[1], number(2, 4), number(3, 1), number(4, u64::MAX));
     }
     if a[0] == "deals" {
         return by_deals(&a[1], number(2, 1_000_000));
     }
     let (solve, measure, seed) = (number(1, 1_000_000), number(2, 30_000), number(3, 1));
-    let Spot { setup, model, rules, pot, .. } = spot(&a[0]);
-    let n = setup.players();
+    let spot = spot(&a[0]);
+    let n = spot.setup.players();
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
+    let mut mc = spot.solver(seed);
+    let Spot { setup, model, rules, pot, .. } = spot;
     let started = std::time::Instant::now();
     mc.run_parallel(solve, threads, seed);
     let solved = started.elapsed().as_secs_f64();
@@ -98,9 +99,18 @@ fn spot(name: &str) -> Spot {
     };
     let postflop = if name.ends_with("post") { PostflopRules::Basic(BasicPostflop::default()) } else { PostflopRules::Off };
     let rules = if name.ends_with('r') || postflop != PostflopRules::Off { TreeRules::General(GeneralRules::default()) } else { TreeRules::PushFold };
-    let start = McSolver::new(setup.clone(), model.clone(), 3, &TreeRules::PushFold, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap().start_equity().unwrap();
-    let pot = value_of_chips(&setup, &start, 2 * setup.big_blind + setup.small_blind);
-    Spot { setup, model, rules, postflop, pot }
+    let mut spot = Spot { setup, model, rules, postflop, pot: 0.0 };
+    let start = spot.solver(1).start_equity().unwrap();
+    spot.pot = value_of_chips(&spot.setup, &start, 2 * spot.setup.big_blind + spot.setup.small_blind);
+    spot
+}
+
+impl Spot {
+    fn solver(&self, seed: u64) -> McSolver {
+        let players = if self.postflop == PostflopRules::Off { 3 } else { self.setup.players() };
+        let (setup, model, check) = (self.setup.clone(), self.model.clone(), CheckRules::app(false));
+        McSolver::with_postflop(setup, model, players, &self.rules, &self.postflop, check, Box::new(ClassBuckets), Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap()
+    }
 }
 
 /// A decision of a solve: how often each action is taken, and what each is worth over the first, by hand class.
@@ -113,7 +123,7 @@ struct Seen {
 fn seen(mc: &McSolver, pot: f64) -> Vec<Option<Seen>> {
     let lines = rare::McLines::new(mc).unwrap();
     mc.nodes.iter().enumerate().map(|(i, n)| {
-        let d = n.decision()?;
+        let d = n.decision().filter(|d| d.street == 0)?;
         let steps = lines.line(i).unwrap();
         if rare::line_reach(&steps, mc.setup.players()).reached < 0.01 {
             return None;
@@ -155,13 +165,13 @@ fn apart(now: &Seen, best: &Seen) -> [f64; 6] {
 }
 
 fn by_deals(name: &str, solve: u64) {
-    let Spot { setup, model, rules, pot, .. } = spot(name);
+    let spot = spot(name);
+    let pot = spot.pot;
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let players = setup.players();
-    let mut mc = McSolver::new(setup, model, players, &rules, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap();
+    let mut mc = spot.solver(1);
     mc.run_parallel(solve, threads, 1);
     println!("spot\tsolve_deals\tmeasure_deals\tseconds\tplayer\tat_least\terror\tat_most");
-    for deals in [2_000, 5_000, 20_000, 100_000, 500_000] {
+    for deals in [2_000, 5_000, 20_000, 100_000, 500_000, 2_000_000] {
         let started = std::time::Instant::now();
         let gains = mc.gains(deals, threads, 5).unwrap();
         let seconds = started.elapsed().as_secs_f64();
@@ -173,10 +183,11 @@ fn by_deals(name: &str, solve: u64) {
 }
 
 fn moves(name: &str, reference: u64) {
-    let Spot { setup, model, rules, pot, .. } = spot(name);
+    let spot = spot(name);
+    let pot = spot.pot;
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let solved = |deals: u64, seed: u64| {
-        let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
+        let mut mc = spot.solver(seed);
         let started = std::time::Instant::now();
         mc.run_parallel(deals, threads, seed);
         (mc, started.elapsed().as_secs_f64())
@@ -204,20 +215,17 @@ fn moves(name: &str, reference: u64) {
 
 /// Solves until the hand has settled, as a call without a number of deals does, and holds the play at every look against `times` as many deals with
 /// another seed.
-fn settles(name: &str, times: u64, seed: u64) {
-    let Spot { setup, model, rules, postflop, pot } = spot(name);
+fn settles(name: &str, times: u64, seed: u64, most: u64) {
+    let spot = spot(name);
+    let pot = spot.pot;
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let new = |seed| {
-        let (players, check) = (if postflop == PostflopRules::Off { 3 } else { setup.players() }, CheckRules::app(false));
-        McSolver::with_postflop(setup.clone(), model.clone(), players, &rules, &postflop, check, Box::new(ClassBuckets), Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap()
-    };
-    let mut mc = new(seed);
+    let mut mc = spot.solver(seed);
     let started = std::time::Instant::now();
     let mut dealing = 0.0;
     let mut at_looks = vec![];
     println!("spot\tseed\tthreads\tdeals\tdealing_s\tlooking_s\tnew_deals\tgain_at_least_bb\terror_bb\tgain_at_most_bb\tmoved_pp\tline\tsettled");
     let mut dealt = 0;
-    while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled()) {
+    while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled() && look.deals < most) {
         let begun = std::time::Instant::now();
         mc.run_parallel(next_look(dealt) - dealt, threads, seed);
         dealing += begun.elapsed().as_secs_f64();
@@ -231,7 +239,7 @@ fn settles(name: &str, times: u64, seed: u64) {
     if times == 0 {
         return;
     }
-    let mut best = new(seed + 98);
+    let mut best = spot.solver(seed + 98);
     best.run_parallel(times * dealt, threads, seed + 98);
     let best = seen(&best, pot);
     println!("spot\tseed\tdeals\treference_deals\tdecisions\tworst_range_pp\tmean_range_pp\tworst_hand_pp\tmean_hand_pp");

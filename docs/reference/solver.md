@@ -645,14 +645,15 @@ of the watched decisions have a frequency lock.
 
 1. at least 30 million hands are dealt;
 2. all seats together can gain less than 0.01bb by playing otherwise. The gain is measured on new deals and lies between two bounds; the upper one must be
-   small enough, since the lower one reads up to a third too small. While 0.01bb lies between the two, more new deals are taken, for each player up to 1 % of
+   small enough, since the lower one reads too small (up to a third without play after the flop, five times with it). While 0.01bb lies between the two, more new deals are taken, for each player up to 1 % of
    the hands dealt;
 3. no decision the hand comes to at least 1 % of the time moved by 2 points or more the last time the number of hands doubled: how often the whole range
    takes an action, the largest change.
 
 It looks at 30, 60, 120 million hands and so on. What is missing is in `quality.settled`, in the text and in the progress
-("At the look at 60 million: all seats together can still gain up to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points"). The time left is an estimate: a gain falls
-about as the hands grow, a movement about as their square root. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. Under
+("At the look at 60 million: all seats together can still gain 0.02 to 0.06bb; LJ after U7 open to 2.3bb moved 2.7 points"). The time left is an estimate: a gain falls
+about as the hands grow, a movement about as their square root. **A big table with play after the flop
+does not get there in practice**: eight players with 20bb could still gain 0.12 to 0.19bb after 120 million hands, and four times the hands only halve it. There is no limit of hands or time; Stop, a cancelled job or a number of deals end it. Under
 prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt
 nothing more. A given number is dealt exactly and measured the same way, so a solve that stopped at 60 million on one thread has the answer of one asked for 60 million.
 Counted (enumerated) solves, Fast mode, calculations that begin after the flop and the rounds that find the ranges for exact flop values keep their numbers.
