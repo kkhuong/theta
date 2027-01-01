@@ -12,7 +12,7 @@
 use std::time::Instant;
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::showdown::{Kind, Terminal};
-use theta_postflop::multiway::solver::Game;
+use theta_postflop::multiway::solver::{estimate, Build, Game};
 use theta_postflop::multiway::tree::Node;
 
 /// By kind of end; the third only with four players (with three, one folded is the fourth).
@@ -127,9 +127,9 @@ fn main() {
     if args.get("isomorphism").and_then(|v| v.as_bool()) == Some(false) {
         cfg.iso_swaps = [false; 6];
     }
+    let said = estimate(&cfg, &p.ranges, &p.payoff, &Build::without_bunching(Kind::Fast, 1 << 34, Some(compress))).unwrap();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     pool.install(|| {
-        let estimate = theta_postflop::multiway::solver::estimate(&cfg, &p.ranges, &p.payoff).unwrap();
         let t0 = Instant::now();
         let mut g = Game::new_with(cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
         println!(
@@ -142,7 +142,6 @@ fn main() {
             g.memory_bytes >> 20,
             g.packed
         );
-        println!("estimate {:.4} CPU s per iteration", estimate.cpu_seconds_per_iteration);
         let mut times = vec![];
         for _ in 0..iters {
             let t0 = Instant::now();
@@ -152,6 +151,8 @@ fn main() {
         let mut h = 0xcbf29ce484222325u64;
         fingerprint(&g.root, &mut h);
         println!("iterations (s, {threads} threads): {:?}, all {:.4}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>(), times.iter().sum::<f64>());
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        println!("mean iteration {mean:.6} s; the estimate says {:.6} s before the computer's own speed (`theta tune`, postflop_estimate_scale)", said.cpu_seconds_per_iteration);
         println!("fingerprint of the regrets and sums after {iters}: {h:016x}");
         let t0 = Instant::now();
         let (ev, gain) = g.exploitability();

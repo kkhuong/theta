@@ -19,7 +19,7 @@
 //!   in strength order (`sweep_u`), so a hand costs O(1) plus its ~4 (n_j + n_k) / 47 touching hands.
 //!   When only one opponent's comparison matters (the other folded; the traverser folded), `two_way`:
 //!   O(1) plus ~4 n_d / 47 per hand. (`reference.rs`: a simpler kernel, for the tests.) With many hands, where ends of a hand
-//!   cannot fill a sweep of `lanes.rs`: `pairs.rs`, O(1) per hand (`Terminal::ends_by_pairs`).
+//!   cannot fill a sweep of `lanes.rs`: `three_way.rs`, O(1) per hand (`Terminal::ends_by_pairs`).
 //! - four players: the table below.
 //! - `semi` (3 players in, any payoff: ICM, bounties, FGS): the `sweep_u` value for the payoff with
 //!   b < c, plus the masses of ordered pairs (b > c, b = c) that correct it, from one merged sweep of
@@ -43,7 +43,6 @@
 use crate::multiway::payoff::code_of;
 pub use four::FEW_HANDS;
 pub use ordered::FEW_DEALS;
-pub use pairs::Purpose;
 
 mod deals;
 mod exact;
@@ -57,6 +56,7 @@ mod live;
 mod ordered;
 mod pairs;
 mod reference;
+mod three_way;
 
 /// Everything a terminal evaluation needs.
 pub struct Terminal<'a> {

@@ -24,9 +24,11 @@
 //! strengths, which is the one of our other sweeps; what counts as rounding noise; when it is used (`ends_by_pairs`); and the tests. What GTOpen's file does
 //! for tournament prizes is not here.
 
-use super::four::Count;
-use super::live::{LiveHand, CARDS};
-use super::{Route, Terminal, SNAP};
+use super::four::{count_prizes, prizes, DealCounter};
+use super::live::{AllHands, LiveHand, CARDS};
+use super::{snap, Route, Terminal, SNAP};
+use crate::multiway::river::Purpose;
+use std::cell::RefCell;
 use std::ops::{Add, Mul};
 
 /// So many numbers are added and multiplied in one step: as many f32 as a vector register holds.
@@ -149,8 +151,8 @@ struct Split {
     both: f64,
 }
 
-/// Two opponents' hands as far as they are in. (`Count` has room for three: nobody is in the third seat.)
-pub(super) struct Pairs<T> {
+/// Two opponents' hands as far as they are in. (`DealCounter` has room for three: nobody is in the third seat.)
+pub(super) struct PairSums<T> {
     range: [HeldHands<T>; 2],
     /// What hands that share a card take from the product of all hands, and the hands both can hold give back.
     touching: f64,
@@ -164,10 +166,10 @@ pub(super) struct Pairs<T> {
     crossed: Grid<T>,
 }
 
-impl<T: Number> Pairs<T> {
+impl<T: Number> PairSums<T> {
     /// (In one piece: the tables are read together.)
-    pub(super) fn new() -> Box<Pairs<T>> {
-        Box::new(Pairs {
+    pub(super) fn new() -> Box<PairSums<T>> {
+        Box::new(PairSums {
             range: [const { HeldHands::EMPTY }; 2],
             touching: 0.0,
             through: Row::ZERO,
@@ -222,7 +224,7 @@ impl<T: Number> Pairs<T> {
     }
 }
 
-impl<T: Number> Count for Pairs<T> {
+impl<T: Number> DealCounter for PairSums<T> {
     fn clear(&mut self) {
         for range in &mut self.range {
             range.weight.fill(Row::ZERO);
@@ -249,15 +251,6 @@ impl<T: Number> Count for Pairs<T> {
     }
 }
 
-/// What values are counted for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    /// A round of the solve: in f32, as the regrets it ends up in are kept coarser still (16 bits).
-    Learn,
-    /// EVs and gains that are reported: in f64.
-    Measure,
-}
-
 /// From so many hands of the two opponents together, at most so many ends of a hand go by pairs.
 type Limits = &'static [(usize, usize)];
 /// All three in, and one folded. Measured (results/three_way_pairs_2027-01-01): a sweep of `lanes.rs` takes the same time however
@@ -280,8 +273,8 @@ impl Terminal<'_> {
     }
 
     /// What `eval_routed` gives for three players and chips: to `Measure` up to the last digit of an f32, to `Learn` to about 1e-7 of the
-    /// pot times what the opponents hold.
-    pub fn eval_by_pairs(&self, route: &Route, purpose: Purpose, out: &mut [f32]) {
+    /// pot times what the opponents hold (in f32, as the regrets it ends up in are kept coarser still, in 16 bits).
+    pub(in crate::multiway) fn eval_by_pairs(&self, route: &Route, purpose: Purpose, out: &mut [f32]) {
         let pays = match *route {
             Route::Sweep { u, .. } => u,
             // Only the live opponent's class matters; the lower seat's comes first.
@@ -289,11 +282,50 @@ impl Terminal<'_> {
             Route::TwoWay { om, .. } => [om; 3],
             _ => unreachable!("`ends_by_pairs` is 0 for other kernels"),
         };
-        match purpose {
-            Purpose::Learn => self.sweep_pairs(&pays, |tables| &mut *tables.learn, out),
-            Purpose::Measure => self.sweep_pairs(&pays, |tables| &mut *tables.measure, out),
+        BUFFERS.with_borrow_mut(|Buffers { learn, measure, hands, values, left }| {
+            hands.read(self);
+            match purpose {
+                Purpose::Learn => self.sweep_by_pairs(&pays, &mut **learn, hands, [values, left], out),
+                Purpose::Measure => self.sweep_by_pairs(&pays, &mut **measure, hands, [values, left], out),
+            }
+        });
+    }
+
+    /// The sweep of four players (`four.rs`) over two opponents. `pays`: by the classes of their hands.
+    fn sweep_by_pairs<T: Number>(&self, pays: &[[f64; 3]; 3], pairs: &mut PairSums<T>, hands: &AllHands, [values, left]: [&mut Vec<f64>; 2], out: &mut [f32]) {
+        for by_hand in [&mut *values, &mut *left] {
+            by_hand.clear();
+            by_hand.resize(hands.mine.len(), 0.0);
+        }
+        // (The third opponent's class changes nothing. The payoffs come from f32.)
+        let by_class = std::array::from_fn(|i| pays[i / 9][i / 3 % 3] as f32);
+        let (base, prizes) = prizes(&by_class, self.in_hand());
+        count_prizes(pairs, &prizes, hands, values, left);
+        let largest = pays.as_flattened().iter().fold(0f64, |most, pay| most.max(pay.abs()));
+        let noise = pairs.noise(largest);
+        for (out, (value, left)) in out.iter_mut().zip(values.iter().zip(left)) {
+            *out = snap(value + base * *left, noise) as f32;
         }
     }
+}
+
+/// What a thread keeps from one end to the next (buffers only).
+struct Buffers {
+    learn: Box<PairSums<f32>>,
+    measure: Box<PairSums<f64>>,
+    hands: AllHands,
+    values: Vec<f64>,
+    left: Vec<f64>,
+}
+
+thread_local! {
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers {
+        learn: PairSums::new(),
+        measure: PairSums::new(),
+        hands: AllHands::default(),
+        values: vec![],
+        left: vec![],
+    });
 }
 
 #[cfg(test)]
@@ -305,7 +337,7 @@ mod tests {
     fn four_hands() {
         let card = |text: &str| crate::cards::parse_board(text).unwrap()[0] as usize;
         let hand = |a: &str, b: &str| (card(a), card(b));
-        let mut pairs = Pairs::<f32>::new();
+        let mut pairs = PairSums::<f32>::new();
         for (opponent, cards) in [
             (0, hand("Qh", "Qd")),
             (0, hand("As", "Qs")),

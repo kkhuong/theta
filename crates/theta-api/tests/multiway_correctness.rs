@@ -632,6 +632,34 @@ fn estimate_and_memory_limit() {
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
 }
 
+/// Where the memory limit leaves no room for the kept all-ins, the estimate and the answer say so, and only there; the EVs are those of a solve with them.
+#[test]
+fn an_answer_says_when_there_was_no_memory_for_the_all_ins() {
+    let solve = |more: Value| {
+        let mut args = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 10, "compress": true, "device": "cpu",
+            "players": [{"name": "A", "stack": 40, "range": "KK,AK"}, {"name": "B", "stack": 100, "range": "QQ,AQ"}, {"name": "C", "stack": 70, "range": "AA,77"}]});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::postflop::multiway::solve(args).unwrap()
+    };
+    let says = |answer: &Value| answer["warnings"].as_array().is_some_and(|all| all.iter().any(|w| w["code"] == "all_ins_not_kept"));
+    let roomy = solve(json!({}));
+    let tight = json!({"memory_limit_mb": roomy["memory_mb"].as_f64().unwrap() - 0.001});
+    let short = solve(tight.clone());
+    assert!(!says(&roomy) && says(&short), "{}", short["warnings"]);
+    assert!(short["memory_mb"].as_f64() < roomy["memory_mb"].as_f64());
+    for (a, b) in roomy["players"].as_array().unwrap().iter().zip(short["players"].as_array().unwrap()) {
+        assert!((a["ev"].as_f64().unwrap() - b["ev"].as_f64().unwrap()).abs() < 1e-2, "{a}, {b}");
+    }
+    let mut estimate = tight;
+    estimate["estimate_only"] = json!(true);
+    let said = solve(estimate.clone());
+    assert!(says(&said) && said["fits_in_memory"] == true, "{said}");
+    // An evaluator that never keeps any misses none.
+    estimate["evaluator"] = json!("general");
+    let said = solve(estimate);
+    assert!(!says(&said) && said["memory_mb_compressed"].as_f64() < roomy["memory_mb"].as_f64(), "{said}");
+}
+
 /// 4-way river: solves, chip EV values add up to the pot, gains are small.
 #[test]
 fn four_way_river() {
@@ -719,7 +747,9 @@ fn compressed_storage_close_to_f32() {
     }
 }
 
-/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot.
+/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot. The same strategies are valued by both,
+/// within 1e-4, after 40 rounds. Two solves, one with each, are compared after 5: on this spot any last digit grows over the rounds, and after 40 a whole range
+/// times 1.0000001 moves a value by up to 0.07 (results/multiway_walk_2027-01-01).
 #[test]
 fn turn_solve_matches_brute_force() {
     let args = json!({
@@ -738,15 +768,23 @@ fn turn_solve_matches_brute_force() {
         let p = parse(&a).unwrap();
         let mut f = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
         let mut b = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Brute, 1 << 30).unwrap();
-        for _ in 0..40 {
+        for _ in 0..5 {
             f.iterate();
             b.iterate();
         }
-        let (ef, gf) = f.exploitability();
-        let (eb, gb) = b.exploitability();
+        let ((ef, gf), (eb, gb)) = (f.exploitability(), b.exploitability());
         for i in 0..3 {
-            assert!((ef[i] - eb[i]).abs() < 1e-3, "{eq}: ev {ef:?} vs {eb:?}");
-            assert!((gf[i] - gb[i]).abs() < 1e-3, "{eq}: gain {gf:?} vs {gb:?}");
+            assert!((ef[i] - eb[i]).abs() < 1e-3 && (gf[i] - gb[i]).abs() < 1e-3, "{eq}: two solves: {ef:?}, {gf:?} and {eb:?}, {gb:?}");
+        }
+        for _ in 5..40 {
+            f.iterate();
+        }
+        let (ef, gf) = f.exploitability();
+        f.ctx.kind = Kind::Brute;
+        let (eb, gb) = f.exploitability();
+        for i in 0..3 {
+            assert!((ef[i] - eb[i]).abs() < 1e-4, "{eq}: ev {ef:?} vs {eb:?}");
+            assert!((gf[i] - gb[i]).abs() < 1e-4, "{eq}: gain {gf:?} vs {gb:?}");
         }
         if eq["model"] == "chip_ev" {
             assert!((ef.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ef:?}");
