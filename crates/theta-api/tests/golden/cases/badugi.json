@@ -57,6 +57,8 @@
     "villain": "As5h6d7c"
    },
    "error": true
-  }
+  },
+  {"op": "badugi_study", "args": {"line": ["raise", "jam"]}, "error": true},
+  {"op": "badugi_study", "args": {"line": ["draw 5"]}, "error": true}
  ]
 }

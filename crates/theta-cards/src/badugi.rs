@@ -28,7 +28,8 @@ pub fn ace_low(card: Card) -> u8 {
     }
 }
 
-fn rank_char(ace_low_rank: u8) -> char {
+/// The letter of an ace-low rank.
+pub fn rank_char(ace_low_rank: u8) -> char {
     match ace_low_rank {
         1 => 'A',
         2..=9 => (b'0' + ace_low_rank) as char,

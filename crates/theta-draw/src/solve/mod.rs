@@ -5,7 +5,7 @@
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`multiway`]: three players, by dealing.
 //! - [`strategy`]: what a trainer makes, small and read-only, and the one face of all trainers.
-//! - [`blueprint`]: a strategy for a whole hand, saved and read.
+//! - [`blueprint`]: a strategy for a whole hand, saved and read. [`spot`]: one decision of it, for study.
 
 pub mod blueprint;
 mod checkpoint;
@@ -17,6 +17,7 @@ pub mod ranges;
 #[cfg(test)]
 mod referee;
 pub mod showdown;
+pub mod spot;
 pub mod strategy;
 pub mod tree;
 

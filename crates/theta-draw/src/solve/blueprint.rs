@@ -77,6 +77,9 @@ const VERSION: u32 = 4;
 /// Magic, fingerprint, passes.
 const HEADER: usize = 24;
 
+/// Chips each player has in the shared strategy.
+pub const PLAY_STACK: u32 = 200;
+
 /// Passes of the Play blueprint: a few minutes on four cores.
 pub const PLAY_PASSES: u64 = 20_000;
 
@@ -417,7 +420,7 @@ pub fn shared(stack: u32) -> Shared {
 }
 
 #[cfg(test)]
-pub fn small() -> Arc<Blueprint> {
+pub(super) fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);

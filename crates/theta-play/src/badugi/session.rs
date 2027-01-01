@@ -18,11 +18,11 @@ use theta_cards::badugi::{evaluate, hand_text};
 use theta_draw::hands::{combos, range};
 use theta_draw::hands::draw_value::{choose_draw, discard_text, Continuation, DrawTable, Rng};
 use theta_draw::rules::{BetAction, Hand, Phase, RuleError, Setup, Street};
-use theta_draw::solve::blueprint::{shared, Blueprint, Shared};
+use theta_draw::solve::blueprint::{shared, Blueprint, Shared, PLAY_STACK};
 use theta_draw::solve::last_round::{for_hand, Hands};
 use theta_draw::solve::tree::Act;
 
-const START: u32 = 200;
+const START: u32 = PLAY_STACK;
 
 #[derive(Clone)]
 enum Source {

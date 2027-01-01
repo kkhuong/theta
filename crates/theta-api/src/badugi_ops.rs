@@ -3,6 +3,8 @@
 use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use theta_draw::solve::blueprint::Shared;
+use theta_draw::solve::spot::Choice;
 
 /// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 const NO_BUNCHING: &str = "none";
@@ -78,6 +80,21 @@ pub(crate) fn operations() -> Vec<Operation> {
             ),
         },
         Operation {
+            name: "badugi_study",
+            description: "One decision of the solved heads-up Badugi hand (200 chips, blinds 5/10, limits 10/20, no ante, four \
+                          bets a round, three draws): who acts, the range that gets there, and what each hand does. hands has one \
+                          entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of \
+                          the range (weight) and a chance for each of choices. The first use trains the strategy in the \
+                          background for a few minutes to half an hour, depending on the computer, and keeps it; until then \
+                          ready is false and status says how far it is. bunching: none.",
+            input_schema: object(
+                json!({
+                    "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. The button acts first before the first draw, the big blind first after it."},
+                }),
+                &[],
+            ),
+        },
+        Operation {
             name: "badugi_play_new",
             description: "Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the first hand. \
                           Stacks 200, blinds 5/10, limits 10/20, raise cap off. The bot solves each betting round from \
@@ -142,12 +159,13 @@ fn run<T: serde::de::DeserializeOwned>(args: &Value, f: fn(T) -> Result<Output, 
 
 type Handler = fn(&Value) -> Result<Output, String>;
 
-const HANDLERS: [(&str, Handler); 11] = [
+const HANDLERS: [(&str, Handler); 12] = [
     ("badugi_hand", |a| run(a, badugi_hand_op)),
     ("badugi_deal", |a| run(a, badugi_deal_op)),
     ("badugi_draw", |a| run(a, badugi_draw_op)),
     ("badugi_showdown", |a| run(a, badugi_showdown_op)),
     ("badugi_solve_last_round", |a| run(a, badugi_solve_last_round_op)),
+    ("badugi_study", |a| run(a, badugi_study_op)),
     ("badugi_play_new", |a| run(a, badugi_play_new_op)),
     ("badugi_play_act", |a| run(a, badugi_play_act_op)),
     ("badugi_play_draw", |a| run(a, badugi_play_draw_op)),
@@ -322,6 +340,74 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> 
             "hands": r.hands,
             "bunching": NO_BUNCHING,
             "strategy": mix,
+        }),
+        text,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BadugiStudyArgs {
+    #[serde(default)]
+    line: Vec<String>,
+}
+
+const DRAW: &str = "draw ";
+
+fn parse_choice(s: &str) -> Result<Choice, String> {
+    let cards = s.strip_prefix(DRAW).map(|n| n.parse::<u8>().ok().filter(|n| *n <= 4));
+    match (cards, theta_draw::rules::BetAction::parse(s)) {
+        (Some(Some(n)), _) => Ok(Choice::Draw(n)),
+        (None, Some(b)) => Ok(Choice::Bet(b)),
+        _ => Err(format!("line: \"{s}\" is no action; fold, check, call, bet, raise, or \"draw N\" with 0 to 4 cards")),
+    }
+}
+
+fn choice_word(c: &Choice) -> String {
+    match c {
+        Choice::Bet(b) => b.word().to_string(),
+        Choice::Draw(n) => format!("{DRAW}{n}"),
+    }
+}
+
+/// Places kept of a share or a chance: a millionth of a range is less than one hand.
+fn short(x: f64) -> f64 {
+    (x * 1e6).round() / 1e6
+}
+
+fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
+    let line: Vec<Choice> = a.line.iter().map(|s| parse_choice(s)).collect::<Result<_, _>>()?;
+    let waiting = |status: String| Ok(Output { json: json!({"ready": false, "status": status}), text: status });
+    let b = match theta_draw::solve::blueprint::shared(theta_draw::solve::blueprint::PLAY_STACK) {
+        Shared::Ready(b) => b,
+        Shared::Training { done, of } => return waiting(format!("The strategy is being trained: {:.0}% done.", 100.0 * done as f64 / of as f64)),
+        Shared::Missing => return waiting("The strategy is being prepared.".into()),
+        Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
+    };
+    let s = b.spot(&line).map_err(|e| format!("line: {e}"))?;
+    let drawing = matches!(s.choices[0], Choice::Draw(_));
+    let actor = if s.button_acts { "button" } else { "big blind" };
+    let status = format!("Heads-up, 200 chips each, limit 10/20, no ante. {} training passes.", b.passes());
+    let hands: Vec<Value> = s
+        .rows
+        .iter()
+        .map(|r| {
+            let live: String = r.live.iter().map(|&x| theta_cards::badugi::rank_char(x)).collect();
+            json!({"live": live, "weight": short(r.weight), "chances": r.chances.iter().map(|&c| short(c)).collect::<Vec<_>>()})
+        })
+        .collect();
+    let mix: Vec<String> = s
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(i, c)| format!("{} {:.1}% of the time", choice_word(c), 100.0 * s.rows.iter().map(|r| r.weight * r.chances[i]).sum::<f64>()))
+        .collect();
+    let text = format!("{actor} acts, {}, pot {}, {} to call: {}", s.street, s.pot, s.to_call, mix.join(", "));
+    Ok(Output {
+        json: json!({
+            "ready": true, "status": status, "line": a.line, "actor": actor, "street": s.street.word(), "drawing": drawing, "pot": s.pot,
+            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "passes": b.passes(),
+            "bunching": NO_BUNCHING,
         }),
         text,
     })

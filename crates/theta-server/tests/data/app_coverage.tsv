@@ -15,8 +15,8 @@ icm.stacks	app	postflopform.js
 icm.payouts	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
 eval.*	out	hand strength as a number: the hand categories and the equity tool show it
-badugi_hand	out	the tryout page ranks from badugi_deal and badugi_draw, which return the same fields
-badugi_hand.*	out	the tryout page ranks from badugi_deal and badugi_draw, which return the same fields
+badugi_hand	app	badugistudy.js
+badugi_hand.cards	app	badugistudy.js
 badugi_deal	app	badugitool.js
 badugi_deal.seed	app	badugitool.js
 badugi_deal.hands	app	badugitool.js
@@ -31,6 +31,8 @@ badugi_solve_last_round	app	badugitool.js
 badugi_solve_last_round.cards	app	badugitool.js
 badugi_solve_last_round.iterations	app	badugitool.js
 badugi_solve_last_round.cap	app	badugitool.js
+badugi_study	app	badugistudy.js
+badugi_study.line	app	badugistudy.js
 badugi_play_new	app	badugitool.js
 badugi_play_new.seed	app	badugitool.js
 badugi_play_new.bot	app	badugitool.js

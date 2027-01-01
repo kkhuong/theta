@@ -169,6 +169,14 @@
     {
       "op": "badugi_showdown",
       "error": "card As is in both hands"
+    },
+    {
+      "op": "badugi_study",
+      "error": "line: \"jam\" is no action; fold, check, call, bet, raise, or \"draw N\" with 0 to 4 cards"
+    },
+    {
+      "op": "badugi_study",
+      "error": "line: \"draw 5\" is no action; fold, check, call, bet, raise, or \"draw N\" with 0 to 4 cards"
     }
   ]
 }
