@@ -12,6 +12,7 @@
 
 use std::fmt;
 
+use theta_runtime::error::Error;
 use theta_runtime::rules::TDA_RAISES;
 
 pub use crate::grain::Grain;
@@ -246,6 +247,87 @@ impl fmt::Display for Action {
     }
 }
 
+impl Action {
+    /// The same action of the same player at one decision: the amounts are equal, or both are all-ins. One all-in can go by two amounts, the whole
+    /// stack or what can be called (`[Position::raise_to]`), and no decision has two all-ins. Every comparison of actions that may come from
+    /// different hands (a file, an older program, somebody's line) goes through this or [`Named`].
+    pub fn is(&self, other: &Action) -> bool {
+        let at = |a: &Action| (a.street, a.player, a.kind);
+        at(self) == at(other) && (self.amount == other.amount || (self.kind == ActionKind::Raise && self.all_in && other.all_in))
+    }
+
+    /// Whether this action, after `before` and `then`, is an all-in that `text` names by another amount.
+    fn is_all_in_named(&self, setup: &HandSetup, before: &[Action], then: &[Action], text: &str) -> bool {
+        let typed = || text.strip_prefix('R')?.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| setup.grain.units(x));
+        let (true, ActionKind::Raise, Some(total)) = (self.all_in, self.kind, typed()) else { return false };
+        let made_at = before.iter().chain(then).try_fold(Position::new(setup), |pos, &a| pos.replay(a).ok()).and_then(|pos| pos.on_street(self.street).ok());
+        made_at.is_some_and(|pos| pos.actor == Some(usize::from(self.player)) && pos.all_in_names().contains(&total))
+    }
+}
+
+/// Actions named by text ("R250, C150", with or without brackets), to be looked up in a tree.
+pub struct Named(Vec<String>);
+
+/// One of the things a name is looked up among: `item` is reached by the actions `named`, which follow those in `before`.
+#[derive(Clone, Copy)]
+pub struct Candidate<'a, T> {
+    pub item: T,
+    pub before: &'a [Action],
+    pub named: &'a [Action],
+}
+
+impl<'a, T> Candidate<'a, T> {
+    /// A node, named by all its actions from the start of the hand.
+    pub fn node(item: T, path: &'a [Action]) -> Self {
+        Candidate { item, before: &[], named: path }
+    }
+}
+
+/// How a text has to agree with an action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Match {
+    /// The very text a result writes.
+    Text,
+    /// The same, or an all-in under any of its amounts ([`Position::all_in_names`]).
+    AnyAllIn,
+}
+
+impl Named {
+    pub fn new(text: &str) -> Named {
+        let plain: String = text.chars().filter(|c| !c.is_whitespace() && !"[]".contains(*c)).collect();
+        Named(plain.split(',').filter(|t| !t.is_empty()).map(String::from).collect())
+    }
+
+    /// The candidate with this name. The very text comes first; else an all-in may be named by any amount from what can be called up to the whole stack.
+    pub fn find<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        self.best_match(setup, candidates.filter(|c| self.is_as_long_as(c.named)))
+    }
+
+    /// The same for the way down to the named decision: the node of `children` the name goes on with. Begin at the root itself: what a
+    /// postflop calculation starts with is part of the name.
+    pub fn next<'a, T>(&self, setup: &HandSetup, children: impl Iterator<Item = (T, &'a [Action])> + Clone) -> Option<T> {
+        self.best_match(setup, children.map(|(child, path)| Candidate::node(child, path)))
+    }
+
+    fn best_match<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        let matching = |how| candidates.clone().find(|c| self.begins_with(setup, c, how));
+        matching(Match::Text).or_else(|| matching(Match::AnyAllIn)).map(|c| c.item)
+    }
+
+    /// Whether the name has as many actions as `path`. It compares no action: [`Self::next`] has done that on the way to `path`.
+    pub fn is_as_long_as(&self, path: &[Action]) -> bool {
+        self.0.len() == path.len()
+    }
+
+    fn begins_with<T>(&self, setup: &HandSetup, candidate: &Candidate<T>, how: Match) -> bool {
+        let Candidate { before, named, .. } = candidate;
+        named.len() <= self.0.len()
+            && named.iter().zip(&self.0).enumerate().all(|(i, (action, text))| {
+                action.to_string() == *text || (how == Match::AnyAllIn && action.is_all_in_named(setup, before, &named[..i], text))
+            })
+    }
+}
+
 /// Formats an action sequence like Java's `List.toString`: `[R1000, C900]`.
 pub fn format_path(actions: &[Action]) -> String {
     let parts: Vec<String> = actions.iter().map(|a| a.to_string()).collect();
@@ -267,6 +349,8 @@ pub struct BettingState {
     /// Players who checked, called or raised.
     pub acted: u32,
     pub folded: u32,
+    /// Players who raised all-in ([`Self::is_all_in`]).
+    raised_all_in: u32,
     /// 0 preflop, 1 flop, 2 turn, 3 river.
     pub street: u8,
     /// Bets and raises on this street; preflop the blinds count as the first.
@@ -330,7 +414,7 @@ impl BettingState {
             }
             Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
         }
-        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, raised_all_in: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb }
     }
 
     pub fn players(&self) -> usize {
@@ -345,13 +429,15 @@ impl BettingState {
         self.acted & (1 << seat) != 0
     }
 
+    /// Whether a player has nothing more to decide: his whole stack is in, or he raised all-in and keeps a rest that nobody left could call
+    /// ([`Position::raise_to`]). Ask here, never whether his stack is 0. (Who only calls, with chips behind, is not all-in.)
     pub fn is_all_in(&self, seat: usize) -> bool {
-        self.stacks[seat] == 0
+        self.stacks[seat] == 0 || self.raised_all_in & (1 << seat) != 0
     }
 
-    /// Players still in the hand who have chips left.
+    /// Players still in the hand who are not all-in.
     pub fn live_players(&self) -> usize {
-        (0..self.players()).filter(|&i| !self.is_folded(i) && self.stacks[i] > 0).count()
+        (0..self.players()).filter(|&i| !self.is_folded(i) && !self.is_all_in(i)).count()
     }
 
     pub fn max_bet(&self) -> i64 {
@@ -423,6 +509,7 @@ impl BettingState {
                 s.acted |= 1 << p;
                 s.raises += 1;
                 s.calls = 0;
+                s.raised_all_in |= u32::from(action.all_in) << p;
             }
         }
         assert!(s.stacks[p] >= 0, "remaining chips below zero");
@@ -445,7 +532,8 @@ pub struct Position<'a> {
     pub actor: Option<usize>,
     /// Smallest legal raise (total bet), or -1 if the actor cannot raise.
     pub min_raise: i64,
-    /// Largest useful raise: all-in, capped by what any opponent can call.
+    /// Largest useful raise: all-in, capped by what any opponent can call. A raise to this much or more is an all-in
+    /// ([`Self::all_in_names`]).
     pub max_raise: i64,
 }
 
@@ -535,6 +623,17 @@ impl<'a> Position<'a> {
         total.max(self.min_raise).min(self.max_raise)
     }
 
+    /// The amounts one all-in of the player to act can go by: from what can be called ([`Self::max_raise`]) to his whole stack.
+    pub fn all_in_names(&self) -> std::ops::RangeInclusive<i64> {
+        self.max_raise..=self.whole_stack()
+    }
+
+    /// What the player to act has, his bet on this street included.
+    fn whole_stack(&self) -> i64 {
+        let a = self.actor.expect("no player to act");
+        self.state.bets[a] + self.state.stacks[a]
+    }
+
     pub fn can_check(&self) -> bool {
         let a = self.actor.expect("no player to act");
         if self.state.street > 0 {
@@ -563,17 +662,23 @@ impl<'a> Position<'a> {
         Self::build(self.setup, state, actions, last_raise, self.street_start)
     }
 
+    /// The same position once the streets up to `street` are dealt.
+    pub fn on_street(&self, street: u8) -> Result<Position<'a>, Error> {
+        let mut pos = self.clone();
+        while street > pos.state.street {
+            if pos.actor.is_some() {
+                return Err(Error::new(format!("comes before the betting of street {} is over", pos.state.street)));
+            }
+            pos = pos.next_street();
+        }
+        Ok(pos)
+    }
+
     /// Follows an action recorded elsewhere (a saved tree, a hand history),
     /// dealing the streets in between, and checks that it is what the
     /// player could do here. A raise may be one the other rule for short all-ins allows (HRC's): files made by HRC have them.
     pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
-        let mut pos = self.clone();
-        while action.street > pos.state.street {
-            if pos.actor.is_some() {
-                return Err(format!("{action} comes before the betting of street {} is over", pos.state.street));
-            }
-            pos = pos.next_street();
-        }
+        let pos = self.on_street(action.street).map_err(|e| format!("{action} {e}"))?;
         if pos.actor != Some(action.player as usize) || action.street != pos.state.street {
             return Err(format!("{action} by player {} is out of turn", action.player));
         }
@@ -644,6 +749,9 @@ impl<'a> Position<'a> {
     /// rule for short all-ins allows stays as it is, where the hand's own would lift it to the least raise or not have it. Trees
     /// are built by [`Self::raise_to`] alone.
     pub fn raise_as_given(&self, total: i64) -> Position<'a> {
+        if self.may_have_raised() && self.whole_stack() == total {
+            return self.apply(self.action(ActionKind::Raise, total, true));
+        }
         let other = self.by_other_rule();
         // A size neither rule allows is moved into the range of the hand's own.
         if other.can_raise() && (!self.can_raise() || (other.min_raise..self.min_raise).contains(&total)) {
@@ -653,22 +761,10 @@ impl<'a> Position<'a> {
         }
     }
 
-    /// Raises to `total`, clamped to the legal range.
+    /// Raises to `total`, clamped to the legal range. An all-in is what can be called: the whole stack, or what the deepest opponent has.
     pub fn raise_to(&self, total: i64) -> Position<'a> {
-        let a = self.actor.expect("no player to act");
-        let mut to = total.max(self.min_raise);
-        let all_in;
-        if to >= self.state.bets[a] + self.state.stacks[a] {
-            all_in = true;
-            to = self.state.bets[a] + self.state.stacks[a];
-        } else {
-            let cap = self.state.max_opponent_total(a);
-            all_in = to >= cap;
-            if all_in {
-                to = cap;
-            }
-        }
-        self.apply(self.action(ActionKind::Raise, to, all_in))
+        let to = total.max(self.min_raise);
+        self.apply(self.action(ActionKind::Raise, to.min(self.max_raise), to >= self.max_raise))
     }
 }
 
@@ -969,6 +1065,89 @@ mod tests {
         for e in &ends {
             assert_eq!(e.stacks.iter().sum::<i64>(), 190_000);
         }
+    }
+
+    /// An all-in goes by one name, what can be called, also where that is less than the least raise (9bb of 11 over 7bb all-in). A line or a file
+    /// with the whole stack (Theta's until 2027-01-01, HRC's) is replayed as it is, and its money is the same.
+    #[test]
+    fn an_all_in_is_named_by_what_can_be_called() {
+        let setup = HandSetup::new(vec![70_000, 150_000, 110_000, 90_000], 10_000, 5_000, 0);
+        let small_blind = Position::new(&setup).raise_to(70_000).fold();
+        assert!(small_blind.min_raise > small_blind.max_raise);
+        let new = small_blind.raise_to(small_blind.max_raise);
+        let old = small_blind.raise_as_given(110_000);
+        let named = |p: &Position| p.last_raise().map(|a| (a.amount, a.all_in)).unwrap();
+        assert_eq!((named(&new), named(&old)), ((90_000, true), (110_000, true)));
+        for pos in [&new, &old] {
+            assert_eq!(small_blind.replay(*pos.last_raise().unwrap()).unwrap().state, pos.state);
+        }
+        for (a, b) in [(new.fold(), old.fold()), (new.call(), old.call())] {
+            assert_eq!((a.actor, b.actor), (None, None));
+            assert_eq!(end_states(&a, None), end_states(&b, None));
+        }
+        // One action, whichever name it has, and no other raise.
+        let (new, old) = (new.actions, old.actions);
+        let other = Action { amount: 85_000, all_in: false, ..new[2] };
+        assert!(new[2].is(&old[2]) && old[2].is(&new[2]) && !new[2].is(&other) && !new[2].is(&new[1]));
+        let find = |paths: &[&[Action]], text: &str| Named::new(text).find(&setup, paths.iter().enumerate().map(|(i, p)| Candidate::node(i, p)));
+        for text in ["[R700, F, R900]", "R700,F,R1000", "R700, F, R1100"] {
+            assert_eq!((find(&[&new[..2], &new], text), find(&[&old], text)), (Some(1), Some(0)), "{text}");
+            assert_eq!(Named::new(text.trim_end_matches(']')).next(&setup, [(7, &old[..])].into_iter()), Some(7));
+        }
+        for text in ["R700, F, R850", "R700, F, R1101", "R700, F", "R700, F, C", "R900, F, R900", ""] {
+            assert_eq!(find(&[&new, &old], text), None, "{text}");
+        }
+        assert_eq!(find(&[&new, &old], "R700, F, R1100"), Some(1), "the very name comes first");
+        let last = |text: &str| Named::new(text).find(&setup, std::iter::once(Candidate { item: (), before: &old[..2], named: &old[2..] }));
+        assert!(last("R900").is_some() && last("R850").is_none());
+    }
+
+    /// Random hands of 2 to 6 players, each played twice: an all-in goes by what can be called, or by the whole stack (as HRC names it). Who acts,
+    /// who is all-in, how many are not, what can be done and what a call costs is the same, and so is the money at the end.
+    #[test]
+    fn who_is_all_in_does_not_depend_on_the_name_of_the_all_in() {
+        let mut seed = 11u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let mut rests = 0;
+        for _ in 0..3_000 {
+            let players = 2 + next(5) as usize;
+            let stacks = (0..players).map(|_| 5_000 + 5_000 * next(40) as i64).collect();
+            let setup = HandSetup::new(stacks, 10_000, 5_000, [0, 1_000][next(2) as usize]);
+            let (mut called, mut whole) = (Position::new(&setup), Position::new(&setup));
+            loop {
+                let facts = |pos: &Position| {
+                    let all_in: Vec<bool> = (0..players).map(|p| pos.state.is_all_in(p)).collect();
+                    let can = pos.actor.map(|_| (pos.can_check(), pos.can_raise(), pos.call().actions.last().unwrap().amount));
+                    (pos.actor, all_in, pos.state.live_players(), can, pos.state.street)
+                };
+                assert_eq!(facts(&called), facts(&whole), "{setup:?} {} {}", format_path(&called.actions), format_path(&whole.actions));
+                if called.actor.is_none() {
+                    if called.state.street == 3 || called.state.unfolded_players().len() < 2 {
+                        break;
+                    }
+                    (called, whole) = (called.next_street(), whole.next_street());
+                    continue;
+                }
+                (called, whole) = match next(6) {
+                    0 if !called.can_check() => (called.fold(), whole.fold()),
+                    1 | 2 if called.can_raise() => {
+                        rests += u32::from(called.max_raise < called.whole_stack());
+                        (called.raise_to(called.max_raise), whole.raise_as_given(whole.whole_stack()))
+                    }
+                    3 if called.can_raise() && called.min_raise < called.max_raise => (called.raise_to(called.min_raise), whole.raise_to(whole.min_raise)),
+                    _ if called.can_check() => (called.check(), whole.check()),
+                    _ => (called.call(), whole.call()),
+                };
+            }
+            // (The tables of a showdown end at three.)
+            if called.state.unfolded_players().len() <= 3 {
+                assert_eq!(end_states(&called, None), end_states(&whole, None), "{setup:?} {}", format_path(&called.actions));
+            }
+        }
+        assert!(rests > 500, "{rests} all-ins with a rest behind");
     }
 
     /// TDA rule 49A (2026): several short all-ins that together make a full raise reopen the betting only for those who face

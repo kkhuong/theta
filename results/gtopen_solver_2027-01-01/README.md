@@ -10,7 +10,23 @@ What the numbers of `docs/design/gtopen_solver_2027-01.md` come from. GTOpen 1.1
 | `rivers.mjs`, `river.mjs` | 15 rivers of 2 to 4 players: Theta's strategy in a tree of our own, each player's EV and best response counted over every deal |
 | `rivers_gtopen.mjs`, `both.mjs` | the same with GTOpen's strategy |
 | `pre.mjs`, `judge_pre.mjs`, `deal.mjs` | push or fold in both; then each program's strategy played with real cards, and the EVs it claims held against the ones it gets |
-| `four.mjs` | a wide four-player river, both timed |
+| `four.mjs` | four players on rivers and turns, both timed (Theta: `cargo build --release`) |
+| `four_count.mjs` | the count of a four-player showdown without every deal, held against every deal |
+
+## Four players, timed
+
+| Spot (30 in the pot, 60 / 15 / 35 / 20 behind, bet 50 % or all-in, raise all-in) | Hands | Iterations | GTOpen | Theta | Theta takes | Left to gain at the end, mean of the four, GTOpen / Theta |
+|---|---|---|---|---|---|---|
+| River, wide | 124 to 175 | 50 | 0.21 s | 7.8 s | 37 times | 0.47 / 0.34 % of the pot |
+| River, middle | 27 to 44 | 100 | 0.066 s | 0.57 s | 8 times | 0.09 / 0.13 % |
+| River, thin | 6 to 10 | 200 | 0.054 s | 0.15 s | 3 times | 0.01 / 0.01 % |
+| Turn, middle | 30 to 44 | 20 | 0.79 s | 10.7 s | 14 times | 1.7 / 1.6 % |
+| Turn, thin | 6 to 10 | 50 | 0.25 s | 1.4 s | 6 times | 0.18 / 0.22 % |
+| River, middle, prizes 50 / 30 / 20 / 10 | 27 to 44 | 20 | 0.060 s | 6.8 s | 110 times | other units |
+
+Both on the processor, one check of the accuracy at the end, no ante beyond the pot, no rake, board Qh9c5d2s(7h). The ranges are in `four.mjs`.
+
+## Again
 
 `THETA=path/to/theta`, a GTOpen server on port 3791 (`GTP` names another), Node 22, no packages.
 

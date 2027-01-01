@@ -271,6 +271,19 @@ fn a_short_board_is_refused() {
     }
 }
 
+/// A hand that the others' ranges leave no deal for has no EV, in the players' lists as at a decision: 0 would read as a hand that breaks even.
+#[test]
+fn a_hand_that_cannot_be_dealt_has_no_ev() {
+    let player = |name: &str, range: &str| json!({"name": name, "stack": 20, "range": range});
+    let spot = json!({"board": "Qh9c5d2s7h", "pot": 9, "players": [player("a", "AsAh,KsKh"), player("b", "AdAc,KdKc"), player("c", "AsKs,AhKd,JJ")],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 20, "device": "cpu", "threads": 1, "bunching": "none", "hand_evs": true, "detail_depth": 3, "cache": false});
+    let answer = solve(&spot).unwrap();
+    let of_c = &answer["players"][2]["hand_evs"];
+    assert!(of_c.as_object().unwrap().iter().all(|(hand, ev)| ev.is_null() == (hand == "AsKs")), "{of_c}");
+    let decision = answer["nodes"].as_array().unwrap().iter().find(|n| n["player"] == "c").unwrap();
+    assert!(decision["hand_ev"]["AsKs"].is_null() && decision["hand_ev"]["AhKd"].is_number(), "{}", decision["hand_ev"]);
+}
+
 #[test]
 fn a_line_that_is_not_there_is_refused_before_the_solve() {
     // Far more iterations than the test would wait for.

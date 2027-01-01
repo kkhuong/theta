@@ -551,8 +551,8 @@ impl<'a> ThresholdSolver<'a> {
         // and nobody else can be all-in against it and a third player.
         let state = BettingState::new(setup);
         let (sb, bb) = (n - 2, n - 1);
-        let sb_all_in = state.stacks[sb] == 0;
-        let bb_all_in = state.stacks[bb] == 0;
+        let sb_all_in = state.is_all_in(sb);
+        let bb_all_in = state.is_all_in(bb);
         if sb_all_in {
             for i in 0..sb {
                 s.fix_call(i, sb, ALL);
@@ -603,9 +603,8 @@ impl<'a> ThresholdSolver<'a> {
     /// loses his ante.
     fn never_fold_all_in(&mut self, state: &BettingState) {
         let (sb, bb) = (self.n - 2, self.n - 1);
-        let all_in = |seat: usize| state.stacks[seat] == 0;
-        let blinds = usize::from(all_in(sb)) + usize::from(all_in(bb));
-        for x in (0..bb).filter(|&x| all_in(x)) {
+        let blinds = usize::from(state.is_all_in(sb)) + usize::from(state.is_all_in(bb));
+        for x in (0..bb).filter(|&x| state.is_all_in(x)) {
             self.push[x] = ALL;
             self.push_avg[x] = ALL as f32;
             self.push_fixed[x] = true;

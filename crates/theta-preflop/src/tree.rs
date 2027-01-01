@@ -638,7 +638,7 @@ fn is_donk_bet(pos: &Position) -> bool {
         }
         let player = action.player as usize;
         if action.kind == ActionKind::Raise {
-            return Some(player) != actor && state.stacks[player] > 0 && acted_after & (1 << player) == 0;
+            return Some(player) != actor && !state.is_all_in(player) && acted_after & (1 << player) == 0;
         }
         acted_after |= 1 << player;
     }
