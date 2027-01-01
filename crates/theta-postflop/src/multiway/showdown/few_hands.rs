@@ -11,7 +11,7 @@
 
 use super::four::{Count, OPPONENTS};
 use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
-use super::live::{cards_held, cards_of, LiveHand, CARDS};
+use super::live::{as_bits, cards_held, cards_of, LiveHand, CARDS};
 use crate::simd::v::{add, mul, sub, V};
 
 type Four = V<LANES>;
@@ -84,18 +84,67 @@ struct OfCard {
     out: Four,
 }
 
-/// Four of the traverser's hands (fewer: the rest hold every card, so no deal is beside them).
+/// What four of the traverser's hands {a, b} leave of the pairs.
+struct Left {
+    /// For each of the two ranges: the weight of the hands with neither card, with a but not b, with b but not a.
+    neither: [Four; 2],
+    a_alone: [Four; 2],
+    b_alone: [Four; 2],
+    /// What is added to the products of these.
+    fixed: Four,
+}
+
+impl Left {
+    /// The pairs beside each of the four hands.
+    #[inline(always)]
+    fn all(&self) -> Four {
+        let product = |of: &[Four; 2]| mul(of[0], of[1]);
+        add(
+            add(self.fixed, product(&self.neither)),
+            add(product(&self.a_alone), product(&self.b_alone)),
+        )
+    }
+}
+
+/// The same with the cards of an opponent's hands at hand. (Fewer than four hands: the rest hold every card, so no deal is beside them.)
 struct Beside<'a> {
     pairs: &'a Pairs,
     cards: [u64; LANES],
-    left: [Four; 2],
-    a_alone: [Four; 2],
-    b_alone: [Four; 2],
-    fixed: Four,
+    left: Left,
     of_card: &'a [OfCard; CARDS],
 }
 
 impl Pairs {
+    /// The cards a and b of up to four hands (the first one's again where there are fewer).
+    #[inline(always)]
+    fn cards_of_four(hands: &[LiveHand]) -> [[usize; LANES]; 2] {
+        let hand = |k: usize| hands.get(k).unwrap_or(&hands[0]);
+        [
+            std::array::from_fn(|k| hand(k).low as usize),
+            std::array::from_fn(|k| hand(k).high as usize),
+        ]
+    }
+
+    #[inline(always)]
+    fn left(&self, [a, b]: [[usize; LANES]; 2]) -> Left {
+        let [x, y] = &self.range;
+        let each =
+            |f: &dyn Fn(usize, usize) -> f64| -> Four { std::array::from_fn(|k| f(a[k], b[k])) };
+        Left {
+            neither: [x, y].map(|r| {
+                each(&|a, b| r.all - at(&r.by_card, a) - at(&r.by_card, b) + at(&r.weight[a], b))
+            }),
+            a_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, a) - at(&r.weight[a], b))),
+            b_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, b) - at(&r.weight[a], b))),
+            fixed: each(&|a, b| {
+                self.touching
+                    + at(&self.card_out, a)
+                    + at(&self.card_out, b)
+                    + at(&self.both_out[a], b)
+            }),
+        }
+    }
+
     /// `asked`: the cards of the hands that will be asked for.
     #[inline(always)]
     fn beside<'a>(
@@ -104,11 +153,7 @@ impl Pairs {
         asked: u64,
         of_card: &'a mut [OfCard; CARDS],
     ) -> Beside<'a> {
-        let hand = |k: usize| hands.get(k).unwrap_or(&hands[0]);
-        let a: [usize; LANES] = std::array::from_fn(|k| hand(k).low as usize);
-        let b: [usize; LANES] = std::array::from_fn(|k| hand(k).high as usize);
-        let each =
-            |f: &dyn Fn(usize, usize) -> f64| -> Four { std::array::from_fn(|k| f(a[k], b[k])) };
+        let [a, b] = Pairs::cards_of_four(hands);
         for c in cards_of(asked) {
             let of = &mut of_card[c];
             for (i, r) in self.range.iter().enumerate() {
@@ -124,23 +169,17 @@ impl Pairs {
                 add(a.map(|a| at(row, a)), b.map(|b| at(row, b))),
             );
         }
-        let [x, y] = &self.range;
         Beside {
             pairs: self,
             cards: std::array::from_fn(|k| hands.get(k).map_or(!0, LiveHand::mask)),
-            left: [x, y].map(|r| {
-                each(&|a, b| r.all - at(&r.by_card, a) - at(&r.by_card, b) + at(&r.weight[a], b))
-            }),
-            a_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, a) - at(&r.weight[a], b))),
-            b_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, b) - at(&r.weight[a], b))),
-            fixed: each(&|a, b| {
-                self.touching
-                    + at(&self.card_out, a)
-                    + at(&self.card_out, b)
-                    + at(&self.both_out[a], b)
-            }),
+            left: self.left([a, b]),
             of_card,
         }
+    }
+
+    /// Whether one of the two has no hand in yet, so that there is no pair.
+    fn is_empty(&self) -> bool {
+        self.range.iter().any(|r| r.all == 0.0)
     }
 }
 
@@ -154,23 +193,26 @@ impl Beside<'_> {
             let cd = [at(&self.pairs.range[i].weight[c], d); LANES];
             [
                 add(
-                    sub(sub(self.left[i], of_c.with_others[i]), of_d.with_others[i]),
+                    sub(
+                        sub(self.left.neither[i], of_c.with_others[i]),
+                        of_d.with_others[i],
+                    ),
                     cd,
                 ),
                 sub(of_c.with_others[i], cd),
                 sub(of_d.with_others[i], cd),
-                sub(sub(self.a_alone[i], of_c.with_a[i]), of_d.with_a[i]),
-                sub(sub(self.b_alone[i], of_c.with_b[i]), of_d.with_b[i]),
+                sub(sub(self.left.a_alone[i], of_c.with_a[i]), of_d.with_a[i]),
+                sub(sub(self.left.b_alone[i], of_c.with_b[i]), of_d.with_b[i]),
             ]
         });
         let mut pairs = add(
-            add(self.fixed, [at(&self.pairs.both_out[c], d); LANES]),
+            add(self.left.fixed, [at(&self.pairs.both_out[c], d); LANES]),
             add(of_c.out, of_d.out),
         );
         for n in 0..5 {
             pairs = add(pairs, mul(of[0][n], of[1][n]));
         }
-        let hand = 1u64 << c | 1 << d;
+        let hand = as_bits((c, d));
         mul(
             pairs,
             self.cards
@@ -233,7 +275,7 @@ impl Count for FewHands {
     }
 
     fn add_deals(&mut self, hands: &[LiveHand], pay: f64, values: &mut [f64]) {
-        if self.his.is_empty() || self.pairs.range.iter().any(|r| r.all == 0.0) {
+        if self.his.is_empty() || self.pairs.is_empty() {
             return;
         }
         let asked = cards_held(self.his.iter().map(|(h, _)| h));
@@ -245,6 +287,59 @@ impl Count for FewHands {
             }
             for (h, sum) in hands.iter().zip(sum) {
                 values[h.at as usize] += pay * sum;
+            }
+        }
+    }
+}
+
+/// The deals in which one opponent has one certain hand, and the two others and the traverser none that it blocks: the pairs of the two others, times
+/// its weight. (`four.rs`, `Counting::HandByHand`.)
+pub(super) struct OneHand {
+    pairs: Pairs,
+    /// The opponent whose hand it is.
+    whose: usize,
+    /// The part of its reach that is in.
+    weight: f64,
+}
+
+impl OneHand {
+    pub(super) fn new() -> OneHand {
+        OneHand {
+            pairs: Pairs::new(),
+            whose: 0,
+            weight: 0.0,
+        }
+    }
+
+    pub(super) fn of(&mut self, opponent: usize) {
+        self.whose = opponent;
+    }
+}
+
+impl Count for OneHand {
+    fn clear(&mut self) {
+        self.pairs.clear();
+        self.weight = 0.0;
+    }
+
+    fn add(&mut self, opponent: usize, hand: &LiveHand, part: f64) {
+        let weight = part * hand.reach;
+        if opponent == self.whose {
+            self.weight += weight;
+        } else {
+            let which = usize::from(opponent != (self.whose + 1) % OPPONENTS);
+            self.pairs.add(which, hand.cards(), weight);
+        }
+    }
+
+    fn add_deals(&mut self, hands: &[LiveHand], pay: f64, values: &mut [f64]) {
+        if self.weight == 0.0 || self.pairs.is_empty() {
+            return;
+        }
+        for hands in hands.chunks(LANES) {
+            let pairs = self.pairs.left(Pairs::cards_of_four(hands)).all();
+            for (h, pairs) in hands.iter().zip(pairs) {
+                values[h.at as usize] += pay * self.weight * pairs;
             }
         }
     }

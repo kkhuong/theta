@@ -433,13 +433,16 @@ aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and
 weight of the deals left beside each hand. Under $10^{-6}$ of the triples the hand is counted again: the blocked hands are left out first and only positive numbers are added,
 $O(n^2)$ for a hand. The same count serves ICM where there are at most 1,000 ways to give everybody a hand.
 
-**Likely hands that block each other** (`showdown/likely_hands.rs`). If every opponent nearly always has two kings, no two of them can, and then *every* hand can hardly be dealt: one by one with care
-would take $O(n^3)$. Where it would take more than 3,000 steps, the likely hands (at least a twentieth of a range's weight) are taken out first. With $L_i$ the likely hands of opponent $i$ and $R_i$ the rest, all triples fall into parts:
+**Likely hands that block each other** (`showdown/exact.rs`). If every opponent nearly always has two kings, no two of them can, and then *every* hand can hardly be dealt: one by one with care
+would take $O(n^3)$. So there is a way between, `Counting::HandByHand`. With $L_i$ the likely hands of opponent $i$ (all but the lightest that weigh a thousandth together) and $R_i$ the rest, all triples fall into parts:
 
 $$ \sum_{x \in L_0} \{x\} \times (L_1 \cup R_1) \times (L_2 \cup R_2) \;+\; \sum_{y \in L_1} R_0 \times \{y\} \times (L_2 \cup R_2) \;+\; \sum_{z \in L_2} R_0 \times R_1 \times \{z\} \;+\; R_0 \times R_1 \times R_2. $$
 
-In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Each part is one quick count (seven for two likely hands each), and the parts are added. A part
-that still has too little left beside a hand falls apart again. At most 64 parts; hands that are hardly dealt even then are counted with care.
+In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Are the likely hands more than the shortest range has hands, then all hands of that range are
+fixed one after the other and nothing else. So it is never more than $n$ short sweeps, $O(n^2)$ in all, whatever the ranges.
+
+Is a hand hardly dealt even then, because its own cards block nearly everything, then the same again for the hands with the one card, or with both, without the opponents' hands that hold them. At most six rounds; what is left is counted
+with care, the worst first, for as long as one round takes. (Under ICM each round counts its part by pairs again too.)
 
 A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
 all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.

@@ -36,7 +36,7 @@
 //! | by class | everybody has more | `four.rs` with `deals.rs` |
 //! | any other (ICM, bounties) | at most `FEW_DEALS` = 1,000 ways to give everybody a hand | `hardly_dealt.rs`, every hand with care |
 //! | any other | more | `four.rs` for the part by class as above, `ordered.rs` for the rest |
-//! | all | then, hands beside which less than `HARDLY` = 1e-6 of all triples of hands is left | these again with `hardly_dealt.rs`; many of them: first `likely_hands.rs` |
+//! | all | then, hands beside which hardly any deals are left | these again: `exact.rs` says how |
 //! | all | the tests | `brute`: every deal, the judge |
 
 use crate::multiway::payoff::code_of;
@@ -44,13 +44,13 @@ pub use four::FEW_HANDS;
 pub use ordered::FEW_DEALS;
 
 mod deals;
+mod exact;
 mod few_hands;
 mod four;
 #[cfg(test)]
 mod four_tests;
 mod hardly_dealt;
 mod holdings;
-mod likely_hands;
 mod live;
 mod ordered;
 mod reference;
@@ -319,7 +319,7 @@ fn doubled(strength: u16) -> u32 {
 /// Where a hand can stand among `known` ones (their strengths, sorted): below, at, between and above them, from the weakest on. For each place
 /// the strengths it takes in (all are under `top`), and a doubled strength that stands for it.
 #[inline(always)]
-fn places<const K: usize>(known: [u16; K], top: u16) -> impl Iterator<Item = (std::ops::Range<u16>, u32)> {
+fn standings<const K: usize>(known: [u16; K], top: u16) -> impl Iterator<Item = (std::ops::Range<u16>, u32)> {
     let different = (0..K).filter(move |&i| i == 0 || known[i - 1] != known[i]);
     let last = known[K - 1];
     different
@@ -1274,7 +1274,7 @@ impl Terminal<'_> {
                 let (dh, db) = (doubled(sh), doubled(sb));
                 let cards = [h1 as usize, h2 as usize, b1 as usize, b2 as usize];
                 let mut acc = 0.0;
-                for (strengths, rep) in places([sh.min(sb), sh.max(sb)], ns) {
+                for (strengths, rep) in standings([sh.min(sb), sh.max(sb)], ns) {
                     if strengths.is_empty() {
                         continue;
                     }
@@ -1341,7 +1341,7 @@ impl Terminal<'_> {
         }
         // m(c) = sum over j's b avoiding c of reach_j(b) u(b vs c), b weaker than c: c wins.
         let bm = |c: usize| u[2] * p.alt[c] + u[1] * p.aeq[c] + u[0] * p.agt[c];
-        let ucls = |sb: u16, sc: u16| if sb < sc { u[2] } else if sb == sc { u[1] } else { u[0] };
+        let ucls = |sb: u16, sc: u16| u[compare(sc, sb)];
         let tol = SNAP * u.iter().fold(0f64, |m, x| m.max(x.abs())) * p.jtot[52] * p.ktot[52];
         for (o, &ch) in out.iter_mut().zip(self.hands[self.trav].iter()) {
             let ch = ch as usize;

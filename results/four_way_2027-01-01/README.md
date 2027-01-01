@@ -80,22 +80,31 @@ Under ICM and bounties, ends with few ways to give everybody a hand are gone thr
 
 ### Likely hands that block each other
 
-River Ks 9d 4c 2h 8d, chips, `spots/kings_*.json`: each player two combos of KK with the weight 1 (KhKc and KhKd, KhKc and KcKd, KhKd and KdKc, KhKc and KdKc), all other hands hardly ever. Seconds for
-the iterations, 4 threads; "one by one": every such hand counted with care.
+Rivers for chips where nearly all of everybody's weight lies on a few hands that block each other, all other hands at 1e-7 (the second: 1e-5). Seconds for the iterations and, after the slash, for the check; 4 threads, medians of 3.
+Kings: two combos of KK each on Ks 9d 4c 2h 8d (`spots/kings_*`). Four likely: three combos of KK and one of AK or KQ (`four_likely_*`). Aces: every Ad and Ac with a card from K to 8 on As Ah 7c 4d 2s, 46 likely hands (`aces_*`).
 
-| Hands | Weight of the others | Iterations | Main | One by one | With the likely hands apart |
+| Likely hands | Hands | Iterations | Main | Every such hand with care | Now |
 |---|---|---|---|---|---|
-| 86-104 | 1e-7 | 2 | 0.128 | 3.80 | 0.065 |
-| 46-64 | 1e-5 | 5 | 0.063 | 0.64 | 0.042 |
-| 352-558 | 1e-7 | 1 | 3.65 | over 60 | 0.128 |
+| Kings | 86-104 | 2 | 0.124 / 0.249 | 3.80 / 8.7 | 0.039 / 0.058 |
+| Kings | 46-64 | 5 | 0.064 / 0.014 | 0.64 / 0.077 | 0.033 / 0.008 |
+| Kings | 352-558 | 1 | 3.56 / 11.4 | over 60 | 0.61 / 0.28 |
+| Four | 87-105 | 2 | 0.173 / 0.258 | | 0.105 / 0.129 |
+| Four | 46-65 | 5 | 0.123 / 0.083 | | 0.107 / 0.058 |
+| Four | 352-558 | 1 | 4.19 / 11.9 | | 0.38 / 0.82 |
+| Aces | 104-128 | 2 | 0.424 / 0.427 | 17.8 | 0.377 / 0.486 |
+| Aces | 77-95 | 5 | 0.601 / 0.220 | 10.7 / 7.1 | 0.528 / 0.244 |
+| Aces | 352-558 | 1 | 4.89 / 11.1 | | 1.81 / 3.30 |
 
-How many steps with care are allowed before the likely hands are taken apart, seconds:
+The check of the two short ace spots takes 10 to 15 % longer than on main; all else is quicker.
 
-| Hands | 300 | 1,000 | 3,000 | 10,000 |
-|---|---|---|---|---|
-| 86-104 | 0.073 | 0.069 | 0.060 | 0.081 |
-| 46-64 | 0.042 | 0.043 | 0.040 | 0.071 |
-| 352-558 | 0.134 | 0.122 | 0.124 | 0.121 |
+A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed, seconds for the iterations:
+
+| | 300 | 1,000 | 3,000 |
+|---|---|---|---|
+| Kings, 86-104 | 0.035 | 0.040 | 0.044 |
+| Four, 87-105 | 0.098 | 0.103 | 0.120 |
+| Four, 46-65 | 0.089 | 0.094 | 0.137 |
+| Aces, 77-95 | 0.433 | 0.428 | 0.464 |
 
 ### The estimate
 

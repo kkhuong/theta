@@ -27,7 +27,7 @@ impl LiveHand {
     /// Its cards as bits.
     #[inline(always)]
     pub fn mask(&self) -> u64 {
-        1 << self.low | 1 << self.high
+        as_bits(self.cards())
     }
 
     #[inline(always)]
@@ -37,6 +37,12 @@ impl LiveHand {
             || self.high == other.low
             || self.high == other.high
     }
+}
+
+/// Two cards as bits.
+#[inline(always)]
+pub(super) fn as_bits((c, d): (usize, usize)) -> u64 {
+    1 << c | 1 << d
 }
 
 /// The cards of a set (bits), lowest first.

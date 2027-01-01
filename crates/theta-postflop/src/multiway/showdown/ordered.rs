@@ -18,8 +18,8 @@
 //! Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! crates/solver/src/multiway4/ordered.rs).
 
-use super::four::{ByClass, FEW_HANDS, OPPONENTS};
-use super::hardly_dealt::{with_sums, Extra, FEW_STEPS};
+use super::exact::{with_sums, Payoff};
+use super::four::{ByClass, Counting, FEW_HANDS, OPPONENTS};
 use super::live::{cards_held, cards_of, LiveHand, CARDS};
 use super::{combo_table, compare, Terminal, SAME, STRONGER, WEAKER};
 use crate::simd::v::{add, mul, sub, V};
@@ -147,7 +147,7 @@ impl GatheredPairs {
             all += mass;
             by_card[c] += mass;
             by_card[d] += mass;
-            met |= 1 << c | 1 << d;
+            met |= y.mask();
             for at in [
                 places.two(c, d),
                 places.three(a, c, d),
@@ -317,13 +317,17 @@ impl Terminal<'_> {
     /// Any payoff: by pairs, or deal by deal where there are few.
     pub(super) fn any_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
         if !self.deals_at_most(FEW_DEALS) {
-            self.any_four_by_pairs(u, FEW_STEPS, emit);
+            let first = Counting::AtOnce {
+                few_hands: FEW_HANDS,
+            };
+            self.count_exactly(u, first, Payoff::AnyOrder, emit);
             return;
         }
         with_sums(|values, _| {
             values.clear();
             values.resize(self.hands[self.trav].len(), 0.0);
-            self.count_with_care(|_| true, values);
+            let all: Vec<usize> = (0..values.len()).collect();
+            self.count_with_care(&all, values);
             values.iter().enumerate().for_each(|(h, &v)| emit(h, v));
         });
     }
@@ -340,25 +344,8 @@ impl Terminal<'_> {
         (0..self.n()).map(hands).product::<usize>() <= most
     }
 
-    /// The payoff's part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that by pairs.
-    pub(super) fn any_four_by_pairs(
-        &self,
-        u: &ByClass,
-        few_steps: usize,
-        emit: impl FnMut(usize, f64),
-    ) -> Extra {
-        self.count_exactly(
-            &|t, values, left| {
-                t.count_by_class(u, FEW_HANDS, values, left);
-                t.add_beyond_class(u, values);
-            },
-            few_steps,
-            emit,
-        )
-    }
-
     /// Adds what the payoff is more or less than `u`, by pairs.
-    fn add_beyond_class(&self, u: &ByClass, values: &mut [f64]) {
+    pub(super) fn add_beyond_class(&self, u: &ByClass, values: &mut [f64]) {
         BUFFERS.with_borrow_mut(|buffers| {
             let Buffers {
                 pairs,
