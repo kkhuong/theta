@@ -499,24 +499,25 @@ postflop_solve.oop_range.gtow.line	out	the range editor reads GTO Wizard text an
 postflop_solve.oop_range.gtow.text	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.combos	out	the form sends range text with every combo
 postflop_solve.ip_range	app	postflop.js
-postflop_solve.bets	app	postflop.js
-postflop_solve.bets.flop	app	postflop.js
-postflop_solve.bets.flop.bet	app	postflop.js
-postflop_solve.bets.flop.raise	app	postflop.js
-postflop_solve.bets.flop.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
-postflop_solve.bets.turn	app	postflop.js
-postflop_solve.bets.turn.bet	app	postflop.js
-postflop_solve.bets.turn.raise	app	postflop.js
-postflop_solve.bets.turn.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
-postflop_solve.bets.river	app	postflop.js
-postflop_solve.bets.river.bet	app	postflop.js
-postflop_solve.bets.river.raise	app	postflop.js
-postflop_solve.bets.river.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
-postflop_solve.bets.oop	app	postflopsettings.js#oop
-postflop_solve.bets.ip	app	postflopsettings.js#ip
+postflop_solve.bets	app	betsizes.js
+postflop_solve.bets.bet	out	the same said street by street, as the form does
+postflop_solve.bets.raise	out	the same said street by street, as the form does
+postflop_solve.bets.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve.bets.flop	app	betsizes.js
+postflop_solve.bets.flop.bet	app	betsizes.js
+postflop_solve.bets.flop.raise	app	betsizes.js
+postflop_solve.bets.flop.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve.bets.turn	app	betsizes.js
+postflop_solve.bets.turn.bet	app	betsizes.js
+postflop_solve.bets.turn.raise	app	betsizes.js
+postflop_solve.bets.turn.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve.bets.river	app	betsizes.js
+postflop_solve.bets.river.bet	app	betsizes.js
+postflop_solve.bets.river.raise	app	betsizes.js
+postflop_solve.bets.river.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
 postflop_solve.cap	app	postflop.js
 postflop_solve.allin_threshold	app	postflopsettings.js
-postflop_solve.allin_commit	app	postflopsettings.js#allin_commit
+postflop_solve.allin_commit	app	betsizes.js#allin_commit
 postflop_solve.tree_preset	app	postflopsettings.js
 postflop_solve.chip_unit	app	postflopsettings.js
 postflop_solve.runout_bets	app	postflopsettings.js
@@ -623,37 +624,13 @@ postflop_solve.settle.checks	out	the window of the check, for experiments: the b
 postflop_solve.settle.smooth	out	the window of the check, for experiments: the band, the floor and the first iteration are there
 postflop_solve.settle.span	out	the window of the check, for experiments: the band, the floor and the first iteration are there
 postflop_solve.cache	app	postflopsettings.js
-postflop_solve.allin_commit.flop	app	postflopsettings.js#allin_commit
-postflop_solve.allin_commit.turn	app	postflopsettings.js#allin_commit
-postflop_solve.allin_commit.river	app	postflopsettings.js#allin_commit
+postflop_solve.allin_commit.flop	app	betsizes.js
+postflop_solve.allin_commit.turn	app	betsizes.js
+postflop_solve.allin_commit.river	app	betsizes.js
 postflop_solve.settle.band_pp	app	postflopsettings.js#band_pp
 postflop_solve.settle.floor_pct	app	postflopsettings.js#floor_pct
 postflop_solve.settle.min_iterations	app	postflopsettings.js#min_iterations
 postflop_solve.settle.early	app	postflopsettings.js#early
-postflop_solve.bets.oop.flop	app	postflopsettings.js#flop
-postflop_solve.bets.oop.flop.bet	app	postflopsettings.js#bet
-postflop_solve.bets.oop.flop.raise	app	postflopsettings.js#raise
-postflop_solve.bets.oop.flop.donk	app	postflopsettings.js#donk
-postflop_solve.bets.oop.turn	app	postflopsettings.js#turn
-postflop_solve.bets.oop.turn.bet	app	postflopsettings.js#bet
-postflop_solve.bets.oop.turn.raise	app	postflopsettings.js#raise
-postflop_solve.bets.oop.turn.donk	app	postflopsettings.js#donk
-postflop_solve.bets.oop.river	app	postflopsettings.js#river
-postflop_solve.bets.oop.river.bet	app	postflopsettings.js#bet
-postflop_solve.bets.oop.river.raise	app	postflopsettings.js#raise
-postflop_solve.bets.oop.river.donk	app	postflopsettings.js#donk
-postflop_solve.bets.ip.flop	app	postflopsettings.js#flop
-postflop_solve.bets.ip.flop.bet	app	postflopsettings.js#bet
-postflop_solve.bets.ip.flop.raise	app	postflopsettings.js#raise
-postflop_solve.bets.ip.turn	app	postflopsettings.js#turn
-postflop_solve.bets.ip.turn.bet	app	postflopsettings.js#bet
-postflop_solve.bets.ip.turn.raise	app	postflopsettings.js#raise
-postflop_solve.bets.ip.river	app	postflopsettings.js#river
-postflop_solve.bets.ip.river.bet	app	postflopsettings.js#bet
-postflop_solve.bets.ip.river.raise	app	postflopsettings.js#raise
-postflop_solve.bets.ip.flop.donk	out	IP never leads into OOP
-postflop_solve.bets.ip.turn.donk	out	IP never leads into OOP
-postflop_solve.bets.ip.river.donk	out	IP never leads into OOP
 postflop_solve.equity.bounty.type	app	payouts.js
 postflop_solve.equity.bounty.amount	app	payouts.js
 postflop_solve.equity.bounty.bounties	app	payouts.js
@@ -739,28 +716,30 @@ postflop_solve_multiway.players[].range	app	multiwaymodel.js
 postflop_solve_multiway.players[].invested	app	multiwaymodel.js
 postflop_solve_multiway.players[].seat	app	multiwaymodel.js
 postflop_solve_multiway.players[].range.*	out	the form sends a range as text, one from a GTO Wizard file too
-postflop_solve_multiway.players[].bets	out	the form has one menu for all players
-postflop_solve_multiway.players[].bets.*	out	the form has one menu for all players
 postflop_solve_multiway.players[].sit_out	out	a player who never acts is no spot of the form
 postflop_solve_multiway.folded_invested	app	multiwaymodel.js
-postflop_solve_multiway.bets	app	multiwaymodel.js
-postflop_solve_multiway.bets.bet	app	multiwaymodel.js
-postflop_solve_multiway.bets.raise	app	multiwaymodel.js
-postflop_solve_multiway.bets.allin	app	multiwaymodel.js
-postflop_solve_multiway.bets.flop	app	multiwaymodel.js
-postflop_solve_multiway.bets.flop.bet	app	multiwaymodel.js
-postflop_solve_multiway.bets.flop.raise	app	multiwaymodel.js
-postflop_solve_multiway.bets.flop.allin	app	multiwaymodel.js
-postflop_solve_multiway.bets.turn	app	multiwaymodel.js
-postflop_solve_multiway.bets.turn.bet	app	multiwaymodel.js
-postflop_solve_multiway.bets.turn.raise	app	multiwaymodel.js
-postflop_solve_multiway.bets.turn.allin	app	multiwaymodel.js
-postflop_solve_multiway.bets.river	app	multiwaymodel.js
-postflop_solve_multiway.bets.river.bet	app	multiwaymodel.js
-postflop_solve_multiway.bets.river.raise	app	multiwaymodel.js
-postflop_solve_multiway.bets.river.allin	app	multiwaymodel.js
+postflop_solve_multiway.bets	app	betsizes.js
+postflop_solve_multiway.bets.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve_multiway.bets.bet	out	the same said street by street, as the form does
+postflop_solve_multiway.bets.raise	out	the same said street by street, as the form does
+postflop_solve_multiway.bets.flop	app	betsizes.js
+postflop_solve_multiway.bets.flop.bet	app	betsizes.js
+postflop_solve_multiway.bets.flop.raise	app	betsizes.js
+postflop_solve_multiway.bets.flop.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve_multiway.bets.turn	app	betsizes.js
+postflop_solve_multiway.bets.turn.bet	app	betsizes.js
+postflop_solve_multiway.bets.turn.raise	app	betsizes.js
+postflop_solve_multiway.bets.turn.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
+postflop_solve_multiway.bets.river	app	betsizes.js
+postflop_solve_multiway.bets.river.bet	app	betsizes.js
+postflop_solve_multiway.bets.river.raise	app	betsizes.js
+postflop_solve_multiway.bets.river.donk	out	a lead is one player's, sent under the player's name (betsizes.js)
 postflop_solve_multiway.cap	app	multiwaymodel.js
-postflop_solve_multiway.round_to	app	multiwaymodel.js
+postflop_solve_multiway.allin_commit	app	betsizes.js#allin_commit
+postflop_solve_multiway.allin_commit.flop	app	betsizes.js
+postflop_solve_multiway.allin_commit.turn	app	betsizes.js
+postflop_solve_multiway.allin_commit.river	app	betsizes.js
+postflop_solve_multiway.round_to	app	multiwaysettings.js
 postflop_solve_multiway.rake	app	multiwaymodel.js
 postflop_solve_multiway.rake.fraction	app	multiwaymodel.js#limitArgs
 postflop_solve_multiway.rake.cap	app	multiwaymodel.js

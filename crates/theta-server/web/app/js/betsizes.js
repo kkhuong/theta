@@ -2,7 +2,7 @@
 // as it is ("33,75", "33,55 | a"): what it means is the solver's to say (theta-study's spots/bets.rs). The fields themselves: betsizeform.js.
 import { SOLVER } from './defaults.js';
 
-/** @import { GridValue } from '#types/settings' */
+/** @import { GridValue, Setting } from '#types/settings' */
 /** The sizes of a form: by street [bets, raises]. @typedef {Record<string, [string, string]>} FormSizes */
 /** The `bets` of a request. @typedef {Record<string, any>} Bets (any: sizes, or a street's or a player's object of them) */
 /** Which player (in the order they act) and which kind of size a row of the table of own sizes is. @typedef {Record<string, [number, string]>} OwnRows */
@@ -64,3 +64,12 @@ export function readOwnSizes(args, names, rows) {
   }
   return grid;
 }
+
+/** The Advanced settings from which share of the stack a bet is all-in, one a street. @param {Record<string, NonNullable<Setting['off']>>} dealt why a street has none
+ *  @returns {Setting[]} */
+export const allInFrom = (dealt) => STREETS.map((street) => ({
+  key: `commit${street[0].toUpperCase()}${street.slice(1)}`, arg: `allin_commit.${street}`, group: 'tree', label: `All-in from, ${street}`, kind: 'num', def: '', unit: '% of the stack', min: 1, max: 100, scale: 0.01, defText: () => 'off',
+  off: dealt[street],
+  help: 'A bet or raise of at least this much of the stack is all-in; GTO Wizard uses 65',
+  read: (/** @type {any} (any: a question) */ args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
+}));

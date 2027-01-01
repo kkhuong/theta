@@ -70,7 +70,7 @@ if (mode === '--cases') {
   const cases = Object.entries(MODELS).map(([name, [f, a]]) => ({ name, form: M.requestOf(form(f)), api: a }));
   cases.push({ name: 'nodelock', form: M.requestOf(form({ locks: [LOCK] })), api: api({ locks: [LOCK] }) });
   // Each setting alone, on a turn (a street to come) and a river; `forced` with the form's reasons ignored.
-  const VALUES = { allinThreshold: 300, maxBet: 5, maxBetTotal: 12, maxRaises: 0, increment: 2, minBet: 4, roundTo: 1, spikeGrace: 10, memoryMb: 4000, samples: 500 };
+  const VALUES = { allinThreshold: 300, commitFlop: 65, commitTurn: 15, commitRiver: 15, maxBet: 5, maxBetTotal: 12, maxRaises: 0, increment: 2, minBet: 4, roundTo: 1, spikeGrace: 10, memoryMb: 4000, samples: 500 };
   const values = (s) => (s.kind === 'select' ? s.options.map((o) => o[0]).filter((v) => String(v) !== String(s.def)) : s.kind === 'grid' ? [{ '0bet': { river: '50' }, '2raise': { river: '60' } }] : [VALUES[s.key]]);
   const open = S.MULTIWAY_SETTINGS.map((s) => ({ ...s, off: null, colOff: {}, rowOff: null }));
   const settings = [];
@@ -189,7 +189,7 @@ eq('the smallest bet: only one above the big blind, or a file\'s "none"', [1, 'n
   const U = await load('amounts.js');
   const NONE = `board bets cap cash rake iterations accuracy threads bunching folded lineFolded bunchCount dealt potType depth posGuess blindsOf model payouts seated deadSb
     fieldLeft mttMethod satSeats satValue satExtra bountyMode koAmount bounties pkoFactor otherBounty mysteryPool mysteryEnvelopes anteType movingButton fgsDepth fgsDepth3 nextAt nextAnteType
-    contPlayers contSteps contPot amounts bigBlind chipsTyped rules parts_of_a_chip allinThreshold maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
+    contPlayers contSteps contPot amounts bigBlind chipsTyped rules parts_of_a_chip allinThreshold commitFlop commitTurn commitRiver maxRaises spikeGuard spikeGrace cache storage lowMemory memoryMb device algorithm samples isomorphic
     ownSizes live players locks sb`.split(/\s+/); // (The last three have amounts inside, and setBlinds looks there.)
   const { one, lists, player } = U.AMOUNT_FIELDS;
   const all = [...one, ...lists, ...U.STEPS];

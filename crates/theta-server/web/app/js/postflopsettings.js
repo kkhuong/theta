@@ -2,7 +2,7 @@
 // to postflop_solve, its default, its limits, and with which other setting it has no effect. The reasons are held to the
 // server by tests/postflop_settings.rs: what the form lets through is solved, what it stops is refused or changes nothing.
 import { blindOf, shown, stepOf } from './amounts.js';
-import { readOwnSizes, sendOwnSizes, twoNames } from './betsizes.js';
+import { allInFrom, readOwnSizes, sendOwnSizes, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
@@ -63,12 +63,7 @@ export const POSTFLOP_SETTINGS = [
     read: (args) => readOwnSizes(args, twoNames(args.seats), OWN_ROWS) },
   { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
-  ...Object.entries({ flop: 3, turn: 4, river: 5 }).map(([street, n]) => /** @type {Setting} */ ({
-    key: `commit${street[0].toUpperCase()}${street.slice(1)}`, arg: `allin_commit.${street}`, group: 'tree', label: `All-in from, ${street}`, kind: 'num', def: '', unit: '% of the stack', min: 1, max: 100, scale: 0.01, defText: () => 'off',
-    off: n < 5 ? gone(n, street === 'flop' ? 'turn' : 'river') : undefined,
-    help: 'A bet or raise of at least this much of the stack is all-in; GTO Wizard uses 65',
-    read: (/** @type {any} (any: a question) */ args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
-  })),
+  ...allInFrom(DEALT),
   { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
     help: 'Live cap: the most one player can put in on a street' },
   // The server's own rounding is to whole chips, or to 0.01 when a first bet would move by more than 3 %; a form in big blinds
