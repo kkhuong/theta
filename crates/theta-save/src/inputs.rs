@@ -1024,8 +1024,8 @@ struct InAFile {
     /// Null: no pass over the rare spots.
     #[serde(deserialize_with = "named")]
     rare_spots: Option<RarePass>,
-    /// Null: not measured. (Files of before 2027-01-01 do not say it.)
-    #[serde(default)]
+    /// Left out: not measured (files of before 2027-01-01 never say it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     accuracy: Option<Accuracy>,
     /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
@@ -1220,8 +1220,8 @@ pub(crate) mod tests {
         more
     }
 
-    /// What was measured of the strategies comes back; a file from before it opens as not measured; a Theta from before it meets a name it does not know
-    /// and refuses the file in plain words, whether or not anything was measured.
+    /// What was measured of the strategies comes back; a file without it, from before it too, opens as not measured; a Theta from before it meets a name
+    /// it does not know and refuses the file in plain words.
     #[test]
     fn what_was_measured_is_kept_and_an_older_theta_refuses_it() {
         let gains = vec![theta_preflop::mc::Gain { at_least: 0.1, error: 0.02, at_most: 0.3 }; 2];
@@ -1233,7 +1233,7 @@ pub(crate) mod tests {
             let file = json!({"settings": to_file(&before, &state).unwrap(), "state": state});
             let (read, _) = from_file(&mut file.clone()).unwrap();
             assert_eq!(accuracy(&read).unwrap(), accuracy_of_it);
-            assert!(file["settings"].get(ACCURACY).is_some(), "an older Theta sees the name");
+            assert_eq!(file["settings"].get(ACCURACY).is_some(), accuracy_of_it.is_some(), "an older Theta sees the name");
             let e = theta_runtime::file_notes::unknown_setting(&file, ACCURACY).unwrap_err();
             assert_eq!(e.to_string(), "the file has a setting this Theta does not know (accuracy): a newer version made it, update Theta");
             let mut older = file.clone();

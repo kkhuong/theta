@@ -17,6 +17,20 @@ fn fnv(text: &str) -> String {
     format!("{h:016x}")
 }
 
+/// The files and the text of an export without what Theta puts beside HRC's: how good the numbers are.
+fn as_hrc(ours: &Value) -> Value {
+    let mut ours = ours.clone();
+    if let Some(files) = ours.get_mut("files").and_then(Value::as_object_mut) {
+        assert!(files.remove("quality.json").is_some());
+    }
+    if let Some(text) = ours.get("text").and_then(Value::as_str) {
+        let (first, rest) = text.split_once('\n').unwrap();
+        assert!(first.starts_with("quality: "), "{first}");
+        ours["text"] = json!(rest);
+    }
+    ours
+}
+
 fn same(ours: &str, theirs: &Value, what: &str) {
     match theirs {
         Value::String(text) => assert_eq!(ours, text, "{what}"),
@@ -43,13 +57,13 @@ fn equals_hrc() {
             tables += 1;
             continue;
         }
-        let out = theta_api::call("json_export", &args).unwrap();
+        let out = as_hrc(&theta_api::call("json_export", &args).unwrap().json);
         if let Some(text) = hrc.get("text") {
-            same(out.json["text"].as_str().unwrap(), text, &args.to_string());
+            same(out["text"].as_str().unwrap(), text, &args.to_string());
             texts += 1;
             continue;
         }
-        let ours = out.json["files"].as_object().unwrap();
+        let ours = out["files"].as_object().unwrap();
         let theirs = hrc["files"].as_object().unwrap();
         assert_eq!(ours.keys().collect::<Vec<_>>(), theirs.keys().collect::<Vec<_>>(), "{args}");
         for (name, text) in theirs {
@@ -109,7 +123,7 @@ fn compare_export(ours: Result<Value, String>, hrc: &Value, what: &str) -> Optio
         assert!(ours.is_err(), "{what}: HRC fails ({})", hrc["error"]);
         return None;
     }
-    let ours = ours.unwrap_or_else(|e| panic!("{what}: {e}"));
+    let ours = as_hrc(&ours.unwrap_or_else(|e| panic!("{what}: {e}")));
     if let Some(text) = hrc.get("text") {
         same(ours["text"].as_str().unwrap(), text, what);
         return Some(1);

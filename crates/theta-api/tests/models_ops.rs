@@ -111,7 +111,9 @@ fn models_without_corrections_are_bit_identical() {
     let text = include_str!("data/models_v1.json");
     let cases: Value = serde_json::from_str(text).unwrap();
     for (name, case) in cases.as_object().unwrap() {
-        let r = theta_api::call_uncached("nash", &case["args"]).unwrap().json;
+        let mut r = theta_api::call_uncached("nash", &case["args"]).unwrap().json;
+        // (How good it is was not said then.)
+        r["nodes"].as_array_mut().unwrap().iter_mut().for_each(|n| drop(n.as_object_mut().unwrap().remove("quality")));
         // Both sides through the same parser (the fixture was written by Python's shortest repr).
         let now: Value = serde_json::from_str(&serde_json::to_string(&json!({"nodes": r["nodes"], "ev": r["ev"], "models": r["models"]})).unwrap()).unwrap();
         assert_eq!(now["ev"], case["ev"], "{name}: ev");
