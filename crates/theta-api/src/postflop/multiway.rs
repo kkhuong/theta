@@ -291,6 +291,10 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     };
     let run = || -> Result<Value, String> {
         let (mut g, unlock_at, loaded) = make()?;
+        // Before the solve: a line that is not there must not cost one.
+        for line in call.lines.iter().flatten() {
+            theta_postflop::multiway::tree::find(&g.root, line, parsed.cfg.chip).map_err(|e| format!("lines: {e}"))?;
+        }
         if iterations as u64 > g.iterations as u64 {
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
@@ -511,6 +515,12 @@ fn table(chips: &theta_postflop::multiway::tree::LineChips, chip: i64, at: Optio
     t
 }
 
+/// The argument `lines`, for the operation too.
+pub(crate) fn lines_schema() -> Value {
+    json!({"type": "array", "items": {"type": "string"},
+        "description": "Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions (\"x-x\" is the third player after two checks, \"x-b264-c-f-/Ah\" a turn card). A line that is not in the tree is refused before the solve."})
+}
+
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
 /// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
 pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
@@ -521,12 +531,10 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let mut node = &g.root;
     let mut board: Vec<String> = vec![];
     let mut chips = theta_postflop::multiway::tree::LineChips::new(&g.ctx.cfg);
-    for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
+    for tok in theta_postflop::multiway::tree::tokens_of(line) {
+        let i = theta_postflop::multiway::tree::child_of(node, tok, line, chip)?;
         node = match node {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
-                })?;
                 let nh = g.ctx.hands[a.player].len();
                 let avg = a.average_strategy(nh);
                 for h in 0..nh {
@@ -537,17 +545,15 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             }
             Node::Chance(c) => {
                 chips.deal();
-                let card = tok.trim_start_matches('/');
-                let i = c.cards.iter().position(|&x| theta_postflop::cards::card_str(x) == card).ok_or_else(|| theta_postflop::multiway::tree::iso_error(c, card, line))?;
                 for p in 0..n {
                     for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
                         reach[p][h as usize] = 0.0;
                     }
                 }
-                board.push(card.to_string());
+                board.push(theta_postflop::cards::card_str(c.cards[i]));
                 &c.children[i]
             }
-            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
         };
     }
     // Each player's EV at this node (average strategies from here on).
@@ -714,7 +720,7 @@ pub fn schema() -> Value {
             "compress": {"description": "16-bit regrets and strategy sums: true (default), false or \"auto\" (only when f32 does not fit; the default with mccfr)"},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
-            "lines": {"type": "array", "items": {"type": "string"}},
+            "lines": lines_schema(),
             "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"},
             "hand_evs": {"type": "boolean", "default": false},
             "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
