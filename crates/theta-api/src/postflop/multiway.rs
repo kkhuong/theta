@@ -224,7 +224,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     }
     let parsed = parsed;
     if call.estimate_only.unwrap_or(false) {
-        return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress });
+        return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress, evaluator: kind });
     }
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
@@ -241,7 +241,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
         }
-        .map_err(|e| saving::too_large(file, &parsed, max_mem, e));
+        .map_err(|e| saving::too_large(file, &parsed, kind, max_mem, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         g.algorithm = algorithm;
         if let Some(why) = refusal(&Ask { sums: !low_memory, ..Ask::of_many(&g) }, Solver::ManyCpu) {

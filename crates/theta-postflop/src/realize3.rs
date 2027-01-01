@@ -142,14 +142,14 @@ pub fn solve_flop_evs3(
     Ok(Flop3Evs { hands, exploitability, iterations, checks, memory_bytes })
 }
 
-/// [`solve_flop_evs3`]'s estimate before allocating: (bytes of 16-bit state, CPU seconds per iteration).
-pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, ranges: [&[f32]; 3]) -> Result<(usize, f64), Error> {
+/// [`solve_flop_evs3`]'s estimate before allocating: (bytes, CPU seconds per iteration).
+pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, ranges: [&[f32]; 3], max_memory: usize) -> Result<(usize, f64), Error> {
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let mut cfg = config(&cards, pot, behind, Some(bets));
     cfg.iso_swaps = crate::multiway::solver::range_swaps(&cfg, &ranges);
-    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?)?;
-    Ok((e.bytes_packed, e.cpu_seconds_per_iteration))
+    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?, Kind::Fast, max_memory, Some(true))?;
+    Ok((e.needed_bytes(), e.cpu_seconds_per_iteration))
 }
 
 #[cfg(test)]

@@ -231,8 +231,22 @@ impl PayoffModel {
         if self.value.chip_ev() { vec![0.0; self.baseline.len()] } else { self.baseline.clone() }
     }
 
+    /// `end` with the part of the biggest investment that nobody called taken back. Two ends that differ only in that pay the same.
+    pub fn without_uncalled(&self, end: &EndKey) -> EndKey {
+        // (Counted on from the level of the starting pot that each can win.)
+        let put_in = |p: usize| self.before.level(p) + end.invested[p];
+        let mut end = end.clone();
+        let Some(top) = (0..end.invested.len()).max_by_key(|&p| put_in(p)) else { return end };
+        let second = (0..end.invested.len()).filter(|&p| p != top).map(put_in).max().unwrap_or(0);
+        // (Only what was bet after the board: chips of before are in the pot.)
+        let back = (put_in(top) - second).min(end.invested[top]);
+        end.invested[top] -= back.max(0);
+        end
+    }
+
     /// Pots of one end: final stacks of every seat and who busted whom.
     pub fn end_state(&self, key: &EndKey, strength: &[Option<u32>]) -> (HandEnd, i64) {
+        let key = &self.without_uncalled(key);
         let seats = self.behind.len();
         // Counted on from the level of the starting pot that each can win.
         let mut invested = vec![0i64; seats];
@@ -247,16 +261,6 @@ impl PayoffModel {
             if !key.folded[p] {
                 unfolded.push(s);
                 ranks.push(strength[p].unwrap_or(0) as i64);
-            }
-        }
-        // The uncalled part of the biggest investment goes back first.
-        if let Some(top) = (0..seats).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
-            let second = (0..seats).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
-            // (Only what was bet after the board: chips of before are in the pot.)
-            let back = player[top].map_or(0, |p| (invested[top] - second).min(key.invested[p]));
-            if back > 0 {
-                start_stacks[top] += back;
-                invested[top] -= back;
             }
         }
         // A seat's chips between two levels.

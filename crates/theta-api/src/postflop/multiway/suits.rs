@@ -28,15 +28,13 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>
     }
     let mut full = parsed.cfg.clone();
     full.iso_swaps = [false; 6];
-    let need = estimate(&full, &parsed.ranges, &parsed.payoff)?.within(max_memory, compress);
-    // As `Game::new_with` chooses and refuses.
-    let need = if compress.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
+    let need = estimate(&full, &parsed.ranges, &parsed.payoff, ask.evaluator, max_memory, compress)?;
     let said = format!("Solving alike suits once has not been tested with {what}");
     let mb = |bytes: usize| bytes as f64 / 1048576.0;
-    if need > max_memory {
+    if !need.fits {
         parsed.warnings.push(said_of("suits_untested", format!(
             "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",
-            mb(need),
+            mb(need.needed_bytes()),
             mb(max_memory)
         )));
     } else {

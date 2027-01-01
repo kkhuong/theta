@@ -214,9 +214,9 @@ pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time:
 }
 
 /// `e`, where it says that the tree of the file `path` does not fit, in the words of somebody who opens a file: its bets are what they are.
-pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: String) -> String {
+pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, evaluator: Kind, max_mem: usize, e: String) -> String {
     use theta_runtime::fault;
-    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff).map(|sizes| sizes.within(0, None));
+    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, evaluator, max_mem, None);
     match (path, sizes) {
         (Some(path), Ok(s)) if fault::of(&e).is_some_and(|f| f.code == fault::Code::Memory) => {
             let mb = |b: usize| b as f64 / 1e6;

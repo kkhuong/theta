@@ -8,7 +8,7 @@ use super::*;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::river::{price_all_in, Purpose};
 use crate::multiway::showdown::{Kind, Terminal};
-use crate::multiway::solver::{chance_factor, deal, Ctx, Game};
+use crate::multiway::solver::{chance_factor, deal, estimate, Ctx, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
 use theta_runtime::error::Error;
 
@@ -420,4 +420,43 @@ fn without_memory_nothing_is_kept_and_the_answer_is_the_same() {
             .all(|(x, y)| (x - y).abs() < 1e-3),
         "{a:?}, {b:?}"
     );
+}
+
+/// The plan says to the byte what its tables take, for every kind of them: turns and flops, two and more players in, three and four players.
+#[test]
+fn the_plan_knows_the_size_of_its_tables() {
+    for (board, players) in [
+        ("Qh9h5h2h", 3),
+        ("Qh9h5h2h", 4),
+        ("Qh9c5d", 3),
+        ("Qh9c5d", 4),
+    ] {
+        let (cfg, ranges, payoff) = spot(board, players, true, true);
+        let said = estimate(&cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(true)).unwrap();
+        let mut g = Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(true)).unwrap();
+        let bytes = |g: &Game| {
+            g.ctx
+                .kept
+                .values()
+                .map(|all_ins| all_ins.bytes())
+                .sum::<usize>()
+        };
+        assert!(
+            bytes(&g) > 0 && bytes(&g) == said.keep.bytes,
+            "{board}, {players} players: {} said, {} taken",
+            said.keep.bytes,
+            bytes(&g)
+        );
+        assert_eq!(
+            said.needed_bytes(),
+            g.memory_bytes,
+            "{board}, {players} players"
+        );
+        g.set_bunching(2, &|_| 1.0).unwrap();
+        assert_eq!(
+            (bytes(&g), g.memory_bytes),
+            (0, said.needed_bytes() - said.keep.bytes),
+            "{board}, {players} players: with bunching"
+        );
+    }
 }

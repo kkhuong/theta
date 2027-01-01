@@ -16,7 +16,7 @@ use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
-use theta_postflop::multiway::tree::{EndKey, TreeConfig};
+use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{EquityModel, Valuation};
@@ -24,7 +24,7 @@ use theta_study::spots::blinds::Blinds;
 use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, PotWorth, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
-pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=4;
+pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=MAX_PLAYERS;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]

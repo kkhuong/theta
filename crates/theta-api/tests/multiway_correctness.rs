@@ -743,9 +743,9 @@ fn compressed_storage_close_to_f32() {
     }
 }
 
-/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot. The same strategies are valued by both;
-/// two solves, one with each, are only held to end as good as each other: here a range weight changed in its last bit moves an EV by 0.02 after 40 rounds
-/// (results/multiway_walk_2027-01-01).
+/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot. The same strategies are valued by both,
+/// within 1e-4. Two solves, one with each, are held to end near each other, EVs and gains within 0.05 of a pot of 30: on this spot any last digit grows over the
+/// rounds (one whole range times 1.0000001 moves an EV by up to 0.015 in 40 of them: results/multiway_walk_2027-01-01).
 #[test]
 fn turn_solve_matches_brute_force() {
     let args = json!({

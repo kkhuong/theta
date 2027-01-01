@@ -2,6 +2,7 @@
 
 use super::{suits, Parsed};
 use serde_json::{json, Value};
+use theta_postflop::multiway::showdown::Kind;
 use theta_runtime::warnings::Warning;
 
 /// What of the call the estimate goes by.
@@ -14,11 +15,12 @@ pub(super) struct Run {
     pub max_mem: usize,
     /// 16-bit rows (`None`: whichever fits).
     pub compress: Option<bool>,
+    pub evaluator: Kind,
 }
 
 pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
-    let Run { threads, iterations, every, max_mem, compress } = run;
-    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?.within(max_mem, compress);
+    let Run { threads, iterations, every, max_mem, compress, evaluator } = run;
+    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, evaluator, max_mem, compress)?;
     let cores = threads as f64;
     // Each exploitability check costs about two iterations.
     let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
@@ -36,11 +38,11 @@ pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
         "memory_mb": e.bytes as f64 / 1048576.0,
         "memory_mb_compressed": e.bytes_packed as f64 / 1048576.0,
         "memory_limit_mb": max_mem as f64 / 1048576.0,
-        "fits_in_memory": e.bytes <= max_mem || (compress != Some(false) && e.bytes_packed <= max_mem),
-        "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
+        "fits_in_memory": e.fits,
+        "compressed": e.packed,
         "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,
         "est_seconds": e.cpu_seconds_per_iteration * scale * iters / speedup,
-        "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
+        "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; 0.8 to 1.6 times what an iteration took on 15 spots with 3 and 4 players (not tried: 4 players with prizes); the first iterations take longer, and so does a loaded machine",
     });
     if let Some(x) = tuned {
         out["speed_scale"] = json!(x);

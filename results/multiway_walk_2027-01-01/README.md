@@ -25,11 +25,14 @@ Seconds of all rounds, the median of 2 (flops) or 3 runs, the builds in turn; be
 
 | Spot | Rounds | Before | After | |
 |---|---|---|---|---|
-| River, wide | 400 | 0.245 | 0.179 | -27 % |
 | Turn, middle | 30 | 0.348 | 0.323 | -7 % |
 | Turn, wide | 30 | 2.126 | 1.979 | -7 % |
 | Flop, middle | 12 | 6.718 | 6.270 | -7 % |
 | Flop, thin | 12 | 1.794 | 1.699 | -5 % |
+
+A wide river gains about 1 % (400 rounds, median of 7: 0.337 to 0.333 s, measured by a second reader). The 27 % that stood here and in the commit's message were
+wrong: they were summed from rounds printed in whole milliseconds, and such a round takes half of one (a middle turn eleven, so its 7 % are rough).
+`multiway_profile` prints an exact mean now.
 
 Prizes, bounties and bunching walk on as before. Each decision says who has folded: 8 bytes more.
 
@@ -49,8 +52,27 @@ Seconds of a round, one thread, the last of 4 (4 players: of 2); before = with 1
 *The limits.* With 311,000 sets of hands on a turn (85 / 63 / 58) 40 rounds took 1.02 s instead of 0.86, so a showdown a board is quicker there; with 44,000 they
 took a little less. With 1.3 million on a flop a round was 10 % quicker, but the tables took 61 MB and 15 rounds to pay for the counting. So: at most 1,000 sets a board.
 
-*The estimate before a solve* counts an all-in once a board, or by its sets of hands where it is kept. Middle flop: 1.56 to 0.84 s of processor time an iteration (-46 %), measured
-0.68 to 0.37 (-46 %). Its level is as far off as it was: the calibration is an older one, on another computer.
+*The estimate before a solve* counts an all-in once a board, or by its sets of hands where it is kept, and our own fold once. Seconds of processor time an iteration, one
+thread: measured, the mean of 6 to 400 rounds, and said, times 0.655, this computer's own speed (`theta tune`). Before this, the thin four-player turn
+was said 3.2 times too long and the middle flop with prizes 2.2 times. Four players with prizes were not tried.
+
+| Spot (`spots/`) | Measured | Said | Said / measured |
+|---|---|---|---|
+| flop_mid_3 | 0.370 | 0.432 | 1.17 |
+| flop_mono_mid_3 | 0.145 | 0.129 | 0.89 |
+| flop_thin_3 | 0.0972 | 0.0796 | 0.82 |
+| flop_65_3 | 0.816 | 1.26 | 1.55 |
+| flop_mid_prizes_3 | 0.463 | 0.732 | 1.58 |
+| turn_mid_3 | 0.00929 | 0.0101 | 1.09 |
+| turn_wide_3 | 0.0657 | 0.0566 | 0.86 |
+| turn_wide_prizes_3 | 0.109 | 0.0964 | 0.88 |
+| river_wide_3 | 0.000513 | 0.000483 | 0.94 |
+| river_mid_3 | 0.0000900 | 0.000107 | 1.19 |
+| turn_mid_prizes_3 | 0.0141 | 0.0169 | 1.20 |
+| turn_thin_4 | 0.0469 | 0.0525 | 1.12 |
+| turn_mid_4 | 1.54 | 1.42 | 0.92 |
+| flop_wide_3 | 3.33 | 3.16 | 0.95 |
+| flop_thin_4 | 2.26 | 2.73 | 1.21 |
 
 *How sensitive a solve is.* On the turn of `turn_solve_matches_brute_force` (KcQd7h4s, a few hands each) the kept all-ins move player A's EV by 0.014 of a pot of 30 after 40 rounds,
 where without them the quick evaluator and brute force agree to the bit. So does any last digit: one range times 1.0000001, without them, moves it by 0.015, 0.005 and 0.006

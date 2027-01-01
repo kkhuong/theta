@@ -11,7 +11,7 @@
 use std::time::Instant;
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::showdown::{Kind, Terminal};
-use theta_postflop::multiway::solver::Game;
+use theta_postflop::multiway::solver::{estimate, Game};
 use theta_postflop::multiway::tree::Node;
 
 const NAMES: [&str; 4] = ["fold (one left)", "showdown, all in", "showdown, opponent folded", "showdown, traverser folded"];
@@ -121,6 +121,7 @@ fn main() {
     if args.get("isomorphism").and_then(|v| v.as_bool()) == Some(false) {
         cfg.iso_swaps = [false; 6];
     }
+    let said = estimate(&cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
     pool.install(|| {
         let t0 = Instant::now();
@@ -143,6 +144,8 @@ fn main() {
         }
         let mut h = 0xcbf29ce484222325u64;
         fingerprint(&g.root, &mut h);
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        println!("mean iteration {mean:.6} s; the estimate says {:.6} s before the computer's own speed (`theta tune`, postflop_estimate_scale)", said.cpu_seconds_per_iteration);
         println!("iterations (s, one thread): {:?}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>());
         println!("fingerprint of the regrets and sums after {iters}: {h:016x}");
         let t0 = Instant::now();
