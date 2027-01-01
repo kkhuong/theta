@@ -32,18 +32,6 @@ kinds() {
     read ~ /[A-Za-z_)?\]]\["[a-z_]+"\]/ || read ~ /\.(get|get_mut)\("[a-z_]+"\)/ || read ~ /\.pointer(_mut)?\(/ { print "lookup" }
     /(==|!=) "[a-z_]+"/ || /^ *(\| )?"[a-z_+0-9-]+"( \| "[^"]+")* =>/ { print "word" }
     /"(LJ|HJ)", *"(HJ|CO)", *"(CO|BTN|BU)"/ { print "positions" }
-  ' "$@" /dev/null
-}
-
-# "string-error" once for each line of FILE... with one, without tests and comments.
-string_errors() {
-  awk '
-    FNR == 1 { skip = 0; pending = 0 }
-    skip { if ($0 ~ /^}/) skip = 0; next }
-    /^#\[cfg\((all\()?test/ { pending = 1; next }
-    pending && /^#/ { next }
-    pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
-    /^ *\/\// { next }
     /Result<.*, String>/ { print "string-error" }
   ' "$@" /dev/null
 }
@@ -54,7 +42,7 @@ counts() {
     [ -d "crates/$c/src" ] || continue
     # (The bridge itself is where they meet.)
     files=$(find "crates/$c/src" -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/error/bridge\.rs$' | sort)
-    string_errors $files | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
+    kinds $files | grep -x string-error | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
   done
   for d in crates/*/; do
     c=$(basename "$d")
@@ -63,7 +51,7 @@ counts() {
     files=$(find "crates/$c/src" -name '*.rs' | grep -v -e '/tune/' -e '/tune\.rs$' -e '/tuning\.rs$' -e '_tests\.rs$' -e '/tests\.rs$' -e '/reference/' -e '/theta-cards/src/positions\.rs$' | sort)
     [ -n "$files" ] || continue
     # (No path of the repository holds a space.)
-    kinds $files | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
+    kinds $files | grep -vx string-error | sort | uniq -c | awk -v c="$c" '{ print c, $2, $1 }'
   done
 }
 
@@ -105,8 +93,8 @@ mod tests {
 }
 X
     got=$(kinds "$T/a.rs" | sort | uniq -c | awk '{ printf "%s%s ", $2, $1 }')
-    [ "$got" = "lookup4 positions1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
-    [ "$(string_errors "$T/a.rs" | grep -c .)" = 1 ] && echo "check-repeats string-error: ok" || echo "check-repeats string-error: wrong"
+    [ "$got" = "lookup4 positions1 string-error1 word2 " ] && echo "check-repeats counts: ok" || echo "check-repeats counts: got $got"
+    [ "$(kinds "$T/a.rs" | grep -cx string-error)" = 1 ] && echo "check-repeats string-error: ok" || echo "check-repeats string-error: wrong"
     mkdir "$T/src"; printf '// var("THETA_A")\nstd::env::var("THETA_A");\nstd::env::var_os("THETA_A");\nstd::env::var("HOME");\n' > "$T/src/a.rs"
     [ "$(variables "$T/src" | grep -c .)" = 2 ] && echo "check-repeats variables: ok" || echo "check-repeats variables: wrong"
     printf 'a lookup 3\na word 2\n' > "$T/n"; printf 'a lookup 2\na word 5\n' > "$T/l"

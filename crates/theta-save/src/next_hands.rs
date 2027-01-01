@@ -86,11 +86,7 @@ fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, Error> 
     let n = raw.len() / 8;
     let all: Vec<u64> = (0..n).map(|i| u64::from_le_bytes(std::array::from_fn(|b| raw[b * n + i]))).collect();
     let mut rest = &all[..];
-    let mut take = |n: u64| -> Result<&[u64], Error> {
-        let (head, tail) = usize::try_from(n).ok().and_then(|n| rest.split_at_checked(n)).ok_or("they end early")?;
-        rest = tail;
-        Ok(head)
-    };
+    let mut take = |n: u64| usize::try_from(n).ok().and_then(|n| stored::take(&mut rest, n)).ok_or("they end early");
     let mut out = vec![];
     for _ in 0..hands {
         let &[players, dead, bounties] = take(3)? else { return Err("they end early".into()) };

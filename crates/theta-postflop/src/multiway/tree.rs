@@ -560,18 +560,29 @@ impl Case for NoLine {
     }
 }
 
+impl Node {
+    /// What follows each action or card; nothing at the end of a hand.
+    pub fn children(&self) -> &[Node] {
+        match self {
+            Node::Action(a) => &a.children,
+            Node::Chance(c) => &c.children,
+            Node::Terminal(_) => &[],
+        }
+    }
+
+    pub fn children_mut(&mut self) -> &mut [Node] {
+        match self {
+            Node::Action(a) => &mut a.children,
+            Node::Chance(c) => &mut c.children,
+            Node::Terminal(_) => &mut [],
+        }
+    }
+}
+
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
 pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, NoLine> {
-    let mut cur = node;
-    for tok in tokens_of(line) {
-        let i = child_of(cur, tok, line, chip)?;
-        cur = match cur {
-            Node::Action(a) => &mut a.children[i],
-            Node::Chance(c) => &mut c.children[i],
-            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
-        };
-    }
-    match cur {
+    let (way, _) = walk_along(node, line, chip)?;
+    match way.into_iter().fold(node, |at, i| &mut at.children_mut()[i]) {
         Node::Action(a) => Ok(a),
         _ => Err(NoLine::NotADecision { line: line.into() }),
     }
@@ -579,16 +590,19 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut
 
 /// The node a line leads to (a decision, a card to come or an end), or why there is none.
 pub fn find<'n>(node: &'n Node, line: &str, chip: i64) -> Result<&'n Node, NoLine> {
-    let mut cur = node;
+    walk_along(node, line, chip).map(|(_, end)| end)
+}
+
+/// Which child is taken at each step of `line`, and the node at its end.
+fn walk_along<'n>(node: &'n Node, line: &str, chip: i64) -> Result<(Vec<usize>, &'n Node), NoLine> {
+    let mut way = Vec::new();
+    let mut at = node;
     for tok in tokens_of(line) {
-        let i = child_of(cur, tok, line, chip)?;
-        cur = match cur {
-            Node::Action(a) => &a.children[i],
-            Node::Chance(c) => &c.children[i],
-            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
-        };
+        let i = child_of(at, tok, line, chip)?;
+        at = &at.children()[i];
+        way.push(i);
     }
-    Ok(cur)
+    Ok((way, at))
 }
 
 /// A line's actions and cards: "x-b264-/Ah".

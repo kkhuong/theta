@@ -225,11 +225,25 @@ pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<V
     unpack(&stored, size, DIRECTORY_MAX).map_err(|e| FileError::Directory(Box::new(e)))
 }
 
+/// The next `n` of `rest`, which goes on behind them; none where it has fewer.
+pub fn take<'a, T>(rest: &mut &'a [T], n: usize) -> Option<&'a [T]> {
+    let (head, tail) = rest.split_at_checked(n)?;
+    *rest = tail;
+    Some(head)
+}
+
+/// The u32 `rest` begins with, little-endian, which goes on behind it.
+pub fn take_u32(rest: &mut &[u8]) -> Option<u32> {
+    let (head, tail) = rest.split_first_chunk()?;
+    *rest = tail;
+    Some(u32::from_le_bytes(*head))
+}
+
 /// The words of a directory (their length, a u32, first) and what follows them. As values they are many times larger than as text (a number of two letters
 /// is some seventy bytes, a list in a list more): counted first, and refused where they do not fit the memory.
 pub fn words(directory: &[u8]) -> Result<(serde_json::Value, &[u8]), FileError> {
-    let parts = directory.split_first_chunk::<4>().and_then(|(n, rest)| rest.split_at_checked(u32::from_le_bytes(*n) as usize));
-    let (text, rest) = parts.ok_or(FileError::DirectoryEndsEarly)?;
+    let mut rest = directory;
+    let text = take_u32(&mut rest).and_then(|n| take(&mut rest, n as usize)).ok_or(FileError::DirectoryEndsEarly)?;
     let bytes = as_values(text);
     if bytes > (16 << 20) {
         fits(bytes, "")?;

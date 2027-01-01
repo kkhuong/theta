@@ -806,11 +806,7 @@ impl Index {
         let remarks = header.remarks(r);
         let dir = stored::directory(r, &header)?;
         let (meta, mut c) = stored::words(&dir)?;
-        let mut take = |n: usize| -> Result<&[u8], Error> {
-            let (h, t) = c.split_at_checked(n).ok_or("the directory ends early")?;
-            c = t;
-            Ok(h)
-        };
+        let mut take = |n: usize| stored::take(&mut c, n).ok_or(stored::FileError::DirectoryEndsEarly);
         theta_runtime::file_notes::whole(&meta)?;
         let words = TwoPlayers::read(&meta)?;
         let (n, m) = (words.decisions, words.chunks);
@@ -926,11 +922,7 @@ pub(crate) const TOO_LONG: &str = "a decision record goes on after its end";
 
 fn parse(rec: &[u8]) -> Result<Decision, Error> {
     let mut c = rec;
-    let mut word = || -> Result<u32, Error> {
-        let (h, t) = c.split_at_checked(4).ok_or("a decision record ends early")?;
-        c = t;
-        Ok(u32::from_le_bytes(h.try_into().unwrap()))
-    };
+    let mut word = || stored::take_u32(&mut c).ok_or_else(|| err!("a decision record ends early"));
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
     known_parts(flags, 63)?;
     let n = entries(rec, actions, hands)?;

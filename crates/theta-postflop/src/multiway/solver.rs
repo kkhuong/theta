@@ -222,11 +222,7 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
     let total: f64 = nh.iter().sum();
     fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
         f(node);
-        match node {
-            Node::Action(a) => a.children.iter().for_each(|c| rec(c, f)),
-            Node::Chance(c) => c.children.iter().for_each(|c| rec(c, f)),
-            Node::Terminal(_) => {}
-        }
+        node.children().iter().for_each(|c| rec(c, f));
     }
     let mut work = 0.0;
     let mut state = 0usize;

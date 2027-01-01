@@ -354,20 +354,12 @@ struct Words<'a> {
 
 impl Words<'_> {
     fn u32(&mut self) -> Result<u32, Error> {
-        let (head, tail) = self
-            .bytes
-            .split_at_checked(4)
-            .ok_or("a node record ends early")?;
-        self.bytes = tail;
-        Ok(u32::from_le_bytes(head.try_into().unwrap()))
+        Ok(stored::take_u32(&mut self.bytes).ok_or("a node record ends early")?)
     }
 
     fn f32s(&mut self, n: usize) -> Result<Vec<f32>, Error> {
-        let (head, tail) = self
-            .bytes
-            .split_at_checked(n.checked_mul(4).ok_or_else(|| err!("a node record of {n} numbers: more than a file can hold"))?)
-            .ok_or("a node record ends early")?;
-        self.bytes = tail;
+        let bytes = n.checked_mul(4).ok_or_else(|| err!("a node record of {n} numbers: more than a file can hold"))?;
+        let head = stored::take(&mut self.bytes, bytes).ok_or("a node record ends early")?;
         Ok(head
             .chunks_exact(4)
             .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
@@ -481,11 +473,7 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), Error> {
 fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, Error> {
     // (A node has 10 bytes and more.)
     let room = c.len() / 10;
-    let mut take = |n: usize| -> Result<&[u8], Error> {
-        let (head, tail) = c.split_at_checked(n).ok_or("the tree ends early")?;
-        *c = tail;
-        Ok(head)
-    };
+    let mut take = |n: usize| stored::take(c, n).ok_or("the tree ends early");
     let mut nodes = Vec::with_capacity(count.min(room));
     for _ in 0..count {
         let parent = i32::from_le_bytes(take(4)?.try_into().unwrap());
