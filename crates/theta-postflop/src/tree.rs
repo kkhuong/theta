@@ -1160,6 +1160,68 @@ impl Packed {
     }
 }
 
+impl crate::street::PackedRows for Packed {
+    fn load_regrets(&self, to: &mut [f32]) {
+        self.load_regrets(to)
+    }
+    fn store_regrets(&mut self, from: &[f32], hands: usize) {
+        self.store_regrets(from, hands)
+    }
+    fn load_sums(&self, to: &mut [f32]) {
+        self.load_strat(to)
+    }
+    fn store_sums(&mut self, from: &[f32]) {
+        self.store_strat(from)
+    }
+}
+
+impl crate::street::Decision for ActionNode {
+    type Node = Node;
+    type Packed = Packed;
+    fn player(&self) -> usize {
+        self.player
+    }
+    fn children(&mut self) -> &mut [Node] {
+        &mut self.children
+    }
+    fn regrets(&self) -> &[f32] {
+        &self.regrets
+    }
+    fn packed(&self) -> Option<&Packed> {
+        self.packed.as_deref()
+    }
+    fn lock(&self) -> Option<(&[bool], &[f32])> {
+        self.strategy_lock().map(|l| (&l.mask[..], &l.strategy[..]))
+    }
+    fn learns(&self) -> bool {
+        !self.locked
+    }
+    fn stored(&mut self) -> crate::street::Stored<'_, Packed> {
+        crate::street::Stored {
+            regrets: &mut self.regrets,
+            sums: &mut self.strat_sum,
+            packed: self.packed.as_deref_mut(),
+            held: learn_mask(&self.extra),
+        }
+    }
+}
+
+impl crate::street::Node for Node {
+    type Decision = ActionNode;
+    fn decision(&mut self) -> Option<&mut ActionNode> {
+        match self {
+            Node::Action(a) => Some(a),
+            _ => None,
+        }
+    }
+    fn actions(&self) -> Option<&[Node]> {
+        match self {
+            Node::Action(a) => Some(&a.children),
+            _ => None,
+        }
+    }
+}
+
 /// 0 off (round to nearest), 1 regrets and strategy sums, 2 strategy sums only (the default since
 /// 2026-12-20), 255 not set yet (read `THETA_STOCHASTIC_ROUNDING`).
 static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);

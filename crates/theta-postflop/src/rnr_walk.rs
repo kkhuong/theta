@@ -20,6 +20,7 @@ use rayon::prelude::*;
 
 use super::super::rnr::Alt;
 use super::{add_incentives, average_into, average_of, chance_sum, fold_terminal, no_reach, opponent_swap, regret_match_into, showdown_terminal, Buf, Discount, Measure, Own, Pay, Tables};
+use crate::street::{played_value, sum_rows};
 use crate::tree::{ChanceNode, Node};
 use crate::twins::left_out;
 
@@ -105,7 +106,7 @@ fn current(a: &crate::tree::ActionNode, n: usize, with_lock: bool) -> Buf {
 #[allow(clippy::too_many_arguments)]
 pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
     // Worth 0 without opponent reach, but walked on while we reach it ourselves: our decisions below still learn
-    // (`fast::zero_opponent`, results/b200_stall_2026-12-23).
+    // (`street::nodes`, results/b200_stall_2026-12-23).
     let pruned = !matches!(node, Node::Action(a) if a.player == hero);
     if pruned && no_reach(reach_o) && no_reach(reach_t) {
         out.fill(0.0);
@@ -301,23 +302,10 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
             }
             if p == villain {
                 add_incentives(g, a, villain, reach_o, pay.board, &mut cfv);
-                out.copy_from_slice(&cfv[..n]);
-                for (o, s) in out.iter_mut().zip(&strat[..n]) {
-                    *o *= *s;
-                }
-                for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
-                    for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                        *o += c * s;
-                    }
-                }
+                played_value(&cfv, &strat, out);
                 learn(regrets, strat_sum, None, &cfv, out, &reach, n, d);
             } else {
-                out.copy_from_slice(&cfv[..nt]);
-                for row in cfv[nt..].chunks_exact(nt) {
-                    for (o, &c) in out.iter_mut().zip(row) {
-                        *o += c;
-                    }
-                }
+                sum_rows(&cfv, out);
             }
         }
         _ => panic!("RNR: the free villain's tree does not match the game's"),
@@ -393,7 +381,7 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(2 * n)).zip(kids.iter())).for_each(run);
                 }
-                sum_rows(&cfv, nt, out);
+                sum_rows(&cfv, out);
             }
         }
         _ => panic!("RNR: the free villain's tree does not match the game's"),
@@ -474,19 +462,10 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(n)).zip(kids.iter())).for_each(run);
                 }
-                sum_rows(&cfv, nt, out);
+                sum_rows(&cfv, out);
             }
         }
         _ => panic!("RNR: the free villain's tree does not match the game's"),
-    }
-}
-
-fn sum_rows(cfv: &[f32], nt: usize, out: &mut [f32]) {
-    out.copy_from_slice(&cfv[..nt]);
-    for row in cfv[nt..].chunks_exact(nt) {
-        for (o, &c) in out.iter_mut().zip(row) {
-            *o += c;
-        }
     }
 }
 

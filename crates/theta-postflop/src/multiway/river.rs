@@ -23,6 +23,7 @@ use super::solver::{
 use super::solver::{chance_factor, values_both as both_values};
 use super::tree::{Node, TerminalNode, MAX_PLAYERS};
 use crate::simd::v;
+use crate::street::take;
 use crate::tree::Mirror;
 use crate::twins::{self, Own};
 
@@ -105,16 +106,6 @@ thread_local! {
     static SCRATCH: RefCell<Vec<Box<Scratch>>> = const { RefCell::new(Vec::new()) };
     static WIDE4: Slot<4> = const { Cell::new(None) };
     static WIDE8: Slot<8> = const { Cell::new(None) };
-}
-
-/// The next `len` entries after `*at` of `v`, grown if needed; returns their start.
-fn take(v: &mut Vec<f32>, at: &mut usize, len: usize) -> usize {
-    let s = *at;
-    *at += len;
-    if v.len() < *at {
-        v.resize(*at, 0.0);
-    }
-    s
 }
 
 /// Whether a two-way payoff is one number whatever the live opponent holds (`Terminal::two_way`'s test).

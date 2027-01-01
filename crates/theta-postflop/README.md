@@ -4,7 +4,7 @@ theta's exact postflop engine (no card abstraction) for 2 and 3 players: flop, t
 trees, chip EV or any per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. The 2-way mode is `Game`
 (this README); the 3-player mode (2 to 4 players, side pots, any hand-end valuation) is `multiway` (section "3-player
 mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The 2-way solver is the fast
-DCFR (`Game::iterate`, `src/fast.rs`), theta's own solve loop (used by `theta-check` and the theta API; structure
+DCFR (`Game::iterate`, `src/street.rs` and `src/fast.rs`), theta's own solve loop (used by `theta-check` and the theta API; structure
 after postflop-solver, Wataru Inariba, AGPL-3.0-or-later, credited in the file header); `iterate_reference` is the
 original f64 DCFR walk it is tested against.
 
@@ -60,7 +60,7 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
   PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
   Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
-- River subtrees are walked in phases (`src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
+- River subtrees are walked in phases (`src/street.rs`, `src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
   then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
   (and its folds) are swept four at a time (on arm64 eight, when at least six wait), one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
   its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses

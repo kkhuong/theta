@@ -1356,7 +1356,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
     // their regrets and adds its own reach times its current strategy to their strategy sums, whatever the
     // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
-    // best responses exploit: the 2-way walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
+    // best responses exploit: the 2-way walks' `street::nodes` (results/b200_stall_2026-12-23), for 3 ways
     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
     if opponents_empty(reach, trav) {
         out.fill(0.0);

@@ -41,7 +41,7 @@ pub const LEAVES: u32 = 0x8000;
 
 /// Lock flag of a hand in a [`lock_entry`]: it learns (regrets and strategy sums updated).
 pub const LK_LEARNS: f32 = 0.0;
-/// Lock flag: the hand plays its regret match but does not learn (a frozen hand, a locked node: `fast::action_up`
+/// Lock flag: the hand plays its regret match but does not learn (a frozen hand, a locked node: `street::learn`
 /// skips its regret and strategy-sum updates).
 pub const LK_FROZEN: f32 = 1.0;
 /// Lock flag: the hand plays the locked row and does not learn (`Game::lock_strategy`'s mask).
@@ -49,7 +49,7 @@ pub const LK_ROW: f32 = 2.0;
 
 /// A decision's lock as the GPU kernels read it (None: no lock, the hands all learn): `n` flags (one per hand of the
 /// acting player: [`LK_LEARNS`], [`LK_FROZEN`], [`LK_ROW`]) then the locked rows, action-major (`actions x n`; 0 where
-/// a hand is not locked). The CPU's rules (`fast::action_down` / `action_up`, `variants::walk_k`): a locked hand plays
+/// a hand is not locked). The CPU's rules (`street::play`, `street::learn`, `variants::walk_k`): a locked hand plays
 /// its row; the hands of `tree::learn_mask` (the lock's mask, else the frozen hands) keep their regrets and sums; a
 /// locked node (`ActionNode::locked`) updates nothing.
 pub fn lock_entry(a: &crate::tree::ActionNode, n: usize) -> Option<Vec<f32>> {
