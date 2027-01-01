@@ -111,16 +111,7 @@ impl Stars {
     /// The players in action order: after the big blind where the small blind is dead
     /// (`skip_sb`), else from the button.
     fn order(&self, hand: &mut Hand, seats: &Seats, button: i32, text: &str) -> Thrown<Vec<Seat>> {
-        let (mut small, mut big) = (false, None);
-        let mut m = self.blind.matcher(text);
-        while m.find() {
-            if m.group(2) == Some("small") {
-                small = true;
-            } else if big.is_none() {
-                big = m.group(1).map(str::to_string);
-            }
-        }
-        match dead_small_blind(seats, small, big) {
+        match dead_small_blind(seats, &self.blind, text) {
             Some(name) => {
                 hand.skip_sb = true;
                 after_big_blind(seats, Some(&name))

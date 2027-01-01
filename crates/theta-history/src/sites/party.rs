@@ -61,7 +61,7 @@ impl Party {
             zone: Pattern::new(" [A-Z]{2,4} ", 0),
             date: SimpleDateFormat::new("EEEE,MMMM dd,HH:mm:ss yyyy"),
             post: Pattern::new(
-                r"^([^\t\n\x0B\f\r]+?) posts (?:small|big) blind \[([\d\,\.]+)\]",
+                r"^([^\t\n\x0B\f\r]+?) posts (small|big) blind \[([\d\,\.]+)\]",
                 MULTILINE,
             ),
         }
@@ -118,16 +118,7 @@ impl Parser for Party {
             m.region(m.end(1), m.end(0));
         }
         hand.seats = from_button(&seats, button as i64)?;
-        let (mut small, mut big) = (false, None);
-        let mut m = self.post.matcher(text);
-        while m.find() {
-            if m.group(0).is_some_and(|g| g.contains("posts small blind")) {
-                small = true;
-            } else if big.is_none() {
-                big = m.group(1).map(str::to_string);
-            }
-        }
-        if let Some(name) = dead_small_blind(&seats, small, big) {
+        if let Some(name) = dead_small_blind(&seats, &self.post, text) {
             hand.skip_sb = true;
             hand.seats = after_big_blind(&seats, Some(&name))?;
         }
@@ -203,7 +194,7 @@ impl Parser for Party {
                 .iter()
                 .position(|s| Some(s.name.as_str()) == m.group(1))
             {
-                posts.push((p, (amount(m.group(2))? * 100.0).round() as i64));
+                posts.push((p, (amount(m.group(3))? * 100.0).round() as i64));
             }
         }
         raises_to_totals(&mut hand, &posts);

@@ -190,9 +190,18 @@ pub(crate) fn renumber(hand: &mut Hand) -> Thrown<()> {
     Ok(())
 }
 
-/// The big blind's name where a blind post names a seated player as the big blind and none as the
+/// The big blind's name where the posts in `text` (`post`: the player's name, then "small" or "big") name a seated player as the big blind and none as the
 /// small blind, with three players or more: the small blind is dead, and the big blind acts last.
-pub(crate) fn dead_small_blind(seats: &Seats, small: bool, big: Option<String>) -> Option<String> {
+pub(crate) fn dead_small_blind(seats: &Seats, post: &Pattern, text: &str) -> Option<String> {
+    let (mut small, mut big) = (false, None);
+    let mut m = post.matcher(text);
+    while m.find() {
+        if m.group(2) == Some("small") {
+            small = true;
+        } else if big.is_none() {
+            big = m.group(1).map(str::to_string);
+        }
+    }
     let players = seats.iter().flatten().count();
     big.filter(|name| !small && players > 2 && seats.iter().flatten().any(|s| s.name == *name))
 }
