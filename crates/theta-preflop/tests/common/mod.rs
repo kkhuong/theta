@@ -2,7 +2,7 @@
 //! `re/harness/src/.../Harness.java`) into the engine's types.
 #![allow(dead_code)]
 
-use theta_preflop::betting::{AnteType, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::betting::{format_path, Action, ActionKind, AnteType, HandSetup, Position, Rake, RakeType, Straddle};
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::tree::{CheckNode, CheckRules, GeneralRules, SimpleRules, Sizings, TreeRules};
 use serde_json::Value;
@@ -184,3 +184,18 @@ pub fn tree_rules(input: &Value) -> TreeRules {
     }
 }
 
+
+/// Asserts that the actions `named` after `before` are those HRC recorded as `text`. HRC names an all-in by the whole stack where theta may name
+/// what can be called; nothing else may differ.
+pub fn is_named(setup: &HandSetup, before: &[Action], named: &[Action], text: &str, what: &str) {
+    let recorded: Vec<&str> = text.trim_matches(['[', ']']).split(", ").filter(|t| !t.is_empty()).collect();
+    let differs = || format!("{what}: {} against HRC's {text}", format_path(named));
+    assert_eq!(recorded.len(), named.len(), "{}", differs());
+    let mut pos = before.iter().fold(Position::new(setup), |pos, &action| pos.replay(action).unwrap());
+    for (&action, recorded) in named.iter().zip(recorded) {
+        let whole_stack = *pos.on_street(action.street).unwrap().all_in_names().end();
+        let by_whole_stack = action.kind == ActionKind::Raise && action.all_in && Action { amount: whole_stack, ..action }.to_string() == recorded;
+        assert!(action.to_string() == recorded || by_whole_stack, "{}", differs());
+        pos = pos.replay(action).unwrap();
+    }
+}

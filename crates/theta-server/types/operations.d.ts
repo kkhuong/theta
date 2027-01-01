@@ -3063,6 +3063,7 @@ export interface Answers {
       bets: Array<number>;
       folded: Array<boolean>;
       pot: number;
+      raise: { all_in: number; least: number; };
       stacks: Array<number>;
       still_to_act: Array<number>;
       then: string;

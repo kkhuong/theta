@@ -91,7 +91,8 @@ fn call_value(handle: &str, line: &str) -> Option<[f64; 2]> {
     }))
 }
 
-/// Only a bet hardly ever made is filled up: not one the solve makes, and not one that somebody nodelocked, however rare.
+/// Only a bet hardly ever made is filled up: not one the solve makes, and not one that somebody nodelocked, however rare. Play that is only held as
+/// solved is, and so are the others where one hand was nodelocked.
 #[test]
 fn only_a_bet_hardly_ever_made_is_filled_up() {
     let handle = "usual-bet";
@@ -99,12 +100,27 @@ fn only_a_bet_hardly_ever_made_is_filled_up() {
     assert_eq!(call_value(handle, "bet 75"), None);
     let [queens, ten] = call_value(handle, TWICE_THE_POT).unwrap();
     assert!(queens > ten, "QsQh {queens}, AhTc {ten}");
-    locked(
-        handle,
-        "",
-        json!({"strategy": {"all": [0.5, 0.499, 0.001]}}),
+    let set = |line: &str, more: Value| {
+        close(&json!({"handle": handle})).unwrap();
+        solved(handle, "dcfr");
+        locked(handle, line, more);
+        let worth = call_value(handle, TWICE_THE_POT);
+        worth
+    };
+    assert_eq!(
+        set("", json!({"strategy": {"all": [0.5, 0.499, 0.001]}})),
+        None
     );
-    assert_eq!(call_value(handle, TWICE_THE_POT), None);
+    assert!(set(
+        "",
+        json!({"strategy": {"2c2d": [0.5, 0.5, 0.0]}, "partial": true})
+    )
+    .is_some());
+    assert!(set(
+        TWICE_THE_POT,
+        json!({"strategy": {"all": [0.5, 0.4, 0.1]}, "earlier": "line"})
+    )
+    .is_some());
     close(&json!({"handle": handle})).unwrap();
 }
 
@@ -194,5 +210,39 @@ fn a_call_of_a_bet_hardly_ever_made_is_said() {
             answer.json["warnings"]
         );
     }
+    close(&json!({"handle": handle})).unwrap();
+}
+
+/// Only the bet faced counts: a turn bet hardly ever made and called, then a river bet that the solve makes, and nothing is filled up.
+#[test]
+fn a_rare_bet_before_does_not_fill_up_the_usual_one_faced() {
+    let (handle, range) = (
+        "rare-before",
+        "AA-77,AKs-ATs,A5s-A4s,KQs-KJs,QJs,JTs,AKo-AQo",
+    );
+    solve(&json!({"handle": handle, "board": "Ks9d5c2h", "pot": 100, "ante": 0, "stack": 200, "oop_range": range, "ip_range": "JJ-66,AQs-ATs,KQs-KTs,QJs-QTs,JTs,T9s,98s,AQo-AJo,KQo",
+        "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}}, "accuracy": 0.3, "max_iterations": 1000, "threads": 1, "device": "cpu"}))
+    .unwrap();
+    // (The bet on the turn is made rare by hand; the range that made it is then the one on the river.)
+    locked(handle, "", json!({"strategy": {"all": [0.999, 0.001]}}));
+    let at = |line: &str| {
+        let spot = get(handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let path = resolve(&mut spot, line).unwrap().0;
+        let bets = read_node(&mut spot, path.rsplit_once(':').unwrap().0, vec![], false)
+            .unwrap()
+            .actions[1]
+            .frequency
+            .unwrap();
+        let actions = spot.actions(&path).unwrap();
+        (
+            bets,
+            call_value::CallValue::at(&spot, &path, 1, &actions)
+                .unwrap()
+                .is_some(),
+        )
+    };
+    let (bets, filled) = at("bet 75, call, 3h, bet 75");
+    assert!(bets > 0.05 && !filled, "made {bets} of the time");
     close(&json!({"handle": handle})).unwrap();
 }

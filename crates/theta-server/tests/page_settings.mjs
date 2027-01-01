@@ -94,7 +94,8 @@ refuses('two typed for a fit of one action', () => oneTyped([0.1, 0.2, 0.7], ['3
 const solved3 = [0.71, 0.28, 0.01];
 eq('ev, one typed: the server', planOf(solved3, [null, null, '50'], 'ev'), { action: 2, share: 0.5 });
 eq('ev, all typed, two in proportion: all three', near(planOf([0.71, 0.275, 0.015], ['36', '14', '50'], 'ev').shares ?? []), [0.36, 0.14, 0.5]);
-eq('ev, two typed', near(planOf(solved3, ['40', '30', null], 'ev').shares ?? []), [0.4, 0.3, 0.3]);
+eq('ev, two typed: the third is the hands\' to take', planOf(solved3, ['40', '30', null], 'ev').shares, [0.4, 0.3, null]);
+eq('of four actions two typed: the others are not set', [planOf([0.4, 0.3, 0.2, 0.1], ['40', null, '20', null], 'ev').shares, shownShares([0.4, 0.3, 0.2, 0.1], ['40', null, '20', null], 'ev')], [[0.4, null, 0.2, null], [0.4, null, 0.2, null]]);
 eq('ev, nothing typed: as it is', near(planOf(solved3, [null, null, null], 'ev').shares ?? []), solved3);
 eq('scale, nothing typed: the largest', planOf(solved3, [null, null, null], 'scale'), { action: 0, share: 0.71 });
 refuses('scale, two typed', () => planOf(solved3, ['30', '40', null], 'scale'), 'one action');

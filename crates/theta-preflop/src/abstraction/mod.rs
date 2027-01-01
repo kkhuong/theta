@@ -32,7 +32,6 @@ mod perfect;
 mod precomputed;
 mod restrict;
 mod rules;
-pub mod sha256;
 
 pub use config::{build, build_subtree, AbstractionConfig, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig, SubtreeSpec};
 pub use perfect::{PerfectFixed, PerfectNext};

@@ -337,11 +337,18 @@ impl Game {
     }
 
     /// [`Self::node_best_response`] against a range that is filled up where the opponent hardly ever makes the bet faced (the last action of
-    /// `path`): made less than `at_least` of the time (a share), every hand makes it more often, by as much as is missing. Below the node he
-    /// plays as he does. None: he makes it that often, or it is nodelocked, and nothing is to be filled.
-    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32) -> Result<Option<ValuesOfHands>, Error> {
-        let (there, filled) = self.walk_path_filled(path, at_least)?;
+    /// `path`): made less than `at_least` of the time (a share), his hands make it more often, all by as much, but those of `as_they_are` (by
+    /// hand). Below the node he plays as he does. None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, as_they_are: &[bool]) -> Result<Option<ValuesOfHands>, Error> {
+        let (there, filled) = self.walk_path_filled(path, at_least, as_they_are)?;
         filled.then(|| self.best_response_from(there, path, player)).transpose()
+    }
+
+    /// Of every hand of `player` at `path` the first of its suit twins: hands that are the same but for suits nothing tells apart (itself: none).
+    pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<u32>, Error> {
+        let hands = self.t.hands[player].len();
+        let board = self.walk_path(path)?.board;
+        Ok(self.t.twins().at(player, &board).map_or_else(|| (0..hands as u32).collect(), |class| class.first_twins(hands)))
     }
 
     fn best_response_from(&self, v: super::PathNode<'_>, path: &str, player: usize) -> Result<ValuesOfHands, Error> {

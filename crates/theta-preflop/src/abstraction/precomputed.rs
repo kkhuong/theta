@@ -24,7 +24,7 @@
 //! built in (feature `embedded-data`).
 
 use super::iso;
-use super::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use super::{AbstractionSet, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};

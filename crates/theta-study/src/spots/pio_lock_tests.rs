@@ -1,6 +1,5 @@
 //! Nodelocks on spots solved with Pio's algorithms: held while the spot solves, whatever part of the range they name. Asked of the solved
-//! strategy, never of the lock as stored. (Until 2026-12-26 `pio_cfr` and `original_pio` took a nodelock on part of a range, listed it and let
-//! its hands learn: QQ nodelocked to check 10 % checked 90 %.)
+//! strategy, never of the lock as stored.
 
 use super::*;
 
@@ -78,7 +77,7 @@ fn every_algorithm_holds_a_nodelock() {
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// The solve around a nodelock reaches its accuracy: what the nodelocked hands could win is not counted. (Until 2026-12-26 it was with Pio's algorithms.)
+/// The solve around a nodelock reaches its accuracy: what the nodelocked hands could win is not counted.
 #[test]
 fn a_solve_around_a_nodelock_gets_accurate() {
     let mut bad = vec![];
@@ -132,8 +131,7 @@ fn nodelocks_of_both_players_hold_together() {
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// Every hand of IP nodelocked to half and half, or all but one of weight 0.001: what is left to win is about the same. (Until 2026-12-26 the held hands
-/// counted as free beside a free one: 5.97 chips for 0.001.) Nodelocked by `postflop_lock` and by Pio's commands.
+/// Every hand of IP nodelocked to half and half, or all but one of weight 0.001: what is left to win is about the same. Nodelocked by `postflop_lock` and by Pio's commands.
 #[test]
 fn one_free_hand_does_not_free_the_others() {
     for algorithm in ALGORITHMS {
@@ -246,8 +244,7 @@ fn first(h: &str, path: &str, hand: &str) -> Vec<(String, f64)> {
     played(&mut get(h).unwrap().lock().unwrap(), path, hand)
 }
 
-/// A lock of Pio's on a spot of Theta's stays where the averages begin again for another reason: another averaging weight. (Until 2026-12-26 they began without
-/// it: 0.5 was shown, and the next command made it so.) And `set_strategy` on the locked decision changes what is held, for the solve too.
+/// A lock of Pio's on a spot of Theta's stays where the averages begin again for another reason: another averaging weight. And `set_strategy` on the locked decision changes what is held, for the solve too.
 #[test]
 fn pios_lock_stays_when_the_averages_begin_again() {
     for hands in [None, Some("AQ")] {
@@ -626,8 +623,7 @@ fn a_file_solved_again_names_plain_where_its_storage_takes_no_nodelock() {
     }
 }
 
-/// A nodelock on a tree not solved yet is shown and held after a first `upi` command, which makes the rows of Pio's walks. (Until 2026-12-26 those were
-/// written over what the nodelock shows: equal shares, also after the solve, which played the nodelock.)
+/// A nodelock on a tree not solved yet is shown and held after a first `upi` command, which makes the rows of Pio's walks.
 #[test]
 fn a_first_upi_command_leaves_a_nodelock_as_it_is() {
     for part in [false, true] {
@@ -697,4 +693,132 @@ fn a_nodelock_before_the_first_iteration_is_learned_against() {
         }
     }
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// No hand of the player gets to this decision (a raise after a bet that is never made): there is no range whose share could be set. Every fit
+/// says so.
+#[test]
+fn no_frequency_is_fitted_where_no_hand_gets_to() {
+    let lock = |args: Value| super::lock::lock(&args);
+    super::solve(&json!({"handle": "no_hands", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ,76s", "ip_range": "KK,JJ,T9s",
+        "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+    lock(json!({"handle": "no_hands", "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+    for fit in ["ev", "scale", "exploit"] {
+        let why = lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "frequency": {"action": "call", "frequency": 0.3}, "fit": fit, "max_iterations": 60}))
+            .err().unwrap_or_else(|| panic!("{fit}: a share of no hands was set"));
+        assert!(why.contains("no hand of the player to act gets to r:0:b5:b17"), "{fit}: {why}");
+    }
+    // The hands themselves can be nodelocked there: they play so when the line is taken.
+    lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "strategy": {"AA": [0.0, 1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
+}
+
+/// A runout on which the player has no hand left is left out of `all_runouts`, and the others are nodelocked. (Every hand of OOP's here
+/// holds the Ah.)
+#[test]
+fn a_runout_without_hands_is_left_out_of_all_runouts() {
+    for fit in ["ev", "scale"] {
+        super::solve(&json!({"handle": "holds_ah", "board": "Kh7d2c9s", "pot": 10, "stack": 30, "oop_range": "AsAh,AhQh", "ip_range": "KK,JJ,T9s",
+            "bets": {"turn": {"bet": "50", "raise": []}, "river": {"bet": "50", "raise": []}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        let ask = |line: &str| json!({"handle": "holds_ah", "line": line, "frequency": {"action": "bet 50", "frequency": 0.4}, "fit": fit, "all_runouts": true, "max_iterations": 0});
+        let out = super::lock::lock(&ask("check, check, 3s")).unwrap_or_else(|e| panic!("{fit}: {e}"));
+        assert_eq!((out.json["paths"].as_array().unwrap().len(), &out.json["runouts_without_hands"]), (47, &json!(["r:0:c:c:Ah"])), "{fit}");
+        assert!(out.text.contains("1 more runout(s) have no hand"), "{}", out.text);
+        assert_eq!(out.json["locked"].as_array().unwrap().len(), 47);
+        spots().remove("holds_ah");
+    }
+}
+
+/// In low memory the last iterate is the strategy, and for a round it can leave a decision without a hand (here the raise that answers a bet of 125 %,
+/// three or four rounds of it): the fit goes on, as ever.
+#[test]
+fn a_fit_goes_on_over_a_round_without_hands() {
+    let wide = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32";
+    for share in [0.3, 0.5] {
+        super::solve(&json!({"handle": "one_round", "board": "Kh7d2c9s4h", "pot": 10, "stack": 40, "low_memory": true, "oop_range": wide, "ip_range": wide,
+            "bets": {"river": {"bet": "33,75,125", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        let out = super::lock::lock(&json!({"handle": "one_round", "line": "bet 125, raise 60", "frequency": {"action": "call", "frequency": share}, "fit": "exploit"}));
+        let out = out.unwrap_or_else(|e| panic!("{share}: {e}"));
+        assert_eq!(out.json["locked"], json!(["r:0:b12.50:b33.50"]), "{share}: {}", out.text);
+        spots().remove("one_round");
+    }
+}
+
+/// The last round of the fit can be the one without a hand: the decision is nodelocked as the last round with hands played it, and the answer
+/// says how near that came.
+#[test]
+fn a_fit_whose_last_round_has_no_hands_locks_the_round_before() {
+    let wide = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32";
+    for (line, path, share, max) in [("bet 125, raise 60", "r:0:b12.50:b33.50", 0.6, Some(60)), ("check, bet 125, raise 60", "r:0:c:b12.50:b33.50", 0.9, None)] {
+        super::solve(&json!({"handle": "last_round", "board": "Kh7d2c9s4h", "pot": 10, "stack": 40, "low_memory": true, "oop_range": wide, "ip_range": wide,
+            "bets": {"river": {"bet": "33,75,125", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        let out = super::lock::lock(&json!({"handle": "last_round", "line": line, "frequency": {"action": "call", "frequency": share}, "fit": "exploit", "max_iterations": max}));
+        let out = out.unwrap_or_else(|e| panic!("{line}: {e}"));
+        assert_eq!(out.json["locked"], json!([path]), "{line}: {}", out.text);
+        assert!(out.json["fit"]["reached"].as_f64().unwrap() > 0.0, "{line}: {}", out.json["fit"]);
+        assert!(out.json["fit"]["met"] == true || out.text.contains("give it more max_iterations"), "{line}: {}", out.text);
+        eprintln!("{line}: {}", out.json["fit"]);
+        spots().remove("last_round");
+    }
+}
+
+/// A call that is refused leaves the spot as it was: its iterations, values and nodelocks.
+#[test]
+fn a_refused_lock_leaves_the_spot_as_it_was() {
+    for low_memory in [false, true] {
+        super::solve(&json!({"handle": "refused", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "low_memory": low_memory, "oop_range": "AA,QQ,76s", "ip_range": "KK,JJ,T9s",
+            "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        super::lock::lock(&json!({"handle": "refused", "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 20})).unwrap();
+        let state = || {
+            let spot = get("refused").unwrap();
+            let spot = spot.lock().unwrap();
+            (spot.engine.iteration().unwrap(), spot.kept.iterations, spot.results.ev.map(f64::to_bits), spot.kept.locked.clone())
+        };
+        let state = || (state(), super::lock::locks(&json!({"handle": "refused"})).unwrap().json);
+        let before = state();
+        for refused in [
+            json!({"line": "bet 50, raise 60", "frequency": {"action": "call", "frequency": 0.3}}),
+            json!({"line": "check", "frequency": {"action": "check", "frequency": 1.3}}),
+            json!({"line": "check", "frequency": {"action": "fold", "frequency": 0.3}}),
+            json!({"line": "check", "frequency": {"action": "check", "frequency": 0.3}, "all_runouts": true}),
+        ] {
+            let mut ask = json!({"handle": "refused", "fit": "exploit", "max_iterations": 60});
+            ask.as_object_mut().unwrap().extend(refused.as_object().unwrap().clone());
+            assert!(super::lock::lock(&ask).is_err(), "{refused}: not refused");
+            assert_eq!(state(), before, "{refused}");
+        }
+        spots().remove("refused");
+    }
+}
+
+/// A card of a typed path in small letters names the same node as "Ah". (The nodelock went in under "ah", and saving the spot broke off: after that
+/// every call on it failed.)
+#[test]
+fn a_card_in_small_letters_is_the_same_node() {
+    super::solve(&json!({"handle": "small_letters", "board": "Kh7d2c9s", "pot": 10, "stack": 30, "oop_range": "AA,QQ,76s", "ip_range": "KK,JJ,T9s",
+        "bets": {"turn": {"bet": "50", "raise": []}, "river": {"bet": "50", "raise": []}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+    let out = super::lock::lock(&json!({"handle": "small_letters", "line": "r:0:c:c:ah", "strategy": {"QQ": [1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
+    assert_eq!((&out.json["path"], &out.json["locked"]), (&json!("r:0:c:c:Ah"), &json!(["r:0:c:c:Ah"])));
+    let dir = theta_runtime::tempdir::TempDir::new("small_letters");
+    super::saving::save(&json!({"handle": "small_letters", "save": dir.file("x.theta"), "ante": 0})).unwrap();
+    spots().remove("small_letters");
+}
+
+/// A spot on which a call broke off inside Theta says so, in every later call; a new solve under its name goes.
+#[test]
+fn a_spot_left_half_changed_says_so() {
+    let ask = json!({"handle": "broken", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "max_iterations": 10, "accuracy": 0.0});
+    super::solve(&ask).unwrap();
+    let spot = get("broken").unwrap();
+    let broke = std::thread::spawn(move || {
+        let _spot = spot.lock().unwrap();
+        panic!("for the test");
+    });
+    assert!(broke.join().is_err());
+    for _ in 0..2 {
+        let why = super::node(&json!({"handle": "broken", "line": ""})).err().unwrap();
+        assert!(why.contains("broke off with an error inside Theta"), "{why}");
+    }
+    super::solve(&ask).unwrap();
+    super::node(&json!({"handle": "broken", "line": ""})).unwrap();
+    spots().remove("broken");
 }

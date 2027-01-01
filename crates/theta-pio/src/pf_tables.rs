@@ -10,67 +10,34 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use theta_postflop::cards::{rank, suit, Card, NUM_COMBOS};
+use theta_postflop::cards::{all_combos, rank, Card, NUM_COMBOS};
 use theta_postflop::eval::eval;
 
-const N: usize = 169;
+use crate::preflop::pio_class;
+
+/// The hand classes: a table is `N` by `N`.
+pub const N: usize = 169;
 
 /// Boards the writer walks. `0xedf120 / 6`.
 pub const HOLDEM_BOARDS: u32 = 2_598_960;
 
-/// A 1 selects `w * w + 2 * b` as the suited class. Same table as `pio_class`.
-const SUITED_IS_BASE: [&[u8]; 12] = [
-    &[1],
-    &[1, 0],
-    &[1, 0, 0],
-    &[0, 1, 1, 1],
-    &[0, 1, 1, 1, 1],
-    &[1, 1, 1, 1, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 0, 0, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0],
-    &[0, 1, 1, 1, 0, 1, 0, 1, 0, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
-    &[1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
-];
-
-fn pio_class(combo: usize, cards: &[(Card, Card)]) -> usize {
-    let (hi, lo) = cards[combo];
-    let a = 12 - rank(hi) as usize;
-    let b = 12 - rank(lo) as usize;
-    let (better, worse) = if a < b { (a, b) } else { (b, a) };
-    if better == worse {
-        return better * (better + 2);
-    }
-    let base = worse * worse + 2 * better;
-    let suited = suit(hi) == suit(lo);
-    let take_base = SUITED_IS_BASE[worse - 1][better] == 1;
-    if suited == take_base {
-        base
-    } else {
-        base + 1
-    }
-}
-
-struct Deck {
-    live: Vec<bool>,
-    class: Vec<u16>,
-    hole: Vec<(Card, Card)>,
-    cards: Vec<u8>,
+/// The cards dealt from, and every combo with its class.
+pub struct Deck {
+    pub cards: Vec<u8>,
+    /// Combo is in the deck when both of its cards are.
+    pub live: Vec<bool>,
+    pub class: Vec<u16>,
+    pub hole: Vec<(Card, Card)>,
 }
 
 impl Deck {
-    fn holdem() -> Self {
-        let cards: Vec<u8> = (0..52u8).collect();
-        let mut hole = Vec::with_capacity(NUM_COMBOS);
-        for hi in 1..52u8 {
-            for lo in 0..hi {
-                hole.push((hi, lo));
-            }
-        }
-        let live = vec![true; NUM_COMBOS];
+    /// The ranks from `min_rank` on: 0, hold'em; 4, short deck.
+    pub fn from_rank(min_rank: u8) -> Self {
+        let cards: Vec<u8> = (0..52u8).filter(|&c| rank(c) >= min_rank).collect();
+        let hole = all_combos();
+        let live = hole.iter().map(|&(hi, lo)| rank(hi) >= min_rank && rank(lo) >= min_rank).collect();
         let class: Vec<u16> = (0..NUM_COMBOS)
-            .map(|i| pio_class(i, &hole) as u16)
+            .map(|i| pio_class(i) as u16)
             .collect();
         Self {
             cards,
@@ -81,13 +48,20 @@ impl Deck {
     }
 }
 
-struct Work {
-    wins: Vec<u64>,
-    ties: Vec<u64>,
+/// What was counted: at `[a * N + b]` the times class `a` beats class `b`, and the times they tie.
+pub struct Work {
+    pub wins: Vec<u64>,
+    pub ties: Vec<u64>,
+}
+
+impl Default for Work {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Work {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             wins: vec![0; N * N],
             ties: vec![0; N * N],
@@ -105,7 +79,8 @@ impl Work {
     }
 }
 
-struct Scratch {
+/// What [`add_board`] counts in; all 0 between two boards.
+pub struct Scratch {
     order: Vec<u16>,
     ranks: Vec<u32>,
     better_total: Vec<u32>,
@@ -114,8 +89,19 @@ struct Scratch {
     tie_card: Vec<u32>,
 }
 
+impl Default for Scratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Scratch {
-    fn new() -> Self {
+    /// Whether it is all 0 again.
+    pub fn is_clear(&self) -> bool {
+        [&self.better_total, &self.better_card, &self.tie_total, &self.tie_card].iter().all(|counts| counts.iter().all(|&x| x == 0))
+    }
+
+    pub fn new() -> Self {
         Self {
             order: Vec::with_capacity(NUM_COMBOS),
             ranks: vec![0; NUM_COMBOS],
@@ -127,13 +113,14 @@ impl Scratch {
     }
 }
 
-fn hand_rank(board: &[u8; 5], hole: (Card, Card)) -> u32 {
+pub fn hand_rank(board: &[u8; 5], hole: (Card, Card)) -> u32 {
     eval(&[
         board[0], board[1], board[2], board[3], board[4], hole.0, hole.1,
     ])
 }
 
-fn add_board(work: &mut Work, scratch: &mut Scratch, deck: &Deck, board: &[u8; 5]) {
+/// Add one board into `work`.
+pub fn add_board(work: &mut Work, scratch: &mut Scratch, deck: &Deck, board: &[u8; 5]) {
     let blocked = board.iter().fold(0u64, |m, &c| m | (1u64 << c));
     let order = &mut scratch.order;
     order.clear();
@@ -212,7 +199,8 @@ fn add_board(work: &mut Work, scratch: &mut Scratch, deck: &Deck, board: &[u8; 5
     }
 }
 
-fn enumerate(deck: &Deck) -> Work {
+/// Every board of the deck. `told(done, all)`: after each three first cards of a board.
+pub fn enumerate(deck: &Deck, told: impl Fn(usize, usize) + Sync) -> Work {
     let n = deck.cards.len();
     let mut starts = Vec::new();
     for a in 0..n {
@@ -222,6 +210,7 @@ fn enumerate(deck: &Deck) -> Work {
             }
         }
     }
+    let done = std::sync::atomic::AtomicUsize::new(0);
     starts
         .par_iter()
         .fold(Work::new, |mut work, &(a, b, c)| {
@@ -239,13 +228,14 @@ fn enumerate(deck: &Deck) -> Work {
                     add_board(&mut work, &mut scratch, deck, &board);
                 }
             }
+            told(done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, starts.len());
             work
         })
         .reduce(Work::new, Work::merge)
 }
 
 /// `wins[col * 169 + row]` is the number of times `col` beats `row`.
-fn file_wins(work: &Work, row: usize, col: usize) -> u64 {
+pub fn file_wins(work: &Work, row: usize, col: usize) -> u64 {
     work.wins[col * N + row]
 }
 
@@ -253,12 +243,16 @@ fn file_wins(work: &Work, row: usize, col: usize) -> u64 {
 /// missing directory fails before any board is counted.
 pub fn write_holdem(path: &Path) -> std::io::Result<()> {
     let file = std::fs::File::create(path)?;
-    let work = enumerate(&Deck::holdem());
+    write(file, &enumerate(&Deck::from_rank(0), |_, _| {}))
+}
+
+/// Both planes of what was counted.
+pub fn write(file: std::fs::File, work: &Work) -> std::io::Result<()> {
     let mut file = std::io::BufWriter::new(file);
     let mut plane = vec![0f64; N * N];
     for row in 0..N {
         for col in 0..N {
-            plane[row * N + col] = file_wins(&work, row, col) as f64;
+            plane[row * N + col] = file_wins(work, row, col) as f64;
         }
     }
     for &v in &plane {

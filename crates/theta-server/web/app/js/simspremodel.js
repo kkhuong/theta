@@ -19,7 +19,7 @@ import { CLASS_NAMES, RANKS } from './range.js';
 import { bb, orderActions } from './simsmodel.js';
 
 /** @typedef {import('./simsmodel.js').Num} Num */
-/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], then?: string }} TableState */
+/** The table at a decision, chips (`table` of nash). @typedef {{ stacks: number[], bets: number[], folded: boolean[], pot: number, to_call: number, still_to_act: number[], raise?: { least: number, all_in: number } | null, then?: string }} TableState */
 /** @typedef {{ token: string, kind: string, amount?: number | null, frequency?: number, strategy?: number[], ev?: Num[], evAvg?: Num, locked?: unknown }} PreflopAct */
 /**
  * What a preflop decision is drawn from.

@@ -67,6 +67,9 @@ operation directly. Add `--json` for machine-readable output.
 - **Cards and boards:** rank then suit, no spaces: `"AsKd"`, board `"As9c7h"`.
 - **Actions** (preflop solver): `F` fold, `X` check, `C<chips>` call, `R<chips>` raise *to* that total for the street.
   A decision is named by the actions before it: `"[]"` is the first, `"[R1200, C1150]"` after a raise and a call.
+  An all-in is named by what can be called: with 1,100 behind against 900 it is `R900`, and the 200 nobody can call stay out of the pot and of `eqr`; in
+  the `table` that player's `all_in` is false, as 200 are left. Files from before 2027-01-01 (and HRC's) may say `R1100`. Both names, and any amount
+  between, mean the same all-in wherever an action is named: `locks`, `nodes`, `add_branch`, `plots`, exports.
 - **Hand classes:** 169 per-hand arrays use cell order `pair = 14*rank`, `suited = 13*high + low`,
   `offsuit = 13*low + high`, ranks 2=0 .. A=12 (22 is 0, AA is 168). Per-combo arrays have 1326 entries, cards
   `rank*4 + suit` (c d h s), combo `hi*(hi-1)/2 + lo` (the same order as GTO Wizard's).
@@ -352,7 +355,9 @@ The depth for a number of players: `fgs_depth`. FGS's order of work and speed: Â
     theta nash --cash wa-1-3 --stacks 300,300,300,300,300,300 ...    # Washington $1-$3 preset
     theta nash ... --rake 0.05,3 --rake-type nfnd                    # 5% up to 3 chips, no flop no drop
 
-- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`.
+- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`. The cap is the hand's. With side pots Theta
+  takes it from the main pot first, then from the next ones what the cap leaves. That is a choice, as card rooms publish no one rule: GTOpen shares a
+  capped rake among the pots by their size. The total is the same; its way costs the winner of the main pot less and the winner of a side pot more.
 - **Straddles:** `straddle`: `off`, `single`, `double`, `button`.
 - **Splash pots:** `splash` (chips; `--splash`): dead money from the house, won by the hand's winner and raked with
   the pot (section 5, "Splash pots").
@@ -864,16 +869,17 @@ at the node, before and after):
   action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
   actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
   `frequencies`: several actions' shares at once, in `postflop_node`'s order; `null` leaves one to the others, which share what is left of each
-  hand as in the solve. The folds are given out first, to the hands that lose least by them; then the other actions, so that the range gives up
-  as little EV as it can. One action set alone takes the same hands. `preview: true` only answers the `strategy` a nodelock would set, per
-  hand (the app's Nodelock panel shows it).
+  hand as in the solve. The rule, for one action or several: the range gives up as little EV as it can for every number to be met, the fold
+  being one action like the others; suit twins take the same. `preview: true` only answers the `strategy` a nodelock would set, per hand
+  (the app's Nodelock panel shows it).
   **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go
   first, against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to
-  leave there say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it; a nodelocked bet is never
-  filled up. The exploit ladder's overfold and overcall go by it too. A **bet or raise** the solve makes under 3 % of the time has no such
-  rule: `warnings` says how rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range
-  by hand. Which hands call and which raise a bet made under 1 % of the time goes by the EVs of the solve, and `warnings` says that they
-  depend on it. Three players or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
+  leave there say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it. Hands whose bet somebody
+  nodelocked bet as they were set to; the others fill up, and so does play that is only held as solved (`earlier`). The exploit ladder's
+  overfold and overcall go by it too. A **bet or raise** the solve makes under 3 % of the time has no such rule: `warnings` says how
+  rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range by hand. Which hands call
+  and which raise a bet made under 1 % of the time goes by the EVs of the solve, and `warnings` says that they depend on it. Three players
+  or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -920,6 +926,7 @@ at the node, before and after):
   one). Those decisions are listed in `held`.
 - `all_runouts`: the same nodelock (or `unlock`) at this action line under every turn and river card, not only the
   cards of the line (Pio's `lock_line` / `unlock_line`; every runout must have the line). Not with `fit: "exploit"`.
+  With `frequency`, a card on which the player to act has no hand left is left out (`runouts_without_hands`).
 - `unlock_all` removes every nodelock postflop_lock set (and, after `upi` commands on the spot, theirs); a player
   model stays (postflop_play_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
   postflop_incentives call: every decision it changed, earlier play held included), `undo` with `line` that

@@ -881,9 +881,22 @@ impl Engine {
     }
 
     /// [`Engine::node_best_response`] against a range filled up where the opponent hardly ever makes the bet faced
-    /// (`Game::node_best_response_filled`). None: nothing was to be filled.
-    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, threads: usize) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> {
-        self.of_all_hands(path, player, threads, |g| g.node_best_response_filled(path, player, at_least))
+    /// (`Game::node_best_response_filled`), his hands of `as_they_are` (1326) left out of it. None: nothing was to be filled.
+    pub fn node_best_response_filled(&self, path: &str, player: usize, at_least: f32, as_they_are: &[bool], threads: usize) -> Result<Option<ValuesOfHands>, theta_runtime::error::Error> {
+        self.of_all_hands(path, player, threads, |g| {
+            let left_out: Vec<bool> = g.t.hands[1 - player].iter().map(|&(c1, c2)| as_they_are[tp::cards::combo_index(c1, c2)]).collect();
+            g.node_best_response_filled(path, player, at_least, &left_out)
+        })
+    }
+
+    /// Of every hand (1326) of `player` at `path` the first of its suit twins (`Game::first_suit_twins`).
+    pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<usize>, theta_runtime::error::Error> {
+        self.game_at(path, |g| {
+            let at = |h: usize| tp::cards::combo_index(g.t.hands[player][h].0, g.t.hands[player][h].1);
+            let mut first: Vec<usize> = (0..NUM_COMBOS).collect();
+            g.first_suit_twins(path, player)?.iter().enumerate().for_each(|(h, &twin)| first[at(h)] = at(twin as usize));
+            Ok(first)
+        })?
     }
 
     /// What `read` says of `player`'s hands at `path` (rows of values, and weights), laid out over the 1326: NaN and 0 for a hand not in the

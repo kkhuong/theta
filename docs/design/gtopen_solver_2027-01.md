@@ -9,7 +9,7 @@ What explains and teaches (WHY, models, My Hands, Practice, reports) is another 
 - **The rules and payoffs are the same** wherever both can play the spot, but for how a rake cap is shared among side pots. A third count, written for this, agrees with both.
 - **Before the flop Theta's EVs are the closer ones.** Each program's all-in strategy was played with real cards: Theta's EVs were right to about 0.001 bb, GTOpen's to 0.01 bb.
 - **Two faults of Theta's found through GTOpen's change log, both mended.** Neither gave a wrong number for a spot typed correctly.
-- **The best thing to learn from:** it counts a four-player showdown without going through every deal. A wide river took it 0.9 s and Theta 39 s.
+- **The best thing to learn from:** it counts a four-player showdown without going through every deal. A wide river took it 0.2 s and Theta 7.8 s.
 
 ## Numbers
 
@@ -32,7 +32,7 @@ place for everybody, half a blind behind, two players out in one hand, and a sat
 |---|---|---|---|
 | Who may raise again, least raise after a short all-in | facing a full raise, several short ones together count | the same | TDA rules 45-A and 49-A: both |
 | First raise below the minimum | allowed, as a study choice | lifted to the minimum | Theta the rules |
-| Rake cap with side pots | shared among the pots by their size | main pot first, then what the cap leaves | **open.** The total is the same; we found no published rule. Moves a short stack's EV by 0.001 of a blind in our spot |
+| Rake cap with side pots | shared among the pots by their size | main pot first, then what the cap leaves | a choice: the total is the same and we found no published rule. Theta keeps the main pot first. By size, a cap that is reached costs the winner of the main pot less and the winner of the side pot more; below the cap the two ways are one |
 | Big blind's ante | on top of the stack; a stack must be larger than its blind | out of the stack, blind first or ante first | Theta: short big blinds exist |
 | Player all-in before the board | refused (a stack of 0) | played, with its own side pot | Theta |
 | Players out in the same hand | more chips before the hand, higher place; equal: split | the same | both (the usual tournament rule) |
@@ -62,7 +62,7 @@ Every line of their change log since 1.0 that the words *wrong, used to, could, 
 | Stacks of ten million and more (1.83.1) | no: 340 million behind two-way and 31 million three-way give the answer of small chips | counted |
 | Cards of folded players not counted (1.132) | no | counted with real cards |
 | A hand that meets almost nobody showed +7 bb (1.42.1) | no | test |
-| A hand that cannot be there showed an EV (1.73.10) | **small: three-way it says 0**, which reads like an EV. Its weight is 0 in the same answer | counted, not mended |
+| A hand that cannot be there showed an EV (1.73.10) | **had it in one list, mended** (below) | counted, new test |
 | A locked solve never reached its target (1.72.2) | no: a lock that costs 11 chips stops after 50 rounds | counted |
 | Old accuracy on a newer strategy after STOP (1.109.1) | no: a cancel measures once more | read |
 | Models on rounded 16-bit numbers, up to a third of the pot off (1.126.2, 1.124.6) | no: two-way refuses them in 16 bits | read |
@@ -70,17 +70,17 @@ Every line of their change log since 1.0 that the words *wrong, used to, could, 
 | Solving on after a change kept the old average (1.62, 1.72.2) | no | test |
 | Folding not 0 under prizes after the flop (1.78.1) | other scale: Theta shows whole prize money, and $EV against folding beside it | read |
 
-**Two small things met on the way**, neither changes a number, both left as they are:
-- A three-way hand that cannot be dealt (the others need its cards) should show no EV rather than 0. To see it: river Qh9c5d2s7h, ranges `AsAh,KsKh` / `AdAc,KdKc` / `AsKs,AhKd,JJ`; AsKs reads 0.
-- Before the flop an all-in is named by the whole stack where the least raise is more than anybody can call, and by what can be called elsewhere. To see it: push or fold,
-  stacks 7 / 15 / 11 / 9 bb, no ante: after 7 all-in and a fold, the small blind's all-in reads 11, not 9. Saved files hold the name, so a change has to go on reading the old one.
+**Two small things met on the way, mended too** (neither changed a number):
+- A three-way hand that cannot be dealt, because the others need its cards, has no EV now in the players' lists (`hand_evs`); it read 0. At a decision it had none before.
+- An all-in before the flop has one name, what can be called. It was the whole stack where the least raise is more than anybody can call (11 bb over 7 all-in, into 9). Files with the old name
+  open and go on as they are; an older Theta refuses a file with the new one in plain words.
 
 ## Ideas worth having, best first
 
 | | Idea | What it gives | Work | What we have |
 |---|---|---|---|---|
-| 1 | **Four-player showdowns without every deal** (`multiway4/eval.rs`, `pairs.rs`, `ordered.rs`). Weigh each opponent's hand 1 if weaker, t if tied, 0 if stronger: a pot split k ways is then the integral of a polynomial in t, which three values of t give exactly. Running sums by card replace the deals | about 40 times on a wide river; turns and ICM for four become usable | large | brute force; exact, slow |
-| 2 | **Stop before the flop when nobody can gain more than a target** | a small game ends after hundreds of rounds, not thousands; a big one is not stopped too early | small | the gain is computed and shown already |
+| 1 | **Four-player showdowns without every deal:** [how it works](#four-players-without-every-deal) | on a river 3 times (thin ranges) to 37 (wide), on a turn 6 to 14, with prizes about 110; turns and prizes for four become usable | large | exact too, but the three-player count once for every hand of the shortest range |
+| 2 | **Stop before the flop at a target gain, once the frequencies have settled too.** A small gain alone is not enough there (measured by the work on answer quality, January 2027): hands near indifference still move while nobody can gain much | a small game ends after hundreds of rounds, not thousands; a big one is not stopped too early | small to medium | the gain is computed and shown; the settled check exists after the flop |
 | 3 | **Say of a hand "never learned"** apart from "mixed": its strategy sum is 0, so what stands there is the equal split it began with | honest rare lines, which a gain of the whole tree hides | small to medium | part of the work on answer quality |
 | 4 | **Solve a rare line afresh** rather than go on with it: theirs stopped at 0.84 % of the pot with 0.05 % asked | rare spots that reach their accuracy | medium | going on, and `from_start` by hand |
 | 5 | More than three players all-in before the flop | short-stacked tables of 6 to 9 | large | three |
@@ -89,6 +89,23 @@ Every line of their change log since 1.0 that the words *wrong, used to, could, 
 
 **What Theta does better already:** EVs before the flop; players all-in before the board; short blinds and both orders of the ante; any stacks elsewhere; FGS, satellites with a target
 stack; each player's gain and not only one number; two-way speed on the processor.
+
+## Four players without every deal
+
+How it is counted, GTOpen's way and ours, is told in one place: [multiway.md, "Four players"](../reference/multiway.md). Its formulas for a pot were checked against every deal with
+a program of our own ([four_count.mjs](../../results/gtopen_solver_2027-01-01/four_count.mjs): 1,600 hands, the same to 14 digits). These times are from before Theta had it; today's are in
+[three and four players: why GTOpen is quicker](multiway_speed_2027-01.md).
+
+**Measured** (no ante beyond the pot, no rake; both on the processor, 4 cores, release builds, a quiet machine; the middle of three runs in turn, which lay within 8 % of each other, with prizes 15 %; the same tree, decision for decision)
+
+| Spot (30 in the pot, 60 / 15 / 35 / 20 behind, bet 50 % or all-in, raise all-in) | Hands | Iterations | GTOpen | Theta | Theta takes | Left to gain at the end, mean of the four, GTOpen / Theta |
+|---|---|---|---|---|---|---|
+| River, wide | 124 to 175 | 50 | 0.21 s | 7.8 s | 37 times | 0.47 / 0.34 % of the pot |
+| River, middle | 27 to 44 | 100 | 0.066 s | 0.57 s | 8 times | 0.09 / 0.13 % |
+| River, thin | 6 to 10 | 200 | 0.054 s | 0.15 s | 3 times | 0.01 / 0.01 % |
+| Turn, middle | 30 to 44 | 20 | 0.79 s | 10.7 s | 14 times | 1.7 / 1.6 % |
+| Turn, thin | 6 to 10 | 50 | 0.25 s | 1.4 s | 6 times | 0.18 / 0.22 % |
+| River, middle, prizes 50 / 30 / 20 / 10 | 27 to 44 | 20 | 0.060 s | 6.8 s | 110 times | other units |
 
 ## What of theirs not to copy
 
@@ -106,4 +123,4 @@ stack; each player's gain and not only one number; two-way speed on the processo
 
 ## Not checked
 
-Graphics cards (none here). Flop values before the flop under prizes, in either program. Their saves. Times are one run each on a busy machine with 4 cores: good for "about 40 times", not for more.
+Graphics cards (none here). Flop values before the flop under prizes, in either program. Their saves. Four players on a flop: neither was timed.

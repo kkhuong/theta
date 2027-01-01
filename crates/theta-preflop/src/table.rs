@@ -37,6 +37,17 @@ pub struct Table {
     pub to_call: Option<f64>,
     /// The seats that act after the player to act if nobody raises, in order.
     pub still_to_act: Vec<usize>,
+    /// What the player to act can raise to; null where he cannot, or nobody acts.
+    pub raise: Option<Raise>,
+}
+
+/// The totals a player can raise to on this street. An amount below `least` is lifted to it, and one of `all_in` or more is the all-in, in this order:
+/// `least` can be above `all_in`.
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+pub struct Raise {
+    pub least: f64,
+    /// The whole stack, or as much as anybody left can call.
+    pub all_in: f64,
 }
 
 /// A hand followed action by action.
@@ -81,8 +92,7 @@ impl<'a> Line<'a> {
             // (A pack of ranges names no amount.)
             b'C' if token.len() == 1 => self.at.call().actions.last().map(|a| (ActionKind::Call, a.amount, a.all_in)).unwrap(),
             b'C' => amount().map(|x| (ActionKind::Call, x, x >= own))?,
-            // All-in as `Position::raise_to` has it: the whole stack, or as much as anybody left can call.
-            b'R' => amount().map(|x| (ActionKind::Raise, x, x >= (own + before).min(state.max_opponent_total(seat))))?,
+            b'R' => amount().map(|x| (ActionKind::Raise, x, x >= self.at.max_raise))?,
             _ => return Err(wrong("is no action")),
         };
         let paid = match kind {
@@ -137,6 +147,7 @@ impl<'a> Line<'a> {
             then: self.then(),
             to_call: self.at.actor.map(|_| if self.at.can_check() { 0.0 } else { chips(self.at.call().actions.last().map_or(0, |a| a.amount)) }),
             still_to_act,
+            raise: self.at.actor.filter(|_| self.at.can_raise()).map(|_| Raise { least: chips(self.at.min_raise), all_in: chips(self.at.max_raise) }),
         }
     }
 }
@@ -156,6 +167,10 @@ mod tests {
         let t = Line::new(&h).follow("R250, F, F").unwrap().table();
         assert_eq!((t.stacks, t.bets, t.pot, t.to_call, t.then), (vec![1750.0, 2000.0, 1950.0, 1900.0], vec![250.0, 0.0, 50.0, 100.0], 400.0, Some(150.0), Then::Decision));
         assert_eq!(Line::new(&h).follow("R250").unwrap().table().still_to_act, [2, 3]);
+        assert_eq!(Line::new(&h).follow("R250").unwrap().table().raise, Some(Raise { least: 400.0, all_in: 2000.0 }));
+        // All-in for less than a raise, and nothing to raise with.
+        assert_eq!(Line::new(&hand(&[700, 850, 2000], 0)).follow("R700").unwrap().table().raise, Some(Raise { least: 1300.0, all_in: 850.0 }));
+        assert_eq!(Line::new(&hand(&[700, 700, 2000], 0)).follow("R700").unwrap().table().raise, None);
         // The raiser is not asked again.
         assert_eq!(Line::new(&h).follow("F, R250, F, R900, F").err(), None);
         assert_eq!(Line::new(&h).follow("F, R250, F, R900").unwrap().table().still_to_act, Vec::<usize>::new());
