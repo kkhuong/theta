@@ -715,3 +715,67 @@ fn no_frequency_is_fitted_where_no_hand_gets_to() {
     // The hands themselves can be nodelocked there: they play so when the line is taken.
     lock(json!({"handle": "no_hands", "line": "bet 50, raise 60", "strategy": {"AA": [0.0, 1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
 }
+
+/// A runout on which the player has no hand left is left out of `all_runouts`, and the others are nodelocked. (One such runout refused the whole call:
+/// every hand of OOP's here holds the Ah.)
+#[test]
+fn a_runout_without_hands_is_left_out_of_all_runouts() {
+    for fit in ["ev", "scale"] {
+        super::solve(&json!({"handle": "holds_ah", "board": "Kh7d2c9s", "pot": 10, "stack": 30, "oop_range": "AsAh,AhQh", "ip_range": "KK,JJ,T9s",
+            "bets": {"turn": {"bet": "50", "raise": []}, "river": {"bet": "50", "raise": []}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        let ask = |line: &str| json!({"handle": "holds_ah", "line": line, "frequency": {"action": "bet 50", "frequency": 0.4}, "fit": fit, "all_runouts": true, "max_iterations": 0});
+        let out = super::lock::lock(&ask("check, check, 3s")).unwrap_or_else(|e| panic!("{fit}: {e}"));
+        assert_eq!((out.json["paths"].as_array().unwrap().len(), &out.json["runouts_without_hands"]), (47, &json!(["r:0:c:c:Ah"])), "{fit}");
+        assert!(out.text.contains("1 more runout(s) have no hand"), "{}", out.text);
+        assert_eq!(out.json["locked"].as_array().unwrap().len(), 47);
+        spots().remove("holds_ah");
+    }
+}
+
+/// In low memory the last iterate is the strategy, and for a round it can leave a decision without a hand (here the raise that answers a bet of 125 %,
+/// three or four rounds of it): the fit goes on, as ever. (It was refused part way, the spot solved on.)
+#[test]
+fn a_fit_goes_on_over_a_round_without_hands() {
+    let wide = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32";
+    for share in [0.3, 0.5] {
+        super::solve(&json!({"handle": "one_round", "board": "Kh7d2c9s4h", "pot": 10, "stack": 40, "low_memory": true, "oop_range": wide, "ip_range": wide,
+            "bets": {"river": {"bet": "33,75,125", "raise": "60"}}, "max_iterations": 50, "accuracy": 0.0})).unwrap();
+        let out = super::lock::lock(&json!({"handle": "one_round", "line": "bet 125, raise 60", "frequency": {"action": "call", "frequency": share}, "fit": "exploit"}));
+        let out = out.unwrap_or_else(|e| panic!("{share}: {e}"));
+        assert_eq!(out.json["locked"], json!(["r:0:b12.50:b33.50"]), "{share}: {}", out.text);
+        spots().remove("one_round");
+    }
+}
+
+/// A card of a typed path in small letters names the same node as "Ah". (The nodelock went in under "ah", and saving the spot broke off: after that
+/// every call on it failed.)
+#[test]
+fn a_card_in_small_letters_is_the_same_node() {
+    super::solve(&json!({"handle": "small_letters", "board": "Kh7d2c9s", "pot": 10, "stack": 30, "oop_range": "AA,QQ,76s", "ip_range": "KK,JJ,T9s",
+        "bets": {"turn": {"bet": "50", "raise": []}, "river": {"bet": "50", "raise": []}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+    let out = super::lock::lock(&json!({"handle": "small_letters", "line": "r:0:c:c:ah", "strategy": {"QQ": [1.0, 0.0]}, "partial": true, "max_iterations": 0})).unwrap();
+    assert_eq!((&out.json["path"], &out.json["locked"]), (&json!("r:0:c:c:Ah"), &json!(["r:0:c:c:Ah"])));
+    let dir = theta_runtime::tempdir::TempDir::new("small_letters");
+    super::saving::save(&json!({"handle": "small_letters", "save": dir.file("x.theta"), "ante": 0})).unwrap();
+    spots().remove("small_letters");
+}
+
+/// A spot on which a call broke off inside Theta says so, in every later call; a new solve under its name goes.
+#[test]
+fn a_spot_left_half_changed_says_so() {
+    let ask = json!({"handle": "broken", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "max_iterations": 10, "accuracy": 0.0});
+    super::solve(&ask).unwrap();
+    let spot = get("broken").unwrap();
+    let broke = std::thread::spawn(move || {
+        let _spot = spot.lock().unwrap();
+        panic!("for the test");
+    });
+    assert!(broke.join().is_err());
+    for _ in 0..2 {
+        let why = super::node(&json!({"handle": "broken", "line": ""})).err().unwrap();
+        assert!(why.contains("broke off with an error inside Theta"), "{why}");
+    }
+    super::solve(&ask).unwrap();
+    super::node(&json!({"handle": "broken", "line": ""})).unwrap();
+    spots().remove("broken");
+}

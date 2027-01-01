@@ -17,6 +17,7 @@
 use super::aim::Goal;
 use super::aside::Aside;
 use super::lock::is_card;
+use theta_postflop::settle::range_frequencies_by_row;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind as Does};
 use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
@@ -149,8 +150,8 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
     let actions = spot.actions(path)?;
     let strat = spot.strategy(path)?;
     let range = spot.range(player, path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-    let all: Vec<usize> = (0..NUM_COMBOS).collect();
-    let freq: Vec<f64> = (0..actions.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &all)).unwrap_or(0.0)).collect();
+    // (No hand gets there: no frequencies, which is not 0 %.)
+    let freq = Some(range_frequencies_by_row(&strat, &range)).filter(|f| !f.is_empty()).unwrap_or_else(|| vec![f64::NAN; actions.len()]);
     let mut grid = Grid::new();
     if classes {
         for c in grid_classes() {
@@ -605,6 +606,22 @@ fn ladders(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A decision no hand gets to has no frequencies: that is not 0 % of each action.
+    #[test]
+    fn no_hands_have_no_frequencies() {
+        super::super::solve(&json!({"handle": "ladder_without_hands", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ",
+            "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+        super::super::lock::lock(&json!({"handle": "ladder_without_hands", "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+        let spot = get("ladder_without_hands").unwrap();
+        let mut spot = spot.lock().unwrap();
+        for (line, hands) in [("bet 50, raise 60", false), ("check", true)] {
+            let path = resolve(&mut spot, line).unwrap().0;
+            assert!(played(&freqs(&mut spot, &path, false).unwrap()).iter().all(|p| p.frequency.is_some() == hands), "{line}");
+        }
+        drop(spot);
+        super::super::spots().remove("ladder_without_hands");
+    }
 
     #[test]
     fn two_ladders_in_one_second_have_a_folder_each() {

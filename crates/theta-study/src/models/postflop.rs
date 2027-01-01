@@ -160,8 +160,7 @@ fn line_of(path: &str, first_street: usize) -> (Vec<(&str, usize)>, usize) {
     let mut cards = first_street;
     let mut line = Vec::new();
     for t in path.split(':').skip(2) {
-        // A dealt card is a rank and a suit ("2c"); actions are "c", "f" or "b" and an amount.
-        if t.len() == 2 && t.ends_with(['c', 'd', 'h', 's']) {
+        if theta_postflop::cards::is_card_name(t) {
             cards += 1;
         } else {
             line.push((t, cards));

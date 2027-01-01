@@ -4,6 +4,7 @@
 //! The 2-way engine's operations name decisions as Pio does: `r:0:c:b30:c:7h:c:b90`, `c` for check and call, a bet by the player's chips over all streets. [`to_file`] and
 //! [`from_file`] go between the two; the 3+ way engine's own names are the file's.
 
+use crate::cards::is_card_name as is_card;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 
@@ -45,8 +46,6 @@ pub fn chips(x: f64) -> String {
 fn number(token: &str) -> Result<f64, Error> {
     token[1..].parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| err!("no bet: {token}"))
 }
-
-use crate::cards::is_card_name as is_card;
 
 /// `x` to the last decimal a name has: the engine's name of a bet is of all streets' chips and the file's of this street's, and one has to follow from the
 /// other also where an amount has no end (a third of a blind).

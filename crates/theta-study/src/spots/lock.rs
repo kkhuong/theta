@@ -656,7 +656,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if a.fit.as_deref() == Some("exploit") && !a.unlock && !spot.fast {
         return Err("fit \"exploit\" needs a spot solved with theta's kernel (algorithm \"theta\", the default), not one of Pio's algorithms: choose fit \"ev\" or \"scale\"".into());
     }
-    let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
+    let mut targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
     // Of a lock of Pio's commands only one thing: `unlock` takes away just that lock.
     let raw = spot.fast && a.unlock && spot.engine.may_edit_locks().is_err();
     if raw {
@@ -677,6 +677,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut fit = None;
     let mut short = None;
     let mut edit = Edit::new();
+    let mut left_out = Vec::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
     let applied = (|| -> Result<(), String> {
@@ -696,6 +697,11 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 }
                 set_listed(&mut spot.kept.locked, t, false);
                 set_listed(&mut spot.kept.held, t, false);
+                continue;
+            }
+            // A runout on which the player has no hand left has no share to set.
+            if a.frequency.is_some() && targets.len() > 1 && !exploit::some_hand_gets_to(&mut spot, t)? {
+                left_out.push(t.clone());
                 continue;
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
@@ -732,7 +738,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             // Set on purpose now: no longer only earlier play kept as solved.
             set_listed(&mut spot.kept.held, t, false);
         }
-        Ok(())
+        if left_out.len() == targets.len() { Err(exploit::no_hand_gets_to(&path)) } else { Ok(()) }
     })();
     if let Err(e) = applied {
         for prior in edit.nodes.iter().rev() {
@@ -741,6 +747,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         return Err(e);
     }
     edit.commit(&mut spot);
+    targets.retain(|t| !left_out.contains(t));
     let again = Again { accuracy: a.accuracy, accuracy_of: a.accuracy_of, max: a.max_iterations };
     let run = spot.solve_again(again, |s, to| run_solver(s, to.accuracy, to.max, a.check_every, Some(&a.handle)))?;
     if a.max_iterations == Some(0) {
@@ -764,6 +771,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Some(w) = &run.settle_warning {
         text.push_str(&format!("\n{}", w.text()));
     }
+    if !left_out.is_empty() {
+        text.push_str(&format!("\n{} more runout(s) have no hand of the player to act: nothing to nodelock there", left_out.len()));
+    }
     if blind > 0 {
         text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
     }
@@ -772,6 +782,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                          "before": before, "after": after, "compare": compare, "node": node.json});
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
+    }
+    if !left_out.is_empty() {
+        out["runouts_without_hands"] = json!(left_out);
     }
     let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut text));
     out["run"] = json!(run);
