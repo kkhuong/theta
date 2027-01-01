@@ -48,6 +48,13 @@ export function playerName(who, names) {
   return names?.[k] || String(who).toUpperCase();
 }
 
+/** @type {Record<string, string>} */
+const WORDS = { f: 'fold', x: 'check', c: 'call', allin: 'all-in' };
+/** An action of a ladder in words; a size stays b33 or r55. @param {string | null | undefined} short */
+export const actionWord = (short) => WORDS[short ?? ''] ?? String(short ?? '');
+/** A line of a ladder in words: "OOP x, IP b33" is "BB check, BTN b33"; the first decision has no line. @param {string | null | undefined} line @param {import('./simsmodel.js').Pos | null} names */
+export const lineWords = (line, names) => (!line || line === 'root' ? 'first decision' : line.split(', ').map((step) => { const [who, ...act] = step.split(' '); return `${/^(oop|ip)$/i.test(who) ? playerName(who, names) : who} ${actionWord(act.join(' '))}`; }).join(', '));
+
 /** Leaks the decision allows: overfold / overcall need a fold and a call; the others a bet or raise.
  *  @param {Array<{ action: string }> | null | undefined} actions */
 export function leaksFor(actions) {

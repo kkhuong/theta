@@ -252,7 +252,7 @@ impl Ladder {
     }
 }
 
-fn of_a_file(mut l: Ladder) -> Ladder {
+pub(super) fn of_a_file(mut l: Ladder) -> Ladder {
     (l.save_to, l.created) = (None, l.created / 86_400 * 86_400);
     l.rows.iter_mut().for_each(|r| r.file = None);
     l
