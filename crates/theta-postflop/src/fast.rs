@@ -777,6 +777,17 @@ pub(crate) fn regret_match_into(regrets: &[f32], n: usize, out: &mut [f32]) {
     crate::simd::regret_match_fused(regrets, n, &mut denom, out);
 }
 
+/// Each action's share of a hand's positive numbers (`actions` rows of `hands`), even shares where it has none: regret matching, and the average strategy of
+/// sums read from a file or a rounded row. Nothing for a decision without actions or hands.
+pub fn positive_shares(numbers: &[f32], actions: usize, hands: usize) -> Vec<f32> {
+    assert_eq!(numbers.len(), actions * hands, "a number for every action and hand");
+    let mut shares = vec![0f32; numbers.len()];
+    if !numbers.is_empty() {
+        regret_match_into(numbers, hands, &mut shares);
+    }
+    shares
+}
+
 fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) {
     let mut rt = Buf::copy_of(rt);
     let mut ro = Buf::copy_of(ro);
@@ -927,6 +938,32 @@ mod tests {
     /// A NaN payoff on one line shows in the 2-way exploitability, f32 and 16-bit, at the start and midway. The
     /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
     /// and a stop rule `exploitability <= target` was met.
+    /// A hand's shares written out, as the multiplayer solver, the saves and the sizing search each had them until 2027-01-01: regret matching and the
+    /// average strategy give these bits, whatever the numbers (below 0, both zeros, none above 0, too small for `1 / sum`).
+    #[test]
+    // (`+ 0.0`: a share of nothing is 0, never -0.)
+    fn shares_are_those_written_out_hand_by_hand() {
+        let kinds = [0.0f32, -0.0, 1.0, -3.5, 1e-45, 3e-39, 0.1, 7.3e8, -1e-45, 2.0 / 3.0];
+        for (actions, hands) in [(1, 1), (2, 7), (3, 64), (5, 331)] {
+            let numbers: Vec<f32> = (0..actions * hands).map(|i| kinds[(i * 7919 + i / 10) % kinds.len()] * (1.0 + (i % 13) as f32 / 7.0)).collect();
+            let sums: Vec<f32> = numbers.iter().map(|x| x.abs()).collect();
+            let written_out = |from: &[f32]| -> Vec<u32> {
+                let share = |i: usize| {
+                    let total = (0..actions).fold(0f32, |t, a| t + from[a * hands + i % hands].max(0.0));
+                    if total > 0.0 { from[i].max(0.0) / total } else { 1.0 / actions as f32 }
+                };
+                (0..actions * hands).map(|i| (share(i) + 0.0).to_bits()).collect()
+            };
+            let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&positive_shares(&numbers, actions, hands)), written_out(&numbers), "regrets, {actions} x {hands}");
+            let mut average = vec![0f32; sums.len()];
+            average_into(&sums, hands, &mut average);
+            assert_eq!(bits(&average), written_out(&sums), "sums, {actions} x {hands}");
+            assert_eq!(bits(&positive_shares(&sums, actions, hands)), written_out(&sums), "sums as shares");
+        }
+        assert!(positive_shares(&[], 3, 0).is_empty() && positive_shares(&[], 0, 4).is_empty());
+    }
+
     #[test]
     fn a_nan_payoff_reaches_the_exploitability() {
         fn break_first_fold(n: &mut Node) -> bool {

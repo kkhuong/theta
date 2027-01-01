@@ -75,3 +75,11 @@ Rounds: unchanged (-2.9 to +0.0 %). The last mend: two players' turn check was 2
 
 **What could have broken, and what notices** (each put in on purpose): a best answer that deviates where a hand's play is fixed (both comparisons fail); suit twins that an opponent plays apart, not measured on their own (nine tests fail
 for two players, five for three and more).
+
+# A hand's strategy from its numbers, once
+
+Regret matching and the average strategy (a hand's positive numbers over their total, even shares where there is none) were written out in the multiplayer solver (two), the saves, the warm start, the search for a bet's size and
+theta-play's matrix game (two). All use `fast.rs: regret_match_into` or `average_into` now, `positive_shares` where a new vector is wanted. The same bits: the formula written out by hand is the test (numbers below 0, both zeros, nothing above 0, too
+small for `1 / total`), and `cpu_speed` gives landing 3's for two and three players. Three players' rounds take the same time (-1.1 to +0.4 %).
+
+Apart on purpose: `solver.rs: regret_match, average` multiply by `1 / total`, so their last bit differs; the f64 walks and the Pio session read them.

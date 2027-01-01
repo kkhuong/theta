@@ -27,6 +27,7 @@ use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use std::ops::Deref;
 use crate::cards::Card;
 use crate::street_sizes::StreetSizes;
+use crate::solver::fast::{average_into, regret_match_into};
 
 pub const UNIT: i64 = 100;
 
@@ -361,7 +362,7 @@ impl crate::street::Decision for ActionNode {
             // Low-memory mode (`Game::set_last_iterate`): no sums, the current strategy.
             to.copy_from_slice(&self.average_strategy(hands));
         } else {
-            crate::solver::fast::average_into(sums, hands, to);
+            average_into(sums, hands, to);
             crate::street::play_locked(self, hands, to);
         }
     }
@@ -557,14 +558,14 @@ impl ActionNode {
         let r = self.regrets_f32();
         let mut s = Buf::zeroed(r.len());
         if self.pred.is_empty() {
-            crate::multiway::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+            regret_match_into(&r, nh, &mut s);
         } else {
             // Predictive CFR+: regret-match the regrets plus the last instantaneous regrets.
             let mut rp = Buf::uninit(r.len());
             for ((o, a), b) in rp.iter_mut().zip(r.iter()).zip(&self.pred) {
                 *o = a + b;
             }
-            crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+            regret_match_into(&rp, nh, &mut s);
             // The prediction is not in the stored rows.
             if let Some(t) = &self.twins {
                 t.tie(&mut s);
@@ -598,7 +599,7 @@ impl ActionNode {
             .collect();
         let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
         let mut s = Buf::zeroed(r.len());
-        crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+        regret_match_into(&rp, nh, &mut s);
         // The prediction and its step are not in the stored rows.
         if let Some(t) = &self.twins {
             t.tie(&mut s);
@@ -613,11 +614,12 @@ impl ActionNode {
         // Low-memory mode (`Game::set_last_iterate`): no sums, the current strategy.
         if sum.is_empty() && !r.is_empty() {
             let mut s = vec![0f32; r.len()];
-            crate::multiway::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+            regret_match_into(&r, nh, &mut s);
             self.apply_lock(&mut s);
             return s;
         }
-        let mut s = crate::multiway::solver::average(&sum, self.actions.len(), nh);
+        let mut s = vec![0f32; sum.len()];
+        average_into(&sum, nh, &mut s);
         self.apply_lock(&mut s);
         s
     }

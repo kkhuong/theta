@@ -18,6 +18,7 @@ use crate::deals::{Clash, NoDeal};
 use crate::lock_error::LockError;
 use crate::tree::NoNode;
 use theta_runtime::err;
+pub use fast::positive_shares;
 pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;

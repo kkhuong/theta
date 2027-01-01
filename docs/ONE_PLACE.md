@@ -71,7 +71,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth` to compare and grade (by the hand's best later play), `action_values` to put a hand's actions in order for a nodelock (its own EVs, the best play only where one is missing)
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
-- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, theta-play matrix.rs, solver.rs, decisions.rs
+- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/fast.rs: positive_shares` (a new vector), `regret_match_into`, `average_into` (into a row, for the walks). Apart on purpose: `solver.rs: regret_match, average` of the f64 walks and the Pio session (times `1 / total`: another last bit)
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies, range_frequencies_by_row` (empty: no hand is there, which is not 0 %)
 - a hand's strategy before the flop as it is shown, none for a hand never dealt there: `theta-preflop/src/mc/view.rs: shown, NOT_SOLVED, or_nothing`; the mean of those that
   have one, and the share without: `theta-preflop/src/mc/view.rs: mean_of_the_solved, without_strategy, share_of, share_of_classes`; in an answer: `theta-api/src/nash/unsolved.rs: Unsolved`

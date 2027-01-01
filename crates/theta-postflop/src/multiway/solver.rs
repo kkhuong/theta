@@ -1279,35 +1279,6 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool, st: &mut Store) -> u
 /// Below this much work a subtree runs on one thread (rayon task overhead dominates).
 pub(super) const PAR_WORK: u64 = 200_000;
 
-/// Regret matching: `[action * n + hand]`.
-pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
-    // Row-wise (action-major) so the loops vectorise.
-    let mut denom = Buf::zeroed(n);
-    for (orow, rrow) in out.chunks_exact_mut(n).zip(regrets.chunks_exact(n)).take(acts) {
-        for ((o, &r), dn) in orow.iter_mut().zip(rrow).zip(denom.iter_mut()) {
-            *o = r.max(0.0);
-            *dn += *o;
-        }
-    }
-    let uniform = 1.0 / acts as f32;
-    for orow in out.chunks_exact_mut(n).take(acts) {
-        for (o, &dn) in orow.iter_mut().zip(denom.iter()) {
-            *o = if dn > 0.0 { *o / dn } else { uniform };
-        }
-    }
-}
-
-pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
-    let mut out = vec![0f32; sum.len()];
-    for h in 0..n {
-        let s: f32 = (0..acts).map(|a| sum[a * n + h]).sum();
-        for a in 0..acts {
-            out[a * n + h] = if s > 0.0 { sum[a * n + h] / s } else { 1.0 / acts as f32 };
-        }
-    }
-    out
-}
-
 pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
     let term = ctx.terminal(t, trav, reach, board);
     let route = ctx.route(t.pay as usize, trav, &term);
