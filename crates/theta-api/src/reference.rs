@@ -57,7 +57,7 @@ pub fn topic(name: &str) -> Result<Output, String> {
 /// The arguments below a schema: its properties, those of its variants and those of an array's items, each name once (the
 /// first that says what it is).
 fn arguments(schema: &Value) -> Vec<(&str, &Value)> {
-    let own = schema.get("properties").and_then(Value::as_object).into_iter().flatten().map(|(name, property)| (name.as_str(), property));
+    let own = properties(schema).into_iter().flatten().map(|(name, property)| (name.as_str(), property));
     let below = variants(schema).into_iter().flatten().chain(schema.get("items")).flat_map(arguments);
     let mut found: Vec<(&str, &Value)> = Vec::new();
     for (name, property) in own.chain(below) {
@@ -75,7 +75,7 @@ fn overview(out: &mut String, schema: &Value) {
     let required = required(schema);
     for (name, property) in arguments(schema) {
         let must = if required.contains(&name) { ", required" } else { "" };
-        let default = property.get("default").map_or(String::new(), |d| format!(", default {}", short(d, 60)));
+        let default = default_of(property).map_or(String::new(), |d| format!(", default {d}"));
         let about = description(property);
         let _ = writeln!(out, "  {name} ({}{must}{default}): {}", type_of(property).replace("\\|", "|"), first_sentence(&about));
     }
@@ -114,7 +114,7 @@ pub fn markdown() -> String {
 /// The table of an object's properties, then a section for each property that has variants or
 /// fields of its own.
 fn object(out: &mut String, schema: &Value, level: &str) {
-    let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
+    let Some(properties) = properties(schema) else {
         out.push_str("No arguments.\n");
         return;
     };
@@ -130,7 +130,7 @@ fn object(out: &mut String, schema: &Value, level: &str) {
             "| `{name}` | {} | {} | {} | {} |",
             cell(&type_of(property)),
             if required.contains(&name.as_str()) { "yes" } else { "" },
-            property.get("default").map_or(String::new(), |d| cell(&format!("`{}`", short(d, 60)))),
+            default_of(property).map_or(String::new(), |d| cell(&format!("`{d}`"))),
             cell(&description(property)),
         );
     }
@@ -159,7 +159,7 @@ fn nested(out: &mut String, name: &str, property: &Value, level: &str) {
             }
             fields(out, variant);
         }
-    } else if target.get("properties").and_then(Value::as_object).is_some_and(|p| !p.is_empty()) {
+    } else if properties(target).is_some_and(|p| !p.is_empty()) {
         let _ = writeln!(out, "{level}# `{name}`{of_array}: fields\n");
         fields(out, target);
     }
@@ -167,7 +167,7 @@ fn nested(out: &mut String, name: &str, property: &Value, level: &str) {
 
 /// The fields of an object nested in an argument, as a table without further sections.
 fn fields(out: &mut String, schema: &Value) {
-    let Some(properties) = schema.get("properties").and_then(Value::as_object) else { return };
+    let Some(properties) = properties(schema) else { return };
     let required = required(schema);
     let shown: Vec<(&String, &Value)> = properties.iter().filter(|(_, p)| p.get("const").is_none()).collect();
     if shown.is_empty() {
@@ -180,11 +180,19 @@ fn fields(out: &mut String, schema: &Value) {
             "| `{name}` | {} | {} | {} | {} |",
             cell(&type_of(property)),
             if required.contains(&name.as_str()) { "yes" } else { "" },
-            property.get("default").map_or(String::new(), |d| cell(&format!("`{}`", short(d, 60)))),
+            default_of(property).map_or(String::new(), |d| cell(&format!("`{d}`"))),
             cell(&description(property)),
         );
     }
     out.push('\n');
+}
+
+fn properties(schema: &Value) -> Option<&serde_json::Map<String, Value>> {
+    schema.get("properties").and_then(Value::as_object)
+}
+
+fn default_of(property: &Value) -> Option<String> {
+    property.get("default").map(|value| short(value, 60))
 }
 
 fn required(schema: &Value) -> Vec<&str> {

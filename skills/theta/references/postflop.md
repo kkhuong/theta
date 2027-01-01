@@ -31,6 +31,9 @@ jq -c '[.actions[].label] as $a | .grid.KTs | {actions: $a, strategy, action_ev,
   Compare actions with each other, and give the player the difference: "calling is 2bb better than folding".
 - Say where the two sat (`"seats": {"oop": "BB", "ip": "BTN"}` with `big_blind`), and the cards of the players who folded are counted in.
 
+**A close call needs a tighter solve.** The measure is the whole range's; one hand's EV can be off by more. For a bluff-catch or any decision that looks close, solve the river again with a much smaller `accuracy`:
+it costs next to nothing there, and the difference often shrinks to zero. Then it is a tie, and the read decides.
+
 ## Which street to start on
 
 Start at the street of the question if you can name both ranges **as they are now**: after the flop went check, check the button no longer holds the hands it would have
@@ -56,7 +59,8 @@ theta call postflop_solve @from-here.json
 ```
 
 From a flop the first solve takes minutes and gigabytes, so estimate; on a busy computer it can take twice the estimate, and `time_limit` is looked at only now and then. `converged` false: say that the ranges
-are rough. **If only a few combos get there, theory hardly plays this line**, and the opponent's real range is another one: say that, and solve again with the range the player gives.
+are rough. **If theory plays this line seldom** (he bets most of his hands there, or only a few combos arrive), people who play it more
+often arrive with other hands. Say so, and solve again with the range the player gives, or a wider one of yours, to show what it changes.
 
 Ranges nobody can name: take them from a preflop solve ([preflop.md](preflop.md)), or write ordinary ones and say them.
 
@@ -73,13 +77,17 @@ Solve, lock what he does, and Theta solves again with the other player's best an
 ```sh
 api=http://127.0.0.1:8787/api
 curl -s $api/postflop_solve -d "$(jq -c '. + {handle: "read"}' river.json)" | jq -r .text
-# he bets the river only half as often as he should
+# he bets this river 30 % of the time
 curl -s $api/postflop_lock -d '{"handle": "read", "line": "check", "frequency": {"action": "bet 75", "frequency": 0.3}}' | jq -r .text
 curl -s $api/postflop_node -d '{"handle": "read", "line": "check, bet 75"}' | jq -c '.result.grid.KTs'
 # gives: result.grid.KTs.strategy result.grid.KTs.action_ev
 curl -s $api/postflop_lock -d '{"handle": "read", "undo_all": true}' | jq -r .text
-# he never bluffs these hands: one number per action of postflop_node, in its order
-curl -s $api/postflop_lock -d '{"handle": "read", "line": "check", "strategy": {"QJs": [1, 0], "JTs": [1, 0], "65s": [1, 0], "T8s": [1, 0]}}' | jq -r .text
+# he bluffs half as often as he should: each bluff keeps half of its bets, the rest goes to the check (0 in place of 0.5: no bluffs)
+curl -s $api/postflop_node -d '{"handle": "read", "line": "check"}' > bettor.json
+# gives: result.actions[].label result.grid.JTs.strategy
+jq -c --argjson keep 0.5 --arg bluffs "QJs JTs 65s T8s" '.result.grid as $grid | {handle: "read", line: "check", strategy: ([$bluffs | split(" ")[]
+  | {key: ., value: ($grid[.].strategy | [1 - $keep * (.[1:] | add)] + [.[1:][] * $keep])}] | from_entries)}' bettor.json > half.json
+curl -s $api/postflop_lock -d @half.json | jq -r .text
 curl -s $api/postflop_lock -d '{"handle": "read", "undo_all": true}' | jq -r .text
 # he folds 60 % to the bet, and checks the same hands as before
 curl -s $api/postflop_lock -d '{"handle": "read", "line": "check, bet 75", "earlier": "player", "frequency": {"action": "fold", "frequency": 0.6}}' | jq -r .text
@@ -91,7 +99,8 @@ curl -s $api/postflop_close -d '{"handle": "read"}' > /dev/null
 - **A frequency alone keeps his range balanced**: Theta chooses which hands change so that he loses least. "He bluffs too little" is about which hands, so lock the bluffs with `strategy`; that changes the answer far more.
 - **`"earlier": "player"` keeps what the same player did before this decision.** Without it the whole hand is solved again: a caller who must fold too much checks other hands,
   and the spot you locked is no longer the one you asked about. Use it whenever the locked decision is not his first, and read the frequency back.
-- `strategy` names some hands; the others of that decision keep their solved play (`"partial": true` lets them adapt). To take away half his bluffs, give each bluff half its solved frequency.
+- `strategy` names some hands; the others of that decision keep their solved play (`"partial": true` lets them adapt). It takes one number per action of `postflop_node`, in its order;
+  there may be an all-in among them that you did not ask for.
 - `action_ev` is `null` for an action nobody takes any more.
 - Tell theory first, then the answer to the leak, then how sure the read has to be: with half the leak, is it still right?
 - "What if he folds 60 %?" with a bluff: first the arithmetic (SKILL.md), then this for the whole range.

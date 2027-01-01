@@ -64,7 +64,7 @@ Start with the quick way. Solve exactly when the two best actions are close, or 
 
 **Before a solve that may take over a minute, estimate it** (`estimate_only`: sampled ranges and everything after the flop; push or fold has none and takes seconds with
 three players, up to a minute with a full table), tell the player time and memory, and wait for a yes unless
-they already said to go ahead. Offer the cheaper form beside it: fewer bet sizes, a later street, a looser accuracy.
+they already said to go ahead. A busy computer takes twice the estimate. Offer the cheaper form beside it: fewer bet sizes, a later street, a looser accuracy.
 
 Arithmetic needs no solve. With pot P before the bet and bet B: a call needs B / (P + 2B) equity, and a bluff with no equity needs folds
 B / (P + B) of the time and earns f × P − (1 − f) × B when they fold f of the time. Under ICM the price is higher: [preflop.md](references/preflop.md).
