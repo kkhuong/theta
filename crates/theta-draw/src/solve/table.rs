@@ -104,6 +104,16 @@ impl TableSpec {
         Self { max_bets: 8, ..Self::whole_hand(2, 200, 1) }
     }
 
+    /// How the rows of a file are to be read: the rules by which a [`View`] is made, and what a row holds. Raise it with
+    /// any change to them; `views_are_made_as_they_always_were` fails until then. In version 1:
+    /// - seats count from the button; in a grouped crowd after the first draw, from the first to act, and with more than
+    ///   three in, the others are sorted by what shows of them;
+    /// - a pot (without the chips that live seats show) of `b` big blinds is step `round(ln(b) / ln(1 + step))`;
+    /// - `behind` is a stack at the start of the round, at most what can still be bet;
+    /// - a row has one list of kinds per bet, in the order fold, check, call, bet, raise of those allowed, or two for a
+    ///   draw: standing pat, and the draw the file offers the hand. Kinds are numbered by strength, then cards drawn.
+    const VIEW_RULES: u32 = 1;
+
     /// The game and what is remembered of it, in words and numbers that stay the same when the program changes. Files
     /// carry it: two trainings are the same one only if it is the same.
     pub fn describe(&self) -> String {
@@ -123,7 +133,7 @@ impl TableSpec {
             concat!(
                 r#"{{"game":"badugi","betting":"fixed limit","table":"{}-max","stacks":{:?},"button":{},"#,
                 r#""blinds":[{},{}],"limits":[{},{}],"ante":0,"bets_a_round":{},"heads_up_event":{},"draws":{},"#,
-                r#""most_cards_a_draw":{},"values":"chips","seats":"{}","two_way":{},"multiway":{}}}"#
+                r#""most_cards_a_draw":{},"values":"chips","seats":"{}","two_way":{},"multiway":{},"view_rules":{}}}"#
             ),
             s.stacks.len(),
             s.stacks,
@@ -139,6 +149,7 @@ impl TableSpec {
             crowd,
             detail(&self.two_way),
             detail(&self.multiway),
+            Self::VIEW_RULES,
         )
     }
 
@@ -154,7 +165,7 @@ impl TableSpec {
         let crowd = if small { Crowd::Exact } else { Crowd::Grouped };
         let two_way = Detail { pots: Pots::Steps(25), bettor: true };
         let multiway = Detail { pots: Pots::Steps(50), bettor: small };
-        Self { crowd, two_way, multiway, batch: if small { 4 } else { 20 }, ..Self::whole_hand(players, DEEP_STACK, 1) }
+        Self { crowd, two_way, multiway, batch: if small { 4 } else { 10 }, ..Self::whole_hand(players, DEEP_STACK, 1) }
     }
 }
 
@@ -164,7 +175,8 @@ enum Seen {
     /// No such seat, or folded.
     Gone,
     In {
-        /// Chips put in this round; in a [`Crowd::Grouped`] one, whether the seat owes any.
+        /// Chips put in this round. In a crowd looked at less closely: bets to pay for the player to act, and for the
+        /// others 1 if they owe any.
         put: u32,
         acted: bool,
         /// Cards drawn on the latest draw.
@@ -208,6 +220,11 @@ impl Seats {
         let live: Vec<usize> = (1..=n).map(|i| (h.button() + i) % n).filter(|&s| !h.folded(s)).collect();
         let crowded = spec.crowd == Crowd::Grouped && live.len() > 2;
         let to_come = Street::ALL[round + usize::from(draw)..].iter().map(|&s| h.stakes().bet(s)).sum::<u32>() * u32::from(spec.max_bets);
+        let owes = |s: usize, put: u32| {
+            let chips = h.bet_to().saturating_sub(put);
+            // The player to act sees the price, in bets; of the others, whether they still have one to pay.
+            if h.actor() == Some(s) { chips.div_ceil(h.stakes().bet(h.street())) } else { u32::from(chips > 0) }
+        };
         let most = if live.len() > 4 && h.street() != Street::PreDraw { 1 } else { 2 };
         let look = |s: usize| {
             let put = if draw { 0 } else { h.street_put(s) };
@@ -217,7 +234,7 @@ impl Seats {
                 _ => NOTHING,
             };
             Seen::In {
-                put: if crowded && !draw { u32::from(put < h.bet_to()) } else { put },
+                put: if crowded && !draw { owes(s, put) } else { put },
                 acted: h.has_acted(s),
                 drew: if crowded && drew != NOTHING { drew.min(most) } else { drew },
                 all_in: h.stacks()[s] == 0,
@@ -256,7 +273,8 @@ impl View {
         let Seats { places, seen, crowded } = Seats::of(h, spec);
         let draw = h.phase() == Phase::Drawing;
         let round = h.street().index();
-        let before = h.pot() - if draw { 0 } else { (0..h.n()).map(|s| h.street_put(s)).sum() };
+        // Chips of this round still show at the seats, but for those who folded.
+        let before = h.pot() - if draw { 0 } else { (0..h.n()).filter(|&s| !h.folded(s)).map(|s| h.street_put(s)).sum() };
         let past = if draw { Some(round) } else { round.checked_sub(1) };
         let live = (0..h.n()).filter(|&s| !h.folded(s)).count();
         let detail = if live > 2 { spec.multiway } else { spec.two_way };
@@ -485,6 +503,10 @@ impl TableTrainer {
 
     pub fn passes(&self) -> u64 {
         self.iters
+    }
+
+    pub fn spec(&self) -> &TableSpec {
+        &self.spec
     }
 
     /// Groups of hands that share a strategy.
@@ -1071,6 +1093,29 @@ mod tests {
         assert_eq!(button, View::from_bytes(&button.to_bytes()));
     }
 
+    /// The bytes of the views of many lines at every table size. If this fails, files of earlier trainings would be read
+    /// wrongly: raise `VIEW_RULES`, and keep a way to read the old ones.
+    #[test]
+    fn views_are_made_as_they_always_were() {
+        let mut sum = 0u64;
+        for players in 2..=6 {
+            let spec = TableSpec::kept(players);
+            let mut rng = Rng::new(players as u64);
+            for _ in 0..400 {
+                let mut h = Hand::start(spec.setup.clone()).unwrap();
+                while let Some(v) = View::of(&h, &spec) {
+                    sum = sum.rotate_left(5) ^ super::super::blueprint::checksum(&v.to_bytes());
+                    assert_eq!(View::from_bytes(&v.to_bytes()), v);
+                    let b = bets(&h, &spec);
+                    // Folds are rarer than the rest, so that crowds get to the end too.
+                    let a = if b.is_empty() { Act::Draw(rng.below(4) as u8) } else { Act::Bet(b[if b.len() > 1 && rng.below(5) > 0 { 1 + rng.below(b.len() - 1) } else { 0 }]) };
+                    h = after(&h, a);
+                }
+            }
+        }
+        assert_eq!(sum, 2710232872248152650);
+    }
+
     #[test]
     fn lines_that_cost_or_leave_different_chips_are_kept_apart() {
         let at = |spec: &TableSpec, line: &[BetAction]| {
@@ -1081,6 +1126,23 @@ mod tests {
         // The big blind facing a raise, and facing a raise of a raise.
         let four = TableSpec::deep(4);
         assert_ne!(at(&four, &[Call, Raise, Fold]), at(&four, &[Raise, Raise, Fold]));
+        // After the first draw: one bet to pay, and two, with the same last raise.
+        let price = |line: &[BetAction]| {
+            let mut h = Hand::start(four.setup.clone()).unwrap();
+            while h.street() == Street::PreDraw {
+                let a = match h.phase() {
+                    Phase::Drawing => Act::Draw(1),
+                    _ if h.legal_bets().contains(&BetAction::Check) => Act::Bet(BetAction::Check),
+                    _ => Act::Bet(Call),
+                };
+                h = after(&h, a);
+            }
+            View::of(&line.iter().fold(h, |h, &b| after(&h, Act::Bet(b))), &four).unwrap()
+        };
+        use BetAction::{Bet, Check};
+        assert_ne!(price(&[Bet, Call, Raise, Fold]), price(&[Check, Bet, Raise, Fold]));
+        // Chips of a player who folded this round are in the pot.
+        assert_eq!(at(&TableSpec::whole_hand(3, 400, 1), &[Raise, Fold]).pot, 5);
         // Short stacks show; deep ones do not.
         let stacks = |chips: u32, more: u32| {
             let mut spec = TableSpec::whole_hand(3, 400, 1);

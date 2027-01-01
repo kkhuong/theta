@@ -300,7 +300,7 @@ mod tests {
     #[test]
     fn a_table_is_read_by_the_names_of_its_seats() {
         let mut t = TableTrainer::new(TableSpec::whole_hand(3, 400, 1)).unwrap();
-        t.train(12, 2);
+        t.train(40, 2);
         let b = t.strategy();
         let s = b.spot(&[]).unwrap();
         assert_eq!((s.actor, &s.players[..]), (Seat::Button, &[Seat::SmallBlind, Seat::BigBlind, Seat::Button][..]));

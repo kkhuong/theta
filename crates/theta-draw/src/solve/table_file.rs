@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT04";
-const STRATEGY: Magic = *b"THBDTS04";
+const TRAINING: Magic = *b"THBDTT05";
+const STRATEGY: Magic = *b"THBDTS05";
 
 /// Actions of a view at most, in the lists of a file.
 const MOST_ACTIONS: usize = 4;
@@ -34,6 +34,10 @@ fn write(path: &Path, magic: Magic, spec: &TableSpec, labels: &Labels, numbers: 
             out.put(&(game.len() as u64).to_le_bytes())?;
             out.put(game.as_bytes())?;
             out.put(labels.second.as_flattened())?;
+            out.put(&labels.print().to_le_bytes())?;
+            // For the record: how the training went about it. Another computer may choose otherwise.
+            out.put(&spec.batch.to_le_bytes())?;
+            out.put(&u64::from(spec.sample_draws_from).to_le_bytes())?;
             numbers.iter().try_for_each(|x| out.put(&x.to_le_bytes()))?;
             rows(&mut out)?;
             let sum = out.sum;
@@ -68,7 +72,13 @@ fn open(path: &Path, magic: Magic, spec: &TableSpec) -> Result<(Input, Arc<Label
     if second.as_flattened().iter().any(|&m| m > 15) {
         return Err(BlueprintError::Damaged);
     }
-    Ok((file, Arc::new(Labels::with(second))))
+    let labels = Labels::with(second);
+    // The ranking of hands or the numbering of suit classes changed: the rows would belong to other hands.
+    if file.word()? != labels.print() {
+        return Err(BlueprintError::OtherGame);
+    }
+    (file.word()?, file.word()?);
+    Ok((file, Arc::new(labels)))
 }
 
 fn view<F: Read>(file: &mut Sums<F>) -> Result<View, BlueprintError> {
@@ -185,7 +195,7 @@ mod tests {
                 r#"{"game":"badugi","betting":"fixed limit","table":"6-max","stacks":[400, 400, 400, 400, 400, 400],"button":0,"#,
                 r#""blinds":[5,10],"limits":[10,20],"ante":0,"bets_a_round":4,"heads_up_event":false,"draws":3,"#,
                 r#""most_cards_a_draw":3,"values":"chips","seats":"grouped","two_way":{"pots":"steps of 25%","last_bettor":true},"#,
-                r#""multiway":{"pots":"steps of 50%","last_bettor":false}}"#
+                r#""multiway":{"pots":"steps of 50%","last_bettor":false},"view_rules":1}"#
             )
         );
     }

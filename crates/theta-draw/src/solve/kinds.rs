@@ -100,6 +100,12 @@ impl Labels {
         self.labels.len()
     }
 
+    /// Changes if any hand gets another kind.
+    pub fn print(&self) -> u64 {
+        let bytes: Vec<u8> = self.of.iter().flat_map(|x| x.to_le_bytes()).collect();
+        super::blueprint::checksum(&bytes)
+    }
+
     /// The draw hand `i` is offered beside standing pat, as a mask over its cards in order.
     pub fn draw(&self, i: usize, left: usize) -> u8 {
         let cl = Classes::get();

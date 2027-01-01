@@ -5,13 +5,11 @@
 //! Goes on with the training OUT_FOLDER holds, if there is one. Theta reads strategy.bin as `PLAYERSmax.bin` in the
 //! badugi folder of its cache.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use theta_draw::solve::blueprint::BlueprintError;
 use theta_draw::solve::table::{TableSpec, TableTrainer};
 
-/// Of [`TableSpec::kept`].
-const SEED: u64 = 1;
 const SAVE_EVERY: Duration = Duration::from_secs(30 * 60);
 /// Between looks at the clock.
 const STEP: u64 = 20;
@@ -22,10 +20,9 @@ fn main() -> Result<(), BlueprintError> {
     let (Ok(hours), Ok(players)) = (hours.parse::<f64>(), players.parse::<usize>()) else { usage() };
     let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().unwrap_or_else(|_| usage()));
     let spec = TableSpec::kept(players);
-    let game = spec.describe();
     let out = PathBuf::from(out);
     std::fs::create_dir_all(&out).map_err(|e| BlueprintError::File(e.into()))?;
-    let (state, strategy) = (out.join("state.bin"), out.join("strategy.bin"));
+    let state = out.join("state.bin");
     let mut trainer = if state.exists() { TableTrainer::resume(spec, &state)? } else { TableTrainer::new(spec)? };
     println!("from {} passes, {threads} threads", trainer.passes());
     let (start, mut saved) = (Instant::now(), Instant::now());
@@ -33,12 +30,12 @@ fn main() -> Result<(), BlueprintError> {
     loop {
         let over = start.elapsed() >= end;
         if over || saved.elapsed() >= SAVE_EVERY {
-            trainer.save(&state)?;
-            trainer.strategy().save(&strategy)?;
-            // What the files are of, for people and other programs.
-            let about = format!("{{\"passes\":{},\"views\":{},\"seed\":{},\"hand_groups\":{},\"made_by\":\"train_table\",\"description\":{game}}}\n", trainer.passes(), trainer.views(), SEED, trainer.hand_groups());
-            std::fs::write(out.join("game.json"), about).map_err(|e| BlueprintError::File(e.into()))?;
-            println!("{} passes, {} views after {:.0} min", trainer.passes(), trainer.views(), start.elapsed().as_secs_f64() / 60.0);
+            // A full disk must not end hours of training: it goes on, and tries again at the next turn.
+            match save(&trainer, &out) {
+                Ok(()) => println!("{} passes, {} views after {:.0} min", trainer.passes(), trainer.views(), start.elapsed().as_secs_f64() / 60.0),
+                Err(e) if over => return Err(e),
+                Err(e) => println!("not saved at {} passes: {e}", trainer.passes()),
+            }
             saved = Instant::now();
         }
         if over {
@@ -46,6 +43,30 @@ fn main() -> Result<(), BlueprintError> {
         }
         trainer.train(STEP, threads);
     }
+}
+
+/// The training to go on from, the one before it, the strategy, and what they are of.
+fn save(trainer: &TableTrainer, out: &Path) -> Result<(), BlueprintError> {
+    let io = |e: std::io::Error| BlueprintError::File(e.into());
+    let state = out.join("state.bin");
+    if state.exists() {
+        let before = out.join("state-before.bin");
+        if before.exists() {
+            std::fs::remove_file(&before).map_err(io)?;
+        }
+        // A second name for the same bytes: the new file takes the first name only once it is whole.
+        std::fs::hard_link(&state, &before).map_err(io)?;
+    }
+    trainer.save(&state)?;
+    trainer.strategy().save(&out.join("strategy.bin"))?;
+    let about = format!(
+        "{{\"passes\":{},\"views\":{},\"hand_groups\":{},\"made_by\":\"train_table\",\"description\":{}}}\n",
+        trainer.passes(),
+        trainer.views(),
+        trainer.hand_groups(),
+        trainer.spec().describe()
+    );
+    theta_runtime::files::write_whole(&out.join("game.json"), about).map_err(io)
 }
 
 fn usage() -> ! {
