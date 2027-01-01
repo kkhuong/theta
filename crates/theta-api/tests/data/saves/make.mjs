@@ -19,7 +19,7 @@ if (!folders.length || [program, ...folders].some((x) => x.startsWith('--'))) {
 const theta = resolve(program);
 const folder = resolve(folders[0]);
 if (!check) mkdirSync(folder, { recursive: true });
-const env = { ...process.env, THETA_CACHE: 'off', THETA_TUNE: 'off', THETA_COMPAT: 'hrc', THETA_DEVICE_WARNINGS: 'off' };
+const env = { ...process.env, THETA_CACHE: 'off', THETA_TUNE: 'off', THETA_DEVICE_WARNINGS: 'off' };
 const run = (...args) => execFileSync(theta, args, { env, cwd: folder, encoding: 'utf8', maxBuffer: 1 << 28 });
 const call = (op, args) => JSON.parse(run('--json', 'call', op, JSON.stringify(args)));
 /** The first place two answers differ (numbers: by more than a rounding), as tests/saved_files.rs compares them. */

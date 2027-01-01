@@ -88,7 +88,7 @@ outcome() {
 
 watch() {
   local head tree base what log=$HOME_DIR/last.log failed today
-  export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_COMPAT=hrc THETA_TUNE=off
+  export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_TUNE=off
   export THETA_DATA_DIR=$HOME_DIR/data; mkdir -p "$THETA_DATA_DIR"
   cd "$HOME_DIR/repo/theta" || exit 2
   git fetch -q origin main || { echo "$(date -u +%FT%TZ) main could not be fetched" >&2; exit 0; } # (offline: the next look; watch.log says if it never can)
