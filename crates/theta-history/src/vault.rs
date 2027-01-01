@@ -12,8 +12,7 @@ pub fn default_db() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("VAULT_DB").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p));
     }
-    std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join("Library/Application Support/Hand Vault/hand-vault.db"))
+    theta_runtime::cache::home().map(|h| h.join("Library/Application Support/Hand Vault/hand-vault.db"))
 }
 
 /// Runs a read-only query with the `sqlite3` program; one line per row, columns split by tabs.
