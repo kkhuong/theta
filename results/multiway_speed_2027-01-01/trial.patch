@@ -1,0 +1,283 @@
+diff --git a/theta/crates/theta-postflop/src/multiway/mod.rs b/theta/crates/theta-postflop/src/multiway/mod.rs
+index 759538e79..d98c0972c 100644
+--- a/theta/crates/theta-postflop/src/multiway/mod.rs
++++ b/theta/crates/theta-postflop/src/multiway/mod.rs
+@@ -34,6 +34,7 @@ mod scratch;
+ pub mod showdown;
+ pub mod solver;
+ pub mod tree;
++pub mod trial;
+ pub mod twins;
+ 
+ pub use solver::Game;
+diff --git a/theta/crates/theta-postflop/src/multiway/river.rs b/theta/crates/theta-postflop/src/multiway/river.rs
+index 153762780..b7f78e243 100644
+--- a/theta/crates/theta-postflop/src/multiway/river.rs
++++ b/theta/crates/theta-postflop/src/multiway/river.rs
+@@ -375,7 +375,14 @@ impl Walk<'_> {
+                     own: (p == trav).then_some((strat, decoded)),
+                     reach: at[p],
+                 });
++                let ends: Vec<_> = (0..na).map(|i| crate::multiway::solver::gone(ctx, a, i, trav)).collect();
+                 for (i, child) in a.children.iter_mut().enumerate() {
++                    if let Some(t) = &ends[i] {
++                        let route = ctx.terminal_route(t, self.trav, &self.refs(&s.reach, at), self.board);
++                        s.jobs.push(Job { pay: t.pay, river: t.river, reach: at, out: rows + i * nt, route });
++                        s.steps.push(Step::Leaf);
++                        continue;
++                    }
+                     let mut next = at;
+                     next[p] = below + i * nh;
+                     self.down(child, d, s, ra, va, next, rows + i * nt, deals);
+@@ -488,6 +495,8 @@ impl Walk<'_> {
+         let batches = jobs.chunk_by(|a, b| key(a) == key(b)).flat_map(|g| {
+             let most = match key(&g[0]).0 {
+                 0 => 1,
++                1..=2 if matches!(crate::multiway::solver::trial(), 1 | 2) => 1,
++                3 if crate::multiway::solver::trial() > 0 => 1,
+                 1..=3 => v::widest(),
+                 _ => 4,
+             };
+@@ -711,7 +720,15 @@ impl Walk<'_> {
+                     own: (p == self.trav).then(|| (Buf::of(strat), None)),
+                     reach: 0,
+                 });
++                let ctx = self.ctx;
++                let ends: Vec<_> = (0..na).map(|i| crate::multiway::solver::gone(ctx, a, i, self.trav)).collect();
+                 for (i, child) in a.children.iter().enumerate() {
++                    if let Some(t) = &ends[i] {
++                        let route = ctx.terminal_route(t, self.trav, &self.refs(&s.reach, at), self.board);
++                        s.jobs.push(Job { pay: t.pay, river: t.river, reach: at, out: rows + i * nt, route });
++                        s.steps.push(Step::Leaf);
++                        continue;
++                    }
+                     let mut next = at;
+                     if p != self.trav {
+                         next[p] = below + i * nh;
+diff --git a/theta/crates/theta-postflop/src/multiway/solver.rs b/theta/crates/theta-postflop/src/multiway/solver.rs
+index 8ef8c580f..e09a21b5a 100644
+--- a/theta/crates/theta-postflop/src/multiway/solver.rs
++++ b/theta/crates/theta-postflop/src/multiway/solver.rs
+@@ -24,6 +24,7 @@ pub struct River {
+     pub board: u64,
+     pub strength: Vec<u16>,
+     pub n_strength: usize,
++    pub items: Vec<Vec<super::trial::Item>>,
+ }
+ 
+ pub struct Ctx {
+@@ -46,6 +47,7 @@ pub struct Ctx {
+     pub zero_strength: Vec<u16>,
+     /// Hands in their own order (all strengths 0 at a fold).
+     pub natural: Vec<Vec<u32>>,
++    pub natural_items: Vec<Vec<super::trial::Item>>,
+     /// `[player][swap][hand]` -> the hand with the suits swapped (u32::MAX if it can't be dealt); empty
+     /// for swaps the ranges don't allow.
+     pub perm: Vec<Vec<Vec<u32>>>,
+@@ -579,8 +581,9 @@ impl Game {
+                         v.sort_unstable_by_key(|&i| strength[h[i as usize] as usize]);
+                         v
+                     })
+-                    .collect();
+-                River { order, board: m, strength, n_strength }
++                    .collect::<Vec<Vec<u32>>>();
++                let items = hands.iter().zip(&order).map(|(h, o)| super::trial::items(h, o, &strength, &combo_cards_table()[..])).collect();
++                River { items, order, board: m, strength, n_strength }
+             })
+             .collect();
+         let mut cache = Default::default();
+@@ -589,7 +592,8 @@ impl Game {
+             payoffs.push(payoff.table(key, &mut cache)?);
+         }
+         let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
+-        let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
++        let natural: Vec<Vec<u32>> = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
++        let natural_items = hands.iter().zip(&natural).map(|(h, o)| super::trial::items(h, o, &[0; 1326], &combo_cards_table()[..])).collect();
+         let swaps = range_swaps(&cfg, ranges);
+         let ctab = crate::multiway::showdown::combo_table();
+         let perm = hands
+@@ -630,6 +634,7 @@ impl Game {
+                 kind,
+                 zero_strength: vec![0; 1326],
+                 natural,
++                natural_items,
+                 perm,
+                 bunching: None,
+                 routes: vec![],
+@@ -1195,9 +1200,49 @@ fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, rea
+ pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
+     let term = ctx.terminal(t, trav, reach, board);
+     let route = ctx.route(t.pay as usize, trav, &term);
++    if ctx.n == 3 && ctx.bunching.is_none() && trial() > 0 {
++        let pick = match route { Route::TwoWay { l, d, om } => Some((l, d, om.map(|x| [x; 3]))), Route::Sweep { j, k, u } => Some((j, k, u)), _ => None };
++        if let Some((j, k, u)) = pick {
++            let (items, order) = if t.river == u32::MAX { (&ctx.natural_items, &ctx.natural) } else { let r = &ctx.rivers[t.river as usize]; (&r.items, &r.order) };
++            let sp = super::trial::Spot { items, order, trav };
++            let (j, k) = ((j as usize, reach[j as usize]), (k as usize, reach[k as usize]));
++            return if trial() % 2 == 1 { W32.with_borrow_mut(|w| super::trial::values(w, &sp, j, k, &u, 0.0, out)) } else { W64.with_borrow_mut(|w| super::trial::values(w, &sp, j, k, &u, 1e-12, out)) };
++        }
++    }
+     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
+ }
+ 
++/// TRIAL: the end that prices a fold of the traverser at once, with no walk of what the others still do.
++pub(super) fn gone(ctx: &Ctx, a: &ActionNode, i: usize, trav: usize) -> Option<crate::multiway::tree::TerminalNode> {
++    use crate::multiway::tree::Act;
++    if a.player != trav || ctx.n != 3 || ctx.bunching.is_some() || !matches!(a.actions[i], Act::Fold) {
++        return None;
++    }
++    let end = |last: bool| {
++        let mut n = &a.children[i];
++        loop {
++            n = match n {
++                Node::Terminal(t) => return t.pay,
++                Node::Action(a) => if last { &a.children[a.children.len() - 1] } else { &a.children[0] },
++                Node::Chance(c) => &c.children[0],
++            };
++        }
++    };
++    if matches!(a.children[i], Node::Terminal(_)) {
++        return None;
++    }
++    let of = |pay: u32| match ctx.routes.get(pay as usize * ctx.n + trav) {
++        Some(Route::TwoWay { om, .. }) if om[0] == om[1] && om[1] == om[2] => Some(om[0]),
++        _ => None,
++    };
++    let (x, y) = (end(false), end(true));
++    (of(x).is_some() && of(x) == of(y)).then_some(crate::multiway::tree::TerminalNode { pay: x, river: u32::MAX, active: 0 })
++}
++
++/// 0: as it is; 1, 2: the trial kernel for all ends, in f32 or f64; 3, 4: for three players in and for ends alone in their sweep.
++pub fn trial() -> u32 { static T: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *T.get_or_init(|| std::env::var("TRIAL").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) }
++thread_local! { static W32: std::cell::RefCell<super::trial::Work<f32>> = std::cell::RefCell::new(super::trial::Work::new()); static W64: std::cell::RefCell<super::trial::Work<f64>> = std::cell::RefCell::new(super::trial::Work::new()); }
++
+ fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
+     reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0))
+ }
+@@ -1315,7 +1360,11 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
+             let nt = out.len();
+             let mut rows = Buf::zeroed(na * nt);
+             // Only the acting player's reach changes below an action.
+-            let run = |(row, (child, srow)): (&mut [f32], (&mut Node, &[f32]))| {
++            let ends: Vec<_> = (0..na).map(|i| gone(ctx, a, i, trav)).collect();
++            let run = |(i, (row, (child, srow))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
++                if let Some(t) = &ends[i] {
++                    return terminal_refs(ctx, t, trav, reach, row, board);
++                }
+                 let mut rp = Buf::uninit(reach[p].len());
+                 for ((o, &r), &s) in rp.iter_mut().zip(reach[p]).zip(srow) {
+                     *o = r * s;
+@@ -1326,9 +1375,9 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
+                 cfr(ctx, child, trav, &refs[..n], row, d, board);
+             };
+             if a.work > PAR_WORK {
+-                rows.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(strat.par_chunks(nh))).for_each(run);
++                rows.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(strat.par_chunks(nh))).enumerate().for_each(run);
+             } else {
+-                rows.chunks_mut(nt).zip(a.children.iter_mut().zip(strat.chunks(nh))).for_each(run);
++                rows.chunks_mut(nt).zip(a.children.iter_mut().zip(strat.chunks(nh))).enumerate().for_each(run);
+             }
+             if p == trav {
+                 learn(a, &strat, decoded, &rows, reach[p], out, d);
+@@ -1550,7 +1599,10 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
+             let idx: Vec<usize> = (0..na).collect();
+             let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&a.children, &idx, a.work > PAR_WORK, |child, &i| {
+                 let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
+-                if p == trav {
++                if let Some(t) = gone(ctx, a, i, trav) {
++                    terminal(ctx, &t, trav, reach, &mut va, board);
++                    vb.copy_from_slice(&va);
++                } else if p == trav {
+                     values_both(ctx, child, trav, reach, &mut va, &mut vb, board);
+                 } else {
+                     let mut r = reach.to_vec();
+diff --git a/theta/crates/theta-postflop/src/multiway/trial.rs b/theta/crates/theta-postflop/src/multiway/trial.rs
+new file mode 100644
+index 000000000..fd31ce509
+--- /dev/null
++++ b/theta/crates/theta-postflop/src/multiway/trial.rs
+@@ -0,0 +1,84 @@
++// The three-player showdown with sums by card and by pair of cards: a hand enters with three rows of 52 numbers and is read in constant time. Method: GTOpen's
++// (multiway/pairs.rs, Apache-2.0), read there; written anew. A trial to time, not part of the solver.
++pub trait Num: Copy + 'static { const Z: Self; fn of(x: f64) -> Self; fn f(self) -> f64; fn add(self, o: Self) -> Self; fn fma(self, a: Self, b: Self) -> Self; }
++macro_rules! num { ($t:ty) => { impl Num for $t { const Z: $t = 0.0; #[inline(always)] fn of(x: f64) -> $t { x as $t } #[inline(always)] fn f(self) -> f64 { self as f64 } #[inline(always)] fn add(self, o: $t) -> $t { self + o } #[inline(always)] fn fma(self, a: $t, b: $t) -> $t { self.mul_add(a, b) } } } }
++num!(f32); num!(f64);
++const R: usize = 64;
++const C: usize = 56;
++#[repr(align(64))]
++struct M<T>([[T; R]; R]);
++struct State<T> { w: [M<T>; 2], s: [[f64; R]; 2], t: [f64; 2], v: [T; R], g: M<T>, rest: f64 }
++#[derive(Clone, Copy)]
++pub struct Item { st: u16, a: u8, b: u8, r: f32 }
++const END: Item = Item { st: u16::MAX, a: 0, b: 0, r: 0.0 };
++impl<T: Num> State<T> {
++    fn new() -> Box<State<T>> { Box::new(State { w: [M([[T::Z; R]; R]), M([[T::Z; R]; R])], s: [[0.0; R]; 2], t: [0.0; 2], v: [T::Z; R], g: M([[T::Z; R]; R]), rest: 0.0 }) }
++    fn clear(&mut self, sides: [&[Item]; 2]) {
++        let mut rows = 0u64;
++        for h in sides.into_iter().flatten() { let (c, d) = (h.a as usize & 63, h.b as usize & 63); rows |= 1 << c | 1 << d; for w in &mut self.w { w.0[c][d] = T::Z; w.0[d][c] = T::Z; } }
++        while rows != 0 { self.g.0[rows.trailing_zeros() as usize & 63][..C].fill(T::Z); rows &= rows - 1; }
++        self.s = [[0.0; R]; 2]; self.t = [0.0; 2]; self.v = [T::Z; R]; self.rest = 0.0;
++    }
++    #[inline(always)]
++    fn load(&mut self, k: usize, h: &Item) { let (c, d, w) = (h.a as usize & 63, h.b as usize & 63, h.r as f64); self.w[k].0[c][d] = T::of(w); self.w[k].0[d][c] = T::of(w); self.s[k][c] += w; self.s[k][d] += w; self.t[k] += w; }
++    #[inline(always)]
++    fn enter(&mut self, k: usize, h: &Item) {
++        let (c, d, w) = (h.a as usize & 63, h.b as usize & 63, h.r as f64); let (o, so) = (&self.w[1 - k].0, &self.s[1 - k]); let (oc, od) = (&o[c], &o[d]); let x = T::of(w);
++        let Ok([gc, gd]) = self.g.0.get_disjoint_mut([c, d]) else { return };
++        for j in 0..C { let (p, q) = (oc[j], od[j]); self.v[j] = x.fma(p.add(q), self.v[j]); gc[j] = x.fma(q, gc[j]); gd[j] = x.fma(p, gd[j]); }
++        let both = oc[d].f(); self.v[c] = self.v[c].add(T::of(w * (so[d] - 2.0 * both))); self.v[d] = self.v[d].add(T::of(w * (so[c] - 2.0 * both)));
++        self.rest += w * (both - so[c] - so[d]); self.load(k, h);
++    }
++    /// The mass of the opponents' pairs beside each of `hands`, times `by`, added to `out`. Eight at a time: the look-ups one by one, the sums side by side.
++    #[inline(always)]
++    fn read(&self, hands: &[Item], by: f64, out: &mut [f64]) {
++        for (h, o) in hands.iter().zip(out) {
++            let (a, b) = (h.a as usize & 63, h.b as usize & 63);
++            let (w0, w1) = (self.w[0].0[a][b].f(), self.w[1].0[a][b].f());
++            let (p0, q0, p1, q1) = (self.s[0][a] - w0, self.s[0][b] - w0, self.s[1][a] - w1, self.s[1][b] - w1);
++            let g = self.v[a].f() + self.v[b].f() - self.g.0[a][b].f() - self.g.0[b][a].f();
++            *o += by * (self.rest + g + (self.t[0] - p0 - q0 - w0) * (self.t[1] - p1 - q1 - w1) + p0 * p1 + q0 * q1 + w0 * w1);
++        }
++    }
++}
++pub struct Work<T> { s: Box<State<T>>, tie: Box<State<T>>, x: [Vec<Item>; 2], v: Vec<f64> }
++impl<T: Num> Work<T> { pub fn new() -> Work<T> { Work { s: State::new(), tie: State::new(), x: [vec![], vec![]], v: vec![] } } }
++/// Hands weak to strong; an opponent's only with reach. No branch on the reach: which hands have none is hard to guess.
++fn list(to: &mut Vec<Item>, all: &[Item], order: &[u32], r: &[f32]) {
++    to.clear(); to.resize(all.len(), END); let mut n = 0;
++    for (h, &i) in all.iter().zip(order) { let w = r[i as usize]; to[n] = Item { r: w, ..*h }; n += (w != 0.0) as usize; }
++    to.truncate(n); to.push(END);
++}
++/// A player's hands weak to strong, then `END`: made once for each river.
++pub fn items(hands: &[u16], order: &[u32], st: &[u16], cc: &[(u8, u8)]) -> Vec<Item> { order.iter().map(|&i| { let c = hands[i as usize] as usize; Item { st: st[c], a: cc[c].0, b: cc[c].1, r: 1.0 } }).chain([END]).collect() }
++pub struct Spot<'a> { pub items: &'a [Vec<Item>], pub order: &'a [Vec<u32>], pub trav: usize }
++/// Values of the traverser's hands: `u[a][c]` the payoff by the classes (weaker, tied, stronger) of the two opponents' hands.
++pub fn values<T: Num>(wk: &mut Work<T>, sp: &Spot, (j, rj): (usize, &[f32]), (k, rk): (usize, &[f32]), u: &[[f64; 3]; 3], snap: f64, out: &mut [f32]) {
++    let Work { s, tie, x, v } = wk; for (x, (p, r)) in x.iter_mut().zip([(j, rj), (k, rk)]) { list(x, &sp.items[p], &sp.order[p], r); }
++    let n = out.len(); let held = [&x[0][..x[0].len() - 1], &x[1][..x[1].len() - 1]];
++    if held[0].is_empty() || held[1].is_empty() { out.fill(0.0); return; }
++    let me = &sp.items[sp.trav]; v.clear(); v.resize(n, 0.0);
++    // the payoff over the sets "weaker", "weaker or tied", "all"
++    let d = |a: usize, c: usize| if a < 3 && c < 3 { u[a][c] } else { 0.0 }; let w: [[f64; 3]; 3] = std::array::from_fn(|a| std::array::from_fn(|c| d(a, c) - d(a + 1, c) - d(a, c + 1) + d(a + 1, c + 1)));
++    let walks = [([true, true], [w[0][0] + w[0][1], w[1][0] - w[0][1], w[1][1] + w[0][1], -w[0][1]]), ([true, false], [w[0][2], 0.0, w[1][2], 0.0]), ([false, true], [w[2][0], 0.0, w[2][1], 0.0])];
++    let mut full = false;
++    for (sorted, [low, half, tied, three]) in walks { if low == 0.0 && half == 0.0 && tied == 0.0 && three == 0.0 { continue; } if full { s.clear(held); } full = true;
++        let mut at = [0usize; 2]; for q in 0..2 { if !sorted[q] { for h in held[q] { s.load(q, h); } at[q] = held[q].len(); } }
++        let first = (0..2).map(|q| if sorted[q] { held[q][0].st } else { 0 }).max().unwrap(); let mut g = me[..n].partition_point(|h| h.st < first);
++        for q in 0..2 { let lo = if g < n { me[g].st } else { u16::MAX }; while x[q][at[q]].st < lo { if at[1 - q] == 0 { s.load(q, &x[q][at[q]]) } else { s.enter(q, &x[q][at[q]]) } at[q] += 1; } }
++        while g < n { let st = me[g].st; for q in 0..2 { while x[q][at[q]].st < st { s.enter(q, &x[q][at[q]]); at[q] += 1; } }
++            // all hands up to the next that an opponent holds are read in one go
++            let next = x[0][at[0]].st.min(x[1][at[1]].st); let mut e = g; while e < n && me[e].st < next { e += 1; }
++            if e > g { s.read(&me[g..e], low + half + tied, &mut v[g..e]); g = e; continue; }
++            while e < n && me[e].st == st { e += 1; }
++            let (grp, v) = (&me[g..e], &mut v[g..e]); let from = at; let mut due = low;
++            for (q, then) in [half, tied].into_iter().enumerate() { if x[q][at[q]].st == st { if due != 0.0 { s.read(grp, due, v); } due = 0.0; while x[q][at[q]].st == st { s.enter(q, &x[q][at[q]]); at[q] += 1; } } due += then; }
++            if due != 0.0 { s.read(grp, due, v); }
++            if three != 0.0 && at[0] > from[0] && at[1] > from[1] { let t = [&x[0][from[0]..at[0]], &x[1][from[1]..at[1]]]; for h in t[0] { tie.load(0, h); } for h in t[1] { tie.enter(1, h); } tie.read(grp, three, v); tie.clear(t); }
++            g = e; }
++        for q in 0..2 { for h in &held[q][at[q]..] { s.enter(q, h); } } }
++    if !full { let q = (held[0].len() > held[1].len()) as usize; for h in held[1 - q] { s.load(1 - q, h); } for h in held[q] { s.enter(q, h); } }
++    if w[2][2] != 0.0 { s.read(&me[..n], w[2][2], v); }
++    let tol = snap * u.iter().flatten().fold(0f64, |m, x| m.max(x.abs())) * s.t[0] * s.t[1]; s.clear(held);
++    for (&i, &x) in sp.order[sp.trav].iter().zip(v.iter()) { out[i as usize] = if x.abs() <= tol { 0.0 } else { x as f32 }; }
++}
