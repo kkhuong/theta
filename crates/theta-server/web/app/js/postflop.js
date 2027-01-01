@@ -15,14 +15,14 @@
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 import { APP, SOLVER } from './defaults.js';
-import { run, jobs, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
+import { run, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, watchJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, readable } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, readable } from './ui.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
@@ -308,7 +308,6 @@ export function postflopPage() {
   let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
   let closing = null; // the spot before is being closed, for the next solve
-  let left = false; // another page is shown: a solve goes on, and is followed by the page that is opened next
   async function startSolve() {
     if (job || closing) return;
     clearProblem(formErr, formBody);
@@ -357,40 +356,8 @@ export function postflopPage() {
     await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
     closing = null;
     job = runJob('postflop_solve', args, (p) => progress(p, started));
-    const form = structuredClone(f);
-    job.id.then((id) => store.set('postflop.job', { id, form, nodelocks }), () => {});
-    await solveDone(args, started, nodelocks);
-  }
-
-  /** A solve the server has already, begun by this page before a reload or by another tab: the form, the progress and Stop of it, and then its answer. */
-  async function followSolve(kept) {
-    try {
-      const { operation, arguments: args } = await jobs.asked(kept.id);
-      // (A server that was restarted counts its jobs anew: another one may have the number.)
-      if (operation !== 'postflop_solve') throw new Error('another job');
-      if (job) return true;
-      const own = kept.form && solveSpotFields(args, 1, f.amounts).fields.board === kept.form.board;
-      f = own ? { ...f, ...kept.form } : spotForm(f, solveSpotFields(args, 1, f.amounts).fields);
-      store.set('postflop.form', f);
-      drawForm();
-      const nodelocks = own ? kept.nodelocks ?? null : null;
-      const { started } = (await jobs.list()).find((x) => x.kind === 'job' && x.id === kept.id) ?? {};
-      showSetup();
-      setBusy(true);
-      showIn(f, args);
-      pb.set(null, 'Solving…');
-      job = watchJob('postflop_solve', kept.id, (p) => progress(p, started ?? Date.now()));
-      store.set('postflop.job', { id: kept.id, form: structuredClone(f), nodelocks });
-      solveDone(args, started ?? Date.now(), nodelocks);
-      return true;
-    } catch { store.set('postflop.job', null); return false; }
-  }
-
-  /** Waits for the solve `job` and shows it. */
-  async function solveDone(args, started, nodelocks) {
     try {
       const r = await job.promise;
-      if (left) return;
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
@@ -418,11 +385,8 @@ export function postflopPage() {
     } catch (e) {
       showProblem(formErr, e, formBody);
     } finally {
-      if (!left) {
-        store.set('postflop.job', null);
-        job = null;
-        setBusy(false);
-      }
+      job = null;
+      setBusy(false);
     }
   }
 
@@ -1791,23 +1755,20 @@ export function postflopPage() {
   // A spot solved before (this server, this browser): show it again.
   const saved = store.get('postflop.handle', null);
   const asked = pendingOpenEntry('postflop');
-  const runs = store.get('postflop.job', null);
   if (asked) openTree(asked.path, asked.as);
-  else if (runs?.id != null) { emptyState(); followSolve(runs).then((found) => { if (!found) showSaved(); }); } else showSaved();
-  function showSaved() {
-    if (!saved) { emptyState(); return; }
+  else if (saved) {
     handle = saved;
     holders.hold(`spot:${handle}`);
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
     shownAgain('r:0').then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
-  }
+  } else emptyState();
   // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
   window.addEventListener('theta-pending-open', onPending);
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { left = true; window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------

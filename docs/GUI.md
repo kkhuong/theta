@@ -45,7 +45,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     Fill the table from a hand history, and Set the strategy of a decision;
   - **closes at once** (option-only dialogs): Quick analyze, the Hand menu's exports, plots and runs' options, the
     flop report, turn cards, the quiz, Open, Run options, a frequency lock, the node menu's other dialogs, Generate
-    stacks, a model from a hand database, pick or load a structure, and every question or message (decided 2026-12-17).
+    stacks, From VAULT, pick or load a structure, and every question or message (decided 2026-12-17).
 - **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
   goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
   right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists
@@ -484,7 +484,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
   counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;
   postflop table: street × tendencies), every number with its evidence badge (teal `n 412` measured, grey `est`,
-  dashed `EQ` equilibrium; typing over a measured number makes it estimated), Copy, Delete, and "From a hand database…" (the program VAULT's) (filters,
+  dashed `EQ` equilibrium; typing over a measured number makes it estimated), Copy, Delete, and "From VAULT…" (filters,
   read-only, as a job). The Preflop setup has a Player models section (a model per seat, the hero, trust the read on /
   off with a 5 % slider); the side panel shows the decision's model numbers against what the seat plays and the
   equilibrium, and with trust the trust panel (Sweep runs `preflop_trust`). The Postflop side panel has a Play as model
@@ -504,17 +504,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
   before replacing a file and can also download a copy.
-- **What Theta works on** (`app/js/running.js`): a solve belongs to the server (`GET /api/jobs`), not to the page that began it. While something
-  runs, every page and every tab has "n running" in the top bar; its list shows each one with its time and progress, Show and Stop. A page
-  that is opened or reloaded follows the solve its tab began (`postflop.job`, `multiway.job`, `preflop.current` in the tab's store; a new tab
-  takes the last tab's), with the form, the progress and Stop, and shows the answer. A page that is left stops watching, never the solve.
-- **Back** with a dialog open closes the dialog and stays on the page (`main.js`).
 - **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,
-  kinds (preflop, spots, postflop with 3-way, hand histories, other: what the server reads in a `.theta` file, `fs/list`), Open (to the right
-  page), Download, Import for hand histories, `⋯` Rename (`F2`), Move and Delete (`Del`, always asks), and a drop zone that uploads. The work
-  folder (solves nobody saved, uploads) and the steps of ladders show with "Show Theta's own files" only.
+  kinds (solved hands, spots, postflop, hand histories, other), Open (to the right page), Download, Import for hand
+  histories, and a drop zone that uploads.
 - **Import** page (`I`, `app/js/importer.js`): hand-history files (several, from this computer or the theta folder)
-  or pasted text (the import from a tracker, `tracker.js`, is hidden until it has read a real database: `trackerOffered`); tournaments and
+  or pasted text, or a tracker database's rows (`tracker_import`: the SQL for a filter, then the rows); tournaments and
   hands tables (sort, filters, pages of 400), the import log, Show history; **Quick analyze** (`review_hands`: prizes,
   KO bounty, warning and mistake thresholds, strict all-in) with a verdict per hand and the Nash range grid; Open in
   Preflop fills the spot form with the hand.
@@ -556,7 +550,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
   hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
 - **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Default / Fast, remembered on this device;
-  threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files), Help (`#/help`: the topics and the keys),
+  threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
+  database), Help (`#/help`: the topics and the keys),
   About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`, model `app/js/playmodel.js`; redesigned 2026-12-18 from the approved design
   boards Play, PlaySetup and PhonePlay): Play vs theta, in the redesign's palette (navy `#00175A`, blue `#006FCF`,

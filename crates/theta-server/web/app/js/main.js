@@ -12,7 +12,6 @@ import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 import * as desktop from './desktop.js';
 import { brand as product, wordmark } from './brand.js';
 import { clearLeftBehind } from './api.js';
-import { runningButton } from './running.js';
 
 const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
@@ -108,7 +107,7 @@ helpBtn.addEventListener('click', shortcuts);
 
 const brand = h('a', { class: 'brand', href: '#/', 'aria-label': product.name }, ...wordmark());
 const settingsLink = h('button', { type: 'button', class: 'bar-settings', title: 'Settings (⌘,)', onclick: () => openSettings() }, 'Settings');
-const bar = h('header', { class: 'bar' }, brand, nav, crumbEl, h('div', { class: 'bar-spacer' }), statusEl, runningButton(reopen), settingsLink, helpBtn, moreBtn);
+const bar = h('header', { class: 'bar' }, brand, nav, crumbEl, h('div', { class: 'bar-spacer' }), statusEl, settingsLink, helpBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
 const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
 const updateEl = h('div', { class: 'up-line', role: 'status', 'aria-live': 'polite', hidden: true });
@@ -155,12 +154,6 @@ setInterval(async () => {
 
 let current = null;
 let routeId = null;
-/** Goes to a page; the one on screen is loaded again. */
-function reopen(page) {
-  if (routeId !== page) { location.hash = `#/${page}`; return; }
-  routeId = null;
-  route();
-}
 /** The steps of the browser's history are numbered, to tell Back from a link. */
 let step = Number(window.history.state?.step) || 0;
 /** Back with a dialog open closes the dialog, as on a phone, and the page behind it stays. */

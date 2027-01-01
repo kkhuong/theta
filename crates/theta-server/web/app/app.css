@@ -232,13 +232,6 @@ dialog > .toasts { position: absolute; }
 .bar-crumb .bc-tab.bc-here { background: #eef3fa; }
 .bar-settings { border: 0; background: none; padding: 0 4px; color: #0066be; font: inherit; font-size: var(--fs); cursor: pointer; }
 .bar-settings:hover { color: #00175a; text-decoration: underline; }
-/* What the server works on (running.js). */
-.bar-running { border: 1px solid #b9cbe6; border-radius: 999px; background: #fff; padding: 2px 10px; color: #0a2a5e; font: inherit; font-size: var(--fs); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
-.bar-running[hidden] { display: none; }
-.bar-running-dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9d55; }
-.run-list { list-style: none; margin: 0; padding: 0; }
-.run-list li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e3e8f2; }
-.run-list .run-t { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .nav kbd { opacity: 0; transition: opacity 0.15s; }
 .nav a:hover kbd { opacity: 1; }
 .bar-spacer { flex: 1; }
