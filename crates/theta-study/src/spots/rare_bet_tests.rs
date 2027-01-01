@@ -123,6 +123,53 @@ fn only_a_bet_hardly_ever_made_is_filled_up() {
     close(&json!({"handle": handle})).unwrap();
 }
 
+/// Nodelocking one hand of the range that hardly ever bets, or none by name, leaves who folds to its bet as it was; also after an undo.
+#[test]
+fn one_nodelocked_hand_does_not_change_who_folds() {
+    let handle = "rare-one-hand";
+    solved(handle, "dcfr");
+    let folds = || {
+        let asked = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true, "frequency": {"action": "fold", "frequency": 0.45}});
+        let strategy = lock::lock(&asked).unwrap().json["strategy"]
+            .as_object()
+            .unwrap()
+            .clone();
+        strategy
+            .into_iter()
+            .map(|(hand, mix)| (hand, mix[0].as_f64().unwrap()))
+            .collect::<HashMap<String, f64>>()
+    };
+    let apart = |x: &HashMap<String, f64>, y: &HashMap<String, f64>| {
+        x.iter()
+            .map(|(hand, fold)| (fold - y[hand]).abs())
+            .sum::<f64>()
+            / x.len() as f64
+    };
+    let before = folds();
+    let hand = json!({"strategy": {"2c2d": [1.0, 0.0, 0.0]}});
+    for more in [json!({}), hand.clone()] {
+        locked(handle, "", more.clone());
+        assert!(
+            apart(&before, &folds()) < 0.01,
+            "{more}: {}",
+            apart(&before, &folds())
+        );
+    }
+    locked(
+        handle,
+        "",
+        json!({"strategy": {"all": [0.5, 0.5, 0.0], "JJ": [0.9, 0.0, 0.1]}}),
+    );
+    assert!(apart(&before, &folds()) > 0.05);
+    lock::lock(&json!({"handle": handle, "undo": true, "max_iterations": 0})).unwrap();
+    assert!(
+        apart(&before, &folds()) < 0.01,
+        "after the undo: {}",
+        apart(&before, &folds())
+    );
+    close(&json!({"handle": handle})).unwrap();
+}
+
 /// All the frequencies typed at once: the same hands fold as with the fold alone.
 #[test]
 fn all_frequencies_at_once_fold_the_same_hands() {

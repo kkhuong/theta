@@ -109,6 +109,8 @@ impl Earlier {
 /// A spot's nodelock bookkeeping of this run of the program: the edits `undo` / `undo_all` take back, newest last, and what the tree itself says.
 #[derive(Default)]
 pub(super) struct Book {
+    /// The hands (1326) that the nodelocks of a decision named. The others of a whole decision are nodelocked as the solve had them.
+    pub(super) named: std::collections::HashMap<String, Vec<bool>>,
     /// How the solve itself played the decisions nodelocked since, from before their first nodelock (`played_by_the_solve`).
     played: std::collections::HashMap<String, Vec<action::Taken>>,
     /// Decisions given incentives by postflop_incentives.
@@ -142,6 +144,8 @@ struct Prior {
     incentives: Option<Vec<f32>>,
     listed: bool,
     held: bool,
+    /// `Book::named`.
+    named: Option<Vec<bool>>,
 }
 
 impl Edit {
@@ -160,6 +164,7 @@ impl Edit {
             incentives: spot.engine.incentives_at(path)?,
             listed: spot.kept.locked.iter().any(|l| l == path),
             held: spot.kept.held.iter().any(|l| l == path),
+            named: spot.nodelocks.named.get(path).cloned(),
         });
         Ok(())
     }
@@ -206,6 +211,8 @@ fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), String> {
     }
     set_listed(&mut spot.kept.locked, path, prior.listed);
     set_listed(&mut spot.kept.held, path, prior.held);
+    spot.nodelocks.named.remove(path);
+    spot.nodelocks.named.extend(prior.named.clone().map(|named| (path.clone(), named)));
     set_listed(&mut spot.nodelocks.incentives, path, prior.incentives.is_some());
     Ok(())
 }
@@ -794,6 +801,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 }
                 set_listed(&mut spot.kept.locked, t, false);
                 set_listed(&mut spot.kept.held, t, false);
+                spot.nodelocks.named.remove(t);
                 continue;
             }
             // A runout on which the player has no hand left has no share to set.
@@ -832,6 +840,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 kind = "partial";
             }
             set_listed(&mut spot.kept.locked, t, true);
+            let before = spot.nodelocks.named.entry(t.clone()).or_insert_with(|| vec![false; NUM_COMBOS]);
+            before.iter_mut().zip(&named).for_each(|(before, now)| *before |= now);
             // Set on purpose now: no longer only earlier play kept as solved.
             set_listed(&mut spot.kept.held, t, false);
         }

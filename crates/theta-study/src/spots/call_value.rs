@@ -80,18 +80,22 @@ impl CallValue {
 }
 
 /// The hands (1326) of the other player whose play at the decision before `path`, where he made the bet faced, somebody nodelocked: not those
-/// that are only held as the solve had them.
+/// that are only held as the solve had them, nor those a nodelock of other hands left so. Of a file's nodelock nobody knows which it named: all.
 fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
     let before = path.rsplit_once(':').map_or(path, |(before, _)| before);
     if spot.kept.held.iter().any(|held| held == before) {
         return Ok(vec![false; NUM_COMBOS]);
     }
-    if let Some((_, hands)) = spot.engine.lock_at(before)? {
+    let locked = spot.engine.lock_at(before)?;
+    let listed = spot.kept.locked.iter().any(|locked| locked == before);
+    if let Some(named) = spot.nodelocks.named.get(before).filter(|_| listed) {
+        return Ok(named.clone());
+    }
+    if let Some((_, hands)) = locked {
         return Ok(hands);
     }
     Ok(vec![
-        spot.kept.locked.iter().any(|locked| locked == before)
-            || spot.engine.has_pios_lock(before)?;
+        listed || spot.engine.has_pios_lock(before)?;
         NUM_COMBOS
     ])
 }
