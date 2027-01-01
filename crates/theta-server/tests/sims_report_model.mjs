@@ -42,7 +42,8 @@ eq('reportActs: order and labels', acts.map((a) => a.label), ['All-in 37.7bb', '
 eq('reportActs: short', acts.map((a) => a.short), ['All-in', 'b75', 'b33', 'b20', 'Check']);
 eq('reportActs: the action palette', acts.map((a) => a.color), ['#6616BB', '#B0574A', '#C9705F', '#DA9083', '#A5C9A2']);
 eq('reportActs: index into the rows', acts.map((a) => a.index), [4, 3, 2, 1, 0]);
-eq('reportActs: a saved "bet 607" (under a chip left) is All-in', M.reportActs([{ key: 'check' }, { key: 'bet 49' }, { key: 'bet 607' }], { pot: 6.1, behind: 37.7 }).map((a) => [a.kind, a.label, a.short]), [['allin', 'All-in 37.7bb', 'All-in'], ['bet', 'b49 (2.99bb)', 'b49'], ['check', 'Check', 'Check']]);
+// 8.4bb of 9bb behind, and the same in chips: a bet, for the server says so.
+for (const [pot, behind] of [[6, 9], [600, 900]]) eq(`reportActs: b140 with ${behind} behind stays a bet`, M.reportActs([{ key: 'bet 140' }, { key: 'allin' }], { pot, behind }).map((a) => a.short), ['All-in', 'b140']);
 eq('reportActs: raise rNN', M.reportActs([{ key: 'raise 55' }], { pot: 7.3 })[0].short, 'r55');
 
 // ---------- the six-flop report (theta, settle on): BB first and BTN after the check ----------
