@@ -116,7 +116,7 @@ pub fn made_for(r: &Record, v: &View) -> Result<MadeFor, String> {
         poker_game: theta_runtime::poker::GAME.into(), betting: theta_runtime::poker::BETTING.into(),
         net: r.tags.net.clone(), pot_players: v.weights.len(), start: v.street().into(), payoff: v.payoff.clone(), game: r.tags.game.clone(), tree: r.spot.beside.menu.clone(),
         ante: v.ante.0, ante_type: v.ante.1.clone(), rake: v.most_rake > 0.0, bunching: v.bunching.clone(),
-        model, method, method_chosen, rules: r.spot.inputs.rules().into(),
+        model, method, method_chosen,
     })
 }
 

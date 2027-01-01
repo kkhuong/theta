@@ -92,7 +92,7 @@ pub(super) fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
     }
     if !classes.is_empty() {
         let text = classes.join(", ");
-        let range = theta_preflop::range::parse_whole(&text, theta_preflop::compat::mode())?;
+        let range = theta_preflop::range::parse_whole(&text)?;
         let table = combos();
         for (combo, weight) in out.iter_mut().enumerate() {
             *weight += f64::from(range[table.class[combo] as usize]);
@@ -298,10 +298,6 @@ pub struct NashArgs {
     pub(super) ante: Option<f64>,
     #[serde(default)]
     pub(super) ante_type: Option<AnteKind>,
-    /// This program's, or the call is refused (`theta_study::rules`).
-    #[serde(default, deserialize_with = "theta_study::rules::held_to")]
-    #[allow(dead_code)]
-    pub(super) rules: (),
     /// How finely the hand is counted, where the call says it.
     #[serde(default, deserialize_with = "theta_study::equity::parts_given")]
     pub(super) parts_of_a_chip: Option<theta_preflop::grain::Grain>,
@@ -348,7 +344,7 @@ pub struct NashArgs {
     #[serde(default)]
     pub(super) max_active: Option<usize>,
     /// Enumerated engine: the bunching effect (the folded players' hands leave the deck); default
-    /// `folded`, `none` in HRC mode (`theta_preflop::bunching`).
+    /// `folded` (`theta_preflop::bunching`).
     #[serde(default)]
     pub(super) bunching: Option<BunchingArg>,
     #[serde(default)]

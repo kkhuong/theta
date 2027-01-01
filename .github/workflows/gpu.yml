@@ -1,4 +1,4 @@
-# A throwaway run (branch gpu/metal-one-test, never merged): why two Metal tests fail on GitHub's Mac.
+# A throwaway run (branch gpu/metal-one-test, never merged): GPU commands cut by time, on GitHub's Mac.
 name: gpu
 on:
   push:
@@ -9,33 +9,22 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   RUST_BACKTRACE: "1"
-  THETA_COMPAT: hrc
 jobs:
   metal:
-    name: one Metal test (${{ matrix.how }})
+    name: Metal tests (${{ matrix.part }})
     runs-on: macos-15
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        how: [plain]
+        part: [engine, api]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
-      - uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: rust-src
-      - name: The machine
-        run: sysctl hw.memsize hw.ncpu; system_profiler SPDisplaysDataType | head -20
-      - name: The two tests
+      - name: The tests
         shell: bash
         run: |
-          host=aarch64-apple-darwin
-          tests="gpu"
-          common="--locked -p theta-postflop --features gpu --lib -- --nocapture --test-threads 1 $tests"
-          case ${{ matrix.how }} in
-            plain) CARGO_PROFILE_FAST_TEST_DEBUG_ASSERTIONS=true cargo +1.101.0 test --profile fast-test $common ;;
-            debug) cargo +nightly test --target $host $common ;;
-            asan) RUSTFLAGS="-Zsanitizer=address --cfg theta_asan" CFLAGS_aarch64_apple_darwin=-fno-sanitize=address CXXFLAGS_aarch64_apple_darwin=-fno-sanitize=address ASAN_OPTIONS=detect_leaks=0 \
-              cargo +nightly test --target $host $common ;;
+          case ${{ matrix.part }} in
+            engine) cargo test --profile fast-test --locked -p theta-postflop --features gpu --lib -- --nocapture --test-threads 1 gpu_commands gpu_fault_tests gpu_flop_solve_matches_the_cpu gpu_kernels_use_the_weight reduced_trees_match subtree_matches_the_cpu_kernel ;;
+            api) cargo test --profile fast-test --locked -p theta-api --features gpu --test gpu --test report_model_device -- --nocapture --test-threads 1 ;;
           esac

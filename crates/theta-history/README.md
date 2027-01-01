@@ -3,7 +3,7 @@
 Hand histories, the compatibility layer between theta and the files other programs write (layer 2,
 [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)). Moved out of theta-preflop (`history`) and theta-api in refactor
 phase 4 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)). Depends on theta-preflop (betting model, hand
-classes, cards, bounties) and theta-runtime (HRC mode) only.
+classes, cards, bounties) and theta-runtime only.
 
 | Module | What |
 |---|---|
@@ -21,7 +21,7 @@ text), theta-api (the `import_hands`, `tracker_import` and `review_hands` operat
 does not read hands: theta-study turns a parsed hand into its `ReviewHand`.
 
 Tests: `cargo test --profile fast-test -p theta-history` (the fixtures in `tests/data/history/`: HRC's own parse of
-every sample file, compared field by field; the writer and tracker conversions).
+every sample file it reads right and theta's of the others, compared field by field; the writer and tracker conversions).
 
 ## Design note: a PHH reader (not built yet)
 

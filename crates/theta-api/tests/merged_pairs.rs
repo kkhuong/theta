@@ -6,12 +6,10 @@
 use serde_json::{json, Value};
 use theta_api::postflop::multiway;
 use theta_postflop::multiway::tree::{build, find_mut, Act};
-use theta_preflop::compat::{self, Compat};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{grain_of_call, Payoffs, TableArgs};
 
 fn call(op: &str, args: &Value) -> Value {
-    compat::set(Compat::Fixed);
     theta_api::call(op, args).unwrap_or_else(|e| panic!("{op} {args}: {e}")).json
 }
 
@@ -74,7 +72,6 @@ fn an_all_in_half_a_hundredth_short_does_not_reopen() {
 /// full raise. No ante; the pot is dead money.
 #[test]
 fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
-    compat::set(Compat::Fixed);
     let may = |short: f64, scale: f64| {
         let x = |c: f64| chips(c, scale);
         let player = |stack: f64| json!({"stack": x(stack), "invested": x(2.0), "range": "AA,KK,QQ"});
@@ -115,7 +112,6 @@ fn seated(scale: f64) -> TableArgs {
 /// small blind. Ante 0.125 from every player in the next hands.
 #[test]
 fn a_seated_table_in_fine_amounts() {
-    compat::set(Compat::Fixed);
     for equity in [
         json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}),
         json!({"model": "continuation", "payouts": [50, 30, 20], "steps": 12}),
@@ -142,7 +138,6 @@ fn a_seated_table_in_fine_amounts() {
 /// The effective stack is counted too where the table's stacks are not it: all-in for 4.03125 of 9 and 14 leaves 4.96875.
 #[test]
 fn an_effective_stack_finer_than_the_table() {
-    compat::set(Compat::Fixed);
     let equity = json!({"model": "icm", "payouts": [50, 30, 20]});
     let value = |scale: f64| {
         let table = TableArgs { stacks: Some([9.0 * scale, 14.0 * scale]), other_stacks: vec![11.0 * scale], ..Default::default() };

@@ -104,9 +104,9 @@ enum Part<'a> {
 fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, node: &dyn Fn(usize) -> (&'a [Action], Part<'a>), game: &[u8]) -> String {
     let mut words: Vec<u64> = vec![];
     // (Taken apart by name: a setting added to the hand does not compile until it is here.)
-    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = setup;
+    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, grain } = setup;
     let BetCaps { preflop, postflop } = caps;
-    words.extend([u64::from(compat.is_hrc()), grain.times() as u64, stacks.len() as u64]);
+    words.extend([grain.times() as u64, stacks.len() as u64]);
     words.extend(stacks.iter().map(|&s| s as u64));
     words.extend([*big_blind, *small_blind, *ante, *splash].map(|x| x as u64));
     // (Nothing is posted, whoever would: 0.)
@@ -172,11 +172,11 @@ fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subt
 mod tests {
     #[test]
     fn a_hand_of_another_game_has_another_fingerprint() {
-        use theta_preflop::betting::{Compat, HandSetup};
+        use theta_preflop::betting::HandSetup;
         use super::EquityModel;
         use theta_preflop::mc::{McSolver, Rng, Sampling};
         use theta_preflop::tree::TreeRules;
-        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0);
         let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
         let ours = super::of_the_hand(&solver);
         assert_eq!(ours, super::of_game(&solver, b"holdem\0no_limit\0"));

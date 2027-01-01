@@ -35,7 +35,7 @@ fn an_excess_is_an_error() {
 
 /// A three-handed tree with raises (General rules), 15bb each, no ante, chip EV.
 fn raise_tree(bunching: Bunching) -> Solver {
-    let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![150_000; 3], 10_000, 5_000, 0);
     let rules = TreeRules::General(GeneralRules::default());
     let mut s = Solver::with_rules(
         setup,
@@ -139,7 +139,7 @@ fn raise_tree_totals_with_bunching() {
 fn bunched_totals_add_up() {
     use crate::tree::{SimpleRules, Sizings};
     let mut setup =
-        HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000);
     setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
@@ -161,7 +161,7 @@ fn bunched_totals_add_up() {
 /// Chip EV in big blinds with raises and one flat, the big blind's ante posted after the blind; `in_pot` players at most.
 fn raises_of(stacks: &[i64], sizes: &[&str], flats: Vec<u32>, in_pot: usize) -> Solver {
     use crate::tree::{SimpleRules, Sizings};
-    let mut setup = HandSetup::new(stacks.iter().map(|s| s * 10_000).collect(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(stacks.iter().map(|s| s * 10_000).collect(), 10_000, 5_000, 10_000);
     setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
     let rules = TreeRules::Simple(SimpleRules {
         sizes: sizes.iter().map(|x| Some(Sizings::parse(x).unwrap())).collect(),
@@ -272,7 +272,7 @@ fn a_fold_and_a_call_know_the_same_folders() {
             }
             let pairs = bunch::pair_weights(&folders);
             let (mine, theirs) = (s.reach_classes(i, d.actor), s.reach_classes(i, other));
-            let results = two_way(Compat::Fixed);
+            let results = two_way();
             for c in 1..d.children.len() {
                 let (mut taken, mut all, mut plain_taken, mut plain) = (0.0, 0.0, 0.0, 0.0);
                 for x in 0..N {
@@ -301,7 +301,7 @@ fn a_fold_and_a_call_know_the_same_folders() {
 #[test]
 fn a_class_the_folder_blocks_has_a_value() {
     let stacks = [108_287, 330_017, 291_161, 545_194, 518_534, 465_854];
-    let mut setup = HandSetup::new(stacks.to_vec(), 15_000, 7_500, 1_875).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(stacks.to_vec(), 15_000, 7_500, 1_875);
     setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
     let rules = TreeRules::General(GeneralRules::default());
     let model = EquityModel::ChipEv { rake: None };
@@ -522,7 +522,7 @@ fn one_by_one_is_the_same_solve() {
 /// effect: the folders' tables and the tilts are the CPU's, applied to either device's results.
 #[test]
 fn the_gpu_is_handed_plain_work() {
-    let setup = HandSetup::new(vec![150_000; 5], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![150_000; 5], 10_000, 5_000, 1_250);
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(12).unwrap();
@@ -567,7 +567,7 @@ fn the_gpu_is_handed_plain_work() {
 }
 
 fn four_handed(iterations: usize) -> Solver {
-    let setup = HandSetup::new(vec![80_000; 4], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![80_000; 4], 10_000, 5_000, 1_250);
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     s.iterate(iterations).unwrap();
@@ -591,7 +591,7 @@ fn three_way_showdowns_count_who_folded() {
     s.set_bunching(Bunching::None).unwrap();
     assert!(shifts(&s).iter().all(Option::is_none));
     let three = |b| {
-        let setup = HandSetup::new(vec![80_000; 3], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![80_000; 3], 10_000, 5_000, 1_250);
         let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
         s.set_bunching(b).unwrap();
         s.iterate(8).unwrap();

@@ -1487,8 +1487,6 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
     assert_eq!(status["pid"], std::process::id());
     assert!(status["memory"].is_object());
-    // `cargo test` runs in HRC mode (.cargo/config.toml).
-    assert_eq!(status["compat"], "hrc");
 
     // The page itself holds nothing private and is served under any name, so that the
     // refusal of its first API request can say what to do.
@@ -1868,50 +1866,6 @@ fn live_sessions_keep_the_hand() {
             .as_str()
             .unwrap()
             .contains("no such live session"));
-    }
-}
-
-/// `theta-website http --compat` sets the mode before anything reads it, whatever THETA_COMPAT says,
-/// and `/api/server` reports it.
-#[test]
-fn http_compat_option_sets_the_mode() {
-    use std::io::BufRead;
-    for (option, env, expected) in [
-        (Some("hrc"), None, "hrc"),
-        (Some("fixed"), Some("hrc"), "fixed"),
-        (None, None, "fixed"),
-        (None, Some("hrc"), "hrc"),
-    ] {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_theta-website"));
-        command
-            .args(["http", "--addr", "127.0.0.1:0"])
-            .env("THETA_NO_UPDATE_CHECK", "1")
-            .env_remove("THETA_COMPAT");
-        if let Some(option) = option {
-            command.args(["--compat", option]);
-        }
-        if let Some(env) = env {
-            command.env("THETA_COMPAT", env);
-        }
-        let mut child = command
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let addr: SocketAddr = line
-            .trim()
-            .trim_start_matches("listening on http://")
-            .trim_end_matches('/')
-            .parse()
-            .unwrap();
-        let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
-        let _ = child.kill();
-        let _ = child.wait();
-        assert_eq!(status["compat"], expected, "{option:?} {env:?}");
     }
 }
 

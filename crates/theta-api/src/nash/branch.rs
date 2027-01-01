@@ -174,15 +174,14 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
-/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
-/// (HRC mode rounds it, as HRC does).
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
 fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
     match setup.grain.rounded(chips) {
-        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+        Some(kept) => Err(format!(
             "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
             setup.grain.smallest()
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 

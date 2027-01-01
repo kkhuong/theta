@@ -173,7 +173,6 @@
       },
       "chip_unit": "number",
       "effective_stack": "number",
-      "mode": "string",
       "payoffs": {
         "model": "string"
       },

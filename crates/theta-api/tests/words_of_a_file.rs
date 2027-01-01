@@ -16,7 +16,6 @@ const EVERY: &[(&str, &str)] = &[
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     // (HRC shows every hand on one board.)
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     theta_api::call_uncached(op, args).map(|o| o.json)
 }
 

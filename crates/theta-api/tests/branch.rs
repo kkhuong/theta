@@ -98,7 +98,7 @@ fn branch_options() {
     assert!(nodes.len() > count);
     let root: Vec<&str> = nodes[0]["actions"].as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap()).collect();
     assert!(root.contains(&"R250") && root.contains(&"R350"), "{root:?}");
-    assert_eq!(nodes[0]["visits"], 2000, "the decision starts anew");
+    assert_eq!(nodes[0]["visits"], 4000, "the decision goes on");
     // Replacing what is below the existing open by a push-or-fold tree: the big blind can no longer call.
     let actions_after_open = |out: &theta_api::Output| -> Vec<String> {
         let node = out.json["nodes"].as_array().unwrap().iter().find(|n| n["path"] == "[R250]").unwrap().clone();

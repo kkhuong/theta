@@ -167,7 +167,7 @@ look() {
 }
 
 watch() {
-  export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_COMPAT=hrc THETA_TUNE=off
+  export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" CARGO_INCREMENTAL=0 THETA_TUNE=off
   export THETA_DATA_DIR=$HOME_DIR/data; mkdir -p "$THETA_DATA_DIR"
   unset CARGO_TARGET_DIR # (make_room empties the clone's own)
   cd "$HOME_DIR/repo/theta" || exit 2

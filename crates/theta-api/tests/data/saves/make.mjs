@@ -5,7 +5,8 @@
 // A file that is in the folder already stays as it is.
 // Run once per format change, with the program from BEFORE the change, into a folder named by the day (docs/reference/saves.md). The files are
 // not written again (`tests/saved_files.rs` opens every folder), but where the format changed on purpose, which is not frozen: the hands before the flop
-// on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones).
+// on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones), and all of them on 2027-01-01, when a file stopped naming
+// its rules (`before-2027-01-01`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -19,7 +20,7 @@ if (!folders.length || [program, ...folders].some((x) => x.startsWith('--'))) {
 const theta = resolve(program);
 const folder = resolve(folders[0]);
 if (!check) mkdirSync(folder, { recursive: true });
-const env = { ...process.env, THETA_CACHE: 'off', THETA_TUNE: 'off', THETA_COMPAT: 'hrc', THETA_DEVICE_WARNINGS: 'off' };
+const env = { ...process.env, THETA_CACHE: 'off', THETA_TUNE: 'off', THETA_DEVICE_WARNINGS: 'off' };
 const run = (...args) => execFileSync(theta, args, { env, cwd: folder, encoding: 'utf8', maxBuffer: 1 << 28 });
 const call = (op, args) => JSON.parse(run('--json', 'call', op, JSON.stringify(args)));
 /** The first place two answers differ (numbers: by more than a rounding), as tests/saved_files.rs compares them. */

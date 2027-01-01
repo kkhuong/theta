@@ -624,7 +624,7 @@ mod tests {
         assert!(end["node"].is_null());
         assert_eq!((&node["table"]["to_call"], &end["table"]["then"], &end["table"]["bets"]), (&json!(0.5), &json!("street"), &json!([2.0, 2.0])));
         assert!(call("library_spot", &json!({"reference": reference, "id": id, "line": "C-X-F-F-F"})).unwrap_err().contains("after the end"));
-        // An all-in is named by the stack before the ante: the big blind has 9. (Tests run in HRC mode, which counts in hundredths.)
+        // An all-in is named by the stack before the ante: the big blind has 9.
         let jam = call("library_spot", &json!({"reference": reference, "id": id, "line": "R2.25-R10"})).unwrap().json["table"].clone();
         assert_eq!((&jam["pot"], &jam["to_call"], &jam["all_in"]), (&json!(12.25), &json!(6.75), &json!([false, true])));
         let mut nash = r["nash"].clone();

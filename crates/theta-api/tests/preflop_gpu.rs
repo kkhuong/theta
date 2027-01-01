@@ -13,14 +13,7 @@ fn spot(device: Option<&str>) -> Value {
     a
 }
 
-/// theta's own mode, as users get it (`cargo test` sets THETA_COMPAT=hrc, .cargo/config.toml; HRC mode stays on the
-/// CPU). Every test calls it before the first solve, so the process-wide mode is read after it.
-fn own_mode() {
-    std::env::remove_var("THETA_COMPAT");
-}
-
 fn solve(a: &Value) -> Result<Value, String> {
-    own_mode();
     theta_api::call("nash", a).map(|o| o.json)
 }
 

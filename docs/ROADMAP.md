@@ -56,11 +56,11 @@ Those checks were written by reading the kernels: a position they miss, or a ker
 Done when all five hold and `safety/unsafe_sites.toml` says so for each GPU entry. This covers memory only: right answers are held by
 the comparisons with the CPU. Kani cannot model the driver or the card, so 1 and 3 have to run on real hardware.
 
-**Open: the Mac's GPU commands cut by time** (2027-01-01). macOS ends a GPU command that takes too long, and the spot is then solved again from
-the start on the CPU (the answer says so; never a wrong number). A 2-way solve puts at most 50 iterations into one command
-(`gpu_need::MOST_IN_A_COMMAND`), whatever the tree's size: about five seconds for a small flop on an M3 Pro, more on a larger one or an older Mac. Better: as many as take about half a
-second, by the time of the command before, and a look at cancel and the time limit between commands. To show before it lands: the same bits, and no slower
-on a real Mac (A/B). Not looked at yet: how CubeCL's runtime groups a step's launches on Windows and Linux, where a driver has such a limit too.
+**Open: what shorter GPU commands cost on a real Mac** (2027-01-01). macOS ends a GPU command that takes too long, and the spot is then solved again
+from the start on the CPU. So a 2-way solve sizes its commands by time, about half a second each (`theta_postflop::gpu_commands`). To measure: a small
+flop before and after on the owner's Mac. Not done: a look at cancel and the time limit between two commands (the solve loop looks between two checks, at
+most 50 iterations apart); the CPU+GPU split and the 3-way kernel give the card one pass or one iteration at a time; and how CubeCL's runtime groups a
+step's launches on Windows and Linux, where a driver has such a limit too.
 
 **Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
@@ -359,7 +359,7 @@ Not scheduled yet:
        reach the GPU. The CPU's format and stochastic rounding, bit for bit where the runtime allows. Same branch.
     4. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
        (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-3.
-    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
+    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio's algorithms (exact
     bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
     slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
     **Faster leaf-net data (decided 2026-12-21; target Tue 2026-12-22 EOD):**

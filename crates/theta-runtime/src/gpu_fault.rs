@@ -130,7 +130,8 @@ thread_local! {
 }
 
 /// Tests: of the GPU steps this thread submits from now on, the one after `skip` good ones fails (once). A step is a
-/// Metal command buffer or a CubeCL `iterate`. `None` clears it. Returns what was still pending.
+/// Metal command buffer or a CubeCL `iterate`; how many a solve takes depends on the card's speed (theta-postflop's
+/// `gpu_commands`), so `skip` says "not before", never which iteration. `None` clears it. Returns what was still pending.
 #[doc(hidden)]
 pub fn inject(fault: Option<(u32, Fault)>) -> Option<(u32, Fault)> {
     NEXT.with(|n| n.replace(fault))
