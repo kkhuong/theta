@@ -159,7 +159,7 @@ pub(super) fn build(list: Inputs, isomorphism: bool, depth_ruled: bool) -> Resul
     let cfg = t.for_many(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
     let ranges = ranges(&list).map_err(of("hands"))?;
     let rake = match &list.rake {
-        Some(r) if !(0.0..=1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) => {
+        Some(r) if !(0.0..=1.0).contains(&r.fraction) || r.cap.is_some_and(|c| c.is_nan() || c < 0.0) => {
             return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
         }
         Some(r) if !r.on_folds => return Err("rake: pots won by a fold are raked in this Theta (on_folds)".into()),
