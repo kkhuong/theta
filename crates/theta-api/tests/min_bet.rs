@@ -159,7 +159,8 @@ fn no_bet_is_below_a_big_blind() {
             a["bets"] = json!({"turn": {"bet": bet, "raise": raise}, "river": {"bet": bet, "raise": raise}});
         } else {
             a["players"] = stacks.iter().zip(hands).map(|(s, h)| json!({"stack": s, "range": h})).collect();
-            (a["bets"], a["round_to"]) = (json!({"bet": [bet, "a"], "raise": raise}), json!(big / 100.0));
+            let with_all_in: Vec<Value> = bet.iter().map(|x| json!(x)).chain([json!("a")]).collect();
+            (a["bets"], a["round_to"]) = (json!({"bet": with_all_in, "raise": raise}), json!(big / 100.0));
         }
         let (now, answer) = tree(&a, &stacks, big);
         assert_eq!(now.illegal, 0, "{k}: {a}");

@@ -277,7 +277,7 @@ fn check_name(name: &str, v: &Value, place: &str, players: &[String]) -> Result<
         _ if KINDS.contains(&name) => Ok(()),
         _ if STREETS.contains(&name) => match v.as_object().and_then(|m| m.keys().find(|k| !KINDS.contains(&k.as_str()))) {
             Some(k) if k == "allin" => Err(no_flag(&format!("{place}.{name}"))),
-            Some(k) => Err(err!("{place}: unknown kind \"{k}\" ({})", KINDS.join(", "))),
+            Some(k) => Err(err!("{place}.{name}: unknown kind \"{k}\" ({})", KINDS.join(", "))),
             None => Ok(()),
         },
         "allin" => Err(no_flag(place)),

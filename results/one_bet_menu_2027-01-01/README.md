@@ -45,13 +45,16 @@ have names, a file from before.
 | a raise too small (0 % of the pot) | 89 / 148 | 118 / 53 |
 | too big to build, counted only | 52 / 4 | 37 / 7 |
 
-The one in the first cell has a 0 % raise in a rule for some cards, which the count by menu does not see. No tree without such a raise moved.
+The one in the first cell has a 0 % raise in a rule for some cards, which the count by menu does not see. No tree without such a raise moved. The 1,500 multiway trees have
+their sizes in the order typed now: hashed with sorted sizes, all three hashes are the old ones.
 
 Goldens: of theta-api's only `postflop_multiway`, and there only the words of the call and its echo (`"a"` for `allin: true`), no number; `ops_json` of the command
 line (the schema). The GTO Wizard preset had the rule already (its smallest bet is a chip), and a raise of 50 % of
 the pot or more, the default 60 % too, is never too small.
 
 PioSolver builds the raises poker does not allow, so Theta's tree of such a menu is another game than PioSolver's.
+
+Planted faults: a donk bet offered into a player who has acted already fails `pinned_trees`; the multiway builder forgetting who bet last fails `betting_rules`.
 
 ## Before the flop and after it
 

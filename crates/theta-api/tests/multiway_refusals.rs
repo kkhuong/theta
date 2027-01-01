@@ -52,9 +52,6 @@ fn names_nobody_knows_are_refused_by_name_at_every_depth() {
         ("equity", chip.1, "cpa"),
         ("equity", ko, "facto"),
         ("equity", next, "antes"),
-        ("bets.alin", json!(true), "alin"),
-        ("bets", json!({"river": {"bet": [50], "rais": [50]}}), "rais"),
-        ("players.0.bets", json!({"rivr": {"bet": [50]}}), "rivr"),
         ("caps", json!({"max_bets": 5}), "max_bets"),
         ("rake", json!({"fraction": 0.05, "caps": 1}), "caps"),
         ("players.1.invest", json!(4), "invest"),
@@ -63,6 +60,11 @@ fn names_nobody_knows_are_refused_by_name_at_every_depth() {
         refused(&[(path, value)], &["unknown field", &format!("`{name}`")]);
     }
     refused(&[("players.0.range", json!({"gtow": {}, "weight": 1}))], &["range"]);
+    // (Names in `bets` may be players': the refusal lists them.)
+    refused(&[("bets.alin", json!(true))], &["bets: unknown key \"alin\"", "a, b, c, flop"]);
+    refused(&[("bets", json!({"river": {"bet": [50], "rais": [50]}}))], &["bets.river: unknown kind \"rais\""]);
+    refused(&[("bets", json!({"a": {"rivr": {"bet": [50]}}}))], &["unknown key \"rivr\""]);
+    refused(&[("players.0.bets", json!({"river": {"bet": [50]}}))], &["players[0].bets", "bets"]);
 }
 
 #[test]
@@ -90,8 +92,7 @@ fn numbers_and_words_are_never_bent() {
         ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["equity.bounty.bounties.2 must be at least 0"]),
         ("players.0.sit_out", json!("yes"), &["yes"]),
         ("players.0.name", json!(7), &["7"]),
-        ("bets.allin", json!("yes"), &["yes"]),
-        ("bets.flop", json!({"bet": [50]}), &["not both"]),
+        ("bets.allin", json!("yes"), &["write \"a\" among the sizes"]),
         ("iterations", json!(10.5), &["10.5"]),
         ("iterations", json!(-1), &["-1"]),
         ("check_every", json!(2.5), &["2.5"]),
@@ -195,11 +196,11 @@ fn a_typed_third_is_in_the_file_as_typed() {
     }
 }
 
-/// A list where an object belongs is no object, whoever is asked: serde reads it by the order of the fields (`"river": [33, 75]` was a bet and a raise).
+/// A list where an object belongs is no object, whoever is asked: serde reads it by the order of the fields. (But a street's sizes alone are its bets.)
 #[test]
 fn a_list_is_no_object() {
     for (path, value) in [
-        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
+        ("bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
         ("equity", json!(["icm", [50, 30, 20]])), ("equity.bounty", json!(["knockout", 5])), ("locks", json!([["", "a", {"x": "QQ"}]])),
     ] {
         let e = solve(&with(&spot(), &[(path, value.clone())])).unwrap_err();
