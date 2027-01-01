@@ -14,7 +14,7 @@
 
 use super::four::{ByClass, Counting};
 use super::hardly_dealt::RangeSizes;
-use super::live::{as_bits, LiveHand};
+use super::live::{as_bits, cards_of, LiveHand};
 use super::{combo_cards_table, snap, Terminal};
 use std::cell::RefCell;
 
@@ -152,9 +152,8 @@ impl Mending<'_> {
         hands.iter().find_map(|h| {
             let both = self.terminal.cards_of(h.hand);
             let held = |card: &u64| self.terminal.weight_with(*card);
-            let low = both & both.wrapping_neg();
-            let one = [low, both & !low]
-                .into_iter()
+            let one = cards_of(both)
+                .map(|card| 1 << card)
                 .max_by(|x, y| held(x).total_cmp(&held(y)))?;
             [one, both].into_iter().find(|cards| !done.contains(cards))
         })
