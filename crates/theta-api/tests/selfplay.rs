@@ -84,7 +84,7 @@ fn archive() {
 fn archive_where_something_is() {
     let dir = TempDir::new("selfplay-there");
     let call = |output: &std::path::Path| {
-        theta_api::call("hand_histories", &json!({"path": fixture("mc_hu_simple_tree.hrcz").to_str().unwrap(), "hands": 5, "output": output.to_str().unwrap()}))
+        theta_api::call("hand_histories", &json!({"path": fixture("mc_hu_simple_tree.hrcz").to_str().unwrap(), "hands": 5, "overwrite": true, "output": output.to_str().unwrap()}))
     };
     let folder = dir.join("folder");
     std::fs::create_dir(&folder).unwrap();

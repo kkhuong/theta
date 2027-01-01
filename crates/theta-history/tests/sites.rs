@@ -468,3 +468,16 @@ fn coinpoker_all_in_is_read() {
         (ActionKind::Raise, 43_000, true)
     );
 }
+
+/// A Winamax hand is named by its table, its number there and the second it began: two tables of a tournament can begin one in the same second. (Only the
+/// second was kept, and My Hands counted the other table's hand as a repeat.)
+#[test]
+fn winamax_hands_of_two_tables_in_one_second_are_two() {
+    let one = sample("winamax.txt");
+    let first = one.split("\n\n").next().unwrap();
+    assert!(first.contains("HandId: #346514516-180-1349125483"));
+    let other = first.replace("#346514516-180-1349125483", "#346514517-21-1349125483");
+    let hands = import(&format!("{first}\n\n\n{other}\n")).hands;
+    let ids: Vec<&str> = hands.iter().filter_map(|h| h.id.as_deref()).collect();
+    assert_eq!(ids, ["346514516-180-1349125483", "346514517-21-1349125483"]);
+}

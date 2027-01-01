@@ -1016,7 +1016,7 @@
     },
     {
       "op": "play_new",
-      "error": "stack_bb must be 10 to 200"
+      "error": "stack_bb must be at least 10 and at most 200, not 500"
     }
   ]
 }

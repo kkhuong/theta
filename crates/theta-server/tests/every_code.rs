@@ -79,7 +79,10 @@ fn shown(code: Code, dir: &Path) -> Shown {
             let hand = json!({"stacks": [4000, 4000, 4000, 4000], "engine": "monte_carlo", "tree": {"type": "general"}, "postflop": {"type": "basic"}, "iterations": 1_000_000_000});
             StoppedJob("nash", nash(hand))
         }
-        Code::BadRequest => river("cap", json!(-1)),
+        Code::BadRequest => river("capp", json!(1)),
+        Code::Value => river("cap", json!(-1)),
+        // (Within the folder the server may write to.)
+        Code::FileThere => By("hand_histories", json!({"path": file("whole.theta"), "hands": 1, "output": file("later.theta")})),
         Code::BrokeDown => ByNoCall("a solve whose numbers are none: theta-runtime gains.rs has its test"),
         Code::Internal => ByNoCall("a panic: lib.rs has its test"),
     }

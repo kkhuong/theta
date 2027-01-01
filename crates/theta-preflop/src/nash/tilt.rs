@@ -227,9 +227,9 @@ impl Solver {
     /// Computes the tilts at and below a node again where the folders before a decision or its actor's ranges moved by more
     /// than [`BUNCHING_REFRESH`] in some class. A player who put chips in and folded is no folder here: the weights of three
     /// ranges have them.
-    pub(super) fn refresh_tilts(&mut self, from: usize) {
+    pub(super) fn refresh_tilts(&mut self, from: usize) -> Result<(), theta_runtime::error::Error> {
         if self.bunching != Bunching::Folded {
-            return;
+            return Ok(());
         }
         #[cfg(test)]
         REFRESHES.with(|r| r.set(r.get() + 1));
@@ -257,13 +257,14 @@ impl Solver {
         }
         let done = on_threads(&jobs, |(_, single, ranges)| {
             Arc::new(Tilt::new(single.clone(), ranges.clone()))
-        });
+        })?;
         for ((index, ..), tilt) in jobs.iter().zip(done) {
             let NodeKind::Decision(d) = &mut self.nodes[*index].kind else {
                 unreachable!()
             };
             d.tilt = Some(tilt);
         }
+        Ok(())
     }
 
     fn walk_to(&self, index: usize, but: Option<usize>) -> Walk {

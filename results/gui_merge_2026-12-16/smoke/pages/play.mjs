@@ -67,10 +67,11 @@ export default async function (t) {
   const blindInputs = () => $$('.pl-levels input');
   check('custom levels are editable', blindInputs().length >= 8, blindInputs().length);
   input(blindInputs()[1], '75/');
-  check('half-typed blinds: marked, Deal off', blindInputs()[1].classList.contains('bad') && deal().disabled);
+  deal().click();
+  check('half-typed blinds: marked, and Deal says so instead of dealing', blindInputs()[1].dataset.unread !== undefined && /Level 2 blinds/.test(text('.pl-problem')) && !!deal(), text('.pl-problem'));
   check('the other levels are kept', blindInputs()[0].value === '50/100(100)' && blindInputs()[2].value === '100/200(200)', blindInputs()[2].value);
   input(blindInputs()[1], '80/160(160)');
-  check('typed blinds read', !blindInputs()[1].classList.contains('bad') && !deal().disabled);
+  check('typed blinds read', blindInputs()[1].dataset.unread === undefined && !deal().disabled);
   if (t.button('Show all 10 levels')) click('Show all 10 levels');
   check('all 10 custom levels shown', blindInputs().length === 10, blindInputs().length);
   const before = blindInputs().length;

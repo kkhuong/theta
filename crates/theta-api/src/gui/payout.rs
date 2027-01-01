@@ -30,7 +30,7 @@ pub fn schema() -> Value {
                 "description": "The lobby's ladder by place, in any order, without gaps: {\"first\": 1, \"prize\": 1234567}, {\"first\": 10, \"last\": 12, \"prize\": 40000}. \
                                 The real ladder always wins over a standard one.",
                 "items": {"type": "object", "additionalProperties": false, "required": ["first", "prize"], "properties": {
-                    "first": {"type": "integer", "minimum": 1}, "last": {"type": "integer", "minimum": 1, "description": "Default: first, one place."}, "prize": {"type": "number", "minimum": 0}
+                    "first": {"type": "integer", "minimum": 1, "description": "The place, 1 for the winner; with last the first of several that are paid the same."}, "last": {"type": "integer", "minimum": 1, "description": "Default: first, one place."}, "prize": {"type": "number", "minimum": 0, "description": "What each of these places is paid, in money."}
                 }}
             },
             "entries": {"type": "integer", "minimum": 1, "description": "Without prizes: the field's entries (a Day 1 flight: that flight's entries)."},

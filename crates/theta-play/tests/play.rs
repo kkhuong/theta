@@ -215,7 +215,7 @@ use theta_play::rules::{AnteType, Structure, Table};
 use theta_play::tree::Step;
 
 /// The matrix game alone, without the settled-root check.
-fn solve_matrix(g: &mut theta_preflop::play_matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, Error> {
+fn solve_matrix(g: &mut theta_play::matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, Error> {
     theta_play::solve::run(g, target, rule, most, deadline, every, &mut theta_postflop::settle::Settle::new(theta_postflop::settle::SettleConfig::OFF))
 }
 
@@ -678,7 +678,7 @@ mod safe {
     use super::*;
     use theta_play::flop::FlopGame;
     use theta_play::tree::{self, Menu, StreetTree};
-    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
+    use theta_play::matrix::{Gadget, GadgetKind, MGame};
 
     pub const HUMAN: usize = 1; // the big blind, out of position: acts first after the flop
     pub const BOT: usize = 0;
@@ -841,7 +841,7 @@ mod safe {
                     init[HUMAN] = b.game.reach(&[near])[HUMAN].clone();
                     MGame::new(
                         s.game.nodes.clone(),
-                        theta_preflop::play_matrix::Matrix::new(
+                        theta_play::matrix::Matrix::new(
                             s.hands[0].len(),
                             s.hands[1].len(),
                             w_of(&s),
@@ -853,7 +853,7 @@ mod safe {
                 }
                 Some(k) => MGame::with_gadget(
                     s.game.nodes.clone(),
-                    theta_preflop::play_matrix::Matrix::new(
+                    theta_play::matrix::Matrix::new(
                         s.hands[0].len(),
                         s.hands[1].len(),
                         w_of(&s),

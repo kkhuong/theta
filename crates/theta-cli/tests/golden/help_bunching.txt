@@ -13,6 +13,7 @@ Options:
       --node <NODE>            A decision: its path, or its position among the decisions (default: the first) [default: ""]
       --action <ACTION>        Index of an action of that decision, to end the line with it
       --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --replace                Replace the files the command writes where there are some; without it an export asks first
       --samples <SAMPLES>      Samples to draw [default: 1000000]
       --seed <SEED>            [default: 1]
       --rng-state <RNG_STATE>  Exact xoshiro256** state (four numbers), to reproduce a run of HRC's classes

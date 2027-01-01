@@ -55,21 +55,23 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
 - an odd chip of a split pot: `theta-cards/src/pots.rs: chop`
-- rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
+- rake: `theta-preflop/src/betting.rs: Rake`; of a postflop call, and never with prizes: `theta-study/src/spots/resolved.rs: rake_of`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
 - what somebody else's bust-out is worth, and who gets the chips: `theta-study/src/icm_tool.rs: bust_outs`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders: `theta-payout/src/ladder.rs: standard`
-- bubble factor and risk premium: `theta-preflop/src/bubble.rs: bubble_factors`
+- bubble factor and risk premium: `theta-library/src/bubble.rs: bubble_factors`
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
 
 ## Equity and values of a solve
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
+- going through every decision of a player in a solved tree, with both players' reach and average play, and locking there: `theta-postflop/src/decisions.rs: lock_decisions, SolvedDecision, unlock_decisions`; what the locks cost: `theta-postflop/src/estimate.rs: decision_lock_bytes`
+- checking a nodelock and making each hand's frequencies add up: `theta-postflop/src/locks.rs: nodelock`
 - EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth` to compare and grade (by the hand's best later play), `action_values` to put a hand's actions in order for a nodelock (its own EVs, the best play only where one is missing)
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
-- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
+- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, theta-play matrix.rs, solver.rs, decisions.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
 - the best action of a class of hands, and those as good: `theta-study/src/spots/exploit.rs: as_good_as_the_best`, `theta-study/src/tolerances.rs: AS_GOOD`
 - what a nodelock leaves of a hand, given to its other actions: `theta-study/src/spots/lock.rs: share_rest, keep_from_folding`; a painted action: `theta-study/src/spots/painted_lock.rs: Painted`
@@ -85,11 +87,21 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
+- a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
+- bet sizes after the flop as they are typed: `theta-study/src/spots.rs: size_tokens, sizes_schema`, `spots/runout.rs: sizes_of`
+- writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's way `js/api.js: askingToReplace`, its question `js/ui.js: askToReplace`
+- that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
+- a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
+- a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, held`, `files/turn.rs: Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`
+- writing over a file is asked for: `theta-runtime/src/files.rs: ask_before`; which operations write one: `theta-api/src/door/files.rs: FILES`
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home: `theta-runtime/src/cache.rs: cache_dir, subdir, home`
 - a solve's `.theta`: `theta-postflop/src/save.rs`, `theta-postflop/src/multiway/save.rs`, `theta-save/src/native.rs`; its words: `theta-runtime/src/file_notes.rs`; read strictly: `theta-runtime/src/words.rs: read, part`
 - what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
-- progress and Cancel: `theta-runtime/src/control.rs: under, current`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
+- what an argument may be (kind, range, words, null, `~/`): `theta-api/src/door.rs: enter`, from the schema; ranges and units by a field's name: `theta-api/src/door/numbers.rs: NUMBERS`
+- what works in this program: `theta-runtime/src/running.rs: Work, State`; the list: `theta-api/src/control.rs: list`
+- progress and Cancel: `theta-runtime/src/control.rs: under, current, cancelled, Pace`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
 - threads and memory of a solve: `theta-runtime/src/resources.rs: threads, threads_for, resolve_threads`; which device: `theta-runtime/src/device.rs: decide`
+- how large the next part of a long job is, by how long the last one took: `theta-runtime/src/part_size.rs: next_size`; a GPU step cut into commands: `theta-postflop/src/gpu_commands.rs: CommandSize, in_commands`
 - environment variables: `theta-runtime/src/environment.rs: TABLE`
 - defaults of a spot: `theta-study/src/defaults.rs: now`; accuracy and iterations: `theta-study/src/mode.rs: default_accuracy_pct, default_max_iterations`; app: `js/defaults.js: SOLVER, APP`
 - a setting that is one of a few words: `theta-runtime/src/choice.rs: Choice`; an argument that is an object: `theta-runtime/src/objects.rs: call, held`

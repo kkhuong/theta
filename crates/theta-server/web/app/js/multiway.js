@@ -444,7 +444,7 @@ export function multiwayPage() {
   async function saveAs() {
     if (!solved) { toast('Solve or open a spot first.'); return; }
     const write = async (target) => {
-      const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, ...(target.precision ? { save_precision: target.precision } : {}) });
+      const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, overwrite: target.overwrite, ...(target.precision ? { save_precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'multiway', format: 'theta' });
       toast(`Saved ${r.saved?.file || target.path}${r.saved?.bytes ? ` (${(r.saved.bytes / 1e6).toFixed(1)} MB)` : ''}`);
     };

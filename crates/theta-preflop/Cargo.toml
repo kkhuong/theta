@@ -40,9 +40,9 @@ sha2 = "0.10"
 memmap2 = "0.9"
 # Checksum of those cache files (hardware CRC-32 where the CPU has it).
 crc32fast = "1"
-# Play's matrix DCFR (src/play_matrix.rs) and realization's flop solves (src/realize.rs) run in parallel.
+# Realization's flop solves (src/realize.rs) run in parallel.
 rayon = "1"
-# Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
+# Realization's settings and cache files (src/realize.rs).
 serde = { version = "1", features = ["derive"] }
 
 # CubeCL (feature `gpu-cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan) off

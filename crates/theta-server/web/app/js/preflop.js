@@ -1137,8 +1137,8 @@ export function preflopPage() {
     const spot = run.spot;
     const exact = spot.engine !== 'monte_carlo';
     await saveTo({ kind: exact ? 'preflop_exact' : 'preflop', name: `hands/${(spot.name || 'hand').replaceAll('/', ' ')}`, title: 'Save the solved hand' }, async (target) => {
-      if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path });
-      else await solver.saveHand(target.path, { precision: target.precision });
+      if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path, overwrite: target.overwrite });
+      else await solver.saveHand(target.path, { precision: target.precision, overwrite: target.overwrite });
       recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: target.precision ? `theta ${target.precision}` : target.format });
     });
   }
@@ -1289,21 +1289,21 @@ export function preflopPage() {
     if (!file || !/\.(theta|hrcz)$/i.test(file)) { await saveSolved(); return; }
     if (!solver.unsaved()) { toast(`Saved ${file.split(/[\\/]/).pop()}`); return; }
     setStatus(`Saving ${file}…`);
-    try { await solver.saveHand(file); recent.add({ path: file, kind: 'preflop', name: r.spot.name, format: file.split('.').pop() }); toast(`Saved ${file}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+    try { await solver.saveHand(file, { overwrite: true }); recent.add({ path: file, kind: 'preflop', name: r.spot.name, format: file.split('.').pop() }); toast(`Saved ${file}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
   /** Save Setup Only: the spot's settings (HRC's hand config, .json), without the solved tree. */
   async function saveSetup() {
     let spot;
     try { spot = solver.current?.spot || await form.spot(); } catch (e) { toast(e, 'error'); return; }
     await saveTo({ kind: 'setup', name: (spot.name || 'spot').replaceAll('/', ' '), title: 'Save Setup Only', format: 'json' }, async (target) => {
-      await call('hand_config', { nash: spot.args, save: target.path });
+      await call('hand_config', { nash: spot.args, save: target.path, overwrite: target.overwrite });
       recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' });
     });
   }
   async function exportAs(format) {
     const r = solver.current;
     if (format !== 'hrcz' || !mcHand() || solver.busy()) { toast('Solve or open a full tree first.'); return; }
-    await saveTo({ kind: 'preflop', name: (r.spot.name || 'hand').replaceAll('/', ' '), title: 'Export to HRC', format: 'hrcz' }, (target) => solver.saveHand(target.path));
+    await saveTo({ kind: 'preflop', name: (r.spot.name || 'hand').replaceAll('/', ' '), title: 'Export to HRC', format: 'hrcz' }, (target) => solver.saveHand(target.path, { overwrite: target.overwrite }));
   }
   const fileActions = {
     save: saveInPlace, saveAs: saveSolved, saveSetup, exportAs,

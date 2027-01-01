@@ -16,13 +16,17 @@ pub mod update;
 use theta_runtime::error::Error;
 use theta_runtime::fault::said;
 use serde_json::Value;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use theta_api::control::Waited;
 
-/// Runs an operation, turning a panic in the engine into an error so one bad
-/// request cannot take the server down. `Err(Failure::Internal)` is a bug.
-pub(crate) fn run_operation(name: &str, args: &Value) -> Result<theta_api::Output, Failure> {
+/// Runs an operation whose caller waits for the answer, turning a panic in the engine into an error so one bad
+/// request cannot take the server down. `Err(Failure::Internal)` is a bug. It is on the list of running work
+/// (`GET /api/jobs`) meanwhile. `gone` is set when the caller waits no more: it stops at its next look.
+pub(crate) fn run_operation(name: &str, args: &Value, gone: &Arc<AtomicBool>) -> Result<theta_api::Output, Failure> {
     let args = files::confine_operation(name, args.clone()).map_err(Failure::Rejected)?;
-    // (theta-api's errors are texts for now.)
-    guarded(name, || Ok(theta_api::call(name, &args)?))
+    let waited = Waited::new(name, &args, gone);
+    guarded(name, std::panic::AssertUnwindSafe(|| waited.run()))
 }
 
 fn guarded(

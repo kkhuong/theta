@@ -15,7 +15,7 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, joinPath, splitPath } from './api.js';
-import { h, clear, field, named, segmented, dialog, store, toast } from './ui.js';
+import { h, askToReplace, clear, field, named, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
 import { gameKind } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -103,11 +103,12 @@ async function desktopSave({ kind, name, title, format: fixed = null }) {
     const ok = await dialog({ title, width: 440, body: [fmtSeg ? field('Format', fmtSeg) : null, precRow], buttons: [['Cancel', null], ['Save…', true, 'primary']] });
     if (!ok) return null;
   }
-  const path = await desktop.savePanel({ kind: kind.split('_')[0], format, name: splitPath(name).name || name, title });
-  if (!path) return null;
+  const picked = await desktop.savePanel({ kind: kind.split('_')[0], format, name: splitPath(name).name || name, title });
+  if (!picked) return null;
+  const { path, asked } = picked;
   if (!fixed) store.set(`app.saveFormat.${kind}`, format);
   if (format === 'theta' && precise) store.set('app.savePrecision', precision);
-  return { path, format, precision: format === 'theta' && precise ? precision : null, download: false };
+  return { path, format, precision: format === 'theta' && precise ? precision : null, download: false, overwrite: asked };
 }
 
 /**
@@ -153,7 +154,8 @@ const bare = (name) => (ENDINGS.includes(extOf(name)) ? name.slice(0, name.lastI
  * The Save dialog of a page (`kind` "preflop" or "postflop"): format (.theta by default), the
  * folder (a browser of the theta folder: New folder, Upload), the file name and, for .theta, the
  * precision; asks before replacing a file; "Also download a copy" sends the file to this computer
- * once the page has written it. `write({ path, format, precision, download })` writes the file; refused, the dialog stays with what was typed. Resolves to the same or null.
+ * once the page has written it. `write({ path, format, precision, download, overwrite })` writes the file; refused, the dialog stays with what was typed. Resolves to the
+ * same or null. `overwrite`: the person said here that the one there goes (false: none was there, and one that is by then is asked about).
  */
 export async function saveDialog({ kind, name, title = 'Save', note = null, format: fixed = null, write }) {
   if (desktop.isDesktop()) {
@@ -201,14 +203,12 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const full = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
     const path = formats.some(([id]) => id === extOf(full)) ? full : `${full}.${format}`;
     // The pages' own solves are cleared from here (the server refuses it too, for the desktop's own Save panel and other programs).
-    if (info.open && path.startsWith(`${info.open}${info.separator}`)) throw new Problem(`${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`, { fix: 'Choose another folder.', field: 'file' });
-    let exists = false;
-    try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
-    if (exists && !await dialog({ title: 'Replace the file?', body: h('p', null, `${splitPath(path).name} is already in this folder. Replace it?`), buttons: [['Choose another name', null], ['Replace', true, 'danger']] })) {
-      throw new Problem(`${splitPath(path).name} is already in this folder.`, { fix: 'Choose another name.', field: 'file' });
-    }
+    if (info.open && `${path}${info.separator}`.startsWith(`${info.open}${info.separator}`)) throw new Problem(`${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`, { fix: 'Choose another folder.', field: 'file' });
+    // (Outside the folder: the server says so when it is written.)
+    const exists = await fs.stat(path).then((s) => !!s.exists, () => false);
+    if (exists && !await askToReplace(`${splitPath(path).name} exists already.`, 'Choose another name')) throw new Problem(`${splitPath(path).name} exists already.`, { fix: 'Choose another name.', field: 'file' });
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
-    const to = { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
+    const to = { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked, overwrite: exists };
     if (!exists) await fileOut(path);
     const asked = Date.now() / 1000 - 1;
     await write(to);
