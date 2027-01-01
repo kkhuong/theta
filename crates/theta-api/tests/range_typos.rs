@@ -1,5 +1,4 @@
-//! A range with a part that cannot be read, given to a solve (a test binary of its own: it sets the mode of the whole
-//! process; the tests' default, HRC mode, solves with the rest as HRC does: range_warnings.rs).
+//! A range with a part that cannot be read, given to a solve. (What a range says that is read but doubtful: range_warnings.rs.)
 
 use serde_json::json;
 
@@ -7,7 +6,6 @@ use serde_json::json;
 /// the 8zz, "AA,8zz" refused.
 #[test]
 fn a_solve_refuses_a_part_it_cannot_read() {
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     let two = |oop: &str| json!({"board": "Kh7d2c5s9h", "pot": 30, "ante": 0, "stack": 60, "oop_range": oop, "ip_range": "QQ,JJ", "max_iterations": 5});
     let three = |r: &str| {
         json!({"board": "Kh7d2c5s9h", "pot": 30, "ante": 0, "iterations": 5, "bets": {"bet": [50], "raise": [], "allin": false},

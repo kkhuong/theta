@@ -105,12 +105,15 @@ fn trust_one_is_the_locked_solve_and_zero_the_unlocked() {
 
 /// Models without raise corrections play exactly as before corrections existed: the results of
 /// the build before them (commit 8849f60, `results/models_raise_2026-12-15/golden.py`), presets,
-/// a VAULT model of version 1, locked and with trust, every class's strategy to the last bit.
+/// a VAULT model of version 1, locked and with trust, every class's strategy to the last bit. (The numbers are
+/// of 2027-01-01, by Theta's own rules: the first ones were made by HRC's.)
 #[test]
 fn models_without_corrections_are_bit_identical() {
     let text = include_str!("data/models_v1.json");
     let cases: Value = serde_json::from_str(text).unwrap();
     for (name, case) in cases.as_object().unwrap() {
+        let mut case = case.clone();
+        seat_names::rename(&mut case, &["BU".to_string()], &["BTN".to_string()]);
         let r = theta_api::call_uncached("nash", &case["args"]).unwrap().json;
         // Both sides through the same parser (the fixture was written by Python's shortest repr).
         let now: Value = serde_json::from_str(&serde_json::to_string(&json!({"nodes": r["nodes"], "ev": r["ev"], "models": r["models"]})).unwrap()).unwrap();
@@ -246,6 +249,7 @@ fn report_against_a_player_model() {
 }
 
 mod cfr_inside;
+mod seat_names;
 
 /// A report against a model: saved, loaded, saved and loaded again, its request runs the same report.
 #[test]

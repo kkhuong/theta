@@ -114,7 +114,7 @@ fn another_game_is_refused_and_other_prizes_are_said() {
     for place in ["", "/tree", "/tree/bets/0/2", "/tree/caps", "/payoffs", "/payoffs/model", "/payoffs/model/bounty"] {
         refused(place, &|m| m["settings"]["inputs"].pointer_mut(place).unwrap()["of_later"] = json!(1), "of_later");
     }
-    for k in ["rules", "tree", "hands", "rake", "payoffs", "bunching"] {
+    for k in ["tree", "hands", "rake", "payoffs", "bunching"] {
         refused(k, &|m| drop(m["settings"]["inputs"].as_object_mut().unwrap().remove(k)), k);
     }
     for k in ["contents", "compressed", "isomorphic", "iteration", "method", "fingerprint", "layout"] {
@@ -250,10 +250,11 @@ fn a_file_goes_on_as_its_solve_ran() {
 fn a_rake_without_a_cap_is_one_rake() {
     let d = Files::new("many-rake");
     let print = |more: Value| Index::read_file(&d.solved("x.theta", &with(&river(3), more))).unwrap().meta["fingerprint"].clone();
-    // (An eighth-thousandth on a seat that is not in the pot makes the parts of a chip finer and changes nothing else.)
     let uncapped = json!({"rake": {"fraction": 0.05}, "others": [50]});
-    assert_eq!(print(uncapped.clone()), print(with(&uncapped, json!({"others": [50.000125]}))));
-    assert_eq!(print(uncapped.clone()), print(json!({"rake": {"fraction": 0.05, "cap": 2e9}})));
+    // (An eighth-thousandth on a seat that is not in the pot makes the parts of a chip finer, and the file says so.)
+    for others in [50.0, 50.000125] {
+        assert_eq!(print(with(&uncapped, json!({"others": [others]}))), print(json!({"rake": {"fraction": 0.05, "cap": 2e9}, "others": [others]})), "{others}");
+    }
     assert_ne!(print(uncapped), print(json!({"rake": {"fraction": 0.05, "cap": 3}})));
     assert_eq!(print(json!({})), print(json!({"rake": {"fraction": 0, "cap": 3}})));
 }

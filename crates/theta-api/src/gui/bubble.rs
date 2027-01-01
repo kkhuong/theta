@@ -85,7 +85,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let (stacks, big_blind) = (stacks.unwrap_or_default(), big_blind.unwrap_or(0.0));
             let mut amounts: Vec<(String, f64)> = stacks.iter().map(|&s| (String::new(), s)).collect();
             amounts.push((String::new(), big_blind));
-            let grain = theta_study::equity::grain_of(&amounts, Some(big_blind), theta_preflop::compat::mode());
+            let grain = theta_study::equity::grain_of(&amounts, Some(big_blind));
             let model = equity.ok_or("missing field `equity`")?.into_model(stacks.len(), grain)?;
             (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind), model)
         }
@@ -166,8 +166,8 @@ mod tests {
         };
         let bf = with("bf_csv").text;
         let lines: Vec<&str> = bf.split("\r\n").collect();
-        assert_eq!(lines[0], "PLAYER,BU,SB,BB");
-        assert!(lines[1].starts_with("BU,,1.") && lines.len() == 5 && lines[4].is_empty(), "{bf}");
+        assert_eq!(lines[0], "PLAYER,BTN,SB,BB");
+        assert!(lines[1].starts_with("BTN,,1.") && lines.len() == 5 && lines[4].is_empty(), "{bf}");
         let rp = with("rp_csv").text;
         assert!(rp.lines().nth(2).unwrap().starts_with("SB,"), "{rp}");
         let parsed: Value = serde_json::from_str(&with("json").text).unwrap();

@@ -147,10 +147,9 @@ pub fn checked(small: f64, big: f64) -> Result<(), String> {
     if good { Ok(()) } else { Err(said::blinds("big_blind").text(format!("blinds of {small} and {big}: a big blind above 0 and a small blind from 0 to the big one, in chips"))) }
 }
 
-/// The arguments, for the operations' schemas; with `rules`, which every spot takes too.
+/// The arguments, for the operations' schemas; with `parts_of_a_chip`, which every spot takes too.
 pub fn schema(properties: &mut Value) {
     let d = &crate::defaults::TODAY;
-    properties["rules"] = crate::rules::schema();
     properties["parts_of_a_chip"] = crate::equity::parts_schema();
     properties["small_blind"] = json!({"type": "number", "minimum": 0, "description": format!("The small blind, in the spot's chips (default {}; half the big blind where only that is given).", d.small_blind)});
     properties["big_blind"] = json!({"type": "number", "exclusiveMinimum": 0, "description": format!("The big blind, in the spot's chips (default {}): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it.", d.big_blind)});

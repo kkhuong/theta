@@ -433,11 +433,8 @@ pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
     Ok(grain.units(chips))
 }
 
-/// The grain of a new hand with these amounts of chips and this big blind (None: nobody named one), [`Grain::for_hand`]. HRC mode counts hundredths, as HRC does.
-pub fn grain_of(amounts: &[(String, f64)], big_blind: Option<f64>, compat: theta_preflop::betting::Compat) -> Grain {
-    if compat.is_hrc() {
-        return Grain::ONE;
-    }
+/// The grain of a new hand with these amounts of chips and this big blind (None: nobody named one), [`Grain::for_hand`].
+pub fn grain_of(amounts: &[(String, f64)], big_blind: Option<f64>) -> Grain {
     let big_blind = big_blind.filter(|b| b.is_finite() && *b > 0.0);
     Grain::for_hand(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>(), big_blind)
 }
@@ -453,9 +450,18 @@ pub fn parts_of_a_file(solved: Grain, new: Grain) -> Option<Value> {
     (solved != new).then(|| solved.per_chip().into())
 }
 
+/// Into the settings of a spot that a file gives back: how finely it was counted (`solved`), where a new call of them would be counted otherwise
+/// (`new`). Under chip EV between two players there is none.
+pub fn put_parts_back(settings: &mut Value, solved: Option<Grain>, new: impl Fn(&Value) -> Grain) {
+    let parts = solved.and_then(|g| parts_of_a_file(g, new(settings)));
+    if let Some((m, parts)) = settings.as_object_mut().zip(parts) {
+        m.insert("parts_of_a_chip".into(), parts);
+    }
+}
+
 pub fn parts_schema() -> Value {
     let smallest = theta_preflop::grain::SMALLEST_OF_BIG_BLIND;
-    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind (HRC mode: always 100). The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
+    serde_json::json!({"type": "integer", "enum": Grain::ALL.map(Grain::per_chip), "description": format!("How finely chips are counted: parts of a chip. Left out, a hand is counted in the coarsest of these that holds its amounts and is at most {smallest} of the big blind. The settings of a file name it where the file's hand was counted otherwise, so that it is solved again as it was.")})
 }
 
 /// The amounts of a table by name, as the checks and the warnings call them.
@@ -501,12 +507,7 @@ pub(crate) fn roundings(amounts: &[(String, f64)], grain: Grain) -> Vec<String> 
         .iter()
         .filter_map(|(name, x)| {
             let kept = grain.rounded(*x)?;
-            let why = if theta_preflop::compat::hrc() {
-                "HRC mode keeps hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
-            } else {
-                "The finest amount is a millionth of a chip, less with very large stacks."
-            };
-            Some(format!("{name}: {x} was played as {kept}. {why}"))
+            Some(format!("{name}: {x} was played as {kept}. The finest amount is a millionth of a chip, less with very large stacks."))
         })
         .collect()
 }
@@ -594,7 +595,7 @@ pub fn schema() -> Value {
                     "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players at the other tables, in chips."},
                     "bounty": bounty,
                     "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
-                    "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."}
+                    "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer. \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. \"auto\" is decided anew for every solve; \"hrc\" and \"de\" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method."}
                 }
             },
             {

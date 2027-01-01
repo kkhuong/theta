@@ -367,7 +367,7 @@ pub fn sample(
     }
     let unit = unit_of(if a.display == "base" { "table_equity" } else { &a.display })?;
     let unit = if a.display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit };
-    let names = theta_preflop::named::shown_names(n, solver.setup.skip_sb, theta_preflop::compat::mode());
+    let names = theta_preflop::named::shown_names(n, solver.setup.skip_sb);
     let big_blind = solver.setup.big_blind;
     let labels: Vec<String> = d.children.iter().map(|&c| action_label(&solver.nodes[c].edge[0], big_blind)).collect();
 

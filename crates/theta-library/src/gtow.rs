@@ -16,7 +16,6 @@
 
 use serde_json::Value;
 use theta_preflop::cards::parse_card;
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::combo_index;
 use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
@@ -47,10 +46,10 @@ fn from_whole(text: &str) -> Option<Vec<f64>> {
         let card = |at: std::ops::Range<usize>| item.get(at).and_then(parse_card);
         card(0..2).is_some() && card(2..4).is_some()
     };
-    if text.split([',', ';', ' ', '\n', ']']).any(combo) || theta_preflop::range_warn::unread(text, Compat::Fixed).is_some() {
+    if text.split([',', ';', ' ', '\n', ']']).any(combo) || theta_preflop::range_warn::unread(text).is_some() {
         return None;
     }
-    let weights = combos_of(&parse_range(text, Compat::Fixed)?);
+    let weights = combos_of(&parse_range(text)?);
     weights.iter().any(|w| *w > 0.0).then_some(weights)
 }
 
@@ -117,10 +116,10 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
         // ("AKS": a capital for the suiting is as clear as a small one.)
         let small = hand.len() == 3 && hand.ends_with(['S', 'O']) && !hand.starts_with(|c: char| c.is_ascii_lowercase());
         let hand = &if small { format!("{}{}", &hand[..2], hand[2..].to_lowercase()) } else { hand.to_string() };
-        if let Some(part) = theta_preflop::range_warn::unread(hand, Compat::Fixed) {
+        if let Some(part) = theta_preflop::range_warn::unread(hand) {
             return Err(theta_runtime::fault::said::range_part(&part).error(format!("not a hand or range: {hand:?}")));
         }
-        let classes = parse_range(hand, Compat::Fixed)
+        let classes = parse_range(hand)
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {

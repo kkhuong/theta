@@ -424,9 +424,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     let goal = spot.goal(None, None);
     out["target"] = json!({"accuracy_pct": goal.accuracy, "accuracy_of": spot.stops_by(), "max_iterations": goal.max, "from": goal.from});
     let mut settings = spot.kept.typed.as_ref().map_or(Value::Null, |a| a.said());
-    // (Under chip EV the rules change nothing after the flop.)
-    let list = spot.kept.inputs.as_ref();
-    crate::rules::put_back(&mut settings, list.and_then(|i| i.rules_of_payoffs()), list.and_then(|i| i.grain()), super::icm::grain_of_call);
+    crate::equity::put_parts_back(&mut settings, spot.kept.inputs.as_ref().and_then(|i| i.grain()), super::icm::grain_of_call);
     out["spot"] = settings;
     // (What the form shows where the call named no sizes.)
     if let Some(i) = &spot.kept.inputs {

@@ -694,7 +694,7 @@ fn setup_env() -> TempDir {
     std::env::set_var("THETA_MODELS_DIR", base.join("models"));
     std::env::set_var("THETA_TUNING_FILE", base.join("tuning.json"));
     std::env::set_var("THETA_CACHE_DIR", base.join("cache"));
-    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_LIVE_MC_SEED"] {
+    for k in ["THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_LIVE_MC_SEED"] {
         std::env::remove_var(k);
     }
     base
@@ -737,7 +737,7 @@ fn api_golden(shard: usize) {
     // Goes with the shard. (Until 2026-12-26 a static held it, and what a static holds is never dropped: each process left its folder
     // behind, 30 GB of them on one machine.)
     let _env = setup_env();
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = theta_runtime::recordings::updating();
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");
     let notes = GpuNotes { no_device: no_device_note(), preflop_runs: preflop_cpu_runs(), unmeasured: GPU_PATH };

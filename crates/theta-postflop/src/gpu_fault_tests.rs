@@ -138,6 +138,32 @@ fn a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve() {
     }
 }
 
+/// However many iterations a caller asks for at once, a kernel gets `gpu_need::MOST_IN_A_COMMAND` at a time: of two such commands and one iteration, the
+/// third can fail.
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_long_step_is_several_commands() {
+    use crate::gpu_kernel::{GpuRun, Kernel as Ran};
+    use theta_runtime::device::Kernel;
+    if steppers().is_empty() {
+        return;
+    }
+    // (Each by name: the routing would give this small river to the subtree kernel.)
+    let metal = [(Kernel::MetalBf, Ran::BreadthFirst), (Kernel::MetalSubtree, Ran::Subtree)];
+    let kernels = if cfg!(all(feature = "gpu", target_os = "macos")) { &metal[..] } else { &[(Kernel::Cubecl, Ran::Cubecl)] };
+    for &(kernel, ran) in kernels {
+        let name = kernel.name();
+        let mut g = game(RIVER, Storage::F32);
+        let mut run = GpuRun::start_kernel(&mut g, kernel).unwrap();
+        assert_eq!(run.kernel(), ran);
+        inject(Some((2, Fault::Error)));
+        let done = run.iterate(2 * crate::gpu_need::MOST_IN_A_COMMAND + 1);
+        assert_eq!(inject(None), None, "{name}: no third command");
+        assert!(done.is_err(), "{name}: its error is lost");
+    }
+}
+
 /// A nodelocked game keeps its lock through the restart.
 #[test]
 #[cfg_attr(miri, ignore = "GPU")]

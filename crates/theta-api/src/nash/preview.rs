@@ -223,7 +223,7 @@ fn shown(a: PreviewArgs) -> Result<Preview, String> {
     rules_error(script.as_deref())?;
     let (decisions, ends) = built?;
 
-    let seats = seats_of(&setup, theta_preflop::compat::mode());
+    let seats = seats_of(&setup);
     let positions = theta_preflop::positions::hrc_names(players, setup.skip_sb).ok_or("between 1 and 10 players")?;
     const STREETS: [&str; 4] = ["PRE", "FLOP", "TURN", "RIVER"];
     let big_blind = setup.big_blind as f64;

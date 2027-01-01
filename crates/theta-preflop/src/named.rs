@@ -2,21 +2,19 @@
 //! the caller's chips. Nothing opens or solves by these words.
 
 use crate::betting::{AnteType, HandSetup, Straddle};
-use crate::compat::Compat;
 use crate::nash::{Bounty, EquityModel};
-use crate::positions::{hrc_names, our_names, seat_names};
+use crate::positions::{our_names, seat_names};
 use serde_json::{json, Value};
 
 /// The players as a person reads them, in charts, tables and exports, in the order they act before the flop: our names (U9 .. BTN SB BB; U10 and on before
-/// them), in HRC's compatibility mode HRC's. What a caller names seats by is [`seat_names`].
-pub fn shown_names(players: usize, skip_sb: bool, compat: Compat) -> Vec<String> {
-    let named = if compat == Compat::Hrc { hrc_names(players, skip_sb) } else { our_names(players, skip_sb) };
-    named.unwrap_or_else(|| (0..players).map(|p| format!("P{p}")).collect())
+/// them). What a caller names seats by is [`seat_names`].
+pub fn shown_names(players: usize, skip_sb: bool) -> Vec<String> {
+    our_names(players, skip_sb).unwrap_or_else(|| (0..players).map(|p| format!("P{p}")).collect())
 }
 
-/// [`shown_names`] of a hand: what every answer and table calls its seats. `compat`: the mode the program runs in, not the one a file was solved in.
-pub fn seats_of(setup: &HandSetup, compat: Compat) -> Vec<String> {
-    shown_names(setup.stacks.len(), setup.skip_sb, compat)
+/// [`shown_names`] of a hand: what every answer and table calls its seats.
+pub fn seats_of(setup: &HandSetup) -> Vec<String> {
+    shown_names(setup.stacks.len(), setup.skip_sb)
 }
 
 /// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
@@ -64,7 +62,6 @@ pub fn table(setup: &HandSetup, model: &EquityModel) -> Value {
         },
         "dead_small_blind": setup.skip_sb, "moving_button": setup.moving_button, "splash_pot": c(setup.splash),
         "bet_caps": if setup.caps.is_off() { json!("none") } else { json!(format!("{:?}", setup.caps)) },
-        "mode": if setup.compat.is_hrc() { "hrc" } else { "fixed" },
         "smallest_amount": setup.grain.smallest(),
     })
 }

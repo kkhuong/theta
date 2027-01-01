@@ -221,21 +221,7 @@ impl DecimalFormat {
         if x.is_infinite() {
             return format!("{sign}\u{221e}{suffix}");
         }
-        // The JDK's own slip: a number below 0.001 whose shortest form is a
-        // single 5 right after the last kept digit (0.0005 to three places)
-        // is treated as an exact tie and goes to zero, though the double is
-        // above it. Everything else is rounded on its exact value. HRC mode
-        // only ([`theta_preflop::compat`]); fixed, that number is rounded on its
-        // exact value too.
-        let lone_five = theta_preflop::compat::hrc() && x != 0.0 && x.abs() < 1e-3 && {
-            let (d, exp) = digits(x.abs());
-            d == [5] && -exp == self.max_frac as i32
-        };
-        let mut body = format!(
-            "{:.*}",
-            self.max_frac,
-            if lone_five { 0.0 } else { x.abs() }
-        );
+        let mut body = format!("{:.*}", self.max_frac, x.abs());
         if self.max_frac > 0 {
             let dot = body.find('.').expect("fraction");
             while body.len() - dot - 1 > self.min_frac && body.ends_with('0') {
@@ -393,7 +379,10 @@ mod tests {
         assert_eq!(DecimalFormat::new("+0.00;-0.00").format(0.125), "+0.12");
         assert_eq!(DecimalFormat::new("+0.00;-0.00").format(-1.0), "-1.00");
         assert_eq!(DecimalFormat::new("0.00").format(0.005), "0.01");
-        assert_eq!(DecimalFormat::new("0.000").format(0.0005), "0.000");
+        // The double nearest 0.0005 is a little above it.
+        assert_eq!(DecimalFormat::new("0.000").format(0.0005), "0.001");
+        assert_eq!(DecimalFormat::new("0.000").format(-0.0005), "-0.001");
+        assert_eq!(DecimalFormat::new("0.0000").format(0.00005), "0.0001");
         assert_eq!(DecimalFormat::new("0.000").format(0.0015), "0.002");
     }
 }

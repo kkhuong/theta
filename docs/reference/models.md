@@ -234,7 +234,9 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   - Cost: about 5 iterations of the solve (measured with `ev`, the same walk: results/model_fit_ev_2026-12-28).
 - **`fit: "ev"`**: bets, raises, c-bets, stabs and leads by smallest EV loss too, before the folds. Not the default: an action
   the solve never takes has no settled EV (on 7s7d2c, where it never bets, tens lost 6.8 by a bet in one solve and 1.0 in
-  another, pot 100), so another solve of the same spot can give another range and a very different answer. An action a hand
+  another, pot 100), so another solve of the same spot can give another range and a very different answer.
+  The EV against a model fitted to a solve depends on which of several equally good strategies that solve found. On the one spot measured (Kh7d2c, pot 100, 200 behind,
+  a model that bets 60 %) it went from 89.7 to 93.0 between solves that agree on what the spot is worth without the model: 3.3 % of the pot (results/drop_hrc_mode_2027-01-01). An action a hand
   never took is worth what its best play after it gives.
 - **`fit: "scale"`** (the only way until 2026-12-28; every older result was made with it): each hand's bet-or-raise share is scaled
   by one factor until the range bets the model's share (going up, each hand's not-betting share shrinks by one factor),

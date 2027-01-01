@@ -45,7 +45,7 @@ fn node_plots() {
     let response = plots[3]["series"].as_array().unwrap();
     assert_eq!(response.len(), 5);
     assert!(response.iter().all(|s| s["points"].as_array().unwrap().len() == 169));
-    assert_eq!((&response[0]["seat"], &response[1]["seat"], &response[4]["axis"]), (&json!("BU"), &json!("SB"), &json!("range")));
+    assert_eq!((&response[0]["seat"], &response[1]["seat"], &response[4]["axis"]), (&json!("BTN"), &json!("SB"), &json!("range")));
     assert_eq!((&response[2]["best_response"], &response[1]["best_response"]), (&json!(true), &json!(false)));
     // The caller's best response is never worse for him than what he plays.
     for (best, now) in response[3]["points"].as_array().unwrap().iter().zip(response[1]["points"].as_array().unwrap()) {

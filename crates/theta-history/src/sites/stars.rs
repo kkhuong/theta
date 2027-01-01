@@ -2,8 +2,8 @@
 //! level in the header (`C_ng`, the last parser HRC tries).
 
 use super::{
-    action_at, actor, after_big_blind, button_slot, empty_seats, find, index_of, put, rotate,
-    substring, Parser, Seats, State,
+    action_at, actor, after_big_blind, button_slot, dead_small_blind, empty_seats, find, index_of,
+    put, rotate, substring, Parser, Seats, State,
 };
 use crate::jdate::StrictFormat;
 use crate::jregex::{Pattern, MULTILINE};
@@ -13,7 +13,6 @@ use crate::jtext::{
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
 use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 
 pub(crate) struct Stars {
     site: Site,
@@ -23,7 +22,7 @@ pub(crate) struct Stars {
     action: Pattern,
     dealt: Pattern,
     board: Pattern,
-    /// Blind posts, read in fixed mode only (HRC reads neither).
+    /// Blind posts.
     blind: Pattern,
 }
 
@@ -85,7 +84,7 @@ impl Stars {
 
     /// `C_nI_.m2025_a`: action order from the button's seat number. If that
     /// seat is empty (the button busted), the occupied seat before it stands in.
-    fn order(seats: &Seats, button: i32) -> Thrown<Vec<Seat>> {
+    fn from_button(seats: &Seats, button: i32) -> Thrown<Vec<Seat>> {
         let players = seats.iter().flatten().count();
         let mut index = seats
             .iter()
@@ -109,34 +108,15 @@ impl Stars {
         Ok(rotate(seats, index, button_slot(players)))
     }
 
-    /// Fixed mode: with a big blind posted and no small blind (a dead small blind, three
-    /// players or more), the small blind is skipped and the big blind acts last; otherwise
-    /// HRC's order from the button.
-    fn order_fixed(
-        &self,
-        hand: &mut Hand,
-        seats: &Seats,
-        button: i32,
-        text: &str,
-    ) -> Thrown<Vec<Seat>> {
-        let (mut small, mut big) = (false, None);
-        let mut m = self.blind.matcher(text);
-        while m.find() {
-            if m.group(2) == Some("small") {
-                small = true;
-            } else if big.is_none() {
-                big = m.group(1).map(str::to_string);
-            }
-        }
-        let players = seats.iter().flatten().count();
-        match big {
-            Some(name)
-                if !small && players > 2 && seats.iter().flatten().any(|s| s.name == name) =>
-            {
+    /// The players in action order: after the big blind where the small blind is dead
+    /// (`skip_sb`), else from the button.
+    fn order(&self, hand: &mut Hand, seats: &Seats, button: i32, text: &str) -> Thrown<Vec<Seat>> {
+        match dead_small_blind(seats, &self.blind, text) {
+            Some(name) => {
                 hand.skip_sb = true;
                 after_big_blind(seats, Some(&name))
             }
-            _ => Stars::order(seats, button),
+            None => Stars::from_button(seats, button),
         }
     }
 
@@ -156,7 +136,7 @@ impl Stars {
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
                 let all_in = m.group(7).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 let chips = |g: usize| Ok::<i64, String>(round(amount(m.group(g))? * 100.0));
@@ -210,10 +190,9 @@ impl Stars {
             let mut m = self.dealt.matcher(line);
             if m.matches() {
                 let player = find(&hand.seats, m.group(1).unwrap_or(""))?;
-                // HRC takes the last "Dealt to" for the hero. A history that deals every player (theta's Play
-                // exports: "Hero" first, then "theta"; HRC's self-play files) would then review the last seat;
-                // fixed, the first is the hero and the others only get their cards.
-                if compat::hrc() || hand.hero.is_none() {
+                // A history may deal every player (theta's Play exports: "Hero" first, then "theta";
+                // HRC's self-play files): the first is the hero and the others only get their cards.
+                if hand.hero.is_none() {
                     hand.hero = Some(player);
                 }
                 hand.seats[player].cards = cards(m.group(2))?;
@@ -256,12 +235,7 @@ impl Parser for Stars {
         // `C_nI_.m2024_a`: the first ante posted is the ante.
         let mut a = self.ante.matcher(text);
         hand.blind_chips[2] = if a.find() { amount(a.group(2))? } else { 0.0 };
-        hand.seats = if compat::hrc() {
-            // HRC orders from the button and never sets `skip_sb`.
-            Stars::order(&seats, button)?
-        } else {
-            self.order_fixed(&mut hand, &seats, button, text)?
-        };
+        hand.seats = self.order(&mut hand, &seats, button, text)?;
         self.actions(&mut hand, text)?;
         hand.moving_button = true;
         Ok(hand)

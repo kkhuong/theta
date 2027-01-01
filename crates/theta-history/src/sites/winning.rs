@@ -122,7 +122,7 @@ impl Parser for GameHand {
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
                 let all_in = m.group(7).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {
@@ -308,7 +308,7 @@ impl Parser for Network {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {
@@ -375,7 +375,7 @@ pub(crate) struct Legacy {
     head: Pattern,
     seat: Pattern,
     blind: Pattern,
-    /// The blind posts with their amounts (fixed mode).
+    /// The blind posts with their amounts.
     post: Pattern,
     ante: Pattern,
     action: Pattern,
@@ -496,7 +496,7 @@ impl Parser for Legacy {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or("")) else {
                     continue;
                 };
                 if verb.starts_with("checks") {
@@ -569,7 +569,7 @@ impl Parser for Legacy {
                 t.buy_in = value;
             }
         }
-        // An "allin" for no more than the bet faced is a call (fixed mode).
+        // An "allin" for no more than the bet faced is a call.
         let mut posts = Vec::new();
         let mut m = self.post.matcher(text);
         while m.find() {

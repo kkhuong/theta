@@ -6,29 +6,19 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 mod cfr_inside;
+mod seat_names;
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
     cfr_inside::call(op, args).map(|o| o.json)
 }
 
-/// An answer from before 2027-01-01, whose seats were UTG, UTG+1, BU: they have the names of the mode now (ours, or HRC's).
+/// An answer from before 2027-01-01, whose seats were UTG, UTG+1, BU: they have ours now.
 fn with_todays_names(answer: &Value) -> Value {
-    fn rename(v: &mut Value, old: &[String], ours: &[String]) {
-        match v {
-            Value::String(s) => if let Some(i) = old.iter().position(|o| o == s) { *s = ours[i].clone() },
-            Value::Array(list) => list.iter_mut().for_each(|x| rename(x, old, ours)),
-            Value::Object(map) => *map = std::mem::take(map).into_iter().map(|(k, mut x)| {
-                rename(&mut x, old, ours);
-                (old.iter().position(|o| *o == k).map_or(k, |i| ours[i].clone()), x)
-            }).collect(),
-            _ => {}
-        }
-    }
     let mut answer = answer.clone();
     let Some(n) = answer["seats"].as_array().map(Vec::len) else { return answer };
-    use theta_preflop::{compat, named::shown_names, positions::seat_names};
+    use theta_preflop::{named::shown_names, positions::seat_names};
     let dead_sb = !answer["seats"].as_array().unwrap().contains(&json!("SB"));
-    rename(&mut answer, &seat_names(n, dead_sb), &shown_names(n, dead_sb, compat::mode()));
+    seat_names::rename(&mut answer, &seat_names(n, dead_sb), &shown_names(n, dead_sb));
     answer
 }
 
@@ -57,15 +47,25 @@ fn files_from_before_the_first_release_are_refused_in_plain_words() {
     }
 }
 
-/// A hand before the flop that a Theta from before 2026-12-29 wrote: without its seed and the streets of its ends. (The other kinds are made in `exact_saves.rs`.)
+/// A file of each kind that names the rules it was solved by, HRC's here: there are none but Theta's own since 2027-01-01.
 #[test]
-fn a_hand_from_before_the_seed_was_kept_says_the_way_out() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2026-12-29/preflop.theta");
-    let e = call("load", &json!({"path": file})).unwrap_err();
-    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-    assert!(e.contains("saved by an earlier Theta, before files kept the seed") && e.contains("solve the hand again, or convert it with that Theta to .hrcz") && plain.contains("older version"), "{e} / {plain}");
-    // One from the morning of that day: with its seed, without `stale` or the checksum of the settings.
-    let (sample, dir) = (file.with_file_name("../2026-12-26-format-1/preflop-ante-caps.theta"), theta_runtime::tempdir::TempDir::new("earlier"));
+fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
+    for (file, op, key) in [
+        ("before-2027-01-01/f32-reduced.theta", "postflop_load", "file"), ("before-2027-01-01/3way-f32.theta", "postflop_load_multiway", "file"),
+        ("before-2027-01-01/preflop.theta", "load", "path"), ("before-2026-12-29/preflop.theta", "load", "path"),
+    ] {
+        let e = call(op, &json!({key: d.join(file)})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("an earlier Theta") && e.contains("HRC's own") && e.contains("solve it again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
+}
+
+/// A hand before the flop without something that the files of earlier days lacked: refused, with the way out. (The other kinds are made in `exact_saves.rs`.)
+#[test]
+fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1/preflop-ante-caps.theta");
+    let dir = theta_runtime::tempdir::TempDir::new("earlier");
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
     for k in ["stale", "sha256"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();

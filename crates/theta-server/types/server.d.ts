@@ -189,7 +189,6 @@ export interface UpdateStatus {
 export interface ServerStatus {
   version: string;
   release: number | null;
-  compat: string;
   pid: number;
   cores: number | null;
   memory: { process: number | null; total: number | null; available: number | null };

@@ -5,7 +5,7 @@
 //! The table is [`cases`]: small scripts of operations. `every_operation_is_in_the_table` fails until a new operation
 //! is either in a script or in [`NOT_SOLVING`] with its reason. Every scenario runs the scripts in child processes of
 //! this test program ([`child`]) with folders of their own, so nothing touches the user's cache, and the processes
-//! have users' settings (HRC mode off). All spots are synthetic; each says its ante, or has none.
+//! have users' settings. All spots are synthetic; each says its ante, or has none.
 //!
 //! Compared: the whole JSON of every step, numbers exactly, but for times, memory readings and what the cache adds.
 //! Order-dependent sums: Monte Carlo on several threads is repeatable per thread count (tested here with 3), not
@@ -358,7 +358,7 @@ impl Place {
         for k in ["THETA_THREADS", "RAYON_NUM_THREADS", "THETA_OPEN_SOLVES_MB", "THETA_CACHE_MB"] {
             c.env_remove(k);
         }
-        for (k, v) in [("THETA_COMPAT", "fixed"), ("THETA_CACHE", "on"), ("THETA_TUNE", "off"), ("THETA_MEMORY_MB", "4096"), ("THETA_DEVICE_WARNINGS", "off"), ("THETA_REPORT_QUEUE", "off")] {
+        for (k, v) in [("THETA_CACHE", "on"), ("THETA_TUNE", "off"), ("THETA_MEMORY_MB", "4096"), ("THETA_DEVICE_WARNINGS", "off"), ("THETA_REPORT_QUEUE", "off")] {
             c.env(k, v);
         }
         for (k, name) in [("THETA_PLAY_DIR", "play"), ("THETA_MODELS_DIR", "models"), ("THETA_TUNING_FILE", "tuning.json"), ("THETA_CACHE_DIR", "cache")] {

@@ -554,7 +554,7 @@ pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) 
         }
     }
     let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
-    show_seats(&mut m, &names, &seats_of(&solver.setup, theta_preflop::compat::mode()));
+    show_seats(&mut m, &names, &seats_of(&solver.setup));
     out["models"] = m;
 }
 

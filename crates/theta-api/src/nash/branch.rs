@@ -174,15 +174,14 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
-/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
-/// (HRC mode rounds it, as HRC does).
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
 fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
     match setup.grain.rounded(chips) {
-        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+        Some(kept) => Err(format!(
             "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
             setup.grain.smallest()
         )),
-        _ => Ok(()),
+        None => Ok(()),
     }
 }
 
@@ -357,7 +356,7 @@ pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Va
     if rare.is_empty() {
         return Ok(None);
     }
-    let seats = seats_of(&solver.setup, theta_preflop::compat::mode());
+    let seats = seats_of(&solver.setup);
     let names: Vec<&str> = rare.iter().map(|&p| seats[p].as_str()).collect();
     let players = names.join(", ");
     if reach.iter().any(|r| theta_library::structure::stream_sum(r) < 1.0e-4) {
@@ -549,7 +548,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         setup.caps = caps;
     }
     let n = setup.players();
-    let seats = seats_of(&setup, theta_preflop::compat::mode());
+    let seats = seats_of(&setup);
     let own = theta_hrc::settings::subtree_of(&save.settings, n)?;
     let check_board = |street: usize| -> Result<Board, String> {
         if street == 0 {
@@ -680,7 +679,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
     save.check_rows(n)?;
-    let seats = seats_of(&setup, theta_preflop::compat::mode());
+    let seats = seats_of(&setup);
     let (mut start, mut ev) = (save.before(), save.after());
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).
     let detail = a.view.detail_of(&model, &setup, &start)?;

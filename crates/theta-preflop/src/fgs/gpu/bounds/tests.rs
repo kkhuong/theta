@@ -12,7 +12,7 @@ fn sanitized(edit: impl Fn(&str) -> String) -> Option<CppShim> {
 }
 
 fn table() -> &'static Tables {
-    tables(Compat::Fixed).unwrap()
+    tables().unwrap()
 }
 
 /// `hands` hands of `n` players: made-up equities, and thresholds at both ends of their range, forced or free.

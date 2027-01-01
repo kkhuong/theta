@@ -59,7 +59,7 @@ fn default_batch() -> u64 {
     5000
 }
 fn default_prefix() -> String {
-    if theta_preflop::compat::hrc() { "HRC|" } else { "" }.to_string()
+    String::new()
 }
 fn default_seed() -> u64 {
     1

@@ -10,9 +10,9 @@ on:
     # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
     # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (the owner 2026-12-20: core CI
     # before the merge, the rest after; 2026-12-31: "whatever it takes to make the public test faster"): only the core jobs, the
-    # suite on Linux x86_64 in fourteen parts, lint, theta-check and windows-first; the rest of Windows, macOS, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
+    # suite on Linux x86_64, lint, theta-check and windows-first; the rest of Windows, macOS, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
     # main's push after the merge, once no train waits (job `landed`; and its failures are printed by every integrate.sh run). ci/full-*: a full-tier
-    # train (.github, Cargo files, goldens, fixtures, toolchain): every per-push job but Intel macOS; main's push after it repeats none. ci/page-*: a change to the app,
+    # train (.github, Cargo files, toolchain, goldens or fixtures that change with code): every per-push job but Intel macOS; main's push after it repeats none. ci/page-*: a change to the app,
     # its tests, docs and results only: the job page and lint (scripts/integrate.sh --ci-kind says which of the three a diff needs). ci/mem*: only
     # the memory measurement (job mem-xplat; `scripts/ci-branch.sh REF --name mem-NAME`), none of the per-push jobs.
     branches: [main, "ci/**"]
@@ -28,7 +28,8 @@ permissions:
 
 concurrency:
   # Each schedule has a group of its own: a nightly that waited behind main's push would be cancelled by the next landing.
-  group: ci-${{ github.ref }}-${{ github.event.schedule }}
+  # And so has a run by hand: on main it would be cancelled the same way, or hold main's pushes back for hours.
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.event.schedule }}
   # main's runs are never cancelled by the next push: each push's extras (Windows above all) must finish and be
   # checked (integrate.sh reads main's latest finished run).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -40,9 +41,6 @@ env:
   # fast; neither changes floating-point results.
   CARGO_PROFILE_RELEASE_LTO: thin
   RUST_BACKTRACE: "1"
-  # Tests compare with recorded HRC results (crates/theta-preflop/src/compat.rs). The same setting as
-  # .cargo/config.toml, set here as well so CI does not depend on that file.
-  THETA_COMPAT: hrc
   # The Python check scripts (check_unsafe.py, kani_plan.py) must not leave scripts/__pycache__ in the checkout
   # (the "wrote nothing into the checkout" step, 2026-12-22).
   PYTHONDONTWRITEBYTECODE: "1"
@@ -74,86 +72,91 @@ jobs:
         if: ${{ !contains(steps.passed.outputs.passed, ',test,') }}
         run: node scripts/ci-jobs.mjs --room
 
-  # The suite in three shards per platform (cargo-nextest partitions), fourteen on a train (scripts/ci-part.mjs: each builds only the test programs
-  # it runs; 2026-12-31), fast-test profile (release optimisation, no
-  # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
-  # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
-  # a shard builds once (cache shared per platform) and runs its part of the tests. Shard 1 also runs the doctests,
-  # the docs and architecture checks and the smoke test (a train has Linux x86_64 only; they are the same everywhere).
+  # The suite in parts (scripts/ci-part.mjs: each builds only the test programs it runs), fast-test profile (release optimisation, no LTO, debug
+  # assertions on: what the Mac's merge gates run). Part 1 also builds every program, runs the doctests, the docs and architecture checks and the
+  # smoke test, and writes the saves. How many parts a system has: as few as end in about 40 minutes. More would not end sooner: GitHub gives 20
+  # machines at once, 5 of them Macs (docs.github.com/en/actions/reference/limits, the Free plan), the other jobs need them too, and each part
+  # builds Theta's crates again. A train, which runs little else, has fourteen on Linux x86_64. scripts/ci-jobs.mjs checks that no part is missing.
   test:
-    name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/${{ startsWith(github.ref, 'refs/heads/ci/train-') && 14 || 3 }}
+    name: test ${{ matrix.system }} ${{ matrix.part }}
     needs: landed
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',test,') }}
-    runs-on: ${{ matrix.platform.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 4 || 20 }} # (GitHub gives about 20 machines: a train that comes later finds some)
+      # main's push takes few: a train that comes later finds some. With Intel macOS, which is last in the list: its three parts wait here until others
+      # have ended, not in GitHub's queue. There they held three of the five Macs for over an hour, and GitHub gives up on a job that waits for a Mac
+      # for long (24 to 82 minutes in half of the cases): no nightly had all its Mac jobs from 21 December to the 31st.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 4 || github.event_name != 'push' && 12 || 20 }}
       matrix:
-        # A code-tier train (ci/train-*) runs Linux x86_64 only (the other platforms on main's push after the merge). Any other ci/** run leaves out Intel macOS (and runs theta-check and the satellites without
-        # macOS, the unsafe checks not at all: main's push runs them): GitHub's macos-15-intel runners are few and queue
-        # for an hour or more (2026-12-18). main's push runs the platforms its train did not (Linux aarch64, macOS arm64, Windows;
-        # Linux x86_64 ran on the train's exact tree, or, after a ci/page-* landing, runs in the next nightly); the nightly schedule (07:40 UTC), pull requests
-        # and workflow_dispatch run all five, Intel macOS included.
-        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '[{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
-        # A train waits for the slowest part: fourteen even ones, where the others have three.
-        shard: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14]' || '[1,2,3]') }}
+        # A code-tier train (ci/train-*) runs Linux x86_64 only (the other systems on main's push after the merge). main's push runs the systems its
+        # train did not (Linux x86_64 ran on the train's exact tree, or, after a ci/page-* landing, runs in the next nightly). Intel macOS runs in the
+        # nightly (07:40 UTC), pull requests and on demand: GitHub's macos-15-intel runners are few and queue for an hour or more (2026-12-18).
+        include: >-
+          ${{ fromJSON(format('[{0}]', startsWith(github.ref, 'refs/heads/ci/train-') && '
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"1/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"2/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"3/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"4/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"5/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"6/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"7/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"8/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"9/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"10/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"11/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"12/14"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"13/14"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"14/14"}
+          ' || format('{0}{1}{2}', !(github.event_name == 'push' && github.ref == 'refs/heads/main') && '
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"1/3"},{"system":"linux-x86_64","os":"ubuntu-24.04","part":"2/3"},
+          {"system":"linux-x86_64","os":"ubuntu-24.04","part":"3/3"},
+          ' || '', '
+          {"system":"windows-msvc","os":"windows-2025","part":"1/4"},{"system":"windows-msvc","os":"windows-2025","part":"2/4"},
+          {"system":"windows-msvc","os":"windows-2025","part":"3/4"},{"system":"windows-msvc","os":"windows-2025","part":"4/4"},
+          {"system":"macos-arm64","os":"macos-15","part":"1/3"},{"system":"macos-arm64","os":"macos-15","part":"2/3"},
+          {"system":"macos-arm64","os":"macos-15","part":"3/3"},
+          {"system":"linux-aarch64","os":"ubuntu-24.04-arm","part":"1/2"},{"system":"linux-aarch64","os":"ubuntu-24.04-arm","part":"2/2"}
+          ', github.event_name != 'push' && ',
+          {"system":"macos-x86_64","os":"macos-15-intel","part":"1/3"},{"system":"macos-x86_64","os":"macos-15-intel","part":"2/3"},
+          {"system":"macos-x86_64","os":"macos-15-intel","part":"3/3"}
+          ' || ''))) }}
     steps:
-      - name: Keep LF line endings (Windows)
-        # Tests compare text with recorded fixtures; theta/.gitattributes keeps them as stored anyway.
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
+      # On Windows with Git as it comes (core.autocrlf true): .gitattributes keeps this repository's own files as stored, and the repositories the
+      # tests make are as a user's (the update tests failed there until 2026-12-24).
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: test-${{ matrix.platform.name }}
-          save-if: ${{ matrix.shard == 1 }}
-      - uses: taiki-e/install-action@v2
-        id: nextest
-        continue-on-error: true # a runner-side "bash startup failure" flake on Windows (2026-12-18): tried twice
-        with:
-          tool: nextest
-      - uses: taiki-e/install-action@v2
-        if: steps.nextest.outcome == 'failure'
-        with:
-          tool: nextest
+          shared-key: test-${{ matrix.system }}
+          save-if: ${{ startsWith(matrix.part, '1/') }}
+      - uses: ./.github/actions/nextest
       - name: sqlite3 (Windows; theta-history reads VAULT's database through it, the golden tracker case too)
         if: runner.os == 'Windows'
         run: choco install sqlite --no-progress -y
-      # On a train part 1 alone needs every program (theta-check has its own job there: with it, its dependencies' features build Theta twice); the
-      # others build what their tests start.
+      # Part 1 alone needs every program; the others build what their tests start. (theta-check has its own job: with it, its dependencies' features
+      # build Theta twice.) The examples are linked on every system here, but for a train, whose lint checks that they compile.
       - name: Build
-        if: matrix.shard == 1 || !startsWith(github.ref, 'refs/heads/ci/train-')
-        run: cargo build --profile fast-test --locked --workspace ${{ startsWith(github.ref, 'refs/heads/ci/train-') && '--exclude theta-check' || '' }}
+        id: build
+        if: startsWith(matrix.part, '1/')
+        run: cargo build --profile fast-test --locked --workspace --exclude theta-check ${{ !startsWith(github.ref, 'refs/heads/ci/train-') && '--lib --bins --examples' || '' }}
       - name: Docs cover every operation and command
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: startsWith(matrix.part, '1/') && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
       - name: Architecture (scripts/check-arch.sh --strict)
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: startsWith(matrix.part, '1/') && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
-      - name: Test, this shard's part (all but theta-check)
-        if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}
-        run: >-
-          cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
-          --no-fail-fast --partition hash:${{ matrix.shard }}/3
-      - name: Test, this part of a train (all but theta-check; scripts/ci-part.mjs)
-        if: ${{ startsWith(github.ref, 'refs/heads/ci/train-') }}
-        run: node scripts/ci-part.mjs ${{ matrix.shard }} 14
+      - name: Test, this part (all but theta-check; scripts/ci-part.mjs)
+        run: node scripts/ci-part.mjs ${{ matrix.part }}
       - name: Nightly-only tests (ignored tests named nightly_*; the schedule and on demand, Linux x86_64 and macOS arm64)
         # Checks too long for every push (theta-pio's gen_pf_tables over every board: about 1,600 CPU seconds). They are
         # `#[ignore = "nightly: ..."]` with names starting `nightly_`, so every other run skips them (results/test_speed_2026-12-22).
         if: >-
-          matrix.shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-          (matrix.platform.name == 'linux-x86_64' || matrix.platform.name == 'macos-arm64')
+          startsWith(matrix.part, '1/') && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          (matrix.system == 'linux-x86_64' || matrix.system == 'macos-arm64')
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --run-ignored only -E 'test(/nightly_/)'
+      # From here on also where a test failed: the other checks say what they find, and `saves elsewhere` has every system's files.
       - name: Doctests
-        if: matrix.shard == 1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
       - name: Smoke test the binaries
-        if: matrix.shard == 1
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           target/fast-test/theta --help > /dev/null
@@ -163,32 +166,33 @@ jobs:
       # A file is opened on other people's computers (docs/reference/saves.md): every shape of save written here, opened on Linux by the job
       # `saves elsewhere`, and kept as an artifact for the folder of the day a format changes.
       - name: Write a file of every shape on this system
-        if: matrix.shard == 1
+        id: saves
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: node crates/theta-api/tests/data/saves/make.mjs target/fast-test/theta "$RUNNER_TEMP/saves"
       - uses: actions/upload-artifact@v4
-        if: matrix.shard == 1
+        if: ${{ !cancelled() && steps.saves.outcome == 'success' }}
         with:
-          name: saves-${{ matrix.platform.name }}
+          name: saves-${{ matrix.system }}
           path: ${{ runner.temp }}/saves
           if-no-files-found: error
           retention-days: 30
       - name: The program that opens the other systems' files (Linux)
-        if: matrix.shard == 1 && matrix.platform.name == 'linux-x86_64'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.system == 'linux-x86_64' }}
         uses: actions/upload-artifact@v4
         with:
           name: program-linux-x86_64
           path: target/fast-test/theta
           retention-days: 1
+      # (theta-check's own jobs are on Linux x86_64 and macOS.)
+      - name: theta-check compiles here too (nightly)
+        if: github.event_name != 'push' && startsWith(matrix.part, '1/') && (matrix.system == 'windows-msvc' || matrix.system == 'linux-aarch64')
+        run: cargo check --profile fast-test --locked -p theta-check
       - name: The tests wrote nothing into the checkout
-        # Tests write under the system's temporary folder only (theta_runtime::tempdir); a file left in the source
-        # tree is a bug (2026-12-18: stray `r:0` files broke Windows checkouts, output.txt changed on every run).
-        shell: bash
-        run: |
-          left=$(git status --porcelain --untracked-files=all)
-          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/wrote-nothing
 
-  # A change to the app, its tests, docs and results only (ci/page-*): the app's tests, what reads the docs, and the checks of shard 1 that read
+  # A change to the app, its tests, docs and results only (ci/page-*): the app's tests, what reads the docs, and the checks of part 1 that read
   # them. No solver tests: main's push and the nightly run them, as after a train.
   page:
     if: ${{ startsWith(github.ref, 'refs/heads/ci/page-') }}
@@ -199,11 +203,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: test-linux-x86_64 # the shards' cache; shard 1 saves it
+          shared-key: test-linux-x86_64 # the suite's cache; its part 1 saves it
           save-if: false
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
+      - uses: ./.github/actions/nextest
       - name: Architecture (scripts/check-arch.sh --strict)
         run: bash scripts/check-arch.sh --strict
       - name: Build
@@ -213,11 +215,9 @@ jobs:
       - name: The app's tests and the tests that read the docs (scripts/page-tests.sh)
         run: bash scripts/page-tests.sh
       - name: The tests wrote nothing into the checkout
-        run: |
-          left=$(git status --porcelain --untracked-files=all)
-          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+        uses: ./.github/actions/wrote-nothing
 
-  # The files every system of this run wrote, opened on Linux: the same answers as their writers read. Needs the Linux x86_64 shard of the same
+  # The files every system of this run wrote, opened on Linux: the same answers as their writers read. Needs Linux x86_64's part 1 of the same
   # run, which main's own push leaves to its train.
   saves-elsewhere:
     name: saves elsewhere
@@ -240,43 +240,30 @@ jobs:
           ls elsewhere
           node crates/theta-api/tests/data/saves/make.mjs --check program/theta elsewhere/*
 
-  # Windows trouble early (results/windows_kinds_2026-12-24): the tests that meet Windows itself (.config/nextest.toml, profile
+  # Windows trouble before a landing (results/windows_kinds_2026-12-24): the tests that meet Windows itself (.config/nextest.toml, profile
   # `windows-first`: paths, files, processes, sockets, the system's texts, and every test that failed only there) in two parts that
-  # build only their programs (scripts/ci-part.mjs; until 2026-12-31 one job built all 252 programs of their crates, 11 to 16 of its 18 to 23
-  # minutes). Until 2026-12-24 a Windows failure was known 17 to 44 minutes into a run (median 35). On trains too
-  # (ci/train-*): the only Windows check a landing waits for.
+  # build only their programs (scripts/ci-part.mjs). On trains only, which run nothing else on Windows; every other kind of run has the whole suite there.
   windows-first:
-    name: windows-first ${{ matrix.part }}/2
-    needs: landed
-    if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',windows-first,') }}
+    name: windows-first ${{ matrix.part }}
+    if: ${{ startsWith(github.ref, 'refs/heads/ci/train-') }}
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1/2, 2/2]
     steps:
-      # Git as it comes with Windows (core.autocrlf true), unlike the other jobs: the update tests failed with it until 2026-12-24
-      # and no job showed it. .gitattributes keeps this repository's own files as stored.
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: test-windows-msvc # the shards' cache; shard 1 saves it
+          shared-key: test-windows-msvc # the suite's cache; its part 1 saves it
           save-if: false
-      - uses: taiki-e/install-action@v2
-        id: nextest
-        continue-on-error: true # tried twice, as in the shards
-        with:
-          tool: nextest
-      - uses: taiki-e/install-action@v2
-        if: steps.nextest.outcome == 'failure'
-        with:
-          tool: nextest
+      - uses: ./.github/actions/nextest
       - name: sqlite3 (theta-history reads VAULT's database through it, the golden tracker case too)
         run: choco install sqlite --no-progress -y
       - name: The tests that meet Windows
-        run: node scripts/ci-part.mjs ${{ matrix.part }} 2 windows-first
+        run: node scripts/ci-part.mjs ${{ matrix.part }} windows-first
 
   # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux and Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
@@ -285,10 +272,13 @@ jobs:
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/train-') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',gpu,') }}
     uses: ./.github/workflows/gpu.yml
 
+  # LONGEST FIRST: GitHub starts waiting jobs in no order we can set, and a run ends with its last long one. So these wait for lint (five
+  # minutes, whatever it finds), and the parts of the suite, which take longest, are in the queue before them: setup, satellites, windows-gnu, x86-v3.
+  #
   # The one-command setup (scripts/setup.sh, setup.ps1): package logic per Linux family in containers, a real setup
   # with a GPU solve on the Ubuntu and Windows runners (lavapipe) (setup.yml; also runs alone for setup/**).
   setup:
-    needs: landed
+    needs: [landed, lint] # (LONGEST FIRST, above)
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',setup,') }}
     uses: ./.github/workflows/setup.yml
 
@@ -342,15 +332,22 @@ jobs:
   # suite must pass on it, and THETA_X86_LEVEL=auto must start it. Hosted x86_64 runners (AMD EPYC, Intel Xeon) have
   # AVX2. Correctness only: timings on shared runners decide nothing (scripts/x86-ab.sh on a quiet machine does).
   x86-v3:
-    name: x86-64-v3 ${{ matrix.os }}
-    needs: landed
+    name: x86-64-v3 ${{ matrix.os }} ${{ matrix.part }}
+    needs: [landed, lint] # (LONGEST FIRST)
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',x86-v3,') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        # `answers`, in every run: both builds and what they compute. The others, nightly, weekly and on demand: the solver crates' tests on the v3
+        # build, in parts. In two weeks they found nothing that the suite had not (the owner, 2027-01-01; results/ci_cost_2027-01-01).
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]', '
+          {"os":"ubuntu-24.04","part":"answers"},{"os":"windows-2025","part":"answers"}
+          ', (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ',
+          {"os":"ubuntu-24.04","part":"1/1"},{"os":"windows-2025","part":"1/2"},{"os":"windows-2025","part":"2/2"}
+          ' || '')) }}
     steps:
       - name: Keep LF line endings (Windows)
         if: runner.os == 'Windows'
@@ -359,7 +356,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
-          key: x86-v3-${{ matrix.os }}
+          shared-key: x86-v3-${{ matrix.os }}-${{ matrix.part == 'answers' && 'answers' || 'tests' }}
+          save-if: ${{ matrix.part == 'answers' || startsWith(matrix.part, '1/') }}
           workspaces: |
             . -> target
             . -> target-x86-64-v3
@@ -369,10 +367,11 @@ jobs:
           grep -m1 'model name' /proc/cpuinfo 2>/dev/null || wmic cpu get name 2>/dev/null || true
           grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | grep -ow -E 'avx2|fma|bmi2|movbe|f16c' | tr '\n' ' ' || true
       - name: Baseline and x86-64-v3 builds give the same answers (scripts/build-x86-v3.sh, scripts/same-bits.sh)
+        if: matrix.part == 'answers'
         shell: bash
         run: bash scripts/build-x86-v3.sh --fast
       - name: The baseline starts the v3 build (Linux; THETA_X86_LEVEL unset or auto, not baseline)
-        if: runner.os == 'Linux'
+        if: matrix.part == 'answers' && runner.os == 'Linux'
         run: |
           command -v strace > /dev/null || { sudo apt-get update && sudo apt-get install -y strace; }
           T=target/x86_64-unknown-linux-gnu/release
@@ -382,16 +381,18 @@ jobs:
           strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
           ! THETA_X86_LEVEL=baseline strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
           rm exec.txt
+      - uses: ./.github/actions/nextest
+        if: matrix.part != 'answers'
+      # The crates whose numbers the instruction set could touch (.config/nextest.toml, profile `x86-64-v3`); the program-level answers are
+      # compared by `answers`. The target is named, so that build scripts stay code for any processor.
       - name: The solver crates' tests on the x86-64-v3 build
-        # The crates whose numbers the instruction set could touch (the Rosetta check of 2026-12-18 ran the same
-        # six); the program-level answers are compared by build-x86-v3.sh above. The whole suite would pass the
-        # 2-hour limit on a 4-vCPU runner.
+        if: matrix.part != 'answers'
         shell: bash
         run: |
           host=$(rustc -vV | sed -n 's/^host: //p')
           export "CARGO_TARGET_$(echo "$host" | tr 'a-z-' 'A-Z_')_RUSTFLAGS=-C target-cpu=x86-64-v3"
-          CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --target "$host" --no-fail-fast \
-            -p theta-runtime -p theta-cards -p theta-payout -p theta-postflop -p theta-preflop -p theta-pio
+          export CARGO_BUILD_TARGET=$host CARGO_TARGET_DIR=target-x86-64-v3
+          node scripts/ci-part.mjs ${{ matrix.part }} x86-64-v3
 
   # Phase 2's x86_64 measurement, nightly (the owner 2026-12-18: Windows speed is measured in CI). One job per OS runs
   # scripts/ci-x86-nightly.sh: same-bits, then the x86-64-v3 build against the portable one alternated case by case
@@ -496,7 +497,7 @@ jobs:
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
     name: satellites ${{ matrix.os }}
-    needs: landed
+    needs: [landed, lint] # (LONGEST FIRST)
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',satellites,') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -529,7 +530,7 @@ jobs:
 
   # Windows with the GNU toolchain (MinGW), cross-checked from Linux: compiles, not run.
   windows-gnu:
-    needs: landed
+    needs: [landed, lint] # (LONGEST FIRST)
     if: ${{ !cancelled() && !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') && !startsWith(github.ref, 'refs/heads/ci/page-') && !contains(needs.landed.outputs.passed, ',windows-gnu,') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -547,7 +548,7 @@ jobs:
   freebsd:
     if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 350 # (both runs so far were cut off at 120)
     steps:
       - uses: actions/checkout@v4
       - uses: vmactions/freebsd-vm@v1
@@ -556,7 +557,7 @@ jobs:
           usesh: true
           prepare: pkg install -y rust llvm git
           run: |
-            export THETA_COMPAT=hrc CARGO_PROFILE_RELEASE_LTO=thin
+            export CARGO_PROFILE_RELEASE_LTO=thin
             export LIBCLANG_PATH=$(ls -d /usr/local/llvm*/lib | sort -V | tail -1)
             cargo build --release --locked --workspace
             cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
@@ -596,11 +597,11 @@ jobs:
       # a type error in the Mac's GPU code would reach users unseen (the owner 2026-12-24: no WGSL on a Mac).
       - name: The Mac GPU build has no wgpu and type-checks (scripts/check-mac-gpu.sh --type-check)
         run: rustup target add aarch64-apple-darwin && bash scripts/check-mac-gpu.sh --type-check
-      - name: Every test program is in a part of a train, and of the first Windows tests (scripts/ci-part.mjs --self-test)
-        run: node scripts/ci-part.mjs --self-test 14 && node scripts/ci-part.mjs --self-test 2 windows-first
+      - name: Every test program is in one of the parts, on every system (scripts/ci-part.mjs --self-test)
+        run: node scripts/ci-part.mjs --self-test 14 && node scripts/ci-part.mjs --self-test 2 windows-first && node scripts/ci-part.mjs --self-test 2 x86-64-v3
       - name: The rules of the owner's Mac (scripts/mac-tests.sh --self-test)
         run: bash scripts/mac-tests.sh --self-test
-      # (A train's parts build only the test programs they run; the other platforms' builds link the examples.)
+      # (A train's parts build only the test programs they run; part 1 of every other run links the examples.)
       - name: The examples compile
         run: cargo check --release --locked --workspace --examples
       - run: cargo fmt --all --check
@@ -612,17 +613,20 @@ jobs:
   # on Linux by scripts/unsafe-checks.sh, as the tests are. scripts/check_unsafe.py itself (every site listed with
   # its proof) already runs in the `test` job: check-arch group 8, via `scripts/check-arch.sh --strict`.
   unsafe-checks:
-    name: unsafe-checks ${{ matrix.os }}
+    name: unsafe-checks ${{ matrix.os }} ${{ matrix.part }}
+    needs: test # (the Mac is held for hours: after the suite, see its max-parallel)
     # Nightly (both schedules) and on demand (the owner 2026-12-20: Miri / ASan on every unsafe module is expensive and
     # rarely fails: off the merge path). A train that changes a module with unsafe sites runs its Miri / ASan / Kani
     # on the Mac (scripts/integrate.sh's unsafe heavy checks).
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 350 # (GitHub's most is 360. The Metal kernels under AddressSanitizer alone took over 110 on the Mac, where the limit was 120)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
+        # `modules`: each module with unsafe sites. `suite`, weekly and on demand: the whole test suite under AddressSanitizer.
+        part: ${{ fromJSON((github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch') && '["modules","suite"]' || '["modules"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
@@ -632,15 +636,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # Miri's and ASan's build folders are target/miri and target/asan (scripts/unsafe-checks.sh).
-          key: unsafe-${{ matrix.os }}
+          key: unsafe-${{ matrix.os }}-${{ matrix.part }}
           cache-on-failure: true
       - name: Miri and AddressSanitizer, per module
+        if: matrix.part == 'modules'
         run: bash scripts/unsafe-checks.sh --all
-      - name: AddressSanitizer on the whole test suite (weekly and on demand)
-        # About 2 h on an 18 GB M3 Pro with 4 jobs (results/unsafe_gate_2026-12-17); hosted runners are slower, so
-        # the limit is just under GitHub's 6 h job maximum. Not on pushes: the per-module runs above cover them.
-        if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
-        timeout-minutes: 330
+      - name: AddressSanitizer on the whole test suite
+        # About 2 h on an 18 GB M3 Pro with 4 jobs (results/unsafe_gate_2026-12-17); hosted machines are slower.
+        if: matrix.part == 'suite'
         run: bash scripts/unsafe-checks.sh --asan-suite
 
   # Kani (CBMC) proof harnesses (.github/workflows/kani.yml: a plan job, then the harnesses spread over up to 6 jobs
@@ -701,7 +704,7 @@ jobs:
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-    needs: [landed, test, windows-first, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
+    needs: [landed, test, saves-elsewhere, gpu, setup, theta-check, x86-v3, x86-nightly, satellites, windows-gnu, lint, unsafe-checks, kani]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -720,4 +723,9 @@ jobs:
           if [ -n "$failed" ]; then
             echo "::error title=main's CI failed after a merge::$failed failed on main ($GITHUB_SHA). Fix it or report it (docs/agents.md section 9); \`gh run view $GITHUB_RUN_ID -R $GITHUB_REPOSITORY --log-failed\`."
             echo "**Failed: $failed.** Fix it or report it (docs/agents.md section 9)." >> "$GITHUB_STEP_SUMMARY"
+            # The solver crates' tests on that build run in no other run of main, and before no landing.
+            case "$GITHUB_EVENT_NAME $failed" in schedule*x86-v3*)
+              echo "::error title=x86-64-v3 failed in the nightly::A fault of the AVX2 build shows here first: no landing ran these tests. Read its jobs before the next landing."
+              echo "**x86-v3: a fault of the AVX2 build shows here first; no landing since the last green nightly ran these tests.**" >> "$GITHUB_STEP_SUMMARY" ;;
+            esac
           fi

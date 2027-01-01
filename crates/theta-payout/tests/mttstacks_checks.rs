@@ -1,7 +1,7 @@
 //! Audit 2026-12-22: "Generate MTT Stacks" must refuse a total (or an average) that leaves the other tables no chips,
 //! instead of giving them negative stacks.
 
-use theta_payout::mttstacks::{Generator, GeneratorSettings};
+use theta_payout::mttstacks::{auto_shape, Generator, GeneratorSettings};
 
 #[test]
 fn too_few_chips_are_refused() {
@@ -39,4 +39,21 @@ fn standard_ladders_decrease() {
             assert!((p.iter().sum::<f64>() - pool).abs() < 1e-6 * pool && p.iter().all(|&x| x > 0.0));
         }
     }
+}
+
+/// "Auto Shape": the estimate from the active table, held to the largest shape that can be typed.
+#[test]
+fn auto_shape_stays_within_the_typed_limit() {
+    // One chip and 100,000 chips against an average of 1,000: the estimate is near 5.8.
+    let active = [100, 10_000_000];
+    assert!(auto_shape(&active, 1000.0) > 5.0);
+    let field = GeneratorSettings { average: Some(1000.0), players: Some(200), ..Default::default() };
+    let g = Generator::new(&active, &field).unwrap();
+    assert_eq!((g.shape, g.auto_shape), (2.0, true));
+    let typed = Generator::new(&active, &GeneratorSettings { shape: Some(2.0), ..field }).unwrap();
+    assert_eq!(g.stacks(&active, &mut || 0.0), typed.stacks(&active, &mut || 0.0));
+    // An estimate below the limit is kept as it is.
+    let table = [150_000, 90_000, 60_000];
+    let g = Generator::new(&table, &GeneratorSettings::default()).unwrap();
+    assert_eq!(g.shape, auto_shape(&table, 1000.0));
 }
