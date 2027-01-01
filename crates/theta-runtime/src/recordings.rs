@@ -163,6 +163,40 @@ mod tests {
         assert!(said.contains("case 1.x[0]: 5 for 4"), "{said}");
     }
 
+    /// Every object in `v` that says it differs from HRC.
+    fn own_in<'a>(v: &'a Value, found: &mut Vec<&'a Value>) {
+        if v.get(DIFFERS_FROM_HRC).is_some() {
+            found.push(v);
+        }
+        match v {
+            Value::Array(a) => a.iter().for_each(|x| own_in(x, found)),
+            Value::Object(o) => o.values().for_each(|x| own_in(x, found)),
+            _ => {}
+        }
+    }
+
+    /// Here, and not only where each crate replays its recordings: a change of the docs alone runs this module's tests (scripts/page-tests.sh) and no solver's.
+    #[test]
+    #[cfg_attr(miri, ignore = "reads the source tree")]
+    fn every_recording_of_our_own_names_a_known_difference() {
+        let theta = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let crates = std::fs::read_dir(theta.join("crates")).unwrap().map(|e| e.unwrap().path().join("tests"));
+        let mut own = 0;
+        for folder in crates.chain([theta.join("fixtures")]) {
+            for file in crate::files::all_under(&folder, &["json", "jsonl"]) {
+                if !std::fs::read_to_string(&file).is_ok_and(|t| t.contains(DIFFERS_FROM_HRC)) {
+                    continue;
+                }
+                let (cases, mut found) = (Cases::read(&file), vec![]);
+                own_in(&cases.document, &mut found);
+                for recording in found {
+                    own += usize::from(is_thetas_own(recording, &file.display().to_string()));
+                }
+            }
+        }
+        assert!(own > 0, "no recording of theta's own under {}", theta.display());
+    }
+
     #[test]
     fn a_recording_of_our_own_names_a_known_difference() {
         assert!(!is_thetas_own(&json!({"result": 1}), "HRC's"));
