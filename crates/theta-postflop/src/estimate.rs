@@ -252,7 +252,7 @@ pub struct Estimate {
 /// (`Builder::dead_rivers`, on unless `THETA_DEAD_RIVERS=0`: [`crate::dead_rivers::on_cpu`]), counted exactly
 /// as the build walks it (a test checks the count against the built tree). Compact figures stay on the unmerged
 /// tree (the compact storage does not merge). Never an underestimate of what a build holds; a feature that unmerges
-/// afterwards (the bunching effect, a nodelock on a river, a player model) grows the tree back: use
+/// afterwards (the bunching effect, a nodelock on a river, locks on every decision) grows the tree back: use
 /// [`estimate_with`] with `dead = false` for those.
 pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, Error> {
     estimate_with(cfg, ranges, threads, target_pct, crate::dead_rivers::on_cpu())
@@ -384,30 +384,30 @@ pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2], board_cards: usize) -
     4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes() + layouts * (28 * (hands[0] + hands[1]) as u64 + 432 + 16)
 }
 
-/// Bytes a player model on every decision of `player` adds to the f32 tree `c` (`Game::lock_player_with`), an upper bound.
+/// Bytes that locking every decision of one player adds to the f32 tree `c` (`Game::lock_decisions`), an upper bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ModelLockBytes {
+pub struct DecisionLockBytes {
     /// In the game: each locked decision's rows (4 per entry), its mask (1 per hand) and the allocations around them.
     pub game: u64,
     /// One copy of the GPU's lock list (`subtree_plan::lock_entry`: a flag per hand and the rows, 4 each).
     pub gpu_list: u64,
 }
 
-/// [`ModelLockBytes`] of `player` (0 OOP, 1 IP). The river's decisions are counted for that player exactly
+/// [`DecisionLockBytes`] of `player` (0 OOP, 1 IP). The river's decisions are counted for that player exactly
 /// (`TreeCount::river_acts`); before the river, where the count does not split the players, every decision is taken as
 /// his. A decision has two actions or more, so its hands are at most half its entries.
-pub fn model_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> ModelLockBytes {
+pub fn decision_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> DecisionLockBytes {
     let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[player] * hands[player] as u64;
     let decisions: u64 = c.action.iter().sum();
     // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each; while the
     // walk runs, the decision's path and the caller's note in lists that grow by doubling: about 320 bytes for each of the
     // player's decisions, half of them all. On narrow ranges this is a tenth of a compact report's memory.
     let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32 + 160) as u64;
-    ModelLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
+    DecisionLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
 }
 
 /// Bytes a partly trusted read of `villain` adds (`Game::set_trust`): the free villain's own f32 regrets and sums beside the
-/// game's (8 per entry of his) and a node of his tree per node of the game's. An upper bound, as [`model_lock_bytes`].
+/// game's (8 per entry of his) and a node of his tree per node of the game's. An upper bound, as [`decision_lock_bytes`].
 pub fn trusted_read_bytes(c: &TreeCount, hands: [usize; 2], villain: usize) -> u64 {
     let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[villain] * hands[villain] as u64;
     8 * entries + crate::solver::rnr::NODE_BYTES * c.nodes()
@@ -427,10 +427,10 @@ mod tests {
     use crate::cards::parse_board;
     use crate::tree::{Node, StreetSizes};
 
-    /// `model_lock_bytes` bounds what a model on every decision of a player really holds, and by less than 1.5x on a
+    /// `decision_lock_bytes` bounds what locks on every decision of a player really hold, and by less than 1.5x on a
     /// flop (its river decisions, nearly all of the tree, are counted exactly).
     #[test]
-    fn model_lock_bytes_bound_the_locks() {
+    fn decision_lock_bytes_bound_the_locks() {
         fn held(n: &Node, hands: [usize; 2]) -> (u64, u64) {
             let add = |a: (u64, u64), b: (u64, u64)| (a.0 + b.0, a.1 + b.1);
             match n {
@@ -456,10 +456,10 @@ mod tests {
             let est = estimate(&cfg, [&o, &i], 1, 1.0).unwrap();
             for player in 0..2 {
                 let mut g = crate::Game::new(cfg.clone(), [&o, &i]).unwrap();
-                let locks = g.lock_player_with(player, &|_| false, &|_, avg, _| (Some(avg.to_vec()), ())).unwrap();
+                let locks = g.lock_decisions(player, &|_| false, &|d| (Some(d.strategy.to_vec()), ())).unwrap();
                 assert!(!locks.locked.is_empty());
                 let (game, list) = held(&g.root, est.hands);
-                let b = model_lock_bytes(&est.count, est.hands, player);
+                let b = decision_lock_bytes(&est.count, est.hands, player);
                 assert!(b.game >= game && b.gpu_list >= list, "{board} {player}: {b:?} for {game} and {list}");
                 if board.len() == 6 {
                     assert!(2 * b.gpu_list <= 3 * list, "{board} {player}: {b:?} for {list}");

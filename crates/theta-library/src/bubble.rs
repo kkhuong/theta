@@ -11,8 +11,8 @@
 //!
 //! which is 1 in a chip-EV world and grows with what busting costs.
 
-use crate::betting::{all_in_state, end_states_of, HandSetup};
-use crate::nash::{EquityModel, Valuation};
+use theta_preflop::betting::{all_in_state, end_states_of, HandSetup};
+use theta_preflop::nash::{EquityModel, Valuation};
 
 /// HRC's message for a chip-EV hand.
 pub const NOT_AVAILABLE: &str = "The bubble factor display is only available for hands calculated with a $EV equity model, \

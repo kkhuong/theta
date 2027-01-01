@@ -124,6 +124,8 @@ fn own_bytes_are_predicted_to_the_byte() {
         ("a frequency lock without targets", with(&hu, json!({"tree": simple, "frequency_locks": [{"node": 0, "targets": [-1, -1, -1]}]}))),
         ("locked actions", with(&hu, json!({"tree": simple, "locks": [
             {"node": "[]", "action": 0, "range": "72o, 32o"}, {"node": 0, "action": 2, "range": "AA"}, {"node": 1, "action": 1, "range": "current"}]}))),
+        ("an all-in locked by two of its names", json!({"stacks": [2000, 1500], "big_blind": 100, "small_blind": 50, "ante": 0,
+            "locks": [{"node": 0, "action": "R1500", "range": "AA"}, {"node": 0, "action": "R2000", "range": "AA"}]})),
         ("a frequency lock undone by a locked action", with(&hu, json!({"tree": simple,
             "frequency_locks": [{"node": 0, "targets": [-1, 0.2, -1]}], "locks": [{"node": 0, "action": 0, "range": "72o"}]}))),
         ("postflop with a preflop frequency lock", with(&postflop_hand(), json!({"frequency_locks": [{"node": 0, "targets": [-1, 0.5, -1]}]}))),
@@ -311,9 +313,8 @@ fn a_run_can_be_stopped() {
     assert_eq!(last["fraction"], 50_000.0 / 100_000_000.0);
     assert_eq!(last["time_left_ms"], Value::Null);
 
-    // What was sampled is what 50000 deals give, in the same two parts: each part draws the extra boards of its showdowns (`runouts`) anew.
-    args["iterations"] = json!(25_000);
-    args["steps"] = json!([{"iterate": {"iterations": 25_000}}]);
+    // What was sampled is what 50000 deals give.
+    args["iterations"] = json!(50_000);
     let plain = theta_api::call("nash", &args).unwrap();
     assert_eq!(plain.json["nodes"], out.json["nodes"]);
     assert!(plain.json.get("cancelled").is_none());

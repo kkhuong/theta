@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use theta_postflop::run::{self, Grid, Limits, Solve};
 use theta_postflop::settle::Settle;
-use theta_preflop::play_matrix::MGame;
+use crate::matrix::MGame;
 use theta_runtime::gains::{Reached, Rule};
 
 /// A game Play solves.

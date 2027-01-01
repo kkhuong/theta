@@ -420,7 +420,7 @@ fn negative_amounts_are_refused() {
         bad.push(a);
     }
     for args in bad {
-        assert!(parse(&args).is_err(), "{args}");
+        assert!(theta_api::call("postflop_solve_multiway", &args).is_err(), "{args}");
     }
     assert!(parse(&base).is_ok());
 }

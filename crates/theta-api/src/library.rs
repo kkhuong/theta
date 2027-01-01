@@ -2,11 +2,14 @@
 //! the saved ranges library, and the export of a range of a solved hand.
 
 use crate::Output;
+use crate::nash::Selector;
+use theta_preflop::betting::{format_path, Action, HandSetup};
 use theta_preflop::cards::Board;
 use theta_preflop::hands;
 use theta_preflop::nash::{EquityModel, NodeKind, Solver};
 use theta_preflop::range;
 use theta_library::export::{self, RangeEv};
+use theta_library::own_file;
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
 use theta_library::units::Unit;
@@ -118,7 +121,7 @@ pub struct StructureArgs {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
-    bounty_type: Option<String>,
+    bounty_type: Option<BountyArg>,
     #[serde(default)]
     bounty: Option<f64>,
     #[serde(default)]
@@ -155,15 +158,29 @@ fn read_structure(text: &str) -> Result<TournamentStructure, String> {
     found.ok_or_else(|| format!("\"{t}\" is neither a list of prizes, JSON, nor a built-in structure (see the structures operation)"))
 }
 
+/// A structure's bounty mode as an argument names it.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum BountyArg {
+    None,
+    Ko,
+    Pko,
+}
+
+impl From<BountyArg> for BountyType {
+    fn from(a: BountyArg) -> BountyType {
+        match a {
+            BountyArg::None => BountyType::None,
+            BountyArg::Ko => BountyType::Ko,
+            BountyArg::Pko => BountyType::Pko,
+        }
+    }
+}
+
 pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     let mut s = read_structure(&a.structure)?;
-    if let Some(t) = &a.bounty_type {
-        s.bounty_type = Some(match t.as_str() {
-            "none" => BountyType::None,
-            "ko" => BountyType::Ko,
-            "pko" => BountyType::Pko,
-            _ => return Err("bounty_type must be none, ko or pko".into()),
-        });
+    if let Some(t) = a.bounty_type {
+        s.bounty_type = Some(t.into());
     }
     if a.bounty.is_some() {
         s.bounty = a.bounty;
@@ -173,11 +190,6 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
     }
     if a.chips.is_some() {
         s.chips = a.chips;
-    }
-    for x in [s.bounty, s.progressive_factor, s.chips].into_iter().flatten() {
-        if !x.is_finite() || x < 0.0 {
-            return Err("bounty, progressive_factor and chips must be non-negative numbers".into());
-        }
     }
     if s.bounty_type.is_none() {
         return Err("the structure's bountyType is not one of NONE, KO, PKO".into());
@@ -229,10 +241,7 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
         if let Some(p) = &problem {
             return Err(format!("not saved: {p}"));
         }
-        let path = Path::new(file);
-        let mut lib = structure::read_library(path)?;
-        structure::add_custom_structure(&mut lib, normal)?;
-        structure::write_library(path, &lib)?;
+        own_file::change(Path::new(file), |lib| structure::add_custom_structure(lib, normal).map(|()| (true, ())))?;
         value["saved_to"] = json!(file);
         text.push_str(&format!("\nsaved to {file}"));
     }
@@ -265,16 +274,15 @@ pub struct SavedRangesArgs {
 
 pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
     let path = Path::new(&a.file);
-    let mut lib = ranges::read_library(path)?;
-    match (&a.add_name, &a.add_range) {
+    let lib = match (&a.add_name, &a.add_range) {
         (Some(name), Some(text)) => {
             range::parse_range(text).ok_or("add_range is not a valid range")?;
-            ranges::add_custom_range(&mut lib, SavedRange { name: Some(name.clone()), range: Some(text.clone()) })?;
-            ranges::write_library(path, &lib)?;
+            let new = SavedRange { name: Some(name.clone()), range: Some(text.clone()) };
+            own_file::change(path, |lib| ranges::add_custom_range(lib, new).map(|()| (true, ())))?.0
         }
-        (None, None) => {}
+        (None, None) => ranges::read_library(path)?,
         _ => return Err("add_name and add_range go together".into()),
-    }
+    };
     let mut list = Vec::new();
     let mut text = String::new();
     for (path, r) in lib.list() {
@@ -389,15 +397,12 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
 
 /// Runs the nash operation's `export` on its solved hand.
 pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
-    let wanted = a.node.trim();
-    let found = solver.nodes.iter().enumerate().find(|(_, n)| {
-        matches!(n.kind, NodeKind::Decision(_)) && (wanted.is_empty() || n.path_string().trim() == wanted)
-    });
-    let (index, node) = found.ok_or_else(|| format!("export.node: no decision with the path \"{wanted}\""))?;
+    let index = crate::nash::decision_named(solver, &a.node).map_err(|e| format!("export.node: {e}"))?;
+    let node = &solver.nodes[index];
     let NodeKind::Decision(d) = &node.kind else { unreachable!() };
     let unit = unit_of(solver, &a.display)?;
     let label = |action: usize| {
-        let edge = theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge);
+        let edge = format_path(&solver.nodes[d.children[action]].edge);
         format!("{} {}", node.path_string(), edge).trim().to_string()
     };
     let content = match a.format.as_str() {
@@ -426,7 +431,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),
@@ -467,7 +472,8 @@ pub(crate) fn export_unit(
 pub(crate) struct RangeNodes<'a> {
     pub tree: &'a dyn theta_library::export::RangeTree,
     /// The decisions in the order their numbers count them: node and path as the result lists it.
-    pub decisions: Vec<(usize, String)>,
+    pub decisions: Vec<(usize, &'a [Action])>,
+    pub setup: &'a HandSetup,
     /// The text of an action of a decision.
     pub edge: Box<dyn Fn(usize, usize) -> String + 'a>,
     pub unit: Unit,
@@ -488,11 +494,12 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
         tree: solver,
         decisions: (0..solver.nodes.len())
             .filter(|&i| solver.nodes[i].decision().is_some())
-            .map(|i| (i, solver.nodes[i].path_string()))
+            .map(|i| (i, &solver.nodes[i].path[..]))
             .collect(),
+        setup: &solver.setup,
         edge: Box::new(|node, action| {
             let d = solver.nodes[node].decision().expect("a decision");
-            theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge)
+            format_path(&solver.nodes[d.children[action]].edge)
         }),
         unit: mc_unit_of(solver, &a.display)?,
         own: solver.subtree().map(|s| s.boards.clone()),
@@ -503,13 +510,9 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
 /// The range export of a decision of `source`; see [`export_mc`].
 pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
     use theta_library::export::ComboRange;
-    let wanted = a.node.trim();
-    let decisions = &source.decisions;
-    let by_number = wanted.parse::<usize>().ok().and_then(|i| decisions.get(i));
-    let (index, path) = by_number
-        .or_else(|| decisions.iter().find(|(_, path)| wanted.is_empty() || path.trim() == wanted))
-        .ok_or_else(|| format!("export.node: no decision with the path \"{wanted}\""))?;
-    let index = *index;
+    let decisions = source.decisions.iter().map(|&(index, path)| ((index, path), path));
+    let (index, path) = crate::nash::decision_of(&Selector::typed(&a.node), source.setup, decisions).map_err(|e| format!("export.node: {e}"))?;
+    let path = format_path(path);
     let solver = source.tree;
     let d = solver
         .stored(index)
@@ -584,7 +587,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     }
     match &a.file {
         Some(file) => {
-            std::fs::write(file, &content).map_err(|e| format!("{file}: {e}"))?;
+            theta_runtime::files::write_over(file.as_ref(), &content).map_err(|e| format!("{file}: {e}"))?;
             out["file"] = json!(file);
         }
         None => out["content"] = json!(content),

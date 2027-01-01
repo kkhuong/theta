@@ -806,7 +806,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let answer = op("postflop_solve", &s, crate::spots::solve).map_err(|e| theta_runtime::fault::within(flop, &e))?;
+        let answer = match op("postflop_solve", &s, crate::spots::solve) {
+            Err(_) if theta_runtime::control::cancelled() => {
+                cancelled = true;
+                break;
+            }
+            other => other.map_err(|e| theta_runtime::fault::within(flop, &e))?,
+        };
         let Solved { exploitability_pct, worst_gain, weaker_side, run } = Solved::deserialize(&answer).map_err(|e| format!("{flop}: the solve's answer: {e}"))?;
         if run.cancelled {
             let _ = crate::spots::close(&json!({"handle": handle}));

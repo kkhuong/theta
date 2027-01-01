@@ -82,14 +82,8 @@ fn action_label(action: &Action, big_blind: i64) -> String {
 fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), String> {
     use crate::nash::saved_line;
     use crate::nash::Selector;
-    let text = a.node.trim();
-    let selector = match text.parse::<usize>() {
-        Ok(index) => Selector::Index(index),
-        Err(_) if text.is_empty() => Selector::Index(0),
-        Err(_) => Selector::Label(text.to_string()),
-    };
     let decisions = saved_line::decisions(save);
-    let decision = saved_line::find(&decisions, &selector)?;
+    let decision = saved_line::find(&theta_hrc::settings::hand_of(&save.settings)?.0, &decisions, &Selector::typed(&a.node))?;
     let mut path = decision.path.clone();
     let node = match a.action {
         None => decision.id,
@@ -142,7 +136,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
             save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
         })?;
-        let decision = crate::nash::decision_named(&solver, &a.node)?;
+        let decision = crate::nash::decision_named(&*solver, &a.node)?;
         let node = match a.action {
             None => decision,
             Some(action) => {
@@ -176,7 +170,7 @@ pub fn run(a: Args) -> Result<Output, String> {
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
             save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
         })?;
-        let decision = crate::nash::decision_named(&solver, &a.node)?;
+        let decision = crate::nash::decision_named(&*solver, &a.node)?;
         let node = match a.action {
             None => decision,
             Some(action) => {
@@ -268,7 +262,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
         done += part;
         let Some(control) = &control else { continue };
-        if done < a.samples && control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if done < a.samples && control.is_cancelled() {
             cancelled = true;
             break;
         }
@@ -283,8 +277,6 @@ pub fn run(a: Args) -> Result<Output, String> {
         }
     }
     let (mut value, text) = render(&bunching);
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     Ok(Output { json: value, text })
 }

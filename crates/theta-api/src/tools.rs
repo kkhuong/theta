@@ -5,6 +5,7 @@
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
 use theta_hrc::HrcSave;
+use theta_preflop::betting::{Candidate, Named};
 use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
 use theta_preflop::spot::{self, SpotTree};
@@ -73,9 +74,6 @@ pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
 /// range editor brought it to a share of all hands.
 pub(crate) fn fill(a: &crate::RangeArgs, current: &range::Range) -> Result<range::Range, String> {
     let share = a.fill.expect("fill is given");
-    if !(0.0..=1.0).contains(&share) {
-        return Err("fill: a share of all hands between 0 and 1".into());
-    }
     let filler = match &a.ranking {
         None => RankedFiller::sklansky(),
         Some(values) => {
@@ -153,22 +151,15 @@ pub(crate) fn pio_nash_schema() -> Value {
         }})
 }
 
-fn normal(path: &str) -> String {
-    path.chars().filter(|c| !c.is_whitespace() && *c != '[' && *c != ']').collect::<String>().to_uppercase()
-}
-
 fn find_node(tree: &dyn SpotTree, selector: &Value) -> Result<usize, String> {
     match selector {
         Value::Number(n) => {
             let index = n.as_u64().ok_or("node: an index is a whole number from 0")? as usize;
             if index < tree.node_count() { Ok(index) } else { Err(format!("node: the tree has {} nodes", tree.node_count())) }
         }
-        Value::String(text) => {
-            let wanted = normal(text);
-            (0..tree.node_count())
-                .find(|&i| normal(&theta_preflop::betting::format_path(tree.path(i))) == wanted)
-                .ok_or_else(|| format!("node: no node is reached by \"{text}\""))
-        }
+        Value::String(text) => Named::new(&text.to_uppercase())
+            .find(tree.setup(), (0..tree.node_count()).map(|i| Candidate::node(i, tree.path(i))))
+            .ok_or_else(|| format!("node: no node is reached by \"{text}\"")),
         _ => Err("node: a path of actions or an index".into()),
     }
 }
@@ -199,7 +190,7 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<PioExport, String> {
 
 fn write_out(output: &Option<String>, made: &PioExport) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(path, &made.text).map_err(|e| format!("{path}: {e}"))?;
+        theta_runtime::files::write_over(path.as_ref(), &made.text).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(())
 }

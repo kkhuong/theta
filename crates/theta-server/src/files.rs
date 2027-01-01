@@ -347,10 +347,11 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, Error> {
         if text.is_empty() || text == "builtin" || text.starts_with("live:") {
             return Ok(());
         }
+        let text = &theta_runtime::files::in_home(text).unwrap_or_else(|| text.clone());
         let resolved = allowed(text)?;
         let given = Path::new(text);
         let plain = given.is_absolute() && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
-        if !plain {
+        if !plain || given.as_os_str() != inner.as_str().unwrap_or_default() {
             *inner = Value::String(resolved.to_string_lossy().into_owned());
         }
         Ok(())
@@ -574,8 +575,8 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     return error(400, e);
                 }
             }
-            if given_path && target.exists() && !overwrite {
-                return error(409, format!("{} exists already", target.display()));
+            if let Err(e) = theta_runtime::files::ask_before(&target, overwrite || !given_path, "path") {
+                return error(409, e);
             }
             match std::fs::write(&target, body) {
                 Ok(()) => Answer::Json(200, json!({"path": text(&target), "size": body.len()})),

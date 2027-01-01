@@ -67,6 +67,9 @@ operation directly. Add `--json` for machine-readable output.
 - **Cards and boards:** rank then suit, no spaces: `"AsKd"`, board `"As9c7h"`.
 - **Actions** (preflop solver): `F` fold, `X` check, `C<chips>` call, `R<chips>` raise *to* that total for the street.
   A decision is named by the actions before it: `"[]"` is the first, `"[R1200, C1150]"` after a raise and a call.
+  An all-in is named by what can be called: with 1,100 behind against 900 it is `R900`, and the 200 nobody can call stay out of the pot and of `eqr`; in
+  the `table` that player's `all_in` is false, as 200 are left. Files from before 2027-01-01 (and HRC's) may say `R1100`. Both names, and any amount
+  between, mean the same all-in wherever an action is named: `locks`, `nodes`, `add_branch`, `plots`, exports.
 - **Hand classes:** 169 per-hand arrays use cell order `pair = 14*rank`, `suited = 13*high + low`,
   `offsuit = 13*low + high`, ranks 2=0 .. A=12 (22 is 0, AA is 168). Per-combo arrays have 1326 entries, cards
   `rank*4 + suit` (c d h s), combo `hi*(hi-1)/2 + lo` (the same order as GTO Wizard's).
@@ -101,7 +104,7 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
 **Payout ladders** (`payout_ladder`, 2026-12-17; `crates/theta-payout/src/ladder.rs`). A real ladder always wins over
 a generated one:
 
-    theta call payout_ladder '{"text": "1  $1,234,567\n2  $800,000\n10-12  $40,000"}'    # a pasted lobby table
+    theta call payout_ladder '{"text": "1  $1,234,567\n2  $800,000\n3-9  $100,000\n10-12  $40,000"}'    # a pasted lobby table
     theta call payout_ladder '{"entries": 717, "prize_pool": 7499.45}'                  # standard ladder, 12.5 % paid
     theta call payout_ladder '{"entries": 2891, "prize_pool": 70106750, "wsop": true}'  # WSOP: 15 % paid
 
@@ -352,7 +355,9 @@ The depth for a number of players: `fgs_depth`. FGS's order of work and speed: Â
     theta nash --cash wa-1-3 --stacks 300,300,300,300,300,300 ...    # Washington $1-$3 preset
     theta nash ... --rake 0.05,3 --rake-type nfnd                    # 5% up to 3 chips, no flop no drop
 
-- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`.
+- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`. The cap is the hand's. With side pots Theta
+  takes it from the main pot first, then from the next ones what the cap leaves. That is a choice, as card rooms publish no one rule: GTOpen shares a
+  capped rake among the pots by their size. The total is the same; its way costs the winner of the main pot less and the winner of a side pot more.
 - **Straddles:** `straddle`: `off`, `single`, `double`, `button`.
 - **Splash pots:** `splash` (chips; `--splash`): dead money from the house, won by the hand's winner and raked with
   the pot (section 5, "Splash pots").
@@ -766,7 +771,9 @@ back, with the same numbers, the next time their handle is used.
   `results/2way_bunching_baseline_2026-12-24`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
 
-**Read any node** (`postflop_node`): by action line or Pio path.
+**Read any node** (`postflop_node`): by action line or Pio path. (A solved spot is open in the program that solved it. The examples here and below that
+name one, `pf1`, are for a running server: `POST /api/<operation>` with the same arguments, `"handle": "pf1"` given to the solve. On the command line
+each `theta call` is a program of its own: give the solve a `save` and the next call its `file`, or use `theta postflop`.)
 
     theta --json call postflop_node '{"handle":"pf1","line":"check, bet 50, call, Ah"}'
     theta postflop node turn.theta --line "x, x, Ah, bet 75"
@@ -979,7 +986,7 @@ at the node, before and after):
   Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
-`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
+`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-study/src/spots/leak.rs`): "what if this player
 over-folds by 5, 10, 20 points?", the node-locking method of the coaching notes (`../poker-coach/tools/NODELOCK.md`) in
 one call:
 
@@ -2859,7 +2866,7 @@ reason). Results and the first baseline: `results/quality_suite_2026-12-22/`.
 ## 16. Versions and updates
 
     theta version                    # the version this program was built from
-    theta update                     # check for a newer release; `theta update --help` to install it
+    theta update check               # check for a newer release; `theta update --help` to install it
 
 Releases are published from the public repository; an installed copy updates itself with `git pull` and a rebuild.
 Reference: [updates](reference/updates.md).
