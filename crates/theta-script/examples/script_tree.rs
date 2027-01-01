@@ -54,8 +54,7 @@ fn setup(input: &Value) -> HandSetup {
             .collect()
     };
     let blinds = ints(&input["blinds"]);
-    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2])
-        .with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]);
     setup.skip_sb = input["skipSb"].as_bool().unwrap_or(false);
     setup.ante_type = match input["anteType"].as_i64().unwrap_or(0) {
         1 => AnteType::BigBlindAnteFirst,

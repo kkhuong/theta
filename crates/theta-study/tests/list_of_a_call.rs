@@ -6,7 +6,6 @@ use theta_study::spots::resolved::Inputs;
 
 #[test]
 fn a_method_left_to_the_solve_is_not_written_down() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let list = |bunching: Value| {
         Inputs::of_call(&json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 200, "ante": 0, "oop_range": "QQ", "ip_range": "JJ", "bunching": bunching}))
     };

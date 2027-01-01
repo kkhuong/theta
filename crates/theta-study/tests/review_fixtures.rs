@@ -3,12 +3,16 @@
 //! (written by `re/harness/compare_review.py --save`), and the port must return the same,
 //! bit for bit: whether a hand is reviewed and the reason if not, EQDiff, the verdict, and
 //! the range and the equity difference of every hand class.
+//!
+//! A hand with `differs_from_hrc` is Theta's own answer where HRC is wrong (the entries of docs/reference/hrc-differences.md).
+//! `GOLDEN_UPDATE=1` records it for every hand that differs from its recording; the test then fails until the reason is named.
 
-use theta_preflop::fgs::review::{Outcome, Settings, Verdict};
+use theta_preflop::fgs::review::{Outcome, Settings};
 use theta_study::review::review_all;
 use theta_history as history;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::PathBuf;
+use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/review")
@@ -28,9 +32,41 @@ fn settings(v: &Value) -> Settings {
     }
 }
 
+/// What is said of a hand, in the form of the recordings.
+fn in_words(outcome: &Result<Outcome, String>) -> Value {
+    match outcome {
+        Err(e) => json!({"throws": e}),
+        Ok(Outcome::Skipped(reason)) => json!({"message": reason}),
+        Ok(Outcome::Reviewed(r)) => {
+            let mut hand = json!({"message": null, "eqdiff": r.eq_diff.to_string(), "action": r.played as u8, "verdict": r.verdict as u8});
+            if let Some(result) = &r.result {
+                hand["range"] = json!(result.range.iter().map(|x| x.to_string()).collect::<String>());
+                hand["ev"] = json!(result.ev.iter().map(|x| format!("{:08x}", x.to_bits())).collect::<String>());
+            }
+            hand
+        }
+    }
+}
+
+/// Whether both say the same, to the last bit: why a hand fails is said in other words, and one NaN is as good as another.
+fn same(ours: &Value, want: &Value) -> bool {
+    let number = |v: &Value| v["eqdiff"].as_str().map(|x| x.parse::<f64>().unwrap().to_bits());
+    let evs = |v: &Value| -> Option<Vec<u32>> {
+        let bits = v["ev"].as_str()?.as_bytes().chunks(8).map(|b| u32::from_str_radix(std::str::from_utf8(b).unwrap(), 16).unwrap());
+        Some(bits.map(|b| if f32::from_bits(b).is_nan() { f32::NAN.to_bits() } else { b }).collect())
+    };
+    if !ours["throws"].is_null() || !want["throws"].is_null() {
+        return ours["throws"].is_null() == want["throws"].is_null();
+    }
+    if !ours["message"].is_null() || !want["message"].is_null() {
+        return ours["message"] == want["message"];
+    }
+    ["action", "verdict", "range"].iter().all(|k| ours[k] == want[k]) && number(ours) == number(want) && evs(ours) == evs(want)
+}
+
 #[test]
 fn review_matches_hrc() {
-    if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
+    if theta_preflop::preflop3::table().is_err() {
         eprintln!("3wh.dat not available; skipping");
         return;
     }
@@ -41,57 +77,33 @@ fn review_matches_hrc() {
         .collect();
     fixtures.sort();
     assert!(!fixtures.is_empty());
-    let (mut reviewed, mut skipped) = (0, 0);
+    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let (mut reviewed, mut skipped, mut own, mut wrong) = (0, 0, 0, vec![]);
     for path in fixtures {
-        let fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let mut fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         let settings = settings(&fixture["settings"]);
-        for file in fixture["files"].as_array().unwrap() {
-            let name = file["file"].as_str().unwrap();
-            let text = history::decode(&std::fs::read(dir().join(name)).unwrap());
+        for file in fixture["files"].as_array_mut().unwrap() {
+            let name = file["file"].as_str().unwrap().to_string();
+            let text = history::decode(&std::fs::read(dir().join(&name)).unwrap());
             let import = history::import(&text).unwrap();
-            let expected = file["hands"].as_array().unwrap();
+            let expected = file["hands"].as_array_mut().unwrap();
             assert_eq!(import.hands.len(), expected.len(), "{name}");
-            let results = review_all(&import.hands, &settings);
-            for (i, (want, got)) in expected.iter().zip(results).enumerate() {
+            for (i, (want, got)) in expected.iter_mut().zip(review_all(&import.hands, &settings)).enumerate() {
                 let tag = format!("{} {name} hand {i} ({})", path.display(), want["id"]);
-                if !want["throws"].is_null() {
-                    assert!(got.is_err(), "{tag}: HRC throws");
-                    continue;
-                }
-                match got.unwrap_or_else(|e| panic!("{tag}: {e}")) {
-                    Outcome::Skipped(reason) => {
-                        skipped += 1;
-                        assert_eq!(want["message"].as_str(), Some(reason.as_str()), "{tag}");
-                    }
-                    Outcome::Reviewed(r) => {
-                        reviewed += 1;
-                        assert!(want["message"].is_null(), "{tag}: HRC says {}", want["message"]);
-                        let eq_diff: f64 = want["eqdiff"].as_str().unwrap().parse().unwrap();
-                        assert_eq!(r.eq_diff.to_bits(), eq_diff.to_bits(), "{tag}: EQDiff {} vs {eq_diff}", r.eq_diff);
-                        assert_eq!(r.played as i64, want["action"].as_i64().unwrap(), "{tag}");
-                        let verdict = [Verdict::Good, Verdict::Warning, Verdict::Mistake][want["verdict"].as_u64().unwrap() as usize];
-                        assert_eq!(r.verdict, verdict, "{tag}");
-                        match r.result {
-                            None => assert!(want["range"].is_null(), "{tag}"),
-                            Some(result) => {
-                                let range = want["range"].as_str().unwrap().as_bytes();
-                                let ev = want["ev"].as_str().unwrap();
-                                for class in 0..169 {
-                                    assert_eq!(result.range[class], (range[class] - b'0') as f32, "{tag}: range of class {class}");
-                                    let bits = u32::from_str_radix(&ev[8 * class..8 * class + 8], 16).unwrap();
-                                    let value = f32::from_bits(bits);
-                                    assert!(
-                                        result.ev[class].to_bits() == bits || (value.is_nan() && result.ev[class].is_nan()),
-                                        "{tag}: value of class {class}: {} vs {value}",
-                                        result.ev[class]
-                                    );
-                                }
-                            }
-                        }
-                    }
+                own += usize::from(is_thetas_own(want, &tag));
+                let mut got = in_words(&got);
+                *(if got["message"].is_null() { &mut reviewed } else { &mut skipped }) += 1;
+                if !same(&got, want) {
+                    wrong.push(format!("{tag}:\n  {want}\n  {got}"));
+                    (got["id"], got[DIFFERS_FROM_HRC]) = (want["id"].take(), want.get(DIFFERS_FROM_HRC).cloned().unwrap_or_else(|| json!([])));
+                    *want = got;
                 }
             }
         }
+        if update {
+            std::fs::write(&path, format!("{fixture}\n")).unwrap();
+        }
     }
-    assert!(reviewed > 50 && skipped > 10, "{reviewed} reviewed, {skipped} skipped");
+    assert!(wrong.is_empty(), "{} hands differ:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(reviewed > 50 && skipped > 10 && own > 0, "{reviewed} reviewed, {skipped} skipped, {own} where HRC is wrong");
 }

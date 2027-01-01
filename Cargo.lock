@@ -4547,6 +4547,7 @@ dependencies = [
  "rquickjs",
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]

@@ -14,7 +14,6 @@ function hasNextStreetBetting(ctx) { return ctx.getStreet() < 1; }
 
 fn setup() -> HandSetup {
     HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
-        .with_compat(theta_preflop::compat::mode())
 }
 
 /// The error of building a heads-up tree from `source`.
