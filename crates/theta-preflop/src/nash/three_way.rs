@@ -24,10 +24,10 @@ fn noise(iterations: usize) -> f64 {
 /// hundredth of equity or so and follows the ranges in proportion: 5 % of it is below the noise of measuring it.
 const MOVED: f64 = 0.05;
 /// A folder who plays fewer hands than this is taken to play this many: next to nothing of the shift is theirs.
-const PLAYED: f64 = 0.02;
+const FEWEST_HANDS_PLAYED: f64 = 0.02;
 /// The other two players' ranges together (the product of their shares of all hands) below which a player's side is not measured and keeps the plain
 /// table: one deal in 100,000.
-const RARE: f64 = 1e-5;
+const TOO_RARE_TO_MEASURE: f64 = 1e-5;
 
 /// A three-way showdown's folders and what they shift.
 #[derive(Debug, Clone)]
@@ -62,7 +62,7 @@ impl EndShift {
         }
         self.ranges.iter().zip(now).enumerate().any(|(i, (was, is))| {
             let apart: f64 = was.iter().zip(is).zip(prior()).map(|((a, b), p)| (a - b).abs() * p).sum();
-            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(PLAYED) } else { mass(was) };
+            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(FEWEST_HANDS_PLAYED) } else { mass(was) };
             apart > MOVED * whole
         })
     }
@@ -143,7 +143,7 @@ fn measured(jobs: &[&EndShift]) -> Vec<[Option<Arc<Shift>>; 3]> {
     let mut done = on_threads(&sides, |&(j, local)| {
         let ranges = &jobs[j].ranges[jobs[j].folders.len()..];
         let others: f64 = (0..3).filter(|&l| l != local).map(|l| mass(&ranges[l])).product();
-        (others >= RARE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
+        (others >= TOO_RARE_TO_MEASURE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
     })
     .into_iter();
     jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect()
