@@ -1,6 +1,6 @@
 """Trains a net that says what a badugi spot after draw 2 is worth to every hand bucket, from solved ones.
 
-    python3 scripts/badugi/draw_two_net.py train NET LESSONS... [--count N] [--minutes M]
+    python3 scripts/badugi/draw_two_net.py train NET LESSONS... [--count N] [--minutes M] [--begin NET]
     python3 scripts/badugi/draw_two_net.py curve LESSONS... --counts 12000 25000 50000 [--minutes M]
 
 LESSONS are files of the example `draw_two_lessons`, each with its .json and .tables. One spot in ten is kept apart by what
@@ -29,26 +29,30 @@ from draw_two_gpu import DRAWS, BadugiHandBuckets
 
 # Of the net of the spot: its width and steps, in how many parts of equal size the buckets are counted, and numbers taken
 # from each range. Of the net of a bucket: its width, steps, and the numbers that say what the bucket is.
-SHAPE = {"wide": 512, "steps": 3, "parts": 64, "digest": 128, "bucket": 128, "layers": 3, "mark": 32}
+SHAPE = {"wide": 512, "steps": 3, "parts": 64, "digest": 128, "bucket": 64, "layers": 3, "mark": 32}
 
 
 class Lessons:
     def __init__(self, paths, device):
         self.buckets = BadugiHandBuckets(paths[0], device)
-        prints = {json.load(open(p + ".json"))["buckets_print"] for p in paths}
-        if len(prints) > 1:
+        about = [json.load(open(p + ".json")) for p in paths]
+        if len({x["buckets_print"] for x in about}) > 1:
             raise SystemExit("lessons of different hand buckets")
         n = self.buckets.n
-        rows = np.concatenate([np.fromfile(p, "<f4").reshape(-1, 2 + 4 * n) for p in paths])
+        files = [np.fromfile(p, "<f4").reshape(-1, 2 + 4 * n) for p in paths]
+        rows = np.concatenate(files)
+        # Whether a net asked for the spot while draw 1 was solved with it, or the spot was made up.
+        asked = np.concatenate([np.full(len(x), a.get("asked_by_a_net", False)) for x, a in zip(files, about)])
         # The same spot has the same ranges: one of each, and the spot itself says on which side it is.
         mark = (rows[:, 0:2 * n + 2:7].astype(np.float64) * np.arange(1, len(range(0, 2 * n + 2, 7)) + 1)).sum(1)
         _, first = np.unique(mark, return_index=True)
-        rows, mark = rows[np.sort(first)], mark[np.sort(first)]
+        rows, mark, asked = (x[np.sort(first)] for x in (rows, mark, asked))
         apart = (mark.view(np.uint64) * np.uint64(0x9E3779B97F4A7C15) >> np.uint64(32)) % np.uint64(10) == 0
         if not np.isfinite(rows).all():
             raise SystemExit("a lesson nobody solved, or a broken one")
         mixed = np.random.default_rng(0).permutation(np.flatnonzero(~apart))
         self.learn, self.apart = (torch.from_numpy(rows[x]) for x in (mixed, apart))
+        self.learn_asked, self.apart_asked = (torch.from_numpy(asked[x]) for x in (mixed, apart))
         self.device = device
 
     def batch(self, rows):
@@ -73,6 +77,7 @@ class Net(nn.Module):
         self.layers = nn.ModuleList([nn.Sequential(nn.LayerNorm(d), nn.Linear(d, d), nn.ReLU()) for _ in range(layers)])
         self.together = nn.ModuleList([nn.Linear(d, d) for _ in range(layers)])
         self.last = nn.Linear(d, 1)
+        self.rough = False  # with 16-bit numbers: faster, and wrong by what a good net is wrong by
         nn.init.zeros_(self.last.weight)
         nn.init.zeros_(self.last.bias)
 
@@ -92,7 +97,7 @@ class Net(nn.Module):
     def forward(self, pots, ranges, seen=None):
         plain, ends = self.look(ranges) if seen is None else seen
         met = plain[:, :, 3]
-        with torch.autocast("cuda", dtype=torch.bfloat16):
+        with torch.autocast(ranges.device.type, dtype=torch.bfloat16, enabled=self.rough):
             y = self.each(pots, ranges, plain, ends)
         out = self.last(y.float()).squeeze(3) + (plain[:, :, 1] + plain[:, :, 2]) / 2
         often = ranges * met
@@ -160,19 +165,40 @@ def gaps(net, lessons, rows):
     return [torch.cat(x).cpu() for x in (held, every, pat, pots)]
 
 
-def train(lessons, rows, minutes, shape, seed=1, batch=256, rate=1e-3):
-    """Ends after `minutes`, the rate falling to nothing on the way."""
+def begin_with(net, path):
+    """The weights of a net file (`write`) of the same shape."""
+    data = open(path, "rb").read()
+    head = np.frombuffer(data[8:80], "<u8")
+    if data[:8] != b"BADUGIN2" or list(head[1:]) != [net.tables[0].n, *net.shape.values()]:
+        raise SystemExit(f"{path} is no net of this shape")
+    at = 80
+    with torch.no_grad():
+        for x in weights(net):
+            x.copy_(torch.from_numpy(np.frombuffer(data, "<f4", x.numel(), at).copy()).view_as(x))
+            at += 4 * x.numel()
+
+
+def train(lessons, count, minutes, shape, begin=None, seed=1, batch=256, rate=1e-3):
+    """Learns from the first `count` lessons. Ends after `minutes`, the rate falling to nothing on the way. Half of each batch
+    are spots a net asked for, where there are any: those are what it is for."""
     torch.manual_seed(seed)
     net = Net(lessons.buckets, **shape).to(lessons.device)
+    if begin:
+        begin_with(net, begin)
+        rate /= 3
     rule = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=0.01)
-    rows = rows.to(lessons.device)
+    rows = lessons.learn[:count].to(lessons.device)
+    asked = lessons.learn_asked[:count].nonzero()[:, 0].to(lessons.device)
     # How every bucket stands is the same each time a lesson comes up.
     seen = [torch.cat(x) for x in zip(*[net.look(lessons.batch(some)[1]) for some in rows.split(512)])]
     begun, said, step = time.time(), time.time(), 0
     while (at := (time.time() - begun) / 60 / minutes) < 1:
+        net.rough = at < 0.5
         for group in rule.param_groups:
             group["lr"] = rate * min(1, (step + 1) / 300) * (1 + np.cos(np.pi * at)) / 2
         pick = torch.randint(len(rows), (batch,), device=lessons.device)
+        if len(asked):
+            pick[:batch // 2] = asked[pick[:batch // 2] % len(asked)]
         pot, ranges, values = lessons.batch(rows[pick])
         gap = nn.functional.huber_loss(net(pot, ranges, [x[pick] for x in seen]), values, reduction="none", delta=0.02)
         # What is held counts as much as what is not: a bucket unheld here is held in the next spot.
@@ -187,6 +213,7 @@ def train(lessons, rows, minutes, shape, seed=1, batch=256, rate=1e-3):
             held, every, *_ = gaps(net, lessons, lessons.apart[:1024])
             print(f"{100 * at:.0f}%, each lesson {step * batch / len(rows):.0f} times: {100 * held.mean():.3f}% of the pot, "
                   f"all buckets {100 * every.mean():.3f}%", flush=True)
+    net.rough = False
     return net
 
 
@@ -198,7 +225,8 @@ def report(net, lessons, learned):
         worst = held.flatten().quantile(0.99)
         print(f"  {name}: off by {100 * held.mean():.3f}% of the pot for hands held, {100 * every.mean():.3f}% for all buckets, one in a hundred "
               f"ranges by more than {100 * worst:.1f}%")
-    for what, some in (("pots up to 4 big bets", pots <= 4), ("pots from 10 big bets", pots >= 10), ("the other mostly pat", pat > 0.7)):
+    asked = lessons.apart_asked[:, None].expand(-1, 2)
+    for what, some in (("made up", ~asked), ("asked by a net", asked), ("pots up to 4 big bets", pots <= 4), ("pots from 10 big bets", pots >= 10), ("the other mostly pat", pat > 0.7)):
         if some.any():
             print(f"    {what}: {100 * held[some].mean():.3f}%, {int(some.sum())} ranges")
     _, learn_every, *_ = gaps(net, lessons, lessons.learn[:len(lessons.apart)])
@@ -216,14 +244,14 @@ def main():
         x.add_argument("lessons", nargs="+")
         x.add_argument("--minutes", type=float, default=20)
         x.add_argument("--shape", type=json.loads, default={}, help="as SHAPE, such as '{\"bucket\": 64}'")
+        x.add_argument("--begin", help="a net of the same shape to go on from")
     a.add_argument("--count", type=int)
     a = p.parse_args()
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     lessons = Lessons(a.lessons, device)
     for count in a.counts if a.what == "curve" else [a.count or len(lessons.learn)]:
-        rows = lessons.learn[:count]
-        net = train(lessons, rows, a.minutes, a.shape)
-        report(net, lessons, len(rows))
+        net = train(lessons, count, a.minutes, a.shape, a.begin)
+        report(net, lessons, min(count, len(lessons.learn)))
     if a.what == "train":
         write(net, lessons, a.net)
 
