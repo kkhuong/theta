@@ -148,8 +148,8 @@ export function bubbleTool() {
     try { resultView(a, await compute(a), out); } catch (e) { clear(out); showProblem(errEl, e); } finally { calcBtn.disabled = false; }
   }
   draw();
-  calculate();
   const el = h('div', { class: 'tl-cols' }, h('div', { class: 'tl-left' }, form), out);
+  calculate();
   return { el, run: calculate };
 }
 

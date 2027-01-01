@@ -29,6 +29,8 @@ pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
+/// The ICM calculator (`icm`, `icm_bust_outs`).
+pub mod icm_tool;
 pub mod inputs;
 pub mod linestats;
 pub mod mode;

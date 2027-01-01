@@ -1,5 +1,5 @@
 {
- "about": "icm and eval",
+ "about": "icm, icm_bust_outs and eval",
  "steps": [
   {
    "op": "icm",
@@ -24,6 +24,109 @@
     "payouts": [
      1
     ]
+   },
+   "error": true
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 0
+   }
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 0,
+    "chips_to": "others"
+   }
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 0,
+    "chips_to": "player"
+   }
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 0,
+    "chips_to": 2
+   }
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     20,
+     30,
+     40,
+     50
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 0,
+    "at_table": 3
+   }
+  },
+  {
+   "op": "icm_bust_outs",
+   "args": {
+    "stacks": [
+     10,
+     10,
+     10
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "player": 3
    },
    "error": true
   },

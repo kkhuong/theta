@@ -184,6 +184,7 @@ fn cases() -> Vec<Case> {
         case("tables", vec![
             ("equity", json!({"hero": "AKs", "villain": "22+", "by_hand": true})), ("eval", json!({"cards": "AsKsQsJsTs2d3c"})),
             ("icm", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20]})),
+            ("icm_bust_outs", json!({"stacks": [20, 15, 10, 5], "payouts": [50, 30, 20], "player": 2})),
             ("payout_ladder", json!({"prizes": [{"first": 1, "prize": 1000}, {"first": 2, "prize": 600}, {"first": 3, "last": 4, "prize": 200}]})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),

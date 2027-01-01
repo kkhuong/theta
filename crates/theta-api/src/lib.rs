@@ -6,7 +6,7 @@
 
 #![recursion_limit = "256"]
 
-use theta_preflop::{cards, equity, eval, hands, range};
+use theta_preflop::{cards, eval, hands, range};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -114,13 +114,14 @@ pub fn operations() -> Vec<Operation> {
         Operation {
             name: "icm",
             description: "Malmuth-Harville ICM equity of each stack for the given prizes.",
-            input_schema: object(
-                json!({
-                    "stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks in chips (at most 20)."},
-                    "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                }),
-                &["stacks", "payouts"],
-            ),
+            input_schema: theta_study::icm_tool::icm_schema(),
+        },
+        Operation {
+            name: "icm_bust_outs",
+            description: "What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted \
+                          player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to \
+                          all the others in proportion to their stacks.",
+            input_schema: theta_study::icm_tool::bust_outs_schema(),
         },
         Operation {
             name: "eval",
@@ -459,7 +460,8 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
     match name {
         "range" => range_op(parse(args)?),
         "equity" => tools::equity_op(parse(args)?),
-        "icm" => icm_op(parse(args)?),
+        "icm" => theta_study::icm_tool::equities(args).map(Output::from).map_err(Into::into),
+        "icm_bust_outs" => theta_study::icm_tool::bust_outs(args).map(Output::from).map_err(Into::into),
         "eval" => eval_op(parse(args)?),
         "nash" => nash::run(parse(args)?),
         "load" => nash::load(parse(args)?),
@@ -564,33 +566,6 @@ struct EquityArgs {
     third: Option<String>,
     #[serde(default)]
     by_hand: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct IcmArgs {
-    stacks: Vec<f64>,
-    payouts: Vec<f64>,
-}
-
-fn icm_op(a: IcmArgs) -> Result<Output, String> {
-    if a.stacks.is_empty() || a.stacks.len() > 20 {
-        return Err("between 1 and 20 stacks are supported".into());
-    }
-    if a.stacks.iter().any(|&s| !(s > 0.0 && s < 1e15)) {
-        return Err(theta_runtime::fault::said::seat_stacks().text("stacks must be positive numbers below 1e15"));
-    }
-    if a.payouts.is_empty() || a.payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
-    }
-    let e = equity::icm(&a.stacks, &a.payouts);
-    let mut text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
-    let mut json = json!({"equities": e});
-    if let Some(method) = equity::icm_method(a.stacks.len()) {
-        json["icm_method"] = json!(method);
-        text.push_str("\n(by DE-ICM: the same values as the exact count, to about 1e-13)");
-    }
-    Ok(Output { json, text })
 }
 
 #[derive(Deserialize)]

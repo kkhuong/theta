@@ -20,7 +20,7 @@
 # - theta-check: measuring programs, which stop at a name that is not there
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
 theta-api lookup 184
-theta-api word 330
+theta-api word 331
 theta-api string-error 527
 theta-cards string-error 14
 theta-cards word 3
