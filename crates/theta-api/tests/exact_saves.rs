@@ -562,9 +562,10 @@ fn a_hand_reset_again_and_again_opens_as_it_was() {
     let dir = TempDir::new("exact-resets");
     let hand = |more: Value| with(json!({"engine": "monte_carlo", "stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 3000, "threads": 1, "full": true}), more);
     let flop = json!({"tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "postflop": {"type": "basic"}, "abstraction": "classes"});
+    // (-1: a hand no deal has reached; the files say so of the same ones.)
     fn frequencies(v: &Value) -> Vec<f64> {
         let actions = v["nodes"].as_array().unwrap().iter().flat_map(|n| n["actions"].as_array().into_iter().flatten());
-        actions.flat_map(|a| a["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap())).collect()
+        actions.flat_map(|a| a["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(-1.0))).collect()
     }
     for (name, tree) in [("push", json!({})), ("flop", flop)] {
         for reset in ["sums", "all"] {

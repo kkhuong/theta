@@ -223,6 +223,7 @@ fn solver(
         solver.set_drawn(method.seed, method.updates);
     }
     solver.stale = save.stale().map(String::from);
+    solver.rare_pass = theta_save::inputs::rare_pass(&save.settings)?;
     if theta_save::inputs::listed(&save.settings) {
         told.extend(compare::starts(&solver, &save.before())?);
         told.extend(ends.told(&solver));

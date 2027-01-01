@@ -328,12 +328,12 @@ fn ev_modes(evs: &[Vec<f64>], action: usize, shown: impl Fn(f64) -> f64) -> (Vec
 /// The fields of `reach` for one action of a decision by hand class.
 fn reached(action: &mut Value, reach: &[f64], strategy: &[f64]) {
     // `NodeRangeGridBase`: reach times combos of the class times strategy, summed as a stream.
-    let terms: Vec<f64> = (0..NUM_CLASSES).map(|h| reach[h] * class_weight(h) as f64 * strategy[h]).collect();
+    let terms: Vec<f64> = (0..NUM_CLASSES).map(|h| reach[h] * class_weight(h) as f64 * or_nothing(strategy[h])).collect();
     action["combos"] = json!(stream_sum(&terms));
     // `DecisionNode.m1548_a` as a `ClassRange`: single precision.
     let mut played = [0f32; NUM_CLASSES];
     for h in 0..NUM_CLASSES {
-        played[h] = (reach[h] * strategy[h]) as f32;
+        played[h] = (reach[h] * or_nothing(strategy[h])) as f32;
     }
     action["range_reached"] = json!(format_range(&played));
     action["frequency_reached"] = json!(theta_preflop::range::fraction(&played));
@@ -377,7 +377,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
 /// The same for a decision of the Monte Carlo engine whose buckets are the
 /// hand classes (a preflop decision of a whole hand).
 pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
-    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
+    stored_node(solver, solver.setup.compat, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
     if detail.eq && solver.subtree().is_none() {
         if let Some(d) = solver.stored(index).filter(|d| d.street == 0 && d.buckets() == NUM_CLASSES) {
             let n = d.children.len();
@@ -426,6 +426,7 @@ pub(crate) enum Shown {
 /// the hand starts before the flop (no postflop calculation).
 pub(crate) fn stored_node(
     tree: &dyn RangeTree,
+    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     whole_hand: bool,
@@ -464,7 +465,7 @@ pub(crate) fn stored_node(
             action["ev_vs_best"] = json!(best);
         }
         if detail.reach {
-            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.average(h)[a]).collect();
+            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.shown(h, compat)[a]).collect();
             reached(action, &reach, &strategy);
         }
     }
@@ -490,8 +491,10 @@ fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut V
 /// The same for a decision of a postflop calculation on the board shown
 /// (`ReachRanges.m1742_a` as `NodeRangeGridBase` reads it): per hand that the board
 /// leaves, in the order of `hands`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn combo_node(
     solver: &dyn RangeTree,
+    compat: theta_preflop::betting::Compat,
     index: usize,
     detail: &Detail,
     boards: &[CardSet],
@@ -514,7 +517,7 @@ pub(crate) fn combo_node(
     let table = combos();
     let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
     node["hands"] = json!(live.iter().map(|&c| theta_preflop::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, compat)).collect();
     let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
     let evs: Option<Vec<Vec<f64>>> =
         values.map(|v| (0..n).map(|a| live.iter().map(|&c| v[bucket[c] as usize][a]).collect()).collect());
@@ -530,7 +533,7 @@ pub(crate) fn combo_node(
         if detail.reach {
             // `NodeRangeView.b_doubleArr`: the combos that take the action, over every hand with a bucket.
             let terms: Vec<f64> =
-                (0..NUM_COMBOS).map(|c| if bucket[c] >= 0 { weight[c] * per_bucket[bucket[c] as usize][a] } else { 0.0 }).collect();
+                (0..NUM_COMBOS).map(|c| if bucket[c] >= 0 { weight[c] * or_nothing(per_bucket[bucket[c] as usize][a]) } else { 0.0 }).collect();
             let combos = stream_sum(&terms);
             total += combos;
             action["combos"] = json!(combos);
@@ -548,9 +551,9 @@ pub(crate) fn combo_node(
 // ---------------------------------------------------------------- rare lines
 
 // Lines the solution never plays: every preflop decision of a `nash` result gets how often the
-// hand reaches it (`reached`), and a decision reached less than 0.1 % of the time is marked as not
-// a strategy (`not_a_strategy`, shown as `<0.1%`), with the action that led off the solution
-// (`led_off`) and how to study the line (`study`). The maths is theta-preflop's `rare` module.
+// hand reaches it (`reached`), and a decision reached less than 0.1 % of the time (shown as `<0.1%`)
+// gets a `mark`, with the action that led off the solution (`led_off`) and how to study the line
+// (`study`). The maths and the choice of the mark are theta-preflop's `rare` module.
 //
 // To study such a line, give the seat that left the solution a player model that takes the action,
 // then solve again: the result is how to play against that player, not the equilibrium of the
@@ -558,21 +561,25 @@ pub(crate) fn combo_node(
 // (`player_model` in the GUI, stream W27), which picks it up from there.
 
 use theta_preflop::table::{Line, Then};
-use theta_preflop::rare::{line_reach, reached_text, Step};
+use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
 
-/// Fills `reached`, `reached_text` and (rare decisions) `not_a_strategy`, `led_off` and `study`.
-fn mark_rare(node: &mut Value, steps: &[Step], seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
+/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `led_off` and `study`. `solved`: as [`theta_preflop::rare::LineReach::mark`] takes it.
+fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
     node["reached"] = json!(p);
     node["reached_text"] = json!(reached_text(p));
-    if line.rare() {
-        node["not_a_strategy"] = json!(true);
+    if let Some(mark) = line.mark(solved) {
+        node["mark"] = json!(mark);
+        let what = match mark {
+            Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
+            Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
+        };
         if let Some(l) = &line.led_off {
             let (seat, action, at) = (&seats[l.actor], &l.label, path_of(l.at));
             let note = format!(
                 "Reached {} of the time: the solution leaves this line when {} takes {} ({} of the hands that get there). \
-                 The ranges here are not a strategy; two solves can disagree completely. To study this line, give {} a player \
+                 {what} To study this line against a real opponent, give {} a player \
                  model that takes {} at that decision, then solve again: the result is how to play against that player, not \
                  the equilibrium of this game.",
                 reached_text(p),
@@ -604,26 +611,27 @@ pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut 
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
         let steps = theta_preflop::rare::exact_line(solver, at);
-        mark_rare(node, &steps, seats, players, &path_of);
+        // (Every deal is counted at every decision.)
+        mark_rare(node, &steps, true, seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, nodes: &mut [Value], seats: &[String]) {
-    let Some(lines) = theta_preflop::rare::McLines::new(solver) else { return };
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
         let Some(steps) = lines.line(at) else { return };
-        mark_rare(node, &steps, seats, players, &path_of);
+        let solved = solver.nodes[at].decision().is_some_and(|d| d.visited_enough());
+        mark_rare(node, &steps, solved, seats, players, &path_of);
     }
 }
 
 /// Rare-line marks on one preflop decision of a saved hand read lazily (`load` with `lazy`): the
 /// same marks from the file's strategies along the line.
-pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
+pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, solved: bool, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
     let Ok(line) = super::saved_line::line_to(save, at) else { return };
     let mut steps = Vec::new();
     for (parent, k) in line {
@@ -635,7 +643,7 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, node: &mut Val
         let Some(child) = children[k] else { return };
         steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
     }
-    mark_rare(node, &steps, seats, seats.len(), path_of);
+    mark_rare(node, &steps, solved, seats, seats.len(), path_of);
 }
 
 #[cfg(test)]
@@ -645,7 +653,7 @@ mod rare_tests {
     #[test]
     fn rare_line_marks() {
         // As theta-preflop's rare test: AA raises (0.45 %), the other player calls half: reached; a
-        // further raise AA takes 10 % of the time: not a strategy, led off by SB's R2500 at [2].
+        // further raise AA takes 10 % of the time: marked, led off by SB's R2500 at [2].
         let only_aa = |w: f64| {
             let mut s = vec![0.0; NUM_CLASSES];
             s[theta_preflop::hands::class_index("AA").unwrap()] = w;
@@ -657,14 +665,19 @@ mod rare_tests {
             Step { parent: 1, actor: 1, label: "R900".into(), strategy: vec![0.5; NUM_CLASSES] },
         ];
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &steps, &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &steps, false, &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["reached_text"], "0.2%");
-        assert!(node.get("not_a_strategy").is_none());
+        assert!(node.get("mark").is_none());
         let mut deeper = steps;
         deeper.push(Step { parent: 2, actor: 0, label: "R2500".into(), strategy: only_aa(0.1) });
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &deeper, &seats, 2, &|i| format!("[{i}]"));
-        assert_eq!(node["not_a_strategy"], true);
+        mark_rare(&mut node, &deeper, true, &seats, 2, &|i| format!("[{i}]"));
+        assert_eq!(node["mark"], "rare_line");
+        assert!(node["study"]["note"].as_str().unwrap().contains("It is solved, for ranges that hardly ever get here"));
+        let mut node = json!({"type": "decision"});
+        mark_rare(&mut node, &deeper, false, &seats, 2, &|i| format!("[{i}]"));
+        assert_eq!(node["mark"], "not_solved_yet");
+        assert!(node["study"]["note"].as_str().unwrap().contains("Too few deals came by"));
         assert_eq!(node["reached_text"], "<0.1%");
         assert_eq!(node["led_off"]["seat"], "SB");
         assert_eq!(node["led_off"]["action"], "R2500");

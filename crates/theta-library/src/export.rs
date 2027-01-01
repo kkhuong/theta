@@ -19,7 +19,8 @@ use theta_history::jtext;
 use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
-use theta_preflop::mc::{Decision, McSolver};
+use theta_preflop::compat;
+use theta_preflop::mc::{or_nothing, Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};
 use theta_preflop::range;
 
@@ -67,7 +68,7 @@ pub const TEMPLATE_FILE: &str = "htmlexport.template";
 /// A range with EVs (`qE`), in single precision as HRC's views hold it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeEv {
-    /// Frequency of the action per hand class.
+    /// Frequency of the action per hand class; NaN for a hand that is not solved there ([`Decision::shown`]).
     pub played: [f32; NUM_CLASSES],
     /// EV per hand class in the engine's unit; NaN where there is none.
     pub ev: [f32; NUM_CLASSES],
@@ -186,7 +187,7 @@ impl RangeEv {
             let values = d
                 .action_values(h)
                 .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
-            *played = (d.average(h)[action] * reach[h]) as f32;
+            *played = (d.shown(h, compat::mode())[action] * reach[h]) as f32;
             out.ev[h] = values[action] as f32;
         }
         Ok(out)
@@ -200,7 +201,7 @@ pub struct ComboRow {
     pub combo: usize,
     /// The weight with which the player gets to the decision holding it.
     pub reach: f64,
-    /// How often the combo takes the action there.
+    /// How often the combo takes the action there; NaN where it is not solved ([`Decision::shown`]).
     pub strategy: f64,
     /// The EV of the action against the decision's first action, in the
     /// engine's unit; `None` where there is none (the node keeps no EVs, or
@@ -260,7 +261,7 @@ impl ComboRange {
             rows.push(ComboRow {
                 combo,
                 reach: reach[combo],
-                strategy: d.average(b)[action],
+                strategy: d.shown(b, compat::mode())[action],
                 ev,
             });
         }
@@ -292,20 +293,26 @@ impl ComboRange {
         })
     }
 
+    /// Per hand class: how often its solved combos get here and take the action, over their `weight`. NaN for a class with combos of
+    /// which none is solved, 0 for one without combos here.
+    fn class_played(&self, weight: impl Fn(&ComboRow) -> f64) -> [f32; NUM_CLASSES] {
+        let solved = |r: &ComboRow, value: f64| if r.strategy.is_nan() { 0.0 } else { value };
+        let (played, rows) = self.sums(|r| solved(r, r.reach * r.strategy));
+        let (weights, _) = self.sums(|r| solved(r, weight(r)));
+        let (solved, _) = self.sums(|r| solved(r, 1.0));
+        std::array::from_fn(|i| match weights[i] > 0.0 {
+            true => (played[i] / weights[i]) as f32,
+            false if rows[i] > 0 && solved[i] == 0.0 => f32::NAN,
+            false => 0.0,
+        })
+    }
+
     /// The summary the 13x13 table shows: for each hand class, how often it
     /// takes the action when the player holds it here (its combos weighted
     /// by their reach; 0 for a class the player never has here), and its EV.
     pub fn by_class(&self) -> RangeEv {
-        let (played, _) = self.sums(|r| r.reach * r.strategy);
-        let (reach, _) = self.sums(|r| r.reach);
         RangeEv {
-            played: std::array::from_fn(|i| {
-                if reach[i] > 0.0 {
-                    (played[i] / reach[i]) as f32
-                } else {
-                    0.0
-                }
-            }),
+            played: self.class_played(|r| r.reach),
             ev: self.class_evs(),
         }
     }
@@ -314,18 +321,16 @@ impl ComboRange {
     /// also counts how often the player gets to the decision with the hand:
     /// the mean of reach times strategy over the class's combos on this board.
     pub fn by_class_reached(&self) -> RangeEv {
-        let (played, counts) = self.sums(|r| r.reach * r.strategy);
         RangeEv {
-            played: std::array::from_fn(|i| {
-                if counts[i] > 0 {
-                    (played[i] / counts[i] as f64) as f32
-                } else {
-                    0.0
-                }
-            }),
+            played: self.class_played(|_| 1.0),
             ev: self.class_evs(),
         }
     }
+}
+
+/// `text` of a number, "n/a" where there is none: an EV nobody knows, the frequency of a hand that is not solved.
+fn or_none(x: f64, text: impl Fn(f64) -> String) -> String {
+    if x.is_nan() { "n/a".into() } else { text(x) }
 }
 
 /// The CSV file of a range after the flop: `Hand,Class,Reach,Strategy,Played,EV`
@@ -341,8 +346,8 @@ pub fn csv_combos(r: &ComboRange, unit: &Unit) -> String {
             cards_to_string(table.cards[row.combo]),
             class_name(table.class[row.combo] as usize),
             fixed(row.reach, 3, false),
-            fixed(row.strategy, 3, false),
-            fixed(row.reach * row.strategy, 3, false),
+            or_none(row.strategy, |x| fixed(x, 3, false)),
+            or_none(row.reach * row.strategy, |x| fixed(x, 3, false)),
             row.ev
                 .map_or("n/a".to_string(), |ev| fixed(ev * unit.factor, 3, false)),
         );
@@ -520,13 +525,9 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
                 if r.played[i] as f64 > 0.005 { "" } else { "i" },
                 if step > 0 { "g" } else { "r" },
                 step.abs(),
-                percent.format(r.played[i] as f64),
+                or_none(r.played[i].into(), |x| percent.format(x)),
                 class_name(i),
-                if r.ev[i].is_nan() {
-                    "n/a".to_string()
-                } else {
-                    unit.format(r.ev[i] as f64, false)
-                },
+                or_none(r.ev[i].into(), |x| unit.format(x, false)),
             );
         }
         s += "</tr>\n";
@@ -544,9 +545,12 @@ pub fn section(r: &RangeEv, unit: &Unit, title: &str) -> String {
     } else {
         escape_html(title)
     };
+    let solved = r.played.map(|x| or_nothing(x.into()) as f32);
+    let missing: Vec<String> = (0..NUM_CLASSES).rev().filter(|&i| r.played[i].is_nan()).map(class_name).collect();
+    let missing = if missing.is_empty() { String::new() } else { format!("<p>Not solved (n/a below): {}</p>", missing.join(" ")) };
     format!(
-        "<h2>{title}</h2>\n\n<p>{}</p>{}",
-        threshold_text(&r.played, true),
+        "<h2>{title}</h2>\n\n<p>{}</p>{missing}{}",
+        threshold_text(&solved, true),
         range_table(r, unit)
     )
 }
@@ -595,7 +599,7 @@ pub fn csv(r: &RangeEv, unit: &Unit) -> String {
         s += &format!(
             "{},{},{}\n",
             class_name(i),
-            fixed(r.played[i] as f64, 3, false),
+            or_none(r.played[i].into(), |x| fixed(x, 3, false)),
             fixed(r.ev[i] as f64 * unit.factor, 3, false)
         );
     }

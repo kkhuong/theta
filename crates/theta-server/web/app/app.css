@@ -566,7 +566,12 @@ dialog > .toasts { position: absolute; }
 .rp-short li { margin: 2px 0; }
 .rp-queue ul.rp-wait { list-style: none; margin: 2px 0 6px; padding: 0; }
 .rp-queue ul.rp-wait li { display: flex; align-items: center; gap: 6px; }
-.pf-rare { border-left: 3px solid var(--warn, #d08a00); padding: 6px 10px; margin: 6px 0; background: color-mix(in srgb, var(--warn, #d08a00) 8%, transparent); }
+/* The note above a decision the solver hardly works on (rarenote.js), on both preflop screens. */
+.rare-note { font-size: 12.5px; line-height: 1.45; border-left: 3px solid var(--line-2, #B4B4AE); padding: 6px 10px; margin: 6px 0; background: #F6F6F4; border-radius: 0 6px 6px 0; }
+.rare-note.rare-not_solved_yet { border-left-color: var(--warn, #d08a00); background: color-mix(in srgb, var(--warn, #d08a00) 8%, #fff); }
+.rare-note p { margin: 0; }
+.rare-note p + p { margin-top: 4px; }
+.rare-btn { border: 0; background: none; padding: 0; font: inherit; color: #0066BE; cursor: pointer; text-decoration: underline; }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
 /* side by side grids (js/sidebyside.js) */
@@ -1743,6 +1748,9 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); grid-template-rows: repeat(13, minmax(0, 1fr)); gap: 2px; width: 520px; height: 520px; container-type: inline-size; }
 .sm-cell { position: relative; display: flex; align-items: flex-end; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3px; overflow: hidden; cursor: pointer; background: #EDEDED; }
 .sm-cell.sm-out { background: #F2F2F2; }
+/* A hand without a strategy (rarespots.js): hatched, no action's colour (hatch.js on the canvas grids). */
+.sm-unsolved { background: repeating-linear-gradient(135deg, #EDEDED 0 4px, #BDBDB6 4px 5.5px); }
+.sm-spotnote .rare-note { margin: 0; }
 .sm-cell.sm-sel { outline: 3px solid #00175A; outline-offset: 1px; z-index: 1; }
 .sm-fill { display: flex; width: 100%; }
 .sm-fill > span { display: block; height: 100%; }
