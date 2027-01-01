@@ -2299,10 +2299,10 @@ export interface Answers {
         arch: string;
         commit: null;
         cores: number;
-        cpu: string;
+        cpu: null | string;
         device: string;
-        gpu_kernel: null;
-        gpus: null;
+        gpu_kernel: null | string;
+        gpus: Array<string> | null;
         iterations_from: number;
         iterations_to: number;
         memory_bytes: number;
@@ -2310,7 +2310,7 @@ export interface Answers {
         not_on_the_gpu: null;
         os: string;
         peak_process_bytes: number;
-        performance_cores: null;
+        performance_cores: null | number;
         seconds: number;
         stretches: number;
         theta: string;
@@ -2547,10 +2547,10 @@ export interface Answers {
         arch: string;
         commit: null;
         cores: number;
-        cpu: string;
+        cpu: null | string;
         device: string;
-        gpu_kernel: null;
-        gpus: null;
+        gpu_kernel: null | string;
+        gpus: Array<string> | null;
         iterations_from: number;
         iterations_to: number;
         memory_bytes: number;
@@ -2558,7 +2558,7 @@ export interface Answers {
         not_on_the_gpu: null;
         os: string;
         peak_process_bytes: number;
-        performance_cores: null;
+        performance_cores: null | number;
         seconds: number;
         stretches: number;
         theta: string;
@@ -3228,10 +3228,10 @@ export interface Answers {
       arch: string;
       commit: null;
       cores: number;
-      cpu: string;
+      cpu: null | string;
       device: string;
-      gpu_kernel: null;
-      gpus: null;
+      gpu_kernel: null | string;
+      gpus: Array<string> | null;
       iterations_from: number;
       iterations_to: number;
       memory_bytes: number;
@@ -3239,7 +3239,7 @@ export interface Answers {
       not_on_the_gpu: string;
       os: string;
       peak_process_bytes: number;
-      performance_cores: null;
+      performance_cores: null | number;
       seconds: number;
       stretches: number;
       theta: string;
@@ -3885,10 +3885,10 @@ export interface Answers {
       arch: string;
       commit: null;
       cores: number;
-      cpu: string;
+      cpu: null | string;
       device: string;
-      gpu_kernel: null;
-      gpus: null;
+      gpu_kernel: null | string;
+      gpus: Array<string> | null;
       iterations_from: number;
       iterations_to: number;
       memory_bytes: number;
@@ -3896,7 +3896,7 @@ export interface Answers {
       not_on_the_gpu: string;
       os: string;
       peak_process_bytes: number;
-      performance_cores: null;
+      performance_cores: null | number;
       seconds: number;
       stretches: number;
       theta: string;
@@ -4011,7 +4011,7 @@ export interface Answers {
     fingerprint?: {
       arch: string;
       cores: number;
-      cpu: string;
+      cpu: null | string;
       cpu_walk: string;
       features: Array<never>;
       gpu_adapter: null | string;

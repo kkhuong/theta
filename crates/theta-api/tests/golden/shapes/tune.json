@@ -21,7 +21,10 @@
     "fingerprint?": {
       "arch": "string",
       "cores": "number",
-      "cpu": "string",
+      "cpu": [
+        "null",
+        "string"
+      ],
       "cpu_walk": "string",
       "features": {
         "[]": []

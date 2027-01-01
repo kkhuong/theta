@@ -343,10 +343,21 @@
         "arch": "string",
         "commit": "null",
         "cores": "number",
-        "cpu": "string",
+        "cpu": [
+          "null",
+          "string"
+        ],
         "device": "string",
-        "gpu_kernel": "null",
-        "gpus": "null",
+        "gpu_kernel": [
+          "null",
+          "string"
+        ],
+        "gpus": [
+          "null",
+          {
+            "[]": "string"
+          }
+        ],
         "iterations_from": "number",
         "iterations_to": "number",
         "memory_bytes": "number",
@@ -354,7 +365,10 @@
         "not_on_the_gpu": "string",
         "os": "string",
         "peak_process_bytes": "number",
-        "performance_cores": "null",
+        "performance_cores": [
+          "null",
+          "number"
+        ],
         "seconds": "number",
         "stretches": "number",
         "theta": "string",
