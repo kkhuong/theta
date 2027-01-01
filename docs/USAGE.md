@@ -670,7 +670,7 @@ back, with the same numbers, the next time their handle is used.
   `postflop_report` and `postflop_patterns` are no spot's file: the cache keeps those without an ante too). A cash preset, a hand history and a saved file state theirs. The same holds for `play_new` and on the command line (`--blinds big,small,ante`).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
-  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds
+  IP's chips behind, default `stack` each; `stack` is the shorter of the two: with both above it nobody can be knocked out, and the answer warns), `other_stacks` (players not in the hand; they keep their stacks). The blinds
   and the ante are the spot's. A progressive bounty's `bounties` are then in the order OOP, IP, others.
   **FGS and the continuation model need the seating** with three or more players at the table, because they play the next hands and the blinds move
   on from where everyone sits (below); without it the solve is refused.

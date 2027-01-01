@@ -17,7 +17,7 @@
 // }
 
 import { h, field, num, dialog, toast, copyText, fmt, segmented } from './ui.js';
-import { rangeText, comboIndexes as expandIdx } from './range.js';
+import { rangeText, classMeans } from './range.js';
 import { openRangeEditor } from './editor.js';
 
 const name = (path) => path.slice(1, -1);
@@ -68,13 +68,6 @@ async function textDialog(title, note, initial, okLabel) {
   return ok ? ta.value.trim() : null;
 }
 
-/** The class weights of a 1326 range from the editor. */
-function classesOf(w) {
-  const cls = new Float64Array(169);
-  for (let k = 0; k < 169; k++) { let s = 0; const idx = expandIdx(k); for (const i of idx) s += w[i]; cls[k] = s / idx.length; }
-  return cls;
-}
-
 // ---------- the commands ----------
 
 export const COMMANDS = {
@@ -109,7 +102,7 @@ export const COMMANDS = {
     const strat = Array.from({ length: 169 }, (_, k) => (d.node.reach?.[k] > 0 || !d.node.reach ? (d.acts[ai].strategy?.[k] ?? 0) : 0));
     const w = await openRangeEditor({ title: `${lock ? 'Lock' : 'Set'}: how often each hand takes ${labelOf(d, ai)}`, initial: strat });
     if (!w) return;
-    const range = rangeText(classesOf(w), 'pio') || 'AA:0';
+    const range = rangeText(classMeans(w), 'pio') || 'AA:0';
     const steps = lock
       ? [{ lock: { node: name(path), action: ai, range, ...boardOf(page, d) } }]
       : [{ set_strategy: { node: name(path), ranges: d.node.actions.map((_, i) => (i === ai ? range : null)), lock: false, ...boardOf(page, d) } }];
@@ -137,7 +130,7 @@ export const COMMANDS = {
       const edit = h('button', { type: 'button', class: 'btn ghost sm' }, 'Edit…');
       edit.addEventListener('click', async () => {
         const w = await openRangeEditor({ title: `How often each hand takes ${labelOf(d, i)}`, initial: d.acts[i].strategy });
-        if (w) ta.value = rangeText(classesOf(w), 'pio');
+        if (w) ta.value = rangeText(classMeans(w), 'pio');
       });
       return { ta, row: h('div', { class: 'ns-row' }, h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', null, h('span', { class: 'sw', style: { background: d.deco.find((x) => x.index === i)?.color } }), ' ', labelOf(d, i)), edit), ta) };
     });

@@ -1,0 +1,2 @@
+# Two places that are alike and have to stay two (scripts/check-copies.mjs): FILE:NAME FILE:NAME the reason. Not counted and never told as new.
+# A reason is why one function for both would be wrong or slower (with the measurement), not that it was quicker to write it twice.

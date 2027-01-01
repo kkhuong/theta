@@ -25,6 +25,7 @@
 
 use crate::flop_report::{round, ReportSpot, Report, Row, Texture};
 use crate::named::Named;
+use crate::report_summary::{short_key, verb};
 use crate::spots::action::{Kind, Node};
 use crate::spots::bunching::argument::Used;
 use crate::spots::faults::Skipped;
@@ -35,10 +36,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+use theta_postflop::cards::card_str;
 use theta_runtime::control;
 
-const RANKS: &str = "23456789TJQKA";
-const SUITS: &str = "cdhs";
+
 /// The class flops a drill-down solves when `max_flops` is not given (the heaviest first).
 pub const DEFAULT_MAX_FLOPS: usize = 12;
 /// A class needs this many flops for pattern rows when `min_flops` is not given.
@@ -114,17 +115,6 @@ pub fn schema() -> Value {
     })
 }
 
-/// "bet 33" -> "b33", "raise 55" -> "r55"; other keys as they are ("check", "call", "fold", "allin").
-fn short_key(key: &str) -> String {
-    if let Some(x) = key.strip_prefix("bet ") {
-        format!("b{x}")
-    } else if let Some(x) = key.strip_prefix("raise ") {
-        format!("r{x}")
-    } else {
-        key.to_string()
-    }
-}
-
 fn is_aggressive(key: &str) -> bool {
     key == "allin"
         || ((key.starts_with('b') || key.starts_with('r')) && key[1..].parse::<f64>().is_ok())
@@ -145,28 +135,6 @@ fn key_order(key: &str) -> (u8, u64) {
         k if k.starts_with('r') && is_aggressive(k) => (4, size),
         _ => (6, 0),
     }
-}
-
-/// The verb of a pattern sentence: "bets b33", "checks", "raises r55", "goes all-in".
-fn doing(key: &str) -> String {
-    match key {
-        "check" => "checks".into(),
-        "fold" => "folds".into(),
-        "call" => "calls".into(),
-        "allin" => "goes all-in".into(),
-        "bet" => "bets (any size)".into(),
-        k if k.starts_with('b') => format!("bets {k}"),
-        k if k.starts_with('r') => format!("raises {k}"),
-        k => k.to_string(),
-    }
-}
-
-fn card_name(c: u8) -> String {
-    format!(
-        "{}{}",
-        RANKS.as_bytes()[(c / 4) as usize] as char,
-        SUITS.as_bytes()[(c % 4) as usize] as char
-    )
 }
 
 /// A flop's texture classes ([`crate::postflop::texture`]): its high card ("A-high" .. "T-high", "low" = 9-high or
@@ -486,7 +454,7 @@ fn patterns(
                 let text = format!(
                     "{player}{} {} {:.0}% of the time on {named} {unit} ({:.0}% on all {unit}; {} flop{})",
                     if s == 1 { " (after OOP checks)" } else { "" },
-                    doing(key),
+                    verb(key),
                     f * 100.0,
                     all * 100.0,
                     r.flops,
@@ -873,13 +841,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
                 if cancel.load(Ordering::Relaxed) {
                     break;
                 }
-                let tn = card_name(t);
+                let tn = card_str(t);
                 let at_turn = join(pio, &[&line, &tn, turn_line.as_deref().unwrap_or("")]);
                 let mut b4 = board.clone();
                 b4.push(t);
                 for r in (0u8..52).filter(|c| !b4.contains(c)) {
                     read(
-                        &join(pio, &[&at_turn, &card_name(r)]),
+                        &join(pio, &[&at_turn, &card_str(r)]),
                         crate::turn_cards::classify(&b4, r),
                         &mut pts,
                     );
@@ -888,7 +856,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         } else {
             for t in turns {
                 read(
-                    &join(pio, &[&line, &card_name(t)]),
+                    &join(pio, &[&line, &card_str(t)]),
                     crate::turn_cards::classify(&board, t),
                     &mut pts,
                 );
