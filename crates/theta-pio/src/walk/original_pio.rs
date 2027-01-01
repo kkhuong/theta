@@ -1,89 +1,5 @@
 use super::*;
 
-/// Flop or turn divisor after `original_pio_strategy_load` (`0x140136040`).
-///
-/// Streets 3 and 4 use the same mask and the same `M` as
-/// `v4_flop_turn_line_quotient`. Row 0 is the stored front. Two actions
-/// rebuild row 1 as `max(0, 1 - front)` (`0x140137306`). A wider menu
-/// copies source row 1. An empty lane's front is 0, so two actions store
-/// `1` there. The walker sum is +0, so this returns `+0 / dot`. Street 5
-/// gathers through the published int16 pack and is not this function.
-pub fn original_pio_line_quotient(
-    a: &theta_postflop::tree::ActionNode,
-    hands: &[Vec<(Card, Card)>; 2],
-) -> Option<f64> {
-    let n_board = a.board.len();
-    if n_board != 3 && n_board != 4 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if n_act < 2 || a.player > 1 {
-        return None;
-    }
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    let mut plane0 = [0.0f32; NUM_COMBOS];
-    let mut plane1 = [0.0f32; NUM_COMBOS];
-    if n_act == 2 {
-        for lane in plane1.iter_mut().take(width) {
-            *lane = 1.0;
-        }
-    }
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = combo_index(c1, c2);
-        if at >= width {
-            continue;
-        }
-        let front = a.strat_sum[h];
-        plane0[at] = front;
-        if n_act == 2 {
-            let rem = 1.0 - front;
-            plane1[at] = if rem > 0.0 { rem } else { 0.0 };
-        } else {
-            plane1[at] = a.strat_sum[n + h];
-        }
-    }
-    let mut selected = [false; NUM_COMBOS];
-    for side in hands {
-        for &(c1, c2) in side {
-            if a.board.contains(&c1) || a.board.contains(&c2) {
-                continue;
-            }
-            selected[combo_index(c1, c2)] = true;
-        }
-    }
-    let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS];
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let w = plane1[i];
-        sum += w;
-        let (hi, lo) = combo_cards(i);
-        bins[hi as usize] += w;
-        bins[lo as usize] += w;
-    }
-    let mut dot = 0.0f32;
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let (hi, lo) = combo_cards(i);
-        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
-        dot += plane0[i] * m;
-    }
-    Some(f64::from(0.0f32 / dot))
-}
-
 /// Lane count from `0x1400b75c0` after `original_pio_strategy_load`.
 ///
 /// The counter walks every lane of the two rows. A lane counts unless
@@ -96,80 +12,15 @@ pub fn original_pio_diff_lane_count(
     a: &theta_postflop::tree::ActionNode,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<u32> {
-    let n_board = a.board.len();
-    if n_board != 3 && n_board != 4 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if n_act < 2 || a.player > 1 {
-        return None;
-    }
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    if n_act == 2 {
-        return Some(width as u32);
-    }
-    let mut live = vec![false; width];
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = combo_index(c1, c2);
-        if at >= width {
-            continue;
-        }
-        let a0 = a.strat_sum[h];
-        let a1 = a.strat_sum[n + h];
-        live[at] = !(a0 == 0.0 && a1 == 0.0);
-    }
-    Some(live.iter().filter(|z| **z).count() as u32)
+    let (rows, width) = rows_by_lane(a, hands, &a.strat_sum)?;
+    Some(if a.actions.len() == 2 { width as u32 } else { lanes_in_play(&rows, width) })
 }
 
 pub(crate) fn original_pio_loaded_rows(
     a: &theta_postflop::tree::ActionNode,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<Vec<f32>> {
-    let n_board = a.board.len();
-    if n_board != 3 && n_board != 4 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if !(2..=7).contains(&n_act) || a.player > 1 {
-        return None;
-    }
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return None;
-    }
-    if hand_width(&a.board) as usize != NUM_COMBOS {
-        return None;
-    }
-    let mut rows = vec![0.0f32; n_act * NUM_COMBOS];
-    let last = n_act - 1;
-    for lane in 0..NUM_COMBOS {
-        rows[last * NUM_COMBOS + lane] = 1.0;
-    }
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let at = combo_index(c1, c2);
-        if at >= NUM_COMBOS {
-            continue;
-        }
-        let mut early = 0.0f32;
-        for k in 0..last {
-            let v = a.strat_sum[k * n + h];
-            rows[k * NUM_COMBOS + at] = v;
-            early += v;
-        }
-        let rem = 1.0 - early;
-        rows[last * NUM_COMBOS + at] = if rem > 0.0 { rem } else { 0.0 };
-    }
-    Some(rows)
+    Some(played_rows(&rows_to_print(a, hands, &a.strat_sum)?, a.actions.len(), NUM_COMBOS, true))
 }
 
 /// Root `show_strategy_pp` after `original_pio_strategy_load`.
@@ -207,132 +58,7 @@ pub fn original_pio_set_equal_tree(
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
-    match node {
-        Node::Action(a) => {
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            original_pio_equal_action(a, a_pio, hands, small);
-            for child in &mut a.children {
-                original_pio_set_equal_tree(child, pio, hands, small);
-            }
-        }
-        Node::Chance(c) => {
-            for child in c.children_mut().iter_mut() {
-                original_pio_set_equal_tree(child, pio, hands, small);
-            }
-        }
-        Node::Fold { .. } | Node::Showdown { .. } => {}
-    }
-}
-
-pub(crate) fn original_pio_equal_action(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &PioSlot,
-    hands: &[Vec<(Card, Card)>; 2],
-    small: bool,
-) {
-    let n_act = a.actions.len();
-    if n_act < 2 || a.locked {
-        return;
-    }
-    let street = a.board.len();
-    if street == 0 {
-        return;
-    }
-    if street == 5 && river_equal_uses_mask(a.player, &a.children) {
-        original_pio_river_mask(a, a_pio, hands, small);
-        return;
-    }
-    let hands = &hands[a.player];
-    let n = hands.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return;
-    }
-    let width = hand_width(&a.board) as usize;
-    // Held apart from the v4 rows written below (both are in `a_pio`).
-    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let mask = mask_owned.as_deref();
-    let share = 1.0 / n_act as f32;
-    for (h, &(c1, c2)) in hands.iter().enumerate() {
-        let idx = combo_index(c1, c2);
-        if idx >= width {
-            continue;
-        }
-        // Byte 0 keeps the reloaded `1/n`. A nonzero byte copies the
-        // saved row (`cmpb` at `0x14013de60` in the narrow loop).
-        if mask.is_some_and(|bytes| bytes.get(idx).copied().unwrap_or(1) != 0) {
-            continue;
-        }
-        let mut acc = 0.0f32;
-        for k in 0..n_act - 1 {
-            a.strat_sum[k * n + h] = share;
-            acc += share;
-        }
-        a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
-        if small {
-            let mut sum = 0.0f32;
-            for k in 0..n_act - 1 {
-                let y = original_pio_f16(a.strat_sum[k * n + h]);
-                a.strat_sum[k * n + h] = y;
-                sum += y;
-            }
-            let rem = 1.0 - sum;
-            a.strat_sum[(n_act - 1) * n + h] = if rem > 0.0 { rem } else { 0.0 };
-        }
-    }
-}
-
-/// Flag-0 street-5 mask fill. A zero counter stores `1/(n-1)` on actions
-/// `0 .. n-2`. A nonzero counter stores `1/n`. The last action is the
-/// residual. Regrets stay. A nonzero mask byte at the strength position
-/// keeps the stored row. A combo index past 1080 is still written.
-pub(crate) fn original_pio_river_mask(
-    a: &mut theta_postflop::tree::ActionNode,
-    a_pio: &PioSlot,
-    hands: &[Vec<(Card, Card)>; 2],
-    small: bool,
-) {
-    let mine = &hands[a.player];
-    let n_act = a.actions.len();
-    let n = mine.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return;
-    }
-    // Held apart from the v4 rows written below (both are in `a_pio`).
-    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let mask = mask_owned.as_deref();
-    let (pos, counters) = river_mask_counters(a, hands);
-    let share_n = 1.0 / n_act as f32;
-    let share_nm1 = 1.0 / (n_act - 1) as f32;
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let at = pos[combo] as usize;
-        if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
-            continue;
-        }
-        let front_share = if counters[combo] == 0 {
-            share_nm1
-        } else {
-            share_n
-        };
-        if small {
-            let mut sum = 0.0f32;
-            for k in 0..n_act - 1 {
-                let y = original_pio_f16(front_share);
-                a.strat_sum[k * n + h] = y;
-                sum += y;
-            }
-            let rem = 1.0 - sum;
-            a.strat_sum[(n_act - 1) * n + h] = if rem > 0.0 { rem } else { 0.0 };
-        } else {
-            let mut acc = 0.0f32;
-            for k in 0..n_act - 1 {
-                a.strat_sum[k * n + h] = front_share;
-                acc += front_share;
-            }
-            a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
-        }
-    }
+    each_decision(node, pio, &mut |a, slot| play_equally(a, slot, hands, small.then_some(original_pio_f16), |_, _, _| ()));
 }
 
 /// `0.07`, `1.07`, `1.8`, `1.44`, `0.7`, `2e-5` at `0x1403591a0`, `0x1403591f0`,
@@ -637,25 +363,13 @@ pub fn original_pio_set_strategy_hand(row: &mut [f32], small: bool) {
 
 /// Pack the first `n - 1` actions and rebuild the last as `max(0, 1 - sum)`.
 pub(crate) fn quantize_original_pio_small(row: &mut [f32]) {
-    let n = row.len();
-    if n < 2 {
-        return;
-    }
-    let front = n - 1;
-    let mut sum = 0.0f32;
-    for x in &mut row[..front] {
-        let y = original_pio_f16(*x);
-        *x = y;
-        sum += y;
-    }
-    let rem = 1.0 - sum;
-    row[front] = if rem > 0.0 { rem } else { 0.0 };
+    pack_hand(row, original_pio_f16);
 }
 
 /// The starting strategy of a fresh decision: `1/n` on every action for every hand the player can hold,
 /// on every street. A locked node and a hand under a combo lock keep their rows.
 ///
-/// Not `original_pio_equal_action` (the `set_equal_strats` fill): on the river that fill leaves the combos
+/// Not `play_equally` (the `set_equal_strats` fill): on the river that fill leaves the combos
 /// whose index is 1081 or more at zero (they play the last action only) and gives a masked two-action
 /// node `1/(n-1)` = 1 on its first action. Both are pure strategies, and `original_pio_hand` weights each
 /// action's move by its own probability, so a pure row never moves again: river solves stayed exploitable
@@ -728,32 +442,6 @@ pub(crate) fn original_pio_init(
         }
         _ => {}
     }
-}
-
-/// Played rows. The first `n_act - 1` entries are the stored planes. The last
-/// action is `1 - sum`. The acting update floors that remainder at 0. The
-/// non-acting split does not.
-pub(crate) fn original_pio_probs(
-    stored: &[f32],
-    n_act: usize,
-    n: usize,
-    floor_last: bool,
-) -> Vec<f32> {
-    let mut s = vec![0.0f32; n_act * n];
-    if n_act == 0 || n == 0 {
-        return s;
-    }
-    let front = n_act - 1;
-    s[..front * n].copy_from_slice(&stored[..front * n]);
-    for h in 0..n {
-        let mut sum = 0.0f32;
-        for a in 0..front {
-            sum += s[a * n + h];
-        }
-        let rem = 1.0 - sum;
-        s[front * n + h] = if floor_last { rem.max(0.0) } else { rem };
-    }
-    s
 }
 
 /// `vrcpps` lanes of `weight = p / (p + 0.07)` in `0x14008f4e0`.
@@ -1014,7 +702,7 @@ pub(crate) fn original_pio_walk(
             let n = g.hands[p].len();
             if p == trav {
                 let dmask = dead_mask(dead, a.id, n_act);
-                let mut strat = original_pio_probs(&a.strat_sum, n_act, n, true);
+                let mut strat = played_rows(&a.strat_sum, n_act, n, true);
                 if let Some(m) = dmask {
                     mask_dead_rows(&mut strat, m, n);
                 }
@@ -1093,7 +781,7 @@ pub(crate) fn original_pio_walk(
                 }
                 v
             } else {
-                let mut strat = original_pio_probs(&a.strat_sum, n_act, n, false);
+                let mut strat = played_rows(&a.strat_sum, n_act, n, false);
                 if let Some(m) = dead_mask(dead, a.id, n_act) {
                     mask_dead_rows(&mut strat, m, n);
                 }

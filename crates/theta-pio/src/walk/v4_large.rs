@@ -25,23 +25,7 @@ pub struct V4Large {
 /// through sixteen actions is the fresh `1/n` fill. Seventeen or more
 /// actions have no planes; only `strat_sum` changes.
 pub fn v4l_set_equal_tree(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
-    match node {
-        Node::Action(a) => {
-            let a = &mut **a;
-            let mut a_slot = pio.slot(a.id);
-            let a_pio = &mut *a_slot;
-            v4l_equal_action(a, a_pio, &hands[a.player]);
-            for child in &mut a.children {
-                v4l_set_equal_tree(child, pio, hands);
-            }
-        }
-        Node::Chance(c) => {
-            for child in c.children_mut().iter_mut() {
-                v4l_set_equal_tree(child, pio, hands);
-            }
-        }
-        Node::Fold { .. } | Node::Showdown { .. } => {}
-    }
+    each_decision(node, pio, &mut |a, slot| v4l_equal_action(a, slot, &hands[a.player]));
 }
 
 pub(crate) fn v4l_zero_x(planes: &mut [f32], n_act: usize, n: usize, h: usize) {
@@ -131,45 +115,20 @@ pub fn v4l_action0_class_lanes(
     a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<[f32; 169]> {
+    let (planes, mine, lanes) = v4l_planes(a, a_pio, hands)?;
     let n_act = a.actions.len();
-    if !(2..=16).contains(&n_act) {
+    let anchor = &planes[(2 * n_act - 1) * mine.len()..];
+    Some(class_lanes(&lanes, mine, 1.0 / n_act as f32, |h| anchor[h]))
+}
+
+/// A decision's planes by hand, its hands and their lanes; None without them (seventeen or more actions have none).
+fn v4l_planes<'a>(a: &ActionNode, slot: &'a PioSlot, hands: &'a [Vec<(Card, Card)>; 2]) -> Option<(&'a [f32], &'a [(Card, Card)], Lanes)> {
+    let (n_act, lanes) = (a.actions.len(), Lanes::on(&a.board));
+    if !(2..=16).contains(&n_act) || lanes.width == 0 || a.player > 1 {
         return None;
     }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    if a.player > 1 {
-        return None;
-    }
-    let row = a_pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
-    let mine = &hands[a.player];
-    let n = mine.len();
-    let n_planes = 3 * n_act - 2;
-    if n == 0 || row.planes.len() != n_planes * n {
-        return None;
-    }
-    let share = 1.0 / n_act as f32;
-    let mut lanes = [0.0f32; 169];
-    let filled = width.min(169);
-    for lane in lanes.iter_mut().take(filled) {
-        *lane = share;
-    }
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let anchor = (2 * n_act - 1) * n;
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let at = match &strength {
-            Some(pos) => pos[combo] as usize,
-            None => combo,
-        };
-        if at >= width || at >= 169 {
-            continue;
-        }
-        lanes[at] = row.planes[anchor + h];
-    }
-    Some(lanes)
+    let (planes, mine) = (&slot.as_ref()?.v4_large.as_ref()?.planes, &hands[a.player]);
+    (!mine.is_empty() && planes.len() == (3 * n_act - 2) * mine.len()).then_some((planes, mine, lanes))
 }
 
 /// Anchor rows `0x140198040` copies when the child count is above 1.
@@ -194,146 +153,6 @@ pub fn v4l_anchors_finite(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot)
     row.planes[start..].iter().all(|v| v.is_finite())
 }
 
-/// `+0 / dot` of the bit-30 expand, the divisor `0x14003be60` returns.
-///
-/// Count above 1 jumps to `0x140198040`. Destination row 0 is anchor 0.
-/// Two actions store `1 - anchor` on row 1, or 0 when that anchor is
-/// ordered and greater than 1. Three or more actions store anchor 1 on
-/// row 1. Lanes below the width start at the `1/n` fill. Streets 3 and
-/// 4 mask by the deal record and streets of 5 gather. The reach product
-/// is +0 only while every copied anchor is finite, so a non-finite
-/// anchor returns `None`.
-pub fn v4l_line_quotient(
-    a: &theta_postflop::tree::ActionNode,
-    a_pio: &PioSlot,
-    hands: &[Vec<(Card, Card)>; 2],
-) -> Option<f64> {
-    let n_board = a.board.len();
-    if n_board != 3 && n_board != 4 && n_board != 5 {
-        return None;
-    }
-    let n_act = a.actions.len();
-    if !(2..=16).contains(&n_act) {
-        return None;
-    }
-    let width = hand_width(&a.board);
-    if width <= 0 {
-        return None;
-    }
-    let width = width as usize;
-    if a.player > 1 || !v4l_anchors_finite(a, a_pio) {
-        return None;
-    }
-    let row = a_pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
-    let mine = &hands[a.player];
-    let n = mine.len();
-    let n_planes = 3 * n_act - 2;
-    if n == 0 || row.planes.len() != n_planes * n {
-        return None;
-    }
-    let share = 1.0 / n_act as f32;
-    // `vcmpnltss` imm 5 keeps `1 - sum` when the sum is at most 1 or NaN.
-    let complement = |sum: f32| -> f32 {
-        if sum > 1.0 {
-            0.0
-        } else {
-            1.0 - sum
-        }
-    };
-    let mut plane0 = [0.0f32; NUM_COMBOS];
-    let mut plane1 = [0.0f32; NUM_COMBOS];
-    for i in 0..width {
-        plane0[i] = share;
-        plane1[i] = if n_act == 2 { complement(share) } else { share };
-    }
-    let strength = (n_board == 5).then(|| river_strength_pos(&a.board));
-    let anchor0 = (2 * n_act - 1) * n;
-    let anchor1 = 2 * n_act * n;
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let at = match &strength {
-            Some(pos) => pos[combo] as usize,
-            None => combo,
-        };
-        if at >= width {
-            continue;
-        }
-        let a0 = row.planes[anchor0 + h];
-        plane0[at] = a0;
-        if n_act == 2 {
-            plane1[at] = complement(a0);
-        } else {
-            plane1[at] = row.planes[anchor1 + h];
-        }
-    }
-    if n_board == 5 {
-        let mut live = [false; NUM_COMBOS];
-        for side in hands {
-            for &(c1, c2) in side {
-                live[combo_index(c1, c2)] = true;
-            }
-        }
-        let order = river_published_order(&a.board, &live);
-        if order.is_empty() {
-            // Pio divides 0 by 0 here: a NaN (`f32::NAN` is what the compiler folded `0.0f32 / 0.0f32` to; clippy's
-            // eq_op denies the division, CI's lint job).
-            return Some(f64::from(f32::NAN));
-        }
-        let mut sum = 0.0f32;
-        let mut bins = [0.0f32; NUM_CARDS];
-        let mut g0 = Vec::with_capacity(order.len());
-        let mut g1 = Vec::with_capacity(order.len());
-        for &combo in &order {
-            let i = combo as usize;
-            let w = plane1[i];
-            g0.push(plane0[i]);
-            g1.push(w);
-            sum += w;
-            let (hi, lo) = combo_cards(i);
-            bins[hi as usize] += w;
-            bins[lo as usize] += w;
-        }
-        let mut dot = 0.0f32;
-        for (k, &combo) in order.iter().enumerate() {
-            let (hi, lo) = combo_cards(combo as usize);
-            let m = sum + g1[k] - bins[hi as usize] - bins[lo as usize];
-            dot += g0[k] * m;
-        }
-        return Some(f64::from(0.0f32 / dot));
-    }
-    let mut selected = [false; NUM_COMBOS];
-    for side in hands {
-        for &(c1, c2) in side {
-            if a.board.contains(&c1) || a.board.contains(&c2) {
-                continue;
-            }
-            selected[combo_index(c1, c2)] = true;
-        }
-    }
-    let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS];
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let w = plane1[i];
-        sum += w;
-        let (hi, lo) = combo_cards(i);
-        bins[hi as usize] += w;
-        bins[lo as usize] += w;
-    }
-    let mut dot = 0.0f32;
-    for i in 0..NUM_COMBOS {
-        if !selected[i] {
-            continue;
-        }
-        let (hi, lo) = combo_cards(i);
-        let m = sum + plane1[i] - bins[hi as usize] - bins[lo as usize];
-        dot += plane0[i] * m;
-    }
-    Some(f64::from(0.0f32 / dot))
-}
-
 /// Lane count from `0x1400b75c0` after `0x140198040` expands `*(node)`.
 ///
 /// The two planes are destination rows 0 and 1. A lane counts unless both
@@ -347,40 +166,14 @@ pub fn v4l_diff_lane_count(
     a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<u32> {
-    let n_act = a.actions.len();
-    let width_i = hand_width(&a.board);
-    if width_i <= 0 || !(2..=16).contains(&n_act) || a.player > 1 {
-        return None;
-    }
-    let width = width_i as usize;
-    let row = a_pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
-    let mine = &hands[a.player];
-    let n = mine.len();
-    if n == 0 || row.planes.len() != (3 * n_act - 2) * n {
-        return None;
-    }
+    let (planes, mine, lanes) = v4l_planes(a, a_pio, hands)?;
+    let (n_act, n) = (a.actions.len(), mine.len());
     if n_act == 2 {
-        return Some(width as u32);
+        return Some(lanes.width as u32);
     }
-    let mut zero = vec![false; width];
-    let anchor0 = (2 * n_act - 1) * n;
-    let anchor1 = 2 * n_act * n;
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    for (h, &(c1, c2)) in mine.iter().enumerate() {
-        let combo = combo_index(c1, c2);
-        let at = match &strength {
-            Some(pos) => pos[combo] as usize,
-            None => combo,
-        };
-        if at >= width {
-            continue;
-        }
-        let a0 = row.planes[anchor0 + h];
-        let a1 = row.planes[anchor1 + h];
-        zero[at] = a0 == 0.0 && a1 == 0.0;
-    }
-    let dead = zero.iter().filter(|z| **z).count();
-    Some((width - dead) as u32)
+    let anchors = &planes[(2 * n_act - 1) * n..];
+    let dead = (0..n).filter(|&h| lanes.of(mine[h]).is_some() && anchors[h] == 0.0 && anchors[n + h] == 0.0).count();
+    Some((lanes.width - dead) as u32)
 }
 
 pub(crate) fn v4l_equal_action(
@@ -388,79 +181,28 @@ pub(crate) fn v4l_equal_action(
     a_pio: &mut PioSlot,
     hands: &[(Card, Card)],
 ) {
-    let n_act = a.actions.len();
-    if n_act < 2 {
-        return;
-    }
-    let n = hands.len();
-    if n == 0 || a.strat_sum.len() != n_act * n {
-        return;
-    }
-    let width = hand_width(&a.board) as usize;
-    if width == 0 {
+    let (n_act, n, lanes) = (a.actions.len(), hands.len(), Lanes::on(&a.board));
+    if n_act < 2 || n == 0 || a.strat_sum.len() != n_act * n || lanes.width == 0 {
         return;
     }
     let share = 1.0 / n_act as f32;
-    // Held apart from the v4 rows written below (both are in `a_pio`).
-    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
-    let mask = mask_owned.as_deref();
-    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    // Lane 0..width-1. A river lane is the strength position, not the
-    // combo index, so a live king past 1080 is still inside the width.
-    let lane = |idx: usize| -> Option<usize> {
-        let at = strength
-            .as_ref()
-            .map(|pos| pos[idx] as usize)
-            .unwrap_or(idx);
-        (at < width).then_some(at)
-    };
-    let open_lane = |at: usize| -> bool {
-        match mask {
-            None => true,
-            Some(bytes) => bytes.get(at).copied().unwrap_or(1) == 0,
-        }
-    };
-    if a.locked {
-        if (2..=16).contains(&n_act) {
-            if let Some(row) = a_pio.as_mut().and_then(|p| p.v4_large.as_mut()) {
-                if row.planes.len() == (3 * n_act - 2) * n {
-                    for (h, &(c1, c2)) in hands.iter().enumerate() {
-                        if lane(combo_index(c1, c2)).is_some() {
-                            v4l_zero_x(&mut row.planes, n_act, n, h);
-                        }
-                    }
-                }
-            }
-        }
-        return;
-    }
-    if (2..=16).contains(&n_act) && a_pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
+    let held = HeldLanes::of(a_pio);
+    let has_planes = (2..=16).contains(&n_act);
+    if has_planes && !a.locked && a_pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
         a_pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(v4l_fresh(n, n_act)));
     }
-    if (2..=16).contains(&n_act) {
-        if let Some(row) = a_pio.as_mut().and_then(|p| p.v4_large.as_mut()) {
-            if row.planes.len() == (3 * n_act - 2) * n {
-                for (h, &(c1, c2)) in hands.iter().enumerate() {
-                    let Some(at) = lane(combo_index(c1, c2)) else {
-                        continue;
-                    };
-                    v4l_zero_x(&mut row.planes, n_act, n, h);
-                    if open_lane(at) {
-                        v4l_write_ends(&mut row.planes, n_act, n, h, share);
-                    }
-                }
+    let mut planes = a_pio.as_mut().and_then(|p| p.v4_large.as_mut()).map(|row| &mut row.planes).filter(|planes| has_planes && planes.len() == (3 * n_act - 2) * n);
+    for (h, &hand) in hands.iter().enumerate() {
+        let Some(lane) = lanes.of(hand) else { continue };
+        let open = !a.locked && !held.holds(lane);
+        if let Some(planes) = &mut planes {
+            v4l_zero_x(planes, n_act, n, h);
+            if open {
+                v4l_write_ends(planes, n_act, n, h, share);
             }
         }
-    }
-    for (h, &(c1, c2)) in hands.iter().enumerate() {
-        let Some(at) = lane(combo_index(c1, c2)) else {
-            continue;
-        };
-        if !open_lane(at) {
-            continue;
-        }
-        for k in 0..n_act {
-            a.strat_sum[k * n + h] = share;
+        if open {
+            (0..n_act).for_each(|k| a.strat_sum[k * n + h] = share);
         }
     }
 }

@@ -43,7 +43,7 @@ use crate::pio_mem::hand_width;
 
 use crate::iso::{board_swaps, image_card, suit_iso, SuitIso};
 use crate::river_order::{river_lock_scatter, river_published_order, river_removal_on, river_strength_pos};
-use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
+use theta_postflop::cards::{combo_index, Card, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
 
@@ -51,6 +51,7 @@ pub use crate::game::{PioGame, PioNode, PioNodes, PioRef, PioSlot, FLAG_DEAD, FL
 
 mod original_pio;
 mod pio_cfr;
+mod rows;
 #[cfg(test)]
 mod tests;
 mod v4_large;
@@ -58,6 +59,7 @@ mod v4_small;
 
 pub use original_pio::*;
 pub use pio_cfr::*;
+pub(crate) use rows::*;
 pub use v4_large::*;
 pub use v4_small::*;
 
