@@ -564,13 +564,14 @@ fn show_seats(m: &mut Value, names: &[String], shown: &[String]) {
     match m {
         Value::Array(list) => list.iter_mut().for_each(|x| show_seats(x, names, shown)),
         Value::Object(map) => {
-            for (key, x) in map.iter_mut() {
-                match x {
-                    Value::String(name) if key == "seat" || key == "hero" => *name = of(name),
-                    Value::Object(seats) if key == "seats" => *seats = std::mem::take(seats).into_iter().map(|(name, v)| (of(&name), v)).collect(),
-                    _ => show_seats(x, names, shown),
+            // (A key that is a seat's name is a seat.)
+            *map = std::mem::take(map).into_iter().map(|(key, x)| (of(&key), x)).collect();
+            for key in ["seat", "hero"] {
+                if let Some(Value::String(name)) = map.get_mut(key) {
+                    *name = of(name);
                 }
             }
+            map.values_mut().for_each(|x| show_seats(x, names, shown));
         }
         _ => {}
     }

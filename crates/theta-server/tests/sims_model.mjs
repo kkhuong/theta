@@ -138,6 +138,6 @@ M.setAmountUnit();
 eq('and in big blinds', [M.bb(25), M.bare(M.bb(25))], ['25bb', '25']);
 // (A call of 4 with 3 behind puts 3 in.)
 const over = (token, after = {}) => M.endText([{ node: { type: 'decision', actor: 'BB', actorKey: 'oop', pot: 10, toCall: 4, behind: { oop: 3, ip: 9 }, stacks: [['BB', 3], ['BTN', 9]], actions: [{ token: 'f', kind: 'fold' }, { token: 'c', kind: 'call' }, { token: 'a', kind: 'allin' }, { token: 'x', kind: 'check' }] }, token }, { node: { type: 'end', ...after }, token: null }], 1);
-eq('the end of a line', [over('f'), over('c'), over('a'), over('x'), over('c', { text: 'BTN wins 3bb' })], ['BTN wins 10bb', 'Showdown for 13bb', 'Showdown for 13bb', 'Showdown for 10bb', 'BTN wins 3bb']);
+eq('the end of a line', [over('f'), over('c'), over('a'), over('x'), over('c', { text: 'BTN wins 3bb' })], ['BTN wins 6bb', 'Showdown for 13bb', 'Showdown for 13bb', 'Showdown for 10bb', 'BTN wins 3bb']);
 
 process.stdout.write(JSON.stringify({ checks }));

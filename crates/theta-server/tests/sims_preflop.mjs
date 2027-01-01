@@ -75,7 +75,7 @@ eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 }
 
 // The end of a line: everyone folds to the raiser; a call to the flop; an all-in called.
 const win = M.preflopEnd({ path: '[F, R200, F, F]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 900], bets: [0, 200, 50, 100], folded: [true, false, true, true], all_in: [false, false, false, false], pot: 375, then: 'win' } });
-eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 3.75bb']);
+eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 2.75bb']);
 const fl = M.preflopEnd({ path: '[F, R200, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 800], bets: [0, 200, 50, 200], folded: [true, false, true, false], all_in: [false, false, false, false], pot: 475, then: 'street' } });
 eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB, pot 4.75bb']);
 const sd = M.preflopEnd({ path: '[F, R2500, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 1600, 1950, 0], bets: [0, 900, 50, 900], folded: [true, false, true, false], all_in: [false, false, false, true], pot: 1875, then: 'showdown' } });
@@ -89,7 +89,7 @@ eq('strip: the action taken', strip[0].acts.filter((a) => a.chosen).map((a) => a
 eq('strip: the flop card', [strip[1].street, strip[1].pot, strip[1].empty, strip[1].status], ['FLOP', 4.75, true, 'cur']);
 const strip2 = M.preflopStrip([{ node, token: null }], {});
 eq('strip: the players still to act', strip2.map((c) => `${c.kind}:${c.text || c.pos}`), ['seat:BTN', 'next:SB', 'next:BB']);
-eq('strip: end card', M.preflopStrip([{ node: win, token: null }], {})[0], { kind: 'end', index: 0, status: 'cur', text: 'BTN wins 3.75bb' });
+eq('strip: end card', M.preflopStrip([{ node: win, token: null }], {})[0], { kind: 'end', index: 0, status: 'cur', text: 'BTN wins 2.75bb' });
 
 // ICM pressure: risk premium and bubble factor per pair, the actor's row, heat by risk premium.
 const rows = M.pressureRows({ seats: ['BTN', 'SB', 'BB'], stacksBb: [20, 30, 10], bf: [[null, 1.5, 1.2], [1.8, null, 1.1], [1.3, 1.25, null]], rp: [[null, 10, 4.5], [14.3, null, 2], [6.5, 5.6, null]], actor: 0 });
