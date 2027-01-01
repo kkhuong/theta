@@ -157,8 +157,8 @@ theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "dept
 
 ## Not good enough
 
-Push or fold is `good` as it comes. A sampled hand is often not, and a small `gain` is not enough there: where several plays are worth nearly the same, nobody can win much against any mix, and the mix is
-still far off. So `moved` counts too: how many points the frequencies still moved.
+Push or fold is `good` as it comes. A sampled hand is often not: it needs a small `gain`, and frequencies that hardly moved any more (`moved`, in points).
+A hand with six players and raises takes tens of millions of deals.
 
 ```sh
 jq -c '.quality | {verdict, gain, moved, to_do}' open-answer.json

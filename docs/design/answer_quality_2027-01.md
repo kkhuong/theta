@@ -53,34 +53,46 @@ Rules that hold everywhere:
 
 ## The limits
 
-| Constant | Value | Why (the numbers behind it are in results) |
+| Where (`Limit`, `theta-runtime/src/quality.rs`) | Good up to | Why (the numbers behind it are in results) |
 |---|---|---|
-| `GOOD_GAIN_PCT` | 0.2 % of the pot | 8 spots after the flop, chips and ICM: how often a range takes an action is then 2.2 points off on average and 4.1 at worst; the main action is wrong for up to 1.6 % of hands. At 0.5 % it is 3.8 and 7.1 points, at 0.3 % 3.0 and 5.7: a frequency somebody quotes should be right to 2 or 3. It takes 1.1 to 2 times as long as 0.5 % |
-| `GOOD_SAMPLED_GAIN_PCT` | 0.5 % | sampled before the flop: there `GOOD_MOVED_PP` says what the frequencies are worth (at most 5 points: the worst decision 2.7 off on average), and with betting after the flop the error of the gain alone is 0.2 to 0.3 |
-| `ROUGH_GAIN_PCT` | 2 % | 6.4 points on average, 9.4 at worst, up to 10 % of hands with a wrong main action: which hands bet, not how often. Above it up to 14 points |
-| `GOOD_MOVED_PP` | 5 points | sampled, 6 hands before the flop: the truth was then at most 5 points off |
-| `ROUGH_MOVED_PP` | 10 points | at most 12 points off, above it up to 33 |
-| `rare::SOLVED_VISITS` | 10,000 (was there) | fewer visits at a common decision: not converged, whatever it moved. heads-up after 30,000 deals had moved 8 points and was 46 off |
-| `MODEL_EV_PCT` | 3 % | an EV against a player model fitted to a solve, by which of many equally good strategies the solve found |
-| `ABOUT_EQUAL_TIMES` | 3 times the gain | where the gap is larger, the better action was the worse one in truth for at most 2.5 % of hands at common decisions. Without a band: up to 20 % |
+| flop | 0.05 % of the pot | the first decisions of a flop move long after the gain is small: on one flop 40 points off at 0.2 %, 23 at 0.1 %, 5 at 0.05 % (results/sims_settled_2026-12-20, flop_target_2026-12-20) |
+| turn, river | 0.2 % | 8 spots, chips and ICM: how often a range takes an action is then 2.2 points off on average and 4.1 at worst. At 0.5 % it is 3.8 and 7.1, for half to nine tenths of the time |
+| three players and more | 0.3 % | decisions the betting comes to at least 1 % of the time were then 2.4 points off on average, 6 at worst; 0.2 % made that 1.9 and 5.6 |
+| before the flop, counted | 0.2 % | at most 2.8 points off |
+| before the flop, sampled | 0.5 % and `GOOD_MOVED_PP` 3 points | 7 hands with raises, chips, ICM and a satellite: 1.7 points off on average, 6 for 19 decisions of 20, 10 at worst |
 
-**Before the flop a small gain is not enough.** Heads-up, 25bb, with raises: after 100,000 deals nobody could win more than 0.07 % of the pot, and one decision was still 40 points off, because raising
-small, all-in and limping are worth nearly the same there. So a sampled answer needs both limits. The enumerated engine needs only the gain: near 0.5 % it was 3.8 (heads-up with raises) and 7.2 points off (3-way with raises), under 0.3 % at most 2.8, as after the flop.
+| Constant | Value | Why |
+|---|---|---|
+| `ROUGH_GAIN_PCT` | 2 % | after the flop 6.4 points on average, 9.4 at worst: which hands bet, not how often. Above it up to 14 points |
+| `ROUGH_MOVED_PP` | 10 points | sampled, with a gain up to 2 %: 3.1 points on average, 11 for 19 of 20, 23 at worst. Above it up to 55 |
+| `SELDOM` (three players) | 1 % | a decision reached less often was up to 18 points off in a hand that is good, under 0.1 % up to 62. What can be won from one decision on is not measured there, so such a decision is `not_measured` |
+| `rare::SOLVED_VISITS` | 10,000 (was there) | fewer visits at a common decision: not converged, whatever it moved |
+| `ABOUT_EQUAL_TIMES` | 3 times the gain | a play called a mistake because it loses more is none in 3 % of the cases (0 to 6.4 % by spot; `grades.tsv`), at any accuracy. At 5 times it is 2.7 %, at 10 times 1.7 % |
+
+**Measured and good, or not measured: two things, one type.** A gain is `Known::Gain` or `Known::NotMeasured` with the reason; where anything is not measured, `about_equal_ev` is none, and a loss is then
+neither a mistake nor about equal (`Quality::tell`). Against a player model only the seats that learn count, and how far the EVs are off is not measured: two exact solves differed by 0.25bb.
+
+**One hand in a sampled solve.** The gap between the EVs of its two best actions is off by a constant of the decision over the square root of its own deals: the same constant from 100 to 30,000 deals, in all
+seven hands. The engine reads the constant off how far the gaps moved, and `about_equal_ev` of a decision holds for the hands with the fewest deals (suited ones). In good solves the better action was the worse
+one for 4.5 % of hands; of those whose gap is wider than that, for 0.3 %.
 
 **At a seldom reached decision the hand's gain says little.** A gap of more than 3 times the gain still named the wrong action for up to 14 % of hands where the betting comes 2 to 20 % of the
 time. There the verdict takes the decision's own gain (`postflop_accuracy_at`'s measure), against the same limits.
+
+*Taken back:* until 2027-01-01 this page said that before the flop a tiny gain can hide decisions 40 points off. The example that measured it divided chips by a pot in hundredths: that gain was 6.5 %, not 0.07 %.
 
 ## The measure of a sampled solve
 
 `McSolver::gains` (`theta-preflop/src/mc/accuracy.rs`) deals new hands. For each player in turn the others follow their strategies, and he tries every action with every hand he can hold. His
 best reply is chosen on seven eighths of the deals, with the solve's own regrets, and judged on the other eighth, each eighth in its turn. That is *at least* what he can win. Judged on the
 deals it was chosen on it is *at most* that, which says nothing with few deals: 17 % of the pot on a hand with 0.9 %, so the answer does not show it. One deal a player for every 1,000 of the
-solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), **so a sampled gain can read up to a third too small.**
+solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), and single runs as little as 30 %. What the verdict goes by adds two of its errors and was
+never clearly below the truth.
 
 | Candidate | Why, or why not |
 |---|---|
 | **A sampled best reply, judged on other deals** (chosen) | the number the other engines have, with its error; 0.1 to 0.35 s on 4 cores, 3 to 6 % of a solve of 3 to 10 million deals |
-| **How far frequencies moved for the last doubling of the deals** (chosen, beside it) | a copy of the strategies at every power of two; sees what a gain can't: plays that are worth the same. The EVs of two actions moved as far as they were off |
+| **How far frequencies moved for the last doubling of the deals** (chosen, beside it) | a copy of the strategies at every power of two; sees single decisions, which the gain of the hand does not, and how uncertain one hand's EVs are |
 | The noise of EVs by batches | says how well the EVs are known, not whether the strategy is good |
 | Two seeds compared | doubles the time; says the same as the movement |
 | HRC's CI | kept as `ci`; has no unit |

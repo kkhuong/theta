@@ -98,13 +98,13 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
   |---|---|
   | `good` | Answer |
   | `rough` | Better solve on first. Else trust which action is best where the gap is wider than `about_equal_ev`, and roughly how much the whole range bets (6 to 9 points off). Not how often one hand mixes, not which of two close sizes |
-  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either |
+  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off) |
 
   Aim at `good` before you quote a frequency: a range's is then right to 2 or 3 points.
   Not good: `to_do` says what helps. If that takes about a minute, do it, and answer from the better solve. If not, or if it is still not good, **tell the player in plain words what is not settled**
   ("the solve is too rough to say how often you bluff here"), and give only what comes out the same in this solve and in a better one (another `seed` and more deals, a tighter `accuracy`). The better one must be at least `rough`, and the gap between the two actions
   wider than its `about_equal_ev`; else there is nothing to give yet: say so, how long a good solve takes, and ask.
-- **Nearer than `quality.about_equal_ev` is about equal.** Say "about equal, take the simpler one", not which is better. That is for the gap between two actions of one hand. How often such a
+- **Nearer than `quality.about_equal_ev` is about equal** (null: nobody knows, so call nothing a mistake)**.** Say "about equal, take the simpler one", not which is better. That is for the gap between two actions of one hand. How often such a
   hand takes either is not settled, in a `good` solve too: the verdict is about whole ranges, and one hand can still swing by half. Give no frequency for it.
 - **A good solve can hold a decision that is not.** `not_good` names it: `decision` (hardly any hand comes there, not solved), `rare_line` (solved, for ranges that are a guess: which hands call is a guess there too), `hands`, `model`. Say
   that the other player hardly ever does this, ask which hands this one does it with, and solve from there with that range, or give the price of the call and what it beats. A hand whose `strategy` is null, or one of few combos (`players.oop.combos`), has no frequency to quote.
