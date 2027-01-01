@@ -220,21 +220,24 @@ impl DealCounter for PairSums {
 
 /// From so many hands of the two opponents together, at most so many ends of a hand go by pairs.
 type Limits = &'static [(usize, usize)];
-/// Measured (results/three_way_pairs_2027-01-01, "One end of a hand"): a sweep of `lanes.rs` takes the same time however few of its four places are filled. So
-/// many ends by pairs take as long, with 40, 150 and 400 hands each: all three in for chips 2.5, 3 and 4.5, for prizes 1.9, 2.3 and 3.3; one opponent
-/// folded 1, 1.6 and 2.5; the traverser folded, for prizes, 3.5, 4.5 and 6.7.
-const THREE_IN: Limits = &[(300, 4), (80, 3)];
-const THREE_IN_FOR_PRIZES: Limits = &[(600, 3), (160, 2)];
-const ONE_FOLDED: Limits = &[(350, 2), (150, 1)];
+/// Measured within solves (results/three_way_pairs_2027-01-01, "An end by kind"): a sweep of `lanes.rs` takes the same time however few of its four places are
+/// filled, and goes through hands that are not there any more; one end by pairs takes, with 150 and with 400 hands each, this part of a full sweep: all three in
+/// for chips 0.23 and 0.22, for prizes 0.19 and 0.11; one opponent folded 0.45 and 0.3, and where the payoff is one number 0.4 and 0.2; the traverser folded,
+/// for prizes, 0.2 and 0.1.
+const THREE_IN: Limits = &[(250, 4), (80, 3)];
+const THREE_IN_FOR_PRIZES: Limits = &[(250, 4), (160, 2)];
+const ONE_FOLDED: Limits = &[(700, 3), (250, 2), (150, 1)];
+const ONE_NUMBER: Limits = &[(700, 4), (250, 2), (150, 1)];
 const TRAVERSER_FOLDED: Limits = &[(160, 4), (80, 2)];
 
 impl Terminal<'_> {
     /// How many ends of a hand with this kernel, that could share a sweep of `lanes.rs`, are quicker one by one with
     /// `eval_by_pairs`. `opponents_hands`: how many hands the two opponents hold together.
     pub(in crate::multiway) fn ends_by_pairs(route: &Route, opponents_hands: usize) -> usize {
-        let limits = match route {
+        let limits = match *route {
             Route::Sweep { .. } => THREE_IN,
             Route::Semi { .. } => THREE_IN_FOR_PRIZES,
+            Route::TwoWay { om, .. } if om == [om[0]; 3] => ONE_NUMBER,
             Route::TwoWay { .. } => ONE_FOLDED,
             Route::Folded { .. } => TRAVERSER_FOLDED,
             _ => &[],

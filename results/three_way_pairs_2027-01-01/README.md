@@ -6,36 +6,37 @@ running; the machine's speed still moves by 10 to 20 % between runs, so only the
 ## Whole solves
 
 Chips, 30 in the pot, 60 / 15 / 35 behind, bet 50 % or all-in and one all-in raise; on a flop only all-in afterwards. Board Qh9c5d(2s)(7h). Milliseconds for a round, 4 threads; in brackets
-seconds until nobody can gain 0.3 % of the pot. Rows: `rows.jsonl`; medians of 3, the wide flop one run. "Main" is `c937b0ece`: main of that day with the first four-player branch, which is the same for three players;
+seconds until nobody can gain 0.3 % of the pot. Rows: `rows.jsonl`; medians of 3, the wide flop one run; "main" and the
+flops are from an earlier run than the wider rivers and turns, which were timed again when the limits of `ends_by_pairs` were set (the flops gain from that too, not timed). "Main" is `c937b0ece`: main of that day with the first four-player branch, which is the same for three players;
 "without" and "with" are this branch, which has the walk of `theta-multiway-walk-0101` too; GTOpen is 1.133.1 (`9d951ccdb`).
 
 | Spot | Hands each | GTOpen | Main | Without pairs | With pairs |
 |---|---|---|---|---|---|
 | River | 6 to 9 | 0.04 | 0.09 | 0.10 | 0.10 |
 | River | 28 to 44 | 0.06 (0.006) | 0.07 (0.008) | 0.08 (0.009) | 0.07 (0.009) |
-| River | 124 to 172 | 0.18 (0.022) | 0.47 (0.035) | 0.46 (0.034) | 0.40 (0.033) |
-| River | 309 to 434 | 0.50 (0.045) | 1.30 (0.088) | 1.24 (0.069) | 0.72 (0.059) |
+| River | 124 to 172 | 0.28 | 0.47 | 0.60 | 0.47 |
+| River | 309 to 434 | 0.62 | 1.30 | 1.22 | 0.93 |
 | Turn | 6 to 9 | 1.3 | 1.9 | 1.4 | 1.4 |
 | Turn | 31 to 44 | 3.4 (0.38) | 3.4 (0.38) | 2.8 (0.32) | 2.8 (0.33) |
-| Turn | 127 to 176 | 12.8 (0.74) | 20.5 (1.40) | 19.4 (1.23) | 17.0 (1.15) |
-| Turn | 319 to 448 | 27.9 (1.59) | 68.5 (3.91) | 62.8 (3.62) | 44.3 (2.64) |
+| Turn | 127 to 176 | 12.5 | 20.5 | 18.0 | 15.2 |
+| Turn | 319 to 448 | 27.0 | 68.5 | 59.2 | 40.3 |
 | Flop | 31 to 44 | 110 | 188 | 107 | 107 |
 | Flop | 127 to 180 | 463 | 1,660 | 1,006 | 887 |
 
 With short ranges nothing goes by pairs, and the times with and without are level.
 
-Prizes (50 / 30 / 20 / 10), and bounties of 15 with them; rivers medians of 5, turns of 3, the flop one run:
+Prizes (50 / 30 / 20 / 10), and bounties of 15 with them; medians of 3, the flop one run:
 
 | Spot | Hands each | GTOpen | Main | Without pairs | With pairs |
 |---|---|---|---|---|---|
 | River, prizes | 28 to 44 | 0.11 | 0.15 | 0.16 | 0.15 |
-| River, prizes | 124 to 172 | 0.32 | 0.69 | 0.65 | 0.61 |
-| River, prizes | 309 to 434 | 0.83 | 2.35 | 2.51 | 2.17 |
+| River, prizes | 124 to 172 | 0.40 | 0.69 | 0.86 | 0.58 |
+| River, prizes | 309 to 434 | 0.94 | 2.35 | 1.95 | 1.00 |
 | Turn, prizes | 6 to 9 | 1.4 | 1.9 | 1.6 | 1.6 |
 | Turn, prizes | 31 to 44 | 8.2 | 7.3 | 6.2 | 6.3 |
-| Turn, prizes | 127 to 176 | 19.1 | 34.2 | 31.3 | 26.5 |
-| Turn, prizes | 319 to 448 | 41.0 | 110.6 | 109.8 | 78.2 |
-| Turn, bounties | 127 to 176 | 22.1 | 34.1 | 35.5 | 27.9 |
+| Turn, prizes | 127 to 176 | 15.9 | 34.2 | 28.8 | 22.0 |
+| Turn, prizes | 319 to 448 | 33.5 | 110.6 | 93.7 | 51.5 |
+| Turn, bounties | 127 to 176 | 17.8 | 34.1 | 29.8 | 22.2 |
 | Flop, prizes | 31 to 44 | 155 | | 151 | 168 (nothing goes by pairs but ends where the traverser folded) |
 
 ## Where the time of a round goes
@@ -53,6 +54,23 @@ The wide flop and the widest turn, 16 rounds on one thread. An end is one player
 | Millionths of a second an end | 6.0 and 3.7 | 16 and 8.7 |
 
 Both programs price about the same number of ends. GTOpen's cost less each: the gap that is left is in the showdown itself.
+
+## An end by kind
+
+Millionths of a second an end, within solves of a turn, one core, 16 rounds, two runs in turn with GTOpen's; before the limits were widened. In brackets how many of the four places of a sweep were filled.
+
+| | GTOpen, 150 hands | Theta, four at once | Theta, by pairs | GTOpen, 400 hands | Theta, four at once | Theta, by pairs |
+|---|---|---|---|---|---|---|
+| One number (fold) | 2.5 | 3.6 (2.9) | 4.1 | 6.3 | 13.5 (3.6) | 9.7 |
+| One folded | 3.4 | 3.8 (3.5) | 6.1 | 8.5 | 13.5 (3.7) | 15.1 |
+| Three in, chips | 5.7 | 9.4 (4.0) | 8.6 | 14.3 | | 21.1 |
+| Three in, prizes | 8.9 | 17.6 (3.6) | 12.1 | 15.5 to 20.6 | 64 to 68 (4.0) | 28.5 to 29.9 |
+| Traverser folded, prizes | 3.6 | | 4.7 | 6.4 to 8.6 | | 10.5 to 11.0 |
+
+- In a solve fewer of the opponents' hands are left than in the table below, which helps the pairs more than the sweeps. So more ends go by pairs than that table alone would say.
+- Kind by kind the pairs still take 1.3 to 1.8 times as long as GTOpen's. Both count the same way, 8 numbers in a step. GTOpen's is written in the
+  processor's own instructions (AVX2): it multiplies and adds in one, reads four of the traverser's hands at once, and clears only the rows it wrote. Theta's is plain Rust. Which of
+  these makes the difference was not looked into.
 
 ## One end of a hand
 
