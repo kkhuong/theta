@@ -107,7 +107,8 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
     await lookAtForm(where);
     const met = new Set();
     for (let n = 0; n < MOST_IN_A_DIALOG && d.isConnected && d.open; n++) {
-      const b = buttons().find((x) => !met.has(kindOf(x)));
+      // (Every part opens the dialog; its buttons are shared out, as those of a page are.)
+      const b = buttons().find((x) => !met.has(kindOf(x)) && (mine(`${where} ${kindOf(x)}`) || x.matches('.primary')));
       if (!b) break;
       const name = label(b);
       met.add(kindOf(b));
