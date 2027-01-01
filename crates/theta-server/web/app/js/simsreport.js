@@ -24,7 +24,8 @@ import { unitSwitch } from './amountswitch.js';
 import { labelOf, menuName, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
-import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
+import { boardCards } from './boardtext.js';
+import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];

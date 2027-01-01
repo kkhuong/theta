@@ -50,19 +50,11 @@ pub fn card_index(r: char, s: char) -> Option<u8> {
 
 /// Cards of a board text ("Kh7d2c", "Kh 7d 2c").
 pub fn board_arg(text: &str) -> Result<Vec<u8>, String> {
-    let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
-    if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
-        return Err(theta_runtime::fault::said::board(&format!("\"{}\" is not a board of 3 to 5 cards.", text.trim())).text(format!("a board has 3 to 5 cards: \"{text}\"")));
+    match theta_postflop::cards::parse_board(text) {
+        Ok(cards) if (3..=5).contains(&cards.len()) => Ok(cards),
+        Ok(_) => Err(theta_runtime::fault::said::board(&format!("\"{}\" is not a board of 3 to 5 cards.", text.trim())).text(format!("a board has 3 to 5 cards: \"{text}\""))),
+        Err(e) => Err(crate::spots::faults::board(text, &String::from(e))),
     }
-    let mut out = Vec::new();
-    for p in c.chunks(2) {
-        let card = card_index(p[0], p[1]).ok_or_else(|| theta_runtime::fault::said::board(&format!("\"{}{}\" is not a card.", p[0], p[1])).text(format!("not a card: \"{}{}\"", p[0], p[1])))?;
-        if out.contains(&card) {
-            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text(format!("{}{} twice on the board", p[0], p[1])));
-        }
-        out.push(card);
-    }
-    Ok(out)
 }
 
 fn card_name(c: u8) -> String {

@@ -15,7 +15,8 @@
 import { SOLVER } from './defaults.js';
 import { run as call } from './api.js';
 import { h, clear, field, num, select, text, toast, runJob, progressBar, fmt } from './ui.js';
-import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, nameOf, subtreeOf, boardField, parseCards, STREET_NAMES, workDialog, busyNote, flushWork, reopen, isMc } from './handkit.js';
+import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, nameOf, subtreeOf, boardField, STREET_NAMES, workDialog, busyNote, flushWork, reopen, isMc } from './handkit.js';
+import { boardCards } from './boardtext.js';
 import { joinPath as childPath } from './hand.js';
 import * as solver from './solve.js';
 import { rangeCombos } from './range.js';
@@ -84,8 +85,8 @@ export async function createPostflopCalc(ctx) {
       return;
     }
     const street = target.street;
-    const fixed = parseCards(subtreeOf(ctx)?.board || '').slice(0, street + 2).join('');
-    if (!board.get() || board.get().length / 2 !== street + 2) board.set(fixed || parseCards(ctx.board).slice(0, street + 2).join(''));
+    const fixed = boardCards(subtreeOf(ctx)?.board || '').slice(0, street + 2).join('');
+    if (boardCards(board.input.value).length !== street + 2) board.set(fixed || boardCards(ctx.board).slice(0, street + 2).join(''));
     name.value ||= `${nameOf(ctx)} ${STREET_NAMES[street]}`.slice(0, 100);
     kinds.forEach((k, i) => { k.value = i + 1 < street ? 'strict' : DEFAULT_KINDS[street][i]; fKinds[i].hidden = i + 1 < street; for (const o of k.options) o.disabled = o.value === 'ir' && !(street === 1 && i > 0); });
     where.textContent = `Starts on the ${STREET_NAMES[street]} after ${lineText(ctx, target.path)} (${STREET_NAMES[street]} board: ${street + 2} cards).`;
@@ -109,7 +110,7 @@ export async function createPostflopCalc(ctx) {
   function checkBoard() {
     if (!target) throw new Error('Choose an action that leads to a postflop pot first.');
     const need = target.street + 2;
-    const cards = parseCards(board.get());
+    const cards = boardCards(board.get());
     if (cards.length !== need || new Set(cards).size !== need) throw new Error(`Enter a ${STREET_NAMES[target.street]} board of exactly ${need} different cards.`);
     return cards.join('');
   }
@@ -144,7 +145,7 @@ export async function createPostflopCalc(ctx) {
         const reset = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { area.value = derived.ranges[seat] || ''; sync(); } }, 'Reset');
         return { area, el: h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, ctx.seats[seat] || `Seat ${seat + 1}`), area, h('div', { class: 'row' }, count, warn, h('span', { style: { flex: 1 } }), reset)) };
       });
-      clear(rangeBox, h('p', { class: 'small muted' }, `Board ${parseCards(derived.board).join(' ')}. Actions before the ${STREET_NAMES[target.street]}: ${derived.start || 'none'}. Each player's range with the weights rounded; players who folded keep the range they folded (their cards are dealt too). Edit as combos with weights ("AsKs, AhKh:0.5") or classes ("TT+, AKs:0.5"); empty is any two cards.`),
+      clear(rangeBox, h('p', { class: 'small muted' }, `Board ${boardCards(derived.board).join(' ')}. Actions before the ${STREET_NAMES[target.street]}: ${derived.start || 'none'}. Each player's range with the weights rounded; players who folded keep the range they folded (their cards are dealt too). Edit as combos with weights ("AsKs, AhKh:0.5") or classes ("TT+, AKs:0.5"); empty is any two cards.`),
         areas.map((a) => a.el));
     } finally { status.textContent = ''; }
   }

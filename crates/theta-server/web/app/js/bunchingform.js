@@ -9,10 +9,11 @@ import { h, clear, field, num, text, select, segmented, button, dialog } from '.
 import { openDialog } from './files.js';
 import { BUNCHING, POT_TYPES, asksFolds, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
 import { POSITIONS } from './positions.js';
+import { boardCards } from './boardtext.js';
 import { bunchingOff } from './postflopsettings.js';
 
 const TITLE = 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards';
-const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
+const cards = (f) => boardCards(f.board).length;
 
 /** The sources the form can offer now: value, label. */
 const sourcesOf = (f) => [['charts', '8-max charts'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ['file', 'Preflop file'], ['gtow', 'GTOW file']];

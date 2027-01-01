@@ -273,7 +273,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
 | `handtools.js`, `handkit.js`, `exports.js`, `plots.js`, `linechart.js`, `gridpng.js`, `samplers.js`, `postflopcalc.js`, `branches.js` | the Hand ▾ menu: saves, exports, plots, line EV sampling and bunching, postflop calculations, branches |
-| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; board shorthand; study tabs; exploit tools; flop reports; turn cards |
+| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; a board as text and its shorthand; study tabs; exploit tools; flop reports; turn cards |
 | `autosizing.js`, `autosizingmodel.js` | the Auto sizes screen (`postflop_auto_sizing`); its request, progress and tables (no DOM) |
 | `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
 | `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |

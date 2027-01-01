@@ -11,9 +11,10 @@ import { run as call, live, fs } from './api.js';
 import { h, clear, field, num, select, text, toast, copyText, runJob, progressBar, fmt, button } from './ui.js';
 import {
   decisionOf, defaultAction, actionSelect, query, exportNode, handPathOf, displayOf, chipEv, isMc, subtreeOf, lineText,
-  nameOf, outputTarget, textResult, boardField, cardsNeeded, STREET_NAMES, downloadBlob, workDialog, busyNote, nodeRef, parseCards,
+  nameOf, outputTarget, textResult, boardField, cardsNeeded, STREET_NAMES, downloadBlob, workDialog, busyNote, nodeRef,
 } from './handkit.js';
 import { gridPng, cellsOf } from './gridpng.js';
+import { boardCards } from './boardtext.js';
 import { joinPath as childPath } from './hand.js';
 import { fileOut } from './files.js';
 
@@ -22,7 +23,7 @@ const fileSafe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g,
 /** The board a postflop decision's export needs (the page's, or the postflop calculation's own). */
 function boardFor(ctx, street, given) {
   const fixed = subtreeOf(ctx)?.board || '';
-  const cards = parseCards(given ?? (ctx.board || fixed));
+  const cards = boardCards(given ?? (ctx.board || fixed));
   const need = cardsNeeded(street);
   if (cards.length < need) throw new Error(`This decision is on the ${STREET_NAMES[street]}: choose a board of at least ${need} cards first.`);
   return cards.join('');

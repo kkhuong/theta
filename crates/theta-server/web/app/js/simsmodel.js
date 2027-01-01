@@ -19,6 +19,7 @@
 
 import { SOLVER } from './defaults.js';
 import { decorate, inkOn } from './actions.js';
+import { boardCards } from './boardtext.js';
 import { setView, viewNow } from './answerunit.js';
 import { weakerSide } from './problem.js';
 import { ruleWords } from './stoprule.js';
@@ -179,8 +180,6 @@ export function cardText(id) {
   const r = id[0].toUpperCase();
   return { t: (r === 'T' ? '10' : r) + SUITS[id[1].toLowerCase()][0], color: SUITS[id[1].toLowerCase()][1] };
 }
-/** @param {string | null | undefined} board */
-export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). @param {Num} x @param {number} [d] */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
@@ -188,13 +187,11 @@ const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Mat
 /** Default mode's iteration cap and accuracy target (% of the pot) where the form leaves them blank: the solver's.
  *  @param {string | null | undefined} board */
 export function defaultMaxIterations(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
+  return boardCards(board).length <= 3 ? SOLVER.flopIterations : SOLVER.laterIterations;
 }
 /** @param {string | null | undefined} board */
 export function defaultAccuracyPct(board) {
-  const cards = String(board || '').replace(/\s+/g, '').length / 2;
-  return cards <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
+  return boardCards(board).length <= 3 ? SOLVER.flopAccuracy : SOLVER.laterAccuracy;
 }
 
 /**

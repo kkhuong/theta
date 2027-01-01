@@ -1,8 +1,8 @@
 // theta app: the parts of a postflop spot's form that the 2-way (postflop.js) and the 3-way page (multiway.js) share: the
 // board, a player's range, a card. A part edits its form in place and calls save().
-import { h, clear, fmt, text, button, toast, dialog, handoff, named } from './ui.js';
+import { h, clear, fmt, text, button, toast, dialog, handoff, named, checked } from './ui.js';
 import { asProblem } from './problem.js';
-import { parseBoard } from './boardtext.js';
+import { boardCards, typedBoard } from './boardtext.js';
 import { openRangeEditor } from './editor.js';
 import { readRange } from './rangetext.js';
 import { importRange } from './rangeviewer.js';
@@ -31,13 +31,13 @@ export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
   const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
   const deck = h('div', { class: 'deck', role: 'group', 'aria-label': 'Pick board cards' });
-  const cards = () => (f.board.match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
+  const cards = () => boardCards(f.board);
   function sync() {
     const cs = cards();
     clear(shown, cs.map((c) => cardEl(c)), cs.length < 5 ? Array.from({ length: Math.max(0, 3 - cs.length) }, () => h('span', { class: 'card blank' }, '?')) : null,
       h('span', { class: 'small muted', style: { marginLeft: '6px' } }, cs.length === 3 ? 'flop' : cs.length === 4 ? 'turn' : cs.length === 5 ? 'river' : 'pick 3 to 5 cards'));
     for (const b of deck.querySelectorAll('button')) b.setAttribute('aria-pressed', String(cs.includes(b.dataset.card)));
-    if (document.activeElement !== input) input.value = cs.join('');
+    if (document.activeElement !== input) write();
   }
   for (const s of SUITS) {
     for (const r of [...RANKS].reverse()) {
@@ -53,24 +53,29 @@ export function boardPicker(f, save) {
       deck.append(b);
     }
   }
-  const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m');
+  const HINT = 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m';
+  const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, HINT);
   input.setAttribute('aria-describedby', hint.id = `board-hint-${++serial}`);
   input.addEventListener('input', () => {
-    const t = input.value.replace(/\s+/g, '');
-    if (/^([2-9TJQKA][shdc]){0,5}$/i.test(t)) { f.board = t; save(); sync(); hint.classList.remove('err'); }
-  });
-  input.addEventListener('change', () => {
     const t = input.value.trim();
-    if (!t || /^([2-9TJQKA][shdc]){1,5}$/i.test(t.replace(/\s+/g, ''))) return;
-    const r = parseBoard(t);
-    if (r.error) { hint.textContent = r.error; hint.classList.add('err'); input.setAttribute('aria-invalid', 'true'); return; }
-    input.removeAttribute('aria-invalid');
-    hint.classList.remove('err');
-    hint.textContent = `${t} = ${r.cards.join(' ')}`;
-    f.board = r.cards.join('');
+    const { cards: cs, error } = typedBoard(t);
+    hint.classList.toggle('err', Boolean(error));
+    hint.textContent = error || (boardCards(t).length || !t ? HINT : `${t} = ${cs.join(' ')}`);
+    if (error) return;
+    f.board = cs.join('');
     save(); sync();
   });
+  // Typed to the end: the field shows the cards. What is not read stays as it was typed, marked, and the form does not solve (`checked`).
+  input.addEventListener('change', () => { if (input.dataset.unread === undefined) input.value = cards().join(''); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.dispatchEvent(new Event('change')); });
+  checked(input, (t) => typedBoard(t).error);
+  /** The form's board in the field, in place of what was typed. */
+  function write() {
+    const t = cards().join('');
+    if (input.value === t) return;
+    input.value = t;
+    input.dispatchEvent(new Event('input'));
+  }
   sync();
   return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck, input, hint);
 }

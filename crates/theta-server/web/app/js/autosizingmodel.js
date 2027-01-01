@@ -17,6 +17,7 @@
 
 import { APP } from './defaults.js';
 import { blindOf, sayBlinds, stepOf } from './amounts.js';
+import { boardCards } from './boardtext.js';
 import { pct, orderActions } from './simsmodel.js';
 import { changedOf } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
@@ -50,7 +51,7 @@ export const streetLabel = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** The street of a board text ("Ks7d2c" is the flop). */
 export function boardStreet(board) {
-  const n = (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).length;
+  const n = boardCards(board).length;
   return n >= 5 ? 'river' : n === 4 ? 'turn' : 'flop';
 }
 
@@ -108,21 +109,21 @@ export const chipsOf = (fixed, sizes = []) => [...new Set([...fixed, ...sizes])]
  * streets, cap), `limits` its rake, bet limits, seats and bunching (postflopform.js limitArgs, foldArgs). Chip EV only: a form with another payout model throws.
  */
 export function requestOf(form, state, limits = {}) {
-  const board = String(form?.board || '').replace(/\s+/g, '');
-  if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick them on the Postflop page.' });
+  const cards = boardCards(form?.board);
+  const n = cards.length;
+  if (n < 3 || n > 5) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick them on the Postflop page.' });
   if (!(Number(form.pot) > 0) || !(Number(form.stack) > 0)) throw new Problem('The pot and the effective stack have to be above 0.', { fix: 'Enter them on the Postflop page.' });
   if (form.model && form.model !== 'chip') throw new Problem('Auto sizes measures chip EV.', { fix: 'Set the payout model to Chip EV on the Postflop page.' });
-  const n = board.length / 2;
   const bets = {};
   for (const st of STREETS.slice(n - 3)) bets[st] = { bet: String(form.bets?.[st]?.[0] || ''), raise: String(form.bets?.[st]?.[1] || '') };
-  const spot = { board, pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || APP.blankCap, ...limits };
+  const spot = { board: cards.join(''), pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || APP.blankCap, ...limits };
   delete spot.equity;
   delete spot.table;
   // Blank fields leave the operation's own defaults.
   if (Number(form.accuracy) > 0) spot.accuracy = Number(form.accuracy);
   if (Number(form.maxIterations) > 0) spot.max_iterations = Math.round(Number(form.maxIterations));
   if (Number(form.threads) > 0) spot.threads = Math.round(Number(form.threads));
-  const s = cleanState(state, board);
+  const s = cleanState(state, form.board);
   const p = PRESETS.find((x) => x.id === s.preset);
   const req = { spot, streets: s.streets, max_bets: s.maxBets, max_raises: s.maxRaises, single: s.single };
   sayBlinds(form, spot);

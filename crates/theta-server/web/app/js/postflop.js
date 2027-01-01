@@ -50,6 +50,7 @@ import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
 import { hasMinBet, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
+import { boardCards } from './boardtext.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { asksAnte, isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -229,15 +230,15 @@ export function postflopPage() {
 
   function argsOf({ noBoard = false } = {}) {
     readable(formBody);
-    const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
-    if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
+    const cards = boardCards(noBoard ? 'AcKdQh' : f.board);
+    const n = cards.length;
+    if (n < 3 || n > 5) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
     if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
     if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
-    const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
+    const args = { board: cards.join(''), pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -797,7 +798,7 @@ export function postflopPage() {
   function draw() {
     // line: board, then each step
     clear(lineEl);
-    lineEl.append(h('button', { type: 'button', class: 'ln-step', title: 'Back to the root (Home)', onclick: () => go('r:0') }, h('span', { class: 'ln-board' }, boardCards(solveInfo?.board || history[0]?.node.board || ''))));
+    lineEl.append(h('button', { type: 'button', class: 'ln-step', title: 'Back to the root (Home)', onclick: () => go('r:0') }, h('span', { class: 'ln-board' }, boardEls(solveInfo?.board || history[0]?.node.board || ''))));
     history.forEach((st, i) => {
       const next = history[i + 1];
       if (!next) {
@@ -836,7 +837,7 @@ export function postflopPage() {
       h('span', null, h('b', null, nameOf(node.player)), ' to act'),
       h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} ${amountUnit()}`)),
       node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} ${amountUnit()}`)) : null,
-      h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
+      h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardEls(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
       node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null,
@@ -872,7 +873,7 @@ export function postflopPage() {
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     // (Only where the solve dealt the turn card: a spot that starts on the turn has no other ones.)
-    if (String(node.board || '').replace(/[\s,]/g, '').length === 8 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
+    if (boardCards(node.board).length === 4 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
@@ -1225,11 +1226,11 @@ export function postflopPage() {
         deck.append(b);
       }
     }
-    clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))), h('span', null, `${cards.length} cards can come`));
+    clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardEls(node.board))), h('span', null, `${cards.length} cards can come`));
     studyNode([]);
-    clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, node.board && node.board.length >= 8 ? 'Pick the river' : 'Pick the turn'), deck,
+    clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, boardCards(node.board).length >= 4 ? 'Pick the river' : 'Pick the turn'), deck,
       h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.'),
-      node.board && node.board.replace(/[\s,]/g, '').length === 6 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
+      boardCards(node.board).length === 3 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
     drawSide(null);
   }
 
@@ -1347,7 +1348,7 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
-        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: String(node.board || '').length > 6 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
+        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: boardCards(node.board).length > 3 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
         button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
     const bonus = h('p', { class: 'small', hidden: true });
@@ -1811,7 +1812,7 @@ export function postflopPage() {
 
 // ---------- helpers ----------
 
-function boardCards(board) { return (String(board).match(/[2-9TJQKA][shdc]/gi) || []).map((c) => cardEl(c, true)); }
+function boardEls(board) { return boardCards(board).map((c) => cardEl(c, true)); }
 
 function classOfHand(hand) {
   const c = canonCombo(hand);

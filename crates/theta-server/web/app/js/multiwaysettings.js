@@ -1,6 +1,7 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
+import { boardCards } from './boardtext.js';
 import { sizeParts } from './typed.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
@@ -11,7 +12,7 @@ export const GROUPS = [['tree', 'Betting tree'], ['stop', 'When the solve stops'
 
 const NTH = ['1st', '2nd', '3rd', '4th'];
 /** @param {Form} f */
-const cards = (f) => String(f.board || '').replace(/\s+/g, '').length / 2;
+const cards = (f) => boardCards(f.board).length;
 /** @param {string} on @param {string} off @returns {Array<[string, string]>} */
 const onOff = (on, off) => [['on', on], ['off', off]];
 /** @param {string} arg @returns {Pick<Setting, 'send'>} */

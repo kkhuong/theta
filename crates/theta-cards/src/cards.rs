@@ -283,11 +283,11 @@ impl From<NoBoard> for String {
     }
 }
 
-/// Parse a board such as `Ks7h2d`, `Ks 7h 2d` or `Ks,7h,2d` (hiros-rs; any number of cards, no repeats).
+/// Parse a board such as `Ks7h2d` or `Ks 7h 2d`, never with commas (the owner, 2027-01-01; any number of cards, no repeats).
 pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
     let bad = || NoBoard::Unread(format!("bad board '{s}'"));
-    let compact: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
-    if compact.len() % 2 != 0 {
+    let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.len() % 2 != 0 || compact.contains(',') {
         return Err(bad());
     }
     let mut out = Vec::new();
@@ -393,7 +393,8 @@ mod tests {
 
     #[test]
     fn board() {
-        assert_eq!(board_str(&parse_board("Ks 7h,2d").unwrap()), "Ks7h2d");
+        assert_eq!(board_str(&parse_board("Ks 7h2d").unwrap()), "Ks7h2d");
+        assert!(["Ks,7h,2d", "Ks, 7h, 2d", "Ks 7h,2d"].iter().all(|t| matches!(parse_board(t), Err(NoBoard::Unread(_)))));
         assert!(parse_board("KsKs").is_err());
     }
 }

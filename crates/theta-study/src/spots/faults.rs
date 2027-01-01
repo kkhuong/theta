@@ -49,12 +49,12 @@ pub(super) fn pot_or_stack(pot: f64) -> Fault {
 }
 
 /// A board that cannot be set (`error`: why).
-pub(super) fn board(text: &str, error: &str) -> String {
-    let problem = match theta_postflop::cards::parse_board(text) {
-        Err(NoBoard::Twice(_)) => "A card is on the board twice.".to_string(),
-        _ => format!("\"{}\" is not a board.", text.trim()),
-    };
-    said::board(&problem).text(format!("board \"{text}\": {error}"))
+pub(crate) fn board(text: &str, error: &str) -> String {
+    match theta_postflop::cards::parse_board(text) {
+        Err(NoBoard::Twice(_)) => said::board("A card is on the board twice."),
+        _ => said::board_unread(text),
+    }
+    .text(format!("board \"{text}\": {error}"))
 }
 
 /// The flops of a report that can be dealt, and the others.

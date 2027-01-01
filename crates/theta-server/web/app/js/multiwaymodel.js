@@ -12,7 +12,8 @@ import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } fr
 import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
 import { listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
-import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
+import { boardCards } from './boardtext.js';
+import { bb, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -114,8 +115,9 @@ const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }
 /** The form as postflop_solve_multiway takes it; throws a readable error with the setting's name. @param {Form} form */
 export function requestOf(form) {
   const f = settle(structuredClone(form));
-  const board = String(f.board || '').replace(/\s+/g, '');
-  if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) fail('board', 'Pick 3 to 5 board cards.');
+  const cards = boardCards(f.board);
+  const n = cards.length;
+  if (n < 3 || n > 5) fail('board', 'Pick 3 to 5 board cards.');
   if (!(Number(f.pot) > 0)) fail('pot', 'Enter the pot.');
   if (new Set(f.live).size < f.live.length) fail('players', `Two players are in the ${f.live.find((/** @type {string} */ p, /** @type {number} */ i) => f.live.indexOf(p) !== i)}.`);
   /** @type {string[]} */
@@ -135,10 +137,9 @@ export function requestOf(form) {
     // (With a player all-in, shares nobody typed are the server's to fill in: typed, the big blind's would have an ante in it.)
     return { name: nameOf(p), stack: Number(p.stack), range: p.range, ...((early ? said(p) : equity) ? { invested: put } : {}), ...(equity ? { seat: table?.seats?.[i] } : {}) };
   });
-  const n = board.length / 2;
   /** @type {Arguments['postflop_solve_multiway']} */
   const args = {
-    board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
+    board: cards.join(''), pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
     cap: capOf(f.cap, APP.cap), round_to: APP.multiwayRoundTo,
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);

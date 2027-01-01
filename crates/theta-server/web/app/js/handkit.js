@@ -10,10 +10,11 @@ import { live, run as call, fs, joinPath, splitPath, unique } from './api.js';
 import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
-import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
+import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem, checked } from './ui.js';
 import { settings, displayArg } from './settings.js';
 import { fileOut } from './files.js';
-import { problemOf } from './problem.js';
+import { Problem, problemOf } from './problem.js';
+import { boardCards, WRITE_BOARD } from './boardtext.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -287,18 +288,22 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
 
 // ---------- boards ----------
 
-const CARD_RE = /([2-9TJQKA])([shdc])/gi;
-export const parseCards = (text) => [...String(text || '').matchAll(CARD_RE)].map((m) => m[1].toUpperCase() + m[2].toLowerCase());
-
-/** A board text field with its cards shown as faces. { el, input, get(), set(text) } */
+/** A board text field with its cards shown as faces. { el, input, get(), set(text) }; get() refuses what is no board. */
 export function boardField({ value = '', placeholder = 'e.g. Kh7d2c', label = 'Board' } = {}) {
   const input = h('input', { type: 'text', class: 'mono', value, placeholder, spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
   const faces = h('span', { class: 'ht-cards', 'aria-hidden': 'true' });
-  const draw = () => clear(faces, parseCards(input.value).map((c) => h('span', { class: `ht-card s-${c[1]}` }, c[0], { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]])));
+  const draw = () => clear(faces, boardCards(input.value).map((c) => h('span', { class: `ht-card s-${c[1]}` }, c[0], { s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]])));
   input.addEventListener('input', draw);
-  input.addEventListener('change', () => { input.value = parseCards(input.value).join(''); draw(); });
+  const wrong = (t) => (t.trim() && !boardCards(t).length ? WRITE_BOARD : null);
+  checked(input, wrong);
   draw();
-  return { el: h('span', { class: 'ht-board' }, input, faces), input, get: () => parseCards(input.value).join(''), set(t) { input.value = parseCards(t).join(''); draw(); } };
+  return { el: h('span', { class: 'ht-board' }, input, faces), input, set(t) { input.value = boardCards(t).join(''); input.dispatchEvent(new Event('input')); },
+    get() {
+      const why = wrong(input.value);
+      if (why) throw new Problem(why);
+      return boardCards(input.value).join('');
+    },
+  };
 }
 
 /** Cards a decision's street needs (flop 3, turn 4, river 5; none before the flop). */

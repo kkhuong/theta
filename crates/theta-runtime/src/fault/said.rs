@@ -91,6 +91,11 @@ pub fn board(problem: &str) -> Fault {
     .field("board")
 }
 
+/// A text that is no board, or has commas in it.
+pub fn board_unread(text: &str) -> Fault {
+    board(&format!("\"{}\" is not a board.", text.trim())).fix("Write the board like Kh7d2c.")
+}
+
 // ---------------------------------------------------------------- pot, stacks, blinds, sizes, rake
 
 pub fn pot() -> Fault {

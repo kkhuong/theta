@@ -14,6 +14,7 @@
 //   classOfMade(made, draws, street) -> { key, label, group }
 
 import { cardIndex, comboIndex } from './range.js';
+import { boardCards } from './boardtext.js';
 import { dealtOf, RANKS } from './simsmodel.js';
 
 /** @import { Answers } from '#types/operations' */
@@ -74,9 +75,9 @@ const finite = (x) => (Number.isFinite(x) ? x : null);
  * @param {{ hands: Hand[] | null | undefined, oppRange: ArrayLike<number> | null | undefined, oppCurve: Answers['postflop_study']['players']['oop']['curve'] | null | undefined, nActions: number, board: string | string[] }} options
  */
 export function blockerModel({ hands, oppRange, oppCurve, nActions, board }) {
-  const boardCards = Array.isArray(board) ? board : String(board || '').match(/[2-9TJQKA][shdc]/gi) || [];
-  const street = boardCards.length <= 3 ? 'flop' : boardCards.length === 4 ? 'turn' : 'river';
-  const dead = new Set(boardCards.map(cardIndex));
+  const dealt = Array.isArray(board) ? board : boardCards(board);
+  const street = dealt.length <= 3 ? 'flop' : dealt.length === 4 ? 'turn' : 'river';
+  const dead = new Set(dealt.map(cardIndex));
   const live = (hands || []).filter((x) => x.weight > 0);
 
   /** @param {Hand[]} list @returns {Mean | null} */

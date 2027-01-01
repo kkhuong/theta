@@ -28,6 +28,16 @@ eq('no number in a field', [NaN, undefined, null, Infinity].map(T.plain), ['', '
 eq('a list written', T.numbersIn(T.listText([33.333, 20, 1.5, 1.125, 1000, 12500])), [33.333, 20, 1.5, 1.125, 1000, 12500]);
 eq('no number in a list keeps its place', [T.listText([10, NaN, 5]), T.numbersIn(T.listText([10, NaN, 5]))], ['10, ?, 5', [10, NaN, 5]]);
 
+// ---------- a board: Kh7d2c or Kh 7d 2c, never with commas ----------
+const Board = await import(pathToFileURL(path.join(process.argv[2], 'boardtext.js')).href);
+const KHI = ['Kh', '7d', '2c'];
+for (const t of ['Kh7d2c', 'Kh 7d 2c', ' KH7D2C ', 'kh7d2c']) { eq(`board "${t}"`, Board.boardCards(t), KHI); eq(`typed board "${t}"`, Board.typedBoard(t), { cards: KHI }); }
+for (const t of ['Kh,7d,2c', 'Kh, 7d, 2c', 'Kh;7d;2c', 'Kh-7d-2c', 'Kh7d2', 'Kh7d2x', 'board']) { eq(`no board "${t}"`, Board.boardCards(t), []); eq(`typed "${t}" is refused`, typeof Board.typedBoard(t).error, 'string'); }
+for (const t of ['Kh,7d,2c', 'Kh;7d;2c', 'Kh7d2x', 'board']) eq(`what "${t}" is told`, Board.typedBoard(t), { error: 'Write the board like Kh7d2c.' });
+eq('a board on its way', ['', 'Kh', 'Kh7d'].map((t) => Board.typedBoard(t).cards?.length), [0, 1, 2]);
+eq('a card twice', [Board.typedBoard('KhKh').error, Board.typedBoard('Kh7dKh').error], ['A card appears twice.', 'A card appears twice.']);
+eq('the shorthand', [Board.typedBoard('K72r').cards, Board.typedBoard('J84dcs').cards], [['Ks', '7h', '2d'], ['Jd', '8c', '4s']]);
+
 // ---------- lists ----------
 const LISTS = [
   ['', []], ['50, 30, 20', [50, 30, 20]], ['50,30,20', [50, 30, 20]], ['50 30 20', [50, 30, 20]], ['50\n30\n20\n', [50, 30, 20]], ['50; 30; 20', [50, 30, 20]], ['50, 30 20', [50, 30, 20]], ['50%, 30%, 20%', [50, 30, 20]], ['50%,30%,20%', [50, 30, 20]], ['50, 30, ', [50, 30]],

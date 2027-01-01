@@ -9,6 +9,7 @@
 
 import { amountUnit } from './simsmodel.js';
 import { run } from './api.js';
+import { boardCards } from './boardtext.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
@@ -37,13 +38,8 @@ export function combosOf(name) {
   return out;
 }
 
-/** The board's cards ("Ks 9d 5c" or "Ks9d5c") as a set of "Ks", "9d", ... */
-export function boardSet(board) {
-  const b = String(board || '').replace(/\s+/g, '');
-  const out = new Set();
-  for (let i = 0; i + 1 < b.length; i += 2) out.add(b[i].toUpperCase() + b[i + 1].toLowerCase());
-  return out;
-}
+/** The board's cards as a set of "Ks", "9d", ... */
+export const boardSet = (board) => new Set(boardCards(board));
 
 /** A combo in suit symbols: "As4s" -> "A♠4♠". */
 export const comboText = (c) => c.replace(/[shdc]/g, (x) => '♠♥♦♣'[SUIT_ORDER.indexOf(x)]);
