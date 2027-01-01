@@ -96,18 +96,7 @@ impl<'a> SelfPlay<'a> {
         if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
             return Err(format!("node {node} is not a decision"));
         }
-        let own = solver.subtree().map(|s| s.boards.clone());
-        let boards = match (boards, own) {
-            (Some(given), Some(own)) => {
-                // `McHandEditorInput.m251_a` refuses any other board.
-                if given.len() < own.len() || given.iter().zip(&own).any(|(a, b)| a != b) {
-                    return Err("the board must continue the board of the calculation".into());
-                }
-                Some(given.to_vec())
-            }
-            (Some(given), None) => Some(given.to_vec()),
-            (None, own) => own,
-        };
+        let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
             None => {

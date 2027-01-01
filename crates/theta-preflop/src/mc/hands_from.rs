@@ -67,19 +67,7 @@ impl<'a> HandsFrom<'a> {
             .get(node)
             .and_then(|n| n.decision())
             .ok_or_else(|| format!("node {node} is not a decision"))?;
-        let boards: Vec<CardSet> = match (boards, solver.subtree()) {
-            (Some(given), Some(own)) => {
-                if given.len() < own.boards.len()
-                    || given.iter().zip(&own.boards).any(|(a, b)| a != b)
-                {
-                    return Err("the board must continue the board of the calculation".into());
-                }
-                given.to_vec()
-            }
-            (Some(given), None) => given.to_vec(),
-            (None, Some(own)) => own.boards.clone(),
-            (None, None) => Vec::new(),
-        };
+        let boards = solver.board_for_hands(boards)?.unwrap_or_default();
         // `C_V_.m38_a`: "Select a valid board".
         if d.street > 0 && boards.len() <= d.street {
             return Err(format!(

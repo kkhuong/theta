@@ -1617,6 +1617,17 @@ impl McSolver {
         self.dealer.as_ref().map(|d| &d.subtree)
     }
 
+    /// The board hands are dealt on, cumulative per street: the `given` one, which has to continue that of a postflop calculation, else the calculation's own; `None`
+    /// for a whole hand without one.
+    fn board_for_hands(&self, given: Option<&[u64]>) -> Result<Option<Vec<u64>>, String> {
+        let own = self.subtree().map(|s| s.boards.as_slice());
+        match (given, own) {
+            // `McHandEditorInput.m251_a` refuses any other board.
+            (Some(given), Some(own)) if !given.starts_with(own) => Err("the board must continue the board of the calculation".into()),
+            _ => Ok(given.or(own).map(<[u64]>::to_vec)),
+        }
+    }
+
     /// Whether the buckets of a node on `street` are the 169 hand classes.
     pub fn buckets_are_classes(&self, street: usize) -> bool {
         street == 0 || self.abstraction.by_class()
