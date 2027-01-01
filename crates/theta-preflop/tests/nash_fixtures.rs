@@ -4,8 +4,7 @@
 //! On the machine the fixtures were made on the port is bit-identical to HRC.
 //! The tolerance leaves room for a different `ln` in another libm.
 //!
-//! A recording with `differs_from_hrc` is theta's own: HRC does otherwise there, by the entries of docs/reference/hrc-differences.md
-//! it names. All others are HRC's.
+//! A recording that names a difference from HRC is theta's own ([`theta_runtime::recordings`]), all others are HRC's.
 
 mod common;
 
@@ -107,23 +106,6 @@ fn check(name: &str) {
         assert!(close(ev, want_ev), "{name}: ev of {p}: {ev} vs {want_ev}");
         assert!(close(exploit, want_exploit), "{name}: exploitability of {p}: {exploit} vs {want_exploit}");
     }
-}
-
-/// Every recording of theta's own says why it is not HRC's, by an entry of the list of differences.
-#[test]
-fn own_recordings_name_a_known_difference() {
-    let theta = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let known = std::fs::read_to_string(format!("{theta}/docs/reference/hrc-differences.md")).unwrap();
-    let mut own = 0;
-    for file in std::fs::read_dir(format!("{theta}/fixtures")).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|x| x == "json")) {
-        let recording: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let Some(why) = recording.get("differs_from_hrc") else { continue };
-        own += 1;
-        for entry in why.as_array().unwrap() {
-            assert!(known.contains(&format!("- **{}", entry.as_str().unwrap())), "{}: {entry} is not in the list", file.display());
-        }
-    }
-    assert!(own > 0);
 }
 
 #[test]

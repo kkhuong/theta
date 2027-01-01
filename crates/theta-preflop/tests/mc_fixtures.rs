@@ -1,6 +1,6 @@
 //! Replays Monte Carlo runs recorded from HRC (`re/harness/compare_mc.py
 //! --save`): one thread, fixed generator state. The port deals the same
-//! cards and makes the same updates, so everything must match. (`differs_from_hrc` in a recording: tests/nash_fixtures.rs.)
+//! cards and makes the same updates, so everything must match. (Recordings of theta's own: tests/nash_fixtures.rs.)
 
 mod common;
 #[path = "common/abstraction_dump.rs"]
