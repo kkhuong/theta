@@ -497,5 +497,12 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
         let worst = |k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
         let mean = |k: usize| pairs.iter().map(|p| p[k]).sum::<f64>() / pairs.len() as f64;
         println!("{name}\t{seed}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}", look.deals, times * dealt, pairs.len(), worst(0), mean(0), worst(1), mean(1));
+        let mut spots: Vec<(f64, f64, String)> = now.iter().zip(&best).zip(&mc.nodes)
+            .filter_map(|((now, best), node)| Some((apart(now.as_ref()?, best.as_ref()?)[0], worth_of_the_change(now.as_ref()?, best.as_ref()?), node.path_string())))
+            .collect();
+        spots.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (points, worth_pct, line) in spots.iter().take(5) {
+            println!("#\t{name}\t{seed}\t{}\t{points:.2} points\t{:.4}bb\t{line}", look.deals, worth_pct / 100.0 * pot / mc.big_blind_value().unwrap());
+        }
     }
 }

@@ -149,12 +149,11 @@ impl McSolver {
         Ok(())
     }
 
-    /// More and more new deals while only the gain keeps the hand from being settled, and its limit lies between the two bounds. Most of a large table's
-    /// measuring is here, so a hand that goes on anyway (too few deals, or its play still moves) is spared it.
+    /// More and more new deals while the limit of the gain lies between the two bounds. Most of a large table's measuring is here, so a hand whose play still
+    /// moves is spared it: it has not settled whatever its gain. (A run with a number of hands too, however few: then the answer can say how good it is.)
     fn measure_until_decided(&self, accuracy: &mut Accuracy, threads: usize, seed: u64) -> Result<(), Error> {
         let big_blind = self.big_blind_value()?;
-        let look = Look::of(accuracy, big_blind);
-        if !look.enough_deals() || !look.stands_still() {
+        if !Look::of(accuracy, big_blind).stands_still() {
             return Ok(());
         }
         let limit_bb = gain_limit_bb(accuracy.plays_on);
@@ -859,5 +858,20 @@ mod tests {
         assert!(largest(&mc.learnt()) < largest(&early) / 2.0);
         mc.changed_without_deals("a lock");
         assert!(mc.learnt().iter().all(|l| l.moved.is_none()));
+    }
+
+    /// A run with a number of hands far below the stop rule's: once its play stands still, it is measured until the limit of the gain is decided.
+    #[test]
+    fn a_short_run_is_measured_until_its_gain_is_decided() {
+        let (mut mc, _) = both(&[20.0, 20.0, 20.0], &[], &TreeRules::PushFold, 8_000_000, None);
+        let mut measured = |care| {
+            mc.measure(4, care).unwrap();
+            let accuracy = mc.accuracy.clone().unwrap();
+            let look = Look::of(&accuracy, mc.big_blind_value().unwrap());
+            assert!(look.stands_still() && !look.enough_deals(), "{look:?}");
+            (accuracy.deals_each, look.gain.undecided(gain_limit_bb(false)))
+        };
+        let (quick, decided) = (measured(Care::Quick), measured(Care::UntilDecided));
+        assert!(quick.1 && decided.0 > quick.0 && !decided.1, "{quick:?} {decided:?}");
     }
 }
