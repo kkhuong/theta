@@ -1,4 +1,4 @@
-//! Play as model's locking (`models::postflop::lock_model`, theta-postflop `Game::lock_player_with`) on a flop: the
+//! Play as model's locking (`models::postflop::lock_model`, theta-postflop `Game::lock_decisions`) on a flop: the
 //! time to fit and lock a preset model onto every decision of one player, on all of rayon's threads and on one (the
 //! serial walk's time). results/model_lock_parallel_2026-12-22.
 //!

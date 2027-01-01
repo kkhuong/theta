@@ -1,9 +1,30 @@
-//! What nodelocks a game holds, for the choice of the device and the GPU kernels.
+//! Making a nodelock, and what nodelocks a game holds (for the choice of the device and the GPU kernels).
 
 use crate::kernel::Aux;
 use crate::solver::average;
-use crate::tree::Node;
+use crate::lock_error::LockError;
+use crate::tree::{Node, NodeLock};
 use crate::Game;
+
+/// The nodelock of a decision of `actions` actions from `strategy` (`actions x hands`), for the hands of `mask`: each hand's frequencies made to add up
+/// to 1, negative ones 0. Refused: rows that don't fit the decision, and a hand without any frequency, for which there is nothing to play.
+pub(crate) fn nodelock(path: &str, mut strategy: Vec<f32>, mask: Vec<bool>, actions: usize) -> Result<NodeLock, LockError> {
+    let hands = mask.len();
+    if strategy.len() != actions * hands {
+        return Err(LockError::Values { path: path.into(), values: strategy.len(), actions, hands });
+    }
+    for hand in (0..hands).filter(|&hand| mask[hand]) {
+        let sum: f32 = (0..actions).map(|action| strategy[action * hands + hand].max(0.0)).sum();
+        if !(sum > 0.0) || !sum.is_finite() {
+            return Err(LockError::EmptyRow { path: path.into(), hand });
+        }
+        for action in 0..actions {
+            let frequency = &mut strategy[action * hands + hand];
+            *frequency = frequency.max(0.0) / sum;
+        }
+    }
+    Ok(NodeLock { strategy, mask })
+}
 
 /// Whether decision `a` has a lock, frozen hands or is locked (`subtree_plan::lock_entry` is Some).
 pub fn is_locked(a: &crate::tree::ActionNode) -> bool {
@@ -38,7 +59,7 @@ pub fn clear_pios(game: &mut Game) {
     walk(&mut game.root);
 }
 
-/// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, a player model's too).
+/// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, `Game::lock_decisions`).
 pub fn has_nodelocks(game: &Game) -> bool {
     fn walk(n: &Node) -> bool {
         match n {
