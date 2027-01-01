@@ -95,7 +95,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
-                    "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in."},
+                    "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                 }),
                 &[],
             ),
@@ -398,10 +398,10 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
             Shared::Missing => return waiting("The strategy is being prepared.".into()),
             Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
         };
-        (b.spot(&line), b.passes(), format!("Heads-up, {} chips each", b.stack()))
+        (b.spot(&line), b.passes(), format!("2-max, {} chips each", b.stack()))
     } else {
         let b = library::deep(a.players).ok_or_else(|| format!("players: this computer has no strategy for {}; it has {tables:?}", a.players))?;
-        (b.spot(&line), b.passes(), format!("{} players, 24 big blinds or more each", a.players))
+        (b.spot(&line), b.passes(), format!("{}-max, 24 big blinds or more each", a.players))
     };
     let s = s.map_err(|e| format!("line: {e}"))?;
     let drawing = matches!(s.choices[0], Choice::Draw(_));

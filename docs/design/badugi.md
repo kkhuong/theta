@@ -114,6 +114,8 @@ Land in this order, each slice on its own branch:
 
 The owner asked on 2026-12-29 for something tryable in the GUI before the solver. The ranking tryout (Tools › Badugi, four ranking operations) therefore landed before `theta-draw`. It does not claim a solve.
 
+Words (owner, 2027-01-01): **N-max** is how many players are dealt in, **N-way** how many are left in the pot after the betting before the first draw. 2-max is heads-up; a 2-way pot can come from any table. Each table size is trained by itself, and its training holds all its smaller pots.
+
 Stacks (owner, 2027-01-01): tournaments start at about 40,000 chips with limits 100/200. With four bets a round a player can put in at most 24 big blinds, so in chips every deeper stack plays alike: train one deep strategy per table size, then short stacks apart. There is no ICM yet; with it depth matters again. It belongs where a finished hand becomes winnings (`TableTrainer::settle`): each way the pots can go gives final stacks, and those a prize value. Planned after the larger tables.
 
 Where study lives: the owner wants Badugi study under **Sims**, beside the Hold'em sims, not under Tools (2027-01-01). The page stays a Tools tab until the branch is merged, then moves. Mock-ups show it under Sims.

@@ -87,7 +87,7 @@ export function badugiStudy() {
         if (!boxes.has(key)) boxes.set(key, []);
         boxes.get(key).push(x);
       }
-      clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), n === 2 ? 'Heads-up' : `${n} players`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
+      clear(tablesEl, r.tables.length < 2 ? [] : [segmented(r.tables.map((n) => [String(n), `${n}-max`]), String(players), (n) => load([], Number(n)), { label: 'Table' })]);
       body.hidden = false;
       paint();
     } catch (e) {
@@ -161,7 +161,9 @@ export function badugiStudy() {
       const all = sum(spot, spot.hands.filter((x) => x.live.length === n));
       return h('div', { class: 'bs-row' }, h('b', null, SIZE[n]), all.weight ? bars(all.mix) : h('span'), h('span', null, share(all.weight)));
     }));
-    whereEl.textContent = `${SEATS[spot.actor] || spot.actor} ${spot.drawing ? 'draws' : 'acts'}. ${(spot.drawing ? DRAWS : ROUNDS)[spot.street]}. Pot ${spot.pot}${spot.to_call ? `, ${spot.to_call} to call` : ''}.${players > 2 ? ` Still in: ${spot.seats.join(', ')}.` : ''}`;
+    // A pot is called by who is left once the betting before the first draw is over.
+    const dealt = spot.street === 'pre-draw' && !spot.drawing;
+    whereEl.textContent = `${SEATS[spot.actor] || spot.actor} ${spot.drawing ? 'draws' : 'acts'}. ${(spot.drawing ? DRAWS : ROUNDS)[spot.street]}. Pot ${spot.pot}${spot.to_call ? `, ${spot.to_call} to call` : ''}.${players > 2 ? ` ${dealt ? 'Still in' : `${spot.seats.length}-way`}: ${spot.seats.join(', ')}.` : ''}`;
     rareEl.textContent = spot.unseen > 0.01 ? `Rare spot: training never saw ${share(spot.unseen)} of these hands here. They show every choice alike; do not read anything into them.` : '';
     lookUp();
   }
