@@ -2,13 +2,14 @@
 //! the place in it (`target.check_every: …`): a field missing, a misspelled one, a value the struct would take for another. So a struct with a default
 //! somewhere, for the calls it is of as well, reads a file no more lightly than one without.
 
+use crate::objects::{held, refusal};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
 /// `v` as a `T`, and the names in it that `T` does not know (a struct that denies unknown fields has refused them).
 pub fn read<T: DeserializeOwned + Serialize>(v: &Value) -> Result<(T, Vec<String>), String> {
-    let read = |v: &Value| T::deserialize(v).map_err(|e| e.to_string());
-    let t = read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))?;
+    let read = |v: &Value| held(v).map_err(|e| e.to_string());
+    let t: T = read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))?;
     let mut beyond = vec![];
     same(v, &json!(t), "", &mut beyond)?;
     Ok((t, beyond))
@@ -16,18 +17,13 @@ pub fn read<T: DeserializeOwned + Serialize>(v: &Value) -> Result<(T, Vec<String
 
 /// `v` as a `T` whose own defaults count: a part that a call gives in one of several forms.
 pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    let read = |v: &Value| T::deserialize(v).map_err(|e| e.to_string());
+    let read = |v: &Value| held::<T>(v).map_err(|e| e.to_string());
     read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))
 }
 
 /// The same from the body of a request.
 pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    arguments(&serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
-}
-
-/// The arguments of a call. A list is none: serde would take it for the names in their order. Null: none given.
-pub fn arguments<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    if v.is_array() { Err("an object of arguments, not a list".into()) } else { part(v) }
+    part(&serde_json::from_slice(bytes).map_err(|e| e.to_string())?)
 }
 
 fn said(at: &str, e: &str) -> String {
@@ -67,6 +63,10 @@ fn place(v: &Value, e: &str, read: &dyn Fn(&Value) -> Option<String>) -> String 
     if let Some(name) = e.split("missing field `").nth(1).and_then(|r| r.split('`').next()) {
         let unknown = format!("unknown field `{name}`");
         return lacks(v, name, "", &|w| read(w).is_none_or(|now| now != e && !now.contains(&unknown) && !now.contains("unknown field `\u{1}`"))).unwrap_or_default();
+    }
+    // A list where an object belongs: itself, none of what is in it.
+    if e == refusal(v) {
+        return String::new();
     }
     let refused_so = |v: Value| read(&v).as_deref() == Some(e);
     let (inner, step): (&Value, Value) = match v {
@@ -231,12 +231,22 @@ mod tests {
         d: String,
     }
 
+    #[derive(Deserialize)]
+    struct Holds {
+        #[serde(rename = "many")]
+        _many: Vec<Second>,
+    }
+
     #[test]
     fn a_list_is_no_arguments() {
         let list = json!([1, null]);
-        assert!(part::<First>(&list).is_ok() && arguments::<First>(&list).is_err_and(|e| e.contains("not a list")));
-        assert!(arguments::<First>(&json!({"a": 1})).is_ok());
-        assert!(body::<First>(b"{\"a\": 1}").is_ok() && body::<First>(b"[1, null]").is_err_and(|e| e.contains("not a list")) && body::<First>(b"{").is_err());
+        assert_eq!(part::<First>(&list).err().unwrap(), "an object with names is needed, not [1,null]");
+        assert_eq!(part::<Second>(&json!({"c": 1, "d": "x", "e": [1]})).err(), None);
+        assert!(part::<First>(&json!({"a": 1})).is_ok());
+        assert!(body::<First>(b"{\"a\": 1}").is_ok() && body::<First>(b"[1, null]").is_err_and(|e| e.ends_with("not [1,null]")) && body::<First>(b"{").is_err());
+        // Further down, with its place.
+        let v = json!({"many": [{"c": 1, "d": "x"}, [2, "y"]]});
+        assert_eq!(part::<Holds>(&v).err().unwrap(), "many[1]: an object with names is needed, not [2,\"y\"]");
     }
 
     #[test]

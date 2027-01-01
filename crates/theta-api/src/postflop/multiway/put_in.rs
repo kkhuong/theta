@@ -90,13 +90,13 @@ impl Table {
 }
 
 /// By player, of who folded, and what the call is told.
-type Read = (Vec<i64>, Vec<i64>, Vec<Value>);
+type Read = (Vec<i64>, Vec<i64>, Vec<Warning>);
 
 /// Every chip of `invested` where it belongs. `units` and `chips`: from chips and back; `name`: a player's.
 pub(super) fn read(said: Said, units: &dyn Fn(f64) -> i64, chips: &dyn Fn(i64) -> f64, name: &dyn Fn(usize) -> String) -> Result<Read, String> {
     let Said { invested, all_in, others, pot, table, blinds } = said;
     let (mut live, mut folded, mut warnings) = (invested.clone(), others.clone(), vec![]);
-    let mut warn = |code: &str, message: String| warnings.push(json!({"code": code, "message": message}));
+    let mut warn = |code: &'static str, message: String| warnings.push(Warning { code, message });
     let ante = blinds.ante.unwrap_or(0.0);
     let kind: AnteType = blinds.ante_type.unwrap_or_default().into();
     let for_the_table = ante > 0.0 && kind != AnteType::Regular;

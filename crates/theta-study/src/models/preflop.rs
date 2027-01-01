@@ -516,7 +516,7 @@ fn rename(answer: &mut Value, models: &Value) -> bool {
     for (seat, profile) in models["seats"].as_object().into_iter().flatten().filter(|(_, p)| p.is_object()) {
         let Ok(i) = seat_index(&names, seat) else { continue };
         let name = json!(profile["name"].as_str().unwrap_or("inline"));
-        if let Some(said) = answer.get_mut("models").and_then(|m| m.get_mut("seats")).and_then(|s| s.get_mut(&names[i])).and_then(|s| s.get_mut("model")) {
+        if let Some(said) = answer.pointer_mut(&format!("/models/seats/{}/model", names[i])) {
             other |= *said != name;
             *said = name;
         }

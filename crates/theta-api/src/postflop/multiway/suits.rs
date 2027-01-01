@@ -2,7 +2,7 @@
 //! (docs/reference/multiway.md, "Alike suits").
 
 use super::Parsed;
-use serde_json::{json, Value};
+use theta_runtime::warnings::Warning;
 use theta_postflop::multiway::solver::Game;
 use theta_postflop::support::{untested, Ask};
 
@@ -11,8 +11,8 @@ const TWINS_APART: &str = "Matching hands (the same cards in other suits) were p
     gains given are right: they were measured with every suit written out. Solve again with \"isomorphism\": false for an answer that treats the suits one by one.";
 
 /// An entry of the answer's `warnings`.
-fn said_of(code: &str, message: String) -> Value {
-    json!({"code": code, "message": message})
+fn said_of(code: &'static str, message: String) -> Warning {
+    Warning { code, message }
 }
 
 /// Solves nobody has tested with cards left out of the tree (`support::untested`) get the tree with every suit written out, and a warning that says so.
@@ -47,7 +47,7 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>
 }
 
 /// `warnings` with a word on suit twins that were played differently in `g`, if they were.
-pub(super) fn with_apart(mut warnings: Vec<Value>, g: &Game) -> Vec<Value> {
+pub(super) fn with_apart(mut warnings: Vec<Warning>, g: &Game) -> Vec<Warning> {
     if g.left_out_walks() > 0 {
         warnings.push(said_of("suits_apart", TWINS_APART.into()));
     }
@@ -55,6 +55,6 @@ pub(super) fn with_apart(mut warnings: Vec<Value>, g: &Game) -> Vec<Value> {
 }
 
 /// Those of `warnings` that say which tree was taken: an estimate alone gives them too, as it counts that tree.
-pub(super) fn on_the_tree(warnings: &[Value]) -> Vec<&Value> {
-    warnings.iter().filter(|w| w["code"].as_str().is_some_and(|c| c.starts_with("suits_"))).collect()
+pub(super) fn on_the_tree(warnings: &[Warning]) -> Vec<&Warning> {
+    warnings.iter().filter(|w| w.code.starts_with("suits_")).collect()
 }

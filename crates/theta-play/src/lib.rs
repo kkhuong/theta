@@ -99,7 +99,7 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
 
 /// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
 fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    theta_runtime::words::arguments(args).map_err(|e| format!("invalid arguments: {e}"))
+    theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))
 }
 
 /// Run `f` on the session named by `session` or given as `state`, and store the result.

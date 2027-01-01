@@ -162,7 +162,7 @@ pub(super) fn with_the_list(mut settings: Value, list: &theta_save::inputs::Inpu
 }
 
 /// The warnings of the amounts nobody's parts of a chip hold, as the call that solved the hand had them.
-pub(super) fn rounded(settings: &Value) -> Vec<Value> {
+pub(super) fn rounded(settings: &Value) -> Vec<Warning> {
     let arguments = handconfig::arguments_of(settings).ok().and_then(|(a, ..)| NashArgs::deserialize(&a).ok());
     arguments.as_ref().map(rounding_warnings).unwrap_or_default()
 }
