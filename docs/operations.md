@@ -1738,8 +1738,8 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `bet` | array of number \| number |  |  | bet sizes, % of the pot |
-| `raise` | array of number \| number |  |  | raise sizes, % of the pot after calling |
+| `bet` | string \| number \| array of (number \| string) |  |  | Bets in % of the pot: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
+| `raise` | string \| number \| array of (number \| string) |  |  | Raises in % of the pot after calling: comma-separated sizes, e.g. "33,75,a", or one number; "a" adds an all-in; "" for none. |
 | `allin` | boolean |  |  | always offer an all-in |
 
 **object**

@@ -238,6 +238,15 @@ fn a_bet_size_is_a_number_too() {
     assert_ne!(tree(json!({"turn": {"bet": 41, "raise": 60, "donk": 40}, "ip": {"river": {"bet": [75, 150], "raise": 50}}})), text);
     // A street that is sizes alone: its bets.
     assert_eq!(tree(json!({"turn": 40, "river": "75"})), tree(json!({"turn": {"bet": 40}, "river": {"bet": [75]}})));
+    // Three players: the same forms.
+    let nodes = |menu: Value| {
+        let seat = json!({"stack": 100, "range": "KK,65s", "invested": 4});
+        let call = json!({"board": "KcQd7h4s2c", "pot": 12, "ante": 0, "iterations": 0, "threads": 1, "cache": false, "players": [seat, seat, seat], "bets": menu});
+        crate::call("postflop_solve_multiway", &call).unwrap_or_else(|e| panic!("{menu}: {e}")).json["nodes"].clone()
+    };
+    let text = nodes(json!({"bet": "33,75,a", "raise": "60"}));
+    assert_eq!(nodes(json!({"bet": [33, 75], "raise": 60, "allin": true})), text);
+    assert_ne!(nodes(json!({"bet": [33, 75], "raise": 60})), text);
     let report = json!({"spot": {"pot": 10, "stack": 20, "ante": 0, "oop_range": "AA", "ip_range": "QQ", "bets": {"flop": {"bet": 33}, "oop": {"river": {"bet": 75}}}}, "flops": ["Ks7d2c"]});
     assert!(enter("postflop_report", &report).is_ok());
 }

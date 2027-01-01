@@ -348,7 +348,9 @@ fn nums(v: &Value, name: &str) -> Result<Vec<f64>, String> {
 }
 
 fn menu(bet: &Value, raise: &Value, allin: Option<bool>) -> Result<StreetMenu, String> {
-    Ok(StreetMenu { bet: nums(bet, "bet")?, raise: nums(raise, "raise")?, allin: allin.unwrap_or(false) })
+    let (bet, allin_bet) = theta_study::spots::sizes_of(bet, "bets.bet")?;
+    let (raise, allin_raise) = theta_study::spots::sizes_of(raise, "bets.raise")?;
+    Ok(StreetMenu { bet, raise, allin: allin.unwrap_or(false) || allin_bet || allin_raise })
 }
 
 /// The menus of the flop, the turn and the river; a street not given: `default`'s.

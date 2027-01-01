@@ -1003,9 +1003,7 @@ pub(super) fn report_monte_carlo(
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(solver);
     }
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = solver.run_block() {
         value["run"] = run.to_json();
     }

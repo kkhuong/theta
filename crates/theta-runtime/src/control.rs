@@ -42,6 +42,20 @@ pub fn cancelled() -> bool {
     CURRENT.with(|c| c.borrow().as_ref().is_some_and(Control::is_cancelled))
 }
 
+/// Writes into an operation's answer that it was told to stop, where it was: the answer is what it had by then.
+pub fn mark_stopped(answer: &mut Value, stopped: bool) {
+    if stopped {
+        answer[STOPPED] = json!(true);
+    }
+}
+
+/// Whether an answer says that its operation was told to stop. (A solve says it in its `run`.)
+pub fn was_stopped(answer: &Value) -> bool {
+    answer[STOPPED] == true || answer["run"][STOPPED] == true
+}
+
+const STOPPED: &str = "cancelled";
+
 /// How long work goes on between two looks at whether it was told to stop. (One iteration of a large tree can take longer: that is the least.)
 pub const LOOK: Duration = Duration::from_millis(400);
 

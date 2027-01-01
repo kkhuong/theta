@@ -61,9 +61,9 @@ pub struct Output {
 }
 
 impl Output {
-    /// Whether the operation was told to stop, and this is what it had by then. (A solve says it in its `run`.)
+    /// Whether the operation was told to stop, and this is what it had by then.
     pub fn was_stopped(&self) -> bool {
-        self.json["cancelled"] == true || self.json["run"]["cancelled"] == true
+        theta_runtime::control::was_stopped(&self.json)
     }
 }
 
@@ -483,7 +483,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
 /// too), and a line of the text.
 fn say_stopped(out: &mut Output) {
     if out.was_stopped() {
-        out.json["cancelled"] = json!(true);
+        theta_runtime::control::mark_stopped(&mut out.json, true);
         out.text.push_str("\nstopped: this is what was done so far");
     }
 }

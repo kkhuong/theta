@@ -240,8 +240,6 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut json = json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
                      "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
                      "one_size": one, "unseparable": unsep, "bunching": bunching, "narrow_fold_flops": narrow});
-    if control::cancelled() {
-        json["cancelled"] = json!(true);
-    }
+    control::mark_stopped(&mut json, control::cancelled());
     Ok(Output { json, text })
 }

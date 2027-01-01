@@ -2,6 +2,7 @@
 //! into the preflop engine's settings (tree rules, postflop rules, locks, equity model, rake).
 
 use super::*;
+use theta_runtime::choice::Choice;
 use theta_study::spots::min_bet::MinBet;
 
 /// A calculation that starts on the flop, turn or river (HRC's "postflop
@@ -25,38 +26,34 @@ pub(super) struct SubtreeArgs {
 pub(super) const IR_BUCKETS: i32 = 16384;
 
 /// The abstraction of each street of a postflop calculation that starts on
-/// `street`, from the `abstraction` argument: one kind for all streets or
-/// three, of `perfect`, `strict`, `balanced`, `relaxed`, `ir`. Left out,
+/// `street`, from the `abstraction` argument. Left out,
 /// they are the ones HRC's wizard preselects (`gK`).
 pub(super) fn subtree_streets(arg: &AbstractionArg, street: usize) -> Result<Vec<StreetConfig>, String> {
-    let defaults = match street {
-        1 => ["strict", "balanced", "ir"],
-        2 => ["off", "strict", "balanced"],
-        _ => ["off", "off", "strict"],
-    };
-    let names: Vec<String> = match arg {
-        AbstractionArg::Unset => defaults.iter().map(|s| s.to_string()).collect(),
-        AbstractionArg::Default => defaults.iter().map(|s| s.to_string()).collect(),
-        AbstractionArg::Kinds(kinds) => kinds.to_vec(),
-        _ => return Err("a postflop calculation takes its abstractions by kind: perfect, strict, balanced, relaxed or ir".into()),
+    use SubtreeGroups::{Balanced, Ir, Off, Perfect, Relaxed, Strict};
+    let groups = match (arg, street) {
+        (AbstractionArg::Kinds(kinds), _) => *kinds,
+        (AbstractionArg::Unset | AbstractionArg::Default, 1) => [Strict, Balanced, Ir],
+        (AbstractionArg::Unset | AbstractionArg::Default, 2) => [Off, Strict, Balanced],
+        (AbstractionArg::Unset | AbstractionArg::Default, _) => [Off, Off, Strict],
+        (AbstractionArg::Classes | AbstractionArg::Sizes(_), _) => {
+            return Err(format!("a postflop calculation takes its abstractions by kind: {}", SubtreeGroups::names().join(", ")));
+        }
     };
     let mut streets = vec![StreetConfig { buckets: Some(169), id: None, effective: None }];
-    for (index, name) in names.iter().enumerate() {
-        let at = index + 1;
-        streets.push(if at < street || name == "off" {
-            StreetConfig::off()
-        } else if name == "ir" {
-            if at == 1 || street != 1 {
+    for (at, kind) in (1..).zip(groups) {
+        streets.push(match kind {
+            _ if at < street => StreetConfig::off(),
+            Off => StreetConfig::off(),
+            Ir if at == 1 || street != 1 => {
                 return Err("the ir abstraction is for the turn and river of a calculation that starts on the flop".into());
             }
-            let found = theta_preflop::abstraction::Registry::global().larger_than(at, 16000).map_err(|e| {
-                format!("{e}; without HRC's abstraction files use \"abstraction\": \"strict\", balanced or relaxed")
-            })?;
-            StreetConfig::new(IR_BUCKETS, &found.id)
-        } else if ["perfect", "strict", "balanced", "relaxed"].contains(&name.as_str()) {
-            StreetConfig::new(-1, name)
-        } else {
-            return Err(format!("unknown abstraction \"{name}\": perfect, strict, balanced, relaxed or ir"));
+            Ir => {
+                let found = theta_preflop::abstraction::Registry::global().larger_than(at, 16000).map_err(|e| {
+                    format!("{e}; without HRC's abstraction files use \"abstraction\": \"strict\", balanced or relaxed")
+                })?;
+                StreetConfig::new(IR_BUCKETS, &found.id)
+            }
+            Perfect | Strict | Balanced | Relaxed => StreetConfig::new(-1, kind.name()),
         });
     }
     Ok(streets)
@@ -184,13 +181,42 @@ pub(super) enum AbstractionArg {
     Classes,
     /// HRC's precomputed abstraction with this many buckets, per street: flop, turn, river.
     Sizes([i32; 3]),
-    /// A postflop calculation's, by kind ([`KINDS`]), per street.
-    Kinds([String; 3]),
+    /// A postflop calculation's, per street: flop, turn, river.
+    Kinds([SubtreeGroups; 3]),
     #[default]
     Unset,
 }
 
-const KINDS: [&str; 6] = ["perfect", "strict", "balanced", "relaxed", "ir", "off"];
+/// How the hands of a street share a strategy in a postflop calculation, by HRC's names.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum SubtreeGroups {
+    Perfect,
+    Strict,
+    Balanced,
+    Relaxed,
+    /// HRC's largest precomputed groups.
+    Ir,
+    Off,
+}
+
+impl Choice for SubtreeGroups {
+    const ALL: &'static [Self] = &[Self::Perfect, Self::Strict, Self::Balanced, Self::Relaxed, Self::Ir, Self::Off];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Perfect => "perfect",
+            Self::Strict => "strict",
+            Self::Balanced => "balanced",
+            Self::Relaxed => "relaxed",
+            Self::Ir => "ir",
+            Self::Off => "off",
+        }
+    }
+
+    fn unknown(word: &str) -> theta_runtime::error::Error {
+        theta_runtime::err!("unknown abstraction \"{word}\": default, classes, a number of buckets, or with a subtree {}", Self::names().join(", "))
+    }
+}
 
 /// `abstraction` as it is typed: a word, or the counts as text ("1024", "1024,256,256") or as numbers.
 #[derive(Deserialize)]
@@ -221,12 +247,13 @@ impl TryFrom<TypedAbstraction> for AbstractionArg {
             [_, _, _] => parts.try_into().expect("three"),
             _ => return Err("abstraction takes one for every street, or three for flop, turn and river".into()),
         };
-        if parts.iter().all(|p| KINDS.contains(&p.as_str())) {
-            return Ok(AbstractionArg::Kinds(parts));
+        if let [Ok(flop), Ok(turn), Ok(river)] = parts.each_ref().map(|part| part.parse()) {
+            return Ok(AbstractionArg::Sizes([flop, turn, river]));
         }
-        match parts.each_ref().map(|p| p.parse()) {
-            [Ok(flop), Ok(turn), Ok(river)] => Ok(AbstractionArg::Sizes([flop, turn, river])),
-            _ => Err(theta_runtime::err!("unknown abstraction \"{text}\": default, classes, a number of buckets, or with a subtree {}", KINDS.join(", "))),
+        let [flop, turn, river] = parts.each_ref().map(|part| SubtreeGroups::read(part));
+        match (flop, turn, river) {
+            (Ok(flop), Ok(turn), Ok(river)) => Ok(AbstractionArg::Kinds([flop, turn, river])),
+            _ => Err(SubtreeGroups::unknown(&text)),
         }
     }
 }
@@ -238,7 +265,7 @@ pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<Option<(Abstractio
     let registry = Registry::global();
     let sizes = match arg {
         AbstractionArg::Classes => return Ok(None),
-        AbstractionArg::Kinds(kinds) => return Err(format!("abstraction: {} is for a postflop calculation (subtree)", kinds[0])),
+        AbstractionArg::Kinds(kinds) => return Err(format!("abstraction: {} is for a postflop calculation (subtree)", kinds[0].name())),
         AbstractionArg::Default | AbstractionArg::Unset => None,
         AbstractionArg::Sizes(sizes) => Some(*sizes),
     };

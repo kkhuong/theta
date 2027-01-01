@@ -449,9 +449,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"});
-    if cancelled {
-        json["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut json, cancelled);
     Ok(Output { json, text })
 }
 

@@ -55,6 +55,7 @@ mod caps;
 pub mod min_bet;
 mod contents;
 pub use contents::{board_as_kept, unread};
+pub use runout::sizes_of;
 use contents::{Kept, Target};
 mod cfr_locks;
 pub mod cfr_parked;
@@ -865,7 +866,7 @@ impl CapsArgs {
     }
 }
 
-fn sizes_schema(what: &str) -> Value {
+pub fn sizes_schema(what: &str) -> Value {
     json!({"type": ["string", "number", "array"], "items": {"type": ["number", "string"]},
            "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.")})
 }

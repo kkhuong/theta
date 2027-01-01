@@ -179,7 +179,7 @@ fn unread_with(path: &str, at: &str, e: String) -> String {
     }
 }
 
-/// Refuses a file whose board was typed with commas: files from before 2027-01 kept it as typed.
+/// Refuses a file whose board was typed with commas, which Theta itself never writes.
 pub fn board_as_kept(board: &str) -> Result<(), theta_runtime::error::Error> {
     if board.contains(',') {
         return Err(said::earlier_theta("the board in Theta's own form (Kh7d2c)", "solve the spot again"));

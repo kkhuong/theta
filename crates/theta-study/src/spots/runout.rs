@@ -53,8 +53,9 @@ pub(super) fn as_saved(v: &Option<Value>) -> Option<Value> {
     }
 }
 
-/// Sizes (% of the pot) of a size list, and whether it offers the all-in.
-fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
+/// The sizes (% of the pot) of a list as it is typed ("33,75,a", 75 or [33, "a"]), and whether it offers the all-in: of every bet menu, for any number of
+/// players.
+pub fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
     let toks = size_tokens(v, what)?;
     let allin = toks.iter().any(|t| t == "a");
     let sizes = toks.iter().filter(|t| *t != "a").map(|t| t.parse::<f64>().map_err(|e| format!("{what}: {e}"))).collect::<Result<_, _>>()?;

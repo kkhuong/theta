@@ -180,7 +180,7 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
     // When it was measured last, and how long that took: no more than a tenth of the time goes into it.
     let (mut measured, mut cost) = (started, std::time::Duration::ZERO);
     for done in 1..=count {
-        if control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if control.is_cancelled() {
             return Ok(true);
         }
         solver.iterate(1)?;
@@ -560,9 +560,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;
     }

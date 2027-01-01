@@ -469,9 +469,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
-        if cancelled {
-            out["cancelled"] = json!(true);
-        }
+        theta_runtime::control::mark_stopped(&mut out, cancelled);
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
@@ -693,8 +691,8 @@ pub fn schema() -> Value {
     let menu = json!({
         "type": "object",
         "properties": {
-            "bet": {"type": ["array", "number"], "items": {"type": "number"}, "description": "bet sizes, % of the pot"},
-            "raise": {"type": ["array", "number"], "items": {"type": "number"}, "description": "raise sizes, % of the pot after calling"},
+            "bet": theta_study::spots::sizes_schema("Bets in % of the pot"),
+            "raise": theta_study::spots::sizes_schema("Raises in % of the pot after calling"),
             "allin": {"type": "boolean", "description": "always offer an all-in"}
         }
     });
