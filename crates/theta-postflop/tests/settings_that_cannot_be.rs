@@ -91,7 +91,7 @@ fn many_players_one_setting_at_a_time() {
         let build = |change: &dyn Fn(&mut many_tree::TreeConfig)| {
             let mut tree = good.clone();
             change(&mut tree);
-            many::Spot { tree: &tree, ranges: &ranges, payoff: &payoff }.game(Kind::Fast, 1 << 30, Some(false)).map(drop)
+            many::Spot { tree: &tree, ranges: &ranges, payoff: &payoff }.game(&theta_postflop::multiway::solver::Build::without_bunching(Kind::Fast, 1 << 30, Some(false))).map(drop)
         };
         build(&|_| ()).unwrap();
         let refused = |what: &str, why: &str, change: &dyn Fn(&mut many_tree::TreeConfig)| {

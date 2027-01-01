@@ -12,7 +12,7 @@ use theta_runtime::err;
 use crate::inputs::named;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use theta_preflop::abstraction::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use theta_preflop::abstraction::{build_subtree, AbstractionSet, Registry, RiverSuits, StreetConfig, SubtreeSpec};
 use theta_preflop::hands::combos;
 use theta_preflop::mc::Subtree;

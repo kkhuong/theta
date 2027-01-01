@@ -12,7 +12,7 @@
 //! Payoffs are theta's chips: the change of the player's stack, the pot counted to the winner.
 
 use theta_postflop::cards::parse_board;
-use theta_postflop::kernel::{CfrVariant, KernelOptions};
+use theta_postflop::kernel::KernelOptions;
 use theta_postflop::range::Range;
 use theta_postflop::tree::TreeConfig;
 use theta_postflop::Game;
@@ -196,7 +196,7 @@ fn every_cfr_variant_matches_the_lp_oracle() {
         })
         .collect();
     let mut failures = vec![];
-    for variant in CfrVariant::ALL {
+    for variant in theta_postflop::support::variants(theta_postflop::support::Solver::Cpu) {
         let mut g = game();
         g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: variant.last_iterate_only() });
         for _ in 0..3000 {

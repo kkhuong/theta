@@ -101,7 +101,7 @@ pub(super) fn check(a: &McOptions, solver: &McSolver) -> Result<(), Error> {
     // (A part before it may make the decision: a branch, a step. Those keep the copy.)
     match arg {
         RareSpotsArg::Opened(o) if !a.has_later_parts() => {
-            theta_study::rarespots::at(solver, branch::find_decision(solver, &o.node)?).map(drop)
+            theta_study::rarespots::at(solver, selection::decision(solver, &o.node)?).map(drop)
         }
         _ => theta_study::rarespots::at(solver, 0).map(drop),
     }
@@ -115,7 +115,7 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Answer
     let spots = match arg {
         RareSpotsArg::Every(_) => theta_study::rarespots::all(solver)?,
         RareSpotsArg::Opened(o) => {
-            theta_study::rarespots::at(solver, branch::find_decision(solver, &o.node)?)?
+            theta_study::rarespots::at(solver, selection::decision(solver, &o.node)?)?
         }
     };
     if spots.to_solve() > 0 {

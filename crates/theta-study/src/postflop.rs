@@ -541,10 +541,14 @@ pub fn study(args: &Value) -> Result<Output, String> {
             sentences.push(format!("Neither player has a nut advantage ({:.1}% and {:.1}% of the ranges at {:.0}%+ equity).", nut_share[0] * 100.0, nut_share[1] * 100.0, nut * 100.0));
         }
     }
-    if let Some(p) = actor {
-        let s = &sides[p];
-        let total: f64 = (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i]).sum();
-        let freq = |k: usize| -> f64 { (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i] * d.strategy[k][i]).sum::<f64>() / total.max(1e-12) };
+    let taken = actor.map(|p| {
+        let range: Vec<f64> = (0..N).map(|i| if cats[i].is_some() { sides[p].range[i] } else { 0.0 }).collect();
+        theta_postflop::settle::range_frequencies_by_row(&d.strategy, &range)
+    });
+    if let (Some(p), Some([])) = (actor, taken.as_deref()) {
+        sentences.push(format!("No hand of {} gets here.", names[p]));
+    } else if let (Some(p), Some(taken)) = (actor, &taken) {
+        let freq = |k: usize| -> f64 { taken[k] };
         let parts: Vec<String> = n.actions.iter().enumerate().filter(|(k, _)| freq(*k) >= crate::tolerances::WORTH_SAYING).map(|(k, x)| format!("{} {:.0}%", x.action.label, freq(k) * 100.0)).collect();
         sentences.push(format!("{} plays: {}.", names[p], parts.join(", ")));
         let pl = &players[p];
@@ -1542,7 +1546,7 @@ fn check_model(vm: &VillainModel, spot: &ReportSpot) -> Result<(), String> {
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
 fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String> {
-    use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
+    use theta_postflop::support::{refusal, Ask, Rows, Solver};
     use theta_runtime::choice::{self, Asked};
     let asked = match spot.storage.as_deref().map(Asked::<Storage>::read).transpose() {
         Ok(asked) => choice::named(asked),
@@ -1553,7 +1557,7 @@ fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String>
         Some(Storage::Compact | Storage::CompactAvg) => (Rows::Compact, false),
         Some(Storage::F32) | None => (Rows::F32, spot.low_memory != Some(true)),
     };
-    let method = Method::Two(theta_postflop::kernel::CfrVariant::DcfrPlus);
+    let method = theta_postflop::kernel::CfrVariant::DcfrPlus;
     refusal(&Ask { rows, sums, method, locks: true, trust: vm.partly_trusted().is_some(), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
@@ -1710,6 +1714,20 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A decision no hand gets to is explained as that, not as actions played 0 % of the time.
+    #[test]
+    fn no_hands_are_explained_as_none() {
+        let handle = "explained_without_hands";
+        crate::spots::solve(&json!({"handle": handle, "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ",
+            "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+        crate::spots::lock(&json!({"handle": handle, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+        let said = |line: &str| study(&json!({"handle": handle, "line": line})).unwrap().text;
+        let (without, with) = (said("bet 50, raise 60"), said("check"));
+        assert!(without.contains("No hand of OOP gets here.") && !without.contains("OOP plays"), "{without}");
+        assert!(with.contains("IP plays: ") && !with.contains("No hand of"), "{with}");
+        crate::spots::close(&json!({"handle": handle})).unwrap();
+    }
 
     /// A report says what its flops stopped by, also where the call says null: as each flop's own solve says it.
     #[test]

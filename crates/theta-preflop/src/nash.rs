@@ -521,7 +521,7 @@ impl EndSet {
         let next = AtomicUsize::new(0);
         let halted = AtomicBool::new(false);
         let work = |nested: bool| {
-            let before = fgs::set_nested(nested);
+            let _nested = fgs::nested_for_now(nested);
             let mut done: Vec<(usize, Result<Vec<f64>, String>)> = Vec::new();
             loop {
                 if stopped() {
@@ -535,7 +535,6 @@ impl EndSet {
                 let last = (first + BATCH).min(total);
                 done.extend((first..last).zip(valuation.end_many(setup, &states[first..last])));
             }
-            fgs::set_nested(before);
             done
         };
         let mut values: Vec<Option<Result<Vec<f64>, String>>> = (0..total).map(|_| None).collect();

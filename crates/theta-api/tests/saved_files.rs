@@ -304,10 +304,7 @@ fn a_three_way_file_names_its_rake() {
 fn three_and_four_players_round_trip_in_every_storage() {
     let d = theta_runtime::tempdir::TempDir::new("multiway-round-trip");
     for players in [3, 4] {
-        for (board, turn) in [("Kc Qd 7h 4s 2c", false), ("Ks 8d 4c 7h", true)] {
-            if turn && players == 4 {
-                continue; // (4-way showdowns by brute force: a turn takes minutes.)
-            }
+        for board in ["Kc Qd 7h 4s 2c", "Ks 8d 4c 7h"] {
             for storage in ["f32", "16bit", "low_memory"] {
                 let seats = [("A", "KK,QQ,AK"), ("B", "AA,KJ,98s"), ("C", "TT,22,87s"), ("D", "77,A5s")];
                 let args = |iterations: u32| {

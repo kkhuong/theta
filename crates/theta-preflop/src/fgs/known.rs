@@ -41,13 +41,7 @@ thread_local! {
 
 /// `build` with calculators that know the values of `known`, those of them that are worked out from the same.
 pub fn with_known<T>(known: Option<Arc<Known>>, build: impl FnOnce() -> T) -> T {
-    struct Back(Option<Arc<Known>>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            KNOWN.with(|k| *k.borrow_mut() = self.0.take());
-        }
-    }
-    let _back = Back(KNOWN.with(|k| k.replace(known)));
+    let _for_now = theta_runtime::scoped::for_now(&KNOWN, known);
     build()
 }
 

@@ -20,6 +20,7 @@ pub mod hh;
 pub mod matrix;
 pub mod preflop;
 /// Hand grading (theta-preflop `grade`, shared with theta-study's My Hands).
+use theta_runtime::amount::big_blinds_text;
 use theta_runtime::error::{invalid_arguments, Context, Error};
 use theta_runtime::err;
 pub use theta_preflop::grade as review;
@@ -693,15 +694,15 @@ fn text(v: &View) -> String {
             _ => "last level".into(),
         };
         o.push_str(&format!(
-            "{} · level {}/{}: {} · {next} · stacks you {} ({:.1}bb), theta {} ({:.1}bb){}{}\n",
+            "{} · level {}/{}: {} · {next} · stacks you {} ({}bb), theta {} ({}bb){}{}\n",
             t.name,
             t.level,
             t.levels,
             t.level_text,
             t.stacks.you,
-            t.stacks_bb.you,
+            big_blinds_text(t.stacks_bb.you),
             t.stacks.theta,
-            t.stacks_bb.theta,
+            big_blinds_text(t.stacks_bb.theta),
             if t.paused { " · PAUSED (u to resume)" } else { "" },
             t.winner.map_or(String::new(), |w| format!(" · MATCH OVER: {w} won")),
         ));

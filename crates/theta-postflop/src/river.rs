@@ -35,15 +35,7 @@ pub(super) fn fits(node: &Node) -> bool {
     if OFF.get() {
         return false;
     }
-    fn count(node: &Node, left: &mut usize) -> bool {
-        let Node::Action(a) = node else { return true };
-        let n = a.actions.len();
-        *left >= n && {
-            *left -= n;
-            a.children.iter().all(|c| count(c, left))
-        }
-    }
-    count(node, &mut crate::kernel::phase_rows())
+    crate::kernel::in_phase_rows(node, &|n| if let Node::Action(a) = n { Some(&a.children[..]) } else { None }, &mut crate::kernel::phase_rows())
 }
 
 /// A terminal to value: the opponent's reach at `reach` in `Scratch::rows`, the values to `out` in `Scratch::vals`.

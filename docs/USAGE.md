@@ -67,6 +67,9 @@ operation directly. Add `--json` for machine-readable output.
 - **Cards and boards:** rank then suit, no spaces: `"AsKd"`, board `"As9c7h"`.
 - **Actions** (preflop solver): `F` fold, `X` check, `C<chips>` call, `R<chips>` raise *to* that total for the street.
   A decision is named by the actions before it: `"[]"` is the first, `"[R1200, C1150]"` after a raise and a call.
+  An all-in is named by what can be called: with 1,100 behind against 900 it is `R900`, and the 200 nobody can call stay out of the pot and of `eqr`; in
+  the `table` that player's `all_in` is false, as 200 are left. Files from before 2027-01-01 (and HRC's) may say `R1100`. Both names, and any amount
+  between, mean the same all-in wherever an action is named: `locks`, `nodes`, `add_branch`, `plots`, exports.
 - **Hand classes:** 169 per-hand arrays use cell order `pair = 14*rank`, `suited = 13*high + low`,
   `offsuit = 13*low + high`, ranks 2=0 .. A=12 (22 is 0, AA is 168). Per-combo arrays have 1326 entries, cards
   `rank*4 + suit` (c d h s), combo `hi*(hi-1)/2 + lo` (the same order as GTO Wizard's).
@@ -376,7 +379,9 @@ The depth for a number of players: `fgs_depth`. FGS's order of work and speed: Â
     theta nash --cash wa-1-3 --stacks 300,300,300,300,300,300 ...    # Washington $1-$3 preset
     theta nash ... --rake 0.05,3 --rake-type nfnd                    # 5% up to 3 chips, no flop no drop
 
-- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`.
+- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`. The cap is the hand's. With side pots Theta
+  takes it from the main pot first, then from the next ones what the cap leaves. That is a choice, as card rooms publish no one rule: GTOpen shares a
+  capped rake among the pots by their size. The total is the same; its way costs the winner of the main pot less and the winner of a side pot more.
 - **Straddles:** `straddle`: `off`, `single`, `double`, `button`.
 - **Splash pots:** `splash` (chips; `--splash`): dead money from the house, won by the hand's winner and raked with
   the pot (section 5, "Splash pots").
@@ -932,6 +937,7 @@ at the node, before and after):
   one). Those decisions are listed in `held`.
 - `all_runouts`: the same nodelock (or `unlock`) at this action line under every turn and river card, not only the
   cards of the line (Pio's `lock_line` / `unlock_line`; every runout must have the line). Not with `fit: "exploit"`.
+  With `frequency`, a card on which the player to act has no hand left is left out (`runouts_without_hands`).
 - `unlock_all` removes every nodelock postflop_lock set (and, after `upi` commands on the spot, theirs); a player
   model stays (postflop_play_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
   postflop_incentives call: every decision it changed, earlier play held included), `undo` with `line` that
@@ -1741,7 +1747,7 @@ differs from itself with other rounding (action frequencies near the root 0.3 vs
 
 ## 10. Multiway postflop solving
 
-Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way ICM only with small ranges): the postflop
+Exact-cards postflop solving for 3-way pots (2-way and 4-way work too): the postflop
 engine's 3-player mode, `theta_postflop::multiway` ([reference/multiway.md](reference/multiway.md) has the full
 schema, algorithm and limits; it was the crate theta-multiway until refactor phase 2). No card
 abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
@@ -1864,8 +1870,8 @@ Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet s
 M3 Pro, a rainbow one ~3.5x that, `results/engine2_2026-12-14.md`;
 two sizes on a rainbow flop need ~11 GB); ICM solves
 take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks; tournament solves from the flop or turn made
-before 2026-12-24 with it on were wrong and need solving again, docs/reference/multiway.md); 4-way chip-EV pots use an exact
-conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
+before 2026-12-24 with it on were wrong and need solving again, docs/reference/multiway.md); 4-way pots are exact too (a river with 350-590 combos a player: 1.2 s for 50 iterations for chips, about 20 s under ICM, on 4 cores),
+on the CPU only. Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges
 

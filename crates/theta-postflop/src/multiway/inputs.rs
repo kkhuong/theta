@@ -5,8 +5,7 @@ use crate::tree_error::TreeError;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use super::payoff::PayoffModel;
-use super::showdown::Kind;
-use super::solver::Game;
+use super::solver::{Build, Game};
 use super::tree::{Caps as TreeCaps, StreetMenu, TreeConfig};
 use crate::cards::{card_str, parse_board, Card};
 use crate::inputs::named;
@@ -147,8 +146,7 @@ pub struct Spot<'a> {
 }
 
 impl Spot<'_> {
-    /// `compress`: as `Game::new_with`.
-    pub fn game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, Error> {
+    pub fn game(&self, how: &Build) -> Result<Game, Error> {
         let (t, n) = (self.tree, self.tree.stacks.len());
         check(t)?;
         if t.pot <= 0 || t.chip <= 0 || t.stacks.iter().any(|s| *s < 0) {
@@ -159,7 +157,7 @@ impl Spot<'_> {
         }
         let names: Vec<String> = (1..=n).map(|p| format!("player {p}")).collect();
         crate::inputs::weights(&names.iter().map(String::as_str).collect::<Vec<_>>(), &self.ranges.iter().map(Vec::as_slice).collect::<Vec<_>>())?;
-        Game::new_with(self.tree.clone(), self.ranges, self.payoff, kind, max_memory, compress)
+        Game::build(self.tree.clone(), self.ranges, self.payoff, how)
     }
 }
 

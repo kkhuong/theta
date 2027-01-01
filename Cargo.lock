@@ -4466,7 +4466,6 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",
@@ -4485,7 +4484,6 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -4507,7 +4505,6 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -4527,6 +4524,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "zstd",
 ]
 

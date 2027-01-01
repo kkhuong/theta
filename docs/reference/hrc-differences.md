@@ -17,7 +17,7 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   about the node limit of HRC Classic. Its `counts` are HRC's "Tree Statistics", the nodes of
   the tree the engine builds; its `decisions` are the nodes of the preview, of which there can
   be more (`preview_decisions`): see "Operations behind the interface". Run as a job and cancelled, it stops a Future Game
-  Simulation that is under way (`theta_preflop::fgs::set_stop`) and fails with "the equity
+  Simulation that is under way (`theta_preflop::fgs::stop_for_now`) and fails with "the equity
   calculation was stopped"; HRC's "Calculating Equity Model" job is cancelled the same way.
   No other operation stops its equity model.
 - **`change_abstraction` and `add_postflop_data`** work on a file and report numbers of
@@ -453,6 +453,11 @@ HRC's own bugs that Theta does not have: what HRC does, and what Theta ("the por
   least the last full raise, and the next raise is by at least that much over the largest bet. By HRC's rule an all-in is measured against the last
   full raise, so a player who called a first short all-in may raise over a second one that completes it. Trees HRC saved, with raises only its
   rule allows, open and go on as they are. `results/tda_raises_2026-12-24` says how to undo it.
+- **All-ins for more than anybody can call** (both preflop engines, tree scripts, results). With 1,100 behind against 900, HRC's all-in is the whole 1,100: the 200 nobody can call are
+  in the pot, in the stack-to-pot ratio and in the sizes a script works out from them, and the player has nothing left. Theta's all-in is 900: the pot is what is
+  played for, and he keeps 200. He is all-in all the same (`isPlayerAllIn`, `countPlayersAllIn`, `all_in` of a result's `table`). HRC has one case where it
+  says the opposite: a raise typed as just 900 is the same all-in, and HRC counts him as live. Trees, decisions and money at the end are the same under both. A
+  name with any amount from 900 to 1,100 finds the action. `BettingState::is_all_in`, `Position::max_raise`.
 - **A hand whose every action is nodelocked** (Monte Carlo, since 2026-12-22). HRC explores it: now and then the hand takes a random action
   (0.6 % of the deals at 20,000 visits), and the others learn against that. Now it plays its nodelock.
 - **The last bit of the equity tables.** HRC's all-in tables are not always the correctly rounded quotient of the counted boards: 42 % of the three-way
