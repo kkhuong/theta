@@ -55,10 +55,11 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
+- going through every decision of a player in a solved tree, with both players' reach and average play, and locking there: `theta-postflop/src/decisions.rs: lock_decisions, SolvedDecision, unlock_decisions`; what the locks cost: `theta-postflop/src/estimate.rs: decision_lock_bytes`
 - EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: best_values`
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
-- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
+- a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, decisions.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs

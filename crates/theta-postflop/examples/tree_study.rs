@@ -710,20 +710,20 @@ fn run(args: &[String]) {
                 trace: false,
             };
             let nh = f.t.hands[p].len();
-            // The model function is called from the walk's threads (`lock_player_with` walks the deals in parallel): the
+            // The function is called from the walk's threads (`lock_decisions` walks the deals in parallel): the
             // translator (its cache and counts) behind a lock.
             let shared = Mutex::new(tr);
             let locked = f
-                .lock_player_with(p, &|_| false, &|n, _avg, _reach| {
+                .lock_decisions(p, &|_| false, &|d| {
                     let mut tr = shared.lock().unwrap();
-                    match tr.rows(n.path, p, n.tokens, nh) {
+                    match tr.rows(d.path, p, d.tokens, nh) {
                         Ok(r) => {
                             tr.mapped += 1;
                             (Some(r), ())
                         }
                         Err(why) => {
                             if tr.fallbacks < 3 {
-                                eprintln!("  left at the reference strategy: {} ({why})", n.path);
+                                eprintln!("  left at the reference strategy: {} ({why})", d.path);
                             }
                             tr.fallbacks += 1;
                             (None, ())
@@ -738,7 +738,7 @@ fn run(args: &[String]) {
                              "left_at_reference_strategy": tr.fallbacks, "opponent_br_chips": br[1 - p]}));
             // Back to F's own strategy: locks off, F's numbers from the snapshot (a fresh build if the locks expanded the
             // suit-isomorphic tree).
-            f.unlock_player(p, &|_| false);
+            f.unlock_decisions(p, &|_| false);
             if !f.is_isomorphic() {
                 f = build(spot, &full_t, c16);
             }

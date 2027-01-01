@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
-use theta_postflop::solver::model_lock::{ModelFit, ModelNode};
+use theta_postflop::solver::decisions::{Answer, SolvedDecision};
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetCaps, StreetSizes, TreeConfig};
 use theta_postflop::Game;
@@ -95,19 +95,19 @@ fn spot(name: &str) -> TreeConfig {
 
 /// The model: a third of every bet, raise and call to the first action; free where the decision faces a raise
 /// (`free`), as a model without raise numbers leaves it.
-fn model(free: bool) -> impl Fn(&ModelNode, &[f32], &[f32]) -> ModelFit<()> + Sync {
-    move |n, avg, _| {
-        let bets = n
+fn model(free: bool) -> impl Fn(&SolvedDecision) -> Answer<()> + Sync {
+    move |d| {
+        let bets = d
             .line
             .iter()
-            .filter(|x| x.2 == n.board_len && x.1.starts_with('b'))
+            .filter(|x| x.board_len == d.board.len() && x.token.starts_with('b'))
             .count();
         if free && bets >= 2 {
             return (None, ());
         }
-        let k = n.tokens.len();
-        let nh = avg.len() / k;
-        let mut st = avg.to_vec();
+        let k = d.tokens.len();
+        let nh = d.reach.len();
+        let mut st = d.strategy.to_vec();
         for h in 0..nh {
             for i in 1..k {
                 let x = st[i * nh + h] / 3.0;
@@ -207,7 +207,7 @@ fn main() {
             let prepare = || {
                 let mut g = equilibrium();
                 let m = model(case == "partial");
-                g.lock_player_with(1 - HERO, &|_| false, &m).unwrap();
+                g.lock_decisions(1 - HERO, &|_| false, &m).unwrap();
                 if case == "trust_after_br" {
                     // As the reports' villain_model does: the hero's exact best response to the model first.
                     g.install_best_response(HERO).unwrap();

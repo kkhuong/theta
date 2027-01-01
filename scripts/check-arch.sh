@@ -259,7 +259,7 @@ done
 for spec in \
   "fn fit(|a model fit (theta-study models)" \
   "fn tilt(|raise corrections (theta-study models::corrections)" \
-  "lock_player_with|play-as-model locking (theta-study models::postflop)" \
+  "lock_decisions(|play-as-model locking (theta-study models::postflop)" \
   "struct ExactGame|Play's exact re-solve (theta-play)" \
   "fn range_vs_best_response(|nash's node plots (theta-study plots)" \
   "fn filter_by_edge(|Filter by Edge (theta-study rangeev)"; do

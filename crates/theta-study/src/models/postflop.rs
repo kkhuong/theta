@@ -25,6 +25,7 @@ use super::profile::{name_of, named as called, Number, Profile, Stat};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use theta_postflop::solver::decisions::{ActionValues, PastAction, SolvedDecision};
 use theta_postflop::Game;
 
 /// "oop" -> 0, "ip" -> 1.
@@ -54,20 +55,19 @@ fn street_name(board_len: usize) -> &'static str {
 }
 
 /// The kind of a decision (`STATS`) from the line before it.
-fn kind_of(player: usize, board_len: usize, line: &[(usize, String, usize)], first_street: usize, aggressor: Option<usize>) -> &'static str {
+fn kind_of(player: usize, board_len: usize, line: &[PastAction], first_street: usize, aggressor: Option<usize>) -> &'static str {
     // The last raiser of the street before this one.
     let before = if board_len == first_street {
         aggressor
     } else {
-        let prev: Vec<&(usize, String, usize)> = line.iter().filter(|x| x.2 == board_len - 1).collect();
-        prev.iter().rev().find(|x| x.1.starts_with('b')).map(|x| x.0)
+        line.iter().rev().find(|x| x.board_len == board_len - 1 && x.token.starts_with('b')).map(|x| x.player)
     };
-    let here: Vec<&(usize, String, usize)> = line.iter().filter(|x| x.2 == board_len).collect();
-    let bets = here.iter().filter(|x| x.1.starts_with('b')).count();
+    let here: Vec<&PastAction> = line.iter().filter(|x| x.board_len == board_len).collect();
+    let bets = here.iter().filter(|x| x.token.starts_with('b')).count();
     match bets {
         0 => match before {
             Some(q) if q == player => "cbet",
-            Some(q) if !here.iter().any(|x| x.0 == q) => "lead",
+            Some(q) if !here.iter().any(|x| x.player == q) => "lead",
             _ => "stab",
         },
         1 => "vs_bet",
@@ -357,7 +357,7 @@ pub struct Decision<'a> {
     pub avg: &'a [f32],
     pub reach: &'a [f32],
     pub groups: &'a [u8],
-    pub worth: &'a theta_postflop::solver::model_lock::Worth,
+    pub worth: &'a ActionValues,
     /// EVs this close are the same to the solve (`worth`'s units).
     pub band: f64,
     /// The hands that never fold (empty: none).
@@ -585,12 +585,13 @@ pub fn lock_model(
     let band = if how != Fit::Scale { game.gains(theta_runtime::gains::Rule::Worst, true).gain.iter().fold(0.0f64, |m, &g| m.max(g)) } else { 0.0 };
     // The fit of one decision, on many threads at once (theta-postflop walks the deals in parallel): it keeps no
     // counters, its tally goes in the note and is counted below in walk order.
-    let f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> (Option<Vec<f32>>, Tally) {
-        let street = street_name(n.board_len);
+    let f = |n: &SolvedDecision| -> (Option<Vec<f32>>, Tally) {
+        let (avg, reach, board_len) = (n.strategy, n.reach, n.board.len());
+        let street = street_name(board_len);
         if streets.is_some_and(|s| !s.iter().any(|x| x == street)) {
             return (None, Tally::Skipped);
         }
-        let kind = kind_of(n.player, n.board_len, n.line, first_street, aggressor);
+        let kind = kind_of(n.player, board_len, n.line, first_street, aggressor);
         let (agg_key, fold_key, size_key) = keys_of(kind);
         let t_agg = stat(street, agg_key);
         let t_fold = fold_key.and_then(|k| stat(street, k));
@@ -607,16 +608,16 @@ pub fn lock_model(
                 (pa - want).abs().total_cmp(&(pb - want).abs())
             })
         });
-        let kept = if n.board_len == 5 && groups.contains(&2) {
-            theta_postflop::unbeaten::unbeaten(n.board, &hands[0], hands[1].iter().zip(n.other).map(|(&h, &w)| (h, w as f64)))
+        let kept = if board_len == 5 && groups.contains(&2) {
+            theta_postflop::unbeaten::unbeaten(n.board, &hands[0], hands[1].iter().zip(n.other_reach).map(|(&h, &w)| (h, w as f64)))
         } else {
             Vec::new()
         };
         let (agg, fold) = (t_agg.map(|x| x.value), t_fold.map(|x| x.value));
         let decision = |worth| Decision { avg, reach, groups: &groups, worth, band, kept: &kept };
         let rows = match (how, fold) {
-            (Fit::Ev, _) => fit_ev(&decision(&(n.worth)()), agg, fold, size),
-            (Fit::Folds, Some(f)) if groups.contains(&2) => fit_folds(&decision(&(n.worth)()), agg, f, size),
+            (Fit::Ev, _) => fit_ev(&decision(&(n.action_values)()), agg, fold, size),
+            (Fit::Folds, Some(f)) if groups.contains(&2) => fit_folds(&decision(&(n.action_values)()), agg, f, size),
             _ => fit(avg, reach, nh, &groups, agg, fold, size, &kept),
         };
         // How far short of the model's folds they leave it.
@@ -637,16 +638,16 @@ pub fn lock_model(
                 let chips = |i: usize| (n.tokens[i][1..].parse::<f64>().unwrap_or(0.0) - max) / root_pot * 100.0;
                 let (noise, stake) = g.from_noise(chips);
                 let of = |x: f64| (x * 1e4).round() / 1e2;
-                if n.board_len == first_street && stake >= THIN_STAKE_PCT {
+                if board_len == first_street && stake >= THIN_STAKE_PCT {
                     let sizes = g.sizes.iter()
                         .map(|&(i, a, b)| NoisySize { pct_pot: pct_of(&n.tokens[i], n.player, n.pot, n.invested).round(), solved_pct: of(a), model_pct: of(b), from_noise: noise.contains(&i) })
                         .collect();
-                    let line: Vec<(&str, usize)> = n.line.iter().map(|x| (x.1.as_str(), x.2)).collect();
+                    let line: Vec<(&str, usize)> = n.line.iter().map(|x| (x.token.as_str(), x.board_len)).collect();
                     named = Some(Box::new(NoisyDecision {
-                        decision: decision_name(n.player, &line, n.board_len), action: if kind.starts_with("vs_") { "raises" } else { "bets" },
+                        decision: decision_name(n.player, &line, board_len), action: if kind.starts_with("vs_") { "raises" } else { "bets" },
                         solved_pct: of(g.solved), told_pct: of(t.value), reach: (g.reach * 1e3).round() / 1e3, sizes, set: size_key,
                     }));
-                } else if n.board_len > first_street && !noise.is_empty() {
+                } else if board_len > first_street && !noise.is_empty() {
                     let sum = |f: fn(&(usize, f64, f64)) -> f64| g.sizes.iter().filter(|x| noise.contains(&x.0)).map(f).sum::<f64>();
                     later = Later { stake: (stake * n.runouts) as f32, weight: (g.reach * n.runouts) as f32, solved: sum(|x| x.1) as f32, fitted: sum(|x| x.2) as f32 };
                 }
@@ -654,7 +655,7 @@ pub fn lock_model(
         }
         (Some(rows), Tally::Locked { kind, street, named, later, short })
     };
-    let notes = game.lock_player_with(p, keep, &f)?;
+    let notes = game.lock_decisions(p, keep, &f)?;
     // Sorted: the JSON lists the kinds in one order on every run (a HashMap's order changed from process to process).
     let mut by_kind: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut free = 0usize;
@@ -764,7 +765,7 @@ fn size_warning(noise: &Noise) -> String {
 
 /// What the fit did at one decision (`lock_model`'s note): outside the streets asked for, no number for it (left
 /// free), or locked. One is kept for every decision until the walk ends: small (no text; the memory plan counts it,
-/// theta-postflop `estimate::model_lock_bytes`).
+/// theta-postflop `estimate::decision_lock_bytes`).
 enum Tally {
     Skipped,
     Free,
@@ -785,7 +786,7 @@ fn keys_of(kind: &'static str) -> (Stat, Option<Stat>, Stat) {
 
 /// Removes the model's locks of player `p` (the paths `keep` names stay); how many decisions were unlocked.
 pub fn unlock_model(game: &mut Game, p: usize, keep: &dyn Fn(&str) -> bool) -> usize {
-    game.unlock_player(p, keep)
+    game.unlock_decisions(p, keep)
 }
 
 #[cfg(test)]
@@ -833,7 +834,7 @@ mod tests {
 
     #[test]
     fn kinds_of_decisions() {
-        let l = |v: &[(usize, &str, usize)]| v.iter().map(|x| (x.0, x.1.to_string(), x.2)).collect::<Vec<_>>();
+        let l = |v: &[(usize, &str, usize)]| v.iter().map(|&(player, token, board_len)| PastAction { player, token: token.into(), board_len }).collect::<Vec<_>>();
         // Flop, IP raised preflop: OOP's first decision is a lead spot, IP's after a check a c-bet.
         assert_eq!(kind_of(0, 3, &l(&[]), 3, Some(1)), "lead");
         assert_eq!(kind_of(1, 3, &l(&[(0, "c", 3)]), 3, Some(1)), "cbet");

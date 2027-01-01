@@ -701,15 +701,15 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         let nh = f.t.hands[p].len();
         let shared = Mutex::new(tr);
         let locked = f
-            .lock_player_with(p, &|_| false, &|n, avg, _reach| {
-                if flop_only.is_some() && n.board_len > 3 {
+            .lock_decisions(p, &|_| false, &|d| {
+                if flop_only.is_some() && d.board.len() > 3 {
                     return (None, ());
                 }
                 if own {
-                    return (Some(avg.to_vec()), ());
+                    return (Some(d.strategy.to_vec()), ());
                 }
                 let mut tr = shared.lock().unwrap();
-                match tr.rows(n.path, p, n.tokens, nh) {
+                match tr.rows(d.path, p, d.tokens, nh) {
                     Ok(r) => { tr.mapped += 1; (Some(r), ()) }
                     Err(_) => { tr.fallbacks += 1; (None, ()) }
                 }
@@ -725,7 +725,7 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         info.push(json!({"gap_pct_pot": [(br[0] - ev[0]) / f.cfg.pot * 100.0, (br[1] - ev[1]) / f.cfg.pot * 100.0],
                          "player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.locked.len(), "translated": tr.mapped,
                          "left_at_reference_strategy": tr.fallbacks}));
-        f.unlock_player(p, &|_| false);
+        f.unlock_decisions(p, &|_| false);
         if !f.is_isomorphic() {
             *f = build(spot, rich_cfg.clone(), low);
         }

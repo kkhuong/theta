@@ -38,7 +38,7 @@ pub fn clear_pios(game: &mut Game) {
     walk(&mut game.root);
 }
 
-/// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, a player model's too).
+/// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, `Game::lock_decisions`).
 pub fn has_nodelocks(game: &Game) -> bool {
     fn walk(n: &Node) -> bool {
         match n {

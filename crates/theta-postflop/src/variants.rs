@@ -244,7 +244,7 @@ impl Game {
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its
     /// strategy sums (no copy), so every reader of `strat_sum` (`average`) reads the last
     /// iterate. `iterate` moves them back first (DCFR's negative regrets are then 0). Nodelocked hands get their rows here: their regrets need not hold
-    /// them (a player model put on an opened file, a hero whose regrets start from nothing), and a reader of parked rows does not ask for the nodelock.
+    /// them (every decision of a player locked on an opened file, a hero whose regrets start from nothing), and a reader of parked rows does not ask for the nodelock.
     pub fn park_last_iterate(&mut self) {
         if !self.last_iterate || self.parked {
             return;
@@ -1538,7 +1538,7 @@ mod tests {
         assert_eq!(g.storage_bytes(), full);
     }
 
-    /// Parked rows are what every reader takes, so they hold the nodelocked hands' rows whatever the regrets held: a player model put on a game that
+    /// Parked rows are what every reader takes, so they hold the nodelocked hands' rows whatever the regrets held: locks put on every decision of a player in a game that
     /// was not parked (an opened file), and a hero with a nodelock of his own whose regrets start from nothing (2026-12-26: both kept other rows, and the
     /// EVs were of another strategy than the best responses). Low memory and the compact storage; the measure is the lock itself.
     #[test]
@@ -1567,12 +1567,12 @@ mod tests {
                 g.iterate();
             }
             // As an opened file is: not parked. IP's turn decisions play their first action half the time, the last one the other half.
-            g.lock_player_with(1, &|_| false, &|n, avg, _| {
-                if n.board_len == 5 {
+            g.lock_decisions(1, &|_| false, &|d| {
+                if d.board.len() == 5 {
                     return (None, ());
                 }
-                let (k, nh) = (n.tokens.len(), avg.len() / n.tokens.len());
-                let mut st = vec![0f32; avg.len()];
+                let (k, nh) = (d.tokens.len(), d.reach.len());
+                let mut st = vec![0f32; d.strategy.len()];
                 for h in 0..nh {
                     st[h] += 0.5;
                     st[(k - 1) * nh + h] += 0.5;
