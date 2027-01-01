@@ -12,7 +12,7 @@ pub fn of_hand(gains: &[f64], pot: f64, iterations: u64, target: Option<f64>) ->
     Quality::of(Measured {
         gain: (iterations > 0).then(|| Gain { target_pct: target, ..Gain::counted(Of::Hand, largest) }),
         pot_value: Some(pot),
-        not_good: missed.into_iter().collect(),
+        not_good: missed.into_iter().chain((iterations == 0).then(NotGood::not_solved)).collect(),
         to_do: Some(ToDo { what: Do::SolveOn, text: format!("Solve on to {} of the pot", pct(GOOD_GAIN_PCT)), accuracy: Some(GOOD_GAIN_PCT), iterations: None }),
         ..Measured::default()
     })

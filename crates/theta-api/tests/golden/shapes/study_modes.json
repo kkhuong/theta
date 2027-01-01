@@ -193,7 +193,7 @@
         }
       },
       "text": "string",
-      "to_do?": {
+      "to_do": {
         "accuracy": "number",
         "do": "string",
         "text": "string"

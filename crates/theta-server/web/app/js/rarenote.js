@@ -4,7 +4,8 @@
 import { h, dialog, toast } from './ui.js';
 import { markOf, unsolvedText } from './rarespots.js';
 
-/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. */
+/** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes.
+ *  @param {string} seat @param {string} taken @param {object} hook */
 async function study(seat, taken, hook) {
   const v = await dialog({
     title: 'How to study this line',
@@ -16,15 +17,23 @@ async function study(seat, taken, hook) {
   if (window.dispatchEvent(asked)) toast(`Player models: give ${seat} a model that takes "${taken}", then solve again`);
 }
 
-/** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action. */
+/** The class of a note, with its mark's (`rarespots.js` markOf; null: none), and the mark in words. @param {ReturnType<typeof markOf>} mark */
+export const noteClass = (mark) => `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
+/** @param {ReturnType<typeof markOf>} mark */
+export const markLine = (mark) => (mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null);
+
+/** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action.
+ *  @param {import('./rarespots.js').Marked & { player: number, study?: { hook: object } }} node @param {import('./rarespots.js').SeatNames} seats
+ *  @param {(path: string, token: string) => string} labelAt */
 export function rareNote(node, seats, labelAt) {
   const led = node.led_off;
   const taken = led ? labelAt(led.at, led.action) : '';
   const mark = markOf(node, seats, taken);
   const missing = unsolvedText(node, seats[node.player]);
+  const hook = node.study?.hook;
   if (!mark && !missing) return null;
-  return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
-    mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
+  return h('div', { class: noteClass(mark), role: 'note' },
+    markLine(mark),
     missing ? h('p', null, missing) : null,
-    mark && led && node.study ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, node.study.hook) }, 'How to study this line')) : null);
+    mark && led && hook ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, hook) }, 'How to study this line')) : null);
 }

@@ -5,58 +5,71 @@ import { run } from './api.js';
 import { h, clear, runJob, toast, problemEl } from './ui.js';
 import { pct } from './simsmodel.js';
 import { qualityNote } from './qualitynote.js';
-import { exactText, markHere, solvedOnLines, movedActions, canSolveOn } from './fromheremodel.js';
+import { exactText, markHere, solvedOnLines, movedActions } from './fromheremodel.js';
+import { markLine, noteClass } from './rarenote.js';
+
+/** What postflop_accuracy_at answers. @typedef {{ here: import('./fromheremodel.js').Here, can_solve_on: boolean }} At */
 
 /**
- * @param {{ handle: string, off: () => string, onSolved: (answer: object) => Promise<void> }} o
+ * @param {{ handle: string, off: () => string, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
  *   off: why nothing can be solved now ('': it can); onSolved: the spot has other strategies from this decision on
- * @returns {{ note: (node: object) => HTMLElement|null, dispose: () => void }}
+ * @returns {{ note: (node: import('./simsmodel.js').PostNode) => HTMLElement|null, dispose: () => void }}
  */
 export function createFromHere({ handle, off, onSolved }) {
-  const read = new Map(); // path -> the answer of postflop_accuracy_at, or its promise
-  const did = new Map(); // path -> the last answer of postflop_solve_on
+  /** @type {Map<string, Promise<At>>} */
+  const read = new Map(); // by path: postflop_accuracy_at's answer
+  /** The last answer and where: another one changes the decisions before and after it too. @type {{ path: string, answer: import('./fromheremodel.js').SolvedOn } | null} */
+  let last = null;
+  /** @type {{ cancel: () => unknown } | null} */
   let job = null;
 
+  /** @param {string} path */
   function accuracyAt(path) {
-    if (!read.has(path)) {
-      const p = run('postflop_accuracy_at', { handle, line: path });
-      read.set(path, p);
-      p.catch(() => read.delete(path));
-    }
-    return read.get(path);
+    const kept = read.get(path);
+    if (kept) return kept;
+    const p = run('postflop_accuracy_at', { handle, line: path });
+    read.set(path, p);
+    p.catch(() => read.delete(path));
+    return p;
   }
 
-  async function solveOn(path, el) {
-    const why = off();
+  /** @param {{ path: string, raw: { quality: import('./qualitymodel.js').Quality } }} node @param {HTMLElement} el @param {At} at */
+  async function solveOn(node, el, at) {
+    const why = job ? 'Another solve is running.' : off();
     if (why) { toast(why); return; }
-    job = runJob('postflop_solve_on', { handle, line: path });
-    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => job?.cancel() }, 'Stop'));
+    const solve = runJob('postflop_solve_on', { handle, line: node.path });
+    job = solve;
+    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => solve.cancel() }, 'Stop'));
     try {
-      const r = await job.promise;
-      did.set(path, r);
-      if (r.ending === 'put_in') read.clear();
+      const answer = await solve.promise;
+      last = { path: node.path, answer };
+      if (answer.ending === 'put_in') read.clear();
       job = null;
-      await onSolved(r);
+      await onSolved(answer);
     } catch (e) {
       job = null;
-      clear(el, problemEl(e, { small: true }));
+      draw(el, node, at);
+      el.append(problemEl(e, { small: true }));
     }
   }
 
-  function draw(el, node, here) {
-    const exact = exactText(here);
-    const mark = markHere(here);
-    const r = did.get(node.path);
-    el.className = `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
+  /** @param {HTMLElement} el @param {{ path: string, raw: { quality: import('./qualitymodel.js').Quality } }} node @param {At} at */
+  function draw(el, node, at) {
+    const exact = exactText(at.here);
+    const mark = markHere(at.here);
+    const r = last?.path === node.path ? last.answer : null;
+    el.className = noteClass(mark);
     const moved = r?.ending === 'put_in' ? movedActions(r) : [];
+    // (What was put in says its accuracy itself.)
     clear(el,
       // (The first decision's is the whole hand's: the page says it. What is rare here is said below.)
       r || node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, not_good: [], to_do: null }),
-      mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
-      r ? solvedOnLines(r).map((t) => h('p', null, t)) : h('p', { title: exact.tip }, exact.text),
+      markLine(mark),
+      r ? solvedOnLines(r).map((t) => h('p', null, t)) : null,
+      r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),
       moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
-      canSolveOn(node.street) && !r ? h('p', null, h('button', {
-        type: 'button', class: 'rare-btn', onclick: () => solveOn(node.path, el),
+      at.can_solve_on && (!r || r.ending === 'cancelled') ? h('p', null, h('button', {
+        type: 'button', class: 'rare-btn', onclick: () => solveOn(node, el, at),
         title: 'Makes the play from this decision on very exact, usually in about a second. Everything before it stays as it is.',
       }, 'Solve on from here')) : null);
   }
@@ -65,7 +78,7 @@ export function createFromHere({ handle, off, onSolved }) {
     note(node) {
       if (node?.type !== 'decision') return null;
       const el = h('div', { class: 'rare-note', role: 'note' }, h('p', null, 'How exact is this spot…'));
-      accuracyAt(node.path).then((a) => draw(el, node, a.here)).catch((e) => clear(el, h('p', null, `How exact this spot is: ${e.message}`)));
+      accuracyAt(node.path).then((a) => draw(el, node, a)).catch((e) => clear(el, h('p', null, `How exact this spot is: ${e.message}`)));
       return el;
     },
     dispose: () => job?.cancel(),

@@ -965,7 +965,7 @@
         "stale": "incentives changed without a solve: solve again (postflop_resolve)",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
@@ -980,13 +980,13 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
         "1 decision(s) with incentives"
       ]
     },
@@ -1007,7 +1007,7 @@
         "stale": "incentives changed without a solve: solve again (postflop_resolve)",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
@@ -1022,13 +1022,13 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
         "1 decision(s) with incentives"
       ]
     },
@@ -1040,7 +1040,7 @@
         "stale": "incentives changed without a solve: solve again (postflop_resolve)",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
@@ -1055,13 +1055,13 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
         "0 decision(s) with incentives"
       ]
     },
@@ -1073,7 +1073,7 @@
         "stale": "incentives changed without a solve: solve again (postflop_resolve)",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+          "text": "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.154790852,
@@ -1088,13 +1088,13 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.50 % of the pot",
+        "quality: not measured: a player could still win 0.15 % of the pot by playing otherwise; the strategies are not those of the spot as it stands: incentives changed without a solve: solve again (postflop_resolve). Solve on to 0.20 % of the pot",
         "0 decision(s) with incentives"
       ]
     }

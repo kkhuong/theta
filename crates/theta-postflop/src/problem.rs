@@ -38,17 +38,6 @@ fn attached(h: &mut DefaultHasher, a: &ActionNode) {
     }
 }
 
-fn walk(h: &mut DefaultHasher, n: &Node) {
-    match n {
-        Node::Action(a) => {
-            attached(h, a);
-            a.children.iter().for_each(|c| walk(h, c));
-        }
-        Node::Chance(c) => c.built_children().iter().for_each(|c| walk(h, c)),
-        _ => {}
-    }
-}
-
 impl Game {
     fn hash_problem(&self, h: &mut DefaultHasher) {
         let Game {
@@ -75,7 +64,7 @@ impl Game {
         payoff.as_ref().map(|p| std::sync::Arc::as_ptr(p) as usize).hash(h);
         format!("{:?}", kernel.opts).hash(h);
         trust.as_ref().and_then(|_| self.trust()).map(|(hero, p)| (hero, p.to_bits())).hash(h);
-        walk(h, root);
+        root.each_decision(&mut |a| attached(h, a));
     }
 
     /// The whole problem: tree, menus, ranges, payoffs, rake, bunching, trust, solver options and everything attached
@@ -197,7 +186,7 @@ pub(super) fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame
 /// What sits on the decisions from `from` on, set on the same decisions of `to`, a tree that begins there and may offer more at its first
 /// decision (`tree::Inside::more_sizes`). `g`, `frame`: as [`same_tree`].
 pub(super) fn attach_below(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> Result<(), Error> {
-    let other = || Error::new("the hand's tree was changed since it was built: a part of it cannot be built again");
+    let other = || Error::from("the hand's tree was changed since it was built: a part of it cannot be built again");
     let (Node::Action(t), Node::Action(f)) = (&mut *to, from) else { return Err(other()) };
     if t.actions.len() == f.actions.len() {
         if !same_tree(to, from, g, frame, LeftOut::Any) {

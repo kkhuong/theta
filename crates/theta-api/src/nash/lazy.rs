@@ -243,7 +243,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         nodes.push(value);
     }
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
-    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
+    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, unsolved: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
     hand.put(&mut nodes, |line| solved.get(line).copied());
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",

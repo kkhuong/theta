@@ -6,6 +6,7 @@
 //! root, so the two payoffs always sum to `pot`.
 
 mod counted;
+use theta_runtime::err;
 use theta_runtime::error::{Case, Error};
 use theta_runtime::fault::Fault;
 use crate::tree_error::TreeError;
@@ -1717,6 +1718,30 @@ pub enum Node {
 }
 
 impl Node {
+    /// Calls `f` on every decision from here on, each before those after it. A shared river deal shows the cards that are built.
+    pub fn each_decision(&self, f: &mut impl FnMut(&ActionNode)) {
+        match self {
+            Node::Action(a) => {
+                f(a);
+                a.children.iter().for_each(|c| c.each_decision(f));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| c.each_decision(f)),
+            _ => {}
+        }
+    }
+
+    /// [`Self::each_decision`], writable.
+    pub fn each_decision_mut(&mut self, f: &mut impl FnMut(&mut ActionNode)) {
+        match self {
+            Node::Action(a) => {
+                f(a);
+                a.children.iter_mut().for_each(|c| c.each_decision_mut(f));
+            }
+            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| c.each_decision_mut(f)),
+            _ => {}
+        }
+    }
+
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {
@@ -2125,7 +2150,7 @@ impl<'a> Builder<'a> {
         // (`plays_on`: somebody acts there; else a card comes, or the hand is over.)
         let (mut at, mut plays_on) = (hand, true);
         for tok in path {
-            let missing = || theta_runtime::err!("the hand's tree has no '{tok}' in {}", path.join(":"));
+            let missing = || err!("the hand's tree has no '{tok}' in {}", path.join(":"));
             if plays_on {
                 let play = self.menu(&at).into_iter().find(|&a| self.token(&at, a) == *tok).filter(|&a| a != Play::Fold).ok_or_else(missing)?;
                 plays_on = self.play(&mut at, play);
@@ -2136,7 +2161,7 @@ impl<'a> Builder<'a> {
             }
         }
         if !plays_on || at.board[..] != self.cfg.board[..] {
-            return Err(theta_runtime::err!("nobody acts at {}", path.join(":")));
+            return Err(err!("nobody acts at {}", path.join(":")));
         }
         Ok(State { first: true, ..at })
     }

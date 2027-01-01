@@ -3,13 +3,14 @@
 
 use crate::{Operation, Output};
 use serde_json::Value;
+use theta_runtime::error::Error;
 use theta_study::spots::{from_here, other_sizes};
 
 const ACCURACY_AT: &str = "postflop_accuracy_at";
 const SOLVE_ON: &str = "postflop_solve_on";
 const OTHER_SIZES: &str = "postflop_other_sizes";
 
-type Run = fn(&Value) -> Result<theta_study::Output, String>;
+type Run = fn(&Value) -> Result<theta_study::Output, Error>;
 const RUN: [(&str, Run); 3] = [(ACCURACY_AT, from_here::accuracy_at), (SOLVE_ON, from_here::solve_on), (OTHER_SIZES, other_sizes::run)];
 
 pub(crate) fn operations() -> Vec<Operation> {
@@ -43,6 +44,6 @@ pub(crate) fn operations() -> Vec<Operation> {
     ]
 }
 
-pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
+pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, Error>> {
     RUN.iter().find(|(n, _)| *n == name).map(|(_, run)| run(args).map(Output::from))
 }

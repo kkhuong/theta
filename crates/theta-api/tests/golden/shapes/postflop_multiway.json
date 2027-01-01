@@ -467,14 +467,14 @@
         "pct": "number",
         "target_pct": "number"
       },
-      "not_good?": {
+      "not_good": {
         "[]": {
           "text": "string",
           "what": "string"
         }
       },
       "text": "string",
-      "to_do?": {
+      "to_do": {
         "accuracy": "number",
         "do": "string",
         "text": "string"

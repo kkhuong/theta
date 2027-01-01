@@ -66,10 +66,7 @@ impl Game {
         }
         let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => PayKind::Table(t),
-            None => PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = Pay::new(kind, &self.cfg.board);
         let mut aux = kernel.aux.take();
         {

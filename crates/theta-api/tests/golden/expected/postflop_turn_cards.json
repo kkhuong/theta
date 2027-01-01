@@ -319,7 +319,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 7.87593956,
@@ -328,13 +328,13 @@
           "about_equal_ev": 2.36278187,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "g-flop: 9h8h4c pot 10 stack 20",
         "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot on average; weaker side: in position, 7.876%) after 10 iterations",
         "",
@@ -709,7 +709,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 7.87593956,
@@ -718,13 +718,13 @@
           "about_equal_ev": 2.36278187,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "OOP on the turn after check, check (9h8h4c):",
         "  Overcard                                     20 cards  Check 38%, Bet 8 (80%) 62%",
         "  Pairs the top card                           3 cards  Check 49%, Bet 8 (80%) 51%",
@@ -1096,7 +1096,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 7.87593956,
@@ -1105,13 +1105,13 @@
           "about_equal_ev": 2.36278187,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: not converged: a player could still win 7.9 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "IP on the turn after check, check (9h8h4c):",
         "  Overcard                                     20 cards  Fold 70%, Call 8 30%",
         "  Pairs the top card                           3 cards  Fold 76%, Call 8 24%",

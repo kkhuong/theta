@@ -39,6 +39,8 @@ pub(super) struct Sampled<'a> {
     pub pot: Pot,
     pub factor: f64,
     pub stopped: bool,
+    /// Not one deal came by.
+    pub unsolved: bool,
     /// Where nothing is measured: how it comes to be.
     pub measured_when: &'static str,
 }
@@ -102,6 +104,9 @@ impl Sampled<'_> {
         }
         if self.stopped {
             not_good.push(stopped());
+        }
+        if self.unsolved {
+            not_good.push(NotGood::not_solved());
         }
         self.of(common().next(), moved, not_good)
     }
@@ -168,7 +173,7 @@ fn rounded(n: u64) -> String {
 
 /// Of a sampled hand in memory, and of the decisions among `nodes`.
 pub(super) fn of_mc(solver: &McSolver, pot: Pot, factor: f64, stopped: bool, nodes: &mut [Value]) -> Quality {
-    let hand = Sampled { accuracy: solver.accuracy.as_ref(), pot, factor, stopped, measured_when: AT_THE_END };
+    let hand = Sampled { accuracy: solver.accuracy.as_ref(), pot, factor, stopped, unsolved: solver.nodes[0].decision().is_some_and(|d| d.visits() == 0), measured_when: AT_THE_END };
     let street = solver.nodes[0].decision().map_or(0, |d| d.street);
     let by_path: std::collections::HashMap<String, bool> =
         solver.nodes.iter().filter_map(|n| Some((n.path_string(), n.decision().filter(|d| d.street == street)?.visited_enough()))).collect();
@@ -187,7 +192,7 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, String> {
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
     let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     let root = save.nodes.first().map(|n| format_path(&n.actions)).unwrap_or_default();
-    Ok(Sampled { accuracy: accuracy.as_ref(), pot: Pot::of(&setup, &save.before(), &root, 1.0)?, factor: 1.0, stopped: false, measured_when: WHEN_OPENED_WHOLE }.hand())
+    Ok(Sampled { accuracy: accuracy.as_ref(), pot: Pot::of(&setup, &save.before(), &root, 1.0)?, factor: 1.0, stopped: false, unsolved: false, measured_when: WHEN_OPENED_WHOLE }.hand())
 }
 
 /// Of a hand of the enumerated engine, its EVs in the engine's own unit.
@@ -202,12 +207,13 @@ pub(super) fn of_enumerated(gains: &[f64], pot: &Pot, iterations: usize, cancell
     let largest = gains.iter().copied().fold(0.0, theta_runtime::gains::max64);
     let of = |not_good: Vec<NotGood>| {
         let of = |to_do| Quality::of(Measured { gain: Some(Gain::counted(Of::Hand, pot.pct(largest))), pot_value: Some(pot.0), not_good: not_good.clone(), to_do, ..Measured::default() });
-        let times = if of(None).verdict == Verdict::NotConverged { MORE_WHEN_NOT_CONVERGED } else { MORE_WHEN_ROUGH };
+        // (The gain falls about as the iterations grow.)
+        let times = (pot.pct(largest) / quality::GOOD_GAIN_PCT).ceil().clamp(MORE_WHEN_ROUGH as f64, MORE_WHEN_NOT_CONVERGED as f64) as u64;
         of(Some(more(iterations.max(1) as u64 * times, "iterations")))
     };
     for (entry, node) in decisions(nodes) {
         let text = "the hand hardly ever comes here: solved for ranges that are no more than a guess";
         node["quality"] = json!(of(entry.mark.map(|_| marked(Mark::RareLine, text, &entry.path)).into_iter().collect()));
     }
-    of(if cancelled { vec![stopped()] } else { vec![] })
+    of(cancelled.then(stopped).into_iter().chain((iterations == 0).then(NotGood::not_solved)).collect())
 }

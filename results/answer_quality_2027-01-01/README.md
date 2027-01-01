@@ -5,7 +5,7 @@ Behind the limits of the verdict (docs/design/answer_quality_2027-01.md). One cl
 
 | File | What |
 |---|---|
-| `postflop.mjs`, `postflop.tsv` | 8 spots (flop, turn, river; 5 for chips, 3 under ICM) solved to 5, 2, 1, 0.5, 0.3, 0.1 and 0.03 % of the pot against 0.01 %. Means over the decisions the betting comes to at least 20 % of the time (`often`), and 2 to 20 % (`seldom`) |
+| `postflop.mjs`, `postflop.tsv` | 8 spots (flop, turn, river; 5 for chips, 3 under ICM) solved to 5, 2, 1, 0.5, 0.3, 0.2, 0.1 and 0.03 % of the pot against 0.01 %. Means over the decisions the betting comes to at least 20 % of the time (`often`), and 2 to 20 % (`seldom`) |
 | `preflop_sampled.tsv` | `cargo run --release -p theta-preflop --example mc_accuracy -- moves SPOT DEALS`: 6 hands (heads-up, 3 and 6 players; 2 under ICM without raises, 1 with) after 10,000 to 10 million deals against 30 or 50 million with another seed. The worst decision of those reached 1 % of the time |
 | `how_many_deals.tsv` | `... mc_accuracy -- deals SPOT SOLVE_DEALS`: what the sampled measure says with 2,000 to 500,000 new deals |
 | `measure_against_the_truth.txt` | the same example without `moves`: the sampled measure against the enumerated engine |
@@ -19,15 +19,18 @@ hands whose main action the better solve takes under 5 % of the time; `wrong_bey
 
 **After the flop**, often reached decisions, mean (worst) of the 8 spots at each target:
 
-| Target, % of the pot | Range frequency, points off | Main action wrong, % of hands |
-|---|---|---|
-| 5 | 8.8 (13.9) | 5.3 (12.5) |
-| 2 | 6.4 (9.4) | 3.6 (9.8) |
-| 1 | 5.0 (8.3) | 2.6 (7.0) |
-| 0.5 | 3.8 (7.1) | 1.7 (4.5) |
-| 0.3 | 3.0 (5.7) | 1.2 (3.1) |
-| 0.1 | 1.3 (3.3) | 0.3 (1.6) |
-| 0.03 | 0.3 (0.5) | 0.0 (0.0) |
+| Target, % of the pot | Range frequency, points off | Main action wrong, % of hands | Time against 0.5 %, from the least to the most |
+|---|---|---|---|
+| 5 | 8.8 (13.9) | 5.3 (12.5) | |
+| 2 | 6.4 (9.4) | 3.6 (9.8) | |
+| 1 | 5.0 (8.3) | 2.6 (7.0) | |
+| 0.5 | 3.8 (7.1) | 1.7 (4.5) | 1 |
+| 0.3 | 3.0 (5.7) | 1.2 (3.1) | 1.2 to 1.3 |
+| **0.2: good** | 2.2 (4.1) | 0.6 (1.6) | 1.1 to 2.0 |
+| 0.1 | 1.3 (3.3) | 0.3 (1.6) | 1.4 to 2.9 |
+| 0.03 | 0.3 (0.5) | 0.0 (0.0) | |
+
+The 0.2 row was measured after a merge with newer solver code; its rows at 0.5, 0.3 and 0.1 % came out as those here.
 
 ## Three questions to agents who had only the skill
 

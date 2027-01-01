@@ -186,7 +186,7 @@
       ],
       "not_good?": {
         "[]": {
-          "line": "string",
+          "line?": "string",
           "text": "string",
           "what": "string"
         }

@@ -1,28 +1,18 @@
 //! A part of a hand solved on its own and put back (`Game::cut_out`, `Game::put_back`): what it must do to the whole hand, and what it must leave alone.
 
 use theta_postflop::bunching::{Bunching, BunchingMethod};
-use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::range::Range;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
 use theta_postflop::solver::{BuildOptions, Rule};
-use theta_postflop::tree::{build_compact, build_without_sums, StreetSizes, TreeConfig};
+use theta_postflop::tree::{build_compact, build_without_sums, TreeConfig};
 use theta_postflop::{Action, Game, Node};
 
-const POT: f64 = 100.0;
-const RANGES: [&str; 2] = ["22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+"];
+#[path = "common/one_menu.rs"]
+mod one_menu;
+use one_menu::{config, POT};
 
-fn config(board: &str, stack: f64, bets: &[f64]) -> TreeConfig {
-    let board = parse_board(board).unwrap();
-    let mut cfg = TreeConfig { pot: POT, eff_stack: stack, cap: 2, ..Default::default() };
-    for street in board.len() - 3..3 {
-        for p in 0..2 {
-            cfg.sizes[p][street] = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], allin: true, ..Default::default() };
-        }
-    }
-    cfg.board = board;
-    cfg
-}
+const RANGES: [&str; 2] = ["22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+"];
 
 fn built(cfg: TreeConfig, opts: BuildOptions) -> Game {
     let r = RANGES.map(|t| Range::parse(t).unwrap());
@@ -37,12 +27,10 @@ fn turn() -> Game {
 fn solve_on(g: &mut Game, path: &str, target: f64) {
     let halves = [0, 1].map(|player| {
         let mut half = g.cut_out(path, &[], Entrance::Guarded { player }).unwrap();
-        half.solve(target, 2000, 25, &|| false);
+        half.solve(target, 2000, 25, &|| false).unwrap();
         half
     });
-    for (player, half) in halves.iter().enumerate() {
-        g.put_back(path, half, [player == 0, player == 1]).unwrap();
-    }
+    halves.iter().for_each(|half| g.put_back(path, half).unwrap());
 }
 
 fn largest(x: [f64; 2]) -> f64 {
@@ -102,7 +90,8 @@ fn the_decision_gets_exact_and_the_hand_no_worse() {
         folded(g);
         locked(g);
     };
-    let cases: [(&str, &dyn Fn(&mut Game)); 6] = [("chips", &plain), ("rake", &rake), ("ICM", &icm), ("folded cards", &folded), ("a nodelock", &locked), ("all of it", &all)];
+    type Rules<'a> = (&'a str, &'a dyn Fn(&mut Game));
+    let cases: [Rules; 6] = [("chips", &plain), ("rake", &rake), ("ICM", &icm), ("folded cards", &folded), ("a nodelock", &locked), ("all of it", &all)];
     for (name, set) in cases {
         for iterations in [10, 200] {
             for path in ["r:0:c:c:7c", "r:0:b66:c:7c", "r:0:c:c:7c:b66"] {
@@ -115,7 +104,7 @@ fn the_decision_gets_exact_and_the_hand_no_worse() {
                 solve_on(&mut g, path, 0.02 * pot);
                 let (after, now) = (can_win(&g), g.gains_at(path).unwrap());
                 let what = format!("{name}, {iterations} iterations, {path}: the hand {before:?} -> {after:?}, here {:?} -> {:?}, one % {one}", here.gain, now.gain);
-                assert!(largest(now.gain) < (0.5 * largest(here.gain)).max(0.15 * pot), "{what}");
+                assert!(largest(now.gain.unwrap()) < (0.5 * largest(here.gain.unwrap())).max(0.15 * pot), "{what}");
                 assert!((0..2).all(|p| after[p] <= before[p] + 2e-4 * one), "{what}");
                 assert!(elsewhere(&g, path) == rest, "{what}: another decision was changed");
             }
@@ -140,8 +129,8 @@ fn the_guard_keeps_a_solved_hand_solved() {
                 solve_on(&mut g, &path, 0.02);
             } else {
                 let mut piece = g.cut_out(&path, &[], Entrance::AsTheyCome).unwrap();
-                piece.solve(0.02, 2000, 25, &|| false);
-                g.put_back(&path, &piece, [true; 2]).unwrap();
+                piece.solve(0.02, 2000, 25, &|| false).unwrap();
+                g.put_back(&path, &piece).unwrap();
             }
         }
         (before, largest(g.exploitability_per_player()))
@@ -181,11 +170,11 @@ fn every_storage_takes_the_answer() {
         let mut g = make();
         (0..20).for_each(|_| g.iterate());
         g.park_last_iterate();
-        let before = largest(g.gains_at(path).unwrap().gain);
+        let before = largest(g.gains_at(path).unwrap().gain.unwrap());
         let mut piece = g.cut_out(path, &[], Entrance::AsTheyCome).unwrap();
-        piece.solve(0.02, 2000, 25, &|| false);
-        g.put_back(path, &piece, [true; 2]).unwrap();
-        let (own, here) = (largest(piece.gains()), largest(g.gains_at(path).unwrap().gain));
+        piece.solve(0.02, 2000, 25, &|| false).unwrap();
+        g.put_back(path, &piece).unwrap();
+        let (own, here) = (largest(piece.gains()), largest(g.gains_at(path).unwrap().gain.unwrap()));
         assert!(before > 3.0 && own <= 0.02 && here < within, "{name}: {before} before, {own} in the cut-out, {here} in the hand");
         // And the hand can be solved on from it.
         (0..50).for_each(|_| g.iterate());
@@ -197,7 +186,7 @@ fn every_storage_takes_the_answer() {
 #[test]
 fn a_size_more_is_the_size_in_the_menu() {
     let solved = |piece: &mut CutOut| {
-        piece.solve(0.01, 4000, 50, &|| false);
+        piece.solve(0.01, 4000, 50, &|| false).unwrap();
         [0, 1].map(|p| piece.game.ev_fast()[p])
     };
     let small = built(config("Kh9h5d2d7c", 250.0, &[66.0]), BuildOptions::default());

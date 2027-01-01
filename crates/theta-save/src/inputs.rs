@@ -1169,7 +1169,7 @@ pub fn put_stale(settings: &mut Value, why: &str) {
 /// The last pass over the hand's rare spots; None: none.
 pub fn rare_pass(settings: &Value) -> Result<Option<RarePass>, Error> {
     let said = settings.get(RARE_PASS).filter(|p| !p.is_null());
-    said.map(|p| RarePass::deserialize(p).map_err(|e| theta_runtime::err!("{RARE_PASS}: {e}"))).transpose()
+    said.map(|p| RarePass::deserialize(p).context(RARE_PASS)).transpose()
 }
 
 pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
@@ -1182,7 +1182,7 @@ pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
 /// What was measured of the strategies; None: nothing.
 pub fn accuracy(settings: &Value) -> Result<Option<Accuracy>, Error> {
     let said = settings.get(ACCURACY).filter(|a| !a.is_null());
-    said.map(|a| Accuracy::deserialize(a).map_err(|e| theta_runtime::err!("{ACCURACY}: {e}"))).transpose()
+    said.map(|a| Accuracy::deserialize(a).map_err(|e| err!("{ACCURACY}: {e}"))).transpose()
 }
 
 pub fn put_accuracy(settings: &mut Value, accuracy: Option<Accuracy>) {

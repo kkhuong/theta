@@ -928,7 +928,7 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 1.5 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: rough: a player could still win 1.5 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 1.47730057,
@@ -937,13 +937,13 @@
           "about_equal_ev": 0.886380345,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 1.5 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: rough: a player could still win 1.5 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "Fast mode: accurate to 1.2% of the pot on average (weaker side: in position, 1.5%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot on average; weaker side: in position, 1.477%) after 40 iterations",
@@ -1877,17 +1877,23 @@
           "exact_available": false
         },
         "quality": {
-          "verdict": "good",
-          "text": "quality: good: a player could still win 0.38 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality: rough: a player could still win 0.38 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.376195793,
             "target_pct": 0.5
           },
-          "about_equal_ev": 0.225717476
+          "about_equal_ev": 0.225717476,
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
+          }
         }
       },
       "text": [
+        "quality: rough: a player could still win 0.38 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "Default mode: accurate to 0.35% of the pot on average (weaker side: in position, 0.38%)",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.046  IP 9.954 chips  exploitable for 0.0693 chips (0.347% of the pot on average; weaker side: in position, 0.376%) after 77 iterations",
@@ -1899,8 +1905,7 @@
         "  All-in 60               0.0%   EV 23.777",
         "OOP 237.0 combos, EV 10.046, equity 0.523   IP 229.0 combos, EV 9.954, equity 0.477",
         "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.3% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "quality: good: a player could still win 0.38 % of the pot by playing otherwise"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {

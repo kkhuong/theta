@@ -255,6 +255,12 @@
     "quality": {
       "about_equal_ev": "null",
       "gain": "null",
+      "not_good": {
+        "[]": {
+          "text": "string",
+          "what": "string"
+        }
+      },
       "text": "string",
       "to_do": {
         "accuracy": "number",

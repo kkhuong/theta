@@ -36,6 +36,11 @@
         "target_pct": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
     },
     "rich": {
@@ -405,6 +410,11 @@
         "target_pct": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
     },
     "results": {

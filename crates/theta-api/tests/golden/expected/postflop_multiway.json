@@ -2530,14 +2530,25 @@
         ],
         "lines": [],
         "quality": {
-          "verdict": "good",
-          "text": "quality: good: a player could still win 0.35 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality: rough: a player could still win 0.35 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.348414202,
             "target_pct": 0.3
           },
-          "about_equal_ev": 0.313572782
+          "about_equal_ev": 0.313572782,
+          "not_good": [
+            {
+              "what": "stopped",
+              "text": "it was to get to 0.30 %, and ended before"
+            }
+          ],
+          "to_do": {
+            "do": "solve_on",
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
+          }
         },
         "run": {
           "device": "cpu",
@@ -2551,14 +2562,25 @@
       "text": {
         "$json_text": {
           "quality": {
-            "verdict": "good",
-            "text": "quality: good: a player could still win 0.35 % of the pot by playing otherwise",
+            "verdict": "rough",
+            "text": "quality: rough: a player could still win 0.35 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
             "gain": {
               "of": "hand",
               "pct": 0.348414202,
               "target_pct": 0.3
             },
-            "about_equal_ev": 0.313572782
+            "about_equal_ev": 0.313572782,
+            "not_good": [
+              {
+                "what": "stopped",
+                "text": "it was to get to 0.30 %, and ended before"
+              }
+            ],
+            "to_do": {
+              "do": "solve_on",
+              "text": "Solve on to 0.20 % of the pot",
+              "accuracy": 0.2
+            }
           },
           "players": [
             {
@@ -7850,7 +7872,7 @@
         ],
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+          "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 2.01615475,
@@ -7865,8 +7887,8 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         },
         "smallest_bet": 3.0,
@@ -7905,7 +7927,7 @@
         "$json_text": {
           "quality": {
             "verdict": "not_converged",
-            "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+            "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
             "gain": {
               "of": "hand",
               "pct": 2.01615475,
@@ -7920,8 +7942,8 @@
             ],
             "to_do": {
               "do": "solve_on",
-              "text": "Solve on to 0.50 % of the pot",
-              "accuracy": 0.5
+              "text": "Solve on to 0.20 % of the pot",
+              "accuracy": 0.2
             }
           },
           "players": [
@@ -13533,7 +13555,7 @@
         ],
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+          "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 2.01615475,
@@ -13548,8 +13570,8 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         },
         "smallest_bet": 3.0,
@@ -13636,7 +13658,7 @@
         "$json_text": {
           "quality": {
             "verdict": "not_converged",
-            "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+            "text": "quality: not converged: a player could still win 2.0 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
             "gain": {
               "of": "hand",
               "pct": 2.01615475,
@@ -13651,8 +13673,8 @@
             ],
             "to_do": {
               "do": "solve_on",
-              "text": "Solve on to 0.50 % of the pot",
-              "accuracy": 0.5
+              "text": "Solve on to 0.20 % of the pot",
+              "accuracy": 0.2
             }
           },
           "players": [
@@ -19312,7 +19334,7 @@
         ],
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 1.2 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+          "text": "quality: rough: a player could still win 1.2 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 1.15892422,
@@ -19327,8 +19349,8 @@
           ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         },
         "smallest_bet": 3.0,
@@ -19419,7 +19441,7 @@
         "$json_text": {
           "quality": {
             "verdict": "rough",
-            "text": "quality: rough: a player could still win 1.2 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.50 % of the pot",
+            "text": "quality: rough: a player could still win 1.2 % of the pot by playing otherwise; it was to get to 0.30 %, and ended before. Solve on to 0.20 % of the pot",
             "gain": {
               "of": "hand",
               "pct": 1.15892422,
@@ -19434,8 +19456,8 @@
             ],
             "to_do": {
               "do": "solve_on",
-              "text": "Solve on to 0.50 % of the pot",
-              "accuracy": 0.5
+              "text": "Solve on to 0.20 % of the pot",
+              "accuracy": 0.2
             }
           },
           "players": [

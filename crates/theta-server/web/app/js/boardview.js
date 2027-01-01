@@ -11,7 +11,7 @@ import { NOT_SOLVED_HAND } from './rarespots.js';
 import { averageCombos } from './handdata.js';
 
 /** @typedef {import('./actions.js').Decorated<{ kind: string, label: string }>} Deco */
-/** A combo: how much of it there is, how often and with what EV each action. @typedef {{ hand: string, cls: string, reach: number, s: number[], ev: Array<number | null> }} ComboRow */
+/** A combo: how much of it there is, how often and with what EV each action. @typedef {{ hand: string, cls: string, reach: number, s: number[], ev: Array<number | null>, unsolved?: boolean }} ComboRow */
 
 const RANKS = 'AKQJT98765432';
 const SUITS = [['s', '♠'], ['h', '♥'], ['d', '♦'], ['c', '♣']];

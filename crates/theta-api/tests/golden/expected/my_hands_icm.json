@@ -7,7 +7,7 @@
       "json": {
         "quality": {
           "verdict": "not_converged",
-          "text": "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 5.74469023,
@@ -16,8 +16,8 @@
           "about_equal_ev": 4.09309179,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         },
         "hands": 3,
@@ -296,7 +296,7 @@
             },
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+              "text": "quality: not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
               "gain": {
                 "of": "hand",
                 "pct": 5.74469023,
@@ -305,8 +305,8 @@
               "about_equal_ev": 4.09309179,
               "to_do": {
                 "do": "solve_on",
-                "text": "Solve on to 0.50 % of the pot",
-                "accuracy": 0.5
+                "text": "Solve on to 0.20 % of the pot",
+                "accuracy": 0.2
               }
             },
             "too_close": false,
@@ -1193,7 +1193,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
-        "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality (the least good: 300000000002): not converged: a player could still win 5.7 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.43 bb lost in all (14.50 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.43 bb",
         "  3-bet          you  50.0%  solve -",
@@ -1208,7 +1208,7 @@
       "json": {
         "quality": {
           "verdict": "not_converged",
-          "text": "quality (the least good: 300000000002): not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality (the least good: 300000000002): not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 7.11482281,
@@ -1217,8 +1217,8 @@
           "about_equal_ev": 5.06931125,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         },
         "hands": 3,
@@ -1489,7 +1489,7 @@
             },
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+              "text": "quality: not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
               "gain": {
                 "of": "hand",
                 "pct": 7.11482281,
@@ -1498,8 +1498,8 @@
               "about_equal_ev": 5.06931125,
               "to_do": {
                 "do": "solve_on",
-                "text": "Solve on to 0.50 % of the pot",
-                "accuracy": 0.5
+                "text": "Solve on to 0.20 % of the pot",
+                "accuracy": 0.2
               }
             },
             "too_close": false,
@@ -2395,7 +2395,7 @@
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
-        "quality (the least good: 300000000002): not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality (the least good: 300000000002): not converged: a player could still win 7.1 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.43 bb lost in all (14.50 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.43 bb",
         "  3-bet          you  50.0%  solve -",

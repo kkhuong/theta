@@ -1,5 +1,6 @@
 {
   "postflop_accuracy_at": {
+    "can_solve_on": "boolean",
     "handle": "string",
     "here": {
       "comes": {
@@ -71,6 +72,31 @@
   },
   "postflop_other_sizes": {
     "handle": "string",
+    "here": {
+      "comes": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability_pct": "number",
+      "gain": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "mark": "null",
+      "pot": "number",
+      "pot_value": "number",
+      "reached": "number",
+      "reached_text": "string",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
+    },
     "in_tree": {
       "actions": {
         "[]": {
@@ -93,7 +119,8 @@
         "oop": "number"
       },
       "iterations": "number",
-      "largest_gain_pct": "number"
+      "largest_gain_pct": "number",
+      "ran_out": "boolean"
     },
     "line": {
       "[]": "string"
@@ -112,7 +139,32 @@
         "pct": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
+    },
+    "solved": {
+      "[]": "string"
+    },
+    "verdict": "string",
+    "whole": {
+      "best_response": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "exploitability_pct": "number",
+      "weaker_side": {
+        "gain_pct": "number",
+        "player": "string"
+      },
+      "worst_gain": {
+        "gain": "number",
+        "gain_pct": "number",
+        "player": "string"
+      }
     },
     "with_sizes": {
       "actions": {
@@ -136,9 +188,9 @@
         "oop": "number"
       },
       "iterations": "number",
-      "largest_gain_pct": "number"
+      "largest_gain_pct": "number",
+      "ran_out": "boolean"
     },
-    "within_accuracy": "boolean",
     "worth": "number",
     "worth_pct": "number"
   },
@@ -533,6 +585,11 @@
         "pct": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
     },
     "ran_out": "boolean",
@@ -567,6 +624,7 @@
         "player": "string"
       }
     },
+    "said": "string",
     "whole_after": {
       "best_response": {
         "ip": "number",

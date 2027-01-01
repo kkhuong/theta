@@ -569,10 +569,7 @@ impl Game {
             cap: self.rake_cap,
         };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = fast::Pay::new(kind, &self.cfg.board);
         for trav in 0..2 {
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
@@ -1884,10 +1881,7 @@ impl UnitWalker {
     /// `t`, updating `trav`'s decisions below it; its values into `out`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: &mut [f32]) {
-        let kind = match self.payoff.as_deref() {
-            Some(tab) => fast::PayKind::Table(tab),
-            None => fast::PayKind::Chips(self.rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(self.payoff.as_deref(), self.rake, self.rake_folds);
         let pay = fast::Pay::new(kind, board);
         match &self.li {
             None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),

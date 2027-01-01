@@ -29,6 +29,8 @@ pub mod exploit;
 pub mod from_here;
 // Other bet sizes at one decision.
 pub mod other_sizes;
+#[cfg(test)]
+mod solved_turn;
 pub(crate) mod faults;
 use theta_runtime::amount::{is_whole, CHIPS_APART};
 use theta_runtime::fault::said;
@@ -2317,8 +2319,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             out["player"] = json!(name);
             out["board"] = json!(board);
             out["pot"] = json!(pot + invested[0] + invested[1]);
-            // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
-            node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
+            node.pot_value = spot.worth_of(pot + invested[0] + invested[1]);
             out["pot_value"] = json!(node.pot_value);
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             node.to_call = invested[0].max(invested[1]) - invested[p];

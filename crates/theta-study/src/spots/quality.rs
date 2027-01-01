@@ -16,7 +16,7 @@ enum Shows {
 }
 
 /// Every operation that answers with strategies or EVs of an open spot.
-const SHOWN: [(&str, Shows); 18] = [
+const SHOWN: [(&str, Shows); 17] = [
     ("postflop_solve", Shows::Hand),
     ("postflop_load", Shows::Hand),
     ("postflop_resolve", Shows::Hand),
@@ -34,7 +34,6 @@ const SHOWN: [(&str, Shows); 18] = [
     ("postflop_why", Shows::Decision),
     ("postflop_exploit", Shows::Decision),
     ("postflop_solve_on", Shows::Decision),
-    ("postflop_other_sizes", Shows::Decision),
 ];
 
 /// Where an answer, or else its call, says which spot it is of.
@@ -66,8 +65,8 @@ pub fn add(name: &str, args: &Value, out: &mut Output) {
     quality.put(&mut out.json, &mut out.text);
 }
 
-/// At the decision `path` of an open spot.
-pub(crate) fn at_decision(handle: &str, path: &str) -> Result<Quality, String> {
+/// At the decision `path` of an open spot: what stands beside every answer about it, and says which losses there are about equal ([`Quality::too_close`]).
+pub fn at_decision(handle: &str, path: &str) -> Result<Quality, String> {
     Ok(at(&mut get(handle)?.lock().unwrap(), path))
 }
 
@@ -92,6 +91,9 @@ fn of_hand(spot: &Spot) -> Quality {
     let largest = spot.sides().worst_gain.filter(|_| counts).map(|w| w.gain_pct);
     let target = Some(spot.kept.target.aim.accuracy).filter(|t| *t > 0.0);
     let mut m = measured(spot, largest.map(|x| Gain { target_pct: target, ..Gain::counted(Of::Hand, x) }), spot.scale);
+    if spot.kept.iterations == 0 {
+        m.not_good.push(NotGood::not_solved());
+    }
     if let Some((_, target)) = largest.zip(target).filter(|(x, target)| x > target) {
         m.not_good.push(NotGood::new(What::Stopped, format!("it was to get to {}, and ended before", pct(target))));
     }
@@ -100,7 +102,7 @@ fn of_hand(spot: &Spot) -> Quality {
 }
 
 /// Of a decision; of the whole hand at its first one, and where the line leads to none.
-fn at(spot: &mut Spot, path: &str) -> Quality {
+pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
     let first = path == "r:0";
     if first || spot.kept.iterations == 0 || !matches!(spot.node(path), Ok(NodeKind::Decision { .. })) {
         return of_hand(spot);
@@ -125,7 +127,7 @@ fn at(spot: &mut Spot, path: &str) -> Quality {
     m.to_do = Some(match later_street {
         true => ToDo { what: Do::SolveSpot, text: format!("Solve on from this decision, to {} of the pot here", pct(from_here::DEFAULT_ACCURACY_PCT)), accuracy: Some(from_here::DEFAULT_ACCURACY_PCT), iterations: None },
         // (A decision on the flop is nearly the whole hand.)
-        false => ToDo { what: Do::SolveOn, text: format!("Solve the hand on to {} of the pot", pct(GOOD_GAIN_PCT / 5.0)), accuracy: Some(GOOD_GAIN_PCT / 5.0), iterations: None },
+        false => ToDo { what: Do::SolveOn, text: format!("Solve the hand on to {} of the pot", pct(from_here::DEFAULT_ACCURACY_PCT)), accuracy: Some(from_here::DEFAULT_ACCURACY_PCT), iterations: None },
     });
     Quality::of(m)
 }

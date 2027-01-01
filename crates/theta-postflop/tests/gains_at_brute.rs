@@ -2,14 +2,16 @@
 //! answer taken hand by hand, the ends paid by rules written again here. It shares no walk, payout or card count with the solver.
 
 use theta_postflop::bunching::{Bunching, BunchingMethod};
-use theta_postflop::cards::{card_str, combo_index, parse_board, Card};
+use theta_postflop::cards::{card_str, combo_index, Card};
 use theta_postflop::eval::eval;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
-use theta_postflop::tree::{Node, StreetSizes, TreeConfig};
+use theta_postflop::tree::Node;
 use theta_postflop::Game;
 
-const POT: f64 = 100.0;
+#[path = "common/one_menu.rs"]
+mod one_menu;
+use one_menu::{config, POT};
 
 #[derive(Clone, Copy, Default)]
 struct Rules {
@@ -30,14 +32,7 @@ const STACK: f64 = 150.0;
 const RANGES: [&str; 2] = ["AhAd,KcQc,KsQs,9h8h,7c6c:0.5,JhTh,5d5c,A2s:0.3", "AsKs,QhQd,8c8d:0.7,JsTs,7h6h,A5s:0.4,KhJh"];
 
 fn game(r: &Rules) -> Game {
-    let board = parse_board(r.board).unwrap();
-    let mut cfg = TreeConfig { pot: POT, eff_stack: STACK, cap: 2, ..Default::default() };
-    for street in board.len() - 3..3 {
-        for p in 0..2 {
-            cfg.sizes[p][street] = StreetSizes { bet: vec![50.0], raise: vec![60.0], allin: true, ..Default::default() };
-        }
-    }
-    cfg.board = board;
+    let cfg = config(r.board, STACK, &[50.0]);
     let ranges = RANGES.map(|t| Range::parse(t).unwrap());
     let mut g = Game::with_options(cfg, [&ranges[0], &ranges[1]], BuildOptions { compressed: r.small, isomorphic: true }).unwrap();
     if let Some((fraction, cap)) = r.rake {
@@ -119,8 +114,8 @@ impl Count<'_> {
         self.folded.iter().filter(|f| f.0 & dead == 0).map(|f| f.1).sum::<f64>() / (left * (left - 1.0))
     }
 
-    /// The value of hand `h` of `p` from `n` on, summed over the other's hands (`reach`), each weighed by how often both are dealt.
-    fn value(&self, n: &Node, path: &str, p: usize, h: usize, reach: &[f64], board: &[Card], best: bool) -> f64 {
+    /// The value of a hand (`p`'s `h`-th) from `n` on, summed over the other's hands (`reach`), each weighed by how often both are dealt.
+    fn value(&self, n: &Node, path: &str, (p, h): (usize, usize), reach: &[f64], board: &[Card], best: bool) -> f64 {
         let [mine, his] = [&self.g.t.hands[p], &self.g.t.hands[1 - p]];
         let (a, b) = mine[h];
         let end = |share: &dyn Fn(usize) -> f64, invested: [f64; 2]| {
@@ -149,13 +144,13 @@ impl Count<'_> {
                     let path = format!("{path}:{}", card_str(c));
                     let v = self.g.walk_path(&path).unwrap();
                     let reach: Vec<f64> = reach.iter().zip(his).map(|(&r, &(x, y))| if x == c || y == c { 0.0 } else { r }).collect();
-                    self.value(v.node, &path, p, h, &reach, &[board, &[c]].concat(), best) / 44.0
+                    self.value(v.node, &path, (p, h), &reach, &[board, &[c]].concat(), best) / 44.0
                 })
                 .sum(),
             Node::Action(d) => {
                 let (player, played) = self.g.strategy_at(path).unwrap();
                 let n = self.g.t.hands[player].len();
-                let below = |i: usize, reach: &[f64]| self.value(&d.children[i], &format!("{path}:{}", self.g.children_at(path).unwrap()[i]), p, h, reach, board, best);
+                let below = |i: usize, reach: &[f64]| self.value(&d.children[i], &format!("{path}:{}", self.g.children_at(path).unwrap()[i]), (p, h), reach, board, best);
                 if player != p {
                     return (0..d.children.len()).map(|i| below(i, &(0..n).map(|o| reach[o] * played[i * n + o] as f64).collect::<Vec<_>>())).sum();
                 }
@@ -180,7 +175,7 @@ impl Count<'_> {
                 if mine == 0.0 {
                     continue;
                 }
-                let [best, now] = [true, false].map(|best| self.value(v.node, path, p, h, &reach, &v.board, best));
+                let [best, now] = [true, false].map(|best| self.value(v.node, path, (p, h), &reach, &v.board, best));
                 gain += mine * (best - now);
                 let used = v.board.iter().fold(1u64 << a | 1 << b, |m, &c| m | 1 << c);
                 deals += self.g.t.hands[1 - p].iter().zip(&reach).map(|(&(c, d), r)| (1u64 << c | 1 << d, r)).filter(|(cards, _)| used & cards == 0).map(|(cards, r)| mine * r * self.ways(used | cards)).sum::<f64>();
@@ -218,13 +213,11 @@ fn gains_at_a_decision_are_those_of_a_count_by_hand() {
         let mut largest = 0.0f64;
         for path in if r.board.len() == 10 { &rivers[..] } else { &turns[..] } {
             let want = count.gains(path);
-            let got = match g.gains_at(path) {
-                Ok(at) => at.gain,
+            let at = g.gains_at(path).unwrap();
+            let Some(got) = at.gain else {
                 // (The player model never goes there.)
-                Err(e) => {
-                    assert!(want[0].is_nan() && e.to_string().contains("come"), "{name}, {path}: {e}");
-                    continue;
-                }
+                assert!(want[0].is_nan() && at.reached() == 0.0, "{name}, {path}: {at:?}");
+                continue;
             };
             for p in 0..2 {
                 assert!((got[p] - want[p]).abs() < 2e-6 * worth, "{name}, {path}, player {p}: {} and by hand {}", got[p], want[p]);

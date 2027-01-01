@@ -9,9 +9,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// A solve is good when no player can win more than this by playing otherwise, % of the pot. How often a range takes an action is then 4 points off on
-/// average, 7 at worst, and up to 5 % of hands show a main action that is wrong. Going on to 0.1 % wins 2.5 points and takes 2.4 to 4.7 times as long.
-pub const GOOD_GAIN_PCT: f64 = 0.5;
+/// A solve is good when no player can win more than this by playing otherwise, % of the pot. How often a range takes an action is then 2 points off on
+/// average, 4 at worst, and up to 1.6 % of hands show a main action that is wrong. It takes 1.1 to 2 times as long as 0.5 %, where it is 4 and 7 points.
+pub const GOOD_GAIN_PCT: f64 = 0.2;
+/// The same for a gain that was sampled. Before the flop how far the frequencies moved ([`GOOD_MOVED_PP`]) says what they are worth, and the error alone of a gain
+/// with betting after the flop is over [`GOOD_GAIN_PCT`].
+pub const GOOD_SAMPLED_GAIN_PCT: f64 = 0.5;
 /// Up to here it is rough: 6 points off on average, 9 at worst, a wrong main action for up to 10 % of hands. Above it up to 14 points.
 pub const ROUGH_GAIN_PCT: f64 = 2.0;
 /// A sampled solve is good when no common decision's frequencies moved more than this for the last doubling of the deals, points: they were then at most 5 off.
@@ -150,6 +153,11 @@ impl NotGood {
         NotGood { what, text: text.into(), line: None, hands: None }
     }
 
+    /// A tree that was built and not solved.
+    pub fn not_solved() -> NotGood {
+        NotGood::new(What::Unknown, "nothing was solved yet: every hand takes every action equally often")
+    }
+
     /// The best verdict an answer with it can have.
     fn at_best(&self) -> Verdict {
         match self.what {
@@ -232,7 +240,8 @@ impl Quality {
     pub fn of(m: Measured) -> Quality {
         // (A number that is none is no measure.)
         let gain = m.gain.filter(|g| g.held().is_finite());
-        let of_gain = Verdict::within(gain.map(|g| g.held()), GOOD_GAIN_PCT, ROUGH_GAIN_PCT);
+        let good = if gain.is_some_and(|g| g.error_pct.is_some()) { GOOD_SAMPLED_GAIN_PCT } else { GOOD_GAIN_PCT };
+        let of_gain = Verdict::within(gain.map(|g| g.held()), good, ROUGH_GAIN_PCT);
         let of_moved = m.sampled.as_ref().map_or(Verdict::Good, |moved| Verdict::within(moved.as_ref().map(|x| x.pp), GOOD_MOVED_PP, ROUGH_MOVED_PP));
         let verdict = m.not_good.iter().map(NotGood::at_best).chain([of_gain, of_moved]).max().expect("two at least");
         let good = verdict == Verdict::Good;
@@ -314,7 +323,8 @@ impl Quality {
         self
     }
 
-    /// Whether a loss this large, if there is one, is within what the answer can tell apart.
+    /// The one rule of what is about equal: whether a loss this large, if there is one, is within what the answer can tell apart (`about_equal_ev`), in the
+    /// unit of its EVs. My hands, Practice and every grade go by it.
     pub fn too_close(&self, loss: f64) -> bool {
         loss > 0.0 && self.about_equal_ev.is_none_or(|x| loss <= x)
     }
@@ -361,7 +371,7 @@ mod tests {
 
     #[test]
     fn a_gain_gives_the_verdict() {
-        for (pct, verdict) in [(0.0, Verdict::Good), (GOOD_GAIN_PCT, Verdict::Good), (0.51, Verdict::Rough), (ROUGH_GAIN_PCT, Verdict::Rough), (2.01, Verdict::NotConverged)] {
+        for (pct, verdict) in [(0.0, Verdict::Good), (GOOD_GAIN_PCT, Verdict::Good), (0.21, Verdict::Rough), (ROUGH_GAIN_PCT, Verdict::Rough), (2.01, Verdict::NotConverged)] {
             assert_eq!(of_gain(pct).verdict, verdict, "{pct}");
         }
         assert!((of_gain(0.4).about_equal_ev.unwrap() - 0.12).abs() < 1e-12);

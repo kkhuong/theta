@@ -38,6 +38,7 @@ hand he was dealt, up to the weight `GUARD_WEIGHT`, or keep what that hand was w
 **Measured** with `cargo run --release -p theta-postflop --example solve_on_bench`. Every n-th card behind one line was solved on and put back, all
 at once, so that an effect on the whole hand shows. "Whole" is what OOP and IP can each still win, % of the starting pot. "More" is the most any one hand
 can win more by coming there than before, % of the pot there. 4 cores, CPU, ranges of 20 to 50 % of hands, target 0.05 % of the pot there.
+**These rows are without the operation's check** (below): what is worse after than before would have been put back, or not solved at all.
 
 | Spot | Whole before | as they come: whole after / more | guarded: whole after / more |
 |---|---|---|---|
@@ -61,6 +62,19 @@ So `postflop_solve_on` measures the whole hand before and after. Where either pl
 old numbers go back and the answer says so. The measure is each player's best response against the whole hand, not his gain: a gain also moves with what he
 has.
 
+The operation itself on the spot of the last row, all 48 rivers behind "bet 66, call" one after another, each on top of the last (chips; the mean of both
+players' gains, % of the pot):
+
+| The hand | accuracy asked | put in / went back / exact already | whole hand |
+|---|---|---|---|
+| 300 iterations | 0.1 (the default) | 0 / 0 / 48 | 0.0111, unchanged |
+| 300 iterations | 0.0005 | 36 / 2 / 10 | 0.0111 to 0.0068 |
+| 20 iterations | 0.1 | 37 / 9 / 2 | 3.32 to 2.16 |
+
+With rake and ICM as well, no call let a best response rise by more than 0.0009 % of the pot; 0.001 % counts as rounding. Two limits: that allowance is per
+call, and with payouts the shown number of the whole hand can rise a little though the check passes, as both players' own EVs can fall together (seen once: 0.0291 to
+0.0298 over 48 rivers, asked to 0.05 %).
+
 ## Other sizes at a decision (B)
 
 `postflop_other_sizes` solves the part twice, with the tree's sizes and with the new ones beside them, both as the ranges come and to the same accuracy. Nothing goes into the hand, so
@@ -79,9 +93,27 @@ short spot) after two checks, tried at one card, against the whole hand solved w
 | flop to turn, SPR 16 (1.6) | 11.2, 11.7, 3.3, 0.0, 1.9 % | 7.3, 8.7, 6.3, 2.6, 3.7 % | 48.5, 48.8, 53.0, 52.2, 38.9 | 48.1, 48.5, 52.7, 51.4, 38.7 |
 | **turn to river, tiny ranges (0.01)** | 0.0, 0.1, 0.0, 0.0, 0.0, 8.3 % | **12.4, 14.2, 12.4, 11.0, 1.9, 19.2 %** | 79.8, 77.7, 79.8, 80.5, 25.1, 90.0 | 77.1, 74.1, 77.1, 77.8, 24.4, 90.3 |
 
-So the EVs are a good guess (within 2 % of the pot for ranges as people have them), and how often the size is used is not: a street earlier the other player checks back with other hands once he
-knows of the size, and it is then bet half as often. With ranges of a few hands the whole answer turns on single combos. Every answer and the dialog say whose ranges they are and what that does.
-Whoever wants the frequency solves the hand with the size in it.
+Then over every card of eight spots, hands exact to 0.01 % (the flop: 0.08 %). How far OOP's EV (% of the pot) and how often he bets the size (points) are from the whole hand, at the
+middle card / at the worst:
+
+| Spot | 125 % added: EV | used | 50 % added: EV | used | 125 % in a tree with one river bet: EV | used |
+|---|---|---|---|---|---|---|
+| turn to river, SPR 3 | 0.3 / 1.0 | 1.7 / 10.2 | 0.2 / 0.3 | 1.9 / 4.5 | 0.2 / 1.5 | 2.1 / 16.8 |
+| Kh9h5d2d, SPR 2.5 | 0.0 / 0.3 | 1.0 / 3.6 | 0.0 / 0.2 | 1.6 / 4.4 | 0.3 / 0.7 | 1.9 / 6.7 |
+| 7s6s2hQd, SPR 4 | 0.2 / 1.0 | 3.7 / 9.1 | 0.1 / 0.3 | 2.0 / 6.9 | 0.9 / 1.5 | 7.0 / 13.6 |
+| Ac8d3hJs, tight ranges, SPR 1.5 | 0.1 / 0.3 | 0.5 / 6.3 | 0.1 / 0.2 | 0.1 / 7.4 | 0.0 / 0.4 | 0.9 / 8.8 |
+| TdTs4c6h, SPR 3 | 0.2 / 1.1 | 0.9 / 6.2 | 0.0 / 0.3 | 0.5 / 2.4 | 0.4 / 1.6 | 2.3 / 11.5 |
+| ICM bubble | 0.1 / 0.7 | 0.3 / 2.0 | 0.4 / 1.2 | 3.9 / 22.9 | 0.5 / 1.8 | 1.7 / 5.9 |
+| flop to turn, SPR 4 (10 cards, the size at this decision alone) | 1.1 / 1.9 | 4.8 / 7.4 | | | | |
+| **ranges of a few hands** | 3.0 / 4.3 | 6.1 / 16.4 | 0.7 / 3.2 | 4.6 / 38.6 | 0.9 / 10.5 | 19.1 / 31.8 |
+
+The whole hand has the size at every river bet of both players, as somebody adds it to the sizes. A review counted again with a tree of its own and found 3.2 % of the pot on one river with
+ordinary ranges, more than any of these. So neither number is safe: a size that is worth less than that here may be worth nothing. With ranges of a few hands the whole answer turns on single
+combos. Every answer and the dialog say so, with these numbers, and give no verdict where the solves or the hand are not exact to 1 % of the pot. Whoever wants to be sure solves the hand with the size in it.
+
+**A way to come closer (proposed, not built):** solve the whole hand with the size added, started from the answer there is (`theta_postflop::warm`) and stopped when the decision is exact enough. The ranges then move
+too. What it would save against a solve from nothing is not measured.
+
 At the first decision of a spot there is no difference, and a test holds the two together there.
 
 ## What a number promises

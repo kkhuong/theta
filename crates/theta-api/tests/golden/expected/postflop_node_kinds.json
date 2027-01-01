@@ -336,7 +336,7 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
@@ -345,13 +345,13 @@
           "about_equal_ev": 2.42776546,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "g-kinds: Ks7s2h5h pot 100 stack 100",
         "EV OOP 98.792  IP 1.208 chips  exploitable for 0.4724 chips (0.472% of the pot on average; weaker side: in position, 0.809%) after 10 iterations",
         "",
@@ -501,7 +501,7 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
@@ -510,13 +510,13 @@
           "about_equal_ev": 2.42776546,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "r:0:c:c  (OOP Check, IP Check)",
         "card dealt to Ks7s2h5h: 48",
         "OOP 3.7 combos, EV 95.943, equity 0.964   IP 62.0 combos, EV 4.057, equity 0.036"
@@ -609,7 +609,7 @@
         },
         "quality": {
           "verdict": "rough",
-          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+          "text": "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
           "gain": {
             "of": "hand",
             "pct": 0.809255154,
@@ -618,13 +618,13 @@
           "about_equal_ev": 2.42776546,
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.50 % of the pot",
+        "quality: rough: a player could still win 0.81 % of the pot by playing otherwise. Solve on to 0.20 % of the pot",
         "r:0:b50:f  (OOP Bet 50 (50%), IP Fold)",
         "end: END_NODE IP folds",
         "OOP 32.3 combos, EV 100.000, equity 0.890   IP 57.1 combos, EV 0.000, equity 0.110"

@@ -245,7 +245,7 @@
         }
       },
       "text": "string",
-      "to_do?": {
+      "to_do": {
         "accuracy": "number",
         "do": "string",
         "text": "string"
@@ -419,6 +419,11 @@
         "target_pct?": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
     },
     "results": {
@@ -465,6 +470,11 @@
         "target_pct": "number"
       },
       "text": "string",
+      "to_do": {
+        "accuracy": "number",
+        "do": "string",
+        "text": "string"
+      },
       "verdict": "string"
     },
     "results": {

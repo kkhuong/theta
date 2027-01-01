@@ -1,16 +1,14 @@
 use super::*;
+use crate::spots::solved_turn::solved_turn;
 use crate::spots::{cfr_parked, exploit};
 
 /// A turn spot solved for `iterations`, its handle.
 fn turn(iterations: u64, more: Value) -> String {
-    let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 250, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "ip_range": "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+",
-        "cap": 2, "bets": {"turn": {"bet": "66", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}, "bunching": "none", "device": "cpu", "threads": 2, "accuracy": 0, "max_iterations": iterations, "settle": false});
-    v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0)
+    solved_turn(None, 0.0, iterations, more)
 }
 
-fn run(operation: fn(&Value) -> Result<Output, String>, args: Value) -> Result<Value, String> {
-    operation(&args).map(|o| o.json)
+fn run(operation: fn(&Value) -> Result<Output, Error>, args: Value) -> Result<Value, String> {
+    operation(&args).map(|o| o.json).map_err(String::from)
 }
 
 fn largest(of: &Value) -> f64 {
@@ -96,12 +94,70 @@ fn what_is_not_solved_on_says_why() {
     let v = on(RIVER, json!({"accuracy": 5})).unwrap();
     assert_eq!((v["ending"].as_str(), v["iterations"].as_u64()), (Some("exact_already"), Some(0)));
     assert_eq!(v["before"], v["after"]);
-    assert!(on("check, check", json!({})).unwrap_err().contains("not a decision"));
+    assert!(on("check, check", json!({})).unwrap_err().contains("a card comes here"));
     assert!(on(RIVER, json!({"accuracy": 0})).unwrap_err().contains("above 0"));
+    assert!(on(RIVER, json!({"max_iterations": 0})).unwrap_err().contains("at least 1"));
+    assert!(on("bet 66, fold", json!({})).unwrap_err().contains("the hand is over"));
     lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0})).unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("solve again"));
     exploit::call("postflop_trust", &json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20})).unwrap().unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("trusted read"));
+    spots().remove(&h);
+}
+
+/// On a flop the answer says that solving on takes another decision, and solving on says the same.
+#[test]
+fn a_flop_is_measured_and_not_solved_on() {
+    let h = solved_turn(None, 0.0, 1, json!({"board": "Kh9h5d", "oop_range": "AA,KK", "ip_range": "QQ,JJ"}));
+    let takes = |line: &str| {
+        let args = json!({"handle": h, "line": line});
+        (run(accuracy_at, args.clone()).unwrap()["can_solve_on"].as_bool().unwrap(), run(solve_on, args))
+    };
+    let (flop, refused) = takes("");
+    assert!(!flop && refused.unwrap_err().contains("a turn or a river"));
+    let (turn, solved) = takes("check, check, 2d");
+    assert!(turn && solved.is_ok(), "{solved:?}");
+    spots().remove(&h);
+}
+
+/// A card the tree left out, as another suit plays the same: all three operations answer there as at the card that stands for it.
+#[test]
+fn a_card_that_is_read_from_its_twin() {
+    for (more, line, twin) in [(json!({}), "check, check, 7s", "check, check, 7c"), (json!({"board": "Kh9h5d", "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66"}}, "oop_range": "KQs,99,AhQh", "ip_range": "AKs,55,JTs"}), "check, check, 2s", "check, check, 2c")] {
+        let h = solved_turn(None, 0.0, 12, more);
+        let both = |operation: fn(&Value) -> Result<Output, Error>, more: Value| {
+            [line, twin].map(|line| {
+                let mut args = json!({"handle": h, "line": line});
+                args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                run(operation, args).unwrap_or_else(|e| panic!("{line}: {e}"))
+            })
+        };
+        let near = |[a, b]: [&Value; 2], what: &str| assert!((a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-3, "{line}, {what}: {a} and {b}");
+        let [a, b] = both(accuracy_at, json!({}));
+        near([&a["here"]["exploitability_pct"], &b["here"]["exploitability_pct"]], "accuracy");
+        let [a, b] = both(crate::spots::other_sizes::run, json!({"sizes": [30], "accuracy": 0.5}));
+        near([&a["with_sizes"]["ev"]["oop"], &b["with_sizes"]["ev"]["oop"]], "other sizes");
+        // (Solved for both at once: the second call finds it done, or can do no better.)
+        let [a, b] = both(solve_on, json!({"accuracy": 0.5}));
+        assert_eq!(a["ending"], "put_in");
+        near([&a["after"]["exploitability_pct"], &b["before"]["exploitability_pct"]], "solved on");
+        spots().remove(&h);
+    }
+}
+
+/// OOP never bets, so no two hands come there. That is said, and nothing is solved for ranges that are not there.
+#[test]
+fn a_decision_nobody_comes_to_is_leftovers() {
+    let h = turn(12, json!({"bets": {"turn": {"bet": "10", "raise": "60"}, "river": {"bet": "66"}}}));
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [1, 0]}, "max_iterations": 12, "accuracy": 0})).unwrap();
+    let args = json!({"handle": h, "line": "bet 10"});
+    let v = accuracy_at(&args).unwrap();
+    let here = &v.json["here"];
+    assert_eq!((&here["mark"], &here["gain"], &here["exploitability_pct"], &v.json["can_solve_on"]), (&json!("not_solved_yet"), &Value::Null, &Value::Null, &json!(false)), "{}", v.text);
+    assert!(v.text.contains("leftovers"), "{}", v.text);
+    for refused in [run(solve_on, args.clone()), run(crate::spots::other_sizes::run, json!({"handle": h, "line": "bet 10", "sizes": [50]}))] {
+        assert!(refused.unwrap_err().contains("nobody gets to this decision"));
+    }
     spots().remove(&h);
 }
 

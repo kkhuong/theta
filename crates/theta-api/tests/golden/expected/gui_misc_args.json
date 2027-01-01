@@ -1007,18 +1007,24 @@
         },
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win. Solve on to 0.50 % of the pot",
+          "text": "quality: not measured: nobody has measured how much a player could still win; nothing was solved yet: every hand takes every action equally often. Solve on to 0.20 % of the pot",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nothing was solved yet: every hand takes every action equally often"
+            }
+          ],
           "to_do": {
             "do": "solve_on",
-            "text": "Solve on to 0.50 % of the pot",
-            "accuracy": 0.5
+            "text": "Solve on to 0.20 % of the pot",
+            "accuracy": 0.2
           }
         }
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win. Solve on to 0.50 % of the pot",
+        "quality: not measured: nobody has measured how much a player could still win; nothing was solved yet: every hand takes every action equally often. Solve on to 0.20 % of the pot",
         "gui-memory-check: Kh7d2c5s9h pot 10 stack 20",
         "EV OOP 12.306  IP -2.306 chips  exploitable for 5.0461 chips (50.461% of the pot on average; weaker side: in position, 68.605%) after 0 iterations",
         "",

@@ -1913,9 +1913,15 @@
         "stale": "reset without deals: the EVs are of the strategies before it; deal on",
         "quality": {
           "verdict": "not_measured",
-          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+          "text": "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured; nothing was solved yet: every hand takes every action equally often. The end of a run measures it: let it finish, or solve on if the hand was changed since",
           "gain": null,
           "about_equal_ev": null,
+          "not_good": [
+            {
+              "what": "unknown",
+              "text": "nothing was solved yet: every hand takes every action equally often"
+            }
+          ],
           "to_do": {
             "do": "measure",
             "text": "The end of a run measures it: let it finish, or solve on if the hand was changed since"
@@ -1954,7 +1960,7 @@
         }
       },
       "text": [
-        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured. The end of a run measures it: let it finish, or solve on if the hand was changed since",
+        "quality: not measured: nobody has measured how much a player could still win; how far the frequencies still move is not measured; nothing was solved yet: every hand takes every action equally often. The end of a run measures it: let it finish, or solve on if the hand was changed since",
         "SB    start  2000.0000  ev  1988.7850  (-11.2150)",
         "BB    start  2000.0000  ev  2011.2150  (+11.2150)",
         "",

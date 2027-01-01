@@ -5055,8 +5055,8 @@
       "op": "postflop_best_size",
       "json": {
         "quality": {
-          "verdict": "good",
-          "text": "quality (the least good: As8s3d): good: a player could still win 0.22 % of the pot by playing otherwise",
+          "verdict": "rough",
+          "text": "quality (the least good: As8s3d): rough: a player could still win 0.22 % of the pot by playing otherwise",
           "gain": {
             "of": "hand",
             "pct": 0.221468737
@@ -5116,14 +5116,13 @@
         "narrow_fold_flops": null
       },
       "text": [
+        "quality (the least good: As8s3d): rough: a player could still win 0.22 % of the pot by playing otherwise",
         "best OOP flop size over 1 flops:",
         "    100%: best on 100.0% of flops",
         "  always 33.0%: loses 0.081 a hand",
         "  always 100.0%: loses 0.000 a hand",
         "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
-        "",
-        "quality (the least good: As8s3d): good: a player could still win 0.22 % of the pot by playing otherwise"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {

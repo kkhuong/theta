@@ -55,7 +55,8 @@ Rules that hold everywhere:
 
 | Constant | Value | Why (the numbers behind it are in results) |
 |---|---|---|
-| `GOOD_GAIN_PCT` | 0.5 % of the pot | 8 spots after the flop, chips and ICM: how often a range takes an action is then 3.8 points off on average and 7 at worst; the main action is wrong for up to 4.5 % of hands. Going on to 0.1 % brings 2.5 points and takes 2.4 to 4.7 times as long |
+| `GOOD_GAIN_PCT` | 0.2 % of the pot | 8 spots after the flop, chips and ICM: how often a range takes an action is then 2.2 points off on average and 4.1 at worst; the main action is wrong for up to 1.6 % of hands. At 0.5 % it is 3.8 and 7.1 points, at 0.3 % 3.0 and 5.7: a frequency somebody quotes should be right to 2 or 3. It takes 1.1 to 2 times as long as 0.5 % |
+| `GOOD_SAMPLED_GAIN_PCT` | 0.5 % | sampled before the flop: there `GOOD_MOVED_PP` says what the frequencies are worth (at most 5 points: the worst decision 2.7 off on average), and with betting after the flop the error of the gain alone is 0.2 to 0.3 |
 | `ROUGH_GAIN_PCT` | 2 % | 6.4 points on average, 9.4 at worst, up to 10 % of hands with a wrong main action: which hands bet, not how often. Above it up to 14 points |
 | `GOOD_MOVED_PP` | 5 points | sampled, 6 hands before the flop: the truth was then at most 5 points off |
 | `ROUGH_MOVED_PP` | 10 points | at most 12 points off, above it up to 33 |
@@ -64,7 +65,7 @@ Rules that hold everywhere:
 | `ABOUT_EQUAL_TIMES` | 3 times the gain | where the gap is larger, the better action was the worse one in truth for at most 2.5 % of hands at common decisions. Without a band: up to 20 % |
 
 **Before the flop a small gain is not enough.** Heads-up, 25bb, with raises: after 100,000 deals nobody could win more than 0.07 % of the pot, and one decision was still 40 points off, because raising
-small, all-in and limping are worth nearly the same there. So a sampled answer needs both limits. The enumerated engine needs only the gain: near 0.5 % it was 3.8 (heads-up with raises) and 7.2 points off (3-way with raises), as after the flop.
+small, all-in and limping are worth nearly the same there. So a sampled answer needs both limits. The enumerated engine needs only the gain: near 0.5 % it was 3.8 (heads-up with raises) and 7.2 points off (3-way with raises), under 0.3 % at most 2.8, as after the flop.
 
 **At a seldom reached decision the hand's gain says little.** A gap of more than 3 times the gain still named the wrong action for up to 14 % of hands where the betting comes 2 to 20 % of the
 time. There the verdict takes the decision's own gain (`postflop_accuracy_at`'s measure), against the same limits.

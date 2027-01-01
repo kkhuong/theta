@@ -4,7 +4,7 @@
 //
 // Each spot is solved to every accuracy of TARGETS from the start and compared, at decisions the hands often reach, with the solve to REFERENCE.
 const [api, ...only] = process.argv.slice(2);
-const TARGETS = [5, 2, 1, 0.5, 0.3, 0.1, 0.03];
+const TARGETS = [5, 2, 1, 0.5, 0.3, 0.2, 0.1, 0.03];
 const REFERENCE = 0.01;
 /** Decisions the betting comes to at least this often are "often", the others (down to 2 %) "seldom"; a row has the mean of its decisions. */
 const OFTEN = 0.2;

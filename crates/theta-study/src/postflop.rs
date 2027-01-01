@@ -400,7 +400,26 @@ fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> Resu
     Ok(NodeData { handle, node, board_name, board, strategy, action_ev })
 }
 
-const PLAYERS: [&str; 2] = ["OOP", "IP"];
+pub(crate) const PLAYERS: [&str; 2] = ["OOP", "IP"];
+
+/// A number of each player.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PerPlayer {
+    pub oop: f64,
+    pub ip: f64,
+}
+
+impl PerPlayer {
+    pub fn of(self, player: usize) -> f64 {
+        [self.oop, self.ip][player]
+    }
+}
+
+impl From<[f64; 2]> for PerPlayer {
+    fn from([oop, ip]: [f64; 2]) -> PerPlayer {
+        PerPlayer { oop, ip }
+    }
+}
 
 /// The hands of a range by their equity.
 #[derive(Serialize)]
