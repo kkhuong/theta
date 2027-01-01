@@ -1,18 +1,18 @@
 //! Replays recorded cases: `tests/data/*.jsonl` holds one `{"case": .., "hrc": ..}` per line, answered by HRC's own
 //! classes (`re/harness/run_lib.sh`, saved by `re/harness/compare_lib.py --save`), or `{"case": .., "theta": ..,
-//! "differs": ..}` where HRC is wrong, with the names of the differences (docs/reference/hrc-differences.md). This crate
+//! "differs_from_hrc": ..}` where HRC is wrong, with the names of the differences (docs/reference/hrc-differences.md). This crate
 //! must give the same answer, character for character and bit for bit.
 //!
 //! `GOLDEN_UPDATE=1` records theta's answer for every case that differs from its recording; the test then fails until
-//! the case's `differs` names why HRC is wrong there.
+//! the case's `differs_from_hrc` names why HRC is wrong there.
 
 mod common;
 
 use serde_json::{json, Value};
+use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
 
 #[test]
 fn recorded_cases() {
-    let differences = include_str!("../../../docs/reference/hrc-differences.md");
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
     let (mut cases, mut problems) = (0, Vec::new());
@@ -31,21 +31,12 @@ fn recorded_cases() {
                 lines.push(line.to_string());
                 continue;
             }
-            let own = entry.get("theta");
-            if own.is_some() {
-                let named = entry["differs"].as_array().unwrap();
-                assert!(
-                    !named.is_empty(),
-                    "{at}: why HRC is wrong here is not named"
-                );
-                for name in named.iter().map(|e| e.as_str().unwrap()) {
-                    assert!(
-                        differences.contains(&format!("**{name}**")),
-                        "{at}: no entry \"{name}\" in hrc-differences.md"
-                    );
-                }
-            }
-            let mut expected = own.unwrap_or(&entry["hrc"]).clone();
+            let answer = if is_thetas_own(&entry, &at) {
+                "theta"
+            } else {
+                "hrc"
+            };
+            let mut expected = entry[answer].clone();
             common::normalise(&mut expected);
             let got = common::run_case(case, false);
             cases += 1;
@@ -63,8 +54,11 @@ fn recorded_cases() {
                     ));
                 }
             }
-            let differs = entry.get("differs").cloned().unwrap_or_else(|| json!([]));
-            lines.push(json!({"case": case, "theta": got, "differs": differs}).to_string());
+            let differs = entry
+                .get(DIFFERS_FROM_HRC)
+                .cloned()
+                .unwrap_or_else(|| json!([]));
+            lines.push(json!({"case": case, "theta": got, DIFFERS_FROM_HRC: differs}).to_string());
         }
         if update {
             std::fs::write(&file, lines.join("\n") + "\n").unwrap();

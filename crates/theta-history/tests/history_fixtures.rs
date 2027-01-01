@@ -4,7 +4,7 @@
 //! differences (docs/reference/hrc-differences.md) beside it.
 //!
 //! `GOLDEN_UPDATE=1` records theta's result for every sample that differs from its recording; the
-//! test then fails until the new file's `differs` names why HRC is wrong there.
+//! test then fails until the new file's `differs_from_hrc` names why HRC is wrong there.
 //!
 //! Everything HRC extracts is compared: per hand the id, date, tournament,
 //! blinds, seats in action order with stacks, bounties and hole cards, the
@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use theta_history::{self as history, Event, Hand, PlayerAction, Site, Tournament};
 use theta_preflop::betting::ActionKind;
+use theta_runtime::recordings::{is_thetas_own, DIFFERS_FROM_HRC};
 
 /// The fixtures; `re/harness/history_fuzz.py` points this at its own directory.
 fn dir(name: &str) -> PathBuf {
@@ -206,19 +207,10 @@ fn recorded(name: &str) -> Value {
     }
     assert!(!theirs.exists(), "{name}: recorded twice");
     let recording = read(&own);
-    let differences = include_str!("../../../docs/reference/hrc-differences.md");
-    let named = recording["differs"].as_array().unwrap();
     assert!(
-        !named.is_empty(),
-        "{name}: why HRC is wrong here is not named"
+        is_thetas_own(&recording, name),
+        "{name}: names no difference"
     );
-    for entry in named {
-        let entry = entry.as_str().unwrap();
-        assert!(
-            differences.contains(&format!("**{entry}**")),
-            "{name}: no entry \"{entry}\" in hrc-differences.md"
-        );
-    }
     recording["result"].clone()
 }
 
@@ -232,13 +224,13 @@ fn check(results: &[(String, Value)], compare: impl Fn(&Value, Value, &mut Vec<S
         if update && !out.is_empty() {
             let own = dir("theta").join(name);
             let differs = if own.exists() {
-                read(&own)["differs"].clone()
+                read(&own)[DIFFERS_FROM_HRC].clone()
             } else {
                 json!([])
             };
             std::fs::write(
                 &own,
-                format!("{}\n", json!({"differs": differs, "result": ours})),
+                format!("{}\n", json!({DIFFERS_FROM_HRC: differs, "result": ours})),
             )
             .unwrap();
             let _ = std::fs::remove_file(dir("hrc").join(name));

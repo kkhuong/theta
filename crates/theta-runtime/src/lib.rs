@@ -52,6 +52,7 @@ pub mod programs;
 /// Which poker game a file is of.
 pub mod poker;
 pub mod os;
+pub mod recordings;
 pub mod registry;
 pub mod resources;
 pub mod rules;
