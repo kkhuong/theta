@@ -98,6 +98,10 @@ codes! {
     Stopped = "stopped",
     /// Arguments the operation does not take: a program's mistake, not the user's.
     BadRequest = "bad_request",
+    /// A file is there already, and the call does not say that it may be written over.
+    FileThere = "file_there",
+    /// A value its field does not take.
+    Value = "value",
     /// The solve gave values that are not numbers.
     BrokeDown = "broke_down",
     /// A bug in theta.

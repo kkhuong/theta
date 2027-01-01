@@ -186,7 +186,7 @@ impl Solver {
             }
         }
         self.strategies_set();
-        self.refresh_tilts(node);
+        self.refresh_tilts(node)?;
         Ok(())
     }
 

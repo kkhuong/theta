@@ -6,6 +6,8 @@
 //!   one path never share a temporary file.
 //! - [`copy_whole`] / [`write_over`]: the same over a file a person chose, which may be a link, a device, or in a folder that takes no
 //!   new file. The older file stays whole when the disk is full, so for a moment both need room.
+//! - [`change`]: a file that is read, changed and written back (a list of ranges, structures, favourites, the report queue): one change at a time,
+//!   whichever program makes it, so that none is lost.
 //! - [`replace`]: a rename over a file that may be there. Windows refuses it while another program (a virus scanner,
 //!   the search indexer, a cloud drive, a spreadsheet) has either file open without sharing it; most let go within
 //!   moments, so it is tried again for [`PATIENCE`] there.
@@ -51,6 +53,13 @@ fn patiently<T>(
 /// that nothing has yet.
 pub fn beside_unreadable(file: &Path) -> PathBuf {
     (1..).map(|n| file.with_extension(format!("unreadable-{n}.json"))).find(|p| !p.exists()).expect("a free name")
+}
+
+/// Keeps what a file of Theta's own holds and Theta cannot read, before the file is written anew; where it is kept ([`beside_unreadable`]).
+pub fn put_aside(file: &Path, held: &[u8]) -> std::io::Result<PathBuf> {
+    let aside = beside_unreadable(file);
+    write_whole(&aside, held)?;
+    Ok(aside)
 }
 
 /// Renames `from` to `to`, replacing `to`. A folder at `to` fails at once: no wait makes a file replace it.
@@ -281,6 +290,22 @@ fn linked(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
+/// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
+pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), String> {
+    let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
+    if there && !overwrite {
+        return Err(format!("{} exists already; give \"overwrite\": true to replace it", path.display()));
+    }
+    Ok(())
+}
+
+/// A path that begins with `~/`, as a shell would read it: in the home folder. (None: it does not, or there is no home.)
+pub fn in_home(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("~/")?;
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).filter(|h| !h.is_empty())?;
+    Some(PathBuf::from(home).join(rest).to_string_lossy().into_owned())
+}
+
 /// Whether a save may go to `path` now: its folder is there and takes a new file, no folder has its name, and a file that is there is not
 /// marked read-only (a rename would replace it all the same). Asked before a long solve that ends in a save, and of a cached answer's copy.
 pub fn check_writable(path: &Path) -> std::io::Result<()> {
@@ -313,6 +338,53 @@ pub fn save_with<E>(path: &Path, io: impl Fn(std::io::Error) -> E, write: impl F
 /// Writes `path` whole ([`write_whole_with`], not durable).
 pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_whole_with(path, false, |e| e, |out| out.write_all(bytes.as_ref()))
+}
+
+// ---------- a file that is read, changed and written back ----------
+
+/// A turn at a file: nobody else has one at the same file while it lives, in this program or another of this machine. (The system's own lock on a file
+/// of the temporary folder, gone with the program that held it; the file itself is not touched.)
+pub struct Turn(#[allow(dead_code)] std::fs::File);
+
+impl Turn {
+    /// Waits for a turn at `path`.
+    pub fn at(path: &Path) -> std::io::Result<Turn> {
+        let folder = std::env::temp_dir().join("theta-turns");
+        std::fs::create_dir_all(&folder)?;
+        let file = std::fs::File::options().read(true).write(true).create(true).truncate(false).open(folder.join(format!("{:016x}.lock", turn_name(path))))?;
+        file.lock()?;
+        Ok(Turn(file))
+    }
+}
+
+/// The same number for every name of the same file (FNV-1a of its full path, links followed), in every version of Theta.
+fn turn_name(path: &Path) -> u64 {
+    let file = linked(path).unwrap_or_else(|| path.to_path_buf());
+    let file = std::path::absolute(&file).unwrap_or(file);
+    let folder = file.parent().and_then(|p| crate::tempdir::canonical(p).ok());
+    let whole = match (folder, file.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
+        _ => file,
+    };
+    whole.to_string_lossy().bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// Reads `path` (None: it is not there), has `edit` say what it holds from now on, and writes that whole; None: it stays as it is. Nobody else changes it
+/// meanwhile ([`Turn`]), so two changes at once are both in it. `edit` refuses a file it does not know, and nothing is written then. It must not change
+/// the same file again itself.
+pub fn change<R>(path: &Path, edit: impl FnOnce(Option<&[u8]>) -> Result<(Option<Vec<u8>>, R), String>) -> Result<R, String> {
+    let said = |e: std::io::Error| format!("{}: {e}", path.display());
+    let _turn = Turn::at(path).map_err(said)?;
+    let old = match std::fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(said(e)),
+    };
+    let (new, out) = edit(old.as_deref())?;
+    if let Some(new) = new {
+        write_over(path, new).map_err(said)?;
+    }
+    Ok(out)
 }
 
 // ---------- a copy of what this call wrote ----------

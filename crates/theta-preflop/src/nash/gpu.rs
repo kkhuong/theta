@@ -361,7 +361,7 @@ mod density_tests {
                     };
                     let cpu = best(15, || {
                         let mut t = base.clone();
-                        run_tasks(&mut t, table, Compat::Fixed);
+                        run_tasks(&mut t, table, Compat::Fixed).unwrap();
                     });
                     let gpu = best(15, || {
                         let b = batch();

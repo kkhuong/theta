@@ -241,7 +241,7 @@ impl Solver {
             ensure!(d.rnr.is_some() == seats.contains(&d.actor), "after {}: a trusted read where none belongs, or none where one does", node.path_string());
         }
         self.tables_of_the_folded()?;
-        self.shifts_of_the_folded();
+        self.shifts_of_the_folded()?;
         Ok(apart.map(|(i, file, here)| Apart { path: self.nodes[i].path_string(), file, here }))
     }
 }

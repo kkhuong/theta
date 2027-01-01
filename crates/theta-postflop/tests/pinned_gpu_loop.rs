@@ -96,12 +96,12 @@ fn the_gpu_loop_stops_where_the_cpu_loop_does() {
         };
         let mut cpu = game(last);
         let mut seen = vec![];
-        let out = run::run(&mut cpu, &plan, &mut |c| seen.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+        let out = run::run(&mut cpu, &plan, &mut |s| seen.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
         for most in [1, 7, u32::MAX] {
             let what = format!("last iterate {last}, target {target:?}, {iterations} by {every}, {most} a call");
             let mut s = Stand { g: game(last), most, calls: vec![] };
             let (mut g, mut on_gpu) = (game(last), vec![]);
-            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |c| on_gpu.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |s| on_gpu.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
             assert_eq!(on_gpu, seen, "{what}: the checks");
             assert_eq!((g.iterations, &got.ev, &got.gain), (cpu.iterations, &out.ev, &out.gain), "{what}");
             assert_eq!((got.guard.ending, got.guard.extension), (out.guard.ending, out.guard.extension), "{what}: how it ended");

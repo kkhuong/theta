@@ -34,6 +34,11 @@ pub fn set(watch: Option<Watch>) -> Option<Watch> {
     WATCH.with(|w| w.replace(watch))
 }
 
+/// This thread's watch.
+pub(crate) fn current() -> Option<Watch> {
+    WATCH.with(|w| w.borrow().clone())
+}
+
 /// Whether the work of this thread has been asked to stop.
 pub fn stopped() -> bool {
     WATCH.with(|w| w.borrow().as_ref().is_some_and(|w| w.stop.load(Ordering::Relaxed)))

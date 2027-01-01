@@ -7,7 +7,7 @@
 use theta_runtime::choice;
 use theta_runtime::device::Wanted;
 use crate::gpu_multiway_plan::Solver3;
-use crate::multiway::run::{self, Check, Outcome, Plan};
+use crate::multiway::run::{self, Outcome, Plan, Step};
 use crate::multiway::solver::Game;
 use crate::multiway::tree::Node;
 use theta_runtime::device::{decide, Choice, Class, Context, Decision, Refusals, MULTIWAY_SIZES};
@@ -232,7 +232,7 @@ pub fn solve(
     plan: &Plan,
     device: Device,
     restart: &mut dyn FnMut() -> Result<Game, String>,
-    on_check: &mut dyn FnMut(&Check),
+    on_step: &mut dyn FnMut(&Step),
 ) -> Result<Routed, String> {
     // Whether this process has started no 3-way solve yet ([`unmeasured`]).
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -261,7 +261,7 @@ pub fn solve(
         Ok((backend, mut s)) => {
             // The answer's EVs and gains are the CPU's, from the written-back strategy: a failed GPU command cannot pass
             // for a solved spot.
-            let failed = match crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_check) {
+            let failed = match crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_step) {
                 Ok(outcome) => return Ok(Routed { outcome, backend, note: chosen, gpu_failure: None }),
                 Err(why) => why,
             };
@@ -271,10 +271,10 @@ pub fn solve(
             }
             *game = restart().map_err(|e| format!("the GPU failed during the solve ({failed}); {e}"))?;
             let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
-            Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
+            Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
         }
         Err(Some(why)) if device == Device::GpuOnly => Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: {why}"))),
-        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note, gpu_failure: None }),
+        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note, gpu_failure: None }),
     }
 }
 

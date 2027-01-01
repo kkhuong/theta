@@ -24,7 +24,7 @@ impl EndBunch {
 
 /// A bunched showdown counts hands by the plain tables (all three ranges after a third player folded) and values them by the
 /// folders' table. Where the live hands block nearly all of what a folder folds, that table can have nothing for hands that still
-/// count: their value is then the plain table's, for one class ([`End::fill_blocked`]) and for all together ([`End::plain_outcomes`]).
+/// count: their value is then the plain table's, for one class ([`End::fill_blocked`]) and for all together ([`End::blocked_outcomes`]).
 /// Without it a value would be 0 / 0, and the best responses above it not a number.
 impl End {
     /// How often each outcome (tie, win, loss of the player at `local`) comes for their class `h` by the plain table.
@@ -39,9 +39,9 @@ impl End {
     }
 
     /// The outcomes of a bunched two-way showdown over all hands by the plain table, as [`End::outcome_total`] has them by the folders', and
-    /// their sum. `None`: no bunched showdown, or nobody gets here.
-    pub(super) fn plain_outcomes(&self) -> Option<([f64; 3], f64)> {
-        let b = self.bunch.as_ref()?;
+    /// their sum, where the folders' table has none. `None`: it has, or it is no bunched showdown, or nobody gets here.
+    pub(super) fn blocked_outcomes(&self) -> Option<([f64; 3], f64)> {
+        let b = self.bunch.as_ref().filter(|_| self.total <= EPS)?;
         let mut outcomes = [0.0; 3];
         for (h, reach) in self.reach[0].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
             for (sum, row) in outcomes.iter_mut().zip(self.plain_row(b, 0, h)) {
@@ -71,17 +71,19 @@ impl End {
 }
 
 /// `run` of every job, on [`crate::resources::threads`] threads; each job on one, so the results do not depend on how many.
-pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Vec<T> {
+pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Result<Vec<T>, String> {
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(jobs.len());
+    let stop = crate::interrupt::flag();
+    let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
     if threads <= 1 {
-        return jobs.iter().map(run).collect();
+        return jobs.iter().map(|job| crate::interrupt::check().map(|()| run(job))).collect();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<T>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                crate::resources::as_worker(|| loop {
+                crate::resources::as_worker(|| while !stopped() {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
                     *slots[i].lock().unwrap() = Some(run(job));
@@ -91,7 +93,7 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
     });
     slots
         .into_iter()
-        .map(|s| s.into_inner().unwrap().expect("every job was run"))
+        .map(|s| s.into_inner().unwrap().ok_or_else(|| crate::interrupt::STOPPED.to_string()))
         .collect()
 }
 
@@ -99,10 +101,10 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
 fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F], compat: Compat) -> Result<Vec<Arc<Vec<f64>>>, String> {
     let board = bunch::BoardTable::get()?;
     let results = two_way(compat);
-    Ok(on_threads(jobs, |folds| {
+    on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
-    }))
+    })
 }
 
 impl Solver {
@@ -273,8 +275,8 @@ impl Solver {
             return Ok(());
         }
         self.refresh_tables()?;
-        self.refresh_shifts();
-        self.refresh_tilts(0);
+        self.refresh_shifts()?;
+        self.refresh_tilts(0)?;
         Ok(())
     }
 
