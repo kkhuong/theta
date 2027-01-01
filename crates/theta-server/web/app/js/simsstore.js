@@ -13,7 +13,7 @@ import { store } from './ui.js';
 import { placesPaid, defaultQuick } from './tourney.js';
 
 /** @typedef {import('./amounts.js').Form} Form */
-/** A tournament this browser remembers. @typedef {{ key: string, name: string, entries: number, paid: number, stages?: number[], form: Form, at: number }} Tournament */
+/** A tournament this browser remembers. @typedef {{ key: string, name: string, entries: number, paid: number, stages: number[], form: Form, at: number }} Tournament */
 
 const KEY = 'sims.tournaments';
 const MAX = 24;

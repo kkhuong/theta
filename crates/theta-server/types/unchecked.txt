@@ -16,17 +16,13 @@ exports.js
 filebrowser.js
 files.js
 frequencies.js
-hand.js
 handdata.js
 handkit.js
 handtools.js
 help.js
-home.js
 icm.js
 importer.js
-ladder.js
 libmanager.js
-library.js
 main.js
 models.js
 mttstacks.js
@@ -37,7 +33,6 @@ nodelock.js
 patterns.js
 patternsmodel.js
 payoutform.js
-pftree.js
 play.js
 playmodel.js
 plots.js

@@ -23,7 +23,7 @@ export function closeMenu() {
   back?.focus?.({ preventScroll: true });
 }
 
-/** @param {Element | MouseEvent | null | undefined} at @param {Array<MenuItem | null | false | undefined>} items */
+/** @param {Element | { clientX: number, clientY: number } | null | undefined} at @param {Array<MenuItem | null | false | undefined>} items */
 export function popupMenu(at, items) {
   closeMenu();
   const list = items.filter((x) => !!x);
