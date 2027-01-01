@@ -535,7 +535,7 @@
         "node": "[R367.5, F]",
         "player": 2,
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -1064,7 +1064,7 @@
             ]
           }
         ],
-        "text": "=========================\nBB overall strategy (n=200)\n\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]\n====== Breakdown by line ====\nfolds (39.50%, n=79)\n\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]\ncalls (60.50%, n=121)\n\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]\n=========================\nEVs are displayed in: % Regular Prizes\nEVs are displayed for player: BU\nBoard run-outs are restricted to: Ks9c7h\n=========================\n\nBU Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 100.0% | VPIP: 100.0%\nWTSD: 100.0%\nAF: --\n\tFLOP -- | TURN -- | RIVER --\nAFq: 0%\n\tFLOP 0% | TURN 0% | RIVER 0%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: --%\n\tFLOP --% | TURN --% | RIVER --%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
+        "text": "=========================\nBB overall strategy (n=200)\n\tAvg: 31.093\t[Min: 0.000, Max: 48.072, SD: 18.203]\n====== Breakdown by line ====\nfolds (39.50%, n=79)\n\tAvg: 33.921\t[Min: 33.921, Max: 33.921, SD: 0.000]\ncalls (60.50%, n=121)\n\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]\n=========================\nEVs are displayed in: % Regular Prizes\nEVs are displayed for player: BTN\nBoard run-outs are restricted to: Ks9c7h\n=========================\n\nBTN Stats, Scope: All actions [EXPERIMENTAL]\nPFR: 100.0% | VPIP: 100.0%\nWTSD: 100.0%\nAF: --\n\tFLOP -- | TURN -- | RIVER --\nAFq: 0%\n\tFLOP 0% | TURN 0% | RIVER 0%\nCBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nFold CBet: --%\n\tFLOP --% | TURN --% | RIVER --%\nCheck-Raise: --%\n\tFLOP --% | TURN --% | RIVER --%\nDonk: --%\n\tFLOP --% | TURN --% | RIVER --%\nProbe: --%\n\tFLOP --% | TURN --% | RIVER --%"
       },
       "text": [
         "=========================",
@@ -1077,11 +1077,11 @@
         "\tAvg: 29.246\t[Min: 0.000, Max: 48.072, SD: 23.255]",
         "=========================",
         "EVs are displayed in: % Regular Prizes",
-        "EVs are displayed for player: BU",
+        "EVs are displayed for player: BTN",
         "Board run-outs are restricted to: Ks9c7h",
         "=========================",
         "",
-        "BU Stats, Scope: All actions [EXPERIMENTAL]",
+        "BTN Stats, Scope: All actions [EXPERIMENTAL]",
         "PFR: 100.0% | VPIP: 100.0%",
         "WTSD: 100.0%",
         "AF: --",
