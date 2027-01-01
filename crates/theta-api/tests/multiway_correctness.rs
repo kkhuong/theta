@@ -652,8 +652,12 @@ fn an_answer_says_when_there_was_no_memory_for_the_all_ins() {
     }
     let mut estimate = tight;
     estimate["estimate_only"] = json!(true);
-    let estimate = solve(estimate);
-    assert!(says(&estimate) && estimate["fits_in_memory"] == true, "{estimate}");
+    let said = solve(estimate.clone());
+    assert!(says(&said) && said["fits_in_memory"] == true, "{said}");
+    // An evaluator that never keeps any misses none.
+    estimate["evaluator"] = json!("general");
+    let said = solve(estimate);
+    assert!(!says(&said) && said["memory_mb_compressed"].as_f64() < roomy["memory_mb"].as_f64(), "{said}");
 }
 
 /// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
@@ -744,8 +748,8 @@ fn compressed_storage_close_to_f32() {
 }
 
 /// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot. The same strategies are valued by both,
-/// within 1e-4. Two solves, one with each, are held to end near each other, EVs and gains within 0.05 of a pot of 30: on this spot any last digit grows over the
-/// rounds (one whole range times 1.0000001 moves an EV by up to 0.015 in 40 of them: results/multiway_walk_2027-01-01).
+/// within 1e-4, after 40 rounds. Two solves, one with each, are compared after 5: on this spot any last digit grows over the rounds, and after 40 a whole range
+/// times 1.0000001 moves a value by up to 0.07 (results/multiway_walk_2027-01-01).
 #[test]
 fn turn_solve_matches_brute_force() {
     let args = json!({
@@ -764,18 +768,23 @@ fn turn_solve_matches_brute_force() {
         let p = parse(&a).unwrap();
         let mut f = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
         let mut b = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Brute, 1 << 30).unwrap();
-        for _ in 0..40 {
+        for _ in 0..5 {
             f.iterate();
             b.iterate();
         }
+        let ((ef, gf), (eb, gb)) = (f.exploitability(), b.exploitability());
+        for i in 0..3 {
+            assert!((ef[i] - eb[i]).abs() < 1e-3 && (gf[i] - gb[i]).abs() < 1e-3, "{eq}: two solves: {ef:?}, {gf:?} and {eb:?}, {gb:?}");
+        }
+        for _ in 5..40 {
+            f.iterate();
+        }
         let (ef, gf) = f.exploitability();
-        let (own, own_gain) = b.exploitability();
         f.ctx.kind = Kind::Brute;
         let (eb, gb) = f.exploitability();
         for i in 0..3 {
             assert!((ef[i] - eb[i]).abs() < 1e-4, "{eq}: ev {ef:?} vs {eb:?}");
             assert!((gf[i] - gb[i]).abs() < 1e-4, "{eq}: gain {gf:?} vs {gb:?}");
-            assert!((ef[i] - own[i]).abs() < 0.05 && (gf[i] - own_gain[i]).abs() < 0.05, "{eq}: two solves: {ef:?}, {gf:?} and {own:?}, {own_gain:?}");
         }
         if eq["model"] == "chip_ev" {
             assert!((ef.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ef:?}");

@@ -23,7 +23,7 @@ use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule}
 use theta_postflop::gpu_multiway_route as route;
 use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::multiway::solver::{Algorithm, Build, Game};
 use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
 use theta_postflop::range::Range;
 use theta_postflop::support::{refusal, Ask, Method, Payoff, Rows, Solver};
@@ -109,8 +109,8 @@ impl Parsed {
         }
     }
 
-    fn new_game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
-        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress).map_err(String::from)
+    fn new_game(&self, how: &Build) -> Result<Game, String> {
+        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(how).map_err(String::from)
     }
 }
 
@@ -219,12 +219,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     let device = route::Device::asked(named)?;
     let of_the_file = |k: String, e: String| file.map_or(e.clone(), |path| format!("{path}: {k}: {e}"));
     let ask = parsed.asks(kind, algorithm, compress, low_memory, bunching.is_some());
+    let how = Build { evaluator: kind, bunching: bunching.is_some(), max_memory: max_mem, compress };
     if file.is_none() {
-        suits::written_out(&mut parsed, &ask, compress, max_mem)?;
+        suits::written_out(&mut parsed, &ask, &how)?;
     }
     let parsed = parsed;
     if call.estimate_only.unwrap_or(false) {
-        return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress, evaluator: kind });
+        return estimate::of(&parsed, estimate::Run { threads, iterations, every, how });
     }
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
@@ -236,12 +237,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             Some(path) if !matches!(call.compress, Some(Compress::Said(_))) => theta_postflop::multiway::save::Index::read_file(path).map(|i| Some(i.words.compressed))?,
             _ => None,
         };
-        let new = |compress| parsed.new_game(kind, max_mem, compress);
+        let new = |compress| parsed.new_game(&Build { compress, ..how });
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
         }
-        .map_err(|e| saving::too_large(file, &parsed, kind, max_mem, e));
+        .map_err(|e| saving::too_large(file, &parsed, &how, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         g.algorithm = algorithm;
         if let Some(why) = refusal(&Ask { sums: !low_memory, ..Ask::of_many(&g) }, Solver::ManyCpu) {

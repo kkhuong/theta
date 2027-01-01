@@ -152,7 +152,25 @@ impl Ctx {
     }
 }
 
-/// Size and cost of a solve, known before allocating it: of the game that [`Game::new_with`] builds from the same arguments.
+/// How a game is to be built.
+#[derive(Clone, Copy, Debug)]
+pub struct Build {
+    pub evaluator: Kind,
+    /// The folded players' cards will be counted ([`Game::set_bunching`]): then no all-ins are kept, and no walk stops at a fold.
+    pub bunching: bool,
+    /// Bytes; a game that needs more is refused.
+    pub max_memory: usize,
+    /// Some(true) 16-bit regrets and strategy sums, Some(false) f32, None f32 unless only the 16-bit state fits.
+    pub compress: Option<bool>,
+}
+
+impl Build {
+    pub fn without_bunching(evaluator: Kind, max_memory: usize, compress: Option<bool>) -> Build {
+        Build { evaluator, bunching: false, max_memory, compress }
+    }
+}
+
+/// Size and cost of a solve, known before allocating it: of the game that [`Game::build`] makes from the same arguments.
 #[derive(Clone, Debug)]
 pub struct Estimate {
     pub action_nodes: usize,
@@ -269,29 +287,37 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
     Ok((board_mask, hands, init, built))
 }
 
-/// What [`Game::new_with`] would build from these arguments, without allocating the solver state (the tree skeleton is built).
-pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Estimate, Error> {
+/// What [`Game::build`] would make from these arguments, without allocating the solver state (the tree skeleton is built).
+pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, how: &Build) -> Result<Estimate, Error> {
     let (board, hands, _, built) = prepare(cfg, ranges)?;
-    Ok(estimate_built(&built, &hands, payoff, board, kind, max_memory, compress))
+    Ok(estimate_built(&built, &hands, payoff, board, how))
 }
 
 /// The one place that decides how a game is stored: short of memory it first goes without the kept all-ins, then takes fewer bits.
-fn estimate_built(built: &Built, hands: &[Vec<u16>], payoff: &PayoffModel, board: u64, kind: Kind, max_memory: usize, compress: Option<bool>) -> Estimate {
+fn estimate_built(built: &Built, hands: &[Vec<u16>], payoff: &PayoffModel, board: u64, how: &Build) -> Estimate {
+    let &Build { evaluator, bunching, max_memory, compress } = how;
     let counts: Vec<usize> = hands.iter().map(Vec::len).collect();
     let (rows, rest) = sizes(built, &counts);
-    let plan = match kind {
-        Kind::Fast => {
+    let plan = match evaluator {
+        Kind::Fast if !bunching => {
             let ends: Vec<_> = built.ends.iter().map(|end| payoff.without_uncalled(end)).collect();
             kept::Plan::of(&built.root, board, &ends, &counts)
         }
-        // (What the quick evaluator is checked against: these keep nothing.)
-        Kind::General | Kind::Brute => kept::Plan::default(),
+        // (Bunching gives each board a weight of its own, and the other evaluators are what the quick one is checked against: nothing is kept.)
+        _ => kept::Plan::default(),
     };
     let wanted = rest + plan.bytes + if compress == Some(true) { rows / 2 } else { rows };
     let (keep, not_kept_bytes) = if wanted <= max_memory { (plan, 0) } else { (kept::Plan::default(), plan.bytes) };
     let (bytes, bytes_packed) = (rows + rest + keep.bytes, rows / 2 + rest + keep.bytes);
     let packed = compress.unwrap_or(bytes > max_memory && bytes_packed <= max_memory);
-    let work = work(built, &counts, payoff.value.chip_ev(), board, &keep);
+    let payoffs = if !payoff.value.chip_ev() {
+        Payoffs::Prizes
+    } else if bunching {
+        Payoffs::ChipsWithBunching
+    } else {
+        Payoffs::Chips
+    };
+    let work = work(built, &counts, payoffs, board, &keep);
     Estimate {
         action_nodes: built.action_nodes,
         terminals: built.terminals,
@@ -338,10 +364,19 @@ enum Priced {
     Never,
 }
 
+/// What the price of an end depends on beside the hands.
+#[derive(Clone, Copy, PartialEq)]
+enum Payoffs {
+    Chips,
+    /// A fold is not settled where it is made (`Ctx::end_for`).
+    ChipsWithBunching,
+    Prizes,
+}
+
 /// The work units of an iteration.
-fn work(built: &Built, hands: &[usize], chips: bool, board: u64, keep: &kept::Plan) -> f64 {
+fn work(built: &Built, hands: &[usize], payoffs: Payoffs, board: u64, keep: &kept::Plan) -> f64 {
     let hands: Vec<f64> = hands.iter().map(|&h| h as f64).collect();
-    let counting = WorkCount { ends: &built.ends, sets: hands.iter().product(), all_hands: hands.iter().sum(), hands, chips, keep };
+    let counting = WorkCount { ends: &built.ends, sets: hands.iter().product(), all_hands: hands.iter().sum(), hands, payoffs, keep };
     counting.below(&built.root, board, Priced::Once, &[])
 }
 
@@ -351,7 +386,7 @@ struct WorkCount<'a> {
     all_hands: f64,
     /// Sets of one hand of every player.
     sets: f64,
-    chips: bool,
+    payoffs: Payoffs,
     keep: &'a kept::Plan,
 }
 
@@ -363,7 +398,7 @@ impl WorkCount<'_> {
             Node::Terminal(t) => self.ends[t.pay as usize].folded[p],
             _ => node.has_folded(p),
         };
-        let now_settled: Vec<usize> = (0..n).filter(|&p| self.chips && has_folded(p)).collect();
+        let now_settled: Vec<usize> = (0..n).filter(|&p| self.payoffs == Payoffs::Chips && has_folded(p)).collect();
         let walks = (n - now_settled.len()) as f64;
         let folds: f64 = now_settled.iter().filter(|p| !settled.contains(p)).map(|&p| FOLD * self.price_of_chips(p)).sum();
         let (priced, kept) = match (priced, runouts::all_in_payoff(node)) {
@@ -402,10 +437,11 @@ impl WorkCount<'_> {
     fn price(&self, t: &TerminalNode, trav: usize) -> f64 {
         let (n, own) = (self.hands.len(), self.hands[trav]);
         let opponents = self.all_hands - own;
-        if n == 3 && !self.chips && t.active >= 3 {
+        let prizes = self.payoffs == Payoffs::Prizes;
+        if n == 3 && prizes && t.active >= 3 {
             // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
             SEMI_SCALE * (own * 150.0 + opponents * 6.0)
-        } else if n >= 4 && self.chips {
+        } else if n >= 4 && !prizes {
             // `showdown::four`: the 3-player fast path once per hand of the smallest opponent range (x3 classes).
             let least = (0..n).filter(|&p| p != trav).map(|p| self.hands[p]).fold(f64::MAX, f64::min);
             // Calibrated on river_limp4 (measured 0.4x the plain count: zero reaches are skipped).
@@ -653,8 +689,7 @@ impl Game {
         Self::new_with(cfg, ranges, payoff, kind, max_memory, None)
     }
 
-    /// `compress`: Some(true) 16-bit regrets and strategy sums, Some(false) f32, None f32 unless only the
-    /// 16-bit state fits in `max_memory`.
+    /// [`Self::build`] without bunching.
     pub fn new_with(
         cfg: TreeConfig,
         ranges: &[Vec<f32>],
@@ -663,6 +698,12 @@ impl Game {
         max_memory: usize,
         compress: Option<bool>,
     ) -> Result<Game, Error> {
+        Self::build(cfg, ranges, payoff, &Build::without_bunching(kind, max_memory, compress))
+    }
+
+    /// The game ready for its first iteration, its memory taken; the folded players' cards still to be counted ([`Self::set_bunching`]).
+    pub fn build(cfg: TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, how: &Build) -> Result<Game, Error> {
+        let &Build { evaluator: kind, max_memory, .. } = how;
         let n = cfg.players();
         if ranges.len() != n {
             return Err("one range per player".into());
@@ -670,7 +711,7 @@ impl Game {
         let (board_mask, hands, init, built) = prepare(&cfg, ranges)?;
         let mut cfg = cfg;
         cfg.iso_swaps = range_swaps(&cfg, ranges);
-        let est = estimate_built(&built, &hands, payoff, board_mask, kind, max_memory, compress);
+        let est = estimate_built(&built, &hands, payoff, board_mask, how);
         let (packed, mem) = (est.packed, est.needed_bytes());
         if !est.fits {
             return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).error(format!(

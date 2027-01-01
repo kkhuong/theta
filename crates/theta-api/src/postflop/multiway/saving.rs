@@ -1,6 +1,6 @@
 //! What a 3-way file holds of a call and says of its solve (docs/reference/saves.md).
 
-use super::{route, Call, Kind, Parsed};
+use super::{route, Build, Call, Kind, Parsed};
 use theta_runtime::gains::Rule;
 use theta_study::spots::summary;
 use theta_study::spots::resolved::{named, PotWorth};
@@ -214,15 +214,15 @@ pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time:
 }
 
 /// `e`, where it says that the tree of the file `path` does not fit, in the words of somebody who opens a file: its bets are what they are.
-pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, evaluator: Kind, max_mem: usize, e: String) -> String {
+pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, how: &Build, e: String) -> String {
     use theta_runtime::fault;
-    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, evaluator, max_mem, None);
+    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, &Build { compress: None, ..*how });
     match (path, sizes) {
         (Some(path), Ok(s)) if fault::of(&e).is_some_and(|f| f.code == fault::Code::Memory) => {
             let mb = |b: usize| b as f64 / 1e6;
-            fault::said::memory_file(mb(s.bytes.min(s.bytes_packed)), mb(max_mem)).text(format!(
+            fault::said::memory_file(mb(s.bytes.min(s.bytes_packed)), mb(how.max_memory)).text(format!(
                 "{path}: its tree needs {:.0} MB in f32 or {:.0} MB in 16 bits, more than the memory limit {:.0} MB (memory_limit_mb, or the memory available). Close other spots, or open it on a computer with more memory",
-                mb(s.bytes), mb(s.bytes_packed), mb(max_mem)
+                mb(s.bytes), mb(s.bytes_packed), mb(how.max_memory)
             ))
         }
         _ => e,

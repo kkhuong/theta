@@ -8,7 +8,7 @@ use theta_runtime::error::Error;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
-use crate::multiway::solver::{Algorithm, Game};
+use crate::multiway::solver::{Algorithm, Build, Game};
 use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
 use crate::realize::FlopBets;
 use crate::run::{self, Grid, Limits};
@@ -119,7 +119,7 @@ pub fn solve_flop_evs3(
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let pay = payoff(pot, behind)?;
-    let mut game = Spot { tree: &config(&cards, pot, behind, Some(bets)), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
+    let mut game = Spot { tree: &config(&cards, pot, behind, Some(bets)), ranges: &ranges, payoff: &pay }.game(&Build::without_bunching(Kind::Fast, max_memory, Some(true)))?;
     let mut flop = Flop { game: &mut game, pot, between, gain: f64::NAN };
     let limits = Limits::new(max_iterations as u64, Some(target_pct), Grid::Multiples(every.max(1) as u64));
     let ended = run::solve(&mut flop, &limits, &mut Settle::new(SettleConfig::OFF))?;
@@ -132,7 +132,7 @@ pub fn solve_flop_evs3(
     drop(game);
     between();
     // The check-down: one action (check) at every decision, so one iteration's average is the strategy.
-    let mut check = Spot { tree: &config(&cards, pot, behind, None), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
+    let mut check = Spot { tree: &config(&cards, pot, behind, None), ranges: &ranges, payoff: &pay }.game(&Build::without_bunching(Kind::Fast, max_memory, Some(true)))?;
     check.iterate();
     let down: Vec<Vec<f64>> = (0..3).map(|p| check.hand_evs(p)).collect();
     if check.ctx.hands != hands_of {
@@ -148,7 +148,7 @@ pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, range
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let mut cfg = config(&cards, pot, behind, Some(bets));
     cfg.iso_swaps = crate::multiway::solver::range_swaps(&cfg, &ranges);
-    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?, Kind::Fast, max_memory, Some(true))?;
+    let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?, &Build::without_bunching(Kind::Fast, max_memory, Some(true)))?;
     Ok((e.needed_bytes(), e.cpu_seconds_per_iteration))
 }
 

@@ -2,7 +2,7 @@
 
 use super::{suits, Parsed};
 use serde_json::{json, Value};
-use theta_postflop::multiway::showdown::Kind;
+use theta_postflop::multiway::solver::Build;
 use theta_runtime::warnings::Warning;
 
 /// What of the call the estimate goes by.
@@ -11,16 +11,12 @@ pub(super) struct Run {
     pub iterations: u32,
     /// Iterations between two exploitability checks.
     pub every: u32,
-    /// The memory limit, bytes.
-    pub max_mem: usize,
-    /// 16-bit rows (`None`: whichever fits).
-    pub compress: Option<bool>,
-    pub evaluator: Kind,
+    pub how: Build,
 }
 
 pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
-    let Run { threads, iterations, every, max_mem, compress, evaluator } = run;
-    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, evaluator, max_mem, compress)?;
+    let Run { threads, iterations, every, how } = run;
+    let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff, &how)?;
     let cores = threads as f64;
     // Each exploitability check costs about two iterations.
     let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
@@ -37,7 +33,7 @@ pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
         "bytes": e.bytes,
         "memory_mb": e.bytes as f64 / 1048576.0,
         "memory_mb_compressed": e.bytes_packed as f64 / 1048576.0,
-        "memory_limit_mb": max_mem as f64 / 1048576.0,
+        "memory_limit_mb": how.max_memory as f64 / 1048576.0,
         "fits_in_memory": e.fits,
         "compressed": e.packed,
         "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,

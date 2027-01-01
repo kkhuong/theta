@@ -15,7 +15,7 @@ use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::multiway::solver::{Algorithm, Build, Game};
 use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
@@ -144,8 +144,9 @@ impl Inputs {
         let folded = self.folded()?;
         parsed.check_deals(folded.as_deref())?;
         let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
-        super::suits::written_out(&mut parsed, &ask, compress, max_memory)?;
-        let mut game = parsed.new_game(Kind::Fast, max_memory, compress)?;
+        let how = Build { evaluator: Kind::Fast, bunching: folded.is_some(), max_memory, compress };
+        super::suits::written_out(&mut parsed, &ask, &how)?;
+        let mut game = parsed.new_game(&how)?;
         game.algorithm = algorithm;
         super::count_folded(&mut game, folded.as_deref())?;
         Ok(game)

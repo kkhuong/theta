@@ -11,7 +11,7 @@
 use std::time::Instant;
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::showdown::{Kind, Terminal};
-use theta_postflop::multiway::solver::{estimate, Game};
+use theta_postflop::multiway::solver::{estimate, Build, Game};
 use theta_postflop::multiway::tree::Node;
 
 const NAMES: [&str; 4] = ["fold (one left)", "showdown, all in", "showdown, opponent folded", "showdown, traverser folded"];
@@ -121,7 +121,7 @@ fn main() {
     if args.get("isomorphism").and_then(|v| v.as_bool()) == Some(false) {
         cfg.iso_swaps = [false; 6];
     }
-    let said = estimate(&cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
+    let said = estimate(&cfg, &p.ranges, &p.payoff, &Build::without_bunching(Kind::Fast, 1 << 34, Some(compress))).unwrap();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
     pool.install(|| {
         let t0 = Instant::now();

@@ -8,7 +8,7 @@ use super::*;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::river::{price_all_in, Purpose};
 use crate::multiway::showdown::{Kind, Terminal};
-use crate::multiway::solver::{chance_factor, deal, estimate, Ctx, Game};
+use crate::multiway::solver::{chance_factor, deal, estimate, Build, Ctx, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
 use theta_runtime::error::Error;
 
@@ -432,7 +432,9 @@ fn the_plan_knows_the_size_of_its_tables() {
         ("Qh9c5d", 4),
     ] {
         let (cfg, ranges, payoff) = spot(board, players, true, true);
-        let said = estimate(&cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(true)).unwrap();
+        let how = Build { evaluator: Kind::Fast, bunching: false, max_memory: 1 << 30, compress: Some(true) };
+        let said = estimate(&cfg, &ranges, &payoff, &how).unwrap();
+        let without = estimate(&cfg, &ranges, &payoff, &Build { bunching: true, ..how }).unwrap();
         let mut g = Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(true)).unwrap();
         let bytes = |g: &Game| {
             g.ctx
@@ -455,8 +457,9 @@ fn the_plan_knows_the_size_of_its_tables() {
         g.set_bunching(2, &|_| 1.0).unwrap();
         assert_eq!(
             (bytes(&g), g.memory_bytes),
-            (0, said.needed_bytes() - said.keep.bytes),
+            (0, without.needed_bytes()),
             "{board}, {players} players: with bunching"
         );
+        assert!((without.not_kept_bytes, without.keep.bytes) == (0, 0) && without.work > said.work, "{board}, {players} players: with bunching");
     }
 }

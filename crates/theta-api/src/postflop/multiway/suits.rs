@@ -3,7 +3,7 @@
 
 use super::Parsed;
 use theta_runtime::warnings::Warning;
-use theta_postflop::multiway::solver::Game;
+use theta_postflop::multiway::solver::{Build, Game};
 use theta_postflop::support::{untested, Ask};
 
 /// What an answer says whose suit twins do not play alike (`Game::left_out_walks`).
@@ -16,10 +16,10 @@ fn said_of(code: &'static str, message: String) -> Warning {
 }
 
 /// Solves nobody has tested with cards left out of the tree (`support::untested`) get the tree with every suit written out, and a warning that says so.
-/// Where that does not fit in `max_memory` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
+/// Where that does not fit in the memory of `how` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
 /// for the owner: results/twin_check_multiway_2026-12-25).
 /// (Not asked of a file's solve: it opens as it was solved.)
-pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>, max_memory: usize) -> Result<(), String> {
+pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, how: &Build) -> Result<(), String> {
     use theta_postflop::multiway::solver::{estimate, range_swaps};
     let Some(what) = untested(ask) else { return Ok(()) };
     let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
@@ -28,14 +28,14 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>
     }
     let mut full = parsed.cfg.clone();
     full.iso_swaps = [false; 6];
-    let need = estimate(&full, &parsed.ranges, &parsed.payoff, ask.evaluator, max_memory, compress)?;
+    let need = estimate(&full, &parsed.ranges, &parsed.payoff, how)?;
     let said = format!("Solving alike suits once has not been tested with {what}");
     let mb = |bytes: usize| bytes as f64 / 1048576.0;
     if !need.fits {
         parsed.warnings.push(said_of("suits_untested", format!(
             "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",
             mb(need.needed_bytes()),
-            mb(max_memory)
+            mb(how.max_memory)
         )));
     } else {
         parsed.warnings.push(said_of("suits_written_out", format!("{said}, so every suit was solved on its own: a larger tree and a slower solve.")));
