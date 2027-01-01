@@ -288,7 +288,8 @@ fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], ba
             if d.abs() >= 0.005 {
                 let act = &labels[k][a];
                 let line = if words.is_empty() { "root".to_string() } else { words.join(", ") };
-                all.push((d.abs(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
+                // (To a millionth: the two actions of a decision change alike, and stay in its order.)
+                all.push(((d.abs() * 1e6).round(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
             }
         }
     }
