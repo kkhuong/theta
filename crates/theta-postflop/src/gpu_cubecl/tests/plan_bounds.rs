@@ -2,6 +2,7 @@
 //! (f32, low_memory, compact 8-bit rows with every lever, 16-bit, exact bunching, node locks; river and turn; several
 //! cuts and thread shapes), and a plan with one index out of range is refused. Host only: no GPU needed.
 
+use theta_runtime::error::Error;
 use super::*;
 use crate::bunching::{Bunching, BunchingMethod};
 use crate::subtree_plan::{BunchingTables, UNIT_ROOT};
@@ -87,7 +88,7 @@ fn a_river_decision_keeps_no_swap() {
 }
 
 impl Built {
-    fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<(), Error> {
         check(&self.plan, &self.shape, self.bun.as_ref(), self.lens)
     }
 }
@@ -594,7 +595,7 @@ fn indices_past_32_bits_are_refused() {
         let past = b.check();
         LIMIT32.with(|c| c.set(None));
         at.unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert!(past.expect_err(what).contains("32-bit"), "{what}");
+        assert!(past.expect_err(what).to_string().contains("32-bit"), "{what}");
     };
     let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
     let bun = || bunched("Ks 7d 2c 5h 9s", false);

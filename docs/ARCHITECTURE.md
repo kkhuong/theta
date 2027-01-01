@@ -80,7 +80,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 |---|---|---|
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
-| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), what an error means to a person (`fault`), the resource manager (`registry`), system info, HRC mode (`compat`: the `Compat` option engines take, and the process-wide mode only the edges read), Java-exact maths (`jmath`), the cache directory |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the one error type (`error`; what one means to a person: `fault`), the resource manager (`registry`), system info, HRC mode (`compat`: the `Compat` option engines take, and the process-wide mode only the edges read), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
@@ -204,6 +204,10 @@ operations only and never re-implements solver rules; every API call it makes is
 - **What was cleaned up does not grow back** (the owner, 2026-12-30; check-arch group 14, `scripts/check-repeats.sh`): per crate, the lines that
   read a value by text, compare a choice by text, or write out a list of positions may only get fewer (`scripts/repeats_counts.txt`). New code
   reads a field, matches an enum, asks the one list. After a clean-up run `--lower`; a number that goes up needs its reason in the commit message.
+- **No code twice** (the owner, 2027-01-01; check-arch group 15, `scripts/check-copies.mjs`): copied code in the crates and the app's js, renamed copies too. A
+  copy that is new since origin/main fails, with every place named; what main has may only get less (`copied` in `scripts/repeats_counts.txt`, group 14;
+  `--list` shows them). Before a merge, `--against BRANCH...` compares the waiting branches with main and with each other. Two places that have to stay two
+  are on `scripts/copies_kept.txt` with the reason. The same job written differently is not seen: look for it before writing a helper.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
   **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of

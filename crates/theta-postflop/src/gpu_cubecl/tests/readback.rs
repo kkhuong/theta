@@ -121,7 +121,7 @@ fn a_device_error_is_its_cause_in_one_line() {
     let skipped = "Several failures at once\nCaused by:\n  The bytes were never written (failure #347)\n  skipped `Walk`: it needed memory\nCaused by:\n  An IO error happened\nCaused by:\n  ";
     for cause in ["out of device memory allocating 181403648 bytes", "can't allocate buffer of size: 314719776"] {
         let all: &'static str = Box::leak(format!("{skipped}{cause}\nNo backtrace available").into_boxed_str());
-        assert_eq!(of(all), DeviceError::NoMemory(format!("CubeCL: not enough memory on the GPU ({cause})")));
+        assert_eq!(of(all), DeviceError::NoMemory(theta_runtime::err!("CubeCL: not enough memory on the GPU ({cause})")));
     }
     let lost = DeviceError::Other("CubeCL: the device was lost".into());
     assert_eq!(of("Several failures at once\nCaused by:\n  the device was lost\nNo backtrace available"), lost);

@@ -1,11 +1,13 @@
 //! The CubeCL solver's plan, shape and bounds proof (split from gpu_cubecl.rs, 2026-12-22).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::*;
 
 /// The plan of `game` (after `subtree_plan::prepare`; `order` its pre-order) and exact bunching's tables, a
 /// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>, row: usize) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>, row: usize) -> Result<(Plan, Option<subtree_plan::BunchingTables>), Error> {
     let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel, tier, row })?;
     let bun = subtree_plan::bunching_tables(game, order, &plan)?;
     if let Some(b) = &bun {
@@ -68,15 +70,15 @@ pub(super) fn mirrored(plan: &Plan) -> bool {
 }
 
 /// `bounds::check` for the CubeCL kernel's shape (and its sweep rows' length, which the shape derives from `maxh`).
-pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingTables>, lens: bounds::Lens) -> Result<(), String> {
+pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingTables>, lens: bounds::Lens) -> Result<(), Error> {
     if s.sweep != sweep_floats(s.maxh, s.split) || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
-        return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
+        return Err(err!("the CubeCL kernel's bounds: shape {s:?}"));
     }
     // The split sums' second halves: `sweep_floats` gives them `lo_at` floats after the first ones' `lo_at`, and `t1`, `g`
     // and `ctot` are doubled (`halves`), so a second half is in range where its first is. `split_unit` puts one float of
     // each thread there.
     if s.split && s.tg > s.lo_at() {
-        return Err(format!("the CubeCL kernel's bounds: {} threads in a second half of {} floats", s.tg, s.lo_at()));
+        return Err(err!("the CubeCL kernel's bounds: {} threads in a second half of {} floats", s.tg, s.lo_at()));
     }
     let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, mq: s.mq, locks: s.locks, metal_layout: false };
     bounds::check(plan, &l, bun, lens)

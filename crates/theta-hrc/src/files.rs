@@ -18,7 +18,7 @@ pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
         .seek(std::io::SeekFrom::Start(start))
         .map_err(|e| e.to_string())?;
     if theta {
-        return Save::read_theta(reader);
+        return Save::read_theta(reader).map_err(String::from);
     }
     format::read(reader)
 }
@@ -53,7 +53,7 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
     if save.enumerated.is_some() {
         return Err(theta_save::enumerated::NOT_HRCZ.into());
     }
-    theta_save::write_file_atomically(path, |out| format::write(save, out))
+    theta_save::write_file_atomically(path, |out| Ok(format::write(save, out)?)).map_err(String::from)
 }
 
 /// `save` as a `.theta` file needs it, where it came from an `.hrcz` or its card groups were changed: what it is built from, its fingerprint, how it is
@@ -93,7 +93,7 @@ pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
 
 /// A `.theta` file of a hand of either format ([`for_theta`]).
 pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), String> {
-    for_theta(save)?.write_theta_file(path, options)
+    for_theta(save)?.write_theta_file(path, options).map_err(String::from)
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
@@ -190,7 +190,7 @@ pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, NoSe
     if is_theta_file(path) {
         let of_file = |e: String| NoSettings::File(format!("{}: {e}", path.display()));
         let mut file = std::fs::File::open(path).map_err(|e| of_file(e.to_string()))?;
-        return Index::read(&mut file).map(|i| i.settings).map_err(of_file);
+        return Index::read(&mut file).map(|i| i.settings).map_err(|e| of_file(e.into()));
     }
     let text = settings_text_of_file(path)?;
     serde_json::from_str(&format::bare_nan_to_null(&text))

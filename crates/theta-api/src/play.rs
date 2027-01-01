@@ -9,27 +9,27 @@ fn out(r: Result<theta_play::Output, String>) -> Result<Output, String> {
 }
 
 pub fn play_new(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_new(args))
+    out(theta_play::play_new(args).map_err(String::from))
 }
 
 pub fn play_act(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_act(args))
+    out(theta_play::play_act(args).map_err(String::from))
 }
 
 pub fn play_state(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_state(args))
+    out(theta_play::play_state(args).map_err(String::from))
 }
 
 pub fn play_review(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_review(args))
+    out(theta_play::play_review(args).map_err(String::from))
 }
 
 pub fn play_end(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_end(args))
+    out(theta_play::play_end(args).map_err(String::from))
 }
 
 pub fn play_structures(args: &Value) -> Result<Output, String> {
-    out(theta_play::play_structures(args))
+    out(theta_play::play_structures(args).map_err(String::from))
 }
 
 pub fn structures_schema() -> Value {

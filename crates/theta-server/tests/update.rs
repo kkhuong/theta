@@ -107,7 +107,7 @@ fn the_update_endpoints() {
     updater.fetch = Box::new({
         let (online, fails) = (Arc::clone(&online), Arc::clone(&fetch_fails));
         move |_| match fails.lock().unwrap().clone() {
-            Some(error) => Err(error),
+            Some(error) => Err(theta_runtime::error::Error::new(error)),
             None => Ok(online.lock().unwrap().clone().map_or(Fetched::Missing, Fetched::Text)),
         }
     });
@@ -124,7 +124,7 @@ fn the_update_endpoints() {
             }
             // windows: the step lasts a little after the test has seen it; nothing waits for its end
             std::thread::sleep(Duration::from_millis(60));
-            fails.lock().unwrap().clone().map_or(Ok(()), Err)
+            fails.lock().unwrap().clone().map_or(Ok(()), |why| Err(theta_runtime::error::Error::new(why)))
         }
     });
     updater

@@ -16,6 +16,8 @@
 //! put on for some hands only is an error, not an answer. `hold_best` adds the rows it values a locked hand by to the same counter:
 //! a best response that left it out would count what the lock costs as a gain.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::multiway::tree::ActionNode;
 
 /// A hand's flag in an entry: it learns, or it plays its locked row.
@@ -50,7 +52,7 @@ pub fn word(bits: u32, at: u32) -> u32 {
 impl Locks {
     /// The same places filled again from the game as it is now, whose decisions `visit` shows in the order they were added: a lock
     /// that was lifted since holds nobody. An error: a lock on a decision that had none (its entry has no place).
-    pub fn again(&self, visit: impl FnOnce(&mut dyn FnMut(u32, &ActionNode))) -> Result<Locks, String> {
+    pub fn again(&self, visit: impl FnOnce(&mut dyn FnMut(u32, &ActionNode))) -> Result<Locks, Error> {
         let mut new = Locks::default();
         let (mut next, mut wrong) = (0, None);
         visit(&mut |k, a| {
@@ -58,7 +60,7 @@ impl Locks {
             let locked = a.lock.as_deref().is_some_and(|l| l.mask.iter().any(|&m| m));
             let done = match (was, locked) {
                 (None, false) => return,
-                (None, true) => Err("a nodelock on a decision that had none: the GPU solve has to be started again".to_string()),
+                (None, true) => Err("a nodelock on a decision that had none: the GPU solve has to be started again".into()),
                 (Some(_), true) => new.add(k, a),
                 (Some(&(_, at)), false) => {
                     let end = self.at.get(next + 1).map_or(self.table.len(), |&(_, at)| at as usize);
@@ -78,11 +80,11 @@ impl Locks {
     }
 
     /// Adds decision number `k`; nothing where no hand is locked. An error: a lock that is no strategy.
-    pub fn add(&mut self, k: u32, a: &ActionNode) -> Result<(), String> {
+    pub fn add(&mut self, k: u32, a: &ActionNode) -> Result<(), Error> {
         let Some(l) = a.lock.as_deref().filter(|l| l.mask.iter().any(|&m| m)) else { return Ok(()) };
         let (n, na) = (l.mask.len(), a.actions.len());
         if l.strategy.len() != n * na {
-            return Err(format!("a nodelock of {} numbers for {na} actions of {n} hands", l.strategy.len()));
+            return Err(err!("a nodelock of {} numbers for {na} actions of {n} hands", l.strategy.len()));
         }
         let start = self.table.len();
         if start + n * (na + 1) > u32::MAX as usize {
@@ -95,7 +97,7 @@ impl Locks {
         for h in (0..n).filter(|&h| l.mask[h]) {
             let row = (0..na).map(|i| l.strategy[i * n + h]);
             if !row.clone().all(|x| (0.0..=1.0 + 1e-6).contains(&x)) || (row.sum::<f32>() - 1.0).abs() > 1e-4 {
-                return Err(format!("a nodelock's hand {h} has no strategy"));
+                return Err(err!("a nodelock's hand {h} has no strategy"));
             }
             for i in 0..na {
                 let at = start + n + i * n + h;
@@ -125,7 +127,7 @@ pub fn entry_fits(table: &[f32], at: usize, n: usize, na: usize) -> bool {
 }
 
 /// The counter `read` after passes that should have brought it to `expected` (the sum of [`Locks::expected`]).
-pub fn proven(expected: u32, read: u32) -> Result<(), String> {
+pub fn proven(expected: u32, read: u32) -> Result<(), Error> {
     if read == expected {
         return Ok(());
     }
@@ -178,7 +180,7 @@ mod tests {
             let mut fewer = l.table.clone();
             fewer[first] = FREE;
             for (what, wrong) in [("moved", moved), ("swapped", swapped), ("one hand less", count(&fewer, &|at| l.table[at])), ("none", 0)] {
-                assert!(proven(l.proof.wrapping_mul(runs), wrong.wrapping_mul(runs)).unwrap_err().contains("nodelocks"), "{what}, {runs} runs");
+                assert!(proven(l.proof.wrapping_mul(runs), wrong.wrapping_mul(runs)).unwrap_err().to_string().contains("nodelocks"), "{what}, {runs} runs");
             }
         }
     }

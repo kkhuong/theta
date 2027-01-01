@@ -8,6 +8,8 @@
 //! signature covers [`CONTEXT`] followed by the JSON bytes. The private key (32 bytes, 64 hex
 //! digits) never lies in the repository: releases read it from `UPDATE_SIGNING_KEY`.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde_json::Value;
 
@@ -73,7 +75,7 @@ pub const CONTEXT: &[u8] = b"theta-update release v1\n";
 const PREFIX: &str = "theta1.";
 
 /// The 32 bytes of a key given as 64 hex digits.
-fn key_of(hex: &str) -> Result<[u8; 32], String> {
+fn key_of(hex: &str) -> Result<[u8; 32], Error> {
     let hex = hex.trim();
     let mut key = [0u8; 32];
     let ok = hex.len() == 64
@@ -82,7 +84,7 @@ fn key_of(hex: &str) -> Result<[u8; 32], String> {
     if ok {
         Ok(key)
     } else {
-        Err("A release key must be 32 bytes (64 hex digits).".to_string())
+        Err("A release key must be 32 bytes (64 hex digits).".into())
     }
 }
 
@@ -91,26 +93,26 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// A new random key pair: (private, public), each 64 hex digits.
-pub fn new_key_pair() -> Result<(String, String), String> {
+pub fn new_key_pair() -> Result<(String, String), Error> {
     let mut seed = [0u8; 32];
-    getrandom::fill(&mut seed).map_err(|e| format!("no random bytes from the system: {e}"))?;
+    getrandom::fill(&mut seed).map_err(Error::from_cause).context("no random bytes from the system")?;
     let key = SigningKey::from_bytes(&seed);
     seed.fill(0);
     Ok((hex(key.as_bytes()), hex(key.verifying_key().as_bytes())))
 }
 
 /// The public key of a private key (both 64 hex digits).
-pub fn public_key_of(private_hex: &str) -> Result<String, String> {
+pub fn public_key_of(private_hex: &str) -> Result<String, Error> {
     Ok(hex(SigningKey::from_bytes(&key_of(private_hex)?).verifying_key().as_bytes()))
 }
 
 /// The private key in `UPDATE_SIGNING_KEY`; it must be the one [`PUBLIC_KEY`] belongs to unless
 /// `public_hex` names another (tests).
-pub fn signing_key_from_env(public_hex: &str) -> Result<String, String> {
-    let private = std::env::var(SIGNING_KEY_ENV).map_err(|_| format!("{SIGNING_KEY_ENV} is not set: the release signing key is needed to publish."))?;
+pub fn signing_key_from_env(public_hex: &str) -> Result<String, Error> {
+    let private = std::env::var(SIGNING_KEY_ENV).map_err(|_| err!("{SIGNING_KEY_ENV} is not set: the release signing key is needed to publish."))?;
     let private = private.trim().to_string();
     if !public_key_of(&private)?.eq_ignore_ascii_case(public_hex.trim()) {
-        return Err(format!("{SIGNING_KEY_ENV} is not the key the program checks releases with."));
+        return Err(err!("{SIGNING_KEY_ENV} is not the key the program checks releases with."));
     }
     Ok(private)
 }
@@ -120,7 +122,7 @@ fn body_of(release: &Release) -> String {
 }
 
 /// A release, signed with the private key: one line.
-pub fn seal(release: &Release, private_hex: &str) -> Result<String, String> {
+pub fn seal(release: &Release, private_hex: &str) -> Result<String, Error> {
     let key = SigningKey::from_bytes(&key_of(private_hex)?);
     let body = body_of(release).into_bytes();
     let mut message = Vec::with_capacity(CONTEXT.len() + body.len());

@@ -7,6 +7,7 @@
 //! against the tuner's real spots by theta-api's `the_plan_is_what_the_profiles_measure`) or [`REFUSED`] or
 //! [`UNTIMED`] says why not; and `docs/devices.json` needs a row for what is new in it (`tests/device_table.rs`).
 
+use crate::error::Error;
 use crate::device::{Class, SIZES};
 
 /// Raised when a profile measures more classes than before: a file of an older plan stays valid (its choices stand), its missing
@@ -52,7 +53,7 @@ impl crate::choice::Choice for Level {
         Level::name(self)
     }
 
-    fn unknown(_: &str) -> String {
+    fn unknown(_: &str) -> Error {
         "quick, default or thorough".into()
     }
 }

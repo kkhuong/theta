@@ -9,6 +9,8 @@
 //! are the **top** nodes. One pass (one traverser) walks every unit in its own workgroup, then the top tree in one
 //! workgroup that reads each unit root's value row as a leaf.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::support::{keeps_reduced, refusal, Ask, Solver};
 use crate::tree::{Node, Showdown};
 use crate::Game;
@@ -229,13 +231,13 @@ pub fn exact_bunching(game: &Game) -> bool {
 
 /// Why kernel `on` cannot take `game`, asked once, before anything of the game changes; else whether it solves in the last-iterate mode
 /// (DCFR+ without sums: low memory, the compact storage).
-pub fn takes(game: &Game, on: Solver) -> Result<bool, String> {
+pub fn takes(game: &Game, on: Solver) -> Result<bool, Error> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
-        return Err(why);
+        return Err(Error::new(why));
     }
     let ask = Ask::of(game);
-    refusal(&ask, on).map_or(Ok(!ask.sums), |r| Err(r.text))
+    refusal(&ask, on).map_or(Ok(!ask.sums), |r| Err(Error::new(r.text)))
 }
 
 /// Checks that subtree kernel `on` (`support`: Metal's, CubeCL's or the split) takes `game` and readies it: a parked last-iterate game
@@ -248,7 +250,7 @@ pub fn takes(game: &Game, on: Solver) -> Result<bool, String> {
 /// through suit twins, so twins must get one code: both encoders draw a hand's rounding at its first twin's place ([`orbit_table`]),
 /// which gives the codes of the CPU (`Game::tie_suit_twins`, called here for rows that come in with twins apart: nothing on the device
 /// would bring them together again). What comes back is checked: `Game::check_twin_codes`, in `gpu_kernel::GpuRun`.
-pub fn prepare(game: &mut Game, on: Solver, keep_reduced: bool) -> Result<bool, String> {
+pub fn prepare(game: &mut Game, on: Solver, keep_reduced: bool) -> Result<bool, Error> {
     let keep_reduced = keep_reduced && keeps_reduced(game.bunching().map(|b| b.method), on);
     let li = takes(game, on)?;
     // A lock set or removed mid-solve restarts the averages before the GPU takes the sums, as the CPU's `iterate`:
@@ -264,7 +266,7 @@ pub fn prepare(game: &mut Game, on: Solver, keep_reduced: bool) -> Result<bool, 
     game.unpark_last_iterate();
     let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
     if maxh > 1326 || maxh == 0 {
-        return Err(format!("{maxh} hands: 1 to 1326"));
+        return Err(err!("{maxh} hands: 1 to 1326"));
     }
     Ok(li)
 }
@@ -370,18 +372,18 @@ pub fn tiny_compatible_mass(game: &Game) -> Option<String> {
 /// must stay under 2^32, or it wraps onto another row and the solve updates the wrong hands without any error (a
 /// flop of 1081 hands against 1081 on a tree of 7 million nodes has 7.8e9 value-row entries: 2026-12-22 audit).
 /// `index32(what, end)`: Ok when every index below `end` (one past the last) fits.
-pub(crate) fn index32(what: &str, end: usize) -> Result<(), String> {
+pub(crate) fn index32(what: &str, end: usize) -> Result<(), Error> {
     let limit = limit32();
     if end as u64 > limit {
-        return Err(format!("the tree is too big for the GPU's 32-bit indices ({what}: {end} entries, at most {limit})"));
+        return Err(err!("the tree is too big for the GPU's 32-bit indices ({what}: {end} entries, at most {limit})"));
     }
     Ok(())
 }
 
 /// A row's offset as the kernels' 32-bit index ([`index32`]): its last entry `off + len - 1` must fit too.
-pub(crate) fn row32(what: &str, off: usize, len: usize) -> Result<u32, String> {
-    index32(what, off.checked_add(len).ok_or_else(|| format!("{what}: offset overflow"))?)?;
-    u32::try_from(off).map_err(|_| format!("the tree is too big for the GPU's 32-bit indices ({what} at {off})"))
+pub(crate) fn row32(what: &str, off: usize, len: usize) -> Result<u32, Error> {
+    index32(what, off.checked_add(len).ok_or_else(|| err!("{what}: offset overflow"))?)?;
+    u32::try_from(off).map_err(|_| err!("the tree is too big for the GPU's 32-bit indices ({what} at {off})"))
 }
 
 /// The bound of [`index32`]: 2^32, or a smaller one a test sets on its thread (no test can build a tree past 2^32
@@ -585,7 +587,7 @@ impl<'a> Marginals<'a> {
     }
 
     /// Terminal `v`'s block in `mq` and its board's `rho(B)` ((0, 1) without marginal bunching).
-    pub(crate) fn terminal(&mut self, v: usize) -> Result<(u32, f64), String> {
+    pub(crate) fn terminal(&mut self, v: usize) -> Result<(u32, f64), Error> {
         let Some(bun) = self.bun else { return Ok((0, 1.0)) };
         let key = self.mask[v];
         if let Some(&x) = self.at.get(&key) {
@@ -630,7 +632,7 @@ impl Plan {
     }
 
     /// Flattens `game` (after [`prepare`]); `order` is [`preorder`] of it.
-    pub fn build(game: &Game, order: &[Flat], opts: PlanOptions) -> Result<Plan, String> {
+    pub fn build(game: &Game, order: &[Flat], opts: PlanOptions) -> Result<Plan, Error> {
         let li = opts.li;
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
         let maxh = (n[0].max(n[1]) as usize).max(opts.row);
@@ -794,7 +796,7 @@ impl Plan {
                         act_r8.push(u32::MAX);
                         if let Some(e) = lock_entry(a, game.t.hands[a.player].len()) {
                             g.kp |= LOCK;
-                            g.aux = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
+                            g.aux = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU")?;
                             lk.extend(e);
                         }
                         let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
@@ -1114,7 +1116,7 @@ pub struct BunchingTables {
 
 /// [`BunchingTables`] for `game` (the plan built from `order`), or None without exact bunching (marginal weights are in
 /// the plan, `Plan::mq`).
-pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Option<BunchingTables>, String> {
+pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Option<BunchingTables>, Error> {
     let Some(bun) = game.bunching().filter(|_| exact_bunching(game)) else { return Ok(None) };
     let (n0, n1) = (plan.n[0] as usize, plan.n[1] as usize);
     let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
@@ -1185,7 +1187,7 @@ pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Optio
 
 /// The sweep layouts (see `Plan::oh`): 0 = folds, then one per showdown table.
 #[allow(clippy::type_complexity)]
-pub(crate) fn layouts(game: &Game, n: [u32; 2], tables: &[&Showdown]) -> Result<(Vec<Oh>, Vec<Th>, Vec<u32>, Vec<u16>), String> {
+pub(crate) fn layouts(game: &Game, n: [u32; 2], tables: &[&Showdown]) -> Result<(Vec<Oh>, Vec<Th>, Vec<u32>, Vec<u16>), Error> {
     let hands_of = |q: usize| &game.t.hands[q];
     let nl = 1 + tables.len();
     if nl * 2 * 54 > u32::MAX as usize {

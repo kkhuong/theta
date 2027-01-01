@@ -22,6 +22,8 @@
 //! **Every rule of `auto` goes through [`decide`]**, with a class of [`crate::tuning_plan::AXES`]: a feature that a kernel
 //! runs but nobody timed is an unmeasured class, never a fixed "the CPU" beside this module (the owner 2026-12-25).
 
+use crate::err;
+use crate::error::Error;
 use crate::environment::{self, CubeclRuntime, GpuKernel};
 use serde_json::{json, Map, Value};
 
@@ -444,8 +446,8 @@ impl crate::choice::Choice for Wanted {
         Wanted::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("device {word:?}: auto, cpu, gpu, gpu_only or both")
+    fn unknown(word: &str) -> Error {
+        err!("device {word:?}: auto, cpu, gpu, gpu_only or both")
     }
 }
 
@@ -463,7 +465,7 @@ impl<'de> serde::Deserialize<'de> for Wanted {
 
 /// The device asked for: the argument, else `THETA_DEVICE` (the `postflop.device` knob's variable), else "auto".
 /// "auto" as an argument is not a request. The one place that resolves it. An error: the variable names none.
-pub fn requested(argument: Option<Wanted>) -> Result<Wanted, String> {
+pub fn requested(argument: Option<Wanted>) -> Result<Wanted, Error> {
     match argument.filter(|w| *w != Wanted::Auto) {
         Some(w) => Ok(w),
         // (A calibration's own device stands before the variable, and is no request.)
@@ -633,7 +635,7 @@ fn failed_race(why: &str, measured: &str) -> String {
 /// The decision for `class`: see the module documentation. `requested` is [`requested`]'s answer: auto, cpu, gpu,
 /// gpu_only or both. Error: a required device that cannot run (message starts with
 /// [`DEVICE_REFUSED`]).
-pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Context) -> Result<Decision, String> {
+pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Context) -> Result<Decision, Error> {
     let strict = requested == Wanted::GpuOnly;
     let requested = if strict { Wanted::Gpu } else { requested };
     let key = class.key();
@@ -648,7 +650,7 @@ pub fn decide(requested: Wanted, class: &Class, refusals: &Refusals, cx: &Contex
     if required && requested != Wanted::Auto {
         let why = if requested == Wanted::Both { &both_why } else { &why_not };
         if let Some(why) = why {
-            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{}: {why}", requested.name())));
+            return Err(crate::fault::said::gpu().error(format!("{DEVICE_REFUSED}{}: {why}", requested.name())));
         }
     }
     // auto between the CPU and the GPU (and both or workers where measured and possible); `prefix` goes before its note.
@@ -978,8 +980,8 @@ mod tests {
             // Under gpu: the CPU with the reason; gpu_only and a required device: an error.
             let d = decide(Wanted::Gpu, &river, &r, &cx()).unwrap();
             assert_eq!((d.choice, d.note.as_deref()), (Choice::Cpu, Some("solved on the CPU: no Metal device")));
-            assert!(decide(Wanted::GpuOnly, &river, &r, &cx()).unwrap_err().starts_with(DEVICE_REFUSED));
-            assert!(decide(Wanted::Gpu, &river, &r, &Context { required: true, ..cx() }).unwrap_err().starts_with(DEVICE_REFUSED));
+            assert!(decide(Wanted::GpuOnly, &river, &r, &cx()).unwrap_err().to_string().starts_with(DEVICE_REFUSED));
+            assert!(decide(Wanted::Gpu, &river, &r, &Context { required: true, ..cx() }).unwrap_err().to_string().starts_with(DEVICE_REFUSED));
             let d = decide(Wanted::GpuOnly, &river, &none, &cx()).unwrap();
             assert!(d.strict && d.choice == Choice::Gpu && !d.auto);
             // Both refused: auto decides, prefixed with the refusal.

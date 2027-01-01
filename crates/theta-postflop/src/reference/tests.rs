@@ -197,7 +197,7 @@ fn narrow_low_spr_turns_with_a_locked_first_decision() {
                 o.reference / o.pot * 100.0
             );
             if let Err(e) = o.verdict(0.002) {
-                failures.push(e);
+                failures.push(e.to_string());
             }
         }
     }

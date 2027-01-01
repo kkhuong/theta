@@ -505,7 +505,7 @@ fn wrong_twins_are_refused() {
         let mut g = fresh();
         plant(&mut g);
         let e = g.verify_twins().expect_err(what);
-        assert!(e.contains(says), "{what}: {e}");
+        assert!(e.to_string().contains(says), "{what}: {e}");
     }
     // A dead-card river some hand holds: a tree that is right for its ranges, asked with one more hand.
     let g = game("Ks7d2c4h", "f32", "chips", true);
@@ -549,7 +549,7 @@ fn wrong_bunching_twins_are_refused() {
             nudge(w.boards.get_mut(&bm).unwrap());
             g.t.bunching = Some(std::sync::Arc::new(w));
             let e = g.verify_twins().expect_err(method);
-            assert!(e.contains("bunching weights"), "{e}");
+            assert!(e.to_string().contains("bunching weights"), "{e}");
             // The same bit again: right again.
             let mut w = std::sync::Arc::try_unwrap(g.t.bunching.take().unwrap()).ok().unwrap();
             nudge(w.boards.get_mut(&bm).unwrap());

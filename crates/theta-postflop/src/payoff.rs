@@ -18,6 +18,7 @@
 //! suit twins drifting apart as well, `Game::tie_suit_twins`). With bunching a table always counts from losing the pot
 //! (`Game::count_payoffs_from_losing`), as chip EV counts from the stack behind.
 
+use theta_runtime::error::Error;
 use std::collections::HashMap;
 
 use crate::tree::Node;
@@ -332,7 +333,7 @@ impl crate::Game {
     /// tournament, at this table or any other (field sizes in the thousands are fine), `payouts[k]` is the prize for
     /// place `k` (0 = first). Values are $ equity (payout units). Up to 10 players left the subset recursion, above it
     /// DE-ICM, the same model (`theta_payout::mtt_de::equities_with_busted`).
-    pub fn set_icm(&mut self, start: [f64; 2], others: &[f64], payouts: &[f64]) -> Result<(), String> {
+    pub fn set_icm(&mut self, start: [f64; 2], others: &[f64], payouts: &[f64]) -> Result<(), Error> {
         if payouts.is_empty() {
             return Err("ICM needs at least one payout".into());
         }

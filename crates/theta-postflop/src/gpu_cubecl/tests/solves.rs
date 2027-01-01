@@ -1057,7 +1057,7 @@ fn gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error() {
         run.iterate(5).unwrap();
         for back in [run.sync_strategy_sums(&mut g), run.write_back(&mut g), run.finish(&mut g)] {
             assert_eq!(back.is_err(), broken);
-            assert!(back.err().is_none_or(|e| e.contains("suit twins")));
+            assert!(back.err().is_none_or(|e| e.to_string().contains("suit twins")));
         }
     }
 }

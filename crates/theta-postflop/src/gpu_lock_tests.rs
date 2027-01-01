@@ -182,7 +182,7 @@ fn check(what: &str, board: &str, storage: Storage, iters: u32, skip: Option<(&s
         assert!(!before.is_empty(), "{what}: no locked hand");
         if let Err(e) = run(&mut g, iters) {
             match skip {
-                Some((k, why)) if k == name && e.contains(why) => {
+                Some((k, why)) if k == name && e.to_string().contains(why) => {
                     eprintln!("{what} on {name}: refused as expected ({e})");
                     continue;
                 }
@@ -332,7 +332,7 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
                 g.set_compression(true);
             }
             let e = run(&mut g, 5).expect_err(&format!("{name}, {how}: a 16-bit lock must be refused"));
-            assert!(e.contains("16bit"), "{name}, {how}: {e}");
+            assert!(e.to_string().contains("16bit"), "{name}, {how}: {e}");
             eprintln!("{name}, {how}: refused ({e})");
         }
     }
@@ -348,7 +348,7 @@ fn a_16_bit_last_iterate_is_refused() {
         g.set_compression(true);
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
         let e = run(&mut g, 5).expect_err(&format!("{name}: a 16-bit last iterate must be refused"));
-        assert!(e.contains("16bit"), "{name}: {e}");
+        assert!(e.to_string().contains("16bit"), "{name}: {e}");
     }
 }
 
@@ -514,7 +514,7 @@ fn the_gpu_refuses_tiny_compatible_masses() {
     for (name, run) in runners() {
         for tiny in [1e-5f32, 1.0 / 67_108_864.0] {
             let e = run(&mut stress_river(tiny, 1.0), 2).expect_err(&format!("{name}: tiny {tiny:e} must be refused"));
-            assert!(e.contains("compatible"), "{name}: {e}");
+            assert!(e.to_string().contains("compatible"), "{name}: {e}");
             eprintln!("{name}, tiny {tiny:e}: refused ({e})");
         }
         run(&mut stress_river(1e-3, 1.0), 2).unwrap_or_else(|e| panic!("{name}: tiny 1e-3 runs: {e}"));

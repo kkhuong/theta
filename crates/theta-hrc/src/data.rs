@@ -3,19 +3,7 @@
 //! copies built into the program. Moved here from theta-library in refactor phase 3; theta-library's
 //! structure library and HTML export read them through [`data_file`].
 
-use std::path::PathBuf;
-
-/// Directories searched for HRC's data files: `$THETA_DATA_DIR`, then
-/// `theta-preflop`'s `data` directory in the source tree.
-pub fn data_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    dirs.extend(theta_runtime::environment::DATA_DIR.get());
-    dirs.push(PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../theta-preflop/data"
-    )));
-    dirs
-}
+use theta_preflop::native::data_dirs;
 
 /// The text of one of HRC's small data files (`structures.json`,
 /// `htmlexport.template`): from `THETA_DATA_DIR` or the source tree when there, else the copies built into

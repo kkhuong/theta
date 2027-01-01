@@ -9,6 +9,7 @@
 //! 1 to 4 % of the pot's worth that way), and what it reports is true: the reduced tree written out (`Game::expand_isomorphic`)
 //! is as exploitable as it said. All in shares of what the pot is worth to the player. Locked rows stay as they were, bit for bit.
 
+use theta_runtime::error::Error;
 use crate::cards::parse_board;
 use crate::gpu_check::{self, frozen_rows};
 use crate::range::Range;
@@ -132,7 +133,7 @@ fn worst(a: [f64; 2], b: [f64; 2]) -> f64 {
         .fold(0.0, |m: f64, x| if x.is_nan() || x > m { x } else { m })
 }
 
-fn solve(mut g: Game, iters: u32, run: Option<gpu_check::Kernel>) -> Result<Game, String> {
+fn solve(mut g: Game, iters: u32, run: Option<gpu_check::Kernel>) -> Result<Game, Error> {
     g.unpark_last_iterate();
     g.settle();
     match run {

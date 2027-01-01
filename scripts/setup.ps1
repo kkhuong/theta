@@ -18,7 +18,7 @@
 # Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is the right one); 1 a step failed;
 # 3 a GPU was found (or -Gpu asked for) but solves cannot use it yet; the summary says why and the fix.
 param(
-    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Portable, [switch]$Native, [switch]$NoVerify,
+    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Portable, [switch]$Native, [switch]$NoVerify, [switch]$Skill,
     [string]$CargoProfile = 'release'
 )
 $ErrorActionPreference = 'Stop'
@@ -223,6 +223,20 @@ if (-not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+# The skill for AI agents (skills/theta): asked, or -Skill; -Yes alone does not copy it. What is there is never written over.
+$skillText = $null
+$skillTo = Join-Path $HOME '.claude\skills\theta'
+if (-not $DryRun -and -not $script:Fail -and ($Skill -or (-not $Yes -and -not [Console]::IsInputRedirected -and
+    (Ask "Do you use an AI agent such as Claude Code? Copy the skill that lets it use Theta (text files) to $skillTo?")))) {
+    if (Test-Path -LiteralPath $skillTo) { $skillText = "not copied: $skillTo is there already; move it away and run this again" } else {
+        New-Item -ItemType Directory -Force (Split-Path $skillTo) | Out-Null
+        Copy-Item -Recurse (Join-Path $Root 'skills\theta') $skillTo
+        Set-Content -LiteralPath (Join-Path $skillTo 'programs.txt') $binDir
+        $skillText = "in $skillTo"
+    }
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 # Summary.
 if (-not $gpuLine) {
     if ($script:VulkanWhy) { Set-Problem $script:VulkanWhy $VulkanFix }
@@ -239,6 +253,7 @@ Write-Host "  installed  $(if ($Installed.Count) { $Installed -join '; ' } else 
 if ($buildText) { Write-Host "  build      $buildText" }
 if ($buildText -and $nativeText) { Write-Host "  tuned      $nativeText" }
 Write-Host "  gpu path   $gpuLine"
+if ($skillText) { Write-Host "  skill      $skillText" }
 if ($script:Problem) {
     Write-Host "  why        $script:Problem"
     if ($script:Fix) { Write-Host "  fix        $script:Fix" }

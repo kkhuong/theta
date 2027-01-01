@@ -110,7 +110,7 @@ fn odd_scripts_get_hrcs_verdict() {
                 let ours = result.err().unwrap_or_else(|| {
                     panic!("{name}: HRC fails with {message}, the port builds a tree")
                 });
-                assert!(!ours.is_empty());
+                assert!(!ours.to_string().is_empty());
                 refused += 1;
             }
             None => {
