@@ -4476,6 +4476,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "theta-cards",
+ "theta-draw",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",

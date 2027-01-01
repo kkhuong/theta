@@ -1,15 +1,18 @@
 //! Vector CFR for one heads-up Badugi betting round.
 //!
 //! After the third draw there is no more chance and the leaves are exact showdowns. Earlier
-//! streets reuse the same tree with an approximate leaf (see [`crate::draw_solver`]).
+//! streets reuse the same tree with an approximate leaf (see [`crate::hands::draw_value`]).
 //!
 //! Every walk carries counterfactual sums: value times compatible opponent reach. At the
 //! acting player's node the sums are mixed by that hand's strategy; at the other player's node
 //! they are added, because the opponent's reach is already inside them.
 
-use crate::hands::{combo_index, Combo};
-use crate::showdown::Kernel;
+use crate::hands::draw_value::DrawTable;
+use crate::hands::{combo_index, range, Combo};
+use crate::solve::showdown::Kernel;
 use std::sync::{Arc, Mutex};
+use theta_cards::badugi::{evaluate, hand_text};
+use theta_cards::cards::Card;
 
 /// A betting round: `pot` is already in the middle, half from each player.
 #[derive(Clone, Debug)]
@@ -39,7 +42,7 @@ enum Node {
     Showdown { half: f64 },
 }
 
-use crate::hand::BetAction as Action;
+use crate::rules::BetAction as Action;
 
 /// Regrets and strategy sums of one decision, `[action * n + hand]`.
 struct Store {
@@ -595,13 +598,13 @@ fn build(nodes: &mut Vec<Node>, actor: usize, st: State, spot: &LastRoundSpot, a
 /// The solver for the rest of the betting round `h` is in, from its start or mid-round.
 /// Solver player = seat. `max_bets` limits the bets in this round below what the rules allow.
 pub fn for_hand(
-    h: &crate::hand::Hand,
+    h: &crate::rules::Hand,
     hands: Arc<Hands>,
     leaf: Option<Kernel>,
     reach: [Vec<f64>; 2],
     max_bets: Option<u8>,
 ) -> Result<LastRound, String> {
-    use crate::hand::{Phase, Street};
+    use crate::rules::{Phase, Street};
     if h.n() != 2 {
         return Err("the solver is heads-up only".into());
     }
@@ -635,10 +638,43 @@ pub fn sample_combos(n: usize) -> Vec<Combo> {
     all.iter().step_by((all.len() / n.max(1)).max(1)).take(n).copied().collect()
 }
 
+/// Solve the last round between two ranges that drew three times from a random deal, and
+/// return the strategy of one hand at the first action.
+pub fn solve_last_round_hand(cards: [Card; 4], iterations: usize, cap: bool) -> Result<LastRoundReport, String> {
+    let spot = if cap { LastRoundSpot::small() } else { LastRoundSpot::play(8.0, 2.0, 20.0, 20.0, false) };
+    let mut r = DrawTable::get().final_range().to_vec();
+    range::scale(&mut r);
+    let mut lr = LastRound::build(Hands::all(), None, spot, 1, [0.0; 2], [r.clone(), r])?;
+    lr.iterate(iterations.clamp(1, 500));
+    let strat = lr.strategy_for(lr.root(), cards)?;
+    Ok(LastRoundReport {
+        cards: hand_text(cards),
+        name: evaluate(cards).name(),
+        iterations: lr.iterations(),
+        exploitability: lr.exploitability(),
+        pot: lr.pot(),
+        actions: strat.into_iter().map(|(a, p)| (a.to_string(), p)).collect(),
+        bunching: "none",
+        hands: lr.hands(),
+    })
+}
+
+#[derive(Clone, Debug)]
+pub struct LastRoundReport {
+    pub cards: String,
+    pub name: String,
+    pub iterations: usize,
+    pub exploitability: f64,
+    pub pot: f64,
+    pub actions: Vec<(String, f64)>,
+    pub bunching: &'static str,
+    pub hands: usize,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hand::{BetAction, Hand, Phase, Setup, Street};
+    use crate::rules::{BetAction, Hand, Phase, Setup, Street};
 
     fn combo(s: &str) -> Combo {
         Combo::new(theta_cards::badugi::parse_hand(s).unwrap())
@@ -925,5 +961,14 @@ mod tests {
             game.iterate(10);
             eprintln!("{} iterations: exploitability {:.4} ({:.2}% pot)", game.iterations(), game.exploitability(), 100.0 * game.exploitability() / 8.0);
         }
+    }
+
+    #[test]
+    fn last_round_solve_returns_a_mix() {
+        let cards = theta_cards::badugi::parse_hand("As2h3d4c").unwrap();
+        let r = solve_last_round_hand(cards, 3, true).unwrap();
+        assert_eq!(r.hands, 270_725);
+        let sum: f64 = r.actions.iter().map(|(_, p)| p).sum();
+        assert!((sum - 1.0).abs() < 1e-6);
     }
 }

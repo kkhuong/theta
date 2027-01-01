@@ -8,9 +8,9 @@
 //! and draws first. Each player remembers the hand they were dealt, so recall is perfect.
 //! Payoffs are net chips for the whole hand, the same convention as [`crate::LastRound`].
 
-use crate::draw_solver::Rng;
-use crate::hand::{BetAction, Hand, Phase, Setup};
-use crate::tree::{self, draw_masks, skip_to, Tree};
+use crate::hands::draw_value::Rng;
+use crate::rules::{BetAction, Hand, Phase, Setup};
+use crate::solve::tree::{self, draw_masks, skip_to, Tree};
 use crate::hands::Combo;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -84,7 +84,7 @@ impl TinySpec {
     }
 }
 
-pub use crate::tree::Act as TinyAction;
+pub use crate::solve::tree::Act as TinyAction;
 
 #[derive(Clone, Debug)]
 enum Node {
@@ -627,7 +627,7 @@ impl TinyGame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::last_round::{Hands, LastRound, LastRoundSpot};
+    use crate::solve::last_round::{Hands, LastRound, LastRoundSpot};
     use TinyAction::{Bet, Draw};
 
     fn mask(h: [Card; 4], c: &str) -> u8 {

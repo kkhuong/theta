@@ -11,11 +11,11 @@
 //! Discards stay out of the deck. Games where the deck could run out are refused, so the
 //! reshuffle rule never applies. `bunching: none`.
 
-use crate::classes::Classes;
-use crate::draw_solver::{candidates, DrawTable, Rng};
-use crate::hand::{BetAction, Hand, Setup};
+use crate::hands::classes::Classes;
+use crate::hands::draw_value::{candidates, DrawTable, Rng};
+use crate::rules::{BetAction, Hand, Setup};
 use crate::hands::{combo_index, combos};
-use crate::tree::{draw_masks, skip_to, Act, Node, Tree};
+use crate::solve::tree::{draw_masks, skip_to, Act, Node, Tree};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use theta_cards::cards::{mask_of, Card};
@@ -70,7 +70,7 @@ pub struct Cuts {
     /// Hands whose table draw takes a different number of cards never share a bucket.
     pub split: bool,
     /// Group hands by their live cards and draw instead of by strength; `buckets` is then the
-    /// number of kinds ([`vector`]).
+    /// number of kinds ([`super::ranges`]).
     pub kinds: bool,
 }
 
@@ -117,7 +117,7 @@ impl SamplerSpec {
 }
 
 #[derive(Default)]
-struct Mix(u64);
+pub(super) struct Mix(u64);
 impl Hasher for Mix {
     fn finish(&self) -> u64 {
         self.0
@@ -136,52 +136,52 @@ impl Hasher for Mix {
     }
 }
 
-type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
+pub(super) type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
 
 #[derive(Clone, Copy)]
-struct Deal {
-    now: [u32; 2],
-    thrown: [u64; 2],
-    used: u64,
+pub(super) struct Deal {
+    pub(super) now: [u32; 2],
+    pub(super) thrown: [u64; 2],
+    pub(super) used: u64,
     /// A burn has already been taken for the draw round now being played.
-    burned: bool,
+    pub(super) burned: bool,
 }
 
 /// A decision as seen by the player holding one hand.
-struct Here {
-    q: usize,
-    nbets: usize,
-    n: usize,
+pub(super) struct Here {
+    pub(super) q: usize,
+    pub(super) nbets: usize,
+    pub(super) n: usize,
     /// Discard masks in the hand's own card order.
-    menu: [u8; 16],
-    key: (u32, u32, u64),
+    pub(super) menu: [u8; 16],
+    pub(super) key: (u32, u32, u64),
 }
 
-type Key = (u32, u32, u64);
+pub(super) type Key = (u32, u32, u64);
 
 /// The fixed parts of a game, shared by all threads.
-struct Game {
-    spec: SamplerSpec,
-    tree: Tree,
-    deck: u64,
-    cum: Vec<f64>,
+pub(super) struct Game {
+    pub(super) spec: SamplerSpec,
+    pub(super) tree: Tree,
+    pub(super) deck: u64,
+    pub(super) cum: Vec<f64>,
     /// Cumulative weights of the second range.
-    cum1: Vec<f64>,
+    pub(super) cum1: Vec<f64>,
     /// Bucket of each hand per draws left.
-    bucket: Vec<Vec<u16>>,
+    pub(super) bucket: Vec<Vec<u16>>,
     /// Precomputed two-choice menus per draws left: the draw offered beside standing pat.
-    two: Vec<Vec<u8>>,
+    pub(super) two: Vec<Vec<u8>>,
 }
 
 /// (node, hand key, thrown) -> offset. A row is regrets then strategy sums.
 #[derive(Default, Clone)]
-struct Table {
-    rows: Map<Key, u32>,
-    data: Vec<f32>,
+pub(super) struct Table {
+    pub(super) rows: Map<Key, u32>,
+    pub(super) data: Vec<f32>,
 }
 
 impl Table {
-    fn row(&mut self, key: Key, n: usize) -> &mut [f32] {
+    pub(super) fn row(&mut self, key: Key, n: usize) -> &mut [f32] {
         let len = self.data.len() as u32;
         let off = *self.rows.entry(key).or_insert(len) as usize;
         if off == len as usize {
@@ -189,10 +189,10 @@ impl Table {
         }
         &mut self.data[off..off + 2 * n]
     }
-    fn get(&self, key: Key, n: usize) -> Option<&[f32]> {
+    pub(super) fn get(&self, key: Key, n: usize) -> Option<&[f32]> {
         self.rows.get(&key).map(|&o| &self.data[o as usize..o as usize + 2 * n])
     }
-    fn policy(&self, h: &Here) -> [f32; 16] {
+    pub(super) fn policy(&self, h: &Here) -> [f32; 16] {
         let mut sig = [1.0 / h.n as f32; 16];
         if let Some(r) = self.get(h.key, h.n) {
             normalise(average(r), &mut sig[..h.n]);
@@ -232,15 +232,15 @@ impl Table {
 }
 
 pub struct Sampler {
-    g: Game,
-    t: Table,
-    rng: Rng,
-    iters: u64,
-    dead_share: f64,
+    pub(super) g: Game,
+    pub(super) t: Table,
+    pub(super) rng: Rng,
+    pub(super) iters: u64,
+    pub(super) dead_share: f64,
 }
 
 /// Where one walk reads regrets and writes updates.
-trait Store {
+pub(super) trait Store {
     fn regrets(&mut self, key: Key, n: usize, out: &mut [f32; 16]);
     fn add(&mut self, key: Key, n: usize, at: usize, v: &[f32]);
     /// A fixed opponent, when training a response to one.
@@ -377,15 +377,15 @@ impl Sampler {
     /// `spec.draws` are ignored. On a larger table player 1 acts first after the draw, and
     /// values leave out half the folded chips ([`Sampler::dead_share`]). `bunching: none`.
     pub fn from_hand(mut spec: SamplerSpec, h: Hand) -> Result<Self, String> {
-        let seats = crate::tree::seats(&h)?;
+        let seats = crate::solve::tree::seats(&h)?;
         spec.draws = match h.street() {
-            crate::hand::Street::PreDraw => 3,
-            crate::hand::Street::Draw1 => 2,
-            crate::hand::Street::Draw2 => 1,
-            crate::hand::Street::Draw3 => 0,
+            crate::rules::Street::PreDraw => 3,
+            crate::rules::Street::Draw1 => 2,
+            crate::rules::Street::Draw2 => 1,
+            crate::rules::Street::Draw3 => 0,
         };
         spec.stack = seats.iter().map(|&s| h.stacks()[s] + h.contrib(s)).min().unwrap();
-        let dead_share = crate::tree::dead_money(&h) as f64 / 2.0;
+        let dead_share = crate::solve::tree::dead_money(&h) as f64 / 2.0;
         let deck = mask_of(&spec.deck);
         if deck.count_ones() as usize != spec.deck.len() {
             return Err("a card is in the deck twice".into());
@@ -451,7 +451,7 @@ impl Sampler {
         }
         let rng = Rng::new(spec.seed);
         let bucket = if spec.cuts.kinds {
-            vec![vector::kinds(spec.max_draw).of.clone(); 4]
+            vec![super::ranges::kinds(spec.max_draw).of.clone(); 4]
         } else if spec.cuts.buckets > 0 { make_buckets(spec.cuts.buckets, spec.cuts.split) } else { vec![] };
         let mut g = Game { spec, tree, deck, cum, cum1, bucket, two: vec![] };
         if g.spec.menu == Menu::Two && g.spec.deck.len() == 52 {
@@ -476,7 +476,7 @@ impl Sampler {
 }
 
 impl Game {
-    fn build_menu(&self, hand: u32, left: u8, out: &mut [u8; 16]) -> usize {
+    pub(super) fn build_menu(&self, hand: u32, left: u8, out: &mut [u8; 16]) -> usize {
         if self.spec.tie_twins {
             // Build on the representative so twins list their choices in the same order.
             let cl = Classes::get();
@@ -520,7 +520,7 @@ impl Game {
         }
     }
 
-    fn here(&self, node: usize, hand: u32, thrown: u64) -> Here {
+    pub(super) fn here(&self, node: usize, hand: u32, thrown: u64) -> Here {
         let (q, nbets) = match &self.tree.nodes[node] {
             Node::Decide { player, bets, .. } => (*player, bets.len()),
             Node::End(_) => unreachable!(),
@@ -550,7 +550,7 @@ impl Game {
     }
 
     /// Burn one unused card at the first draw decision of a round, including a pat round.
-    fn open_draw(&self, node: usize, d: &mut Deal, rng: &mut Rng) {
+    pub(super) fn open_draw(&self, node: usize, d: &mut Deal, rng: &mut Rng) {
         let draw = matches!(&self.tree.nodes[node], Node::Decide { bets, .. } if bets.is_empty());
         if draw && !d.burned {
             d.used |= 1 << self.take(rng, &mut d.used);
@@ -560,7 +560,7 @@ impl Game {
         }
     }
 
-    fn take(&self, rng: &mut Rng, used: &mut u64) -> Card {
+    pub(super) fn take(&self, rng: &mut Rng, used: &mut u64) -> Card {
         let free = self.deck & !*used;
         let mut bits = free;
         for _ in 0..rng.below(free.count_ones() as usize) {
@@ -571,7 +571,7 @@ impl Game {
         c
     }
 
-    fn deal(&self, rng: &mut Rng) -> Deal {
+    pub(super) fn deal(&self, rng: &mut Rng) -> Deal {
         let mut used = 0;
         let hands = match &self.spec.deals {
             Deals::List(l) => {
@@ -629,7 +629,7 @@ impl Game {
         self.play_from(t, 0, d, seed)
     }
 
-    fn play_from(&self, t: [&Table; 2], mut node: usize, mut d: Deal, seed: u64) -> f64 {
+    pub(super) fn play_from(&self, t: [&Table; 2], mut node: usize, mut d: Deal, seed: u64) -> f64 {
         let (mut rng, mut cards) = (Rng::new(seed), Rng::new(!seed));
         loop {
             if let Node::End(pay) = &self.tree.nodes[node] {
@@ -650,7 +650,7 @@ impl Game {
         }
     }
 
-    fn choice(&self, node: usize, a: Act) -> Option<usize> {
+    pub(super) fn choice(&self, node: usize, a: Act) -> Option<usize> {
         let Node::Decide { bets, children, .. } = &self.tree.nodes[node] else { return None };
         let c = match a {
             Act::Bet(b) => bets.iter().position(|&x| x == b)?,
@@ -660,18 +660,18 @@ impl Game {
         (c < children.len()).then_some(c)
     }
 
-    fn next(&self, node: usize, a: Act) -> Option<usize> {
+    pub(super) fn next(&self, node: usize, a: Act) -> Option<usize> {
         let c = self.choice(node, a)?;
         let Node::Decide { children, .. } = &self.tree.nodes[node] else { return None };
         children[c]
     }
 
-    fn actor(&self, node: usize) -> usize {
+    pub(super) fn actor(&self, node: usize) -> usize {
         self.tree.shapes[node].player as usize
     }
 
     #[cfg(test)]
-    fn bets_at(&self, node: usize) -> &[BetAction] {
+    pub(super) fn bets_at(&self, node: usize) -> &[BetAction] {
         match &self.tree.nodes[node] {
             Node::Decide { bets, .. } => bets,
             Node::End(_) => &[],
@@ -679,7 +679,7 @@ impl Game {
     }
 
     #[cfg(test)]
-    fn draw_node(&self, node: usize) -> bool {
+    pub(super) fn draw_node(&self, node: usize) -> bool {
         matches!(&self.tree.nodes[node], Node::Decide { bets, .. } if bets.is_empty())
     }
 
@@ -765,7 +765,7 @@ impl Game {
         ev
     }
 
-    fn step(&self, node: usize, h: &Here, a: usize, fresh: &[Card; 4], d: Deal) -> (usize, Deal) {
+    pub(super) fn step(&self, node: usize, h: &Here, a: usize, fresh: &[Card; 4], d: Deal) -> (usize, Deal) {
         let mut e = d;
         let mut c = a;
         if h.nbets == 0 {
@@ -882,7 +882,7 @@ impl Sampler {
         Ok((m, ((sq / deals as f64 - m * m).max(0.0) / deals as f64).sqrt()))
     }
 
-    fn policy(&self, h: &Here) -> [f32; 16] {
+    pub(super) fn policy(&self, h: &Here) -> [f32; 16] {
         self.t.policy(h)
     }
 
@@ -1094,7 +1094,7 @@ impl Sampler {
     }
 }
 
-fn settle(pay: &[f64; 3], d: &Deal) -> f64 {
+pub(super) fn settle(pay: &[f64; 3], d: &Deal) -> f64 {
     let all = combos();
     pay[(all[d.now[0] as usize].key.cmp(&all[d.now[1] as usize].key) as i8 + 1) as usize]
 }
@@ -1131,16 +1131,11 @@ pub(crate) fn normalise(src: &[f32], out: &mut [f32]) {
     }
 }
 
-#[path = "blueprint.rs"]
-pub mod blueprint;
-#[path = "vector.rs"]
-pub(crate) mod vector;
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hand::BetAction;
-    use crate::referee::{Profile, TinyGame, TinySpec};
+    use crate::rules::BetAction;
+    use crate::solve::referee::{Profile, TinyGame, TinySpec};
     use theta_cards::badugi::parse_hand;
 
     fn on(t: &TinySpec, recall: Recall, seed: u64) -> Sampler {
@@ -1529,7 +1524,7 @@ mod tests {
         for a in [BetAction::Call, BetAction::Raise, BetAction::Fold, BetAction::Fold, BetAction::Fold, BetAction::Call, BetAction::Fold] {
             t.bet(a).unwrap();
         }
-        let seats = crate::tree::seats(&t).unwrap();
+        let seats = crate::solve::tree::seats(&t).unwrap();
         assert_eq!(seats, [4, 2]);
         let range = |x: &str| {
             let mut r = vec![0.0; combos().len()];

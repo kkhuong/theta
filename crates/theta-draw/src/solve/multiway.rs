@@ -4,11 +4,11 @@
 //! engine. With three players there is no guarantee of an equilibrium, so results are
 //! approximate. Players remember only the cards they hold. `bunching: none`.
 
-use crate::draw_solver::Rng;
-use crate::hand::{side_pots, BetAction, Hand, Phase, Setup, Street};
+use crate::hands::draw_value::Rng;
+use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::hands::{combo_index, combos};
-use crate::sampler::{average, make_buckets, normalise, pick, second_choice};
-use crate::tree::{draw_masks, skip_to, Act};
+use crate::solve::pairs::{average, make_buckets, normalise, pick, second_choice};
+use crate::solve::tree::{draw_masks, skip_to, Act};
 use std::collections::HashMap;
 use theta_cards::cards::{mask_of, Card};
 

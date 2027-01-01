@@ -9,10 +9,10 @@
 //! This is an approximation: draws maximise showdown value, so there is no snowing, and the
 //! opponent's cards and discards are treated as unseen. `bunching: none`.
 
-use crate::classes::Classes;
+use crate::hands::classes::Classes;
 use crate::hands::{combo_index, combos};
-use crate::last_round::Hands;
-use crate::showdown::Kernel;
+use crate::solve::last_round::Hands;
+use crate::solve::showdown::Kernel;
 use std::sync::OnceLock;
 use theta_cards::badugi::{ace_low, evaluate};
 use theta_cards::cards::{suit, Card};
@@ -348,8 +348,7 @@ impl DrawTable {
     }
 
     /// [`Self::leaf`] for a subset of hands.
-    #[cfg(test)]
-    pub(crate) fn leaf_on(&self, left: usize, ids: &[usize]) -> Kernel {
+    pub fn leaf_on(&self, left: usize, ids: &[usize]) -> Kernel {
         Kernel::new(&ids.iter().map(|&i| combos()[i]).collect::<Vec<_>>()).with_expected(ids.iter().map(|&i| self.levels[left].score[i] as f64).collect(), self.slope[left])
     }
 

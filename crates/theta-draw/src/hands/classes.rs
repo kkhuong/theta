@@ -33,7 +33,7 @@ impl Classes {
         C.get_or_init(|| {
             let all = combos();
             let perms = perms();
-            let canon = crate::draw_solver::par_fill(all.len(), (0u32, [0u8; 4]), |i| {
+            let canon = crate::hands::draw_value::par_fill(all.len(), (0u32, [0u8; 4]), |i| {
                 let mut best = ([u8::MAX; 4], [0u8; 4]);
                 for p in &perms {
                     let mut m = all[i].cards.map(|c| (c & !3) | p[(c & 3) as usize]);

@@ -241,8 +241,8 @@ fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, String> {
     })
 }
 
-fn badugi_sessions() -> &'static std::sync::Mutex<std::collections::HashMap<u64, theta_draw::HuPlay>> {
-    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, theta_draw::HuPlay>>> = std::sync::OnceLock::new();
+fn badugi_sessions() -> &'static std::sync::Mutex<std::collections::HashMap<u64, theta_play::badugi::HuPlay>> {
+    static S: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, theta_play::badugi::HuPlay>>> = std::sync::OnceLock::new();
     S.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
@@ -251,7 +251,7 @@ fn badugi_next_session() -> u64 {
     N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-fn play_view_json(session: u64, v: &theta_draw::PlayView) -> Value {
+fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
     json!({
         "session": session,
         "hand_no": v.hand_no,
@@ -281,7 +281,7 @@ fn play_view_json(session: u64, v: &theta_draw::PlayView) -> Value {
     })
 }
 
-fn play_output(session: u64, v: theta_draw::PlayView) -> Output {
+fn play_output(session: u64, v: theta_play::badugi::PlayView) -> Output {
     let text = format!(
         "hand {} · {} · {} · pot {} · you {} ({}) · {}",
         v.hand_no, v.street, v.phase, v.pot, v.hero.cards, v.hero.name,
@@ -308,7 +308,7 @@ fn yes() -> bool {
 
 fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
-    let r = theta_draw::solve_last_round_hand(cards, a.iterations, a.cap)?;
+    let r = theta_draw::solve::last_round::solve_last_round_hand(cards, a.iterations, a.cap)?;
     let mix: Vec<Value> = r.actions.iter().map(|(act, p)| json!({"action": act, "freq": p})).collect();
     let text = format!(
         "{} {} · {} iterations · exploitability {:.4} · bunching: {}\n{}",
@@ -351,8 +351,8 @@ enum Bot {
 
 fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
     let game = match a.bot.unwrap_or(Bot::Quick) {
-        Bot::Quick => theta_draw::HuPlay::new(a.seed)?,
-        Bot::Blueprint => theta_draw::HuPlay::with_blueprint(a.seed)?,
+        Bot::Quick => theta_play::badugi::HuPlay::new(a.seed)?,
+        Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed)?,
     };
     let id = badugi_next_session();
     let view = game.view();
@@ -373,11 +373,11 @@ struct BadugiPlayActArgs {
     action: String,
 }
 
-fn parse_play_bet(s: &str) -> Result<theta_draw::BetAction, String> {
-    theta_draw::BetAction::parse(s).ok_or_else(|| format!("unknown action {s}"))
+fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, String> {
+    theta_draw::rules::BetAction::parse(s).ok_or_else(|| format!("unknown action {s}"))
 }
 
-fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_draw::HuPlay) -> Result<T, String>) -> Result<T, String> {
+fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, String>) -> Result<T, String> {
     let mut g = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
     let game = g.get_mut(&session).ok_or_else(|| format!("no Badugi Play session {session}"))?;
     f(game)

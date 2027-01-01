@@ -1,6 +1,6 @@
 //! One Badugi hand: blinds, limit betting, draws, showdown, side pots.
 
-use crate::deck::Deck;
+use super::deck::Deck;
 use crate::{MAX_PLAYERS, MIN_PLAYERS};
 use theta_cards::badugi::evaluate;
 use theta_cards::cards::Card;
@@ -296,9 +296,9 @@ impl Hand {
     pub fn hole(&self, seat: usize) -> [Card; 4] {
         self.hole[seat]
     }
-    /// Overwrite a seat's cards, to read payoffs off the rules engine.
-    #[cfg(test)]
-    pub(crate) fn set_hole(&mut self, seat: usize, cards: [Card; 4]) {
+    /// Give a seat chosen cards in place of the dealt ones. The stub is not searched for them, so the caller keeps
+    /// them apart from everyone else's.
+    pub fn set_hole(&mut self, seat: usize, cards: [Card; 4]) {
         self.hole[seat] = cards;
     }
     pub fn stacks(&self) -> &[u32] {

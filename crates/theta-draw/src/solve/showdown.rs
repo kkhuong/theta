@@ -283,7 +283,7 @@ pub fn brute_showdown(combos: &[Combo], reach0: &[f64], reach1: &[f64], half: f6
 mod tests {
     use super::*;
     use crate::hands::all_combos;
-    use crate::last_round::sample_combos;
+    use crate::solve::last_round::sample_combos;
 
     #[test]
     fn brute_matches_known_nuts() {

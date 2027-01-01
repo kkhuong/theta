@@ -47,3 +47,5 @@ The same holds for the last-round tables of `badugi_sampler_2026-12-30`. With al
 Playing all hands of a kind alike costs about 0.29 on the most played of them, so kept apart the trainer is near what 1,145 kinds allow. Merging lines costs about 0.5. Card-clash factors: 32, 128 and 256 graded alike (by the old grading), so 32 stay. One run each; the random numbers move a result by roughly 0.1.
 
 Timings need a build with one codegen unit (releases have it): with more, small functions are not inlined and a showdown takes 59 µs instead of about 10. Faults of this kind slowed every timing above.
+
+Card-clash factors by the right grading (45 s, two seeds): 32 give 0.35 and 0.37 % of the pot, 96 give 0.41 and 0.45. 32 stay.

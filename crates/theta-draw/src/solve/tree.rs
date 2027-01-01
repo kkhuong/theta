@@ -5,7 +5,7 @@
 //! player 1 is the one who acts first after the draw, and half the folded players' chips
 //! are taken off, so the two players' payoffs still sum to zero.
 
-use crate::hand::{BetAction, Hand, Phase, Street};
+use crate::rules::{BetAction, Hand, Phase, Street};
 
 /// One action. In a public line a draw holds the number of cards drawn; in a decision it
 /// holds the discard mask over the cards in ascending order.
@@ -245,7 +245,7 @@ impl Tree {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hand::Setup;
+    use crate::rules::Setup;
     use theta_cards::badugi::parse_hand;
 
     fn check(t: &mut Tree, n: usize, h: &Hand, seen: &mut usize) {

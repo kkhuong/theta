@@ -3,9 +3,13 @@
 //! Seat 0 of a blueprint is the button. Decisions are found by their [`Shape`], so a table
 //! with other stacks still matches while the chips in play and the actions are the same.
 
-use super::*;
-use crate::draw_solver::{advance_with, fallback_mask, unsort, OFF_POLICY};
-use crate::tree::Shape;
+use super::pairs::{Deal, Here, Key, Map, Menu, Recall, Sampler, SamplerSpec};
+use super::tree::{Act, Node};
+use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
+use super::tree::Shape;
+use crate::hands::{combo_index, combos};
+use crate::rules::{BetAction, Hand};
+use theta_cards::cards::Card;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -193,14 +197,14 @@ if sum.to_le_bytes() != tail {
     }
 
     /// The blueprint decision that matches the table, if there is one with the same actions.
-    pub(crate) fn find(&self, h: &Hand) -> Option<usize> {
+    pub fn find(&self, h: &Hand) -> Option<usize> {
         let node = self.s.g.tree.find(&Shape::of(h)?)?;
         let Node::Decide { bets, .. } = &self.s.g.tree.nodes[node] else { return None };
         let legal = h.legal_bets();
         (!bets.iter().any(|b| !legal.contains(b))).then_some(node)
     }
 
-    pub(crate) fn next(&self, node: usize, a: Act) -> Option<usize> {
+    pub fn next(&self, node: usize, a: Act) -> Option<usize> {
         self.s.g.next(node, a)
     }
 
@@ -224,7 +228,7 @@ if sum.to_le_bytes() != tail {
     }
 
     /// Strategy for `hole`, draw masks in `hole` order. None when training never saw it.
-    pub(crate) fn strategy(&self, node: usize, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
+    pub fn strategy(&self, node: usize, hole: [Card; 4]) -> Option<Vec<(Act, f64)>> {
         if !matches!(self.s.g.tree.nodes[node], Node::Decide { .. }) {
             return None;
         }
@@ -238,7 +242,7 @@ if sum.to_le_bytes() != tail {
     }
 
     /// How often each hand takes bet `a` at `node`.
-    pub(crate) fn bet_freq(&self, node: usize, a: BetAction) -> Option<Vec<f64>> {
+    pub fn bet_freq(&self, node: usize, a: BetAction) -> Option<Vec<f64>> {
         let c = self.s.g.choice(node, Act::Bet(a))?;
         let b = &self.s.g.bucket[self.s.g.tree.shapes[node].left as usize];
         let mut per = vec![f64::NAN; self.buckets() as usize];
@@ -258,13 +262,13 @@ if sum.to_le_bytes() != tail {
     }
 
     /// `range` after its owner was seen to draw `count` cards at `node`.
-    pub(crate) fn advance(&self, node: usize, range: &[f64], count: u8) -> Vec<f64> {
+    pub fn advance(&self, node: usize, range: &[f64], count: u8) -> Vec<f64> {
         self.advance_as(node, range, count, OFF_POLICY, 3)
     }
 
     /// [`Self::advance`] with `off` of every hand drawing `count` whatever the strategy says. To grade the
     /// strategy `off` is 0: it is not to blame for hands it never brings. More `samples` make a smoother range.
-    pub(crate) fn advance_as(&self, node: usize, range: &[f64], count: u8, off: f64, samples: usize) -> Vec<f64> {
+    pub fn advance_as(&self, node: usize, range: &[f64], count: u8, off: f64, samples: usize) -> Vec<f64> {
         let left = self.s.g.tree.shapes[node].left as usize;
         let t = DrawTable::get();
         let mut seen: Map<u32, [f32; 16]> = Map::default();
@@ -287,7 +291,7 @@ if sum.to_le_bytes() != tail {
     /// Estimated net chips of each action at `node` for `hole` against `opp`, with the
     /// standard error of its gap to the first action. `dead` are cards `hole`'s owner threw.
     /// None when no opponent hand fits.
-    pub(crate) fn values(&self, node: usize, hole: [Card; 4], dead: u64, opp: &[f64], samples: usize, seed: u64) -> Option<Vec<(Act, f64, f64)>> {
+    pub fn values(&self, node: usize, hole: [Card; 4], dead: u64, opp: &[f64], samples: usize, seed: u64) -> Option<Vec<(Act, f64, f64)>> {
         let g = &self.s.g;
         let i = combo_index(hole);
         let mine = combos()[i].mask | dead;
@@ -406,7 +410,7 @@ pub fn shared(stack: u32) -> Shared {
 }
 
 #[cfg(test)]
-pub(crate) fn small() -> Arc<Blueprint> {
+pub fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);
@@ -418,6 +422,8 @@ pub(crate) fn small() -> Arc<Blueprint> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use crate::hands::classes::Classes;
+    use crate::rules::Setup;
     use super::*;
     use theta_cards::badugi::parse_hand;
 
@@ -468,7 +474,7 @@ pub(super) mod tests {
         let hole = parse_hand("KdAs3d2h").unwrap();
         let st = b.strategy(node, hole).unwrap();
         let Act::Draw(m) = st[1].0 else { panic!() };
-        assert_eq!(crate::draw_solver::discard_text(hole, m), "Kd");
+        assert_eq!(crate::hands::draw_value::discard_text(hole, m), "Kd");
     }
 
     #[test]
@@ -511,8 +517,8 @@ pub(super) mod tests {
         grade_last_rounds(&b);
     }
 
-    pub(in crate::sampler) fn grade_last_rounds(b: &Blueprint) {
-        use crate::last_round::{for_hand, Hands};
+    pub(in crate::solve) fn grade_last_rounds(b: &Blueprint) {
+        use crate::solve::last_round::{for_hand, Hands};
         use BetAction::*;
         let cl = Classes::get();
         // One hand per class keeps the exact solve quick.
@@ -527,16 +533,16 @@ pub(super) mod tests {
                 let mut node = 0;
                 let mut ok = true;
                 let mut k = 0;
-                while h.street() != crate::hand::Street::Draw3 {
+                while h.street() != crate::rules::Street::Draw3 {
                     let q = h.actor().unwrap();
-                    let a = if h.phase() == crate::hand::Phase::Drawing {
+                    let a = if h.phase() == crate::rules::Phase::Drawing {
                         k = 0;
                         let c = counts[q];
                         r[q] = b.advance_as(node, &r[q], c, 0.0, 40);
                         h.draw((1 << c) - 1).unwrap();
                         Act::Draw(c)
                     } else {
-                        let l = if h.street() == crate::hand::Street::PreDraw { &pre } else { &mid };
+                        let l = if h.street() == crate::rules::Street::PreDraw { &pre } else { &mid };
                         let a = l[k];
                         k += 1;
                         let f = b.bet_freq(node, a).unwrap();
