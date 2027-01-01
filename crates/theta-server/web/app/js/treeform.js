@@ -396,7 +396,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
         const text = await settingsText(kind, { tree: a.tree, postflop: a.postflop });
         const p = await askPath(`Save ${kind} settings`, `unnamed.${kind}.js`, 'HRC\'s settings file for this tab; HRC and this page load it.');
         if (!p) return;
-        await fs.write(p, text, true);
+        await fs.write(p, text);
         toast(`Saved ${p}`);
       } catch (e) { toast(e, 'error'); }
     };
@@ -422,7 +422,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
         const a = await betArgs(bet, { mc: true });
         const p = await askPath('Save all betting settings', 'betting.json');
         if (!p) return;
-        await fs.write(p, JSON.stringify(a, null, 2), true);
+        await fs.write(p, JSON.stringify(a, null, 2));
         toast(`Saved ${p}`);
       } catch (e) { toast(e, 'error'); }
     };

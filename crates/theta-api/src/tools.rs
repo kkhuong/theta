@@ -73,9 +73,6 @@ pub(crate) fn equity_op(a: crate::EquityArgs) -> Result<Output, String> {
 /// range editor brought it to a share of all hands.
 pub(crate) fn fill(a: &crate::RangeArgs, current: &range::Range) -> Result<range::Range, String> {
     let share = a.fill.expect("fill is given");
-    if !(0.0..=1.0).contains(&share) {
-        return Err("fill: a share of all hands between 0 and 1".into());
-    }
     let filler = match &a.ranking {
         None => RankedFiller::sklansky(),
         Some(values) => {
@@ -199,7 +196,7 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<PioExport, String> {
 
 fn write_out(output: &Option<String>, made: &PioExport) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(path, &made.text).map_err(|e| format!("{path}: {e}"))?;
+        theta_runtime::files::write_over(path.as_ref(), &made.text).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(())
 }

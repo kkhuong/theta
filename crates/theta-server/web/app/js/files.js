@@ -15,7 +15,7 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, joinPath, splitPath } from './api.js';
-import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
+import { h, askToReplace, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
 import { gameKind } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -97,11 +97,12 @@ async function desktopSave({ kind, name, title, format: fixed = null }) {
     const ok = await dialog({ title, width: 440, body: [fmtSeg ? field('Format', fmtSeg) : null, precRow], buttons: [['Cancel', null], ['Save…', true, 'primary']] });
     if (!ok) return null;
   }
-  const path = await desktop.savePanel({ kind: kind.split('_')[0], format, name: splitPath(name).name || name, title });
-  if (!path) return null;
+  const picked = await desktop.savePanel({ kind: kind.split('_')[0], format, name: splitPath(name).name || name, title });
+  if (!picked) return null;
+  const { path, asked } = picked;
   if (!fixed) store.set(`app.saveFormat.${kind}`, format);
   if (format === 'theta' && precise) store.set('app.savePrecision', precision);
-  return { path, format, precision: format === 'theta' && precise ? precision : null, download: false };
+  return { path, format, precision: format === 'theta' && precise ? precision : null, download: false, overwrite: asked };
 }
 
 /**
@@ -143,7 +144,8 @@ const extOf = (path) => splitPath(path).ext.toLowerCase();
  * The Save dialog of a page (`kind` "preflop" or "postflop"): format (.theta by default), the
  * folder (a browser of the theta folder: New folder, Upload), the file name and, for .theta, the
  * precision; asks before replacing a file; "Also download a copy" sends the file to this computer
- * once the page has written it. Resolves to { path, format, precision, download } or null.
+ * once the page has written it. Resolves to { path, format, precision, download, overwrite } or null; `overwrite`, for the
+ * operation that writes the file: the person said here that the one there goes (false: none was there, and one that is by then is asked about).
  */
 export async function saveDialog({ kind, name, title = 'Save', note = null, format: fixed = null }) {
   if (desktop.isDesktop()) return desktopSave({ kind, name, title, format: fixed });
@@ -198,19 +200,16 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
       await dialog({ title: 'Choose another folder', body: h('p', null, `${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`), buttons: [['OK', true, 'primary']] });
       continue;
     }
-    let exists = false;
-    try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
-    if (exists) {
-      const replace = await dialog({ title: 'Replace the file?', body: h('p', null, `${splitPath(path).name} is already in this folder. Replace it?`), buttons: [['Choose another name', null], ['Replace', true, 'danger']] });
-      if (!replace) continue;
-    }
+    // (Outside the folder: the server says so when it is written.)
+    const exists = await fs.stat(path).then((s) => !!s.exists, () => false);
+    if (exists && !await askToReplace(`${splitPath(path).name} exists already.`, 'Choose another name')) continue;
     store.set(`app.saveFormat.${kind}`, format);
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
     if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
     if (!exists) await fileOut(path);
     if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
-    return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
+    return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked, overwrite: exists };
   }
 }
 

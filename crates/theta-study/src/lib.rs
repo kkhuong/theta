@@ -45,7 +45,7 @@ pub mod plots;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
-mod progress;
+pub mod progress;
 pub mod rangeev;
 /// All-in equity of two or three ranges, and a range filled to a share of hands.
 pub mod rangetools;

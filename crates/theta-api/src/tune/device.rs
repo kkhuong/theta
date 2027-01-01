@@ -91,7 +91,7 @@ struct Sized {
 fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     let mut a = spot.args.clone();
     a["estimate_only"] = json!(true);
-    let cards = spot.args["board"].as_str().unwrap_or("").split_whitespace().collect::<String>().len() / 2;
+    let cards = theta_study::mode::board_cards(spot.args["board"].as_str().unwrap_or(""));
     if spot.work == Work::Multiway {
         let e = crate::call_uncached("postflop_solve_multiway", &a)?.json;
         let players = spot.args["players"].as_array().map_or(0, Vec::len);

@@ -31,7 +31,7 @@ fn depths_from_0_to_20() {
         assert!(deep["ev"].as_array().unwrap().iter().all(|v| v.as_f64().unwrap() > 0.0), "{deep}");
     }
     let refused = nash(&stacks, json!({"model": "fgs", "payouts": payouts, "depth": 21})).unwrap_err();
-    assert!(refused.contains("between 0 and 20"), "{refused}");
+    assert!(refused.contains("must be at least 0 and at most 20, not 21"), "{refused}");
     // Depth rules may give 0 too.
     let ruled = nash(&stacks, json!({"model": "fgs", "payouts": payouts, "depth_rules": "2,10,0"})).unwrap();
     assert_eq!(ruled["ev"], icm["ev"]);

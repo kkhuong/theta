@@ -33,7 +33,7 @@ crates/theta-postflop/src/multiway/inputs.rs | tree | 2 | setup | 3+ way: the tr
 crates/theta-postflop/src/realize.rs | payoffs | 2 | setup | leaf net: prizes and value curves, in the units of its labels; the spot is of inputs.rs
 crates/theta-study/src/spots/faults.rs | game | 1 | setup | an empty engine, asked which flops of a report can be dealt
 crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
-crates/theta-study/src/spots.rs | game | 6 | setup | the build of every spot, its estimate
+crates/theta-study/src/spots.rs | game | 7 | setup | the build of every spot, its estimate, the check of a call that is put off
 crates/theta-study/src/spots.rs | payoffs | 5 | setup | from the list
 crates/theta-study/src/spots.rs | rake | 5 | setup | from the list; put_on, of the prizes too
 crates/theta-study/src/spots.rs | tree | 7 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
