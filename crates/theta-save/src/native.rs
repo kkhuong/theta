@@ -256,8 +256,10 @@ fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Ve
     (node, rows)
 }
 
-/// 16-bit fractions of a strategy that add up to 65535; zeros stay zeros.
+/// 16-bit fractions of a strategy that add up to 65535; zeros stay zeros. A strategy that takes its actions equally often is written one part in 65535 off: who
+/// reads it takes equal sums for a hand that learnt nothing (`theta_preflop::mc::saved_has_played`), and that one is all zeros here.
 fn quantize(row: &[f64], out: &mut Vec<u16>) {
+    let start = out.len();
     let mut left = if row.iter().all(|&p| p == 0.0) { 0 } else { 65535i64 };
     for (i, &p) in row.iter().enumerate() {
         let q = if i + 1 == row.len() {
@@ -267,6 +269,13 @@ fn quantize(row: &[f64], out: &mut Vec<u16>) {
         };
         left -= q;
         out.push(q as u16);
+    }
+    let mut taken = out[start..].iter_mut().filter(|q| **q > 0);
+    if let (Some(first), Some(last)) = (taken.next(), taken.next_back()) {
+        if *first == *last && taken.all(|q| *q == *last) {
+            *first -= 1;
+            *last += 1;
+        }
     }
 }
 
