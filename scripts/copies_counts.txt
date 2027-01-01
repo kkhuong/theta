@@ -1,6 +1,6 @@
 # crate, lines at most that stand in a copy (scripts/check-copies.mjs; app: the app's js). They may only fall: --lower after a clean-up.
-app 816
-theta-api 1243
+app 802
+theta-api 1239
 theta-cards 78
 theta-check 201
 theta-cli 114
@@ -18,5 +18,5 @@ theta-runtime 103
 theta-save 102
 theta-script 19
 theta-server 81
-theta-study 623
-theta-update 55
+theta-study 591
+theta-update 54

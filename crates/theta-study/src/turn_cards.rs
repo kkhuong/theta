@@ -16,9 +16,7 @@ use crate::Output;
 use crate::spots::{node_at, NodeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-
-const RANKS: &str = "23456789TJQKA";
-const SUITS: &str = "cdhs";
+use theta_postflop::cards::card_str;
 
 /// The groups, in display order.
 pub const GROUPS: [(&str, &str); 6] = [
@@ -37,10 +35,6 @@ fn card_of(t: &str) -> Option<u8> {
         return None;
     }
     crate::postflop::card_index(c[0], c[1])
-}
-
-fn card_name(c: u8) -> String {
-    format!("{}{}", RANKS.as_bytes()[(c / 4) as usize] as char, SUITS.as_bytes()[(c % 4) as usize] as char)
 }
 
 /// Windows (by their low end) that hold at least three different ranks of `ranks`.
@@ -208,7 +202,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut actor = None;
     let mut keys: Vec<(String, String)> = Vec::new();
     for c in (0u8..52).filter(|c| !flop.contains(c)) {
-        let card = card_name(c);
+        let card = card_str(c);
         let at = if pio { [a.line.as_str(), &card, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &card, &a.after]) };
         let read = match node_at(&a.handle, &a.file, &at, true) {
             Err(error) => Read::Failed { error },
@@ -266,7 +260,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 fn classify_all(flop: &str) -> Result<Vec<(String, Vec<&'static str>)>, String> {
     let f = crate::postflop::board_arg(flop)?;
-    Ok((0u8..52).filter(|c| !f.contains(c)).map(|c| (card_name(c), classify(&f, c))).collect())
+    Ok((0u8..52).filter(|c| !f.contains(c)).map(|c| (card_str(c), classify(&f, c))).collect())
 }
 
 #[cfg(test)]
