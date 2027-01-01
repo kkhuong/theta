@@ -1,5 +1,7 @@
 //! Running git, cargo and curl: with a time limit, without a terminal to ask questions on.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -41,12 +43,12 @@ impl<'a> Run<'a> {
     }
 
     /// What the program wrote to standard output, trimmed; or why it failed.
-    pub fn output(self) -> Result<String, String> {
+    pub fn output(self) -> Result<String, Error> {
         self.watched(&mut |_| {})
     }
 
     /// The same; `line` is given every line the program writes to standard error as it comes.
-    pub fn watched(self, line: &mut dyn FnMut(&str)) -> Result<String, String> {
+    pub fn watched(self, line: &mut dyn FnMut(&str)) -> Result<String, Error> {
         let mut command = Command::new(self.program);
         command
             .args(self.args)
@@ -60,7 +62,7 @@ impl<'a> Run<'a> {
         }
         let mut child = command
             .spawn()
-            .map_err(|e| format!("{} could not be started: {e}", self.program))?;
+            .context(format_args!("{} could not be started", self.program))?;
         let mut stdout = child.stdout.take().expect("piped");
         let stderr = child.stderr.take().expect("piped");
         let out = std::thread::spawn(move || {
@@ -98,13 +100,13 @@ impl<'a> Run<'a> {
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!(
+                    return Err(err!(
                         "{} did not finish within {} seconds",
                         self.program,
                         self.timeout.as_secs()
                     ));
                 }
-                Err(e) => return Err(format!("{}: {e}", self.program)),
+                Err(e) => return Err(e).context(&self.program),
             }
         };
         let _ = err.join();
@@ -129,14 +131,14 @@ impl<'a> Run<'a> {
         }
         let tail = lines[lines.len().saturating_sub(self.error_lines)..].join(" ");
         Err(if tail.is_empty() {
-            format!("{} failed ({status})", self.program)
+            err!("{} failed ({status})", self.program)
         } else {
-            tail
+            Error::new(tail)
         })
     }
 }
 
 /// `git ARGS` in `dir`.
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, Error> {
     Run::new("git", args).in_dir(dir).output()
 }

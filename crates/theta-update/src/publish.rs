@@ -10,6 +10,8 @@
 //! still as it was read (`--force-with-lease`); if another program published in between, it
 //! is read again and the commit is made anew.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use crate::run::{git, Run};
 use std::path::Path;
 
@@ -25,7 +27,7 @@ pub struct Publish<'a> {
 }
 
 /// Puts `sealed` in `file` of the repository and pushes that as its only commit.
-pub fn publish_version(publish: &Publish) -> Result<(), String> {
+pub fn publish_version(publish: &Publish) -> Result<(), Error> {
     let Publish {
         repo_url,
         repo_dir,
@@ -33,17 +35,17 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
         sealed,
     } = *publish;
     if file.is_empty() || file.contains(['/', '\\']) || file.starts_with('.') {
-        return Err(format!("\"{file}\" is not the name of a version file"));
+        return Err(err!("\"{file}\" is not the name of a version file"));
     }
     if !repo_dir.join(".git").exists() {
         if let Some(parent) = repo_dir.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+            std::fs::create_dir_all(parent).context(parent.display())?;
         }
         let dir = repo_dir.to_string_lossy();
         Run::new("git", &["clone", "--quiet", repo_url, &dir])
             .timeout(300)
             .output()
-            .map_err(|e| format!("The public repository couldn't be cloned: {e}"))?;
+            .context("The public repository couldn't be cloned")?;
     }
     let git = |args: &[&str]| git(repo_dir, args);
     // The clone follows the address of release.json, should that ever change.
@@ -53,7 +55,7 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
     for _attempt in 0..3 {
         // What the repository holds now: another program may have published since last time.
         git(&["fetch", "--quiet", "--prune", "origin"])
-            .map_err(|e| format!("The public repository couldn't be read: {e}"))?;
+            .context("The public repository couldn't be read")?;
         let remote = git(&[
             "rev-parse",
             "--verify",
@@ -83,7 +85,7 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
         let _ = git(&["branch", "--quiet", "-D", "release-tmp"]);
         git(&["checkout", "--quiet", "--orphan", "release-tmp"])?;
         std::fs::write(repo_dir.join(file), format!("{sealed}\n"))
-            .map_err(|e| format!("{file}: {e}"))?;
+            .context(&file)?;
         git(&["add", "--", file])?;
         git(&[
             "-c",
@@ -108,7 +110,7 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
                 .map(str::trim)
                 .any(|l| !l.is_empty() && l != file)
             {
-                return Err(format!(
+                return Err(err!(
                     "The version wasn't published: the commit would change more than {file} ({})",
                     changed.replace('\n', ", ")
                 ));
@@ -125,8 +127,8 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
             .output()
         {
             Ok(_) => return Ok(()),
-            Err(e) => last = e,
+            Err(e) => last = e.to_string(),
         }
     }
-    Err(format!("The version couldn't be published: {last}"))
+    Err(err!("The version couldn't be published: {last}"))
 }

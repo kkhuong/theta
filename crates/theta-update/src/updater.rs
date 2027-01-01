@@ -16,6 +16,8 @@
 //! aside ([`set_aside_running`]), the build writes new ones in their place, and the old files go
 //! at the next build or the next start ([`remove_set_aside`]).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::code::{open, Release};
 use crate::run::{git, Run};
 use serde_json::{json, Value};
@@ -30,9 +32,9 @@ pub enum Fetched {
     Missing,
 }
 
-pub type Fetch = dyn Fn(&str) -> Result<Fetched, String> + Send + Sync;
+pub type Fetch = dyn Fn(&str) -> Result<Fetched, Error> + Send + Sync;
 /// Builds the program at a root; it is told the lines the build writes.
-pub type Build = dyn Fn(&Path, &mut dyn FnMut(&str)) -> Result<(), String> + Send + Sync;
+pub type Build = dyn Fn(&Path, &mut dyn FnMut(&str)) -> Result<(), Error> + Send + Sync;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -149,9 +151,9 @@ pub struct Applied {
 }
 
 /// An update that did not go through. `pulled` says whether the new files are already here.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Failed {
-    pub message: String,
+    pub error: Error,
     /// The new version was downloaded and only the build failed: the old program keeps
     /// running, and `recover` says what to do.
     pub pulled: bool,
@@ -160,7 +162,7 @@ pub struct Failed {
 
 impl std::fmt::Display for Failed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)?;
+        write!(f, "{}", self.error)?;
         if let Some(recover) = &self.recover {
             write!(f, " {recover}")?;
         }
@@ -168,9 +170,9 @@ impl std::fmt::Display for Failed {
     }
 }
 
-impl From<String> for Failed {
-    fn from(message: String) -> Failed {
-        Failed { message, pulled: false, recover: None }
+impl From<Error> for Failed {
+    fn from(error: Error) -> Failed {
+        Failed { error, pulled: false, recover: None }
     }
 }
 
@@ -283,16 +285,16 @@ pub fn local_version(root: &Path) -> Option<u64> {
 /// Reads the version file at `url` with a plain GET (`curl`, which macOS, Windows 10 and
 /// later and every Linux have: no TLS library in this program). A `file://` address is read
 /// from disk.
-pub fn fetch_url(url: &str) -> Result<Fetched, String> {
+pub fn fetch_url(url: &str) -> Result<Fetched, Error> {
     if let Some(path) = url.strip_prefix("file://") {
         return match std::fs::read_to_string(path) {
             Ok(text) => Ok(Fetched::Text(text)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Fetched::Missing),
-            Err(e) => Err(format!("The version file {path} can't be read: {e}.")),
+            Err(e) => Err(err!("The version file {path} can't be read: {e}.")),
         };
     }
     if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err(format!("The version file's address must start with https://, http:// or file://, not \"{url}\"."));
+        return Err(err!("The version file's address must start with https://, http:// or file://, not \"{url}\"."));
     }
     // Past caches: GitHub's raw files are cached for minutes.
     let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
@@ -305,22 +307,22 @@ pub fn fetch_url(url: &str) -> Result<Fetched, String> {
         .timeout(30)
         .error_lines(1)
         .output()
-        .map_err(|e| format!("The version file couldn't be reached ({}).", e.trim_start_matches("curl: ").trim_end_matches('.')))?;
+        .map_err(|e| e.reworded(|e| format!("The version file couldn't be reached ({}).", e.trim_start_matches("curl: ").trim_end_matches('.'))))?;
     let (body, code) = output.rsplit_once('\n').unwrap_or(("", &output));
     match code.trim() {
         "200" => Ok(Fetched::Text(body.to_string())),
         "404" => Ok(Fetched::Missing),
-        other => Err(format!("The version file answered {other}.")),
+        other => Err(err!("The version file answered {other}.")),
     }
 }
 
 /// `cargo build --release` at `root`: the build of an update.
-pub fn cargo_build(root: &Path, line: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub fn cargo_build(root: &Path, line: &mut dyn FnMut(&str)) -> Result<(), Error> {
     cargo_build_manifest(root, None, line)
 }
 
 /// The same for the workspace of another `Cargo.toml` below `root` (the desktop shell's).
-pub fn cargo_build_manifest(root: &Path, manifest: Option<&Path>, line: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub fn cargo_build_manifest(root: &Path, manifest: Option<&Path>, line: &mut dyn FnMut(&str)) -> Result<(), Error> {
     let manifest = manifest.map(|m| m.to_string_lossy().into_owned());
     let mut args = vec!["build", "--release"];
     if let Some(manifest) = &manifest {
@@ -351,12 +353,12 @@ pub fn cargo_build_manifest(root: &Path, manifest: Option<&Path>, line: &mut dyn
 }
 
 /// The message of a build that failed: the compiler's first errors and where the first one is.
-fn build_error(errors: &[String], place: Option<&str>) -> Option<String> {
+fn build_error(errors: &[String], place: Option<&str>) -> Option<Error> {
     if errors.is_empty() {
         return None;
     }
     let place = place.map_or(String::new(), |place| format!(" (at {place})"));
-    Some(format!("{}{place}", errors.join("; ")))
+    Some(err!("{}{place}", errors.join("; ")))
 }
 
 #[cfg(test)]
@@ -422,7 +424,7 @@ mod tests {
         assert_eq!(build_error(&[], None), None);
         let errors = ["error[E0308]: mismatched types".to_string(), "error: could not compile `theta-server`".to_string()];
         assert_eq!(
-            build_error(&errors, Some("crates/theta-server/src/main.rs:169:1")).unwrap(),
+            build_error(&errors, Some("crates/theta-server/src/main.rs:169:1")).unwrap().to_string(),
             "error[E0308]: mismatched types; error: could not compile `theta-server` (at crates/theta-server/src/main.rs:169:1)"
         );
     }
@@ -456,13 +458,13 @@ impl Updater {
         }
     }
 
-    fn git(&self, args: &[&str]) -> Result<String, String> {
+    fn git(&self, args: &[&str]) -> Result<String, Error> {
         git(&self.root, args)
     }
 
     /// Whether there is a newer version. An error is a version file that could not be
     /// reached or read; a file that does not exist is not one (`published` is false).
-    pub fn check(&self) -> Result<Status, String> {
+    pub fn check(&self) -> Result<Status, Error> {
         let current = local_version(&self.root);
         let rebuild = matches!((self.built, current), (Some(built), Some(current)) if current > built);
         let mut status = Status {
@@ -537,12 +539,12 @@ impl Updater {
         if self.manual && (info.state == State::Available || (info.state == State::None && info.rebuild)) {
             // Nothing is pulled: the build could not replace the program that runs.
             let number = |v: Option<u64>| v.map_or("?".to_string(), |v| v.to_string());
-            let message = if info.state == State::Available {
-                format!("An update is available: version {} (you have {}).", number(info.latest), number(info.current))
+            let error = if info.state == State::Available {
+                err!("An update is available: version {} (you have {}).", number(info.latest), number(info.current))
             } else {
-                format!("This copy's files are version {}, but the program running is version {}.", number(info.current), number(info.built))
+                err!("This copy's files are version {}, but the program running is version {}.", number(info.current), number(info.built))
             };
-            return Err(Failed { message, pulled: false, recover: Some(manual_instructions(&self.root)) });
+            return Err(Failed { error, pulled: false, recover: Some(manual_instructions(&self.root)) });
         }
         let head = || self.git(&["rev-parse", "HEAD"]).unwrap_or_default();
         let from = head();
@@ -551,22 +553,22 @@ impl Updater {
                 step("Downloading the update…");
                 let branch = info.branch.as_deref().unwrap_or("main");
                 Run::new("git", &["pull", "--ff-only", "--quiet", "origin", branch]).in_dir(&self.root).timeout(300).output().map_err(|e| {
-                    Failed::from(format!("The update couldn't be downloaded: {e}. Nothing was changed."))
+                    Failed::from(e.reworded(|e| format!("The update couldn't be downloaded: {e}. Nothing was changed.")))
                 })?;
                 let (version, latest) = (local_version(&self.root), info.latest.unwrap_or(0));
                 if version.is_none_or(|version| version < latest) {
                     let now = version.map_or("?".to_string(), |v| v.to_string());
                     return Err(Failed {
-                        message: format!("Version {latest} isn't on GitHub yet (this copy is now at {now}): try again in a minute."),
+                        error: err!("Version {latest} isn't on GitHub yet (this copy is now at {now}): try again in a minute."),
                         pulled: head() != from,
                         recover: None,
                     });
                 }
             }
             State::None if info.rebuild => {}
-            State::None => return Err("Already up to date.".to_string().into()),
+            State::None => return Err(Error::new("Already up to date.").into()),
             State::Blocked | State::Unsupported => {
-                return Err(format!("Can't update automatically: {}.", info.why.as_deref().unwrap_or("")).into());
+                return Err(err!("Can't update automatically: {}.", info.why.as_deref().unwrap_or("")).into());
             }
         }
         let to = head();
@@ -579,10 +581,7 @@ impl Updater {
             }
         };
         (self.build)(&self.root, &mut tell).map_err(|e| Failed {
-            message: format!(
-                "Version {} was downloaded, but it didn't build: {e}",
-                version.map_or("?".to_string(), |v| v.to_string())
-            ),
+            error: e.context(format_args!("Version {} was downloaded, but it didn't build", version.map_or("?".to_string(), |v| v.to_string()))),
             pulled: true,
             recover: Some(format!(
                 "The program that is running stays the old one and keeps working. To finish the update, run cargo build --release in {} and restart, \
