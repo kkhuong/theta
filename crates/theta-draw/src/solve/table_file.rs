@@ -83,8 +83,8 @@ fn check(mut file: Input) -> Result<(), BlueprintError> {
 }
 
 /// Views in an order of their own, so that the same training makes the same file.
-fn sorted<T>(rows: &std::collections::HashMap<View, T>) -> Vec<([u8; VIEW_BYTES], &T)> {
-    let mut v: Vec<_> = rows.iter().map(|(v, r)| (v.to_bytes(), r)).collect();
+fn sorted<'a, T: 'a>(rows: impl Iterator<Item = (&'a View, &'a T)>) -> Vec<([u8; VIEW_BYTES], &'a T)> {
+    let mut v: Vec<_> = rows.map(|(v, r)| (v.to_bytes(), r)).collect();
     v.sort_unstable_by_key(|x| x.0);
     v
 }
@@ -97,7 +97,7 @@ impl TableTrainer {
             return Err(BlueprintError::Unsuited);
         }
         write(path, TRAINING, &self.spec, &self.kinds.labels, &[self.iters, self.rng.state(), self.rows.len() as u64], |out| {
-            for (view, row) in sorted(&self.rows) {
+            for (view, row) in sorted(self.rows.iter()) {
                 out.put(&view)?;
                 out.put_list(&row.regrets)?;
                 out.put_list(&row.sums)?;
@@ -141,7 +141,7 @@ impl TableTrainer {
 impl TableStrategy {
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
         write(path, STRATEGY, &self.spec, &self.labels, &[self.passes, self.rows.len() as u64], |out| {
-            for (view, row) in sorted(&self.rows) {
+            for (view, row) in sorted(self.rows.iter()) {
                 out.put(&view)?;
                 out.put(&(row.len() as u64).to_le_bytes())?;
                 out.put(row)?;

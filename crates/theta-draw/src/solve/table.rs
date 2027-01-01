@@ -13,6 +13,7 @@
 use super::blueprint::in_order;
 use super::error::SolveError;
 use super::kinds::{kinds, kinds_with, Kinds, Labels, Met, NEVER};
+use super::pairs::Mix;
 use super::ranges::{sample, times};
 use super::tree::{skip_to, Act};
 use crate::hands::combo_index;
@@ -21,8 +22,10 @@ use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::MAX_PLAYERS;
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::hash::{BuildHasher, BuildHasherDefault};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use theta_cards::cards::Card;
 
 /// The most cards a player may throw in one draw here.
@@ -404,11 +407,45 @@ struct Ranges {
     clear: Rc<Vec<f32>>,
 }
 
+/// What is known of every view, in parts that threads can write side by side.
+pub(super) struct Rows(Vec<HashMap<View, Row>>);
+
+const PARTS: usize = 64;
+
+impl Rows {
+    fn new() -> Self {
+        Rows((0..PARTS).map(|_| HashMap::new()).collect())
+    }
+
+    fn part(view: &View) -> usize {
+        (BuildHasherDefault::<Mix>::default().hash_one(view) >> 32) as usize % PARTS
+    }
+
+    fn get(&self, view: &View) -> Option<&Row> {
+        self.0[Self::part(view)].get(view)
+    }
+
+    pub fn insert(&mut self, view: View, row: Row) {
+        self.0[Self::part(&view)].insert(view, row);
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.iter().map(HashMap::len).sum()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&View, &Row)> {
+        self.0.iter().flatten()
+    }
+}
+
+/// What a walk learned, and how much it counts.
+type Learned = (f32, Vec<Update>);
+
 pub struct TableTrainer {
     pub(super) spec: TableSpec,
     pub(super) kinds: Arc<Kinds>,
     start: Hand,
-    pub(super) rows: HashMap<View, Row>,
+    pub(super) rows: Rows,
     /// When set, only this seat learns, against a strategy that stays as it is.
     pub(super) against: Option<(usize, Arc<TableStrategy>)>,
     pub(super) rng: Rng,
@@ -430,7 +467,7 @@ impl TableTrainer {
         if start.actor().is_none() {
             return Err(SolveError::NoDecision);
         }
-        Ok(Self { kinds, start, rows: HashMap::new(), against: None, rng: Rng::new(spec.seed), iters: 0, spec })
+        Ok(Self { kinds, start, rows: Rows::new(), against: None, rng: Rng::new(spec.seed), iters: 0, spec })
     }
 
     /// Trains `seat` alone against `strategy`, which the others play. What it then wins over `strategy` in that
@@ -683,50 +720,40 @@ impl TableTrainer {
         let end = self.iters + passes;
         while self.iters < end {
             let b = self.spec.batch.max(1).min(end - self.iters) as usize;
-            let seeds: Vec<u64> = (0..b).map(|_| self.rng.next()).collect();
+            let learners: Vec<usize> = (0..self.start.n()).filter(|&p| self.against.as_ref().is_none_or(|a| a.0 == p)).collect();
+            let seeds: Vec<u64> = (0..b * learners.len()).map(|_| self.rng.next()).collect();
             let this = &*self;
-            let one = |j: usize| {
+            let share = this.kinds.share.clone();
+            let walk = |x: usize| -> Learned {
+                let (j, p) = (x / learners.len(), learners[x % learners.len()]);
+                let share = Range::new(share.clone());
+                let seats = std::array::from_fn(|s| (s < this.start.n() && s != p && !this.start.folded(s)).then(|| share.clone()));
                 let mut out = Vec::new();
-                let mut rng = Rng::new(seeds[j]);
-                let share = Range::new(this.kinds.share.clone());
-                let clear = Rc::new(vec![1f32; this.kinds.len()]);
-                for p in (0..this.start.n()).filter(|&p| this.against.as_ref().is_none_or(|a| a.0 == p)) {
-                    let seats = std::array::from_fn(|s| (s < this.start.n() && s != p && !this.start.folded(s)).then(|| share.clone()));
-                    this.walk(&this.start, p, &Ranges { seats, clear: clear.clone() }, &mut rng, &mut out);
-                }
-                out
-            };
-            let next = std::sync::atomic::AtomicUsize::new(0);
-            let mut got: Vec<(usize, Vec<Update>)> = std::thread::scope(|sc| {
-                let work = || {
-                    let take = || Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|&j| j < b);
-                    std::iter::from_fn(take).map(|j| (j, one(j))).collect::<Vec<_>>()
-                };
-                let hs: Vec<_> = (0..threads.clamp(1, b)).map(|_| sc.spawn(work)).collect();
-                hs.into_iter().flat_map(|h| h.join().expect("table trainer thread")).collect()
-            });
-            got.sort_unstable_by_key(|x| x.0);
-            for (j, updates) in got {
+                this.walk(&this.start, p, &Ranges { seats, clear: Rc::new(vec![1f32; this.kinds.len()]) }, &mut Rng::new(seeds[x]), &mut out);
                 // Later passes know more, so they count more.
-                let w = (self.iters + j as u64 + 1) as f32;
-                updates.into_iter().for_each(|u| self.add(u, w));
+                ((this.iters + j as u64 + 1) as f32, out)
+            };
+            let next = AtomicUsize::new(0);
+            let take = || Some(next.fetch_add(1, Ordering::Relaxed)).filter(|&x| x < seeds.len());
+            let mut got: Vec<(usize, Learned)> = on_threads(threads.min(seeds.len()), || std::iter::from_fn(take).map(|x| (x, walk(x))).collect::<Vec<_>>());
+            got.sort_unstable_by_key(|x| x.0);
+            // Each part of the rows is written by one thread, in the order of the walks.
+            let mut by_part: Vec<Vec<(f32, Update)>> = (0..PARTS).map(|_| Vec::new()).collect();
+            for (_, (w, updates)) in got {
+                updates.into_iter().for_each(|u| by_part[Rows::part(&u.view)].push((w, u)));
             }
+            let work: Vec<_> = self.rows.0.iter_mut().zip(by_part).map(|x| Mutex::new(Some(x))).collect();
+            let next = AtomicUsize::new(0);
+            on_threads(threads.min(PARTS), || {
+                while let Some(x) = work.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if let Some((rows, updates)) = x.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                        updates.into_iter().for_each(|(w, u)| add(rows, u, w));
+                    }
+                }
+                Vec::<()>::new()
+            });
             self.iters += b as u64;
         }
-    }
-
-    fn add(&mut self, u: Update, w: f32) {
-        let row = self.rows.entry(u.view).or_default();
-        let to = match u.to {
-            To::Guess(p) => {
-                row.guess[p].learn(&u.add);
-                return;
-            }
-            To::Regrets => &mut row.regrets,
-            To::Sums => &mut row.sums,
-        };
-        to.resize(u.add.len(), 0.0);
-        to.iter_mut().zip(&u.add).for_each(|(x, y)| *x += w * y);
     }
 
     /// The average strategy so far.
@@ -745,6 +772,25 @@ impl TableTrainer {
 
 fn mul(a: &mut [f32], b: &[f32]) {
     a.iter_mut().zip(b).for_each(|(a, b)| *a *= b);
+}
+
+fn add(rows: &mut HashMap<View, Row>, u: Update, w: f32) {
+    let row = rows.entry(u.view).or_default();
+    let to = match u.to {
+        To::Guess(p) => return row.guess[p].learn(&u.add),
+        To::Regrets => &mut row.regrets,
+        To::Sums => &mut row.sums,
+    };
+    to.resize(u.add.len(), 0.0);
+    to.iter_mut().zip(&u.add).for_each(|(x, y)| *x += w * y);
+}
+
+/// Everything `work` gives on `threads` threads.
+fn on_threads<T: Send>(threads: usize, work: impl Fn() -> Vec<T> + Sync) -> Vec<T> {
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..threads.max(1)).map(|_| sc.spawn(&work)).collect();
+        hs.into_iter().flat_map(|h| h.join().expect("table trainer thread")).collect()
+    })
 }
 
 /// Scale each kind's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
