@@ -11,7 +11,7 @@ import { combosIn, classOfCombo } from './range.js';
 import { dealtOf } from './simsmodel.js';
 
 /** A cell of the 13x13 grid: how much of the class there is, how often each action, its EV and EQ, the EV of each action. `dealt`: what its action EVs are averaged by.
- *  @typedef {{ w: number, s: number[], ev?: number | null, eq?: number | null, aev?: Num[] | null, dealt?: { w: number[], ev: Array<number | null> } }} GridCell */
+ *  @typedef {{ w: number, s: number[], ev?: number | null, eq?: number | null, aev?: Num[] | null, unsolved?: number | boolean, dealt?: { w: number[], ev: Array<number | null> } }} GridCell */
 
 /** Sums per action of a class: how often its hands are dealt and take it, and their EV times that. @typedef {{ w: number[], ev: number[] }} Dealt */
 /** @typedef {import('./simsmodel.js').Num} Num */
