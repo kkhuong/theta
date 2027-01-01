@@ -38,7 +38,7 @@ fn operation_groups_a_solved_flop() {
 #[test]
 fn a_river_card_comes_as_often_as_both_ranges_leave_it() {
     let solve = json!({"board": "Ks7d2c4h", "pot": 10, "ante": 0, "stack": 20, "oop_range": "AA,KQs,76s", "ip_range": "AA,QJs",
-        "bets": {"turn": {"bet": "", "raise": ""}, "river": {"bet": "75", "raise": ""}}, "accuracy": 1, "max_iterations": 50, "handle": "rivers", "seats": {"oop": "BB", "ip": "BTN"}});
+        "bets": {"turn": {"bet": "", "raise": ""}, "river": {"bet": "75", "raise": ""}}, "accuracy": 1, "max_iterations": 50, "handle": "rivers", "seats": {"oop": "BB", "ip": "BTN"}, "small_blind": 0.5, "big_blind": 1, "bunching": "none"});
     theta_api::call("postflop_solve", &solve).unwrap();
     let rivers = |line: &str| theta_api::call("postflop_river_cards", &json!({"handle": "rivers", "line": line}));
     let answer = rivers("check, check").unwrap().json;
