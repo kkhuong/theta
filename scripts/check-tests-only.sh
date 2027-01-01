@@ -4,11 +4,13 @@
 #
 #   scripts/check-tests-only.sh [--self-test]
 #
-# Two rules:
+# Three rules:
 #   1 A tests-only feature (FEATURES below) is turned on by no crate: it stands in a Cargo.toml only where it is made, in `required-features` of an
 #     example, test or benchmark, and under [dev-dependencies]. Not in the [workspace.dependencies] of them all, not among the defaults, not in a dependency, not in another feature.
 #   2 In the solver crates, a module or function named as such a twin (NAMES below) is compiled for tests only: a `#[cfg(..)]` with `test` in it
 #     stands before it, or it is in a file or module that is.
+#   3 No workflow builds programs and examples or tests in one `cargo build`: cargo then gives the programs the features of the others too, and what CI
+#     tries is not what is shipped.
 # What it cannot see: a slow twin under another name. Name it with one of the words.
 # Exit 1 with one line per fault. Plain bash 3.2 / grep / awk; no cargo.
 set -u
@@ -45,6 +47,13 @@ compiled_in() {
       item = $0; sub(/^ *(pub *(\([^)]*\))? +)?((const|async|unsafe|extern( +"[^"]*")?) +)*(mod|fn) +/, "", item); sub(/[^A-Za-z0-9_].*/, "", item)
       for (i = 1; i <= n; i++) if (index("_" item "_", "_" name[i] "_")) print FILENAME ":" FNR ": " item " is compiled into the program: put #[cfg(any(test, feature = \"reference\"))] before it"
     }' "$@"
+}
+
+# "file:line: fault" for each `cargo build` of a workflow that builds both (`--examples` or `--tests` alone builds no program).
+built_together() {
+  awk '/^ *#/ { next }
+    /cargo build/ && /--(examples?|tests?|benches|all-targets)([^a-z-]|$)/ && (/--bins?([^a-z-]|$)/ || /--all-targets/) {
+      print FILENAME ":" FNR ": builds the programs together with tests or examples, which turn tests-only features on in them: two commands" }' "$@"
 }
 
 if [ "${1:-}" = --self-test ]; then
@@ -88,11 +97,19 @@ mod tests {
     fn naive() {}
 }
 X
-  got="$(turned_on "$T/Cargo.toml" | sed 's/.*toml: //; s/ turns.*//' | tr '\n' ' ')$(compiled_in "$T/a.rs" | sed 's/.*a\.rs:\([0-9]*\):.*/\1/' | tr '\n' ' ')"
-  [ "$got" = "[features] [features] [features] [dependencies] [dependencies] [workspace.dependencies] 2 10 13 14 15 16 " ] && echo "tests-only code in a program found, in tests not: ok" || { echo "self-test: $got"; exit 1; }
+  cat > "$T/ci.yml" <<'X'
+        # cargo build --bins --examples
+        run: cargo build --workspace
+        run: cargo build --workspace --examples
+        run: cargo build --workspace --lib --bins --examples
+        run: cargo build --all-targets
+X
+  got="$(turned_on "$T/Cargo.toml" | sed 's/.*toml: //; s/ turns.*//' | tr '\n' ' ')$(compiled_in "$T/a.rs" | sed 's/.*a\.rs:\([0-9]*\):.*/\1/' | tr '\n' ' ')$(built_together "$T/ci.yml" | cut -d: -f2 | tr '\n' ' ')"
+  [ "$got" = "[features] [features] [features] [dependencies] [dependencies] [workspace.dependencies] 2 10 13 14 15 16 4 5 " ] && echo "tests-only code in a program found, in tests not: ok" || { echo "self-test: $got"; exit 1; }
   exit 0
 fi
 
 FAULTS=$(turned_on Cargo.toml crates/*/Cargo.toml
+  built_together .github/workflows/*.yml
   compiled_in $(find crates/theta-postflop/src crates/theta-preflop/src -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '/reference\.rs$' | sort))
 [ -z "$FAULTS" ] || { printf '%s\n' "$FAULTS"; exit 1; }
