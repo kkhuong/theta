@@ -177,7 +177,7 @@ pub fn why_by_kind(view: &WhySplit, index: &[usize], kinds: &[usize], dealt: &[f
     };
     for (h, &i) in index.iter().enumerate() {
         let r = view.reach[h];
-        if !(r > 0.0) || !view.gain[h].is_finite() {
+        if r <= 0.0 || r.is_nan() || !view.gain[h].is_finite() {
             continue;
         }
         let k = kinds[i];

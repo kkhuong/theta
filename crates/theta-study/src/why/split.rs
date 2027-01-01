@@ -642,7 +642,7 @@ mod tests {
             _ => unreachable!(),
         };
         let groups: Vec<u16> = (0..g.t.hands[1 - p].len()).map(|j| (j % 3) as u16).collect();
-        let w = split_of_own_play(&g, line, Some(base), Some(target), &groups).unwrap();
+        let w = split_of_own_play(g, line, Some(base), Some(target), &groups).unwrap();
         let toks = g.children_at(line).unwrap();
         let (ev_b, _) = g.node_hand_evs(&format!("{line}:{}", toks[base]), p).unwrap();
         let (ev_t, _) = g.node_hand_evs(&format!("{line}:{}", toks[target]), p).unwrap();

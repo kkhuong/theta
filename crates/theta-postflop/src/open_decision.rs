@@ -152,10 +152,10 @@ impl<'g> OpenDecision<'g> {
                 .filter(|&pair| holds[pair])
                 .filter_map(|pair| t.suit_perm[other][pair].as_ref())
             {
-                for hand in 0..reach.len() {
+                for (hand, &twin) in swap.iter().enumerate() {
                     let (x, y) = (
                         first_of(&mut parent, hand),
-                        first_of(&mut parent, swap[hand] as usize),
+                        first_of(&mut parent, twin as usize),
                     );
                     parent[x.max(y)] = x.min(y);
                 }
