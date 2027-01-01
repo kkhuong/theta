@@ -9,11 +9,11 @@
 //! crates/solver/src/multiway4/ordered.rs).
 
 use super::four::{ByClass, OPPONENTS};
-use super::{combo_cards_table, Terminal};
+use super::live::{LiveHand, CARDS};
+use super::{combo_table, Terminal};
 use crate::simd::v::{add, mul, sub, V};
 use std::cell::RefCell;
 
-const CARDS: usize = 52;
 const PLAYERS: usize = OPPONENTS + 1;
 /// Of two hands: the first weaker, both the same, the first stronger.
 const WEAKER: usize = 0;
@@ -22,10 +22,6 @@ const STRONGER: usize = 2;
 /// A mass or a price for each of these (and nothing: four fill a vector register).
 type Relation = V<4>;
 
-const fn choose2(c: usize) -> usize {
-    c * c.saturating_sub(1) / 2
-}
-
 const fn choose3(c: usize) -> usize {
     c * c.saturating_sub(1) * c.saturating_sub(2) / 6
 }
@@ -33,18 +29,9 @@ const fn choose3(c: usize) -> usize {
 /// Where the sets of one, two and three cards start in the table; the empty set is at 0.
 const ONE: usize = 1;
 const TWO: usize = ONE + CARDS;
-const THREE: usize = TWO + choose2(CARDS);
-const SETS: usize = THREE + choose3(CARDS);
+const THREE: usize = TWO + CARDS * (CARDS - 1) / 2;
+const CARD_SETS: usize = THREE + choose3(CARDS);
 
-static CHOOSE2: [usize; CARDS] = {
-    let mut t = [0; CARDS];
-    let mut c = 0;
-    while c < CARDS {
-        t[c] = choose2(c);
-        c += 1;
-    }
-    t
-};
 static CHOOSE3: [usize; CARDS] = {
     let mut t = [0; CARDS];
     let mut c = 0;
@@ -55,47 +42,31 @@ static CHOOSE3: [usize; CARDS] = {
     t
 };
 
-/// The place of {c, d}, c < d.
-#[inline(always)]
-fn two(c: usize, d: usize) -> usize {
-    TWO + CHOOSE2[d] + c
-}
-
-/// The place of {x, c, d}, c < d.
-#[inline(always)]
-fn three(x: usize, c: usize, d: usize) -> usize {
-    let (low, high) = (x.min(c), x.max(d));
-    THREE + CHOOSE3[high] + CHOOSE2[x + c + d - low - high] + low
-}
-
-/// A hand: its cards (`low` < `high`), its reach, its place in the player's list.
+/// Where each set of cards stands in the table.
 #[derive(Clone, Copy)]
-struct Hand {
-    low: u8,
-    high: u8,
-    at: u16,
-    reach: f64,
+struct Places {
+    combo: &'static [[u16; CARDS]; CARDS],
 }
 
-impl Hand {
+impl Places {
+    /// The place of {c, d}.
     #[inline(always)]
-    fn cards(&self) -> (usize, usize) {
-        (self.low as usize, self.high as usize)
+    fn two(self, c: usize, d: usize) -> usize {
+        TWO + self.combo[c][d] as usize
     }
 
+    /// The place of {x, c, d}, c < d.
     #[inline(always)]
-    fn meets(&self, other: &Hand) -> bool {
-        self.low == other.low
-            || self.low == other.high
-            || self.high == other.low
-            || self.high == other.high
+    fn three(self, x: usize, c: usize, d: usize) -> usize {
+        let (low, high) = (x.min(c), x.max(d));
+        THREE + CHOOSE3[high] + self.combo[low][x + c + d - low - high] as usize
     }
 }
 
 /// A player's hands from the weakest on, and by strength group of the table where his start and end.
 #[derive(Default)]
 struct HandsByGroup {
-    hands: Vec<Hand>,
+    hands: Vec<LiveHand>,
     ends: Vec<(usize, usize)>,
 }
 
@@ -108,7 +79,7 @@ enum Way {
 
 impl HandsByGroup {
     /// The hands a sweep has passed, those of the group it is at, those to come.
-    fn split(&self, group: usize, way: Way) -> [&[Hand]; 3] {
+    fn split(&self, group: usize, way: Way) -> [&[LiveHand]; 3] {
         let (from, to) = self.ends[group];
         let (below, here, above) = (
             &self.hands[..from],
@@ -136,6 +107,7 @@ fn dense() -> Dense {
 
 /// The gathered pairs (one hand of each of two opponents, without a common card).
 struct Pairs {
+    places: Places,
     /// By set of at most three cards: the mass of the pairs that hold all of them.
     holding: Vec<Relation>,
     passed: [Dense; 2],
@@ -147,42 +119,50 @@ type Prices = [Relation; 3];
 impl Pairs {
     fn new() -> Pairs {
         Pairs {
-            holding: vec![[0.0; 4]; SETS],
+            places: Places {
+                combo: combo_table(),
+            },
+            holding: vec![[0.0; 4]; CARD_SETS],
             passed: [dense(), dense()],
         }
     }
 
-    /// Hand `x` of one player with each of `others` of the other.
-    fn gather(&mut self, x: &Hand, others: &[Hand], relation: usize) {
+    /// LiveHand `x` of one player with each of `others` of the other.
+    fn gather(&mut self, x: &LiveHand, others: &[LiveHand], relation: usize) {
+        let places = self.places;
         let (a, b) = x.cards();
         let mut all = 0.0;
         let mut by_card = [0.0; CARDS];
-        for y in others.iter().filter(|y| !x.meets(y)) {
+        for y in others.iter().filter(|y| !x.shares_a_card(y)) {
             let (c, d) = y.cards();
             let mass = x.reach * y.reach;
             all += mass;
             by_card[c] += mass;
             by_card[d] += mass;
-            for at in [two(c, d), three(a, c, d), three(b, c, d)] {
+            for at in [
+                places.two(c, d),
+                places.three(a, c, d),
+                places.three(b, c, d),
+            ] {
                 self.holding[at][relation] += mass;
             }
         }
-        for at in [0, ONE + a, ONE + b, two(a, b)] {
+        for at in [0, ONE + a, ONE + b, places.two(a, b)] {
             self.holding[at][relation] += all;
         }
         for (c, &mass) in by_card.iter().enumerate().filter(|(_, m)| **m != 0.0) {
             for at in [
                 ONE + c,
-                two(a.min(c), a.max(c)),
-                two(b.min(c), b.max(c)),
-                three(c, a, b),
+                places.two(a, c),
+                places.two(b, c),
+                places.three(c, a, b),
             ] {
                 self.holding[at][relation] += mass;
             }
         }
     }
 
-    fn pass(&mut self, side: usize, hands: &[Hand], rank: u32) {
+    fn pass(&mut self, side: usize, hands: &[LiveHand], rank: u32) {
         for h in hands {
             let (c, d) = h.cards();
             let passed = Passed {
@@ -202,11 +182,12 @@ impl Pairs {
     /// masses of the gathered pairs without their four cards at `price`. By inclusion and exclusion over the four cards.
     fn value(
         &self,
-        x: &Hand,
-        others: &[Hand],
+        x: &LiveHand,
+        others: &[LiveHand],
         price: &Relation,
-        mut found: impl FnMut(&Hand, f64),
+        mut found: impl FnMut(&LiveHand, f64),
     ) {
+        let places = self.places;
         if others.is_empty() || *price == [0.0; 4] {
             return;
         }
@@ -219,18 +200,15 @@ impl Pairs {
         // The sets without a card of y, and by card those with one.
         let none = worth(add(
             sub(sub(of(0), of(ONE + a)), of(ONE + b)),
-            of(two(a, b)),
+            of(places.two(a, b)),
         ));
         let one: [f64; CARDS] = std::array::from_fn(|c| {
             if c == a || c == b {
                 return 0.0;
             }
             worth(sub(
-                sub(
-                    add(of(two(a.min(c), a.max(c))), of(two(b.min(c), b.max(c)))),
-                    of(ONE + c),
-                ),
-                of(three(c, a, b)),
+                sub(add(of(places.two(a, c)), of(places.two(b, c))), of(ONE + c)),
+                of(places.three(c, a, b)),
             ))
         });
         // All four cards: each player holds two of them.
@@ -240,11 +218,11 @@ impl Pairs {
             r.reach * s.reach * price[relation]
         };
         let (ra, rb, sa, sb) = (&first[a], &first[b], &second[a], &second[b]);
-        for y in others.iter().filter(|y| !x.meets(y)) {
+        for y in others.iter().filter(|y| !x.shares_a_card(y)) {
             let (c, d) = y.cards();
             let sets = worth(sub(
-                sub(of(two(c, d)), of(three(a, c, d))),
-                of(three(b, c, d)),
+                sub(of(places.two(c, d)), of(places.three(a, c, d))),
+                of(places.three(b, c, d)),
             ));
             let four = (both(&ra[c], &sb[d]) + both(&rb[d], &sa[c]))
                 + (both(&ra[d], &sb[c]) + both(&rb[c], &sa[d]))
@@ -254,42 +232,42 @@ impl Pairs {
     }
 
     /// Everything out again that came from these hands.
-    fn clear(&mut self, r: &[Hand], s: &[Hand]) {
+    fn clear(&mut self, r: &[LiveHand], s: &[LiveHand]) {
+        let places = self.places;
         for (passed, hands) in self.passed.iter_mut().zip([r, s]) {
-            for (c, d) in hands.iter().map(Hand::cards) {
+            for (c, d) in hands.iter().map(LiveHand::cards) {
                 passed[c][d] = Passed::default();
                 passed[d][c] = Passed::default();
             }
         }
         // Few pairs touch few sets.
-        if r.len() * s.len() * 4 > SETS {
+        if r.len() * s.len() * 4 > CARD_SETS {
             return self.holding.fill([0.0; 4]);
         }
         for x in r {
             let (a, b) = x.cards();
             for y in s {
                 let (c, d) = y.cards();
-                if x.meets(y) {
+                if x.shares_a_card(y) {
                     continue;
                 }
-                let pair = |p: usize, q: usize| two(p.min(q), p.max(q));
                 for at in [
                     ONE + c,
                     ONE + d,
-                    two(c, d),
-                    pair(a, c),
-                    pair(a, d),
-                    pair(b, c),
-                    pair(b, d),
-                    three(a, c, d),
-                    three(b, c, d),
-                    three(c, a, b),
-                    three(d, a, b),
+                    places.two(c, d),
+                    places.two(a, c),
+                    places.two(a, d),
+                    places.two(b, c),
+                    places.two(b, d),
+                    places.three(a, c, d),
+                    places.three(b, c, d),
+                    places.three(c, a, b),
+                    places.three(d, a, b),
                 ] {
                     self.holding[at] = [0.0; 4];
                 }
             }
-            for at in [ONE + a, ONE + b, two(a, b)] {
+            for at in [ONE + a, ONE + b, places.two(a, b)] {
                 self.holding[at] = [0.0; 4];
             }
         }
@@ -306,150 +284,174 @@ fn nearer(way: Way) -> usize {
 }
 
 /// What a thread keeps from one terminal to the next (buffers only).
-struct Cut {
+struct Buffers {
     pairs: Pairs,
+    order: Vec<u32>,
     ranges: [HandsByGroup; PLAYERS],
-    total: Vec<f64>,
+    values: Vec<f64>,
 }
 
 thread_local! {
-    static CUT: RefCell<Cut> = RefCell::new(Cut { pairs: Pairs::new(), ranges: Default::default(), total: vec![] });
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: Pairs::new(), order: vec![], ranges: Default::default(), values: vec![] });
+}
+
+/// One way to cut the deals in the middle: the traverser and `partner` on one side, `others` gathered by the sweep.
+struct Cut<'a> {
+    ranges: &'a [HandsByGroup; PLAYERS],
+    traverser: usize,
+    partner: usize,
+    others: [usize; 2],
+    way: Way,
 }
 
 impl Terminal<'_> {
     /// Any payoff: its part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that
     /// by pairs.
     pub(super) fn any_four(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
-        CUT.with_borrow_mut(|buffers| self.any_four_in(buffers, u, emit));
+        BUFFERS.with_borrow_mut(
+            |Buffers {
+                 pairs,
+                 order,
+                 ranges,
+                 values,
+             }| {
+                values.clear();
+                values.resize(self.hands[self.trav].len(), 0.0);
+                self.sweep_four(u, |h, v| values[h] = v);
+                let ranks = self.ranges_by_group(order, ranges);
+                let opponents = self.opponents();
+                for at in 0..OPPONENTS {
+                    let others = [
+                        opponents[(at + 1) % OPPONENTS],
+                        opponents[(at + 2) % OPPONENTS],
+                    ];
+                    for way in [Way::Up, Way::Down] {
+                        let prices = self.prices(u, opponents[at], others, way);
+                        if prices.iter().flatten().any(|p| *p != [0.0; 4]) {
+                            Cut {
+                                ranges,
+                                traverser: self.trav,
+                                partner: opponents[at],
+                                others,
+                                way,
+                            }
+                            .sweep(pairs, &ranks, &prices, values);
+                        }
+                    }
+                }
+                self.emit_snapped(values, emit);
+            },
+        );
     }
+}
 
-    fn any_four_in(
+impl Cut<'_> {
+    /// Adds to the traverser's hands what the deals of this cut pay, strength by strength. `prices`: where the two pairs stand
+    /// apart, and where their nearest hands tie.
+    fn sweep(
         &self,
-        Cut {
-            pairs,
-            ranges,
-            total,
-        }: &mut Cut,
-        u: &ByClass,
-        emit: impl FnMut(usize, f64),
+        pairs: &mut Pairs,
+        ranks: &[u32],
+        [apart, touching]: &[Prices; 2],
+        values: &mut [f64],
     ) {
-        total.clear();
-        total.resize(self.hands[self.trav].len(), 0.0);
-        self.sweep_four(u, |h, v| total[h] = v);
-
-        let ranks = self.ranges_by_group(ranges);
-        let opponents = self.opponents();
-        for at in 0..OPPONENTS {
-            let partner = opponents[at];
-            let (r, s) = (
-                opponents[(at + 1) % OPPONENTS],
-                opponents[(at + 2) % OPPONENTS],
-            );
-            for way in [Way::Up, Way::Down] {
-                let [apart, touching] = self.prices(u, partner, [r, s], way);
-                if apart.iter().chain(&touching).all(|p| *p == [0.0; 4]) {
-                    continue;
-                }
-                // Before the group's hands are gathered, the pairs stand apart from its hands; after, those that touch
-                // are in with them: `before` is what makes the sum of both right.
-                let before: Prices = std::array::from_fn(|i| sub(apart[i], touching[i]));
-                let mut query = |pairs: &Pairs, group: usize, prices: &Prices| {
-                    if pairs.is_empty() {
-                        return;
-                    }
-                    let [_, mine, mine_to_come] = ranges[self.trav].split(group, way);
-                    let [_, his, his_to_come] = ranges[partner].split(group, way);
-                    let near = nearer(way);
-                    for x in mine {
-                        let mut sum = 0.0;
-                        pairs.value(x, his, &prices[SAME], |y, v| sum += y.reach * v);
-                        pairs.value(x, his_to_come, &prices[near], |y, v| sum += y.reach * v);
-                        total[x.at as usize] += sum;
-                    }
-                    for x in his {
-                        pairs.value(x, mine_to_come, &prices[STRONGER - near], |y, v| {
-                            total[y.at as usize] += x.reach * v
-                        });
-                    }
-                };
-                for step in 0..ranks.len() {
-                    let group = if way == Way::Up {
-                        step
-                    } else {
-                        ranks.len() - 1 - step
-                    };
-                    let [r_passed, r_here, _] = ranges[r].split(group, way);
-                    let [s_passed, s_here, _] = ranges[s].split(group, way);
-                    if r_here.is_empty() && s_here.is_empty() {
-                        query(pairs, group, &apart);
-                        continue;
-                    }
-                    query(pairs, group, &before);
-                    // r's hand is the nearer one where it has just been reached and s's was before.
-                    let near = nearer(way);
-                    r_here.iter().for_each(|x| {
-                        pairs.gather(x, s_here, SAME);
-                        pairs.gather(x, s_passed, STRONGER - near);
-                    });
-                    s_here.iter().for_each(|x| pairs.gather(x, r_passed, near));
-                    pairs.pass(0, r_here, ranks[group]);
-                    pairs.pass(1, s_here, ranks[group]);
-                    query(pairs, group, &touching);
-                }
-                pairs.clear(&ranges[r].hands, &ranges[s].hands);
+        // At a strength the pairs are read twice: before its hands are gathered (all stand apart), and after (those that
+        // tie are in with them). `before` is what makes the sum of both right.
+        let before: Prices = std::array::from_fn(|i| sub(apart[i], touching[i]));
+        for step in 0..ranks.len() {
+            let group = if self.way == Way::Up {
+                step
+            } else {
+                ranks.len() - 1 - step
+            };
+            let [r, s] = self.others.map(|p| self.ranges[p].split(group, self.way));
+            if r[1].is_empty() && s[1].is_empty() {
+                self.read(pairs, group, apart, values);
+                continue;
             }
+            self.read(pairs, group, &before, values);
+            self.gather(pairs, ranks[group], r, s);
+            self.read(pairs, group, touching, values);
         }
-        self.emit_snapped(total, emit);
+        let [r, s] = self.others;
+        pairs.clear(&self.ranges[r].hands, &self.ranges[s].hands);
     }
 
+    /// The pairs of r's and s's hands whose later one is of this strength.
+    fn gather(
+        &self,
+        pairs: &mut Pairs,
+        rank: u32,
+        [r_passed, r_here, _]: [&[LiveHand]; 3],
+        [s_passed, s_here, _]: [&[LiveHand]; 3],
+    ) {
+        // How r's hand compares with s's, where s's has just been reached and r's was passed before.
+        let r_passed_before = nearer(self.way);
+        for x in r_here {
+            pairs.gather(x, s_here, SAME);
+            pairs.gather(x, s_passed, STRONGER - r_passed_before);
+        }
+        for x in s_here {
+            pairs.gather(x, r_passed, r_passed_before);
+        }
+        pairs.pass(0, r_here, rank);
+        pairs.pass(1, s_here, rank);
+    }
+
+    /// The traverser's hands with the partner's, the nearer of the two of this strength, beside all gathered pairs.
+    fn read(&self, pairs: &Pairs, group: usize, prices: &Prices, values: &mut [f64]) {
+        if pairs.is_empty() {
+            return;
+        }
+        let [_, mine, mine_to_come] = self.ranges[self.traverser].split(group, self.way);
+        let [_, his, his_to_come] = self.ranges[self.partner].split(group, self.way);
+        let mine_nearer = nearer(self.way);
+        for x in mine {
+            let mut sum = 0.0;
+            pairs.value(x, his, &prices[SAME], |y, v| sum += y.reach * v);
+            pairs.value(x, his_to_come, &prices[mine_nearer], |y, v| {
+                sum += y.reach * v
+            });
+            values[x.at as usize] += sum;
+        }
+        for x in his {
+            pairs.value(x, mine_to_come, &prices[STRONGER - mine_nearer], |y, v| {
+                values[y.at as usize] += x.reach * v
+            });
+        }
+    }
+}
+
+impl Terminal<'_> {
     /// The strength a hand counts with here: a player who folded is below everybody, whatever he holds.
-    fn rank(&self, p: usize, combo: usize) -> u32 {
+    fn rank(&self, p: usize, hand: &LiveHand) -> u32 {
         if self.folded[p] {
             0
         } else {
-            self.strength[combo] as u32 + 1
+            hand.strength as u32 + 1
         }
     }
 
-    /// Each player's hands that can be there (all of the traverser's), by the strengths there are at the table.
-    fn ranges_by_group(&self, ranges: &mut [HandsByGroup; PLAYERS]) -> Vec<u32> {
-        let cards = combo_cards_table();
-        let combo = |p: usize, h: &Hand| self.hands[p][h.at as usize] as usize;
+    /// Each player's live hands, by the strengths there are at the table.
+    fn ranges_by_group(
+        &self,
+        order: &mut Vec<u32>,
+        ranges: &mut [HandsByGroup; PLAYERS],
+    ) -> Vec<u32> {
         for (p, range) in ranges.iter_mut().enumerate() {
-            range.hands.clear();
             range.ends.clear();
-            self.each_by_strength(p, |h| {
-                let reach = if p == self.trav {
-                    1.0
-                } else {
-                    self.reach[p][h as usize] as f64
-                };
-                if reach != 0.0 {
-                    let (c, d) = cards[self.hands[p][h as usize] as usize];
-                    range.hands.push(Hand {
-                        low: c.min(d),
-                        high: c.max(d),
-                        at: h as u16,
-                        reach,
-                    });
-                }
-            });
+            self.live_hands(p, order, &mut range.hands);
         }
         let mut ranks = vec![];
         let mut from = [0; PLAYERS];
         while let Some(rank) = (0..PLAYERS)
-            .filter_map(|p| {
-                ranges[p]
-                    .hands
-                    .get(from[p])
-                    .map(|h| self.rank(p, combo(p, h)))
-            })
+            .filter_map(|p| ranges[p].hands.get(from[p]).map(|h| self.rank(p, h)))
             .min()
         {
             for (p, range) in ranges.iter_mut().enumerate() {
                 let here = range.hands[from[p]..]
                     .iter()
-                    .take_while(|h| self.rank(p, combo(p, h)) == rank)
+                    .take_while(|h| self.rank(p, h) == rank)
                     .count();
                 range.ends.push((from[p], from[p] + here));
                 from[p] += here;
@@ -472,6 +474,7 @@ impl Terminal<'_> {
                 _ => [far, near],
             }
         };
+        // Any strength with room for two steps on both sides: only the order of the four counts.
         const CUT: u32 = 10;
         [false, true].map(|touching| {
             std::array::from_fn(|mine| {
@@ -532,6 +535,6 @@ impl Terminal<'_> {
             let (x, me) = (ranks[opp[i]], ranks[self.trav]);
             (x >= me) as usize + (x > me) as usize
         };
-        self.u(&order) - u[class(0)][class(1)][class(2)] as f64
+        self.u(&order) - u[9 * class(0) + 3 * class(1) + class(2)] as f64
     }
 }

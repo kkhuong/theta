@@ -35,6 +35,7 @@ mod deals;
 mod four;
 #[cfg(test)]
 mod four_tests;
+mod live;
 mod ordered;
 mod reference;
 
@@ -179,19 +180,8 @@ impl PairSweep {
     fn fill(&mut self, t: &Terminal<'_>, j: usize, k: usize) {
         let cc = combo_cards_table();
         let st = |c: usize| t.strength[c];
-        let live = |p: usize, v: &mut Vec<u32>| {
-            v.clear();
-            let keep = |i: &u32| t.reach[p][*i as usize] != 0.0;
-            match t.order {
-                Some(o) => v.extend(o[p].iter().copied().filter(keep)),
-                None => {
-                    v.extend((0..t.hands[p].len() as u32).filter(keep));
-                    v.sort_unstable_by_key(|&i| st(t.hands[p][i as usize] as usize));
-                }
-            }
-        };
-        live(j, &mut self.tj);
-        live(k, &mut self.tk);
+        t.by_strength(j, &mut self.tj);
+        t.by_strength(k, &mut self.tk);
         let add = |acc: &mut [f64; 53], c: usize, x: f64| {
             let (a, b) = cc[c];
             acc[a as usize] += x;
@@ -459,40 +449,21 @@ impl Terminal<'_> {
     /// Whether `u_i` depends only on the traverser's comparisons with each opponent (the fast path
     /// applies). Always true with two players.
     pub fn separable(&self) -> bool {
-        let n = self.n();
-        if n == 2 {
-            return true;
-        }
-        if n != 3 {
-            return false;
-        }
-        let opp = self.opponents();
-        let me = if self.folded[self.trav] { None } else { Some(2u32) };
-        // Opponent classes: weaker {0, 1}, tie {2}, stronger {3, 4}.
-        let class: [&[u32]; 3] = [&[0, 1], &[2], &[3, 4]];
-        for x in 0..3 {
-            for y in 0..3 {
-                let mut first = None;
-                for &sb in class[x] {
-                    for &sc in class[y] {
-                        let mut s = [None; 3];
-                        s[self.trav] = me;
-                        s[opp[0]] = (!self.folded[opp[0]]).then_some(sb);
-                        s[opp[1]] = (!self.folded[opp[1]]).then_some(sc);
-                        let v = self.u(&s);
-                        match first {
-                            None => first = Some(v),
-                            Some(f) => {
-                                if f != v {
-                                    return false;
-                                }
-                            }
-                        }
-                    }
-                }
+        self.n() == 2 || self.payoff_by_class().1
+    }
+
+    /// The hands of player `p` from the weakest to the strongest, as places in the player's list: all of the traverser's,
+    /// of an opponent's those with reach.
+    fn by_strength(&self, p: usize, into: &mut Vec<u32>) {
+        let keep = |h: &u32| p == self.trav || self.reach[p][*h as usize] != 0.0;
+        into.clear();
+        match self.order {
+            Some(order) => into.extend(order[p].iter().copied().filter(keep)),
+            None => {
+                into.extend((0..self.hands[p].len() as u32).filter(keep));
+                into.sort_unstable_by_key(|&h| self.strength[self.hands[p][h as usize] as usize]);
             }
         }
-        true
     }
 
     pub fn eval(&self, kind: Kind, out: &mut [f32]) {
@@ -506,7 +477,7 @@ impl Terminal<'_> {
     pub fn route(&self, kind: Kind) -> Route {
         match kind {
             Kind::Brute => Route::Brute,
-            Kind::Fast if self.n() == four::OPPONENTS + 1 => match self.payoff_by_three_classes() {
+            Kind::Fast if self.n() == four::OPPONENTS + 1 => match self.payoff_by_class() {
                 (u, true) => Route::Four { u },
                 (u, false) => Route::Ordered { u },
             },
@@ -544,7 +515,8 @@ impl Terminal<'_> {
         if opp.len() == 1 {
             return Route::HeadsUp;
         }
-        let u = self.payoff_by_class(&opp);
+        let (cells, _) = self.payoff_by_class();
+        let u: [[f64; 3]; 3] = std::array::from_fn(|x| std::array::from_fn(|y| cells[3 * x + y] as f64));
         let at = |x: usize, z: usize| if x < 3 && z < 3 { u[x][z] } else { 0.0 };
         let w: [[f64; 3]; 3] = std::array::from_fn(|x| std::array::from_fn(|z| at(x, z) - at(x + 1, z) - at(x, z + 1) + at(x + 1, z + 1)));
         let col_only = (0..3).all(|x| (0..2).all(|z| w[x][z] == 0.0));
@@ -686,21 +658,42 @@ impl Terminal<'_> {
         v
     }
 
-    /// The traverser's payoff `U[a][c]` by the classes of the two opponents' hands relative to its own
-    /// (0 weaker, 1 tied, 2 stronger).
-    fn payoff_by_class(&self, opp: &[usize]) -> [[f64; 3]; 3] {
-        let n = self.n();
-        let me = if self.folded[self.trav] { None } else { Some(2u32) };
-        let rep = [1u32, 2, 3];
-        std::array::from_fn(|x| {
-            std::array::from_fn(|y| {
-                let mut s = [None; 4];
-                s[self.trav] = me;
-                s[opp[0]] = (!self.folded[opp[0]]).then_some(rep[x]);
-                s[opp[1]] = (!self.folded[opp[1]]).then_some(rep[y]);
-                self.u(&s[..n])
-            })
-        })
+    /// The traverser's payoff by the class of each opponent's hand (0 weaker than his, 1 tied, 2 stronger), for two or three
+    /// opponents: the cell of the classes x, y, z is at `9 x + 3 y + z` (of x, y at `3 x + y`). And whether that is all of
+    /// the payoff. Where it depends on more (ICM, bounties: who of two stronger hands wins), a cell holds what most of its
+    /// orders pay: the fewer orders pay something else, the less is left for `ordered.rs`.
+    fn payoff_by_class(&self) -> ([f32; 27], bool) {
+        let opponents = self.opponents();
+        let m = opponents.len() as u32;
+        // The traverser at m + 1: room for m hands in any order on either side.
+        let strengths = |class: usize| [1..=m, m + 1..=m + 1, m + 2..=2 * m + 1][class].clone();
+        let pays = |order: &[u32]| {
+            let mut s = [None; four::OPPONENTS + 1];
+            s[self.trav] = (!self.folded[self.trav]).then_some(m + 1);
+            for (&p, &x) in opponents.iter().zip(order) {
+                s[p] = (!self.folded[p]).then_some(x);
+            }
+            self.table[code_of(&s[..self.n()]) * self.n() + self.trav]
+        };
+        let mut exact = true;
+        let mut cells = [0.0; 27];
+        for (cell, pay) in cells.iter_mut().enumerate().take(3usize.pow(m)) {
+            if self.folded[self.trav] && cell > 0 {
+                break; // (He has no hand to compare with: one cell, below.)
+            }
+            let mut orders = vec![vec![]];
+            for at in (0..m).rev() {
+                let class = cell / 3usize.pow(at) % 3;
+                orders = orders.iter().flat_map(|o: &Vec<u32>| strengths(class).map(move |x| [&o[..], &[x]].concat())).collect();
+            }
+            let pays: Vec<f32> = orders.iter().map(|o| pays(o)).collect();
+            exact &= pays.iter().all(|x| *x == pays[0]);
+            *pay = *pays.iter().max_by_key(|x| pays.iter().filter(|y| y == x).count()).expect("every cell has an order");
+        }
+        if self.folded[self.trav] {
+            cells = [cells[0]; 27];
+        }
+        (cells, exact)
     }
 
     /// Weights `W[X][Y]` of `G(X, Y)` (2D difference of the payoff by comparison class).
@@ -826,19 +819,8 @@ impl Terminal<'_> {
             }
         } else {
             // Sweep in strength order; l's hands move from class 2 to 1 (tied with s) to 0 (weaker).
-            let sorted = |p: usize, v: &mut Vec<u32>| {
-                v.clear();
-                let keep = |i: &u32| p == self.trav || self.reach[p][*i as usize] != 0.0;
-                match self.order {
-                    Some(o) => v.extend(o[p].iter().copied().filter(keep)),
-                    None => {
-                        v.extend((0..self.hands[p].len() as u32).filter(keep));
-                        v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize] as usize));
-                    }
-                }
-            };
-            sorted(l, tl);
-            sorted(self.trav, ti);
+            self.by_strength(l, tl);
+            self.by_strength(self.trav, ti);
             let lh = &self.hands[l];
             let shift = |lm: &mut [f64; 53], lt: &mut [f64; 53], c: usize, old: usize, new: usize| {
                 let dm = om[new] - om[old];
@@ -896,19 +878,8 @@ impl Terminal<'_> {
         }
         let rj: &[f64] = rj;
         let st = |c: u16| self.strength[c as usize];
-        let sorted = |p: usize, v: &mut Vec<u32>| {
-            v.clear();
-            let keep = |i: &u32| p == self.trav || self.reach[p][*i as usize] != 0.0;
-            match self.order {
-                Some(o) => v.extend(o[p].iter().copied().filter(keep)),
-                None => {
-                    v.extend((0..self.hands[p].len() as u32).filter(keep));
-                    v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize]));
-                }
-            }
-        };
-        sorted(j, tj);
-        sorted(self.trav, ti);
+        self.by_strength(j, tj);
+        self.by_strength(self.trav, ti);
         let mut aj = [[0f64; 53]; 3];
         let add = |acc: &mut [f64; 53], c: u16, x: f64| {
             let (a, b) = cc[c as usize];
@@ -990,20 +961,9 @@ impl Terminal<'_> {
         let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
         let Scratch { rj, rk, tj, tk, ti, jrow, krow, jsame, ksame, .. } = &mut *scratch;
         let st = |c: usize| self.strength[c];
-        let sorted = |p: usize, v: &mut Vec<u32>| {
-            v.clear();
-            let keep = |i: &u32| p == self.trav || self.reach[p][*i as usize] != 0.0;
-            match self.order {
-                Some(o) => v.extend(o[p].iter().copied().filter(keep)),
-                None => {
-                    v.extend((0..self.hands[p].len() as u32).filter(keep));
-                    v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize] as usize));
-                }
-            }
-        };
-        sorted(j, tj);
-        sorted(k, tk);
-        sorted(self.trav, ti);
+        self.by_strength(j, tj);
+        self.by_strength(k, tk);
+        self.by_strength(self.trav, ti);
         let add = |acc: &mut [f64; 53], c: usize, x: f64| {
             let (a, b) = cc[c];
             acc[a as usize] += x;
@@ -1423,14 +1383,7 @@ impl Terminal<'_> {
         }
         let (mut ql_lt, mut ql_eq, mut jl) = ([0f64; 53], [0f64; 53], [0f64; 53]);
         let hands = &self.hands[self.trav];
-        ti.clear();
-        match self.order {
-            Some(o) => ti.extend_from_slice(&o[self.trav]),
-            None => {
-                ti.extend(0..hands.len() as u32);
-                ti.sort_unstable_by_key(|&i| st(hands[i as usize] as usize));
-            }
-        }
+        self.by_strength(self.trav, &mut ti);
         let jh = &self.hands[j];
         let tj = &p.tj;
         let mut pj = 0usize;
@@ -1509,38 +1462,6 @@ impl Terminal<'_> {
         ps.sep = sep;
         ps.clear(self, j, k);
         PAIRS.with(|t| *t.borrow_mut() = Some(ps));
-    }
-
-    /// Four players: the traverser's payoff by the classes of the three opponents' hands (`payoff_by_class`), and whether
-    /// that is all of it. Where it depends on more (ICM, bounties), each cell is what most of its orders pay: the fewer
-    /// orders pay something else, the less is left for `ordered.rs`.
-    fn payoff_by_three_classes(&self) -> (four::ByClass, bool) {
-        // Opponent classes: weaker {1, 2, 3}, tie {4}, stronger {5, 6, 7}.
-        const CLASS: [&[u32]; 3] = [&[1, 2, 3], &[4], &[5, 6, 7]];
-        let opp = self.opponents();
-        let value = |strengths: [u32; four::OPPONENTS]| {
-            let mut s = [None; four::OPPONENTS + 1];
-            s[self.trav] = (!self.folded[self.trav]).then_some(4);
-            for (&o, x) in opp.iter().zip(strengths) {
-                s[o] = (!self.folded[o]).then_some(x);
-            }
-            self.table[code_of(&s) * self.n() + self.trav]
-        };
-        let orders = |x: &'static [u32], y: &'static [u32], z: &'static [u32]| -> Vec<f32> {
-            x.iter().flat_map(|&a| y.iter().flat_map(move |&b| z.iter().map(move |&c| [a, b, c]))).map(value).collect()
-        };
-        let most = |of: &[f32]| *of.iter().max_by_key(|x| of.iter().filter(|y| y == x).count()).expect("every cell has an order");
-        let mut exact = true;
-        let mut cell = |of: Vec<f32>| {
-            exact &= of.iter().all(|x| *x == of[0]);
-            most(&of)
-        };
-        if self.folded[self.trav] {
-            // There is nothing to compare with: one cell.
-            return ([[[cell(orders(CLASS[0], CLASS[0], CLASS[0])); 3]; 3]; 3], exact);
-        }
-        let u = CLASS.map(|x| CLASS.map(|y| CLASS.map(|z| cell(orders(x, y, z)))));
-        (u, exact)
     }
 }
 

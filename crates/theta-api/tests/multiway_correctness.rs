@@ -632,7 +632,7 @@ fn estimate_and_memory_limit() {
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
 }
 
-/// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
+/// 4-way river: solves, chip EV values add up to the pot, gains are small.
 #[test]
 fn four_way_river() {
     let args = json!({

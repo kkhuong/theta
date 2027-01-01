@@ -18,12 +18,11 @@
 //!
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
 
+use super::four::OPPONENTS as N;
+use super::live::{LiveHand, CARDS};
 use crate::simd::v::{add, mul, sub, V};
 
-/// Opponents.
-const N: usize = 3;
-/// Cards, and a number for each of them in groups of four (one vector register on processors that have AVX).
-const CARDS: usize = 52;
+/// A number for each card stands in groups of four (one vector register on processors that have AVX).
 const LANES: usize = 4;
 
 /// (Aligned: no vector lies across two cache lines.)
@@ -214,13 +213,11 @@ impl Deals {
         self.total = 0.0;
     }
 
-    /// Empty but for opponents whose hands are all in from the start: `hands(i)`, `None` for who enters hand by hand.
-    pub(super) fn start<H: Iterator<Item = ((u8, u8), f64)>>(&mut self, hands: [Option<H>; N]) {
+    /// Only these hands are in, by opponent.
+    pub(super) fn start(&mut self, hands: [&[LiveHand]; N]) {
         self.clear();
-        for (i, mine) in hands.into_iter().enumerate() {
-            mine.into_iter()
-                .flatten()
-                .for_each(|(cards, w)| self.add(i, cards, w));
+        for (i, hands) in hands.into_iter().enumerate() {
+            hands.iter().for_each(|h| self.add(i, h, 1.0));
         }
     }
 
@@ -229,10 +226,13 @@ impl Deals {
         self.side.iter().any(|s| s.all == 0.0)
     }
 
-    /// Opponent `i`'s hand {p, q} gains the weight `w`.
-    pub(super) fn add(&mut self, i: usize, (p, q): (u8, u8), w: f64) {
+    /// Opponent `i`'s hand enters, with a part of its reach (tied hands come in parts).
+    pub(super) fn add(&mut self, i: usize, hand: &LiveHand, part: f64) {
+        self.add_weight(i, hand.cards(), part * hand.reach);
+    }
+
+    fn add_weight(&mut self, i: usize, (p, q): (usize, usize), w: f64) {
         self.known = 0;
-        let (p, q) = (p as usize, q as usize);
         let Ok([mine, x, y]) = self.side.get_disjoint_mut([i, next(i), prev(i)]) else {
             unreachable!("three opponents")
         };
@@ -324,8 +324,7 @@ impl Deals {
     }
 
     /// The mass of the deals without the cards a and b.
-    pub(super) fn beside(&mut self, (a, b): (u8, u8)) -> f64 {
-        let (a, b) = (a as usize, b as usize);
+    pub(super) fn beside(&mut self, (a, b): (usize, usize)) -> f64 {
         for c in [a, b] {
             if self.known >> c & 1 == 0 {
                 self.of_card[c] = self.of_card(c);
@@ -517,7 +516,7 @@ mod tests {
     /// The example at the head of the file.
     #[test]
     fn five_hands() {
-        let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
+        let card = |text: &str| crate::cards::parse_board(text).unwrap()[0] as usize;
         let hand = |a: &str, b: &str| (card(a), card(b));
         let mut deals = Deals::new();
         for (i, cards) in [
@@ -527,7 +526,7 @@ mod tests {
             (2, hand("Jh", "Th")),
             (2, hand("9c", "9d")),
         ] {
-            deals.add(i, cards, 1.0);
+            deals.add_weight(i, cards, 1.0);
         }
         assert!((deals.total - 2.0).abs() < 1e-12);
         assert!((deals.beside(hand("As", "Ks")) - 1.0).abs() < 1e-12);

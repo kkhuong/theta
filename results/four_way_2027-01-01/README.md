@@ -15,21 +15,24 @@ on the river; flops check or all-in on the flop only. ICM: stacks 20 / 35 / 50 /
 | River, wide, chips | 2 | 4 | 8.29 s (3 runs) | 0.069 s | 120x |
 | River, wide, chips | 2 | 1 | 33.0 s (1 run) | 0.255 s (before the last step) | 129x |
 | River, narrow, chips | 50 | 1 | 1.51 s | 0.567 s | 2.7x |
-| River, narrow, chips | 50 | 4 | 0.597 s | 0.160 s | 3.7x |
-| River, narrow, ICM | 1 | 4 | 4.82 s | 0.013 s (50 iterations: 0.646 s) | about 370x |
-| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.395 s | 7.4x |
+| River, narrow, chips | 50 | 4 | 0.597 s | 0.151 s | 4.0x |
+| River, narrow, ICM | 1 | 4 | 4.82 s | 0.013 s (50 iterations: 0.626 s) | about 380x |
+| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.368 s | 8.0x |
 | Flop, narrow, chips | 1 | 4 | 8.42 s | 1.25 s | 6.8x |
 
 The largest gain of a player after these iterations is the same before and after to every digit printed: the same answers.
+
+After 50 iterations of the wide river two builds need not agree so well. Adding in another order changes the last bit of a number; EVs then agree to 1e-16 after 2
+iterations, 1e-8 after 10, 1e-3 after 50, and the largest gain swings between 0.5 and 1.1 % of the pot from one check to the next. Both are equally good solves.
 
 ## Only after (before: too slow to wait for)
 
 | Spot | Iterations | Threads | Time | Largest gain |
 |---|---|---|---|---|
 | River, wide, chips | 50 | 1 | 4.54 s | 0.90 % of the pot |
-| River, wide, chips | 50 | 4 | 1.16 s | 0.90 % |
-| River, narrow, chips | 50 | 4 | 0.160 s | 0.99 % |
-| River, wide, ICM | 10 | 4 | 4.03 s | (prize money, not converged) |
+| River, wide, chips | 50 | 4 | 1.06 s | 0.73 % |
+| River, narrow, chips | 50 | 4 | 0.151 s | 0.99 % |
+| River, wide, ICM | 10 | 4 | 3.91 s | (prize money, not converged) |
 | Turn, wide, chips | 2 | 4 | 3.67 s | not converged |
 | Turn, narrow, chips | 20 | 4 | 5.56 s | 6.1 % |
 | Turn, narrow, ICM | 5 | 4 | 3.01 s | not converged |
@@ -54,8 +57,8 @@ Narrow ranges gain least: the rows are 52 cards long however few are held. Under
 
 ## Three players
 
-Their kernels are untouched: the same regrets bit for bit after 200 iterations. Wide chips 0.608 -> 0.612 s, wide ICM 1.192 -> 1.201 s, narrow 0.0353 -> 0.0350 s
-(medians of 7, 200 iterations, one thread; the ranges of the runs overlap).
+Their kernels are untouched: the same regrets bit for bit after 200 iterations. Wide chips 0.608 -> 0.600 s, wide ICM 1.192 -> 1.156 s, narrow 0.0353 -> 0.0342 s
+(medians of 7, 200 iterations, one thread; before and after were not run in turn this time: no slower, is all it says).
 
 Does the same idea make ICM for three players quicker? No. Its kernel (`semi`) is already a sweep over running masses: 202 us a showdown, 1.5x
 one for chips. Counting by pairs (`general`) took 4,785 us on the same terminals.

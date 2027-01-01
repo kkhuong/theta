@@ -351,6 +351,27 @@ all deals, those in which an opponent holds $a$, holds $b$, and in which both ar
   The last term is the product of three matrices above, $(A_i A_k)[a] \cdot A_j[b]$; the others are sums by card and
   $\sum_c A_i[a,c]\,A_j[b,c]\,m[c]$ for $c = d$.
 
+**$V[ab]$ term by term** (`deals_with_both` and `one_card_each`, with their names). Opponent $i$ holds the card $x$ and a side card $c$,
+$j$ holds $y$ and a side card $d$, $k$ holds none of the four. With `left` $= T_k - s_k[x] - s_k[y] + A_k[x,y]$, and $m$ as above,
+
+$$ \sum_{c \ne y,\ d \ne x,\ c \ne d} A_i[x,c]\,A_j[y,d]\,\bigl(\text{left} - m[c] - m[d] + A_k[c,d]\bigr). $$
+
+Take all $c, d$ first, then take out $c = d$ (where $A_k[c,d] = 0$):
+
+| Term | In the code |
+|---|---|
+| $\text{left} \cdot \bigl(\sum_{c \ne y} A_i[x,c]\bigr)\bigl(\sum_{d \ne x} A_j[y,d]\bigr)$ | `left * i * j`: `i` is i's weight on x without the hand {x, y}, `j` is j's on y |
+| $-\sum_{c \ne y} A_i[x,c]\,m[c]$ times j's weight | `- ik * j`; `ik` is `to_prev` ($A_i s_k$) less `same_x` (i and k on the same hand with x), less $(A_i A_k)[x,y]$, less the part of $c = y$ |
+| $-\sum_{d \ne x} A_j[y,d]\,m[d]$ times i's weight | `- i * jk`, the same for j |
+| $+\sum_{c \ne y,\ d \ne x} A_i[x,c]\,A_k[c,d]\,A_j[d,y]$ | the whole chain is `products` times a row; out of it $c = y$: `both * same_y`, and $d = x$: `same_x * jb`; both at once were taken out twice: `+ both * kb * jb` |
+| $-\text{left} \sum_c A_i[x,c]\,A_j[y,c]$ ($c = d$) | `- left * xy` |
+| $+2 \sum_c A_i[x,c]\,A_j[y,c]\,m[c]$ ($c = d$) | $m$ has three parts: $s_k$ and $A_k[x,\cdot]$ are in `through`; $-A_k[y,\cdot]$ gives $-2\sum_c A_i[x,c]\,A_j[y,c]\,A_k[y,c]$ |
+
+Where does the 4 in `deals_with_both` come from? In the last line j and k stand alike: the same number comes up once with j holding y and k neither, once
+the other way round. Two times 2. Likewise in `deals_with_card`: there `shared` (two opponents on the same hand {c, d}, times the third's weight on d) comes up for
+both of the two, each time with a 2: 4. `all_three` (all three on {c, d}) comes up for each of the three with a 4: 12. And `around` (three hands {c, d}, {d, e}, {e, c})
+once for each direction: 2.
+
 What hangs on one card (three rows of products, $V[a]$) is worked out once for all hands read before the next one enters. With
 $C = 52$ cards, $H$ hands a player and $G$ strengths: $O(C)$ per hand entered, $O(C)$ per hand read, and $O(C \cdot 2H/C)$ for
 each card read at a strength. In all about $O(H C + G\,c\,H)$ with $c$ the cards read at one strength (a few), against
@@ -364,6 +385,10 @@ tied hands of $i$ count $t_i$, the mass is $\sum_S M(S) \prod_{i \in S} t_i$, $M
 $S$ ties. So passes with weights $w_q$ and $t_i^q$ give the value when
 
 $$ \sum_q w_q \prod_{i \in S} t_i^q = g(S) \quad \text{for every } S. $$
+
+An example: a pot of 1, split evenly, and two opponents who may tie: $g(\varnothing) = 1$, $g(\{i\}) = 1/2$, both $1/3$. Tied hands at $t = 1/3$ with
+the weight $3/4$, and in full with $1/4$: nobody ties $3/4 + 1/4 = 1$; one $\frac34 \cdot \frac13 + \frac14 = \frac12$; both
+$\frac34 \cdot \frac19 + \frac14 = \frac13$. (For an even split Simpson's rule does it too, with three readings: none of the ties, half, all, weighed 1 : 4 : 1.)
 
 - Nobody ties: one pass. One ties: one pass, $w = g(\varnothing)$, $t = g(\{i\})/g(\varnothing)$.
 - Two: $g$ is a $2 \times 2$ table. Less the constant $w_2 = \dfrac{g_0 g_{12} - g_1 g_2}{g_0 + g_{12} - g_1 - g_2}$ it has rank
