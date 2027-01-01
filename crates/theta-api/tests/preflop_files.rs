@@ -138,7 +138,7 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
     let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
     change(&mut meta);
     if meta["settings"]["sha256"].is_string() {
-        let mut sum = theta_preflop::abstraction::sha256::Sha256::new();
+        let mut sum = theta_runtime::sha256::Sha256::new();
         [&meta["settings"]["inputs"], &meta["settings"]["hrc"], &meta["state"]].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
         meta["settings"]["sha256"] = json!(sum.finish_hex());
     }

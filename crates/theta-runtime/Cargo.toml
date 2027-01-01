@@ -16,8 +16,10 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 zstd = "0.12"
 # The checksum over the first bytes of a `.theta` file (`stored::header`).
 crc32fast = "1"
-# Fills the CubeCL device's upload buffers (feature `cubecl`).
-rayon = { version = "1", optional = true }
+# Sums of files, keys, fingerprints (`sha256`); uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
+sha2 = "0.10"
+# The chunks of a `.theta` file, packed and unpacked side by side (`stored::numbers`); the CubeCL device's upload buffers.
+rayon = "1"
 
 # CubeCL (feature `cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan) off
 # macOS, CubeCL's own Metal runtime on macOS, where wgpu is not in the build (scripts/check-mac-gpu.sh; never write
@@ -34,7 +36,7 @@ libc = "0.2"
 # `gpu` features turn it on.
 metal = ["dep:objc2", "dep:objc2-metal"]
 # The CubeCL device and buffers the GPU kernels written in CubeCL share (`cubecl_device`); pinned as in theta-postflop (alpha).
-cubecl = ["dep:cubecl", "dep:rayon"]
+cubecl = ["dep:cubecl"]
 cubecl-cuda = ["cubecl", "cubecl/cuda"]
 # The same as `cubecl` (a Mac build has CubeCL's Metal runtime and no other).
 cubecl-metal = ["cubecl"]
