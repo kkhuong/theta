@@ -9,9 +9,11 @@ use theta_runtime::err;
 use theta_runtime::error::{Context, Error};
 use theta_runtime::resources::threads;
 
-const MAGIC: &[u8] = b"BADUGIN1";
-/// Plain numbers of every bucket, beside what the net says by itself.
-const PLAIN: usize = 4;
+const MAGIC: &[u8] = b"BADUGIN2";
+/// Kinds of draws: no card to three.
+const DRAWS: usize = 4;
+/// What a bucket's net is told that changes with the spot: how the bucket stands, both ranges there and below it.
+const TOLD: usize = 8;
 /// As PyTorch's.
 const NORM_EPS: f32 = 1e-5;
 /// By how many pots the example's answer may differ: other processors round otherwise.
@@ -48,13 +50,41 @@ struct Step {
     down: Linear,
 }
 
+/// One step of the net of a bucket.
+struct Layer {
+    /// From the net of the spot: for each player a factor and a shift for every number.
+    knobs: Linear,
+    norm: Norm,
+    product: Linear,
+    /// Of what all buckets of a player say together.
+    together: Linear,
+}
+
 pub(super) struct Net {
     buckets: Arc<BadugiHandBuckets>,
+    /// Buckets side by side that are counted as one where the spot is summed up.
+    parts: usize,
+    digest: Linear,
     first: Linear,
     middle: Vec<Step>,
-    last: Norm,
-    own: Linear,
-    counts: Linear,
+    /// The part of a bucket's first product that is the same in every spot, a row a bucket.
+    begin: Vec<f32>,
+    /// The rest of it: what a bucket is told of the spot, and last whether it is the second player's.
+    told: Linear,
+    layers: Vec<Layer>,
+    last: Linear,
+}
+
+/// How the buckets of one player stand in a spot.
+struct Stand {
+    /// The share of the other's range each beats now.
+    now: Vec<f32>,
+    /// What each wins of the pot if those with a badugi stand pat, the others draw and nobody bets: standing pat, and
+    /// drawing.
+    pat: Vec<f32>,
+    draw: Vec<f32>,
+    /// The part of the other's range each can meet.
+    met: Vec<f32>,
 }
 
 struct File<'a>(&'a [u8]);
@@ -100,12 +130,17 @@ impl File<'_> {
 
 impl Linear {
     fn of(&self, x: &[f32]) -> Vec<f32> {
-        let mut out = self.shift.clone();
+        let mut out = vec![0.0; self.shift.len()];
+        self.add(x, &mut out);
+        out
+    }
+
+    fn add(&self, x: &[f32], out: &mut [f32]) {
+        out.iter_mut().zip(&self.shift).for_each(|(o, s)| *o += s);
         let rows = self.by_input.chunks_exact(out.len());
         for (&x, row) in x.iter().zip(rows).filter(|x| *x.0 != 0.0) {
             out.iter_mut().zip(row).for_each(|(o, w)| *o += x * w);
         }
-        out
     }
 }
 
@@ -136,25 +171,68 @@ impl Net {
         if (print, n) != (buckets.labels.print(), buckets.len()) {
             return Err("a net for hands grouped in another way".into());
         }
-        let (width, steps) = (file.word()? as usize, file.word()? as usize);
-        if !(1..=1 << 14).contains(&width) || steps > 64 {
-            return Err(err!("a net {width} wide with {steps} steps"));
+        let mut shape = [0; 7];
+        for x in &mut shape {
+            *x = file.word()? as usize;
         }
+        let [wide, steps, parts, digest, d, layers, mark] = shape;
+        let fits = |x: usize, most: usize| (1..=most).contains(&x);
+        if !(fits(wide, 1 << 14) && fits(d, 1 << 12) && fits(parts, n) && fits(digest, 1 << 12))
+            || steps > 64
+            || layers > 64
+            || mark > 1 << 12
+        {
+            return Err(err!("a net of the shape {shape:?}"));
+        }
+        let marks = file.floats(n * mark)?;
+        let digested = file.linear(n, digest)?;
+        let first = file.linear(4 * parts + 6 + 2 * digest, wide)?;
+        let middle = (0..steps)
+            .map(|_| {
+                Ok(Step {
+                    norm: file.norm(wide)?,
+                    up: file.linear(wide, wide)?,
+                    down: file.linear(wide, wide)?,
+                })
+            })
+            .collect::<Result<_, Error>>()?;
+        // What a bucket is told: how it stands, what it is, its mark, and whose it is.
+        let start = file.linear(TOLD + DRAWS + 1 + mark + 1, d)?;
+        let count = &buckets.count[1];
+        let mut begin = vec![0.0; n * d];
+        for (i, row) in begin.chunks_mut(d).enumerate() {
+            let mut same = vec![0.0; TOLD + DRAWS + 1];
+            same[TOLD + usize::from(count[i])] = 1.0;
+            same[TOLD + DRAWS] = i as f32 / n as f32;
+            same.extend(&marks[i * mark..(i + 1) * mark]);
+            start.add(&same, row);
+        }
+        let (told, whose) = (
+            &start.by_input[..TOLD * d],
+            &start.by_input[(TOLD + DRAWS + 1 + mark) * d..],
+        );
         let net = Net {
-            buckets,
-            first: file.linear(2 * n + 2, width)?,
-            middle: (0..steps)
+            parts,
+            digest: digested,
+            first,
+            middle,
+            begin,
+            told: Linear {
+                by_input: [told, whose].concat(),
+                shift: vec![0.0; d],
+            },
+            layers: (0..layers)
                 .map(|_| {
-                    Ok(Step {
-                        norm: file.norm(width)?,
-                        up: file.linear(width, width)?,
-                        down: file.linear(width, width)?,
+                    Ok(Layer {
+                        knobs: file.linear(wide, 4 * d)?,
+                        norm: file.norm(d)?,
+                        product: file.linear(d, d)?,
+                        together: file.linear(d, d)?,
                     })
                 })
                 .collect::<Result<_, Error>>()?,
-            last: file.norm(width)?,
-            own: file.linear(width, 2 * n)?,
-            counts: file.linear(width, 2 * (PLAIN + 1))?,
+            last: file.linear(d, 1)?,
+            buckets,
         };
         let pot = file.floats(1)?[0];
         let ranges = [file.floats(n)?, file.floats(n)?];
@@ -187,47 +265,125 @@ impl Net {
     }
 
     fn one(&self, x: &Question) -> Answer {
-        let n = self.buckets.len();
-        let held = |r: &f32| (r * n as f32).min(50.0).sqrt();
-        let mut seen: Vec<f32> = x.ranges.iter().flatten().map(held).collect();
-        seen.extend([x.pot.ln(), 1.0 / x.pot]);
-        let mut now = self.first.of(&seen);
-        for step in &self.middle {
-            let mut up = step.up.of(&step.norm.of(&now));
-            up.iter_mut().for_each(|x| *x = x.max(0.0));
-            let more = step.down.of(&up);
-            now.iter_mut().zip(more).for_each(|(x, y)| *x += y);
-        }
-        let now = self.last.of(&now);
-        let (own, counts) = (self.own.of(&now), self.counts.of(&now));
-
-        // How often each bucket is held and can meet the other, and what the two then win together: one pot.
+        let stands = [0, 1].map(|p| self.stand(&x.ranges[1 - p]));
+        let spot = self.spot(x, &stands);
+        let mut out = [0, 1].map(|p| self.bucket_values(p, x, &stands[p], &spot));
+        // What the two win together, as often as each bucket is held and can meet the other: one pot.
         let (mut all, mut won) = (0.0, 0.0);
-        let mut out = [0, 1].map(|p| {
-            let plain = self.plain(&x.ranges[1 - p]);
-            let (counts, own) = (&counts[p * (PLAIN + 1)..], &own[p * n..]);
-            let value = |i: usize| {
-                let plain = plain.each_ref().map(|x| x[i]);
-                let counted = plain.iter().zip(&counts[1..]).map(|(x, c)| x * c);
-                own[i] + counts[0] + counted.sum::<f32>() + (plain[1] + plain[2]) / 2.0
-            };
-            let values: Vec<f32> = (0..n).map(value).collect();
-            for ((v, r), met) in values.iter().zip(&x.ranges[p]).zip(&plain[3]) {
+        for ((values, range), stand) in out.iter().zip(&x.ranges).zip(&stands) {
+            for ((v, r), met) in values.iter().zip(range).zip(&stand.met) {
                 all += r * met / 2.0;
                 won += r * met * v;
             }
-            values
-        });
+        }
         let short = (1.0 - won / all) / 2.0;
         out.iter_mut().flatten().for_each(|x| *x += short);
         out
     }
 
-    /// The share of the other's range each bucket beats now; what it wins of the pot if those with a badugi stand pat, the
-    /// others draw and nobody bets, standing pat and drawing; and the part of the other's range it can meet.
-    fn plain(&self, other: &[f32]) -> [Vec<f32>; PLAIN] {
+    /// The spot summed up, for the nets of all buckets.
+    fn spot(&self, x: &Question, stands: &[Stand; 2]) -> Vec<f32> {
+        let (n, count) = (self.buckets.len(), &self.buckets.count[1]);
+        let counted = |range: &[f32]| {
+            let mut parts = vec![0.0; self.parts];
+            for (i, r) in range.iter().enumerate() {
+                parts[i * self.parts / n] += 8.0 * r;
+            }
+            parts
+        };
+        let mut seen: Vec<f32> = x.ranges.iter().flat_map(|r| counted(r)).collect();
+        seen.extend(x.ranges.iter().flat_map(|r| counted(&self.after_draw(r))));
+        for range in &x.ranges {
+            let pat = range.iter().zip(count).filter(|x| *x.1 == 0);
+            seen.push(pat.map(|x| x.0).sum());
+        }
+        for (range, stand) in x.ranges.iter().zip(stands) {
+            seen.push(range.iter().zip(&stand.met).map(|(r, m)| r * m).sum());
+        }
+        seen.extend([x.pot.ln(), 1.0 / x.pot]);
+        for range in &x.ranges {
+            let digest = self.digest.of(&self.held(range));
+            seen.extend(digest.iter().map(|x| x / 8.0));
+        }
+        let mut now = self.first.of(&seen);
+        for step in &self.middle {
+            let mut up = step.up.of(&step.norm.of(&now));
+            up.iter_mut().for_each(|x| *x = x.max(0.0));
+            step.down.add(&up, &mut now);
+        }
+        now
+    }
+
+    /// What the spot is worth to every bucket of player `p`, before the two are made to win one pot.
+    fn bucket_values(&self, p: usize, x: &Question, stand: &Stand, spot: &[f32]) -> Vec<f32> {
+        let (own, other) = (&x.ranges[p], &x.ranges[1 - p]);
+        let (held, others) = (self.held(own), self.held(other));
+        let mut y = self.begin.clone();
+        let d = self.told.shift.len();
+        let (mut weaker, mut others_weaker) = (0.0, 0.0);
+        for (i, row) in y.chunks_mut(d).enumerate() {
+            weaker += own[i];
+            others_weaker += other[i];
+            let told = [
+                stand.now[i],
+                stand.pat[i],
+                stand.draw[i],
+                stand.met[i],
+                held[i] / 3.0,
+                others[i] / 3.0,
+                weaker,
+                others_weaker,
+                p as f32,
+            ];
+            self.told.add(&told, row);
+        }
+        for layer in &self.layers {
+            let knobs = layer.knobs.of(spot);
+            let (by, to) = knobs[2 * d * p..2 * d * (p + 1)].split_at(d);
+            let (mut all, mut turned) = (vec![0.0; d], vec![0.0; d]);
+            for (row, r) in y.chunks_mut(d).zip(own) {
+                for (((t, y), by), to) in turned.iter_mut().zip(&*row).zip(by).zip(to) {
+                    *t = y * (1.0 + by) + to;
+                }
+                let more = layer.product.of(&layer.norm.of(&turned));
+                for ((y, more), all) in row.iter_mut().zip(more).zip(&mut all) {
+                    *y += more.max(0.0);
+                    *all += r * *y;
+                }
+            }
+            let all = layer.together.of(&all);
+            for row in y.chunks_mut(d) {
+                row.iter_mut().zip(&all).for_each(|(y, x)| *y += x);
+            }
+        }
+        let plain = stand.pat.iter().zip(&stand.draw);
+        let own = y.chunks(d).map(|row| self.last.of(row)[0]);
+        own.zip(plain)
+            .map(|(x, (a, b))| x + (a + b) / 2.0)
+            .collect()
+    }
+
+    /// How much of a range each bucket is, where 1 is an even share.
+    fn held(&self, range: &[f32]) -> Vec<f32> {
+        let n = range.len() as f32;
+        range.iter().map(|r| (r * n).min(50.0).sqrt()).collect()
+    }
+
+    /// A range after the last draw, when those with a badugi stand pat and the others draw.
+    fn after_draw(&self, range: &[f32]) -> Vec<f32> {
+        let count = &self.buckets.count[1];
+        let who = |pat: bool| -> Vec<f32> {
+            let of = range.iter().zip(count);
+            of.map(|(r, &c)| if (c == 0) == pat { *r } else { 0.0 })
+                .collect()
+        };
+        let mut ends = self.buckets.replaced(&who(false), 1, 1);
+        ends.iter_mut().zip(who(true)).for_each(|(x, r)| *x += r);
+        ends
+    }
+
+    fn stand(&self, other: &[f32]) -> Stand {
         let (buckets, left) = (&*self.buckets, 1);
-        let count = &buckets.count[left];
         let mut met = buckets.clear(other);
         met.iter_mut().for_each(|x| *x = x.max(1e-3));
         let wins = |held: &[f32]| -> Vec<f32> {
@@ -235,38 +391,46 @@ impl Net {
             let won = net.iter().zip(&met).map(|(x, m)| (1.0 + x / m) / 2.0);
             won.collect()
         };
-        let who = |pat: bool| -> Vec<f32> {
-            let of = other.iter().zip(count);
-            of.map(|(r, &c)| if (c == 0) == pat { *r } else { 0.0 })
-                .collect()
-        };
-        let mut ends = buckets.replaced(&who(false), left, 1);
-        ends.iter_mut().zip(who(true)).for_each(|(x, r)| *x += r);
-        let stand = wins(&ends);
+        let pat = wins(&self.after_draw(other));
         let drawn = |(i, &c): (usize, &u8)| {
             let to = buckets.draws[left][i].iter();
             if c == 0 {
-                stand[i]
+                pat[i]
             } else {
-                to.map(|&(j, p)| p * stand[j as usize]).sum()
+                to.map(|&(j, p)| p * pat[j as usize]).sum()
             }
         };
-        let draw = count.iter().enumerate().map(drawn).collect();
-        [wins(other), stand, draw, met]
+        let draw = buckets.count[left].iter().enumerate().map(drawn).collect();
+        Stand {
+            now: wins(other),
+            pat,
+            draw,
+            met,
+        }
     }
 }
 
-/// The file of a net that says nothing of its own, so that the plain numbers are its answer, with this example.
+/// The file of a net that says nothing of its own, so that how the buckets stand is its answer, with this example.
 #[cfg(test)]
 fn silent_file(b: Arc<BadugiHandBuckets>, example: impl Fn(&Net, &Question) -> Answer) -> Vec<u8> {
-    let (n, width) = (b.len(), 2);
-    let weights = (2 * n + 2) * width
-        + width
-        + 2 * width
-        + 2 * n * (width + 1)
-        + 2 * (PLAIN + 1) * (width + 1);
+    let n = b.len();
+    let (wide, parts, digest, d) = (2, 3, 2, 2);
+    let weights = (n + 1) * digest
+        + (4 * parts + 6 + 2 * digest + 1) * wide
+        + (TOLD + DRAWS + 1 + 1 + 1) * d
+        + (d + 1);
     let mut file = MAGIC.to_vec();
-    for x in [b.labels.print(), n as u64, width as u64, 0] {
+    for x in [
+        b.labels.print(),
+        n as u64,
+        wide as u64,
+        0,
+        parts as u64,
+        digest as u64,
+        d as u64,
+        0,
+        0,
+    ] {
         file.extend(x.to_le_bytes());
     }
     file.extend(vec![0u8; 4 * weights]);
@@ -274,13 +438,19 @@ fn silent_file(b: Arc<BadugiHandBuckets>, example: impl Fn(&Net, &Question) -> A
         pot: 3.0,
         ranges: [b.share.clone(), b.share.clone()],
     };
-    let mut read = File(&file[40..]);
+    let nothing = |n: usize| Linear {
+        by_input: vec![],
+        shift: vec![0.0; n],
+    };
     let net = Net {
-        first: read.linear(2 * n + 2, width).unwrap(),
+        parts,
+        digest: nothing(digest),
+        first: nothing(wide),
         middle: vec![],
-        last: read.norm(width).unwrap(),
-        own: read.linear(width, 2 * n).unwrap(),
-        counts: read.linear(width, 2 * (PLAIN + 1)).unwrap(),
+        begin: vec![0.0; n * d],
+        told: nothing(d),
+        layers: vec![],
+        last: nothing(1),
         buckets: b,
     };
     let answer = example(&net, &question);
@@ -331,5 +501,22 @@ mod tests {
         });
         assert!(Net::read(&wrong, buckets(3)).is_err());
         assert!(Net::read(&file[..file.len() - 4], buckets(3)).is_err());
+    }
+
+    /// A net made by `draw_two_net.py`, in NET.
+    #[test]
+    #[ignore = "needs the file of a net"]
+    fn a_trained_net_is_read() {
+        let file = std::env::var("NET").unwrap();
+        let b = buckets(3);
+        let net = Net::open(Path::new(&file), b.clone()).unwrap();
+        let x = Question {
+            pot: 3.0,
+            ranges: [b.share.clone(), b.share.clone()],
+        };
+        let many = vec![x; 144];
+        let at = std::time::Instant::now();
+        net.answers(&many);
+        eprintln!("144 answers in {:?}", at.elapsed());
     }
 }

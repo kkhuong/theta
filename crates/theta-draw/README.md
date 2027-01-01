@@ -351,7 +351,8 @@ One round alone, the rest played as trained (120 lines each):
 1. **Who else uses this?** `table/duel.rs` can now stop after a round (`laid_until`); everyone else lays out to the end as before. `net.rs` is the one place that reads and runs a net, `table/draw_one.rs` solves with it, `draw_one.rs` and the example `grade_draw_one` say how good that is. Nothing in Study uses it yet.
 2. **Same logic twice?** The net is written in Python, where it is trained, and here. Each file brings a spot with its answer, and a reader that does not find it again refuses the file. Ranges, pots and values of a spot are put in the net's terms in one place (`Place::asked`, `Place::answer`), for lessons and for questions.
 3. **Silent mistakes:** players swapped between the tree and the net (both put the first to act first, and a start in the middle of the round is refused); a net wrong about what follows, which the solver cannot see, as it reckons its own loss by the net too. So `Grader` solves all 144 spots that follow without the net and counts the loss by those.
-4. **Limits:** two deep players. A perfect opponent's gain after draw 2 is left out of the grade: those spots are themselves some 0.06% from solved.
+4. **The net:** the first had a number of its own for every bucket and learned 4,600 lessons to 1.17% of the pot for hands held. One small net that answers for every bucket, told how it stands and turned by a second net that sees the spot, came to 0.71% with the same lessons, 0.54% with 9,000 and 0.41% with 35,000 in eight minutes each, still falling.
+5. **Limits:** two deep players. A perfect opponent's gain after draw 2 is left out of the grade: those spots are themselves some 0.06% from solved.
 
 ## Think-through, the card's solver in this program (2027-01-01)
 

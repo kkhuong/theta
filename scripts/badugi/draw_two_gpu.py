@@ -42,6 +42,10 @@ class BadugiHandBuckets:
         # throws[c]: the buckets whose draw throws c cards.
         self.throws = torch.stack([count_last == c for c in range(DRAWS)]).float().to(device)
 
+    def to(self, device):
+        for name in ("left", "right", "better", "draw", "throws"):
+            setattr(self, name, getattr(self, name).to(device))
+
     def clear(self, ranges):
         """The part of a range each bucket shares no card with."""
         return (ranges @ self.right) @ self.left.T
