@@ -28,7 +28,7 @@ pub(super) fn written_out(parsed: &mut Parsed, ask: &Ask, compress: Option<bool>
     }
     let mut full = parsed.cfg.clone();
     full.iso_swaps = [false; 6];
-    let need = estimate(&full, &parsed.ranges, &parsed.payoff)?;
+    let need = estimate(&full, &parsed.ranges, &parsed.payoff)?.within(max_memory, compress);
     // As `Game::new_with` chooses and refuses.
     let need = if compress.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
     let said = format!("Solving alike suits once has not been tested with {what}");

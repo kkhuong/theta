@@ -2,6 +2,7 @@
 
 use super::{suits, Parsed};
 use serde_json::{json, Value};
+use theta_runtime::warnings::Warning;
 
 /// What of the call the estimate goes by.
 pub(super) struct Run {
@@ -44,9 +45,21 @@ pub(super) fn of(parsed: &Parsed, run: Run) -> Result<Value, String> {
     if let Some(x) = tuned {
         out["speed_scale"] = json!(x);
     }
-    let said = suits::on_the_tree(&parsed.warnings);
+    let all_ins = all_ins_not_kept(e.not_kept_bytes);
+    let said: Vec<&Warning> = suits::on_the_tree(&parsed.warnings).into_iter().chain(&all_ins).collect();
     if !said.is_empty() {
         out["warnings"] = json!(said);
     }
     Ok(out)
+}
+
+/// What an estimate and an answer say where there was no memory for what speeds up the all-ins (`Game::not_kept_bytes`).
+pub(super) fn all_ins_not_kept(bytes: usize) -> Option<Warning> {
+    (bytes > 0).then(|| Warning {
+        code: "all_ins_not_kept",
+        message: format!(
+            "The memory limit leaves no room for the {:.0} MB that speed up the all-ins before the river. The answer is as exact, but the solve takes longer: raise the limit, or close other solves.",
+            (bytes as f64 / 1048576.0).ceil()
+        ),
+    })
 }

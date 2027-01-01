@@ -86,6 +86,23 @@ pub(crate) fn left_out<'a, R: Send>(
     Own(left.par_iter().map(own).collect())
 }
 
+/// Every way to rename the suits that the swaps in `sym` (`tree::SUIT_PAIRS`) make together, nothing renamed first: `[suit]` is what it becomes.
+pub(crate) fn suit_maps(sym: &[bool; 6]) -> Vec<[u8; 4]> {
+    let mut maps = vec![[0u8, 1, 2, 3]];
+    let mut at = 0;
+    while at < maps.len() {
+        for (&(a, b), _) in crate::tree::SUIT_PAIRS.iter().zip(sym).filter(|(_, &holds)| holds) {
+            let mut next = maps[at];
+            next.swap(a as usize, b as usize);
+            if !maps.contains(&next) {
+                maps.push(next);
+            }
+        }
+        at += 1;
+    }
+    maps
+}
+
 /// One seat's hands as the walks use them.
 pub(crate) struct Seat<'a> {
     pub hands: &'a [(Card, Card)],

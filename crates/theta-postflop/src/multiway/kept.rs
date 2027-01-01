@@ -17,16 +17,13 @@ use rayon::prelude::*;
 use super::payoff::code_of;
 use super::runouts::{each_all_in, Runouts, Suits};
 use super::solver::River;
-use super::tree::{EndKey, Node};
+use super::tree::{EndKey, Node, MAX_PLAYERS};
 
 /// Most memory the tables of a game take. Those of the starting board come first: they save the most.
-const MOST_BYTES: usize = 64 << 20;
+pub const MOST_KEPT_BYTES: usize = 64 << 20;
 
 /// Most sets of hands for each board a table stands for: with more a showdown a board is quicker (results/multiway_walk_2027-01-01).
 const MOST_SETS_A_BOARD: usize = 1_000;
-
-/// Most players of a tree (`tree::build`).
-const MOST_PLAYERS: usize = 4;
 
 /// The players, a bit each.
 type Players = u16;
@@ -48,17 +45,26 @@ impl Plan {
         });
         let sets: usize = hands.iter().product();
         let bytes = |board: u64, pays: &BTreeSet<u32>| {
-            let (pairs, more): (HashSet<_>, HashSet<_>) = pays.iter().map(|&pay| called(&ends[pay as usize])).partition(|end| live(&end.folded).count_ones() == 2);
+            let (pairs, more): (HashSet<_>, HashSet<_>) = pays
+                .iter()
+                .map(|&pay| called(&ends[pay as usize]))
+                .partition(|end| live(&end.folded).count_ones() == 2);
             let pairs: BTreeSet<Players> = pairs.iter().map(|end| live(&end.folded)).collect();
-            sets * (pairs.len() * 3 * if one_card(board) { 1 } else { 2 } + more.len() * hands.len() * 4)
+            sets * (pairs.len() * 3 * if one_card(board) { 1 } else { 2 }
+                + more.len() * hands.len() * 4)
         };
         let mut plan = Plan::default();
         let boards_to_come = |board: u64| if one_card(board) { 48 } else { 49 * 48 / 2 };
         // The starting board by itself, then every later one or none of them.
-        let (first, later): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|(board, _)| *board == start);
+        let (first, later): (Vec<_>, Vec<_>) =
+            waiting.into_iter().partition(|(board, _)| *board == start);
         for group in [first, later] {
             let more: usize = group.iter().map(|(board, pays)| bytes(*board, pays)).sum();
-            if group.iter().all(|(board, _)| sets <= MOST_SETS_A_BOARD * boards_to_come(*board)) && plan.bytes + more <= MOST_BYTES {
+            if group
+                .iter()
+                .all(|(board, _)| sets <= MOST_SETS_A_BOARD * boards_to_come(*board))
+                && plan.bytes + more <= MOST_KEPT_BYTES
+            {
                 plan.bytes += more;
                 plan.boards.extend(group);
             }
@@ -66,9 +72,16 @@ impl Plan {
         plan
     }
 
+    pub fn has(&self, board: u64) -> bool {
+        self.boards.contains_key(&board)
+    }
+
     /// Counts everything the plan keeps.
     pub fn count(&self, game: &Given) -> HashMap<u64, Waiting> {
-        self.boards.par_iter().map(|(&board, pays)| (board, Waiting::new(game, board, pays))).collect()
+        self.boards
+            .par_iter()
+            .map(|(&board, pays)| (board, Waiting::new(game, board, pays)))
+            .collect()
     }
 }
 
@@ -92,11 +105,17 @@ fn called(end: &EndKey) -> EndKey {
     let mut by_size = end.invested.clone();
     by_size.sort_unstable();
     let most = by_size[by_size.len() - 2];
-    EndKey { invested: end.invested.iter().map(|&x| x.min(most)).collect(), folded: end.folded.clone() }
+    EndKey {
+        invested: end.invested.iter().map(|&x| x.min(most)).collect(),
+        folded: end.folded.clone(),
+    }
 }
 
 fn live(folded: &[bool]) -> Players {
-    folded.iter().enumerate().fold(0, |bits, (p, folded)| bits | (!folded as Players) << p)
+    folded
+        .iter()
+        .enumerate()
+        .fold(0, |bits, (p, folded)| bits | (!folded as Players) << p)
 }
 
 /// On how many boards: at most 48 with one card to come, 1,176 with two.
@@ -138,7 +157,10 @@ impl Sets {
     }
 
     fn rows(&self) -> usize {
-        self.cards[..self.cards.len() - 1].iter().map(Vec::len).product()
+        self.cards[..self.cards.len() - 1]
+            .iter()
+            .map(Vec::len)
+            .product()
     }
 
     /// The hands of every player but the last in row `at`, and their cards; `None` where two share one.
@@ -147,23 +169,51 @@ impl Sets {
             *h = at % cards.len();
             at /= cards.len();
         }
-        hands.iter().zip(&self.cards).try_fold(0, |all, (&h, cards)| (all & cards[h] == 0).then_some(all | cards[h]))
+        hands
+            .iter()
+            .zip(&self.cards)
+            .try_fold(0, |all, (&h, cards)| {
+                (all & cards[h] == 0).then_some(all | cards[h])
+            })
     }
 }
 
 impl Waiting {
     fn new(game: &Given, board: u64, pays: &BTreeSet<u32>) -> Waiting {
         let of_hand = super::showdown::combo_cards_table();
-        let cards = game.hands.iter().map(|hands| hands.iter().map(|&c| 1 << of_hand[c as usize].0 | 1 << of_hand[c as usize].1).collect()).collect();
+        let cards = game
+            .hands
+            .iter()
+            .map(|hands| {
+                hands
+                    .iter()
+                    .map(|&c| 1 << of_hand[c as usize].0 | 1 << of_hand[c as usize].1)
+                    .collect()
+            })
+            .collect();
         let sets = Sets { cards };
         let mut dealt = vec![];
-        game.runouts[&board].each_board(|end, change| {
+        game.runouts[&board].each_board(|end, renaming| {
             let strength = &game.rivers[end.river as usize].strength;
-            let cards = game.suits.undo(change, end.board & !board);
+            let cards = game.suits.cards_back(renaming, end.board & !board);
             dealt.push(Dealt {
                 cards,
-                free: sets.cards.last().expect("players").iter().map(|hand| (hand & cards == 0) as u16).collect(),
-                strength: (0..game.hands.len()).map(|p| game.suits.hands(change, p).iter().map(|&h| strength[game.hands[p][h as usize] as usize]).collect()).collect(),
+                free: sets
+                    .cards
+                    .last()
+                    .expect("players")
+                    .iter()
+                    .map(|hand| (hand & cards == 0) as u16)
+                    .collect(),
+                strength: (0..game.hands.len())
+                    .map(|p| {
+                        game.suits
+                            .hands(renaming, p)
+                            .iter()
+                            .map(|&h| strength[game.hands[p][h as usize] as usize])
+                            .collect()
+                    })
+                    .collect(),
             });
         });
         let (mut pairs, mut different, mut worth_of) = (BTreeSet::new(), vec![], HashMap::new());
@@ -173,24 +223,43 @@ impl Waiting {
                 pairs.insert(live(folded));
                 continue;
             }
-            let at = different.iter().position(|d| *d == (folded, table)).unwrap_or_else(|| {
-                different.push((folded, table));
-                different.len() - 1
-            });
+            let at = different
+                .iter()
+                .position(|d| *d == (folded, table))
+                .unwrap_or_else(|| {
+                    different.push((folded, table));
+                    different.len() - 1
+                });
             worth_of.insert(pay, at);
         }
         let players = game.hands.len() as u32;
         Waiting {
-            pairs: pairs.into_par_iter().map(|pair| (pair, count_pair(&sets, &dealt, pair, one_card(board)))).collect(),
-            worths: different.iter().map(|(folded, table)| count_worth(&sets, &dealt, folded, table)).collect(),
+            pairs: pairs
+                .into_par_iter()
+                .map(|pair| (pair, count_pair(&sets, &dealt, pair, one_card(board))))
+                .collect(),
+            worths: different
+                .iter()
+                .map(|(folded, table)| count_worth(&sets, &dealt, folded, table))
+                .collect(),
             worth_of,
-            chance: (board.count_ones()..5).map(|cards| (5 - cards) as f64 / (52 - cards - 2 * players) as f64).product(),
+            chance: (board.count_ones()..5)
+                .map(|cards| (5 - cards) as f64 / (52 - cards - 2 * players) as f64)
+                .product(),
         }
     }
 
     /// What an all-in with the payoffs `pay` is worth to `trav` by hand, into `out`. `folded`, `table`: who has folded there, and the payoffs;
     /// `reach`: how often each player's hands come there.
-    pub fn worth(&self, pay: u32, folded: &[bool], table: &[f32], trav: usize, reach: &[&[f32]], out: &mut [f32]) {
+    pub fn worth(
+        &self,
+        pay: u32,
+        folded: &[bool],
+        table: &[f32],
+        trav: usize,
+        reach: &[&[f32]],
+        out: &mut [f32],
+    ) {
         let n = folded.len();
         let mut sum = vec![0f64; out.len()];
         let live: Vec<usize> = (0..n).filter(|&p| !folded[p]).collect();
@@ -201,16 +270,24 @@ impl Waiting {
                 table[code_of(&strength) * n + trav]
             });
             match &self.pairs[&(1 << x | 1 << y)] {
-                [Boards::Small(win), Boards::Small(tie), Boards::Small(lose)] => add_pair(reach, trav, pays, [win, tie, lose], &mut sum),
-                [Boards::Large(win), Boards::Large(tie), Boards::Large(lose)] => add_pair(reach, trav, pays, [win, tie, lose], &mut sum),
+                [Boards::Small(win), Boards::Small(tie), Boards::Small(lose)] => {
+                    add_pair(reach, trav, pays, [win, tie, lose], &mut sum)
+                }
+                [Boards::Large(win), Boards::Large(tie), Boards::Large(lose)] => {
+                    add_pair(reach, trav, pays, [win, tie, lose], &mut sum)
+                }
                 _ => unreachable!("three tables of one kind"),
             }
         } else {
             let row = reach[n - 1].len();
-            let rows = self.worths[self.worth_of[&pay]].chunks_exact(n * row).map(|sets| &sets[trav * row..(trav + 1) * row]);
+            let rows = self.worths[self.worth_of[&pay]]
+                .chunks_exact(n * row)
+                .map(|sets| &sets[trav * row..(trav + 1) * row]);
             add(reach, trav, rows, |row, k| row[k], &mut sum);
         }
-        out.iter_mut().zip(sum).for_each(|(o, s)| *o = (s * self.chance) as f32);
+        out.iter_mut()
+            .zip(sum)
+            .for_each(|(o, s)| *o = (s * self.chance) as f32);
     }
 }
 
@@ -225,18 +302,44 @@ fn count_pair(sets: &Sets, dealt: &[Dealt], pair: Players, one_card: bool) -> [B
         both: Vec<u8>,
     }
     let n = sets.cards.len();
-    let (x, y) = (pair.trailing_zeros() as usize, (Players::BITS - 1 - pair.leading_zeros()) as usize);
+    let (x, y) = (
+        pair.trailing_zeros() as usize,
+        (Players::BITS - 1 - pair.leading_zeros()) as usize,
+    );
     let others: Vec<usize> = (0..n).filter(|&p| p != x && p != y).collect();
     let (row, rows) = (sets.row(), sets.rows());
     // How far apart two neighbours of a player's hands stand in a table.
     let step = |p: usize| sets.cards[p + 1..].iter().map(Vec::len).product::<usize>();
     let other_sets: Vec<(usize, u64)> = others.iter().fold(vec![(0, 0)], |sets_so_far, &p| {
-        sets_so_far.iter().flat_map(|&(at, held)| sets.cards[p].iter().enumerate().filter(move |(_, &c)| c & held == 0).map(move |(h, &c)| (at + h * step(p), held | c))).collect()
+        sets_so_far
+            .iter()
+            .flat_map(|&(at, held)| {
+                sets.cards[p]
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, &c)| c & held == 0)
+                    .map(move |(h, &c)| (at + h * step(p), held | c))
+            })
+            .collect()
     });
-    let mut tables = [vec![0u16; row * rows], vec![0u16; row * rows], vec![0u16; row * rows]];
-    let mut seen = vec![Seen { with: [0; ALL + 1], both: vec![0; ALL * ALL] }; 3];
+    let mut tables = [
+        vec![0u16; row * rows],
+        vec![0u16; row * rows],
+        vec![0u16; row * rows],
+    ];
+    let mut seen = vec![
+        Seen {
+            with: [0; ALL + 1],
+            both: vec![0; ALL * ALL]
+        };
+        3
+    ];
     for (hx, &cx) in sets.cards[x].iter().enumerate() {
-        for (hy, &cy) in sets.cards[y].iter().enumerate().filter(|(_, &cy)| cy & cx == 0) {
+        for (hy, &cy) in sets.cards[y]
+            .iter()
+            .enumerate()
+            .filter(|(_, &cy)| cy & cx == 0)
+        {
             for s in &mut seen {
                 s.with.fill(0);
                 if !one_card {
@@ -246,7 +349,10 @@ fn count_pair(sets: &Sets, dealt: &[Dealt], pair: Players, one_card: bool) -> [B
             for d in dealt.iter().filter(|d| d.cards & (cx | cy) == 0) {
                 // (The second weaker, as strong, stronger.)
                 let s = &mut seen[(d.strength[y][hy].cmp(&d.strength[x][hx]) as i8 + 1) as usize];
-                let (a, b) = (d.cards.trailing_zeros() as usize, 63 - d.cards.leading_zeros() as usize);
+                let (a, b) = (
+                    d.cards.trailing_zeros() as usize,
+                    63 - d.cards.leading_zeros() as usize,
+                );
                 s.with[ALL] += 1;
                 s.with[a] += 1;
                 if a != b {
@@ -274,7 +380,13 @@ fn count_pair(sets: &Sets, dealt: &[Dealt], pair: Players, one_card: bool) -> [B
             }
         }
     }
-    tables.map(|t| if one_card { Boards::Small(t.into_iter().map(|x| x as u8).collect()) } else { Boards::Large(t) })
+    tables.map(|t| {
+        if one_card {
+            Boards::Small(t.into_iter().map(|x| x as u8).collect())
+        } else {
+            Boards::Large(t)
+        }
+    })
 }
 
 /// What an end with the payoffs `table` is worth to each player, summed over the boards, for every set of hands: in each row of sets, a part for each
@@ -282,11 +394,11 @@ fn count_pair(sets: &Sets, dealt: &[Dealt], pair: Players, one_card: bool) -> [B
 /// high among them; the payoffs come in once at the end.
 fn count_worth(sets: &Sets, dealt: &[Dealt], folded: &[bool], table: &[f32]) -> Vec<f32> {
     /// Where the last player's hand can stand among the others': below them all, as strong as the weakest, above it ...
-    const PLACES: usize = 2 * (MOST_PLAYERS - 1) + 1;
+    const PLACES: usize = 2 * (MAX_PLAYERS - 1) + 1;
     /// The boards where the others' hands have one order.
     struct Order {
         /// Of each player but the last still in: the place where the last one's hand is as strong.
-        others: [Option<u32>; MOST_PLAYERS],
+        others: [Option<u32>; MAX_PLAYERS],
         /// How many of the places there are.
         places: usize,
         /// `[place * row + hand]`: on how many boards the hand stands there or higher.
@@ -295,81 +407,145 @@ fn count_worth(sets: &Sets, dealt: &[Dealt], folded: &[bool], table: &[f32]) -> 
     let n = sets.cards.len();
     let (row, last) = (sets.row(), n - 1);
     let mut out = vec![0f32; n * row * sets.rows()];
-    out.par_chunks_mut(n * row).enumerate().for_each(|(at, out)| {
-        let mut hands = [0; MOST_PLAYERS - 1];
-        let Some(held) = sets.at(at, &mut hands[..last]) else { return };
-        let mut orders: BTreeMap<usize, Order> = BTreeMap::new();
-        for d in dealt.iter().filter(|d| d.cards & held == 0) {
-            let mut strength = [None; MOST_PLAYERS - 1];
-            let (mut steps, mut count) = ([0u16; MOST_PLAYERS - 1], 0);
-            for p in (0..last).filter(|&p| !folded[p]) {
-                let s = d.strength[p][hands[p]];
-                strength[p] = Some(s as u32);
-                if !steps[..count].contains(&s) {
-                    steps[count] = s;
-                    count += 1;
+    out.par_chunks_mut(n * row)
+        .enumerate()
+        .for_each(|(at, out)| {
+            let mut hands = [0; MAX_PLAYERS - 1];
+            let Some(held) = sets.at(at, &mut hands[..last]) else {
+                return;
+            };
+            let mut orders: BTreeMap<usize, Order> = BTreeMap::new();
+            for d in dealt.iter().filter(|d| d.cards & held == 0) {
+                let mut strength = [None; MAX_PLAYERS - 1];
+                let (mut steps, mut count) = ([0u16; MAX_PLAYERS - 1], 0);
+                for p in (0..last).filter(|&p| !folded[p]) {
+                    let s = d.strength[p][hands[p]];
+                    strength[p] = Some(s as u32);
+                    if !steps[..count].contains(&s) {
+                        steps[count] = s;
+                        count += 1;
+                    }
+                }
+                let steps = &mut steps[..count];
+                steps.sort_unstable();
+                let order = orders.entry(code_of(&strength[..last])).or_insert_with(|| {
+                    let mut others = [None; MAX_PLAYERS];
+                    for (to, s) in others.iter_mut().zip(strength) {
+                        *to = s.map(|s| {
+                            2 * steps
+                                .iter()
+                                .position(|&x| x as u32 == s)
+                                .expect("one of them") as u32
+                                + 1
+                        });
+                    }
+                    let places = 2 * steps.len() + 1;
+                    Order {
+                        others,
+                        places,
+                        at_least: vec![0; places * row],
+                    }
+                });
+                let (dealt, above) = order.at_least.split_at_mut(row);
+                dealt
+                    .iter_mut()
+                    .zip(&d.free)
+                    .for_each(|(count, &free)| *count += free);
+                for (&x, rows) in steps.iter().zip(above.chunks_exact_mut(2 * row)) {
+                    let (as_strong, stronger) = rows.split_at_mut(row);
+                    for (((a, b), &s), &free) in as_strong
+                        .iter_mut()
+                        .zip(stronger)
+                        .zip(&d.strength[last])
+                        .zip(&d.free)
+                    {
+                        *a += free & (s >= x) as u16;
+                        *b += free & (s > x) as u16;
+                    }
                 }
             }
-            let steps = &mut steps[..count];
-            steps.sort_unstable();
-            let order = orders.entry(code_of(&strength[..last])).or_insert_with(|| {
-                let mut others = [None; MOST_PLAYERS];
-                for (to, s) in others.iter_mut().zip(strength) {
-                    *to = s.map(|s| 2 * steps.iter().position(|&x| x as u32 == s).expect("one of them") as u32 + 1);
+            for order in orders.values() {
+                let mut pays = [[0f64; PLACES]; MAX_PLAYERS];
+                for place in 0..order.places {
+                    let mut all = order.others;
+                    all[last] = (!folded[last]).then_some(place as u32);
+                    let code = code_of(&all[..n]);
+                    pays[..n]
+                        .iter_mut()
+                        .enumerate()
+                        .for_each(|(p, pays)| pays[place] = table[code * n + p] as f64);
                 }
-                let places = 2 * steps.len() + 1;
-                Order { others, places, at_least: vec![0; places * row] }
-            });
-            let (dealt, above) = order.at_least.split_at_mut(row);
-            dealt.iter_mut().zip(&d.free).for_each(|(count, &free)| *count += free);
-            for (&x, rows) in steps.iter().zip(above.chunks_exact_mut(2 * row)) {
-                let (as_strong, stronger) = rows.split_at_mut(row);
-                for (((a, b), &s), &free) in as_strong.iter_mut().zip(stronger).zip(&d.strength[last]).zip(&d.free) {
-                    *a += free & (s >= x) as u16;
-                    *b += free & (s > x) as u16;
-                }
-            }
-        }
-        for order in orders.values() {
-            let mut pays = [[0f64; PLACES]; MOST_PLAYERS];
-            for place in 0..order.places {
-                let mut all = order.others;
-                all[last] = (!folded[last]).then_some(place as u32);
-                let code = code_of(&all[..n]);
-                pays[..n].iter_mut().enumerate().for_each(|(p, pays)| pays[place] = table[code * n + p] as f64);
-            }
-            for k in (0..row).filter(|&k| sets.cards[last][k] & held == 0) {
-                let at_least = |place: usize| order.at_least.get(place * row + k).map_or(0, |&boards| boards);
-                let there: [f64; PLACES] = std::array::from_fn(|place| (at_least(place) - at_least(place + 1)) as f64);
-                for (p, pays) in pays[..n].iter().enumerate() {
-                    out[p * row + k] += there.iter().zip(pays).map(|(boards, pay)| boards * pay).sum::<f64>() as f32;
+                for k in (0..row).filter(|&k| sets.cards[last][k] & held == 0) {
+                    let at_least = |place: usize| {
+                        order
+                            .at_least
+                            .get(place * row + k)
+                            .map_or(0, |&boards| boards)
+                    };
+                    let there: [f64; PLACES] =
+                        std::array::from_fn(|place| (at_least(place) - at_least(place + 1)) as f64);
+                    for (p, pays) in pays[..n].iter().enumerate() {
+                        out[p * row + k] += there
+                            .iter()
+                            .zip(pays)
+                            .map(|(boards, pay)| boards * pay)
+                            .sum::<f64>() as f32;
+                    }
                 }
             }
-        }
-    });
+        });
     out
 }
 
-fn add_pair<T: Copy + Into<f32>>(reach: &[&[f32]], trav: usize, pays: [f32; 3], [win, tie, lose]: [&[T]; 3], sum: &mut [f64]) {
+fn add_pair<T: Copy + Into<f32>>(
+    reach: &[&[f32]],
+    trav: usize,
+    pays: [f32; 3],
+    [win, tie, lose]: [&[T]; 3],
+    sum: &mut [f64],
+) {
     let row = reach[reach.len() - 1].len();
-    let rows = win.chunks_exact(row).zip(tie.chunks_exact(row)).zip(lose.chunks_exact(row));
-    add(reach, trav, rows, |((w, t), l), k| pays[0] * w[k].into() + pays[1] * t[k].into() + pays[2] * l[k].into(), sum);
+    let rows = win
+        .chunks_exact(row)
+        .zip(tie.chunks_exact(row))
+        .zip(lose.chunks_exact(row));
+    add(
+        reach,
+        trav,
+        rows,
+        |((w, t), l), k| pays[0] * w[k].into() + pays[1] * t[k].into() + pays[2] * l[k].into(),
+        sum,
+    );
 }
 
 /// For each hand of `trav`: the sum over the sets of the other players' hands of how often they come times `worth(row, hand of the last player)`.
 /// `rows`: the table's, one for each set of hands of all but the last player.
 #[inline(always)]
-fn add<R: Copy>(reach: &[&[f32]], trav: usize, rows: impl Iterator<Item = R>, worth: impl Fn(R, usize) -> f32 + Copy, sum: &mut [f64]) {
+fn add<R: Copy>(
+    reach: &[&[f32]],
+    trav: usize,
+    rows: impl Iterator<Item = R>,
+    worth: impl Fn(R, usize) -> f32 + Copy,
+    sum: &mut [f64],
+) {
     /// Numbers added side by side.
     const WIDE: usize = 16;
     let (last, before) = reach.split_last().expect("players");
     let mut hands = vec![0usize; before.len()];
     for row in rows {
         // How often the hands of the others before the last come together.
-        let often: f64 = before.iter().zip(&hands).enumerate().filter(|(p, _)| *p != trav).map(|(_, (r, &h))| r[h] as f64).product();
+        let often: f64 = before
+            .iter()
+            .zip(&hands)
+            .enumerate()
+            .filter(|(p, _)| *p != trav)
+            .map(|(_, (r, &h))| r[h] as f64)
+            .product();
         if often != 0.0 {
             if trav == before.len() {
-                sum.iter_mut().enumerate().for_each(|(k, s)| *s += often * worth(row, k) as f64);
+                sum.iter_mut()
+                    .enumerate()
+                    .for_each(|(k, s)| *s += often * worth(row, k) as f64);
             } else {
                 let mut wide = [0f32; WIDE];
                 let whole = last.len() / WIDE * WIDE;
@@ -378,7 +554,9 @@ fn add<R: Copy>(reach: &[&[f32]], trav: usize, rows: impl Iterator<Item = R>, wo
                         *w += last[at + i] * worth(row, at + i);
                     }
                 }
-                let rest: f64 = (whole..last.len()).map(|k| (last[k] * worth(row, k)) as f64).sum();
+                let rest: f64 = (whole..last.len())
+                    .map(|k| (last[k] * worth(row, k)) as f64)
+                    .sum();
                 sum[hands[trav]] += often * (wide.iter().map(|&x| x as f64).sum::<f64>() + rest);
             }
         }

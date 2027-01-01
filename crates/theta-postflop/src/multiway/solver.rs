@@ -13,9 +13,10 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Node, Packed, TerminalNode, TreeConfig};
+use crate::multiway::tree::{build, ActionNode, Node, Packed, TerminalNode, TreeConfig, MAX_PLAYERS};
 use crate::twins::TwinTable;
 use super::kept;
+use super::river::{price_all_in, Purpose};
 use super::runouts::{self, Runouts, Suits};
 use theta_runtime::gains::{Gains, Rule};
 use rayon::prelude::*;
@@ -116,6 +117,11 @@ impl Ctx {
         }
     }
 
+    /// 0 in `row`, a number for each of player `p`'s hands, where the hand holds `card`.
+    pub(super) fn take_out(&self, p: usize, card: Card, row: &mut [f32]) {
+        self.card_hands[p][card as usize].iter().for_each(|&h| row[h as usize] = 0.0);
+    }
+
     /// What is kept of the all-ins that wait on `board`, if anything is. Bunching weights differ from board to board: then nothing.
     pub(super) fn kept_on(&self, board: u64) -> Option<&kept::Waiting> {
         if self.bunching.is_some() || self.kind != Kind::Fast { None } else { self.kept.get(&board) }
@@ -158,9 +164,21 @@ pub struct Estimate {
     pub bytes_packed: usize,
     /// Of both: what is kept of the all-ins (`kept.rs`), which a game does without where memory is short.
     pub(super) keep: kept::Plan,
+    /// The work that saves in an iteration.
+    kept_saves: f64,
+    /// Bytes that would be kept with more memory ([`Self::within`]).
+    pub not_kept_bytes: usize,
     /// Work units per iteration (see `UNIT_SECONDS`).
     pub work: f64,
     pub cpu_seconds_per_iteration: f64,
+}
+
+/// How often an iteration prices a showdown of the tree.
+#[derive(Clone, Copy)]
+enum Counted {
+    Each,
+    /// Below an all-in before the river: once for all `orders` of the cards (`runouts.rs`), or not at all where it is kept (`kept.rs`).
+    AllIn { orders: u32, kept: bool },
 }
 
 impl Estimate {
@@ -168,13 +186,19 @@ impl Estimate {
     /// fewer bits.
     pub fn within(self, max_memory: usize, compress: Option<bool>) -> Estimate {
         let wanted = if compress == Some(true) { self.bytes_packed } else { self.bytes };
-        if wanted > max_memory { self.without_kept() } else { self }
+        if wanted <= max_memory {
+            return self;
+        }
+        let not_kept_bytes = self.keep.bytes;
+        Estimate { not_kept_bytes, ..self.without_kept() }
     }
 
     fn without_kept(mut self) -> Estimate {
         let bytes = std::mem::take(&mut self.keep).bytes;
         self.bytes -= bytes;
         self.bytes_packed -= bytes;
+        self.work += std::mem::take(&mut self.kept_saves);
+        self.cpu_seconds_per_iteration = self.work * UNIT_SECONDS;
         self
     }
 }
@@ -190,6 +214,10 @@ pub const UNIT_SECONDS: f64 = 2.9e-9;
 const SEMI_SCALE: f64 = 0.5;
 /// The 4-player chip-EV terminals (`showdown::four`) relative to the 2026-12-14 model, for the same reason.
 const FOUR_SCALE: f64 = 0.48;
+
+/// A kept all-in, work units per set of hands (`kept.rs`): 0.4 billionths of a second on the Xeon of results/multiway_walk_2027-01-01, where a unit
+/// takes about 4.
+const KEPT_SET: f64 = 0.1;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
@@ -264,14 +292,30 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
     let chip = payoff.value.chip_ev();
     let nh: Vec<f64> = hands.iter().map(|h| h.len() as f64).collect();
     let total: f64 = nh.iter().sum();
-    fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
-        f(node);
-        node.children().iter().for_each(|c| rec(c, f));
+    // `end`: how the showdowns below are counted.
+    fn rec(node: &Node, board: u64, end: Counted, keep: &kept::Plan, f: &mut dyn FnMut(&Node, Counted)) {
+        let end = match (end, runouts::all_in_payoff(node)) {
+            (Counted::Each, Some(_)) => Counted::AllIn { orders: 5 - board.count_ones(), kept: keep.has(board) },
+            _ => end,
+        };
+        f(node, end);
+        match node {
+            Node::Chance(c) => c.children.iter().zip(c.cards.iter()).for_each(|(child, &card)| rec(child, board | 1 << card, end, keep, f)),
+            _ => node.children().iter().for_each(|child| rec(child, board, end, keep, f)),
+        }
     }
+    let mut kept_saves = 0.0;
     let mut work = 0.0;
     let mut state = 0usize;
     let mut skeleton = 0usize;
-    rec(&built.root, &mut |node| match node {
+    let sets: f64 = nh.iter().product();
+    runouts::each_all_in(&built.root, board, &mut |waits_on, _| {
+        if keep.has(waits_on) {
+            work += n as f64 * sets * KEPT_SET;
+            kept_saves -= n as f64 * sets * KEPT_SET;
+        }
+    });
+    rec(&built.root, board, Counted::Each, &keep, &mut |node, counted| match node {
         Node::Action(a) => {
             let m = a.actions.len() * hands[a.player].len();
             state += 8 * m;
@@ -287,7 +331,7 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
             let folded = &built.ends[t.pay as usize].folded;
             for trav in 0..n {
                 let opp: f64 = total - nh[trav];
-                work += if t.active >= 3 && !chip && n == 3 {
+                let price = if t.active >= 3 && !chip && n == 3 {
                     SEMI_SCALE
                         * if folded[trav] {
                             nh[trav] * 120.0 + opp * 3.0
@@ -308,6 +352,11 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
                     // full-range flops of results/engine2_2026-12-14: 0.36-0.39).
                     0.38 * (nh[trav] * 52.0 + opp * 3.0)
                 };
+                match counted {
+                    Counted::Each => work += price,
+                    Counted::AllIn { orders, kept: false } => work += price / orders as f64,
+                    Counted::AllIn { orders, kept: true } => kept_saves += price / orders as f64,
+                }
             }
         }
     });
@@ -320,6 +369,8 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
         bytes: state + skeleton + tables + rivers + keep.bytes,
         bytes_packed: state / 2 + skeleton + tables + rivers + keep.bytes,
         keep,
+        kept_saves,
+        not_kept_bytes: 0,
         work,
         cpu_seconds_per_iteration: work * UNIT_SECONDS,
     }
@@ -341,6 +392,8 @@ pub struct Game {
     pub action_nodes: usize,
     pub terminals: usize,
     pub memory_bytes: usize,
+    /// Bytes of kept all-ins (`kept.rs`) there was no memory for: the answer is the same, the solve slower.
+    pub not_kept_bytes: usize,
     /// 16-bit regrets and strategy sums.
     pub packed: bool,
     /// Low-memory mode (`set_last_iterate`): no strategy sums; the answer is the last iterate.
@@ -640,7 +693,7 @@ impl Game {
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
         let ctab = crate::multiway::showdown::combo_table();
-        let perm: Vec<Vec<Vec<u32>>> = hands
+        let perm = hands
             .iter()
             .map(|h| {
                 let mut index = vec![u32::MAX; 1326];
@@ -663,7 +716,7 @@ impl Game {
                     .collect()
             })
             .collect();
-        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &perm, &hands);
+        let suits = Suits::new(&crate::tree::board_pairs(&cfg.board, &cfg.iso_swaps), &hands);
         let runouts = Runouts::of_tree(&root, board_mask, &suits, rivers.iter().map(|r| r.board));
         let kept = est.keep.count(&kept::Given { hands: &hands, rivers: &rivers, runouts: &runouts, suits: &suits, payoffs: &payoffs, folded: &folded });
         let mut game = Game {
@@ -698,6 +751,7 @@ impl Game {
             action_nodes: built.action_nodes,
             terminals: built.terminals,
             memory_bytes: mem,
+            not_kept_bytes: est.not_kept_bytes,
             packed,
             last_iterate: false,
             hold_from: None,
@@ -1257,9 +1311,7 @@ pub(super) fn opponents_empty(reach: &[impl AsRef<[f32]>], trav: usize) -> bool 
 pub(super) fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     let mut r = reach.to_vec();
     for p in 0..ctx.n {
-        for &h in &ctx.card_hands[p][card as usize] {
-            r[p][h as usize] = 0.0;
-        }
+        ctx.take_out(p, card, &mut r[p]);
     }
     r
 }
@@ -1268,7 +1320,7 @@ pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
     1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32
 }
 
-/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. River subtrees go through
+/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. A street's subtree goes through
 /// `river::cfr` (the same bits).
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
     if super::river::in_phases(ctx, node) && !opponents_empty(reach, trav) && super::river::fits(node) {
@@ -1317,9 +1369,9 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     if let Some(t) = ctx.end_for(node, trav) {
         return terminal_refs(ctx, &t, trav, reach, out, board);
     }
-    if let Some(pay) = runouts::all_in(node) {
+    if runouts::all_in_payoff(node).is_some() {
         if !opponents_empty(reach, trav) {
-            super::river::all_in(ctx, pay, trav, reach, out, board, false, node.work() > PAR_WORK);
+            price_all_in(ctx, node, trav, reach, out, board, Purpose::Learn);
         }
         return;
     }
@@ -1340,12 +1392,10 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 for p in 0..n {
                     let r = &mut dealt[at..at + reach[p].len()];
                     r.copy_from_slice(reach[p]);
-                    for &h in &ctx.card_hands[p][card as usize] {
-                        r[h as usize] = 0.0;
-                    }
+                    ctx.take_out(p, card, r);
                     at += reach[p].len();
                 }
-                let mut refs: [&[f32]; 4] = [&[]; 4];
+                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
                 let mut rest: &[f32] = &dealt;
                 for r in refs.iter_mut().take(n).zip(reach) {
                     let (a, b) = rest.split_at(r.1.len());
@@ -1353,9 +1403,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                     rest = b;
                 }
                 cfr(ctx, child, trav, &refs[..n], row, d, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    row[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, row);
             };
             if par {
                 rows.par_chunks_mut(nt).zip(c.children.par_iter_mut().zip(c.cards.par_iter())).for_each(one);
@@ -1363,7 +1411,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
             }
             // (A solving walk does not ask: its rows are tied.)
-            chance_sum_rows(ctx, c, trav, &rows, |_| None, out);
+            chance_sum_rows(ctx, c, trav, &rows, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1381,7 +1429,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
                 for ((o, &r), &s) in rp.iter_mut().zip(reach[p]).zip(srow) {
                     *o = r * s;
                 }
-                let mut refs: [&[f32]; 4] = [&[]; 4];
+                let mut refs: [&[f32]; MAX_PLAYERS] = [&[]; MAX_PLAYERS];
                 refs[..n].copy_from_slice(reach);
                 refs[p] = &rp;
                 cfr(ctx, child, trav, &refs[..n], row, d, board);
@@ -1503,9 +1551,7 @@ fn measured_end(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &m
         terminal_refs(ctx, &t, trav, &refs, out, board);
         return true;
     }
-    let Some(pay) = runouts::all_in(node) else { return false };
-    super::river::all_in(ctx, pay, trav, &refs, out, board, true, node.work() > PAR_WORK);
-    true
+    price_all_in(ctx, node, trav, &refs, out, board, Purpose::Measure)
 }
 
 pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
@@ -1525,9 +1571,7 @@ pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], ou
                 let r = deal(ctx, reach, card);
                 let mut v = vec![0f32; nt];
                 values(ctx, child, trav, &r, &mut v, mode, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 v
             };
             let results: Vec<Vec<f32>> = maybe_par(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
@@ -1604,10 +1648,8 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
                 let r = deal(ctx, reach, card);
                 let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
                 values_both(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    va[h as usize] = 0.0;
-                    vb[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut va);
+                ctx.take_out(trav, card, &mut vb);
                 (va, vb)
             };
             let results = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
@@ -1708,9 +1750,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 let r = deal(ctx, reach, card);
                 let mut v = vec![0f32; out.len()];
                 install_br(ctx, child, trav, &r, &mut v, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 results.push(v);
             }
             // (A left-out card plays the response just written for its twin.)
@@ -1718,9 +1758,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
             let own = ctx.left_out(c, trav, reach, |child, card, reach| {
                 let mut v = vec![0f32; nt];
                 values(ctx, child, trav, &deal(ctx, reach, card), &mut v, Mode::Avg, board | 1 << card);
-                for &h in &ctx.card_hands[trav][card as usize] {
-                    v[h as usize] = 0.0;
-                }
+                ctx.take_out(trav, card, &mut v);
                 v
             });
             chance_sum(ctx, c, trav, &results, |i| own.row(i), out);
@@ -1889,7 +1927,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-pub(super) fn chance_sum_rows<'r>(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &'r [f32], own: impl Fn(usize) -> Option<&'r [f32]>, out: &mut [f32]) {
+fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1897,8 +1935,8 @@ pub(super) fn chance_sum_rows<'r>(ctx: &Ctx, c: &crate::multiway::tree::ChanceNo
             *o += x;
         }
     }
-    for (k, &(_, i, sw)) in c.iso.iter().enumerate() {
-        let v = own(k).unwrap_or(&rows[i as usize * nt..(i as usize + 1) * nt]);
+    for &(_, i, sw) in c.iso.iter() {
+        let v = &rows[i as usize * nt..(i as usize + 1) * nt];
         let perm = &ctx.perm[trav][sw as usize];
         for (o, &q) in out.iter_mut().zip(perm) {
             if q != u32::MAX {

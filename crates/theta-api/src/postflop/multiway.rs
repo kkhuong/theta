@@ -437,7 +437,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
-        let mut warnings: Vec<Value> = suits::with_apart(parsed.warnings.clone(), &g).iter().map(|w| json!(w)).collect();
+        let mut warnings: Vec<Value> = suits::with_apart(parsed.warnings.clone(), &g).iter().chain(&estimate::all_ins_not_kept(g.not_kept_bytes)).map(|w| json!(w)).collect();
         // (Under a tournament model a solve has no target.)
         if low_memory && solves && parsed.chip_ev && target > 0.0 && gain.iter().any(|x| 100.0 * x / pot > target) {
             warnings.push(theta_study::spike_guard::last_iterate_text("low_memory", "f32, or 16bit where f32 does not fit,").into());

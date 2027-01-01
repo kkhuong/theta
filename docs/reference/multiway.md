@@ -114,11 +114,12 @@ next hands do not depend on it otherwise.
 ## Alike suits
 
 With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
-cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for all but `suits_apart`:
 
 - `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
 - `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
 - `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+- `all_ins_not_kept`: the memory limit left no room for what speeds up the all-ins before the river. The answer is as exact, the solve took longer.
 
 The app's 3-way page shows every warning, and what an opened file has to say (`storage_note`, `file_info.notes`), under the accuracy and in "Solved with"; one that asks to solve again stands out.
 
@@ -337,8 +338,8 @@ the same bits as before:
   it is counted once, when the game is built, for every set of hands (one of each player), and a round only adds it up. Two players in: three tables of
   how many boards the one wins, they tie, the other wins, for every pot they play; more in: one table a payoff. Kept while there are at most 1,000 sets
   of hands for each board a table stands for (a turn with about 36 hands each, three players; a flop with about 105) and the tables take at most 64 MB, the
-  starting board's first. They are part of the memory the estimate and the answer name; a solve that is short of memory goes without, and so do
-  bunching and the evaluators `general` and `brute`.
+  starting board's first. They are part of the memory the estimate and the answer name; a solve that is short of memory goes without, and `warnings` says so
+  (`all_ins_not_kept`). Bunching and the evaluators `general` and `brute` go without too.
 - A walk for a player stops where that player has folded, if what the fold costs is settled there (`Ctx::end_for`). The payoff tables say so when a game is
   built (`payoff::folds_are_settled`): with chips it is, raked or not; with prizes and bounties it is not, and the walk goes on. Nor does it stop with
   bunching, where each board has its own weight.

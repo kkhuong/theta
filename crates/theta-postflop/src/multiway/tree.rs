@@ -740,10 +740,13 @@ pub struct Builder<'a> {
     nodes: NodeArena,
 }
 
+/// Most players of a tree.
+pub const MAX_PLAYERS: usize = 4;
+
 pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, Error> {
     let n = cfg.players();
-    if !(2..=4).contains(&n) {
-        return Err("2 to 4 players".into());
+    if !(2..=MAX_PLAYERS).contains(&n) {
+        return Err(err!("2 to {MAX_PLAYERS} players"));
     }
     if cfg.menus.len() != n || cfg.sit_out.len() != n {
         return Err("one bet menu per player".into());

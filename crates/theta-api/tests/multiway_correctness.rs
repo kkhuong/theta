@@ -632,6 +632,30 @@ fn estimate_and_memory_limit() {
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
 }
 
+/// Where the memory limit leaves no room for the kept all-ins, the estimate and the answer say so, and only there; the EVs are those of a solve with them.
+#[test]
+fn an_answer_says_when_there_was_no_memory_for_the_all_ins() {
+    let solve = |more: Value| {
+        let mut args = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 10, "compress": true, "device": "cpu",
+            "players": [{"name": "A", "stack": 40, "range": "KK,AK"}, {"name": "B", "stack": 100, "range": "QQ,AQ"}, {"name": "C", "stack": 70, "range": "AA,77"}]});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::postflop::multiway::solve(args).unwrap()
+    };
+    let says = |answer: &Value| answer["warnings"].as_array().is_some_and(|all| all.iter().any(|w| w["code"] == "all_ins_not_kept"));
+    let roomy = solve(json!({}));
+    let tight = json!({"memory_limit_mb": roomy["memory_mb"].as_f64().unwrap() - 0.001});
+    let short = solve(tight.clone());
+    assert!(!says(&roomy) && says(&short), "{}", short["warnings"]);
+    assert!(short["memory_mb"].as_f64() < roomy["memory_mb"].as_f64());
+    for (a, b) in roomy["players"].as_array().unwrap().iter().zip(short["players"].as_array().unwrap()) {
+        assert!((a["ev"].as_f64().unwrap() - b["ev"].as_f64().unwrap()).abs() < 1e-2, "{a}, {b}");
+    }
+    let mut estimate = tight;
+    estimate["estimate_only"] = json!(true);
+    let estimate = solve(estimate);
+    assert!(says(&estimate) && estimate["fits_in_memory"] == true, "{estimate}");
+}
+
 /// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
 #[test]
 fn four_way_river() {

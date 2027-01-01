@@ -49,6 +49,9 @@ Seconds of a round, one thread, the last of 4 (4 players: of 2); before = with 1
 *The limits.* With 311,000 sets of hands on a turn (85 / 63 / 58) 40 rounds took 1.02 s instead of 0.86, so a showdown a board is quicker there; with 44,000 they
 took a little less. With 1.3 million on a flop a round was 10 % quicker, but the tables took 61 MB and 15 rounds to pay for the counting. So: at most 1,000 sets a board.
 
+*The estimate before a solve* counts an all-in once a board, or by its sets of hands where it is kept. Middle flop: 1.56 to 0.84 s of processor time an iteration (-46 %), measured
+0.68 to 0.37 (-46 %). Its level is as far off as it was: the calibration is an older one, on another computer.
+
 *How sensitive a solve is.* On the turn of `turn_solve_matches_brute_force` (KcQd7h4s, a few hands each) the kept all-ins move player A's EV by 0.014 of a pot of 30 after 40 rounds,
 where without them the quick evaluator and brute force agree to the bit. So does any last digit: one range times 1.0000001, without them, moves it by 0.015, 0.005 and 0.006
 (players A, B, C), and by up to 0.044 after 80 rounds. What can be gained after 160 rounds is 0.023 with them, 0.030 without, 0.024 to 0.027 in the controls. The test now values
@@ -89,4 +92,4 @@ One run each, some with other work on the machine.
 
 ## Not measured
 
-GTOpen beside it. Graphics cards: their kernels are as they were, and were not compared. The time estimate before a solve still counts a flop's all-ins twice, so it says a little too much there.
+GTOpen beside it. Graphics cards: their kernels are as they were, and were not compared. (Its times on these spots: results/multiway_speed_2027-01-01.)

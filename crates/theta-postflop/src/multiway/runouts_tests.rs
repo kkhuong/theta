@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
-use crate::multiway::river;
+use crate::multiway::river::{price_all_in, Purpose};
 use crate::multiway::showdown::{Kind, Terminal};
 use crate::multiway::solver::{chance_factor, deal, Ctx, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
@@ -21,7 +21,11 @@ impl EndValue for Value {
     fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let chips = end.stacks.iter().map(|&s| s as f64 / UNIT as f64);
         let all: f64 = chips.clone().map(f64::sqrt).sum();
-        Ok(if self.chips { chips.collect() } else { chips.map(|c| 100.0 * c.sqrt() / all).collect() })
+        Ok(if self.chips {
+            chips.collect()
+        } else {
+            chips.map(|c| 100.0 * c.sqrt() / all).collect()
+        })
     }
 
     fn chip_ev(&self) -> bool {
@@ -35,10 +39,19 @@ fn game(board: &str, players: usize, chips: bool, twins: bool) -> Game {
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(false)).unwrap()
 }
 
-fn spot(board: &str, players: usize, chips: bool, twins: bool) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
+fn spot(
+    board: &str,
+    players: usize,
+    chips: bool,
+    twins: bool,
+) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
     let units = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks = &[40.0, 12.0, 25.0, 25.0][..players];
-    let only = StreetMenu { bet: vec![], raise: vec![], allin: true };
+    let only = StreetMenu {
+        bet: vec![],
+        raise: vec![],
+        allin: true,
+    };
     let cfg = TreeConfig {
         board: crate::cards::parse_board(board).unwrap(),
         pot: units(10.0),
@@ -52,7 +65,10 @@ fn spot(board: &str, players: usize, chips: bool, twins: bool) -> (TreeConfig, V
         sit_out: vec![false; players],
         iso_swaps: [twins; 6],
     };
-    let ranges: Vec<Vec<f32>> = ["AKs,77", "KQs,A5s", "QQ,T9s", "JTs,55"][..players].iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
+    let ranges: Vec<Vec<f32>> = ["AKs,77", "KQs,A5s", "QQ,T9s", "JTs,55"][..players]
+        .iter()
+        .map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0)
+        .collect();
     let payoff = PayoffModel {
         value: Arc::new(Value { chips }),
         seat: (0..players).collect(),
@@ -68,7 +84,7 @@ fn spot(board: &str, players: usize, chips: bool, twins: bool) -> (TreeConfig, V
 /// The all-ins before a card is dealt with different payoffs, in the tree's order.
 fn all_ins(g: &Game) -> Vec<&Node> {
     fn go<'n>(node: &'n Node, seen: &mut HashSet<u32>, out: &mut Vec<&'n Node>) {
-        match all_in(node) {
+        match all_in_payoff(node) {
             Some(pay) if seen.insert(pay) => out.push(node),
             Some(_) => {}
             None if matches!(node, Node::Chance(_)) => {}
@@ -105,9 +121,14 @@ fn in_every_order(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], board
             assert!(c.iso.is_empty());
             let mut sum = vec![0.0; ctx.hands[trav].len()];
             for (child, &card) in c.children.iter().zip(c.cards.iter()) {
-                let mut v = in_every_order(ctx, child, trav, &deal(ctx, reach, card), board | 1 << card);
-                ctx.card_hands[trav][card as usize].iter().for_each(|&h| v[h as usize] = 0.0);
-                sum.iter_mut().zip(v).for_each(|(s, x)| *s += x * chance_factor(ctx, board) as f64);
+                let mut v =
+                    in_every_order(ctx, child, trav, &deal(ctx, reach, card), board | 1 << card);
+                ctx.card_hands[trav][card as usize]
+                    .iter()
+                    .for_each(|&h| v[h as usize] = 0.0);
+                sum.iter_mut()
+                    .zip(v)
+                    .for_each(|(s, x)| *s += x * chance_factor(ctx, board) as f64);
             }
             sum
         }
@@ -120,10 +141,16 @@ fn reaches(ctx: &Ctx, apart: bool) -> Vec<Vec<f32>> {
     let cards = crate::multiway::showdown::combo_cards_table();
     let of = |p: usize, c: u16| {
         let (a, b) = cards[c as usize];
-        let suits = if apart { (3 * (a & 3) + (b & 3)) as usize } else { 0 };
+        let suits = if apart {
+            (3 * (a & 3) + (b & 3)) as usize
+        } else {
+            0
+        };
         [1.0, 0.3, 0.0, 0.7, 0.55][((a >> 2) as usize + 3 * (b >> 2) as usize + p + suits) % 5]
     };
-    (0..ctx.n).map(|p| ctx.hands[p].iter().map(|&c| of(p, c)).collect()).collect()
+    (0..ctx.n)
+        .map(|p| ctx.hands[p].iter().map(|&c| of(p, c)).collect())
+        .collect()
 }
 
 /// Flops of one suit (every change of three suits), of two and of three, and a turn; chips and prizes; three and four players; side pots and
@@ -141,7 +168,10 @@ fn each_board_once_is_worth_what_every_order_is() {
         ("Qh9h5h2h", 4, false, false),
     ] {
         let what = format!("{board}, {players} players, chips {chips}, bunching {bunching}");
-        let (mut full, mut twins) = (game(board, players, chips, false), game(board, players, chips, true));
+        let (mut full, mut twins) = (
+            game(board, players, chips, false),
+            game(board, players, chips, true),
+        );
         if bunching {
             let aces_and_queens = crate::cards::parse_cards("AcAdAhAsQcQdQhQs").unwrap();
             let weight = move |dead: u64| 1.0 - 0.06 * (dead & aces_and_queens).count_ones() as f64;
@@ -149,9 +179,15 @@ fn each_board_once_is_worth_what_every_order_is() {
             twins.set_bunching(3, &weight).unwrap();
         }
         // (With bunching nothing is kept.)
-        let (full_kept, twins_kept) = (game(board, players, chips, false), game(board, players, chips, true));
+        let (full_kept, twins_kept) = (
+            game(board, players, chips, false),
+            game(board, players, chips, true),
+        );
         for (g, kept) in [(&mut full, &full_kept), (&mut twins, &twins_kept)] {
-            assert!(kept.ctx.kept_on(kept.ctx.board_mask).is_some(), "{what}: nothing is kept");
+            assert!(
+                kept.ctx.kept_on(kept.ctx.board_mask).is_some(),
+                "{what}: nothing is kept"
+            );
             g.ctx.kept.clear();
         }
         let (long, short) = (all_ins(&full), all_ins(&twins));
@@ -167,7 +203,15 @@ fn each_board_once_is_worth_what_every_order_is() {
                     for (suits, g, node) in [("every suit", &full, a), ("twins", &twins, b)] {
                         let mut got = vec![9.0; want.len()];
                         let walked = g.left_out_walks();
-                        river::all_in(&g.ctx, all_in(node).unwrap(), trav, &refs, &mut got, g.ctx.board_mask, true, false);
+                        assert!(price_all_in(
+                            &g.ctx,
+                            node,
+                            trav,
+                            &refs,
+                            &mut got,
+                            g.ctx.board_mask,
+                            Purpose::Measure
+                        ));
                         let close = |got: &[f32], how: &str| {
                             for (h, (&x, &y)) in got.iter().zip(&want).enumerate() {
                                 assert!((x as f64 - y).abs() <= 2e-6 * scale, "{what}, {suits}, {how}, twins apart {apart}, player {trav}, hand {h}: {x}, every order {y}");
@@ -177,17 +221,48 @@ fn each_board_once_is_worth_what_every_order_is() {
                         close(&got, "priced");
                         if !bunching {
                             let mut kept = vec![9.0; want.len()];
-                            let g = if suits == "twins" { &twins_kept } else { &full_kept };
-                            river::all_in(&g.ctx, all_in(node).unwrap(), trav, &refs, &mut kept, g.ctx.board_mask, true, false);
+                            let g = if suits == "twins" {
+                                &twins_kept
+                            } else {
+                                &full_kept
+                            };
+                            assert!(price_all_in(
+                                &g.ctx,
+                                node,
+                                trav,
+                                &refs,
+                                &mut kept,
+                                g.ctx.board_mask,
+                                Purpose::Measure
+                            ));
                             close(&kept, "kept");
                         }
                         if !apart {
-                            assert_eq!(g.left_out_walks(), walked, "{what}: equal twins are read from each other");
+                            assert_eq!(
+                                g.left_out_walks(),
+                                walked,
+                                "{what}: equal twins are read from each other"
+                            );
                             let mut solving = vec![9.0; want.len()];
-                            river::all_in(&g.ctx, all_in(node).unwrap(), trav, &refs, &mut solving, g.ctx.board_mask, false, true);
-                            assert_eq!(solving, got, "{what}: a solving walk, on several threads");
-                        } else if !g.ctx.runouts[&g.ctx.board_mask].parts.iter().all(|p| p.twins.is_empty()) {
-                            assert!(g.left_out_walks() > walked, "{what}: twins played apart went unnoticed");
+                            assert!(price_all_in(
+                                &g.ctx,
+                                node,
+                                trav,
+                                &refs,
+                                &mut solving,
+                                g.ctx.board_mask,
+                                Purpose::Learn
+                            ));
+                            assert_eq!(solving, got, "{what}: a solving walk");
+                        } else if !g.ctx.runouts[&g.ctx.board_mask]
+                            .parts
+                            .iter()
+                            .all(|p| p.twins.is_empty())
+                        {
+                            assert!(
+                                g.left_out_walks() > walked,
+                                "{what}: twins played apart went unnoticed"
+                            );
                         }
                     }
                 }
@@ -199,28 +274,51 @@ fn each_board_once_is_worth_what_every_order_is() {
 /// Every board there is, once: priced or read from one that is; with one card to come exactly the tree's cards and its left-out ones, in its order.
 #[test]
 fn the_list_has_every_board_once() {
-    for (board, twins, priced) in [("Qh9c5d", true, 1176), ("Qh9h5h", false, 1176), ("Qh9h5h", true, 344), ("Qh9h5h2h", true, 22)] {
+    for (board, twins, priced) in [
+        ("Qh9c5d", true, 1176),
+        ("Qh9h5h", false, 1176),
+        ("Qh9h5h", true, 344),
+        ("Qh9h5h2h", true, 22),
+    ] {
         let g = game(board, 3, true, twins);
         let list = &g.ctx.runouts[&g.ctx.board_mask];
         let mut seen = HashSet::new();
         for part in &list.parts {
-            part.finals.iter().for_each(|f| assert!(seen.insert(f.board), "{board}: twice"));
+            part.finals
+                .iter()
+                .for_each(|f| assert!(seen.insert(f.board), "{board}: twice"));
             for t in &part.twins {
                 // (The way back leads from the priced board to this one.)
                 let cards = part.finals[t.of].board & !g.ctx.board_mask;
-                let back = (0..g.ctx.suits.all.len() as u8).find(|&k| {
-                    g.ctx.suits.all[k as usize].to.is_some() && (0..4).all(|s| g.ctx.suits.change(k, g.ctx.suits.change(t.change, 1 << s)) == 1 << s)
-                });
-                assert!(seen.insert(g.ctx.board_mask | g.ctx.suits.change(back.unwrap(), cards)), "{board}: twice");
+                assert!(
+                    seen.insert(g.ctx.board_mask | g.ctx.suits.cards_back(t.renaming, cards)),
+                    "{board}: twice"
+                );
             }
         }
         let left = 52 - g.ctx.board_mask.count_ones() as usize;
-        assert_eq!(seen.len(), if left == 49 { 49 * 48 / 2 } else { left }, "{board}");
-        assert_eq!(list.parts.iter().map(|p| p.finals.len()).sum::<usize>(), priced, "{board}");
+        assert_eq!(
+            seen.len(),
+            if left == 49 { 49 * 48 / 2 } else { left },
+            "{board}"
+        );
+        assert_eq!(
+            list.parts.iter().map(|p| p.finals.len()).sum::<usize>(),
+            priced,
+            "{board}"
+        );
         if let (48, Node::Chance(c)) = (left, all_ins(&g)[0]) {
             let part = &list.parts[0];
-            assert!(part.finals.iter().map(|f| f.cards[0]).eq(c.cards.iter().copied()));
-            assert!(part.twins.iter().map(|t| (t.of as u32, t.change)).eq(c.iso.iter().map(|&(_, of, swap)| (of, swap))));
+            assert!(part
+                .finals
+                .iter()
+                .map(|f| f.cards[0])
+                .eq(c.cards.iter().copied()));
+            assert!(part
+                .twins
+                .iter()
+                .map(|t| (t.of as u32, t.renaming))
+                .eq(c.iso.iter().map(|&(_, of, swap)| (of, swap))));
         }
     }
 }
@@ -229,31 +327,65 @@ fn the_list_has_every_board_once() {
 /// fold is not the end of it, and with bunching no walk stops there.
 #[test]
 fn a_fold_is_settled_for_chips_and_open_for_prizes() {
-    for (board, players) in [("Qh9h5h2h", 3), ("Qh9h5h2h", 4), ("Qh9h5d2c7s", 4), ("Qh9h5h", 3)] {
-        assert!(!game(board, players, false, true).ctx.folds_settled, "{board}, {players} players: prizes");
-        let (mut stops, mut goes_on) = (game(board, players, true, true), game(board, players, true, true));
+    for (board, players) in [
+        ("Qh9h5h2h", 3),
+        ("Qh9h5h2h", 4),
+        ("Qh9h5d2c7s", 4),
+        ("Qh9h5h", 3),
+    ] {
+        assert!(
+            !game(board, players, false, true).ctx.folds_settled,
+            "{board}, {players} players: prizes"
+        );
+        let (mut stops, mut goes_on) = (
+            game(board, players, true, true),
+            game(board, players, true, true),
+        );
         assert!(stops.ctx.folds_settled, "{board}, {players} players: chips");
         goes_on.ctx.folds_settled = false;
         for round in 0..3 {
             let (a, b) = (stops.gains(), goes_on.gains());
             for p in 0..players {
-                assert!((a.ev[p] - b.ev[p]).abs() < 1e-4 && (a.best[p] - b.best[p]).abs() < 1e-4, "{board}, {players} players, round {round}: {a:?}, {b:?}");
-                for (h, (x, y)) in stops.hand_evs_from(p, &a.root[p]).iter().zip(goes_on.hand_evs_from(p, &b.root[p])).enumerate() {
-                    assert!((x - y).abs() < 1e-3, "{board}, {players} players, round {round}, player {p}, hand {h}: {x}, {y}");
+                assert!(
+                    (a.ev[p] - b.ev[p]).abs() < 1e-4 && (a.best[p] - b.best[p]).abs() < 1e-4,
+                    "{board}, {players} players, round {round}: {a:?}, {b:?}"
+                );
+                for (h, (x, y)) in stops
+                    .hand_evs_from(p, &a.root[p])
+                    .iter()
+                    .zip(goes_on.hand_evs_from(p, &b.root[p]))
+                    .enumerate()
+                {
+                    assert!(
+                        (x - y).abs() < 1e-3,
+                        "{board}, {players} players, round {round}, player {p}, hand {h}: {x}, {y}"
+                    );
                 }
             }
             stops.iterate();
             goes_on.iterate();
         }
         let root = stops.root.first_pay();
-        assert!((0..players).all(|p| stops.ctx.folded[root as usize][p] || stops.ctx.end_for(&stops.root, p).is_none()), "nobody has folded yet");
+        assert!(
+            (0..players).all(|p| stops.ctx.folded[root as usize][p]
+                || stops.ctx.end_for(&stops.root, p).is_none()),
+            "nobody has folded yet"
+        );
         stops.set_bunching(2, &|_| 1.0).unwrap();
         fn stopped(g: &Game, node: &Node) -> bool {
-            !matches!(node, Node::Terminal(_)) && ((0..g.ctx.n).any(|p| g.ctx.end_for(node, p).is_some()) || node.children().iter().any(|n| stopped(g, n)))
+            !matches!(node, Node::Terminal(_))
+                && ((0..g.ctx.n).any(|p| g.ctx.end_for(node, p).is_some())
+                    || node.children().iter().any(|n| stopped(g, n)))
         }
-        assert!(!stopped(&stops, &stops.root), "{board}, {players} players: bunching");
+        assert!(
+            !stopped(&stops, &stops.root),
+            "{board}, {players} players: bunching"
+        );
         stops.clear_bunching();
-        assert!(stopped(&stops, &stops.root), "{board}, {players} players: no walk stops");
+        assert!(
+            stopped(&stops, &stops.root),
+            "{board}, {players} players: no walk stops"
+        );
     }
 }
 
@@ -262,15 +394,30 @@ fn a_fold_is_settled_for_chips_and_open_for_prizes() {
 #[test]
 fn without_memory_nothing_is_kept_and_the_answer_is_the_same() {
     let (cfg, ranges, payoff) = spot("Qh9h5h2h", 3, true, true);
-    let build = |kind, memory| Game::new_with(cfg.clone(), &ranges, &payoff, kind, memory, Some(false)).unwrap();
+    let build = |kind, memory| {
+        Game::new_with(cfg.clone(), &ranges, &payoff, kind, memory, Some(false)).unwrap()
+    };
     let mut with = build(Kind::Fast, 1 << 30);
     let mut without = build(Kind::Fast, with.memory_bytes - 1);
-    assert!(!with.ctx.kept.is_empty() && without.ctx.kept.is_empty() && without.memory_bytes < with.memory_bytes);
-    assert!(build(Kind::General, 1 << 30).ctx.kept.is_empty() && build(Kind::Brute, 1 << 30).ctx.kept.is_empty());
+    assert!(
+        !with.ctx.kept.is_empty()
+            && without.ctx.kept.is_empty()
+            && without.memory_bytes < with.memory_bytes
+    );
+    assert!(
+        build(Kind::General, 1 << 30).ctx.kept.is_empty()
+            && build(Kind::Brute, 1 << 30).ctx.kept.is_empty()
+    );
     for _ in 0..20 {
         with.iterate();
         without.iterate();
     }
     let (a, b) = (with.gains(), without.gains());
-    assert!(a.ev.iter().zip(&b.ev).chain(a.gain.iter().zip(&b.gain)).all(|(x, y)| (x - y).abs() < 1e-3), "{a:?}, {b:?}");
+    assert!(
+        a.ev.iter()
+            .zip(&b.ev)
+            .chain(a.gain.iter().zip(&b.gain))
+            .all(|(x, y)| (x - y).abs() < 1e-3),
+        "{a:?}, {b:?}"
+    );
 }

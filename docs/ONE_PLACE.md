@@ -26,7 +26,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights
 - a range as text: `theta-cards/src/range.rs: format_range, format_combo_range`; app: `js/range.js: rangeText, comboRangeText`
 - hand strength: `theta-cards/src/eval.rs: evaluate`; made hands and draws: `theta-cards/src/categories.rs: categorise`
-- suits that are alike: `theta-cards/src/iso.rs: canonical_boards, permute_combo`; the 1,755 flops with their counts, and sets of them: `theta-study/src/flopsets.rs: all_flops, subset`
+- suits that are alike: `theta-cards/src/iso.rs: canonical_boards, permute_combo`; every renaming of suits that some swaps make: `theta-postflop/src/twins.rs: suit_maps`; the 1,755 flops with their counts, and sets of them: `theta-study/src/flopsets.rs: all_flops, subset`
 - whether hands can be dealt together: `theta-cards/src/deal.rs: short_of_cards`
 - cards of the players who folded: `theta-cards/src/bunching.rs: Bunching, BunchingMethod`; a call's `bunching`: `theta-study/src/spots/bunching.rs: build, from_seats`
 
@@ -45,7 +45,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
 - an odd chip of a split pot: `theta-cards/src/pots.rs: chop`
-- the boards an all-in before the river ends on, 3 and 4 players: `theta-postflop/src/multiway/runouts.rs: Runouts, all_in`; what one is worth: `theta-postflop/src/multiway/river.rs: all_in`; counted once for all rounds: `theta-postflop/src/multiway/kept.rs: Waiting`
+- the boards an all-in before the river ends on, 3 and 4 players: `theta-postflop/src/multiway/runouts.rs: Runouts, all_in_payoff`; what one is worth: `theta-postflop/src/multiway/river.rs: price_all_in`; counted once for all rounds: `theta-postflop/src/multiway/kept.rs: Waiting`
+- where a walk for a player ends, and whether a fold settles what they lose, 3 and 4 players: `theta-postflop/src/multiway/solver.rs: end_for`, `theta-postflop/src/multiway/payoff.rs: folds_are_settled`
 - rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders and a pasted lobby: `theta-payout/src/ladder.rs: standard, parse_lobby`
