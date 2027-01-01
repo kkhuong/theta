@@ -4,7 +4,7 @@ use super::{Answer, Deals, SolvedDecision};
 use crate::cards::parse_board;
 use crate::range::Range;
 use crate::tree::TreeConfig;
-use crate::tree::{child_id, Node};
+use crate::tree::{child_id, Action, Node};
 use crate::Game;
 
 fn game(board: &str, iso: bool) -> Game {
@@ -43,7 +43,7 @@ fn game(board: &str, iso: bool) -> Game {
 fn lock_all_of_ip(g: &mut Game) {
     let locked = g
         .lock_decisions(1, &|_| false, &|d| {
-            let k = d.tokens.len();
+            let k = d.actions.len();
             let nh = d.reach.len();
             let mut st = d.strategy.to_vec();
             for h in 0..nh {
@@ -148,7 +148,7 @@ fn serial_and_parallel_lock_the_same_bits() {
         ("Qh8h3c", true, 4),
     ] {
         let answer = |d: &SolvedDecision| -> Answer<(String, usize)> {
-            let k = d.tokens.len();
+            let k = d.actions.len();
             let nh = d.reach.len();
             if d.line.len() % 3 == 2 {
                 return (None, (d.path.to_string(), 0));
@@ -199,7 +199,7 @@ fn the_runouts_add_up() {
         let seen = |d: &SolvedDecision| {
             (
                 None,
-                if d.line.iter().map(|x| x.token.as_str()).eq(["c"; 5]) {
+                if d.line.iter().map(|x| x.action).eq([Action::Check; 5]) {
                     d.runouts
                 } else {
                     0.0
@@ -250,13 +250,13 @@ fn cold_hero_restart_forgets_only_the_hero() {
     let partial = |d: &SolvedDecision| -> Answer<()> {
         if d.line
             .iter()
-            .filter(|x| x.board_len == d.board.len() && x.token.starts_with('b'))
+            .filter(|x| x.board_len == d.board.len() && matches!(x.action, Action::Bet(_)))
             .count()
             >= 2
         {
             return (None, ());
         }
-        let (k, nh) = (d.tokens.len(), d.reach.len());
+        let (k, nh) = (d.actions.len(), d.reach.len());
         let mut st = d.strategy.to_vec();
         for h in 0..nh {
             for i in 1..k {
@@ -405,4 +405,25 @@ fn exact_best_response_against_a_fully_locked_player() {
             gap(&exact)
         );
     }
+}
+
+/// A hand without any frequency is refused, whoever writes the lock: one decision or a whole walk.
+#[test]
+fn both_ways_to_lock_refuse_a_hand_without_any_frequency() {
+    let mut g = game("Ks9s5d", false);
+    let hands = g.t.hands[0].len();
+    let refused = |error: theta_runtime::error::Error| {
+        let text = error.to_string();
+        assert!(text.contains("positive sum"), "another refusal: {text}");
+        text
+    };
+    let one = refused(
+        g.lock_strategy("r", &vec![0.0; 2 * hands], None)
+            .unwrap_err(),
+    );
+    let walk = g.lock_decisions(0, &|_| false, &|d| {
+        (Some(vec![0.0; d.actions.len() * d.reach.len()]), ())
+    });
+    assert_eq!(refused(walk.map(|_| ()).unwrap_err()), one);
+    assert!(!crate::locks::has_nodelocks(&g), "a refused lock stayed");
 }

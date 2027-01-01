@@ -511,7 +511,7 @@ Against a player model or a trusted read (theta-study's play as model where the 
 restart) clears the hero's regrets, every strategy sum (locked rows kept) and the clock (0); the modelled player keeps
 his regrets where he is free (results/cold_hero_2026-12-22). `lock_decisions(player, skip, answer)` (what
 play as model goes through) calls `answer` on every decision of `player` in parallel (each deal's subtree on rayon's threads; `answer` returns
-the rows and a note, tallied by the caller in walk order), with the same locks as one thread's walk.
+the rows, which are checked and made to add up as in `lock_strategy`, and a note, tallied by the caller in walk order), with the same locks as one thread's walk.
 Two more kinds of lock (theta-pio sets them from Pio's commands) are honoured too: `ActionNode::locked` (whole node
 keeps playing its regret-matched strategy and does not update, as in hiros) and the frozen hands
 (`ActionNode::set_frozen`, one flag per hand of the acting player: a frozen hand keeps playing its regret match while

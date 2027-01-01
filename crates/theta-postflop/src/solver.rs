@@ -1249,26 +1249,13 @@ impl Game {
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), Error> {
         let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
-        if strategy.len() != n_act * n {
-            return Err(LockError::Values { path: path.into(), values: strategy.len(), actions: n_act, hands: n }.into());
-        }
         let mask: Vec<bool> = match mask {
             Some(m) if m.len() != n => return Err(LockError::Mask { path: path.into(), values: m.len(), hands: n }.into()),
             Some(m) => m.to_vec(),
             None => vec![true; n],
         };
-        let mut st = strategy.to_vec();
-        for h in (0..n).filter(|&h| mask[h]) {
-            let sum: f32 = (0..n_act).map(|i| st[i * n + h].max(0.0)).sum();
-            if !(sum > 0.0) || !sum.is_finite() {
-                return Err(LockError::EmptyRow { path: path.into(), hand: h }.into());
-            }
-            for i in 0..n_act {
-                st[i * n + h] = st[i * n + h].max(0.0) / sum;
-            }
-        }
+        let lock = crate::locks::nodelock(path, strategy.to_vec(), mask, n_act)?;
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
-        let lock = crate::tree::NodeLock { strategy: st, mask };
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
         // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).

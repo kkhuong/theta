@@ -23,7 +23,7 @@ folds too much, a leak of 10 points) is a feature. To tell them apart, ask: woul
 Here the player in position folds too much: a third of his calls become folds, everywhere. (This example runs as a test.)
 
 ```rust
-use theta_postflop::{cards::parse_board, range::Range, tree::TreeConfig, Game};
+use theta_postflop::{cards::parse_board, range::Range, tree::TreeConfig, Action, Game};
 
 let range = Range::parse("AA-TT,AK,KQ,76s").unwrap();
 let mut spot = TreeConfig { board: parse_board("Kh7d2c5s9h").unwrap(), pot: 20.0, eff_stack: 40.0, ..Default::default() };
@@ -33,8 +33,8 @@ let mut game = Game::new(spot, [&range, &range]).unwrap();
 
 let in_position = 1;
 let locks = game.lock_decisions(in_position, &|_| false, &|decision| {
-    let action = |name: &str| decision.tokens.iter().position(|token| token == name);
-    let (Some(fold), Some(call)) = (action("f"), action("c")) else { return (None, ()) };
+    let place = |action| decision.actions.iter().position(|&other| other == action);
+    let (Some(fold), Some(call)) = (place(Action::Fold), place(Action::Call)) else { return (None, ()) };
     let (hands, mut strategy) = (decision.reach.len(), decision.strategy.to_vec());
     for hand in 0..hands {
         let moved = strategy[call * hands + hand] / 3.0;
@@ -57,3 +57,10 @@ assert!(!locks.locked.is_empty());
 3. Add the feature's word to `scripts/check-solver-features.sh`. That check (group 16 of `scripts/check-arch.sh`) fails when a file, function or
    type in the two solver crates is named after a feature. What still waits to be moved out is in `scripts/solver_features_waiting.txt`,
    which may only get shorter.
+
+The check reads the names of files, modules, functions, types and constants. It cannot see a feature without such a word in its name, nor one that
+is only a field or an enum variant: the reader of a change looks for those.
+
+Two files look like features and are not. theta-postflop's `eqr.rs` computes a statistic of a solved decision (EV, equity, and how much of it
+a hand realises) that any page may ask for. theta-preflop's `spot.rs` is the way out of a preflop solve into a postflop one: the pot, the stacks
+and the ranges the flop starts with.

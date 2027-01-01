@@ -18,8 +18,8 @@ use super::aim::Goal;
 use super::aside::Aside;
 use super::lock::is_card;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
-use super::action::{Action, Kind as Does};
-use super::leak::{self, Kind, Leak};
+use super::action::{Action, Kind};
+use super::leak::{self, ActionGroup, Leak};
 use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
@@ -108,19 +108,19 @@ pub fn ladders_schema() -> Value {
 /// The short name of an action: f, x, c, bNN / rNN (% of the pot), allin.
 fn short(a: &Action) -> String {
     match a.action {
-        Does::Fold => "f".into(),
-        Does::Check => "x".into(),
-        Does::Call => "c".into(),
+        Kind::Fold => "f".into(),
+        Kind::Check => "x".into(),
+        Kind::Call => "c".into(),
         _ if a.is_allin() => "allin".into(),
-        k => format!("{}{:.0}", if k == Does::Raise { "r" } else { "b" }, a.pct_pot.unwrap_or(0.0)),
+        k => format!("{}{:.0}", if k == Kind::Raise { "r" } else { "b" }, a.pct_pot.unwrap_or(0.0)),
     }
 }
 
-fn kind_of(a: &Action) -> Kind {
+fn kind_of(a: &Action) -> ActionGroup {
     match a.action {
-        Does::Fold => Kind::Fold,
-        Does::Check | Does::Call => Kind::Passive,
-        Does::Bet | Does::Raise => Kind::Aggressive,
+        Kind::Fold => ActionGroup::Fold,
+        Kind::Check | Kind::Call => ActionGroup::Passive,
+        Kind::Bet | Kind::Raise => ActionGroup::Aggressive,
     }
 }
 
@@ -380,7 +380,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     };
     // The leak on the solved strategy: which actions, and the order hands leak in.
     let node = read_node(&mut spot, &path, vec![], true)?;
-    let kinds: Vec<Kind> = node.actions.iter().map(|a| kind_of(&a.action)).collect();
+    let kinds: Vec<ActionGroup> = node.actions.iter().map(|a| kind_of(&a.action)).collect();
     let (from, to) = leak.moves(&kinds)?;
     let strat = spot.strategy(&path)?;
     let weight = spot.range(player, &path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
@@ -397,7 +397,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     }
     // A hand that nothing in the other's range beats on the river leaks into no fold (`theta_postflop::unbeaten`).
     let mut kept = 0.0;
-    if kinds[to] == Kind::Fold {
+    if kinds[to] == ActionGroup::Fold {
         for (i, never) in super::lock::unbeaten_at(&mut spot, &path, player)?.into_iter().enumerate() {
             if never && key[i].is_finite() {
                 key[i] = f64::NAN;

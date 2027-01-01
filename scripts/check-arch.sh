@@ -242,7 +242,7 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
-# Moved in phase 2: play/matrix.rs (now theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
 # postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop

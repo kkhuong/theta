@@ -716,7 +716,8 @@ fn run(args: &[String]) {
             let locked = f
                 .lock_decisions(p, &|_| false, &|d| {
                     let mut tr = shared.lock().unwrap();
-                    match tr.rows(d.path, p, d.tokens, nh) {
+                    let steps: Vec<String> = (0..d.actions.len()).map(|action| d.step(action).to_string()).collect();
+                match tr.rows(d.path, p, &steps, nh) {
                         Ok(r) => {
                             tr.mapped += 1;
                             (Some(r), ())
