@@ -661,7 +661,20 @@ the flop the gain falls slowly (four times the hands halve it), which is why it 
 prizes a big blind is what its chips are worth at the payouts' average. What a nodelock costs is no gain left to win. A hand that has settled is dealt
 nothing more. A given number is dealt exactly and measured the same way (also below `MIN_DEALS`, once the play stands still), so a solve that stopped at 60 million on one thread has the answer of one asked for 60 million.
 Counted (enumerated) solves, Fast mode, calculations that begin after the flop and the rounds that find the ranges for exact flop values keep their numbers.
-Measurements: `results/preflop_stop_2027-01-01`.
+
+**The same solve can stop one doubling earlier or later.** Several threads share what they learn and never deal alike, so a hand near a limit at a look passes it one time and not the next:
+8 players with one seed stopped once at 560 million hands and once at 1,120 million. Both are answers of the same rule. With `threads: 1` and a seed the solve repeats exactly.
+
+**How good is a settled chart?** Solve the hand again with as many hands from another seed, and see how far the two charts lie apart (how often a range takes an action, at
+decisions the hand comes to at least 1 % of the time):
+
+| Hand | Hands dealt | On average | At worst |
+|---|---|---|---|
+| 8 players 20bb, one bet size after the flop | 1,120 million | 0.3 points | 1.6 points |
+| 6 players 30bb, checked down after the flop | 280 million | 0.4 | 2.5 |
+
+One pair of solves each. It says how far chance moves a chart, not how far the chart is from the right play. Other tables, the decisions that differ most and the times:
+`results/preflop_stop_2027-01-01`.
 
 **Time left and progress.** While it samples towards a target HRC's job shows a status line, a
 progress bar and, once it can, when it expects to arrive:

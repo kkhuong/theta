@@ -17,7 +17,7 @@
 // form opens as short as before. A spot handed over in `handoff.spot` ({ nash, name, kind? }, from the
 // Import page or a review) fills the form when it is created.
 
-import { APP, SOLVER, UNTIL_SETTLED } from './defaults.js';
+import { APP, SOLVER, UNTIL_SETTLED, UNTIL_SETTLED_HELP } from './defaults.js';
 import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -46,6 +46,8 @@ export function helpLink(topic, what = 'this') {
 
 const sec = (title, ...children) => h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, ...[].concat(title)), ...children);
 const more = (title, note, open, ...children) => h('details', { class: 'sec-more', open: !!open }, h('summary', null, title, note ? h('span', { class: 'small faint' }, ` ${note}`) : null), h('div', { class: 'sec-more-b' }, ...children));
+/** What "until it has settled" means, above the number of hands. */
+const settledHelp = () => h('p', { class: 'small faint' }, UNTIL_SETTLED_HELP);
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
 /** The splash pot field (a tooltip, no prose): bb in a tournament, $ in a cash game. */
 const splashField = (f, unit, onChange) => h('label', { class: 'fld', title: 'Splash pot: money the card room adds to the pot before the deal. Nobody pays it; the winner of the hand takes it, a walk included. Raked with the pot.' }, h('span', { class: 'fld-l' }, `Splash (${unit})`),
@@ -404,9 +406,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const eng = select([['auto', f.engine === 'full' ? 'Auto (Monte Carlo for a full tree)' : 'Auto (enumerated for push/fold)'], ['monte_carlo', 'Monte Carlo'], ['enumerated', 'Enumerated (exact)']], f.solver || 'auto', (v) => { f.solver = v; saveForms(); drawForm(); }, { label: 'Engine' });
     return more('Engine', mc ? `Monte Carlo, ${f.deals ? `${fmt.num(f.deals / 1e6, 0)}M hands` : 'until it has settled'}` : `enumerated, ${f.iterations || SOLVER.iterations} iterations`, false,
       h('div', { class: 'row', style: { alignItems: 'center' } }, field('Engine', eng), helpLink('engines', 'the engines')),
-      mc ? h('div', { class: 'grid2' },
-        field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' }), 'settled: nobody can gain much and the frequencies stand still'),
-        field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'with a number of hands: HRC suggests 1-10; blank: all of them'))
+      mc ? [settledHelp(), h('div', { class: 'grid2' },
+        field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' })),
+        field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'with a number of hands: HRC suggests 1-10; blank: all of them'))]
         : field('Iterations', num(f.iterations || SOLVER.iterations, { min: 10, step: 50, label: 'Iterations', onInput: (v) => { f.iterations = v; saveForms(); } }), 'enumerated solver iterations'),
       h('p', { class: 'small faint' }, mc ? 'Monte Carlo: any tree, betting after the flop, sampled (noise shrinks with samples).' : 'Enumerated: exact, deterministic, preflop only, at most three players a pot.'));
   }
@@ -548,10 +550,10 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec(['Sizes and engine', helpLink('engines', 'the engines')],
         h('div', { class: 'grid2' }, field('Open (bb, + 1 bb a limper)', num(f.openSize, { min: 1.5, step: 0.5, label: 'Open size', onInput: (v) => { f.openSize = v; saveForms(); } })), field('3-bet (x)', num(f.threeBet, { min: 2, step: 0.1, label: '3-bet size', onInput: (v) => { f.threeBet = v; saveForms(); } }))),
         segmented([['preflop', 'Preflop exact'], ['full', 'Full hand (Monte Carlo)']], f.engine === 'full' ? 'full' : 'preflop', (v) => { f.engine = v; saveForms(); drawForm(); }, { label: 'Engine' }),
-        mc ? h('div', { class: 'grid3' },
-          field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' })),
+        mc ? [settledHelp(), field('Hands dealt', select(DEALS, f.deals || UNTIL_SETTLED, (v) => { f.deals = Number(v); saveForms(); }, { label: 'Hands dealt' })),
+          h('div', { class: 'grid2' },
           field('Stop at CI', num(f.targetCi, { min: 0, step: 0.5, label: 'Stop at CI', onInput: (v) => { f.targetCi = v ?? ''; saveForms(); } }), 'blank: all'),
-          field('Postflop bet (% pot)', num(f.geo, { min: 10, max: 300, label: 'Postflop bet size', onInput: (v) => { f.geo = v; saveForms(); } })))
+          field('Postflop bet (% pot)', num(f.geo, { min: 10, max: 300, label: 'Postflop bet size', onInput: (v) => { f.geo = v; saveForms(); } })))]
           : field('Iterations', select([[100, '100'], [150, '150'], [300, '300'], [1000, '1000']], f.iterations || APP.cashIterations, (v) => { f.iterations = Number(v); saveForms(); }, { label: 'Iterations' }), 'exact preflop solve; flops are checked down'),
         more('Advanced sizes', Object.values(adv).some((x) => String(x || '').trim()) ? 'set' : '', false,
           h('p', { class: 'small faint' }, 'Blank keeps the sizes above. Sizes: numbers in the unit shown, or 2.5bb, 3x, 75%, all-in.'),

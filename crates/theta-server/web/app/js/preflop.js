@@ -14,7 +14,7 @@
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
-import { SOLVER, UNTIL_SETTLED } from './defaults.js';
+import { SOLVER, UNTIL_SETTLED, UNTIL_SETTLED_HELP } from './defaults.js';
 import { handTree, joinPath as childPath } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
@@ -212,7 +212,7 @@ export function preflopPage() {
         title: 'Run options (full tree)',
         body: [
           h('p', { class: 'small muted' }, `${run.deals != null ? `${fmt.num(run.deals / 1e6, 1)} million samples so far` : 'Samples so far: unknown'}${run.ci != null ? `, CI ${fmt.num(run.ci, 2)}` : ''}.`),
-          h('div', { class: 'grid2' }, field('Deal more hands', dealsSel), field('Other number', custom)),
+          h('div', { class: 'grid2' }, field('Deal more hands', dealsSel, UNTIL_SETTLED_HELP), field('Other number', custom)),
           field('Until the CI is below', ci, 'Optional, with a number of hands (HRC suggests 1 to 10): that number is then the most'),
           field('Before sampling', reset), field('Sampling', sampling, 'Pruned skips some of the updating player\'s alternatives; Explore adds random actions; Plain follows the strategy'),
           field('After a lock or other node change, sample', resample, 'So the other players adapt to it'),

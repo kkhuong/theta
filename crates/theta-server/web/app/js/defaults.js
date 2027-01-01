@@ -14,6 +14,8 @@ export const SOLVER = {
 
 /** The number of hands of a sampled preflop solve that stands for "until it has settled": the solver stops by itself (it is asked with no number). */
 export const UNTIL_SETTLED = 0;
+/** What the app says of it beside every choice of a number of hands. */
+export const UNTIL_SETTLED_HELP = 'Settled: nobody can gain much and the frequencies stand still. Threads never deal alike, so the same solve can take half or twice the hands next time.';
 
 /** Where the app asks for something else than the solver's default, or the solver has none. */
 export const APP = {
