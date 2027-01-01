@@ -982,7 +982,7 @@ pub(crate) fn gpu_unavailable_reason() -> String {
 /// `THETA_GPU_KERNEL` naming a kernel this build lacks, or no kernel at all (None: the choice is fine).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_family_error() -> Option<String> {
-    tp::gpu_kernel::family().err()
+    tp::gpu_kernel::family().err().map(|e| e.to_string())
 }
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) fn gpu_family_error() -> Option<String> {
@@ -998,7 +998,7 @@ impl Engine {
     pub fn gpu_start(&self, room: Option<u64>, kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
-            tp::gpu_kernel::GpuRun::start_within(g, room, kernel)
+            Ok(tp::gpu_kernel::GpuRun::start_within(g, room, kernel)?)
         })?
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
@@ -1110,7 +1110,7 @@ impl Engine {
         self.game(|g| {
             g.settle();
             tp::gpu_split::SplitRun::new(g, gpu_share, cpu_threads)
-        })?
+        })?.map_err(String::from)
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn both_start(&self, _gpu_share: Option<f32>, _cpu_threads: usize) -> Result<Both, String> {
