@@ -54,7 +54,7 @@ use aside::{make_room, Aside};
 mod caps;
 pub mod min_bet;
 mod contents;
-pub use contents::unread;
+pub use contents::{board_as_kept, unread};
 use contents::{Kept, Target};
 mod cfr_locks;
 pub mod cfr_parked;
@@ -871,14 +871,15 @@ impl CapsArgs {
 }
 
 fn sizes_schema(what: &str) -> Value {
-    json!({"type": ["string", "array"], "items": {"type": ["number", "string"]},
-           "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\"; \"a\" adds an all-in; \"\" for none.")})
+    json!({"type": ["string", "number", "array"], "items": {"type": ["number", "string"]},
+           "description": format!("{what}: comma-separated sizes, e.g. \"33,75,a\", or one number; \"a\" adds an all-in; \"\" for none.")})
 }
 
 fn street_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "properties": {
+    json!({"type": ["object", "string", "number", "array"], "items": {"type": ["number", "string"]}, "additionalProperties": false,
+           "description": "The street's sizes by kind; given as sizes alone, they are its bets.", "properties": {
         "bet": sizes_schema("Bets in % of the pot"),
-        "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
+        "raise": {"type": ["string", "number", "array"], "items": {"type": ["number", "string", "array"]},
                   "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street, as a first bet too."},
         "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
     }})
@@ -1500,6 +1501,7 @@ impl SolveArgs {
         // (The FGS depth as the number it is solved with, whatever is the default by the time a file is opened.)
         Box::new(SolveArgs {
             equity: crate::equity::with_fgs_depth(&self.equity, ("table", json!(self.table))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
             runout_bets: runout::as_saved(&self.runout_bets),
             prune: self.prune.map(|p| p && weight::asked_in_vain(self).is_none()),

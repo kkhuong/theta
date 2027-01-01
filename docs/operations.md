@@ -1387,9 +1387,9 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `flop` | object |  |  |  |
-| `turn` | object |  |  |  |
-| `river` | object |  |  |  |
+| `flop` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `turn` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
+| `river` | object \| string \| number \| array of (number \| string) |  |  | The street's sizes by kind; given as sizes alone, they are its bets. |
 | `oop` | object |  |  |  |
 | `ip` | object |  |  |  |
 

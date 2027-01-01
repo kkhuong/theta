@@ -294,6 +294,7 @@ impl Call {
     pub fn kept(&self) -> Call {
         let mut call = Call {
             equity: theta_study::equity::with_fgs_depth(&self.equity, ("table_stacks", json!(self.table_stacks))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             ..self.clone()
         };
         let values = call.players.iter_mut().map(|p| &mut p.range).chain([&mut call.bunching, &mut call.equity].into_iter().flatten());

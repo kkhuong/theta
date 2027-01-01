@@ -157,6 +157,7 @@ impl Contents {
             i.check().map_err(|(k, e)| unread_with(path, &format!("settings.inputs.{k}"), e))?;
         }
         if let Some(a) = &mut read.kept.typed {
+            board_as_kept(&a.board).map_err(|e| unread(path, &e))?;
             a.check_words().map_err(|e| unread(path, &format!("settings.spot.{e}")))?;
             a.without_machine();
         }
@@ -177,6 +178,14 @@ fn unread_with(path: &str, at: &str, e: String) -> String {
     match theta_runtime::fault::of(&e) {
         Some(_) => format!("{path}: {at}: {e}"),
         None => unread(path, &format!("{at}: {e}")),
+    }
+}
+
+/// Refuses a file whose board was typed with commas: files from before 2027-01 kept it as typed.
+pub fn board_as_kept(board: &str) -> Result<(), String> {
+    match board.contains(',') {
+        true => Err(said::earlier_theta("the board in Theta's own form (Kh7d2c)", "solve the spot again").into()),
+        false => Ok(()),
     }
 }
 

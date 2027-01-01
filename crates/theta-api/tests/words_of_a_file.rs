@@ -101,3 +101,26 @@ fn an_enumerated_hand() {
     let args = json!({"stacks": [1500, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "enumerated", "threads": 1, "iterations": 20, "locks": [{"node": 0, "action": 1, "range": "22+"}]});
     walk("nash", args, "load", "path", &[HRCS, TEXT, LIST]);
 }
+
+/// A file has its board in the one form Theta writes, however it was typed; one from before that is refused in words about the file, not about a board
+/// nobody typed just now.
+#[test]
+fn the_board_of_a_file_is_in_one_form() {
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "stack": 60, "ante": 0, "oop_range": "KK", "ip_range": "AA", "threads": 1, "max_iterations": 10});
+    let seats = ["KK", "AA", "TT"].map(|r| json!({"stack": 60, "range": r}));
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": seats, "threads": 1, "iterations": 10});
+    let dir = theta_runtime::tempdir::TempDir::new("boards");
+    for (solve, mut args, open) in [("postflop_solve", two, "postflop_load"), ("postflop_solve_multiway", three, "postflop_load_multiway")] {
+        let file = dir.path().join(format!("{solve}.theta"));
+        args["save"] = json!(file);
+        call(solve, &args).unwrap_or_else(|e| panic!("{e}"));
+        let bytes = std::fs::read(&file).unwrap();
+        let mut board = Value::Null;
+        std::fs::write(&file, mangled::meta(&bytes, |m| board = std::mem::replace(&mut m["settings"]["spot"]["board"], json!("Kc,Qd,7h,4s,2c")))).unwrap();
+        assert_eq!(board, "KcQd7h4s2c", "{solve}");
+        let e = call(open, &json!({"file": file})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).unwrap().plain;
+        assert!(e.contains("saved by an earlier Theta") && e.contains("solve the spot again") && !e.contains("Write the board"), "{e}");
+        assert!(plain.contains("older version"), "{plain}");
+    }
+}
