@@ -357,7 +357,7 @@ pub(super) fn rarely_reached(solver: &McSolver, node: usize) -> Result<Option<Va
     if rare.is_empty() {
         return Ok(None);
     }
-    let seats = seat_names(n, solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup, theta_preflop::compat::mode());
     let names: Vec<&str> = rare.iter().map(|&p| seats[p].as_str()).collect();
     let players = names.join(", ");
     if reach.iter().any(|r| theta_library::structure::stream_sum(r) < 1.0e-4) {
@@ -549,7 +549,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         setup.caps = caps;
     }
     let n = setup.players();
-    let seats = seat_names(n, setup.skip_sb);
+    let seats = seats_of(&setup, theta_preflop::compat::mode());
     let own = theta_hrc::settings::subtree_of(&save.settings, n)?;
     let check_board = |street: usize| -> Result<Board, String> {
         if street == 0 {
@@ -680,7 +680,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
     save.check_rows(n)?;
-    let seats = seat_names(n, setup.skip_sb);
+    let seats = seats_of(&setup, theta_preflop::compat::mode());
     let (mut start, mut ev) = (save.before(), save.after());
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).
     let detail = a.view.detail_of(&model, &setup, &start)?;

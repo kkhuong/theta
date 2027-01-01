@@ -14,6 +14,11 @@ pub fn shown_names(players: usize, skip_sb: bool, compat: Compat) -> Vec<String>
     named.unwrap_or_else(|| (0..players).map(|p| format!("P{p}")).collect())
 }
 
+/// [`shown_names`] of a hand: what every answer and table calls its seats. `compat`: the mode the program runs in, not the one a file was solved in.
+pub fn seats_of(setup: &HandSetup, compat: Compat) -> Vec<String> {
+    shown_names(setup.stacks.len(), setup.skip_sb, compat)
+}
+
 /// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
 pub fn ante_type(t: AnteType) -> &'static str {
     match t {

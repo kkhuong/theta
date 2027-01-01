@@ -327,7 +327,7 @@ pub(super) fn run_subtree(a: &McOptions, args: &SubtreeArgs, called: &Called) ->
             // The settings carry the ranges as text, and the solver reads them from there.
             let text = theta_preflop::range::format_combo_range(&weights, 5);
             if text.is_empty() {
-                return Err(format!("the range of player {p} ({}) has no hand left on this board", seat_names(n, setup.skip_sb)[p]));
+                return Err(format!("the range of player {p} ({}) has no hand left on this board", seats_of(&setup, theta_preflop::compat::mode())[p]));
             }
             Ok((active, text))
         })
@@ -921,7 +921,7 @@ pub(super) fn report_monte_carlo(
     // A call that sampled nothing (a hand built or loaded) can be given up while its result is
     // made; after a sampling the result is all there is of it, and it is made to the end.
     let _results = (solver.iterations == iterations_before && a.view.steps.is_empty()).then(crate::control::results);
-    let seats = seat_names(n, solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup, theta_preflop::compat::mode());
     let mut start = solver.start_equity()?;
     let mut ev = match earlier_ev {
         Some(earlier) if solver.iterations == 0 && earlier.len() == n => earlier,

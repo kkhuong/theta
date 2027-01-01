@@ -3,7 +3,7 @@ exit: 0
 --- stdout
 {
   "seats": [
-    "BU",
+    "BTN",
     "SB",
     "BB"
   ],
@@ -29,7 +29,7 @@ exit: 0
       "path": "[]",
       "type": "decision",
       "player": 0,
-      "seat": "BU",
+      "seat": "BTN",
       "actions": [
         {
           "action": "F",

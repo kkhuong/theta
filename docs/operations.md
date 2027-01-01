@@ -455,7 +455,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | object |  |  | Seat (as in the result's seats, BTN = BU) -> model name or profile. |
+| `seats` | object |  |  | Seat (as in the result's seats; UTG, UTG+1 and BU are taken too) -> model name or profile. |
 | `hero` | string |  |  | The seat that exploits the models (needed for the trust readout). |
 | `trust` | number |  |  | Trust the read; leave out for the locked solve. |
 | `dir` | string |  |  | The models folder. |

@@ -77,8 +77,8 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
 
 ## Seats and units
 
-- Players say U9 U8 U7 LJ HJ CO BTN SB BB, counted back from the big blind. Answer in these names. Theta's preflop answers may say UTG, UTG+1 and BU
-  for the first seats and the button: translate by the place in the list, not by the name.
+- Players say U9 U8 U7 LJ HJ CO BTN SB BB, counted back from the big blind. Answer in these names. Theta's answers use them too; an older
+  file may say UTG, UTG+1 and BU for the first seats and the button: translate by the place in the list, not by the name.
 - `stacks` go in the order of play before the flop, the big blind last, before blinds and antes are posted.
 - **Amounts are chips.** Use the real chips, or 100 to the big blind, and divide on the way back. Bets may be rounded: the answer's
   actions show the size that was solved, so read it there and say that one.

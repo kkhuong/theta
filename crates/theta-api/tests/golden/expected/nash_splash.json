@@ -6,7 +6,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -32,7 +32,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -166,11 +166,11 @@
         ]
       },
       "text": [
-        "BU    start    20.0000  ev    21.0105  (+1.0105)  exploitable by 0.000033",
+        "BTN   start    20.0000  ev    21.0105  (+1.0105)  exploitable by 0.000033",
         "SB    start    20.0000  ev    20.9136  (+0.9136)  exploitable by 0.000052",
         "BB    start    20.0000  ev    19.9556  (-0.0444)  exploitable by 0.000021",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         52.8%  K4o-K2o, Q3s:0.326, Q2s, Q8o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 87o:0.897, 86o-82o, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
         "  R20       47.2%  22+, A2s+, A2o+, K2s+, K5o+, Q4s+, Q3s:0.674, Q9o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 87o:0.103, 75s+, 64s+, 54s",
         "",

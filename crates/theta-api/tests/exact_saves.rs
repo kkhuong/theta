@@ -302,7 +302,7 @@ fn a_player_models_name() {
     for (i, (name, shown)) in [(json!("Hero's pool"), "Hero's pool".to_string()), (Value::Null, "player model".into()), (json!(long), format!("<b>x</b>{}", "y".repeat(92)))].into_iter().enumerate() {
         let path = dir.join(format!("{i}.theta"));
         call("nash", &with(of(name), json!({"save": path}))).unwrap();
-        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BU"]["model"], shown.as_str());
+        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BTN"]["model"], shown.as_str());
         prints.push(theta_hrc::files::read_any(&path).unwrap().settings["fingerprint"].clone());
     }
     assert!(prints[0].is_string() && prints.iter().all(|p| *p == prints[0]));
@@ -314,12 +314,12 @@ fn a_player_models_name() {
     let first = ask("one", json!({}));
     let second = ask("two", json!({}));
     assert_eq!((&first["cached"], &second["cached"]), (&Value::Null, &json!(true)));
-    assert_eq!((&first["models"]["seats"]["BU"]["model"], &second["models"]["seats"]["BU"]["model"]), (&json!("one"), &json!("two")));
+    assert_eq!((&first["models"]["seats"]["BTN"]["model"], &second["models"]["seats"]["BTN"]["model"]), (&json!("one"), &json!("two")));
     // A file has the name in it: another name's is not handed out.
     for name in ["one", "two"] {
         let path = dir.join(format!("{name}.theta"));
         ask(name, json!({"save": path}));
-        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BU"]["model"], name);
+        assert_eq!(call("load", &json!({"path": path})).unwrap()["models"]["seats"]["BTN"]["model"], name);
     }
 }
 

@@ -6,7 +6,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -27,7 +27,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 20000,
             "actions": [
@@ -397,7 +397,7 @@
             "path": "[R2.3, F, R15]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 1281,
             "actions": [
@@ -450,7 +450,7 @@
             "path": "[R2.3, C1.8, R20]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 615,
             "actions": [
@@ -538,7 +538,7 @@
             "path": "[R2.3, R7.59, F]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 444,
             "actions": [
@@ -591,7 +591,7 @@
             "path": "[R2.3, R7.59, R20]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 162,
             "actions": [
@@ -654,22 +654,22 @@
             "reached_text": "<0.1%",
             "not_a_strategy": true,
             "study": {
-              "note": "Reached <0.1% of the time: the solution leaves this line when BU takes C12.7 (28.4% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give BU a player model that takes C12.7 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+              "note": "Reached <0.1% of the time: the solution leaves this line when BTN takes C12.7 (28.4% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give BTN a player model that takes C12.7 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
               "steps": [
-                "Open player models for BU (the seat that left the solution).",
+                "Open player models for BTN (the seat that left the solution).",
                 "Make the model take C12.7 at [R2.3, R7.59, R20] (as often as you think the player does).",
                 "Solve again (RE-SOLVE): the other seats then answer that player."
               ],
               "hook": {
                 "flow": "player_model",
                 "seat": 0,
-                "seat_name": "BU",
+                "seat_name": "BTN",
                 "action": "C12.7",
                 "path": "[R2.3, R7.59, R20]"
               }
             },
             "led_off": {
-              "seat": "BU",
+              "seat": "BTN",
               "player": 0,
               "action": "C12.7",
               "at": "[R2.3, R7.59, R20]",
@@ -702,7 +702,7 @@
             "path": "[R2.3, R20, F]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 1028,
             "actions": [
@@ -724,7 +724,7 @@
             "path": "[R2.3, R20, C19]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 239,
             "actions": [
@@ -1211,14 +1211,14 @@
       },
       "text": {
         "$text_lines": 149,
-        "$sha": "59211b3cb02d8f32",
+        "$sha": "7be6b3776a3d381e",
         "$head": [
           "<masked line>",
-          "BU    start    30.5357  ev    30.9578  (+0.4221)",
+          "BTN   start    30.5357  ev    30.9578  (+0.4221)",
           "SB    start    33.4921  ev    33.4565  (-0.0356)",
           "BB    start    35.9722  ev    35.5373  (-0.4349)",
           "",
-          "[] BU to act",
+          "[] BTN to act",
           "  F         72.7%  77:0.014, 44:0.228, 33:0.529, 22, A9s:0.002, A8s:0.146, A7s:0.067, A6s:0.059, A5s:0.489, A4s:0.192, A3s:0.959, A2s:0.979, A9o:0.196, A8o:0.322, A7o:0.181, A6o:0.134, A5o:0.373, A4o:0.999, A3o:0.135, A2o:0.942, KQs:0.001, K9s:0.911, K8s:0.007, K7s:0.044, K6s:0.057, K5s:0.747, K4s:0.396, K3s:0.974, K2s:0.066, KJo:0.070, KTo:0.649, K8o:0.715, K7o:0.590, K6o-K2o, QJs:0.044, QTs:0.218, Q8s:0.767, Q7s:0.107, Q6s, Q5s:0.588, Q4s:0.860, Q3s:0.945, Q2s:0.820, QJo:0.047, QTo:0.657, Q9o:0.751, Q8o:0.924, Q7o:0.955, Q6o, Q5o:0.984, Q4o-Q3o, Q2o:0.789, JTs:0.381, J9s:0.366, J8s:0.365, J7s:0.822, J6s:0.993, J5s, J4s:0.089, J3s:0.840, J2s:0.675, JTo, J9o:0.622, J8o-J2o, T9s:0.826, T8s:0.997, T7s:0.926, T6s:0.989, T5s:0.800, T4s, T3s:0.912, T2s, T2o+, 98s:0.709, 97s:0.474, 96s:0.498, 95s-93s, 92s:0.662, 92o+, 87s:0.784, 86s-85s, 84s:0.887, 83s-82s, 82o+, 76s, 75s:0.984, 74s, 73s:0.729, 72s, 76o:0.672, 75o-72o, 62s+, 62o+, 54s, 53s:0.980, 52s, 52o+, 42s+, 42o+, 32s, 32o",
           "  R2.3      14.9%  AA, KK:0.823, QQ-JJ, TT:0.378, 99:0.600, 88:0.967, 77:0.461, 66:0.043, 55:0.849, 44:0.551, 33:0.035, AKs:0.011, AQs:0.659, AJs:0.213, ATs:0.001, A9s:0.920, A8s:0.196, A7s:0.791, A6s:0.248, A5s:0.368, A4s:0.540, AKo:0.435, AQo:0.846, AJo:0.023, ATo:0.076, A9o:0.045, A8o:0.510, A7o:0.709, A6o:0.819, A5o:0.403, A4o:0.001, A3o:0.110, A2o:0.058, KQs:0.632, KJs, KTs:0.876, K8s:0.993, K7s:0.956, K6s:0.003, K5s:0.253, K4s:0.393, K3s:0.026, K2s:0.934, KJo:0.930, KTo:0.074, K8o:0.285, K7o:0.410, QJs:0.779, QTs:0.439, Q8s:0.233, Q7s:0.138, Q5s:0.370, Q4s:0.008, Q3s:0.055, Q2s:0.180, QJo:0.713, QTo:0.316, Q8o:0.076, Q7o:0.045, Q5o:0.016, Q2o:0.211, JTs:0.341, J9s:0.058, J7s:0.004, J6s:0.007, J4s:0.063, J3s:0.160, J2s:0.325, J9o:0.378, T9s:0.153, T8s:0.003, T7s:0.064, T6s:0.011, T5s:0.051, T3s:0.088, 98s:0.235, 97s:0.012, 96s:0.464, 92s:0.130, 87s:0.037, 84s:0.024, 75s:0.016, 73s:0.031, 76o:0.328",
           "  R15       12.4%  KK:0.177, TT:0.622, 99:0.400, 88:0.033, 77:0.525, 66:0.957, 55:0.151, 44:0.221, 33:0.436, AKs:0.989, AQs:0.341, AJs:0.787, ATs:0.999, A9s:0.078, A8s:0.658, A7s:0.142, A6s:0.693, A5s:0.143, A4s:0.269, A3s:0.041, A2s:0.021, AKo:0.565, AQo:0.154, AJo:0.977, ATo:0.924, A9o:0.758, A8o:0.168, A7o:0.111, A6o:0.047, A5o:0.224, A3o:0.755, KQs:0.367, KTs:0.124, K9s:0.089, K6s:0.941, K4s:0.211, KQo, KTo:0.277, K9o, QJs:0.178, QTs:0.344, Q9s, Q7s:0.755, Q5s:0.042, Q4s:0.132, QJo:0.240, QTo:0.026, Q9o:0.249, JTs:0.278, J9s:0.576, J8s:0.635, J7s:0.174, J4s:0.848, T9s:0.022, T7s:0.010, T5s:0.149, 98s:0.055, 97s:0.513, 96s:0.039, 92s:0.209, 87s:0.178, 84s:0.089, 73s:0.241, 53s:0.020",
@@ -1235,7 +1235,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -1256,7 +1256,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 20000,
             "actions": [
@@ -1630,7 +1630,7 @@
             "path": "[R2.3, F, R15]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 1566,
             "actions": [
@@ -1679,7 +1679,7 @@
             "path": "[R2.3, C1.8, R20]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 641,
             "actions": [
@@ -1767,7 +1767,7 @@
             "path": "[R2.3, R7.59, F]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 548,
             "actions": [
@@ -1816,7 +1816,7 @@
             "path": "[R2.3, R7.59, R20]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 238,
             "actions": [
@@ -1904,7 +1904,7 @@
             "path": "[R2.3, R20, F]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 577,
             "actions": [
@@ -1926,7 +1926,7 @@
             "path": "[R2.3, R20, C19]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "street": 0,
             "visits": 150,
             "actions": [
@@ -2428,14 +2428,14 @@
       },
       "text": {
         "$text_lines": 149,
-        "$sha": "c4d9535501842de8",
+        "$sha": "e6b97b4ed061829d",
         "$head": [
           "<masked line>",
-          "BU    start    30.9649  ev    30.3628  (-0.6021)",
+          "BTN   start    30.9649  ev    30.3628  (-0.6021)",
           "SB    start    33.4637  ev    33.8904  (+0.4267)",
           "BB    start    35.5714  ev    35.7225  (+0.1511)",
           "",
-          "[] BU to act",
+          "[] BTN to act",
           "  F         66.1%  55:0.039, 44:0.753, 33:0.088, 22:0.706, A9s:0.057, A8s:0.005, A7s:0.209, A4s:0.021, A3s:0.403, A2s:0.326, A6o:0.243, A5o:0.406, A4o:0.105, A3o:0.533, A2o:0.006, KQs:0.014, KTs:0.030, K9s:0.186, K8s:0.277, K6s:0.852, K5s:0.376, K4s:0.834, K3s:0.467, K2s:0.649, KQo:0.355, K9o:0.074, K8o:0.874, K7o:0.789, K6o-K5o, K4o:0.924, K3o-K2o, QJs:0.411, QTs:0.005, Q9s:0.529, Q8s:0.387, Q7s, Q6s:0.354, Q5s, Q4s:0.301, Q3s:0.977, Q2s:0.665, QJo:0.070, QTo:0.090, Q9o:0.203, Q8o:0.709, Q7o:0.894, Q6o-Q2o, JTs:0.433, J9s:0.142, J8s:0.636, J7s:0.654, J6s:0.358, J5s:0.892, J4s:0.856, J3s:0.409, J2s:0.972, JTo:0.640, J9o, J8o:0.649, J7o-J6o, J5o:0.767, J4o-J3o, J2o:0.815, T9s:0.382, T8s:0.225, T7s:0.648, T6s:0.854, T5s-T3s, T2s:0.981, T9o:0.626, T8o-T2o, 98s:0.170, 97s:0.772, 96s:0.459, 95s:0.949, 94s:0.585, 93s, 92s:0.998, 98o:0.865, 97o, 96o:0.750, 95o-92o, 87s:0.296, 86s:0.681, 85s:0.646, 84s-83s, 82s:0.956, 82o+, 76s:0.285, 75s:0.169, 74s:0.610, 73s:0.771, 72s, 72o+, 65s:0.508, 64s:0.265, 63s, 62s:0.900, 62o+, 54s:0.082, 53s:0.860, 52s, 52o+, 42s+, 42o+, 32s, 32o",
           "  R2.3      18.8%  AA, KK:0.912, QQ:0.975, JJ:0.850, TT, 99:0.993, 88:0.585, 77:0.970, 66:0.359, 55:0.725, 44:0.246, 33:0.667, AQs:0.525, AJs:0.225, ATs:0.456, A9s:0.512, A8s:0.800, A7s:0.342, A6s:0.458, A5s:0.117, A4s:0.418, A3s:0.433, A2s:0.430, AKo:0.117, AJo:0.980, ATo:0.155, A9o:0.502, A8o:0.086, A7o:0.136, A6o:0.276, A5o:0.298, A4o:0.636, A3o:0.188, A2o:0.034, KJs:0.405, KTs:0.970, K9s:0.704, K8s:0.454, K7s:0.059, K6s:0.013, K5s:0.250, K3s:0.496, K2s:0.309, KQo:0.582, KJo:0.409, KTo:0.950, K9o:0.163, K8o:0.096, K7o:0.211, K4o:0.065, QJs:0.310, QTs:0.306, Q9s:0.432, Q8s:0.233, Q6s:0.279, Q4s:0.551, Q2s:0.335, QJo:0.924, QTo:0.910, Q9o:0.348, Q8o:0.291, Q7o:0.106, JTs:0.274, J8s:0.333, J7s:0.116, J6s:0.642, J5s:0.108, J4s:0.139, J3s:0.591, J2s:0.028, JTo:0.063, J8o:0.351, J5o:0.233, J2o:0.185, T9s:0.453, T8s:0.087, T6s:0.146, T2s:0.019, T9o:0.374, 98s:0.623, 97s:0.228, 96s:0.409, 95s:0.051, 94s:0.415, 98o:0.135, 96o:0.250, 87s:0.584, 86s:0.004, 85s:0.016, 82s:0.044, 76s:0.211, 75s:0.828, 74s:0.173, 73s:0.229, 65s:0.492, 64s:0.015, 62s:0.032, 53s:0.140",
           "  R15       15.0%  KK:0.088, QQ:0.025, JJ:0.150, 99:0.007, 88:0.415, 77:0.030, 66:0.641, 55:0.236, 44:0.001, 33:0.246, 22:0.294, AKs, AQs:0.475, AJs:0.775, ATs:0.544, A9s:0.430, A8s:0.195, A7s:0.449, A6s:0.542, A5s:0.883, A4s:0.561, A3s:0.164, A2s:0.244, AKo:0.883, AQo, AJo:0.020, ATo:0.845, A9o:0.498, A8o:0.914, A7o:0.864, A6o:0.481, A5o:0.296, A4o:0.259, A3o:0.279, A2o:0.960, KQs:0.986, KJs:0.595, K9s:0.109, K8s:0.269, K7s:0.941, K6s:0.135, K5s:0.374, K4s:0.166, K3s:0.036, K2s:0.043, KQo:0.064, KJo:0.591, KTo:0.050, K9o:0.764, K8o:0.030, K4o:0.011, QJs:0.279, QTs:0.689, Q9s:0.039, Q8s:0.381, Q6s:0.367, Q4s:0.148, Q3s:0.023, QJo:0.006, Q9o:0.449, JTs:0.293, J9s:0.858, J8s:0.031, J7s:0.230, J4s:0.005, JTo:0.297, T9s:0.164, T8s:0.687, T7s:0.352, 98s:0.206, 96s:0.132, 92s:0.002, 87s:0.120, 86s:0.315, 85s:0.338, 76s:0.505, 75s:0.003, 74s:0.217, 64s:0.720, 62s:0.069, 54s:0.918",

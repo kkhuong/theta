@@ -186,7 +186,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
 
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
-    let seats = seat_names(n, setup.skip_sb);
+    let seats = seats_of(&setup, theta_preflop::compat::mode());
     let (mut start, mut ev) = (save.before(), save.after());
     let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);

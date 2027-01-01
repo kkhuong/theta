@@ -240,7 +240,7 @@ struct Asked {
 /// The decisions of a file that do not play their solved strategy: per decision the actions with a nodelocked range, and the frequencies
 /// asked of its actions (a frequency lock; null: left to the solve). Without it a hand with such a decision looked like any other.
 fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Nodelocked> {
-    let seats = seat_names(solver.setup.stacks.len(), solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup, theta_preflop::compat::mode());
     let of = |(i, node): (usize, &theta_preflop::mc::Node)| {
         let d = node.decision()?;
         let actions: Vec<String> = d.children.iter().enumerate().filter(|(a, _)| d.locked(*a).is_some()).map(|(_, &c)| last_action(&solver.nodes[c].path_string())).collect();

@@ -41,7 +41,7 @@ JSON, one file per model (`<name>.json`) in the models folder: the `dir` argumen
   estimated. A number left out is **equilibrium**: the seat plays theta's equilibrium there. The labels say where a
   number comes from, not how reliable it is (as GTOpen's): a measured number with a small `n` is still noisy.
 - Editing a measured number makes it estimated (the GUI does this as you type): it no longer matches what was counted.
-- **Positions**: a seat's numbers are looked up under its own name (`UTG+1`, `BU` …), then its group (`EP` for every
+- **Positions**: a seat's numbers are looked up under its own name in the profile (`UTG+1`, `BU` …; answers say U8, BTN), then its group (`EP` for every
   seat before the lojack, `BTN` for the button), then `any`. `LJ`, `HJ`, `CO`, `SB`, `BB` are their own groups.
 - **Preflop spots** (what happened before the decision on the street):
 

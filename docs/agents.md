@@ -143,9 +143,9 @@ reach the port may do that (`--allow-host`, README).
 bounty models, `ev` and `start_equity` are in the unit of the payouts (prizes 50/30/20 give EVs that
 add up to 100). `display` converts to HRC's display units (big blinds, percent).
 
-**Seats.** `stacks` lists the players in action order, ending with the blinds: `[.., CO, BU, SB, BB]`;
-heads-up `[SB, BB]`. Results name them in `seats` (`["BU", "SB", "BB"]`) and give `ev` and
-`start_equity` in the same order. Stacks are before posting.
+**Seats.** `stacks` lists the players in action order, ending with the blinds: `[.., CO, BTN, SB, BB]`;
+heads-up `[SB, BB]`. Results name them in `seats` (`["BTN", "SB", "BB"]`; U9 U8 U7 LJ HJ CO before them; in HRC's
+compatibility mode HRC's names) and give `ev` and `start_equity` in the same order. Older names (UTG, UTG+1, BU) are still taken. Stacks are before posting.
 
 **Ranges** use HRC notation: `"22+, A2s+, KTo+"`, ranges `"K8o-K2o"`, weights `"76s:0.5"` (played half
 the time). `""` is no hands. `range` with `fill` makes a top-X% range: `{"range": "", "fill": 0.15}`.
@@ -259,10 +259,10 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 ```
 
 ```json
-{"seats": ["BU", "SB", "BB"],
+{"seats": ["BTN", "SB", "BB"],
  "start_equity": [37.795, 35.307, 26.898], "ev": [38.216, 35.333, 26.451],
  "exploitability": [2.5e-06, 3.9e-06, 4.3e-06], "iterations": 300,
- "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BU",
+ "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BTN",
             "actions": [{"action": "F", "frequency": 0.638, "range": "K8o-K2o, Q5s-Q2s, .."},
                         {"action": "R1200", "frequency": 0.362, "range": "22+, A2s+, A2o+, K2s+, K9o+, Q6s+, .."}]},
            {"path": "[F]", "seat": "SB", "actions": [..]}, ..]}
@@ -312,7 +312,7 @@ This returns the first decision, `[R220]`, and the decisions after it (`[R220, F
 Add `"postflop": {"type": "basic"}` to play after the flop (much larger trees: try
 `"estimate_only": true` first, which returns the memory needed without solving).
 
-**Lock a range and re-solve** in one call (`nash` with `steps`). The BU shoves only
+**Lock a range and re-solve** in one call (`nash` with `steps`). The BTN shoves only
 `22+, A2s+, K9s+`, and the others adapt:
 
 ```json

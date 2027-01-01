@@ -30,7 +30,7 @@ const SYNTAX = {
 const RAISES = ['Open', '3-bet', '4-bet', '5-bet'];
 const FLATS = ['Limps', 'Opens', '3-bets', '4-bets', '5-bets'];
 const GENERAL_SIZES = [
-  ['Opens', [['sizes_open_others', 'General'], ['sizes_open_bu', 'BU'], ['sizes_open_sb', 'SB'], ['sizes_open_bb', 'BB'], ['sizes_open_bb_vs_sb', 'BB vs SB']]],
+  ['Opens', [['sizes_open_others', 'General'], ['sizes_open_bu', 'BTN'], ['sizes_open_sb', 'SB'], ['sizes_open_bb', 'BB'], ['sizes_open_bb_vs_sb', 'BB vs SB']]],
   ['3-bets', [['sizes_3bet_ip', 'In position'], ['sizes_3bet_bb_vs_sb', 'BB vs SB'], ['sizes_3bet_bb_vs_other', 'BB vs others'], ['sizes_3bet_sb_vs_bb', 'SB vs BB'], ['sizes_3bet_sb_vs_other', 'SB vs others'], ['sizes_3bet_oop', 'Other OOP']]],
   ['4-bets', [['sizes_4bet_ip', 'In position'], ['sizes_4bet_oop', 'Out of position']]],
   ['5-bets', [['sizes_5bet_ip', 'In position'], ['sizes_5bet_oop', 'Out of position']]],

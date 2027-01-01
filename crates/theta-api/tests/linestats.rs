@@ -140,3 +140,25 @@ fn sampling_until_stopped_can_be_paused_and_resumed() {
     result.as_object_mut().unwrap().remove("cancelled");
     assert_eq!(result, straight);
 }
+
+/// A board with commas in it, or with a card twice, is no board for any operation that takes one.
+#[test]
+fn no_operation_takes_a_board_with_commas_or_a_card_twice() {
+    let hand = fixture("selfplay_3way_pko.hrcz");
+    let hand = hand.to_str().unwrap();
+    let out = theta_runtime::tempdir::TempDir::new("no_board");
+    let to = out.join("out.zip");
+    for board in ["Ks,9c,7h", "Ks, 9c, 7h", "AsAs7h", "As7hAs"] {
+        for (op, args) in [
+            ("line_stats", json!({"path": hand, "board": board})),
+            ("hand_histories", json!({"path": hand, "hands": 1, "board": board})),
+            ("json_export", json!({"path": hand, "board": board, "output": to.to_str().unwrap()})),
+            ("load", json!({"path": hand, "board": board})),
+            ("postflop_solve", json!({"board": board, "pot": 10, "stack": 10, "ante": 0, "oop_range": "AA", "ip_range": "KK"})),
+        ] {
+            let e = theta_api::call(op, &args).map(|_| ()).unwrap_err();
+            assert!(e.contains("board"), "{op} {board}: {e}");
+        }
+    }
+    assert!(!to.exists());
+}

@@ -664,7 +664,7 @@ back, with the same numbers, the next time their handle is used.
         "table":{"stacks":[100,100],"other_stacks":[150]}}'
 
   **The seating** (`fgs`, `continuation`): instead of `other_stacks`, give `table_stacks`, every player's chips behind as the spot starts, in
-  preflop order with the big blind last (`[.., BU, SB, BB]`; after a dead small blind `[.., BU, BB]`; empty seats left out), and
+  preflop order with the big blind last (`[.., BTN, SB, BB]`; after a dead small blind `[.., BTN, BB]`; empty seats left out), and
   `seats`, the places of OOP and IP in it, from 0. BB against BTN at a 4-handed table, stacks behind CO 500, BTN 700, SB 400,
   BB 500, blinds 100/50, ante 12.5 from every player:
 
@@ -2991,7 +2991,7 @@ play exactly as before.
 **Models on seats before the flop** (`nash` `models`, enumerated engine; the Preflop page's Player models section).
 A first solve without models ranks the hands; each modelled seat's decisions then take the model's frequencies,
 filled by least EV loss; decisions the model has nothing for play the equilibrium. Without `trust` the models are
-locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (BTN = BU) or index.
+locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (older names too: UTG, BU) or index.
 
     theta --json call nash '{"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "equity": {"model": "chip_ev"}, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}'
 

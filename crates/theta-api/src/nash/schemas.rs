@@ -181,7 +181,7 @@ pub(super) fn nash_schema() -> Value {
                                 model with that probability and adapt otherwise (restricted Nash response; preflop_trust sweeps it). The \
                                 result gets models: what each decision used, its evidence, and with trust and a hero the readout.",
                 "properties": {
-                    "seats": {"type": "object", "additionalProperties": {"type": ["string", "object", "null"]}, "description": "Seat (as in the result's seats, BTN = BU) -> model name or profile."},
+                    "seats": {"type": "object", "additionalProperties": {"type": ["string", "object", "null"]}, "description": "Seat (as in the result's seats; UTG, UTG+1 and BU are taken too) -> model name or profile."},
                     "hero": {"type": "string", "description": "The seat that exploits the models (needed for the trust readout)."},
                     "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "Trust the read; leave out for the locked solve."},
                     "dir": {"type": "string", "description": "The models folder."},

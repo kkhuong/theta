@@ -87,7 +87,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
 }
 
 /// Position names in action order.
-pub use theta_preflop::positions::seat_names;
+pub(crate) use theta_preflop::named::seats_of;
 
 /// One action of a decision: label, how often it is taken, the range and
 /// (with `full`) the frequency of every hand class. Appends a line to `text`.
@@ -487,7 +487,7 @@ impl ReportArgs {
 pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_settings: &Value, cancelled: bool) -> Result<Output, String> {
     let view = a.options();
     let n = solver.setup.players();
-    let seats = seat_names(n, solver.setup.skip_sb);
+    let seats = seats_of(&solver.setup, theta_preflop::compat::mode());
     let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
     theta_runtime::gains::worst_gain(&exploit)?;
@@ -582,7 +582,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
 
 #[cfg(test)]
 mod tests {
-    use super::seat_names;
+    use theta_preflop::positions::seat_names;
 
     #[test]
     fn seats() {

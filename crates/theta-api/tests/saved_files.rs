@@ -11,6 +11,27 @@ fn call(op: &str, args: &Value) -> Result<Value, String> {
     cfr_inside::call(op, args).map(|o| o.json)
 }
 
+/// An answer from before 2027-01-01, whose seats were UTG, UTG+1, BU: they have the names of the mode now (ours, or HRC's).
+fn with_todays_names(answer: &Value) -> Value {
+    fn rename(v: &mut Value, old: &[String], ours: &[String]) {
+        match v {
+            Value::String(s) => if let Some(i) = old.iter().position(|o| o == s) { *s = ours[i].clone() },
+            Value::Array(list) => list.iter_mut().for_each(|x| rename(x, old, ours)),
+            Value::Object(map) => *map = std::mem::take(map).into_iter().map(|(k, mut x)| {
+                rename(&mut x, old, ours);
+                (old.iter().position(|o| *o == k).map_or(k, |i| ours[i].clone()), x)
+            }).collect(),
+            _ => {}
+        }
+    }
+    let mut answer = answer.clone();
+    let Some(n) = answer["seats"].as_array().map(Vec::len) else { return answer };
+    use theta_preflop::{compat, named::shown_names, positions::seat_names};
+    let dead_sb = !answer["seats"].as_array().unwrap().contains(&json!("SB"));
+    rename(&mut answer, &seat_names(n, dead_sb), &shown_names(n, dead_sb, compat::mode()));
+    answer
+}
+
 /// The first place two answers differ: numbers by more than a rounding.
 fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
     match (a, b) {
@@ -71,7 +92,7 @@ fn files_of_earlier_days_open_and_say_the_same() {
                 }
             }
             match call(op, &args) {
-                Ok(now) => wrong.extend(differ(&about["answer"], &now, "").map(|d| format!("{name}{d}"))),
+                Ok(now) => wrong.extend(differ(&with_todays_names(&about["answer"]), &now, "").map(|d| format!("{name}{d}"))),
                 Err(e) => wrong.push(format!("{name}: {e}")),
             }
         }

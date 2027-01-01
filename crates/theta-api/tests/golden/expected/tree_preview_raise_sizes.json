@@ -9,7 +9,7 @@
           "LJ",
           "HJ",
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -70,7 +70,7 @@
         ],
         "decisions": {
           "$array_len": 2122,
-          "$sha": "6b5c54ffa3c4b5b7",
+          "$sha": "0f8633cbda3b9685",
           "$sample": [
             {
               "i": 0,
@@ -240,7 +240,7 @@
           "LJ",
           "HJ",
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -301,7 +301,7 @@
         ],
         "decisions": {
           "$array_len": 2122,
-          "$sha": "6bdf9c82915d43c5",
+          "$sha": "48a36a350d38595b",
           "$sample": [
             {
               "i": 0,
@@ -471,7 +471,7 @@
           "LJ",
           "HJ",
           "CO",
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -532,7 +532,7 @@
         ],
         "decisions": {
           "$array_len": 2122,
-          "$sha": "ee01fe4866dfa6d7",
+          "$sha": "d454902c0fc53fe1",
           "$sample": [
             {
               "i": 0,

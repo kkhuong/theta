@@ -55,7 +55,7 @@ fn assert_refused(what: &str, out: Result<theta_api::Output, String>, seats: [&s
     for seat in seats {
         assert!(error.contains(&format!("{seat} (AA ")), "{what}, {seat}: {error}");
     }
-    for seat in ["UTG", "BU", "SB", "BB"] {
+    for seat in ["BTN", "SB", "BB"] {
         assert!(!error.contains(seat), "{what} names {seat}: {error}");
     }
 }
