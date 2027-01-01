@@ -16,6 +16,7 @@
 //!
 //! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update uses no theta crate).
 
+use crate::error::Error;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -291,10 +292,10 @@ fn linked(path: &Path) -> Option<PathBuf> {
 }
 
 /// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
-pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), String> {
+pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), Error> {
     let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
     if there && !overwrite {
-        return Err(format!("{} exists already; give \"overwrite\": true to replace it", path.display()));
+        return Err(crate::fault::said::file_there().error(format!("{} exists already; give \"overwrite\": true to replace it", path.display())));
     }
     Ok(())
 }
@@ -372,13 +373,13 @@ fn turn_name(path: &Path) -> u64 {
 /// Reads `path` (None: it is not there), has `edit` say what it holds from now on, and writes that whole; None: it stays as it is. Nobody else changes it
 /// meanwhile ([`Turn`]), so two changes at once are both in it. `edit` refuses a file it does not know, and nothing is written then. It must not change
 /// the same file again itself.
-pub fn change<R>(path: &Path, edit: impl FnOnce(Option<&[u8]>) -> Result<(Option<Vec<u8>>, R), String>) -> Result<R, String> {
-    let said = |e: std::io::Error| format!("{}: {e}", path.display());
+pub fn change<R, E: From<Error>>(path: &Path, edit: impl FnOnce(Option<&[u8]>) -> Result<(Option<Vec<u8>>, R), E>) -> Result<R, E> {
+    let said = |e: std::io::Error| Error::from(e).context(path.display());
     let _turn = Turn::at(path).map_err(said)?;
     let old = match std::fs::read(path) {
         Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(said(e)),
+        Err(e) => return Err(said(e).into()),
     };
     let (new, out) = edit(old.as_deref())?;
     if let Some(new) = new {
@@ -634,10 +635,10 @@ mod tests {
             |e| e.to_string(),
             |out| {
                 out.write_all(b"half").unwrap();
-                Err("stopped".to_string())
+                Err("stopped".into())
             },
         );
-        assert_eq!(failed.unwrap_err(), "stopped");
+        assert_eq!(failed.unwrap_err().to_string(), "stopped");
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         // So does a rename that cannot be done (a folder is in the way), without waiting.
         std::fs::create_dir(dir.join("folder")).unwrap();

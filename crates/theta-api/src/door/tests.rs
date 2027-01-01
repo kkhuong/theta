@@ -2,7 +2,7 @@ use super::*;
 use serde_json::json;
 
 fn refused(operation: &str, args: Value) -> String {
-    enter(operation, &args).map(|_| ()).expect_err(&format!("{operation} takes {args}"))
+    enter(operation, &args).map(|_| ()).expect_err(&format!("{operation} takes {args}")).to_string()
 }
 
 /// Every number of every operation says what it may be and its unit: a new field is added to the table, or has its range in its schema.
@@ -102,7 +102,7 @@ fn a_file_is_written_over_only_when_it_is_said() {
             enter(operation, &inside.map_or(file.clone(), |inside| json!({inside: file}))).map(Cow::into_owned)
         };
         let why = ask(&text, None).unwrap_err();
-        assert!(why.contains("exists already; give \"overwrite\": true"), "{operation}: {why}");
+        assert!(why.to_string().contains("exists already; give \"overwrite\": true"), "{operation}: {why}");
         assert!(ask(&text, Some(false)).is_err(), "{operation}");
         assert_eq!(ask(&solve, None).is_ok(), over_a_save, "{operation}");
         for free in [empty.clone(), dir.file("new.theta")] {

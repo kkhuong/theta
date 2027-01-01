@@ -10,6 +10,8 @@
 //! updates: player 0's pass, then player 1's, each reading the other's updated strategy) adds those into a delta
 //! buffer and applies it, with the variant's discount, when the pass ends.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::game::{RNode, RefGame};
 use crate::solver::Game;
 
@@ -20,13 +22,13 @@ pub struct Profile(pub Vec<Vec<f64>>);
 impl Profile {
     /// The engine's average strategies at every decision (what `Game::strategy_at` reads; nodelocked hands play their
     /// locked rows).
-    pub fn from_game(rg: &RefGame, g: &Game) -> Result<Profile, String> {
+    pub fn from_game(rg: &RefGame, g: &Game) -> Result<Profile, Error> {
         let mut out = vec![vec![]; rg.nodes.len()];
         for (i, n) in rg.nodes.iter().enumerate() {
             if let RNode::Act { player, kids, .. } = n {
                 let (p, s) = g.strategy_at(&rg.paths[i])?;
                 if p != *player || s.len() != kids.len() * rg.hands[p].len() {
-                    return Err(format!("strategy shape mismatch at {}", rg.paths[i]));
+                    return Err(err!("strategy shape mismatch at {}", rg.paths[i]));
                 }
                 out[i] = s.iter().map(|&x| x as f64).collect();
             }

@@ -14,19 +14,21 @@
 //!
 //! [`inject`] makes a chosen step fail, for the tests of this crate and of the layers above.
 
+use crate::err;
+use crate::error::Error;
 use std::cell::Cell;
 
 /// The mark: a quiet NaN with a payload.
 pub const UNWRITTEN: f32 = f32::from_bits(0x7FC0_DEAD);
 
 /// Checks values a step must have written (`what`: whose, for the message).
-pub fn written(values: &[f32], what: &str) -> Result<(), String> {
+pub fn written(values: &[f32], what: &str) -> Result<(), Error> {
     match values.iter().find(|x| !x.is_finite()) {
         None => Ok(()),
-        Some(x) if x.to_bits() == UNWRITTEN.to_bits() => Err(format!(
+        Some(x) if x.to_bits() == UNWRITTEN.to_bits() => Err(err!(
             "the GPU did not run its work: {what} were never written"
         )),
-        Some(x) => Err(format!("the GPU gave {what} that are not numbers ({x})")),
+        Some(x) => Err(err!("the GPU gave {what} that are not numbers ({x})")),
     }
 }
 
@@ -41,21 +43,21 @@ pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), DeviceError> {
     if guard.len() == GUARD && guard.iter().all(|&w| w == GUARD_WORD) {
         return Ok(());
     }
-    Err(DeviceError::PastEnd(format!(
+    Err(DeviceError::PastEnd(err!(
         "the kernel wrote past the end of its buffer `{what}`"
     )))
 }
 
-/// Why a device gave no answer, told apart where a caller goes on differently; each with its text. A function that only passes it on may
-/// give a `String`: `?` makes one of it.
+/// Why a device gave no answer, told apart where a caller goes on differently; each with its error. A function that only passes it on
+/// gives an [`Error`]: `?` makes one of it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DeviceError {
     /// The device has no room ([`DeviceError::no_memory`]): it passes when others give theirs back.
-    NoMemory(String),
+    NoMemory(Error),
     /// [`guard_holds`]: the device ran the work and did something else with it, which trying again does not cure.
-    PastEnd(String),
+    PastEnd(Error),
     /// Anything else: lost, refused, a panic of its runtime.
-    Other(String),
+    Other(Error),
 }
 
 /// The words for a device without room.
@@ -64,15 +66,16 @@ pub const NO_MEMORY: &str = "not enough memory on the GPU";
 impl DeviceError {
     /// `said`: the device's own words.
     pub fn no_memory(said: &str) -> DeviceError {
-        DeviceError::NoMemory(format!("CubeCL: {NO_MEMORY} ({said})"))
+        DeviceError::NoMemory(err!("CubeCL: {NO_MEMORY} ({said})"))
     }
 
     /// The same error with `more` behind its text.
     pub fn and(self, more: &str) -> DeviceError {
+        let longer = |e: Error| e.reworded(|e| format!("{e}{more}"));
         match self {
-            DeviceError::NoMemory(e) => DeviceError::NoMemory(e + more),
-            DeviceError::PastEnd(e) => DeviceError::PastEnd(e + more),
-            DeviceError::Other(e) => DeviceError::Other(e + more),
+            DeviceError::NoMemory(e) => DeviceError::NoMemory(longer(e)),
+            DeviceError::PastEnd(e) => DeviceError::PastEnd(longer(e)),
+            DeviceError::Other(e) => DeviceError::Other(longer(e)),
         }
     }
 }
@@ -80,24 +83,25 @@ impl DeviceError {
 impl std::fmt::Display for DeviceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (DeviceError::NoMemory(e) | DeviceError::PastEnd(e) | DeviceError::Other(e)) = self;
-        f.write_str(e)
+        write!(f, "{e}")
     }
 }
 
-impl From<String> for DeviceError {
-    fn from(e: String) -> DeviceError {
+impl From<Error> for DeviceError {
+    fn from(e: Error) -> DeviceError {
         DeviceError::Other(e)
     }
 }
 
-impl From<&str> for DeviceError {
-    fn from(e: &str) -> DeviceError {
+impl From<&'static str> for DeviceError {
+    #[track_caller]
+    fn from(e: &'static str) -> DeviceError {
         DeviceError::Other(e.into())
     }
 }
 
-impl From<DeviceError> for String {
-    fn from(e: DeviceError) -> String {
+impl From<DeviceError> for Error {
+    fn from(e: DeviceError) -> Error {
         let (DeviceError::NoMemory(e) | DeviceError::PastEnd(e) | DeviceError::Other(e)) = e;
         e
     }
@@ -149,11 +153,11 @@ pub fn next() -> Option<Fault> {
 }
 
 /// The injected failure of a copy back into the game, if one is due.
-pub fn copy_back() -> Result<(), String> {
+pub fn copy_back() -> Result<(), Error> {
     NEXT.with(|n| match n.get() {
         Some((0, Fault::CopyBack)) => {
             n.set(None);
-            Err(format!("the GPU's rows could not be read: {INJECTED}"))
+            Err(err!("the GPU's rows could not be read: {INJECTED}"))
         }
         _ => Ok(()),
     })
@@ -171,13 +175,13 @@ mod tests {
         assert!(written(&[0.0, -3.5, 1e30], "x").is_ok());
         assert!(written(&[], "x").is_ok());
         assert!(written(&[1.0, UNWRITTEN], "x")
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("never written"));
         assert!(written(&[1.0, f32::NAN], "x")
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("not numbers"));
         assert!(written(&[f32::INFINITY], "x")
-            .unwrap_err()
+            .unwrap_err().to_string()
             .contains("not numbers"));
     }
 

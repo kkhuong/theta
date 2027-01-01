@@ -3,14 +3,14 @@
 //! text stays what it was, and the app's model of an error (`web/app/js/problem.js`) shows them, run in node.
 
 use serde_json::{json, Value};
-use std::net::SocketAddr;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
 use theta_server::http::HttpServer;
 
 mod common;
+mod spot;
 use common::ask;
+use spot::{wait, with};
 
 /// An error's text without the memory free at that moment ("13667 MB available"), which moves between two calls.
 fn steady(text: &str) -> String {
@@ -38,28 +38,6 @@ fn readable(e: &Value) {
             assert!(!s.contains(code), "{code} in {k}: {s}");
         }
     }
-}
-
-fn river() -> Value {
-    json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 97, "oop_range": "AK,QQ,88", "ip_range": "KQ,JJ,99", "threads": 2,
-           "max_iterations": 20, "bets": {"river": {"bet": "75"}}})
-}
-
-fn with(key: &str, value: Value) -> Value {
-    let mut v = river();
-    v[key] = value;
-    v
-}
-
-fn wait(addr: SocketAddr, path: &str, busy: &[&str]) -> Value {
-    for _ in 0..600 {
-        let v = ask(addr, "GET", path, &Value::Null).1;
-        if !busy.contains(&v["state"].as_str().unwrap()) {
-            return v;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("{path} never ended");
 }
 
 #[test]
@@ -348,7 +326,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
         (
             "nash",
             nash(json!({"equity": {"model": "fgs", "payouts": [50, 30], "depth": 99}})),
-            "value",
+            "fgs_depth",
             "equity.depth",
             "at most 20",
         ),

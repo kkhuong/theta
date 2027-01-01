@@ -6,6 +6,8 @@
 
 mod common;
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use common::Rng;
 use rayon::prelude::*;
 use theta_postflop::cards::{card_str, parse_board};
@@ -477,7 +479,7 @@ struct Seen {
 }
 
 /// One random spot, its reduced tree and its full one, a few lines each. `Err` when a split is not the definition's.
-fn spot(seed: u64) -> Result<Vec<Seen>, String> {
+fn spot(seed: u64) -> Result<Vec<Seen>, Error> {
     let mut r = Rng(0x51C6_4F1B_9D2A_7E35 ^ (seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let (board, ranges) = (*r.pick(&BOARDS), *r.pick(&RANGES));
     let mut c = TreeConfig {
@@ -577,7 +579,7 @@ fn spot(seed: u64) -> Result<Vec<Seen>, String> {
             for target in 1..na {
                 let w = g
                     .why(&path, Some(target - 1), Some(target), &groups)
-                    .map_err(|e| format!("{text}, {path}: {e}"))?;
+                    .context(format_args!("{text}, {path}"))?;
                 let twins = g.is_isomorphic();
                 let (off, n, what) = worst(
                     g,
@@ -586,7 +588,7 @@ fn spot(seed: u64) -> Result<Vec<Seen>, String> {
                     c.pot,
                 );
                 if n > 0 && off > 2e-3 {
-                    return Err(format!(
+                    return Err(err!(
                         "{text}, {path} action {target}, {} tree: {what}",
                         ["reduced", "full"][which]
                     ));
@@ -633,8 +635,8 @@ fn the_split_is_its_definition() {
     let from = env("WHY_FROM").unwrap_or(0);
     let list: Vec<u64> = env("WHY_SPOTS").map_or(SPOTS.to_vec(), |n| (from..from + n).collect());
     let n = list.len();
-    let all: Vec<Result<Vec<Seen>, String>> = list.into_par_iter().map(spot).collect();
-    let bad: Vec<&String> = all.iter().filter_map(|x| x.as_ref().err()).collect();
+    let all: Vec<Result<Vec<Seen>, Error>> = list.into_par_iter().map(spot).collect();
+    let bad: Vec<String> = all.iter().filter_map(|x| Some(x.as_ref().err()?.to_string())).collect();
     assert!(
         bad.is_empty(),
         "{} of {n} spots:\n{}",

@@ -171,7 +171,7 @@ fn store_path() -> Option<PathBuf> {
 }
 
 /// Looks at the file as it is now, and has `edit` change it (true: it did).
-fn exchange<R>(q: &mut Queue, edit: impl FnOnce(&mut Stored) -> (bool, R)) -> Result<R, String> {
+fn exchange<R>(q: &mut Queue, edit: impl FnOnce(&mut Stored) -> (bool, R)) -> Result<R, theta_runtime::error::Error> {
     let Some(path) = q.file.clone() else { return Ok(edit(&mut q.stored).1) };
     let (stored, trouble, out) = theta_runtime::files::change(&path, |old| {
         let (mut stored, wrong) = old.map_or_else(Default::default, read_stored);
@@ -185,7 +185,7 @@ fn exchange<R>(q: &mut Queue, edit: impl FnOnce(&mut Stored) -> (bool, R)) -> Re
         };
         let (changed, out) = edit(&mut stored);
         let new = (changed || trouble.is_some()).then(|| serde_json::to_vec_pretty(&stored)).transpose().map_err(|e| e.to_string())?;
-        Ok((new, (stored, trouble, out)))
+        Ok::<_, String>((new, (stored, trouble, out)))
     })?;
     q.stored = stored;
     q.trouble = trouble.or(q.trouble.take());

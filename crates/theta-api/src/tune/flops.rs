@@ -78,7 +78,7 @@ fn batch(spot: &FlopSpot, path: &str, at: Target, stop: &std::sync::atomic::Atom
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             return Err("stopped".to_string());
         }
-        theta_postflop::realize::solve_flop_evs_on(d, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], at.pct, at.max_it, payoff).map(|s| (s.evs, s.device == FlopDevice::Gpu))
+        theta_postflop::realize::solve_flop_evs_on(d, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], at.pct, at.max_it, payoff).map(|s| (s.evs, s.device == FlopDevice::Gpu)).map_err(String::from)
     };
     let t = std::time::Instant::now();
     if path == "gpu" {
@@ -98,7 +98,7 @@ fn batch(spot: &FlopSpot, path: &str, at: Target, stop: &std::sync::atomic::Atom
         let d = if w == Worker::Gpu { FlopDevice::Gpu } else { FlopDevice::Cpu };
         match pool.install(|| solve(k, d)) {
             Ok(x) => Job::Done(x),
-            Err(e) => Job::Failed(e),
+            Err(e) => Job::Failed(e.into()),
         }
     }, |_| {});
     let secs = t.elapsed().as_secs_f64();
@@ -157,7 +157,7 @@ fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs], stop: &std::sync::atomic::A
 pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
     let (b, r) = (bets(), ranges());
     let class = |s: &FlopSpot| theta_postflop::flop_device::class(s.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], s.icm.is_some(), ROUNDS.pct).map(|c| c.key());
-    if profile == Profile::Quick { Ok(vec![]) } else { spots(profile).iter().map(class).collect() }
+    if profile == Profile::Quick { Ok(vec![]) } else { Ok(spots(profile).iter().map(class).collect::<Result<_, theta_runtime::error::Error>>()?) }
 }
 
 /// Measures the flop classes and adds them to the device table (`device`): see the module documentation.

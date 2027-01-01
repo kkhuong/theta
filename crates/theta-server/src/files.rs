@@ -21,6 +21,8 @@
 //! and its temporary files to `tmp` inside it (`TMPDIR`). [`confine_to`] sets it up; without it
 //! (the library used on its own, as the tests do) nothing is confined.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -57,14 +59,14 @@ pub fn default_root() -> PathBuf {
 /// Confines the server to `dir`: creates it with `work` and `tmp` in it, points the temporary
 /// directory of the process (and of the programs it starts) at `tmp`, and from then on refuses
 /// files outside it. Call it before any thread starts. Returns the root as it is on disk.
-pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
+pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, Error> {
     let dir = dir.into();
-    let dir = if dir.is_absolute() { dir } else { std::env::current_dir().map_err(|e| e.to_string())?.join(dir) };
+    let dir = if dir.is_absolute() { dir } else { std::env::current_dir()?.join(dir) };
     for sub in ["", "work", "tmp"] {
         let at = dir.join(sub);
-        std::fs::create_dir_all(&at).map_err(|e| format!("cannot create {}: {e}", at.display()))?;
+        std::fs::create_dir_all(&at).context(format_args!("cannot create {}", at.display()))?;
     }
-    let root = theta_runtime::tempdir::canonical(&dir).map_err(|e| format!("cannot open {}: {e}", dir.display()))?;
+    let root = theta_runtime::tempdir::canonical(&dir).context(format_args!("cannot open {}", dir.display()))?;
     // SAFETY of set_var: called from main before the server starts its threads.
     std::env::set_var("TMPDIR", root.join("tmp"));
     std::env::set_var("TMP", root.join("tmp"));
@@ -73,7 +75,11 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
     *workspace_cell().lock().unwrap() = Some(root.clone());
     clear_old_work(&root.join("work"), LEFT_FOR);
     // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
-    theta_api::postflop::set_path_guard(|path: &str| allowed(path).and_then(|at| not_among_pages_files(&at).map(|()| at)));
+    theta_api::postflop::set_path_guard(|path: &str| {
+        let at = allowed(path)?;
+        not_among_pages_files(&at)?;
+        Ok(at)
+    });
     Ok(root)
 }
 
@@ -100,7 +106,7 @@ fn own_work_file(name: &str) -> bool {
 
 /// Refuses to write a person's file into [`open_dir`], where it would be cleared away: only a new file with a page's own name goes there.
 /// (Replacing one of them would give a person's save a page's name.)
-fn for_pages_only(path: &Path) -> Result<(), String> {
+fn for_pages_only(path: &Path) -> Result<(), Error> {
     let own = path.file_name().is_some_and(|n| own_work_file(&n.to_string_lossy()));
     let new = std::fs::symlink_metadata(path).is_err();
     if own && new { Ok(()) } else { not_among_pages_files(path) }
@@ -108,13 +114,13 @@ fn for_pages_only(path: &Path) -> Result<(), String> {
 
 /// Refuses any file in [`open_dir`]. Both are compared as they really are: the folder may be a link, or be written `Work/Open` on a disk that
 /// takes that for the same.
-fn not_among_pages_files(path: &Path) -> Result<(), String> {
+fn not_among_pages_files(path: &Path) -> Result<(), Error> {
     let Some(root) = root() else { return Ok(()) };
     let open = open_dir(&root.join("work"));
     if !resolve(path, &root).starts_with(resolve(&open, &root)) {
         return Ok(());
     }
-    Err(format!("{} is Theta's own folder for solves nobody saved, and it is cleared. Save in another folder.", open.display()))
+    Err(err!("{} is Theta's own folder for solves nobody saved, and it is cleared. Save in another folder.", open.display()))
 }
 
 /// Removes the 3-way page's own files ([`open_dir`], [`own_work_file`]: both) not written for `age`.
@@ -223,7 +229,7 @@ const MAX_GRANTS: usize = 4096;
 
 /// Lets a confined server use a directory outside its root (with everything in it), as the
 /// desktop app does for its Sims folder. `path` must be absolute; returns it as resolved.
-pub fn grant_dir(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+pub fn grant_dir(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
     grant(path.as_ref(), true)
 }
 
@@ -231,17 +237,17 @@ pub fn grant_dir(path: impl AsRef<Path>) -> Result<PathBuf, String> {
 /// `FILE.*`): the desktop app grants each file the user picked in the system's Open or Save
 /// panel, dropped on the window or opened from Finder / Explorer. `path` must be absolute; the
 /// file need not exist yet. Returns it as resolved.
-pub fn grant_file(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+pub fn grant_file(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
     grant(path.as_ref(), false)
 }
 
-fn grant(path: &Path, dir: bool) -> Result<PathBuf, String> {
+fn grant(path: &Path, dir: bool) -> Result<PathBuf, Error> {
     if !path.is_absolute() {
-        return Err(format!("{} is not an absolute path", path.display()));
+        return Err(err!("{} is not an absolute path", path.display()));
     }
     let resolved = resolve(path, Path::new("/"));
     if resolved.parent().is_none() {
-        return Err(format!("{} is a whole disk", path.display()));
+        return Err(err!("{} is a whole disk", path.display()));
     }
     let grant = if dir { Grant::Dir(resolved.clone()) } else { Grant::File(resolved.clone()) };
     let mut list = granted_cell().lock().unwrap();
@@ -277,14 +283,14 @@ fn is_granted(resolved: &Path) -> bool {
 /// `path` if the server may use it: inside the root (relative paths are taken from the root),
 /// or covered by a grant of the desktop app ([`grant_dir`], [`grant_file`]), links followed.
 /// Unconfined, any path.
-pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, Error> {
     let path = path.as_ref();
     let Some(root) = root() else { return Ok(path.to_path_buf()) };
     let resolved = resolve(path, &root);
     if resolved.starts_with(&root) || is_granted(&resolved) {
         Ok(resolved)
     } else {
-        Err(theta_runtime::fault::said::file_outside(&root.display().to_string()).text(format!("{} is outside {}, the only directory this server uses", path.display(), root.display())))
+        Err(theta_runtime::fault::said::file_outside(&root.display().to_string()).error(format!("{} is outside {}, the only directory this server uses", path.display(), root.display())))
     }
 }
 
@@ -326,17 +332,17 @@ fn kind(op: &str, key: &str, value: &Value) -> Kind {
 /// file that was checked; an absolute path without `..` is left as given, so that the paths a
 /// client sees in answers are the ones it sent. Values that are not files (`"builtin"`, a live
 /// session `"live:<id>"`) pass unchanged.
-pub fn confine_request(value: Value) -> Result<Value, String> {
+pub fn confine_request(value: Value) -> Result<Value, Error> {
     confine_operation("", value)
 }
 
 /// [`confine_request`] for the arguments of operation `op` (some keys hold a name for one operation and a file
 /// for the others).
-pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
+pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, Error> {
     if root().is_none() {
         return Ok(value);
     }
-    fn confine(inner: &mut Value) -> Result<(), String> {
+    fn confine(inner: &mut Value) -> Result<(), Error> {
         let Value::String(text) = &*inner else { return Ok(()) };
         if text.is_empty() || text == "builtin" || text.starts_with("live:") {
             return Ok(());
@@ -350,7 +356,7 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
         }
         Ok(())
     }
-    fn walk(op: &str, value: &mut Value) -> Result<(), String> {
+    fn walk(op: &str, value: &mut Value) -> Result<(), Error> {
         match value {
             Value::Object(map) => {
                 for (key, inner) in map.iter_mut() {
@@ -387,8 +393,8 @@ pub enum Answer {
     MethodNotAllowed(&'static str),
 }
 
-fn error(status: u16, message: impl Into<String>) -> Answer {
-    Answer::Json(status, json!({"error": message.into()}))
+fn error(status: u16, error: impl Into<Error>) -> Answer {
+    Answer::Json(status, error.into().json())
 }
 
 fn text(path: &Path) -> String {
@@ -434,7 +440,7 @@ fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
     struct Named {
         path: Option<String>,
     }
-    let Named { path } = theta_runtime::words::body(body).map_err(|e| error(400, format!("the request body is not {{\"path\": \"...\"}}: {e}")))?;
+    let Named { path } = theta_runtime::words::body(body).map_err(|e| error(400, e.context("the request body is not {\"path\": \"...\"}")))?;
     match path {
         Some(path) if !path.is_empty() => allowed(&path).map_err(|m| error(403, m)),
         _ => Err(error(400, "\"path\" is missing")),

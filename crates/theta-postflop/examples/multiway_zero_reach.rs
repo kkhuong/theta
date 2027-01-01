@@ -5,6 +5,7 @@
 //! single-raised flop with narrow ranges). Prints each player's best-response gain (chips) and their sum in % of the
 //! pot every `every` iterations, and the solve's seconds per iteration (the checks excluded).
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use std::time::Instant;
 use theta_cards::combo_range::ComboRange;
@@ -16,7 +17,7 @@ use theta_postflop::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
 
 struct ChipEv;
 impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {

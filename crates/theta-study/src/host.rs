@@ -18,7 +18,7 @@ pub trait Host: Send + Sync {
     fn call(&self, operation: &str, args: &Value) -> Result<Output, String>;
     /// Whether an operation takes these arguments, without running it: for work that is put off ([`crate::report_queue`], [`crate::packs`]), so that what
     /// is wrong is said at once and not hours later.
-    fn check(&self, operation: &str, args: &Value) -> Result<(), String>;
+    fn check(&self, operation: &str, args: &Value) -> Result<(), theta_runtime::error::Error>;
     /// The preflop line to a node of a solved Monte Carlo hand (`file` a saved hand or `"live:<id>"`, `node` a
     /// decision, `action` one of its actions), for `postflop_solve`'s `bunching.from_preflop`: the line's steps,
     /// the players' seat names and the line as text.
@@ -66,7 +66,7 @@ pub fn call(operation: &str, args: &Value) -> Result<Output, String> {
 }
 
 /// See [`Host::check`].
-pub fn check(operation: &str, args: &Value) -> Result<(), String> {
+pub fn check(operation: &str, args: &Value) -> Result<(), theta_runtime::error::Error> {
     host()?.check(operation, args)
 }
 

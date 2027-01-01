@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use theta_runtime::error::Error;
 use theta_runtime::fault::{said, Fault};
 
 /// On a list of prizes: from first place down, none larger than the one before it.
@@ -60,11 +61,11 @@ fn schema_of(operation: &str) -> Option<&'static Value> {
 }
 
 /// `args` as the operation reads them, or why it does not take them. (An operation nobody knows is refused where it is looked up.)
-pub(crate) fn enter<'a>(operation: &str, args: &'a Value) -> Result<Cow<'a, Value>, String> {
+pub(crate) fn enter<'a>(operation: &str, args: &'a Value) -> Result<Cow<'a, Value>, Error> {
     enter_at(operation, args, &Place::root())
 }
 
-fn enter_at<'a>(operation: &str, args: &'a Value, place: &Place) -> Result<Cow<'a, Value>, String> {
+fn enter_at<'a>(operation: &str, args: &'a Value, place: &Place) -> Result<Cow<'a, Value>, Error> {
     let Some(schema) = schema_of(operation) else { return Ok(Cow::Borrowed(args)) };
     let mut args = if has_null(args, schema) { Cow::Owned(without_null(args, schema)) } else { Cow::Borrowed(args) };
     if names_home(&args) {
@@ -166,11 +167,11 @@ impl<'a> Place<'a> {
         }
     }
 
-    /// The name of the field it belongs to, without positions.
-    fn leaf(&self) -> &str {
+    /// The field it belongs to, without positions in its list.
+    fn leaf(&self) -> String {
         match self.above {
             Some(above) if self.name.bytes().all(|b| b.is_ascii_digit()) => above.leaf(),
-            _ => &self.name,
+            _ => self.field(),
         }
     }
 }
@@ -178,6 +179,7 @@ impl<'a> Place<'a> {
 /// What a value is not.
 struct Refusal {
     field: String,
+    /// The field without positions in lists at its end.
     leaf: String,
     /// "must be at least 0, not -1".
     what: String,
@@ -185,7 +187,7 @@ struct Refusal {
 
 impl Refusal {
     fn new(place: &Place, what: String) -> Self {
-        Refusal { field: place.field(), leaf: place.leaf().to_string(), what }
+        Refusal { field: place.field(), leaf: place.leaf(), what }
     }
 
     /// A value of another kind than `kinds`.
@@ -195,10 +197,10 @@ impl Refusal {
         Refusal::new(place, what)
     }
 
-    fn said(self) -> String {
+    fn said(self) -> Error {
         let name = if self.field.is_empty() { "the arguments" } else { &self.field };
         let text = format!("{name} {}", self.what);
-        self.fault().field(self.field).text(text)
+        self.fault().field(self.field).error(text)
     }
 
     /// A field a person knows by another sentence has that one.
@@ -212,8 +214,11 @@ impl Refusal {
             (&["ante"], |field| said::ante(field)),
             (&["payouts", "prizes"], |field| said::payouts(field)),
             (&["fraction"], |_| said::rake()),
+            (&["equity.depth"], |_| said::fgs_depth()),
         ];
-        KNOWN.iter().find(|k| k.0.contains(&self.leaf.as_str())).map_or_else(|| said::value(&self.leaf, &self.what), |k| k.1(&self.field))
+        let is = |name: &&str| self.leaf.strip_suffix(*name).is_some_and(|above| above.is_empty() || above.ends_with('.'));
+        let name = self.leaf.rsplit('.').next().unwrap_or(&self.leaf);
+        KNOWN.iter().find(|k| k.0.iter().any(is)).map_or_else(|| said::value(name, &self.what), |k| k.1(&self.field))
     }
 }
 
@@ -324,21 +329,15 @@ fn list(l: &[Value], schema: &Value, place: &Place) -> Result<(), Refusal> {
 
 fn in_range(x: f64, v: &Value, schema: &Value, place: &Place) -> Result<(), Refusal> {
     let bound = |name: &str| schema[name].as_f64();
-    let least = match (bound("minimum"), bound("exclusiveMinimum")) {
-        (_, Some(low)) => Some((format!("above {low}"), x > low)),
-        (Some(low), None) => Some((format!("at least {low}"), x >= low)),
-        (None, None) => None,
-    };
-    let most = match (bound("maximum"), bound("exclusiveMaximum")) {
-        (_, Some(high)) => Some((format!("below {high}"), x < high)),
-        (Some(high), None) => Some((format!("at most {high}"), x <= high)),
-        (None, None) => None,
-    };
-    let bounds: Vec<(String, bool)> = least.into_iter().chain(most).collect();
-    if bounds.iter().all(|b| b.1) {
+    type Holds = fn(&f64, &f64) -> bool;
+    const BOUNDS: [(&str, &str, Holds); 4] = [
+        ("exclusiveMinimum", "above", f64::gt), ("minimum", "at least", f64::ge), ("exclusiveMaximum", "below", f64::lt), ("maximum", "at most", f64::le),
+    ];
+    let bounds = || BOUNDS.iter().filter_map(|(name, words, holds)| Some((words, bound(name)?, holds)));
+    if bounds().all(|(_, end, holds)| holds(&x, &end)) {
         return Ok(());
     }
-    let words: Vec<String> = bounds.into_iter().map(|b| b.0).collect();
+    let words: Vec<String> = bounds().map(|(words, end, _)| format!("{words} {end}")).collect();
     Err(Refusal::new(place, format!("must be {}, not {v}", words.join(" and "))))
 }
 

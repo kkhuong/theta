@@ -4390,6 +4390,7 @@ dependencies = [
  "theta-api",
  "theta-preflop",
  "theta-runtime",
+ "theta-server",
  "theta-update",
 ]
 
@@ -4548,6 +4549,7 @@ dependencies = [
  "rquickjs",
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]

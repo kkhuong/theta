@@ -4,6 +4,7 @@
 //! The frame: per hand 64-bit little-endian words: the number of players, 1 where nobody posts the small blind, the number of words of the bounties; the
 //! stacks (i64); the bounties (f64); the values (f64). As byte planes: every first byte of the words, then every second, ...
 
+use theta_runtime::error::Error;
 use serde_json::Value;
 use std::io::{Read, Seek};
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use theta_runtime::stored;
 /// The name in the file's words.
 pub const KEY: &str = "next_hands";
 /// As it was read: the values, or why they cannot be.
-pub type Kept = Option<Result<Arc<Known>, String>>;
+pub type Kept = Option<Result<Arc<Known>, Error>>;
 
 /// Where the values lie in the file, and what they were worked out from.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -38,7 +39,7 @@ fn sum(from: &Value, raw: &[u8]) -> String {
 }
 
 /// The frame and the words that say where it lies (`at`). None: more than a frame takes; the file is then one without them.
-pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>, String> {
+pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>, Error> {
     let mut words: Vec<u64> = vec![];
     for h in &known.hands {
         words.extend([h.stacks.len() as u64, u64::from(h.skip_sb), h.bounty.len() as u64]);
@@ -52,7 +53,7 @@ pub(crate) fn packed(known: &Known, at: u64) -> Result<Option<(Vec<u8>, Value)>,
     }
     let stored = stored::pack(&raw, 9)?;
     let words = Words { at, length: stored.len() as u64, unpacked: raw.len() as u64, hands: known.hands.len() as u64, sha256: sum(&known.from, &raw), worked_out_from: known.from.clone() };
-    Ok(Some((stored, serde_json::to_value(words).map_err(|e| e.to_string())?)))
+    Ok(Some((stored, serde_json::to_value(words)?)))
 }
 
 /// FGS's values of the next hands the file holds, where they are this hand's; else what is said of them, and they are worked out again.
@@ -73,7 +74,7 @@ pub(crate) fn read<R: Read + Seek>(words: &Value, reader: &mut R) -> Kept {
     (!words.is_null()).then(|| parse(words, reader).map(Arc::new))
 }
 
-fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, String> {
+fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, Error> {
     let (Words { at, length, unpacked, hands, sha256, worked_out_from: from }, _) = theta_runtime::words::read(words)?;
     // (Unpacked, as words and as lists.)
     stored::fits(unpacked.saturating_mul(4), "")?;
@@ -85,11 +86,7 @@ fn parse<R: Read + Seek>(words: &Value, reader: &mut R) -> Result<Known, String>
     let n = raw.len() / 8;
     let all: Vec<u64> = (0..n).map(|i| u64::from_le_bytes(std::array::from_fn(|b| raw[b * n + i]))).collect();
     let mut rest = &all[..];
-    let mut take = |n: u64| -> Result<&[u64], String> {
-        let (head, tail) = usize::try_from(n).ok().and_then(|n| rest.split_at_checked(n)).ok_or("they end early")?;
-        rest = tail;
-        Ok(head)
-    };
+    let mut take = |n: u64| usize::try_from(n).ok().and_then(|n| stored::take(&mut rest, n)).ok_or("they end early");
     let mut out = vec![];
     for _ in 0..hands {
         let &[players, dead, bounties] = take(3)? else { return Err("they end early".into()) };

@@ -16,6 +16,7 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
+use super::lock::is_card;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind as Does};
 use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
@@ -189,11 +190,6 @@ fn street_walk(spot: &mut Spot, start: &str, limit: usize) -> Result<Vec<(String
         }
     }
     Ok(out)
-}
-
-fn is_card(t: &str) -> bool {
-    let b = t.as_bytes();
-    b.len() == 2 && b"23456789TJQKA".contains(&b[0].to_ascii_uppercase()) && b"cdhs".contains(&b[1])
 }
 
 /// The start of `path`'s street: the path up to its last card (or the root).

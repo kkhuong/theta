@@ -32,7 +32,6 @@ pub mod play;
 mod play_ops;
 mod study_ops;
 pub mod postflop;
-use theta_runtime::objects::call as parse;
 use theta_study::spots::bunching as postflop_bunching;
 mod review;
 mod selfplay;
@@ -44,6 +43,12 @@ pub mod tune;
 mod viewed;
 
 pub use nash::live;
+
+/// An operation's arguments into their type. (A text until this crate has `Error`.)
+fn parse<T: serde::de::DeserializeOwned>(args: &serde_json::Value) -> Result<T, String> {
+    Ok(theta_runtime::objects::call(args)?)
+}
+
 /// The flop solver theta-api gives theta-preflop's equity realization (`theta_preflop::realize`):
 /// theta-postflop's `realize::solve_flop_evs`. For tools and tests that run realization themselves.
 pub use nash::realize_solve_flop;

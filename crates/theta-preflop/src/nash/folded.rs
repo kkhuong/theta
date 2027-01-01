@@ -71,12 +71,12 @@ impl End {
 }
 
 /// `run` of every job, on [`crate::resources::threads`] threads; each job on one, so the results do not depend on how many.
-pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Result<Vec<T>, String> {
+pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Result<Vec<T>, theta_runtime::error::Error> {
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(jobs.len());
     let stop = crate::interrupt::flag();
     let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
     if threads <= 1 {
-        return jobs.iter().map(|job| crate::interrupt::check().map(|()| run(job))).collect();
+        return jobs.iter().map(|job| { crate::interrupt::check()?; Ok(run(job)) }).collect();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<T>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
@@ -93,7 +93,7 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
     });
     slots
         .into_iter()
-        .map(|s| s.into_inner().unwrap().ok_or_else(|| crate::interrupt::STOPPED.to_string()))
+        .map(|s| s.into_inner().unwrap().ok_or_else(|| crate::interrupt::STOPPED.into()))
         .collect()
 }
 
@@ -101,10 +101,10 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
 fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F], compat: Compat) -> Result<Vec<Arc<Vec<f64>>>, String> {
     let board = bunch::BoardTable::get()?;
     let results = two_way(compat);
-    on_threads(jobs, |folds| {
+    Ok(on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
-    })
+    })?)
 }
 
 impl Solver {

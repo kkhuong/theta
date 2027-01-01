@@ -8,6 +8,7 @@
 //! would hold. A batch of flops (a spot's flops) runs on the shared worker queue (`theta_runtime::workers`): a GPU
 //! worker beside the CPU workers where the class's tuned value is `workers` (or `gpu`).
 
+use theta_runtime::error::Error;
 use crate::realize::{flop_gpu_ready, FlopBets, FlopDevice};
 use crate::range::Range;
 use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
@@ -17,7 +18,7 @@ use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 /// come to the CPU's depends on how far the solve goes (the one-step spread rule of `theta tune`), so a measurement at
 /// the rounds' 2 % says nothing of labels at 0.05 % (that class then runs on the CPU until it is measured).
 #[allow(clippy::too_many_arguments)]
-pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, String> {
+pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, Error> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     // (The very spot that is solved: an estimate of another tree would name another class.)
     let spot = crate::realize::flop_spot(board, pot, eff_stack, Some(bets), ranges, None)?;
@@ -28,7 +29,7 @@ pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets,
 
 /// The decision for a flop solve of `class`: `requested` as `theta_runtime::device::requested` gives it (argument,
 /// `THETA_DEVICE`, auto). No split form for flop solves (device both is refused with the reason, auto decides).
-pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result<Decision, String> {
+pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result<Decision, Error> {
     let ready = flop_gpu_ready();
     let cx = Context {
         gpu_worth_telling: ready.is_ok() && theta_runtime::device::warnings_on(),
@@ -36,7 +37,7 @@ pub fn decide(requested: theta_runtime::device::Wanted, class: &Class) -> Result
         warn_on_refusal: true,
         ..Context::default()
     };
-    let refusals = Refusals { gpu: ready.err(), split: Some("the CPU+GPU split is not on flop solves (device gpu, or GPU workers, run them)".into()) };
+    let refusals = Refusals { gpu: ready.err().map(|e| e.to_string()), split: Some("the CPU+GPU split is not on flop solves (device gpu, or GPU workers, run them)".into()) };
     theta_runtime::device::decide(requested, class, &refusals, &cx)
 }
 
@@ -105,7 +106,7 @@ mod tests {
                     assert_eq!(d.choice, Choice::Cpu);
                     // A build with a GPU kernel says why; one without stays quiet (nothing to tell).
                     if cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")) {
-                        assert!(d.note.unwrap().contains(&why));
+                        assert!(d.note.unwrap().contains(&why.to_string()));
                     }
                 }
             }

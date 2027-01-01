@@ -4,6 +4,7 @@
 //! the same with progressive bounties of 12/4/7/5/5/9, half paid out; mtt: ICM of 21 players elsewhere (15 to 210 chips),
 //! payouts 250 to 15 for 15 places.
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
@@ -13,7 +14,7 @@ use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
 
 struct ChipEv;
 impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -30,7 +31,7 @@ const FIELD_PAYOUTS: [f64; 15] = [250.0, 170.0, 120.0, 90.0, 70.0, 55.0, 45.0, 3
 /// ICM of the table (`pko`: with progressive bounties) or, with a field, of the tournament. `0`: every seat's start stack.
 struct Tournament(Vec<i64>, &'static str);
 impl EndValue for Tournament {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         if self.1 == "mtt" {
             let left: Vec<f64> = end.stacks.iter().filter(|&&s| s > 0).map(|&s| s as f64 / UNIT as f64).collect();
             let mut eq = theta_payout::mtt_de::equities(&FIELD_PAYOUTS, &left, &FIELD)?.into_iter();

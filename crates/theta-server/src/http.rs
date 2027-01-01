@@ -1,6 +1,7 @@
 //! HTTP/JSON API plus the web GUI, which is embedded in the binary.
 //!
-//! - `GET /api/operations` lists the operations with the JSON schema of their arguments.
+//! - `GET /api/operations` lists the operations with the JSON schema of their arguments; `GET /api/operations/<name>`
+//!   gives one of them, `GET /api/operations/<name>.<argument>` one argument, as schema and as text.
 //! - `POST /api/<operation>` with a JSON object returns `{"result": .., "text": ..}`,
 //!   or `{"error": ".."}` with a 4xx status. Beside the text, where theta knows more: `"code"` (stable), `"plain"` (the same
 //!   for a person), `"fix"` (what to do) and `"field"` (the argument at fault); theta-runtime `fault`.
@@ -26,6 +27,8 @@
 //! leaves some of a browser's simultaneous connections unanswered for many
 //! seconds. `tests/http.rs` has the test that showed it.)
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::{run_operation, Failure};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -423,12 +426,14 @@ impl Reply {
         Reply { status, content_type: "application/json", body: value.to_string().into_bytes(), allow: None, attachment: None, location: None }
     }
 
-    fn error(status: u16, message: impl Into<String>) -> Reply {
-        Reply::json(status, &json!({"error": message.into()}))
+    fn error(status: u16, error: impl Into<Error>) -> Reply {
+        let error = error.into();
+        error.log();
+        Reply::json(status, &error.json())
     }
 
     fn method_not_allowed(allow: &'static str) -> Reply {
-        Reply { allow: Some(allow), ..Reply::error(405, format!("method not allowed; use {allow}")) }
+        Reply { allow: Some(allow), ..Reply::error(405, err!("method not allowed; use {allow}")) }
     }
 
     /// 302 to `to` (a path on this server). A browser keeps the address's #fragment.
@@ -513,7 +518,7 @@ fn read_head_line(reader: &mut BufReader<TcpStream>, budget: &mut u64) -> io::Re
 }
 
 fn read_request(reader: &mut BufReader<TcpStream>, stream: &TcpStream, hosts: &Hosts) -> io::Result<Incoming> {
-    let refuse = |status: u16, message: &str| Incoming::Refused(Reply::error(status, message));
+    let refuse = |status: u16, message: &str| Incoming::Refused(Reply::error(status, Error::new(message)));
     let mut budget = MAX_HEAD_BYTES;
 
     if reader.fill_buf()?.is_empty() {
@@ -702,13 +707,22 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     if path == "/api/jobs" {
         return if reading { Reply::json(200, &theta_api::control::list()) } else { Reply::method_not_allowed("GET, HEAD") };
     }
+    if let Some(topic) = path.strip_prefix("/api/operations/") {
+        if !reading {
+            return Reply::method_not_allowed("GET, HEAD");
+        }
+        return match theta_api::reference::topic(topic) {
+            Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
+            Err(message) => Reply::error(404, message),
+        };
+    }
     if let Some(rest) = path.strip_prefix("/api/jobs/") {
         return jobs(request, rest);
     }
     if let Some(rest) = path.strip_prefix("/api/live").filter(|rest| rest.is_empty() || rest.starts_with('/')) {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         return match crate::live::handle(&request.method, rest.trim_start_matches('/'), &request.body) {
@@ -719,7 +733,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     if let Some(rest) = path.strip_prefix("/api/update").filter(|rest| rest.is_empty() || rest.starts_with('/')) {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         return match crate::update::handle(&request.method, rest.trim_start_matches('/'), &request.body) {
@@ -730,7 +744,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     if let Some(what) = path.strip_prefix("/api/fs/") {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         let query = request.target.split_once('?').map_or("", |(_, q)| q.split('#').next().unwrap_or(""));
@@ -744,13 +758,13 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     }
     if let Some(name) = path.strip_prefix("/api/") {
         if !theta_api::operations().iter().any(|op| op.name == name) {
-            return Reply::error(404, format!("unknown operation \"{name}\"; GET /api/operations lists them"));
+            return Reply::error(404, err!("unknown operation \"{name}\"; GET /api/operations lists them"));
         }
         if request.method != "POST" {
             return Reply::method_not_allowed("POST");
         }
         if let Some(origin) = foreign_origin(request) {
-            return Reply::error(403, format!("cross-origin request from {origin} refused"));
+            return Reply::error(403, err!("cross-origin request from {origin} refused"));
         }
         // No body means no arguments.
         let args = if request.body.iter().all(u8::is_ascii_whitespace) {
@@ -758,7 +772,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
         } else {
             match serde_json::from_slice(&request.body) {
                 Ok(args) => args,
-                Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
+                Err(e) => return Reply::error(400, Error::from(e).context("the request body is not valid JSON")),
             }
         };
         return match while_connected(caller, |gone| run_operation(name, &args, gone)) {
@@ -788,7 +802,7 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     match ASSETS.iter().find(|asset| asset.path == file) {
         Some(_) if !reading => Reply::method_not_allowed("GET, HEAD"),
         Some(asset) => Reply { status: 200, content_type: asset.content_type, body: asset.body.to_vec(), allow: None, attachment: None, location: None },
-        None => Reply::error(404, format!("nothing at {path}")),
+        None => Reply::error(404, err!("nothing at {path}")),
     }
 }
 
@@ -844,10 +858,10 @@ fn development_file(file: &str, reading: bool) -> Option<Reply> {
 /// * `DELETE /api/jobs/<n>` forgets a job that is over (a running one is only stopped).
 fn jobs(request: &Request, rest: &str) -> Reply {
     let reading = request.method == "GET" || request.method == "HEAD";
-    let unknown = |id: u64| Reply::error(404, format!("no job {id}"));
+    let unknown = |id: u64| Reply::error(404, err!("no job {id}"));
     if !reading {
         if let Some(origin) = foreign_origin(request) {
-            return Reply::error(403, format!("cross-origin request from {origin} refused"));
+            return Reply::error(403, err!("cross-origin request from {origin} refused"));
         }
     }
     let (first, action) = rest.split_once('/').map_or((rest, None), |(a, b)| (a, Some(b)));
@@ -861,11 +875,11 @@ fn jobs(request: &Request, rest: &str) -> Reply {
             (_, None) => Reply::method_not_allowed("GET, HEAD, DELETE"),
             (_, Some("cancel")) => Reply::method_not_allowed("POST"),
             (_, Some("arguments")) => Reply::method_not_allowed("GET, HEAD"),
-            _ => Reply::error(404, format!("nothing at {}", request.path())),
+            _ => Reply::error(404, err!("nothing at {}", request.path())),
         };
     }
     if action.is_some() || !theta_api::operations().iter().any(|op| op.name == first) {
-        return Reply::error(404, format!("unknown operation \"{first}\"; GET /api/operations lists them"));
+        return Reply::error(404, err!("unknown operation \"{first}\"; GET /api/operations lists them"));
     }
     if request.method != "POST" {
         return Reply::method_not_allowed("POST");
@@ -875,7 +889,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
     } else {
         match serde_json::from_slice(&request.body) {
             Ok(args) => args,
-            Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
+            Err(e) => return Reply::error(400, Error::from(e).context("the request body is not valid JSON")),
         }
     };
     let args = match crate::files::confine_operation(first, args) {

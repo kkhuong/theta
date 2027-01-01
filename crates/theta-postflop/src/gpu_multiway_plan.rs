@@ -27,6 +27,8 @@
 //!   that have such a part for a traverser are in the lists `pair`, and `Dispatch::pairs` adds it to the value rows `term`
 //!   and `term3` wrote (results/3way_icm_gpu_2026-12-24). Chip EV has none: the same passes, kernels and buffers as before.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::cards::Card;
 use crate::multiway::payoff::code_of;
 use crate::multiway::run::{Check, Outcome, Plan, Step};
@@ -430,7 +432,7 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
 }
 
 /// Flatten `game` (which `unsupported` accepted).
-pub fn build(game: &Game) -> Result<Plan3, String> {
+pub fn build(game: &Game) -> Result<Plan3, Error> {
     // Faster on CUDA and on Metal (M3 Pro: a river 3.6x, a turn 1.13x; results/gpu_speed_2026-12-24). `THETA_GPU3_FUSE=0`: by depth.
     build_with(game, theta_runtime::environment::GPU3_FUSE.or(true))
 }
@@ -467,14 +469,14 @@ impl Plan3 {
 
 /// Why a solve of `need` bytes is refused on a GPU that holds `working_set`.
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn too_large(need: u64, working_set: u64) -> String {
-    format!("the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)", need >> 20, working_set >> 20)
+pub(crate) fn too_large(need: u64, working_set: u64) -> Error {
+    err!("the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)", need >> 20, working_set >> 20)
 }
 
 /// `build` for a GPU that holds `working_set` bytes, of which a solve takes at most half ([`Plan3::room`]). Terminals at once take
 /// more memory (a turn: 396 against 209 MB): a tree too large for that is planned depth by depth before it is refused.
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u64) -> Result<Plan3, String> {
+pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u64) -> Result<Plan3, Error> {
     let with = |mut p: Plan3| {
         p.df = df;
         let need = p.room(scratch).need;
@@ -491,9 +493,9 @@ pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u
 }
 
 /// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.
-pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
+pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, Error> {
     if let Some(why) = unsupported(game) {
-        return Err(why);
+        return Err(Error::new(why));
     }
     let ctx = &game.ctx;
     let n = [ctx.hands[0].len() as u32, ctx.hands[1].len() as u32, ctx.hands[2].len() as u32];
@@ -514,7 +516,7 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     let mut sets: Vec<&crate::multiway::tree::Twins> = vec![];
     let mut set_of: Vec<u32> = vec![];
     let mut v = 0u32;
-    let too_big = |what: &str| format!("the 3-way GPU plan's {what} pass 2^32 entries");
+    let too_big = |what: &str| err!("the 3-way GPU plan's {what} pass 2^32 entries");
     while let Some((node, par, edge, depth, board)) = queue.pop_front() {
         p.par.push(par);
         p.edge.push(edge);
@@ -832,7 +834,7 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
 
 /// The kernels of terminals with at most two hands live (Metal's `term`, CubeCL's `term2`) read one opponent's class: every
 /// payoff they get must depend on no more than one, exactly. Refused otherwise (the CPU solves) rather than solved wrong.
-fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
+fn one_class_payoffs(p: &Plan3) -> Result<(), Error> {
     for (&(lo, _), &mid) in p.term.iter().zip(&p.term3) {
         for i in lo..mid {
             let pay = p.tpay[i as usize] as usize;
@@ -841,7 +843,7 @@ fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
                 let by_j = (0..3).any(|z| u[z] != u[3 + z] || u[z] != u[6 + z]);
                 let by_k = (0..3).any(|x| u[x * 3] != u[x * 3 + 1] || u[x * 3] != u[x * 3 + 2]);
                 if by_j && by_k {
-                    return Err(format!("payoff {pay} with at most two hands live depends on both opponents' hands"));
+                    return Err(err!("payoff {pay} with at most two hands live depends on both opponents' hands"));
                 }
             }
         }
@@ -850,7 +852,7 @@ fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
 }
 
 /// `p.locks` filled again from the game as it is now ([`Solver3::relock`]).
-pub fn locks_again(game: &Game, p: &Plan3) -> Result<locks::Locks, String> {
+pub fn locks_again(game: &Game, p: &Plan3) -> Result<locks::Locks, Error> {
     p.locks.again(|f| {
         let mut k = 0usize;
         walk_decisions(&game.root, &mut |a| {
@@ -1103,23 +1105,23 @@ pub trait Solver3 {
     /// Iterations done (the game's count when built, plus `iterate`'s).
     fn iteration(&self) -> u32;
     /// `count` iterations (each: three traverser passes, as `Game::iterate`).
-    fn iterate(&mut self, count: u32) -> Result<(), String>;
+    fn iterate(&mut self, count: u32) -> Result<(), Error>;
     /// Most iterations [`run`] asks of one `iterate` call. 1 where a call is one command the system may cut off for its
     /// length (a Metal command buffer).
     fn most_per_call(&self) -> u32 {
         1
     }
     /// Every player's EV and best-response gain against the average strategies (chips; `norm`: `Game::norm`).
-    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String>;
+    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error>;
     /// Take `game`'s nodelocks again (some of those the backend was built with were lifted: `Game::unlock`).
-    fn relock(&mut self, game: &Game) -> Result<(), String>;
+    fn relock(&mut self, game: &Game) -> Result<(), Error>;
     /// The regrets, strategy sums and iteration count back into `game` (the game the backend was built from).
-    fn write_back(&mut self, game: &mut Game) -> Result<(), String>;
+    fn write_back(&mut self, game: &mut Game) -> Result<(), Error>;
 }
 
 /// Iterate `s` up to `iterations` in total (from its own count), then write the state back into `game`: the one call
 /// a caller that iterates the game itself needs (tests, the leaf-net label generator).
-pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32) -> Result<(), String> {
+pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32) -> Result<(), Error> {
     if iterations > s.iteration() {
         s.iterate(iterations - s.iteration())?;
     }
@@ -1127,9 +1129,9 @@ pub fn solve_to<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, iterations: u32
 }
 
 /// The largest gain; an error when an EV or a gain is not a finite number (`f64::max` would skip a NaN and read 0).
-pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, String> {
+pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, Error> {
     if gain.is_empty() || !ev.iter().chain(gain).all(|x| x.is_finite()) {
-        return Err(format!("the 3-way GPU solve returned values that are not numbers (EVs {ev:?}, gains {gain:?})"));
+        return Err(err!("the 3-way GPU solve returned values that are not numbers (EVs {ev:?}, gains {gain:?})"));
     }
     Ok(gain.iter().cloned().fold(0.0, f64::max))
 }
@@ -1161,12 +1163,12 @@ pub(crate) fn stakes(game: &Game) -> (f64, f64) {
 /// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
 /// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot (`stakes`: its worth
 /// in the payoff's unit, chips or $; at least the f32 noise of the largest payoff) is an error.
-pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), String> {
+pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), Error> {
     if cpu <= 2.0 * gpu + (0.005 * pot).max(1e-6 * top) {
         return Ok(());
     }
     let pct = |x: f64| 100.0 * x / pot.max(1e-6 * top);
-    Err(format!(
+    Err(err!(
         "the 3-way GPU solve is wrong at iteration {iteration}: it measured a largest gain of {:.3} % of the pot, the CPU {:.3} %",
         pct(gpu),
         pct(cpu)
@@ -1190,7 +1192,7 @@ struct OnGpu<'a, S: ?Sized> {
 
 impl<S: Solver3 + ?Sized> OnGpu<'_, S> {
     /// The CPU's measurement of the strategies written back, against the backend's largest gain.
-    fn on_the_cpu(&mut self) -> Result<(), String> {
+    fn on_the_cpu(&mut self) -> Result<(), Error> {
         self.last = self.game.exploitability();
         let gpu = std::mem::replace(&mut self.worst, largest_gain(&self.last.0, &self.last.1)?);
         if self.ran { agree(gpu, self.worst, stakes(self.game), self.s.iteration()) } else { Ok(()) }
@@ -1198,12 +1200,12 @@ impl<S: Solver3 + ?Sized> OnGpu<'_, S> {
 }
 
 impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.s.iteration() as u64
     }
     /// As many a call as the backend takes: nothing is read between them.
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         self.ran = true;
         let (mut left, most) = (n as u32, self.s.most_per_call().max(1));
         while left > 0 {
@@ -1213,7 +1215,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
         }
         Ok(())
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
         self.worst = 0.0;
         if self.ran {
             self.last = self.s.exploitability(self.game, &self.norm)?;
@@ -1228,7 +1230,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
     fn next_change(&self, from: u64) -> Option<u64> {
         self.plan.next_unlock(from)
     }
-    fn change(&mut self) -> Result<(), String> {
+    fn change(&mut self) -> Result<(), Error> {
         self.plan.unlocks(self.s.iteration()).try_for_each(|line| self.game.unlock(line))?;
         self.s.relock(self.game)
     }
@@ -1253,7 +1255,7 @@ impl<S: Solver3 + ?Sized> Solve for OnGpu<'_, S> {
 /// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
 /// without decisions) counts only once the CPU measures the same, and with `cpu_final` a final gain far above the
 /// backend's is an error too.
-pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, String> {
+pub fn run<S: Solver3 + ?Sized>(s: &mut S, game: &mut Game, plan: &Plan, cpu_final: bool, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let norm = (0..3).map(|p| game.norm(p)).collect();
     let mut g = OnGpu { s, game, plan, norm, ran: false, last: (vec![], vec![]), worst: 0.0, control: theta_runtime::control::current(), on_step };
     let ended = crate::run::solve(&mut g, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
@@ -1287,7 +1289,7 @@ mod tests {
             assert_eq!(fused(once), Ok(true));
             assert_eq!(fused(once - 1), Ok(false));
             assert_eq!(fused(by_depth), Ok(false));
-            assert!(fused(by_depth - 1).unwrap_err().contains("over half"));
+            assert!(fused(by_depth - 1).unwrap_err().to_string().contains("over half"));
         }
     }
 
@@ -1304,7 +1306,7 @@ mod tests {
             cell[trav] = code as f32;
         }
         for fuse in [false, true] {
-            assert!(build_with(&g, fuse).unwrap_err().contains("both opponents"));
+            assert!(build_with(&g, fuse).unwrap_err().to_string().contains("both opponents"));
         }
     }
 
@@ -1318,17 +1320,17 @@ mod tests {
         fn iteration(&self) -> u32 {
             self.done
         }
-        fn iterate(&mut self, count: u32) -> Result<(), String> {
+        fn iterate(&mut self, count: u32) -> Result<(), Error> {
             self.done += count;
             Ok(())
         }
-        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
             Ok((vec![self.says; 3], vec![self.says; 3]))
         }
-        fn relock(&mut self, _: &Game) -> Result<(), String> {
+        fn relock(&mut self, _: &Game) -> Result<(), Error> {
             Ok(())
         }
-        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
             game.iterations = self.done;
             Ok(())
         }
@@ -1405,7 +1407,7 @@ mod tests {
         }
     }
 
-    fn solve(says: f64, stop: bool) -> Result<crate::multiway::run::Outcome, String> {
+    fn solve(says: f64, stop: bool) -> Result<crate::multiway::run::Outcome, Error> {
         let mut g = crate::gpu_multiway_check::river_growing().game(false);
         let guard = crate::convergence::GuardConfig::for_last_iterate(false);
         let plan = Plan { iterations: 20, every: 10, target_pct: 0.3, stop_at_target: stop, pot: 9.0, mccfr_samples: 0, unlock_at: vec![], guard };
@@ -1493,18 +1495,18 @@ mod tests {
         fn iteration(&self) -> u32 {
             self.done
         }
-        fn iterate(&mut self, count: u32) -> Result<(), String> {
+        fn iterate(&mut self, count: u32) -> Result<(), Error> {
             self.done += count;
             Ok(())
         }
-        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
             Ok((vec![0.0; 3], vec![(self.gain)(self.done, self.lifts); 3]))
         }
-        fn relock(&mut self, _: &Game) -> Result<(), String> {
+        fn relock(&mut self, _: &Game) -> Result<(), Error> {
             self.lifts += 1;
             Ok(())
         }
-        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+        fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
             game.iterations = self.done;
             Ok(())
         }
@@ -1536,12 +1538,12 @@ mod tests {
     fn gpu3_a_failed_backend_is_an_error_not_a_solved_spot() {
         for stop in [true, false] {
             let zero = solve(0.0, stop).map(|o| o.gain).unwrap_err();
-            assert!(zero.contains("is wrong at iteration 10"), "{zero}");
+            assert!(zero.to_string().contains("is wrong at iteration 10"), "{zero}");
             let nan = solve(f64::NAN, stop).map(|o| o.gain).unwrap_err();
-            assert!(nan.contains("not numbers"), "{nan}");
+            assert!(nan.to_string().contains("not numbers"), "{nan}");
             // Stale values that look solved: the CPU's final evaluation.
             let stale = solve(0.01, stop).map(|o| o.gain).unwrap_err();
-            assert!(stale.contains("is wrong at iteration"), "{stale}");
+            assert!(stale.to_string().contains("is wrong at iteration"), "{stale}");
         }
     }
 }

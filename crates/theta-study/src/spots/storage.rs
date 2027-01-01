@@ -12,6 +12,7 @@
 //!   bytes per entry. CPU only. Automatic only for a report against a player model ([`After::Nodelocks`]), which is
 //!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
+use theta_runtime::error::Error;
 use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
 use theta_postflop::method::KeptIn;
 use theta_postflop::support::{self, refusal, Method, Rows, Solver};
@@ -117,8 +118,8 @@ impl Choice for Storage {
         Storage::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        theta_runtime::fault::said::storage(word, "auto, f32, 16bit or compact").text(format!("storage {word:?}: auto, f32, 16bit, compact_avg or compact"))
+    fn unknown(word: &str) -> Error {
+        theta_runtime::fault::said::storage(word, "auto, f32, 16bit or compact").error(format!("storage {word:?}: auto, f32, 16bit, compact_avg or compact"))
     }
 }
 

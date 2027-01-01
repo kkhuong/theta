@@ -18,6 +18,7 @@
         "line?": "string",
         "loss?": "number",
         "loss_bb": "number",
+        "mapped?": "string",
         "mix?": {
           "[]": {
             "ev": "number",
@@ -64,28 +65,16 @@
             "ante_type": "string",
             "bets": {
               "flop": {
-                "bet": {
-                  "[]": "number"
-                },
-                "raise": {
-                  "[]": "string"
-                }
+                "bet": "string",
+                "raise": "string"
               },
               "river": {
-                "bet": {
-                  "[]": "string"
-                },
-                "raise": {
-                  "[]": "string"
-                }
+                "bet": "string",
+                "raise": "string"
               },
               "turn": {
-                "bet": {
-                  "[]": "string"
-                },
-                "raise": {
-                  "[]": "string"
-                }
+                "bet": "string",
+                "raise": "string"
               }
             },
             "big_blind": "number",
@@ -171,6 +160,12 @@
                 "kind": "string"
               }
             },
+            "draw": {
+              "[]": {
+                "amount": "number",
+                "kind": "string"
+              }
+            },
             "pays": {
               "[]": {
                 "amount": "number",
@@ -219,13 +214,19 @@
                   "kind": "string"
                 }
               },
+              "draw": {
+                "[]": {
+                  "amount": "number",
+                  "kind": "string"
+                }
+              },
               "pays": {
                 "[]": {
                   "amount": "number",
                   "kind": "string"
                 }
               },
-              "raised?": {
+              "raised": {
                 "[]": {
                   "amount": "number",
                   "kind": "string"

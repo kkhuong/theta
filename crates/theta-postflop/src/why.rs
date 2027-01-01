@@ -56,6 +56,8 @@
 //! value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses)
 //! and bloat (ahead, still loses). A fold is always solved (nothing follows it).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use rayon::prelude::*;
 
 use super::fast;
@@ -240,7 +242,7 @@ impl Game {
     /// target louder than the base ([`loudness`]; defaults: the first check or call; the bet or
     /// raise the range uses most; a call given alone is compared with the fold). `groups`
     /// labels every opponent hand (this game's order) for `who`.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
         self.why_with(path, base, target, groups, true)
     }
 
@@ -248,11 +250,11 @@ impl Game {
     /// The same numbers (test `why_walk_matches_the_piece_walks`); kept as the reference for the
     /// test and `examples/why_bench.rs`.
     #[doc(hidden)]
-    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
+    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
         self.why_with(path, base, target, groups, false)
     }
 
-    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhySplit, String> {
+    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhySplit, Error> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
             return Err("nobody acts here".into());
@@ -261,7 +263,7 @@ impl Game {
         let o = 1 - p;
         let (np, no) = (self.t.hands[p].len(), self.t.hands[o].len());
         if groups.len() != no {
-            return Err(format!("{} groups for {no} opponent hands", groups.len()));
+            return Err(err!("{} groups for {no} opponent hands", groups.len()));
         }
         let na = a.actions.len();
         let aggressive = |x: &Action| matches!(x, Action::Bet(_));
@@ -278,7 +280,7 @@ impl Game {
         fast::average_of(a, np, &mut sigma);
         let loud = |k: usize| loudness(&a.actions[k]);
         if let Some(k) = base.into_iter().chain(target).find(|&k| k >= na) {
-            return Err(format!("action {k}: the decision has {na}"));
+            return Err(err!("action {k}: the decision has {na}"));
         }
         let mass = |k: usize| (0..np).map(|h| reach_p[h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
         // The defaults: the base, the first check or call quieter than the target (else the fold);
@@ -498,7 +500,7 @@ impl Game {
         };
         let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
         if ng > SAME_HAND as usize {
-            return Err(format!("opponent groups must be below {SAME_HAND}"));
+            return Err(err!("opponent groups must be below {SAME_HAND}"));
         }
         // The caller's groups and, last, the pieces level with the hand (`SAME_HAND`).
         let same = ng;

@@ -6,10 +6,10 @@
 //!   Analyze), with ICM when `payouts` are given, else chip EV. Deeper preflop decisions are
 //!   counted in the stats but not graded (no full-tree solve per hand).
 //! - Postflop, 2-way pots that reach the flop with both players behind: the flop is solved
-//!   exactly (`postflop_solve` through the solve cache, a small tree with the sizes of the hand, `accuracy` and
+//!   exactly (`postflop_solve` through the solve cache, a small tree, `accuracy` and
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
-//!   tree (a bet the tree has no size for mapped to the nearest, which is said from there on; the turn and river cards as dealt). Every hero
+//!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
 //!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
@@ -639,11 +639,10 @@ fn postflop_review(
     } else {
         ip_range = format!("{ip_range},{hero_cards}");
     }
-    // The hand's own sizes: what its decisions cost is counted in its own pot.
-    let own = hand_sizes(h, pot, 0.01);
     let mut spot = json!({
         "board": flop, "pot": pot, "stack": stack, "oop_range": oop_range, "ip_range": ip_range,
-        "bets": menus(&own, FULL_TREE), "cap": raises_in_a_street(h).max(2), "accuracy": a.accuracy.unwrap_or(1.5), "accuracy_of": a.accuracy_of.unwrap_or_default(), "max_iterations": a.max_iterations.unwrap_or(200),
+        "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
+        "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "accuracy_of": a.accuracy_of.unwrap_or_default(), "max_iterations": a.max_iterations.unwrap_or(200),
     });
     if bb > 0.0 {
         (spot["small_blind"], spot["big_blind"], spot["ante"]) = (json!(h.small_blind), json!(bb), json!(h.ante));
@@ -671,12 +670,14 @@ fn postflop_review(
     if let Some(t) = a.threads {
         spot["threads"] = json!(t);
     }
-    // A deep spot with wide ranges can be over the memory limit: then a smaller tree, noted in the decisions.
+    // A deep spot with wide ranges can be over the memory limit: then a smaller tree (one flop size,
+    // check or all-in on the turn and river), noted in the decisions.
     let mut said: Vec<String> = Vec::new();
     let mut tree_note: Option<&str> = None;
     let solved = match crate::host::call("postflop_solve", &spot) {
         Err(e) if e.contains("memory limit") => {
-            (spot["bets"], spot["cap"]) = (menus(&own, SMALLER_TREE), json!(raises_in_a_street(h).max(1)));
+            spot["bets"] = json!({"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "a", "raise": ""}, "river": {"bet": "a", "raise": ""}});
+            spot["cap"] = json!(1);
             // Said with every decision of the hand and in the notes: its bets were graded in this smaller tree.
             tree_note = Some(SMALL_TREE);
             said.push(SMALL_TREE.to_string());
@@ -696,7 +697,7 @@ fn postflop_review(
         let _ = crate::host::call("postflop_close", &json!({"handle": handle}));
     };
     // The sizes the hand was played with, for "Open in Postflop" (its bet sizing: these and the common ones).
-    let sizes = hand_sizes(h, pot, 1.0);
+    let sizes = hand_sizes(h, pot);
     let mut out = Vec::new();
     let mut path = "r:0".to_string();
     let mut street = 1;
@@ -706,8 +707,6 @@ fn postflop_review(
     let hero_pos = if hero == oop { "OOP" } else { "IP" };
     let aggressor = pf.last_raiser;
     let mut facing_cbet = false;
-    // Bets and raises so far that were followed as another size: every decision after them is in the solve's pot, not the hand's.
-    let mut other_sizes: Vec<String> = Vec::new();
     // Chips each player has put in on the current street (history raises are street totals).
     let mut street_inv: BTreeMap<usize, f64> = BTreeMap::new();
     // Chips each player has put in since the flop, and the street's last bet or raise (who, chips it put in, a
@@ -759,9 +758,6 @@ fn postflop_review(
                     sizes.join(", ")
                 ));
             };
-            // A size the tree does not have is followed as its nearest one: say so.
-            let size = actions[i].action.amount.unwrap_or(0.0);
-            let other_size = actions[i].action.to.is_some() && (size - added_now).abs() > OTHER_SIZE * added_now.max(crate::tolerances::NOT_ZERO);
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 if let Some((name, x)) = &node.hand {
@@ -794,8 +790,10 @@ fn postflop_review(
                         // Labels in bb as the replay's stacks (2026-12-17 audit: "Bet 625 (50%)" beside stacks in bb);
                         // the solve's own chip labels stay beside them (`*_chips`, for a hover).
                         let label = |j: usize| label_bb(&actions[j].action, bb);
-                        let this = other_size.then(|| format!("graded as {}, the nearest size in the solved tree", label(i)));
-                        let mapped = Some(this.into_iter().chain(other_sizes.iter().cloned()).collect::<Vec<_>>().join("; ")).filter(|x| !x.is_empty());
+                        // A size the tree does not have is graded as its nearest one: say so.
+                        let tree_amount = actions[i].action.amount.unwrap_or(0.0);
+                        let mapped = (aggressive(i) && (tree_amount - added_now).abs() > 0.1 * added_now.max(crate::tolerances::NOT_ZERO))
+                            .then(|| format!("graded as {}, the nearest size in the solved tree", label(i)));
                         let at_it = Graded { handle: &handle, path: &path, actions, evs: &evs, freqs, i, best: g.best, hero_cards: &hero_cards, rate, bb, label: &label };
                         // WHY against every other choice, then ODDS (which reads the kinds of bet off them).
                         let whys = if a.why != Some(false) { whys_for(&at_it) } else { Vec::new() };
@@ -816,7 +814,7 @@ fn postflop_review(
                         let mine = inv_before.get(&p).copied().unwrap_or(0.0);
                         out.push(Postflop {
                             street: Street::of(street), spot: spot_name.into(), position: hero_pos.into(), line: Some(line_words.join(" ")),
-                            action: label(i), best: label(g.best), action_chips: actions[i].action.label.clone(), best_chips: actions[g.best].action.label.clone(), played: played.clone(),
+                            action: label(i), best: label(g.best), action_chips: actions[i].action.label.clone(), best_chips: actions[g.best].action.label.clone(), played,
                             verdict: g.verdict.into(), frequency: r3(freqs.get(i).copied().unwrap_or(0.0)),
                             ev_loss_bb: r3(g.ev_loss / rate / bb), loss_bb: r3(g.counted_loss / rate / bb), units: if icm { "prizes" } else { "bb" }.into(),
                             mix: actions.iter().enumerate().map(|(j, x)| Mixed {
@@ -842,10 +840,6 @@ fn postflop_review(
                 facing_cbet = true;
             }
             let action = &actions[i].action;
-            if other_size {
-                let who = if p == hero { "your" } else if p == oop { "the OOP" } else { "the IP" };
-                other_sizes.push(format!("{who} {} {} was followed as {}", Street::of(street).name(), played.to_lowercase(), label_bb(action, bb)));
-            }
             line_names.push(Step { street: st, player: p, name: theta_name(action, inv_before.get(&p).copied().unwrap_or(0.0), bb) });
             line_words.push(format!("{} {}", if p == oop { "OOP" } else { "IP" }, short(action, bb)));
             path = format!("{path}:{}", action.token);
@@ -883,37 +877,7 @@ fn short(a: &Action, bb: f64) -> String {
 }
 
 /// What the smaller tree is, said with each decision it graded.
-const SMALL_TREE: &str = "the full tree was over the memory limit: solved with the hand's own sizes only, and where it has none with one flop bet (50%) and only check or all-in on the turn and river";
-
-/// How far a size of the solve may be from the hand's, as a share of it, before it is called another one.
-const OTHER_SIZE: f64 = 0.1;
-
-/// The bet and the raise a street has in the tree when nobody bet or raised on it: flop, turn and river, in % of the pot, "a" an all-in, "" none.
-type Usual = [(&'static str, &'static str); 3];
-const FULL_TREE: Usual = [("50", "a"), ("70", "a"), ("70", "a")];
-const SMALLER_TREE: Usual = [("50", ""), ("a", ""), ("a", "")];
-
-/// The solve's bet sizes: the hand's own (`own`, [`hand_sizes`]), else the usual one. A raise of the hand's is beside the usual one.
-fn menus(own: &Value, usual: Usual) -> Value {
-    let street = |(at, (bet, raise)): (usize, (&str, &str))| {
-        let name = Street::of(at + 1).name();
-        let of = |kind: &str| own[name][kind].as_array().cloned().unwrap_or_default();
-        let list = |mut own: Vec<Value>, usual: &str, beside: bool| {
-            let usual = json!(usual);
-            if (own.is_empty() || beside) && usual != "" && !own.contains(&usual) {
-                own.push(usual);
-            }
-            own
-        };
-        (name.to_string(), json!({"bet": list(of("bet"), bet, false), "raise": list(of("raise"), raise, true)}))
-    };
-    Value::Object(usual.into_iter().enumerate().map(street).collect())
-}
-
-/// The most bets and raises the hand has on one street after the flop.
-fn raises_in_a_street(h: &Hand) -> usize {
-    (1..=3).map(|st| h.actions.iter().filter(|x| x.street == st && x.action == Does::Raise).count()).max().unwrap_or(0)
-}
+const SMALL_TREE: &str = "the full tree was over the memory limit: solved with one flop bet size (50%) and only check or all-in on the turn and river, so bets there are graded against those";
 
 /// Big blinds as the app writes them: two decimals under 10 bb, one from 10 bb, trailing zeros dropped ("7.5", "3.13",
 /// "34.3", "2").
@@ -1161,9 +1125,8 @@ fn ending(h: &Hand) -> Value {
 }
 
 /// The bet and raise sizes of the hand after the flop, by street, as postflop_solve's bets take them: a bet in %
-/// of the pot, a raise in % of the pot after calling, an all-in as "a" (after GTOpen 1.47.0's Open in Browse). `step`: what the
-/// percents are rounded to (whole ones to be read, finer to be played).
-fn hand_sizes(h: &Hand, flop_pot: f64, step: f64) -> Value {
+/// of the pot, a raise in % of the pot after calling, an all-in as "a" (after GTOpen 1.47.0's Open in Browse).
+fn hand_sizes(h: &Hand, flop_pot: f64) -> Value {
     let mut out = Map::new();
     let mut pot = flop_pot;
     let mut street: BTreeMap<usize, f64> = BTreeMap::new();
@@ -1195,7 +1158,7 @@ fn hand_sizes(h: &Hand, flop_pot: f64, step: f64) -> Value {
                 } else {
                     ("raise", (amount - top) / (pot + top - mine).max(crate::tolerances::NOT_ZERO) * 100.0)
                 };
-                let v = if act.is_all_in() { json!("a") } else { json!(((pct / step).round() * step).max(1.0)) };
+                let v = if act.is_all_in() { json!("a") } else { json!(pct.round().max(1.0)) };
                 add(st, kind, v, &mut out);
                 pot += amount - mine;
                 street.insert(p, amount);
@@ -1618,19 +1581,10 @@ mod tests {
     #[test]
     fn the_sizes_are_in_percent_of_the_pot() {
         // Flop pot 1250: a 400 bet is 32 %; the river pot 2050: 1500 is 73 %.
-        let s = hand_sizes(&hand(), 1250.0, 1.0);
+        let s = hand_sizes(&hand(), 1250.0);
         assert_eq!(s["flop"]["bet"], json!([32.0]));
         assert_eq!(s["river"]["bet"], json!([73.0]));
         assert!(s.get("turn").is_none());
-    }
-
-    /// A street has the hand's own bet, or the usual one; the usual raise stays beside the hand's.
-    #[test]
-    fn the_tree_has_the_hands_own_sizes() {
-        let own = json!({"flop": {"bet": [33.57], "raise": []}, "river": {"bet": ["a"], "raise": [45.5, "a"]}});
-        let bet = |bet: Value, raise: Value| json!({"bet": bet, "raise": raise});
-        assert_eq!(menus(&own, FULL_TREE), json!({"flop": bet(json!([33.57]), json!(["a"])), "turn": bet(json!(["70"]), json!(["a"])), "river": bet(json!(["a"]), json!([45.5, "a"]))}));
-        assert_eq!(menus(&own, SMALLER_TREE), json!({"flop": bet(json!([33.57]), json!([])), "turn": bet(json!(["a"]), json!([])), "river": bet(json!(["a"]), json!([45.5, "a"]))}));
     }
 
     fn taken(v: Value) -> Taken {

@@ -227,7 +227,7 @@ impl Solver {
     /// Computes the tilts at and below a node again where the folders before a decision or its actor's ranges moved by more
     /// than [`BUNCHING_REFRESH`] in some class. A player who put chips in and folded is no folder here: the weights of three
     /// ranges have them.
-    pub(super) fn refresh_tilts(&mut self, from: usize) -> Result<(), String> {
+    pub(super) fn refresh_tilts(&mut self, from: usize) -> Result<(), theta_runtime::error::Error> {
         if self.bunching != Bunching::Folded {
             return Ok(());
         }

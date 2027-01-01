@@ -758,6 +758,7 @@ postflop_solve_multiway.equity	app	multiwaymodel.js
 postflop_solve_multiway.iterations	app	multiwaymodel.js
 postflop_solve_multiway.target_exploitability	app	multiwaymodel.js
 postflop_solve_multiway.threads	app	multiwaymodel.js
+postflop_solve_multiway.lines	out	the app solves first and then reads each line it shows (postflop_load_multiway.lines)
 postflop_solve_multiway.locks	app	multiwaymodel.js
 postflop_solve_multiway.allin_threshold	app	multiwaysettings.js
 postflop_solve_multiway.memory_limit_mb	app	multiwaysettings.js

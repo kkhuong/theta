@@ -210,8 +210,9 @@ pub(crate) fn say_rounding(rounded: &[Warning], json: &mut Value, text: &mut Str
 }
 
 /// Whether the arguments can be read, without building the hand.
-pub(crate) fn check(args: &serde_json::Value) -> Result<(), String> {
-    crate::parse::<NashArgs>(args).map(drop)
+pub(crate) fn check(args: &serde_json::Value) -> Result<(), theta_runtime::error::Error> {
+    crate::parse::<NashArgs>(args)?;
+    Ok(())
 }
 
 pub fn run(a: NashArgs) -> Result<Output, String> {

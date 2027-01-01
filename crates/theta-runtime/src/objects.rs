@@ -7,6 +7,7 @@
 //! a part of a call or an answer: `words::part`; a file's words: `words::read`; an error with words of its own: [`held`]. On a field: [`one`], [`maybe`],
 //! [`list`], [`maybe_list`] for objects, and always where the type has a `tag`.
 
+use crate::error::{invalid_arguments, through_serde};
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{DeserializeOwned, Error, IntoDeserializer, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -32,21 +33,13 @@ pub fn refusal(v: &Value) -> String {
 }
 
 /// An operation's arguments into their type.
-pub fn call<T: DeserializeOwned>(args: &Value) -> Result<T, String> {
-    placed(args).map_err(invalid)
+pub fn call<T: DeserializeOwned>(args: &Value) -> Result<T, crate::error::Error> {
+    placed(args).map_err(invalid_arguments)
 }
 
 /// [`held`], and a refusal for want of an object says where (`locks[0]: ..`).
-pub fn placed<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
-    held(v).or_else(|e| {
-        let e = e.to_string();
-        if e.starts_with(NEEDED) { crate::words::part(v) } else { Err(e) }
-    })
-}
-
-/// Said of an operation's arguments: what asks for the reason, the plain words and the way out goes by this beginning.
-pub fn invalid(e: String) -> String {
-    format!("invalid arguments: {e}")
+pub fn placed<T: DeserializeOwned>(v: &Value) -> Result<T, crate::error::Error> {
+    through_serde(|| held(v)).or_else(|e| if e.to_string().starts_with(NEEDED) { crate::words::part(v) } else { Err(e) })
 }
 
 /// `v` as a `T`, with no list where a struct belongs, however deep. (Not seen in what serde keeps aside before it reads it: below `flatten`, `untagged` and
@@ -191,9 +184,9 @@ mod tests {
     #[test]
     fn a_list_for_an_enums_fields_is_refused_and_says_where() {
         let of = |step: Value| json!({"one": {"a": 1}, "step": step});
-        assert_eq!(placed::<Outer>(&of(json!({"of": [1, 2]}))).unwrap_err(), "step.of: an object with names is needed, not [1,2]");
-        assert_eq!(call::<Outer>(&json!({"one": {"a": 1}, "many": [{"a": 1}, [1, null]]})).unwrap_err(), "invalid arguments: many[1]: an object with names is needed, not [1,null]");
+        assert_eq!(placed::<Outer>(&of(json!({"of": [1, 2]}))).unwrap_err().to_string(), "step.of: an object with names is needed, not [1,2]");
+        assert_eq!(call::<Outer>(&json!({"one": {"a": 1}, "many": [{"a": 1}, [1, null]]})).unwrap_err().to_string(), "invalid arguments: many[1]: an object with names is needed, not [1,null]");
         // Every other refusal is serde's own.
-        assert_eq!(call::<Outer>(&json!({"one": {"b": "x"}})).unwrap_err(), "invalid arguments: missing field `a`");
+        assert_eq!(call::<Outer>(&json!({"one": {"b": "x"}})).unwrap_err().to_string(), "invalid arguments: missing field `a`");
     }
 }

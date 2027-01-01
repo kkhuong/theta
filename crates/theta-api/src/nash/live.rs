@@ -515,7 +515,13 @@ pub fn check_view(view: &Value) -> Result<(), Error> {
 }
 
 fn view_of(view: &Value) -> Result<ReportArgs, Error> {
-    door::enter("nash", view).and_then(|view| crate::parse(&view)).map_err(Error::Rejected)
+    of_nash(view)
+}
+
+/// Some of `nash`'s arguments, through its door.
+fn of_nash<T: serde::de::DeserializeOwned>(given: &Value) -> Result<T, Error> {
+    let given = door::enter("nash", given).map_err(|e| Error::Rejected(e.into()))?;
+    crate::parse(&given).map_err(Error::Rejected)
 }
 
 /// Does steps (as `steps` of `nash`) to the hand as it is. Returns at once; the session is
@@ -527,8 +533,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
     struct Steps {
         steps: Vec<session::Step>,
     }
-    let given = json!({"steps": steps});
-    let Steps { steps } = door::enter("nash", &given).and_then(|given| crate::parse(&given)).map_err(Error::Rejected)?;
+    let Steps { steps } = of_nash(&json!({"steps": steps}))?;
     let (shared, commands) = find(id)?;
     {
         let mut status = shared.status.lock().unwrap();

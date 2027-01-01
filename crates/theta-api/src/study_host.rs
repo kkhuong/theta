@@ -2,6 +2,7 @@
 //! solve cache) and read the lines of the API's saved and live Monte Carlo hands.
 
 use serde_json::Value;
+use theta_runtime::error::{Context, Error};
 
 struct Api;
 
@@ -10,16 +11,16 @@ impl theta_study::host::Host for Api {
         crate::call(operation, args).map(Into::into)
     }
 
-    fn check(&self, operation: &str, args: &Value) -> Result<(), String> {
+    fn check(&self, operation: &str, args: &Value) -> Result<(), Error> {
         let args = &crate::cache::without_the_callers_words(&*crate::door::enter(operation, args)?);
         match operation {
             "postflop_solve" => theta_study::spots::check(args),
             "postflop_report" => {
                 let spot = theta_study::postflop::first_spot(args)?;
-                self.check("postflop_solve", &spot).map_err(|e| format!("spot: {e}"))
+                self.check("postflop_solve", &spot).context("spot")
             }
             "nash" => crate::nash::check(args),
-            other => Err(format!("{other} cannot be put off")),
+            other => Err(theta_runtime::err!("{other} cannot be put off")),
         }
     }
 

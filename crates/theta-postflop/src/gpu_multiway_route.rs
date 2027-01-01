@@ -4,6 +4,8 @@
 //! machine's measurement of the solve's class (`theta tune`; [`class`]: street, size by decisions, payoff, storage), and a stated
 //! default where there is none ([`unmeasured`]); an explicit `gpu` runs on the GPU whenever it can.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use theta_runtime::choice;
 use theta_runtime::device::Wanted;
 use crate::gpu_multiway_plan::Solver3;
@@ -57,7 +59,7 @@ pub fn unmeasured(backend: &str, decisions: usize, first: bool) -> (Choice, Stri
 }
 
 /// What `auto` takes for a game the GPU can run.
-fn auto(class: &Class, backend: &str, decisions: usize, first: bool) -> Result<Decision, String> {
+fn auto(class: &Class, backend: &str, decisions: usize, first: bool) -> Result<Decision, Error> {
     let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions, first)), ..Context::default() };
     let refusals = Refusals { gpu: None, split: Some("the CPU+GPU split is not on 3-way solves".into()) };
     decide(theta_runtime::device::Wanted::Auto, class, &refusals, &cx)
@@ -80,8 +82,8 @@ impl choice::Choice for Device {
         Device::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("device {word:?}: auto, cpu, gpu or gpu_only")
+    fn unknown(word: &str) -> Error {
+        err!("device {word:?}: auto, cpu, gpu or gpu_only")
     }
 }
 
@@ -98,12 +100,12 @@ impl<'de> serde::Deserialize<'de> for Device {
 }
 
 impl Device {
-    pub fn parse(s: &str) -> Result<Device, String> {
+    pub fn parse(s: &str) -> Result<Device, Error> {
         choice::Choice::read(s)
     }
 
     /// The device of a call that names `named`; none: `THETA_DEVICE`, else auto, as every other solve.
-    pub fn asked(named: Option<Device>) -> Result<Device, String> {
+    pub fn asked(named: Option<Device>) -> Result<Device, Error> {
         match named {
             Some(Device::Auto) | None => Ok(match theta_runtime::device::requested(None)? {
                 Wanted::Cpu => Device::Cpu,
@@ -177,7 +179,7 @@ fn device_refusal() -> Option<String> {
         Ok(Family::Cubecl) => cubecl_refusal(),
         #[cfg(not(feature = "gpu-cubecl"))]
         Ok(Family::Cubecl) => GpuRun::unavailable_reason(),
-        Err(e) => Some(e),
+        Err(e) => Some(e.to_string()),
     }
 }
 
@@ -189,7 +191,7 @@ fn cubecl_refusal() -> Option<String> {
     PROBE
         .get_or_init(|| match crate::gpu_cubecl::device() {
             Ok((client, info)) => crate::gpu_df_cube::df_refusal(&client).map(|why| format!("{}: {why}", info.text())),
-            Err(e) => Some(e),
+            Err(e) => Some(e.to_string()),
         })
         .clone()
 }
@@ -201,9 +203,9 @@ fn device_refusal() -> Option<String> {
 
 /// `game` on this build's 3-way GPU backend (its name first), for callers that iterate themselves (the leaf-net label
 /// generator) and for [`solve`]; the reason when it cannot run. The one place a backend is chosen.
-pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
+pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), Error> {
     if let Some(why) = gpu_refusal(game) {
-        return Err(why);
+        return Err(Error::new(why));
     }
     match backend() {
         #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -231,9 +233,9 @@ pub fn solve(
     game: &mut Game,
     plan: &Plan,
     device: Device,
-    restart: &mut dyn FnMut() -> Result<Game, String>,
+    restart: &mut dyn FnMut() -> Result<Game, Error>,
     on_step: &mut dyn FnMut(&Step),
-) -> Result<Routed, String> {
+) -> Result<Routed, Error> {
     // Whether this process has started no 3-way solve yet ([`unmeasured`]).
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let first = !STARTED.swap(true, std::sync::atomic::Ordering::Relaxed);
@@ -243,7 +245,7 @@ pub fn solve(
         Device::Cpu => Err(None),
         // A refusal first: it says more than the class does.
         Device::Auto => match gpu_refusal(game) {
-            Some(why) => Err(Some(why)),
+            Some(why) => Err(Some(Error::new(why))),
             None => {
                 let d = auto(&class(game), backend(), game.action_nodes, first)?;
                 if d.choice.uses_gpu() {
@@ -251,7 +253,7 @@ pub fn solve(
                     chosen = d.note.map(|n| format!("{n}; after few iterations its answer can differ a little from the CPU's"));
                     start(game).map_err(Some)
                 } else {
-                    Err(d.note)
+                    Err(d.note.map(Error::new))
                 }
             }
         },
@@ -267,14 +269,14 @@ pub fn solve(
             };
             drop(s);
             if device == Device::GpuOnly {
-                return Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: the GPU failed during the solve: {failed}")));
+                return Err(theta_runtime::fault::said::gpu().error(format!("device gpu_only refused: the GPU failed during the solve: {failed}")).caused_by(failed));
             }
-            *game = restart().map_err(|e| format!("the GPU failed during the solve ({failed}); {e}"))?;
+            *game = restart().map_err(|e| err!("the GPU failed during the solve ({failed}); {e}").caused_by(e))?;
             let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
-            Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
+            Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed.to_string()) })
         }
-        Err(Some(why)) if device == Device::GpuOnly => Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: {why}"))),
-        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note, gpu_failure: None }),
+        Err(Some(why)) if device == Device::GpuOnly => Err(theta_runtime::fault::said::gpu().error(format!("device gpu_only refused: {why}")).caused_by(why)),
+        Err(note) => Ok(Routed { outcome: run::run(game, plan, on_step)?, backend: "cpu", note: note.map(|n| n.to_string()), gpu_failure: None }),
     }
 }
 
@@ -399,7 +401,7 @@ mod tests {
                         assert!(100.0 * near < far, "{name} {device:?}: {near} apart, without the weights {far}");
                     }
                     // Only where no device can answer; a solve that failed on one is no refusal.
-                    Err(e) => assert!(device == Device::GpuOnly && !e.contains("failed during the solve") && gpu_refusal(&make(true)).is_some_and(|why| e.contains(&why)), "{name} {device:?}: {e}"),
+                    Err(e) => assert!(device == Device::GpuOnly && !e.to_string().contains("failed during the solve") && gpu_refusal(&make(true)).is_some_and(|why| e.to_string().contains(&why)), "{name} {device:?}: {e}"),
                 }
             }
             #[cfg(feature = "gpu-cubecl")]

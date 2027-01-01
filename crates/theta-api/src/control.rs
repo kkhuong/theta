@@ -168,8 +168,8 @@ impl Waited {
     }
 
     /// Runs it, on this thread.
-    pub fn run(&self) -> Result<Output, String> {
-        call_with(&self.job.operation, &self.job.arguments, self.job.control())
+    pub fn run(&self) -> Result<Output, theta_runtime::error::Error> {
+        Ok(call_with(&self.job.operation, &self.job.arguments, self.job.control())?)
     }
 }
 

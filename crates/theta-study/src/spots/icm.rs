@@ -330,13 +330,20 @@ impl Payoffs {
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());
         }
+        let shorter = seating.seats.map(|s| seating.behind[s]).into_iter().fold(f64::INFINITY, f64::min);
+        if !matches!(model, EquityModel::ChipEv { .. }) && units(shorter) > units(stack) {
+            warnings.push(format!("stack {stack}: both players have at least {shorter} behind in table, so an all-in leaves each of them chips and nobody can be knocked out; the effective stack is the shorter of the two"));
+        }
         Ok((Seated { setup, blinds, model, behind, seats: seating.seats }, warnings))
     }
 
     /// Makes the ends of a tree pay this model's values (general-sum), before its first iteration.
     pub fn put_on(&self, game: &mut theta_postflop::Game) -> Result<(), String> {
         let mut failed: Option<String> = None;
-        game.set_terminal_values(self.start(), |t| match self.outcome_values(t) {
+        // A player who has the effective stack is all-in with it, though the table's count may be a little under it (14 and a third).
+        let (stack, grain) = (game.cfg.eff_stack, self.setup.grain);
+        let start = self.start().map(|s| if grain.units(s) == grain.units(stack) { stack } else { s });
+        game.set_terminal_values(start, |t| match self.outcome_values(t) {
             Ok(v) => v,
             Err(err) => {
                 failed.get_or_insert(err);

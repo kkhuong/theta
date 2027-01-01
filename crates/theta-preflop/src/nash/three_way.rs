@@ -137,7 +137,7 @@ impl End {
 }
 
 /// The shift of each end's three sides for the ranges it is given.
-fn measured(jobs: &[&EndShift]) -> Result<Vec<[Option<Arc<Shift>>; 3]>, String> {
+fn measured(jobs: &[&EndShift]) -> Result<Vec<[Option<Arc<Shift>>; 3]>, theta_runtime::error::Error> {
     let models: Vec<Vec<FolderModel>> = jobs.iter().map(|e| e.ranges[..e.folders.len()].iter().map(|f| FolderModel::new(f)).collect()).collect();
     let sides: Vec<(usize, usize)> = (0..jobs.len()).flat_map(|j| (0..3).map(move |local| (j, local))).collect();
     let mut done = on_threads(&sides, |&(j, local)| {
@@ -151,7 +151,7 @@ fn measured(jobs: &[&EndShift]) -> Result<Vec<[Option<Arc<Shift>>; 3]>, String> 
 
 impl Solver {
     /// Measures again where a range moved ([`MOVED`]) since the last time, or it was measured coarser than now, but not before [`WAIT`].
-    pub(super) fn refresh_shifts(&mut self) -> Result<(), String> {
+    pub(super) fn refresh_shifts(&mut self) -> Result<(), theta_runtime::error::Error> {
         let iterations = self.iterations;
         let mut jobs: Vec<(usize, EndShift)> = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
@@ -187,7 +187,7 @@ impl Solver {
     }
 
     /// The shifts of the ranges a file has.
-    pub(super) fn shifts_of_the_folded(&mut self) -> Result<(), String> {
+    pub(super) fn shifts_of_the_folded(&mut self) -> Result<(), theta_runtime::error::Error> {
         let of = |n: &Node| n.end().and_then(|e| e.shift.as_deref()).is_some_and(|s| !s.ranges.is_empty());
         let ends: Vec<usize> = (0..self.nodes.len()).filter(|&i| of(&self.nodes[i])).collect();
         let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>())?;

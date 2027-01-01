@@ -200,8 +200,9 @@ fn call_tool(params: &Value, taken_back: &Arc<AtomicBool>) -> Result<Value, (i64
             result
         }
         // Failures of the tool itself are results, so the model can read them and correct its call.
-        Err(Failure::Rejected(message) | Failure::Internal(message)) => {
-            json!({"content": [{"type": "text", "text": message}], "isError": true})
+        Err(Failure::Rejected(error) | Failure::Internal(error)) => {
+            error.log();
+            json!({"content": [{"type": "text", "text": error.to_string()}], "isError": true})
         }
     })
 }

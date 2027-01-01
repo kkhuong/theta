@@ -7,6 +7,7 @@
 
 use super::Place;
 use serde_json::{json, Value};
+use theta_runtime::error::Error;
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -105,7 +106,7 @@ pub(crate) fn replace_all() {
 }
 
 /// Refuses a call that would write over a file without saying so.
-pub(super) fn ask(operation: &str, args: &Value) -> Result<(), String> {
+pub(super) fn ask(operation: &str, args: &Value) -> Result<(), Error> {
     for (inside, name, writes) in of(operation) {
         let object = object(args, inside);
         let Some(path) = object[name].as_str().filter(|p| !p.is_empty()) else { continue };
@@ -117,13 +118,13 @@ pub(super) fn ask(operation: &str, args: &Value) -> Result<(), String> {
 }
 
 /// The same question for a save that is no operation's argument: the hand of a live session.
-pub(crate) fn ask_to_save(path: &str, overwrite: bool) -> Result<(), String> {
+pub(crate) fn ask_to_save(path: &str, overwrite: bool) -> Result<(), Error> {
     may_write(Path::new(path), overwrite, Save, "path".into())
 }
 
-fn may_write(path: &Path, overwrite: bool, writes: Writes, field: String) -> Result<(), String> {
+fn may_write(path: &Path, overwrite: bool, writes: Writes, field: String) -> Result<(), Error> {
     let given = overwrite || REPLACE.load(Ordering::Relaxed) || writes == Save && is_a_save(path);
-    theta_runtime::files::ask_before(path, given).map_err(|text| theta_runtime::fault::said::file_there().field(field).text(text))
+    theta_runtime::files::ask_before(path, given).map_err(|e| theta_runtime::fault::said::file_there().field(field).error(e.to_string()))
 }
 
 /// A file of Theta's or HRC's that holds a solve: known by how it begins.

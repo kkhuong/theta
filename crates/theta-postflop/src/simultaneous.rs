@@ -7,6 +7,7 @@
 //! starting regrets back in for it, so it costs two walks plus two copies of OOP's regrets. A fused one-walk kernel
 //! would be built only if the iteration count stayed close enough to alternating's for the shared walk to pay.
 
+use theta_runtime::error::Error;
 use super::fast;
 use super::{Game, Node};
 
@@ -36,7 +37,7 @@ fn plain_rows(n: &Node) -> bool {
 impl Game {
     /// One DCFR iteration with simultaneous updates (module docs). Only the plain kernel (`KernelOptions::default()`)
     /// on f32 storage, without a trusted read; anything else is refused.
-    pub fn iterate_simultaneous(&mut self) -> Result<(), String> {
+    pub fn iterate_simultaneous(&mut self) -> Result<(), Error> {
         if self.trust.is_some() || self.kernel.opts != crate::kernel::KernelOptions::default() {
             return Err("simultaneous updates: only the plain DCFR kernel".into());
         }

@@ -32,6 +32,8 @@
 //! rows (an arena under one 16 KB page), the top tree's rows go into its copies after each top walk, and every row at a
 //! re-split.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -74,7 +76,7 @@ pub struct SplitRun {
     /// live in the nodes; the GPU's scale buffer has the others' (`SubtreeSolver::write_back_keeping`).
     cpu_owned: Vec<bool>,
     /// Why a step failed (`crate::gpu_fault`): the rows are half updated and nothing may use them.
-    failed: Option<String>,
+    failed: Option<Error>,
 }
 
 impl SplitRun {
@@ -85,16 +87,16 @@ impl SplitRun {
 
     /// Puts `game` on the GPU's subtree kernel and splits its units: `gpu_share` the GPU's fraction of the work (in
     /// (0, 1); `None`: calibrated in the first iterations), `cpu_threads` the CPU's threads (0: rayon's pool as it is).
-    pub fn new(game: &mut Game, gpu_share: Option<f32>, cpu_threads: usize) -> Result<SplitRun, String> {
+    pub fn new(game: &mut Game, gpu_share: Option<f32>, cpu_threads: usize) -> Result<SplitRun, Error> {
         if !SubtreeSolver::available() {
             return Err("no Metal device".into());
         }
         if let Some(why) = refusal(&Ask::of(game), Solver::Split) {
-            return Err(why.text);
+            return Err(Error::new(why.text));
         }
         if let Some(s) = gpu_share {
             if !(s > 0.0 && s < 1.0) {
-                return Err(format!("gpu_share {s}: between 0 and 1 (exclusive)"));
+                return Err(err!("gpu_share {s}: between 0 and 1 (exclusive)"));
             }
         }
         // The full tree: the CPU's top walk here sums a chance node's children itself, without a reduced tree's
@@ -106,7 +108,7 @@ impl SplitRun {
         let li = gpu.is_last_iterate();
         let pool = match cpu_threads {
             0 => None,
-            n => Some(rayon::ThreadPoolBuilder::new().num_threads(n).build().map_err(|e| format!("CPU threads: {e}"))?),
+            n => Some(rayon::ThreadPoolBuilder::new().num_threads(n).build().map_err(Error::from_cause).context("CPU threads")?),
         };
         let mut s = SplitRun {
             walker: UnitWalker::new(game, li),
@@ -131,7 +133,7 @@ impl SplitRun {
 
     /// Deals the units to the two sides for `share` (largest first, to the side with the lower load per share) and
     /// puts the GPU's first in the dispatch order.
-    fn resplit(&mut self) -> Result<(), String> {
+    fn resplit(&mut self) -> Result<(), Error> {
         let (_, terms) = self.gpu.split_units();
         let mut idx: Vec<usize> = (0..terms.len()).collect();
         idx.sort_by_key(|&i| (std::cmp::Reverse(terms[i]), i));
@@ -200,7 +202,7 @@ impl SplitRun {
     /// `count` iterations: each pass, the GPU's units and the CPU's side by side, then the top walk on the CPU. An error
     /// (the GPU's pass failed: `crate::gpu_fault`) comes before the top walk reads the GPU's values; the rows are then
     /// half updated, and every later call returns the error.
-    pub fn iterate(&mut self, game: &mut Game, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, game: &mut Game, count: u32) -> Result<(), Error> {
         self.usable()?;
         let done = self.run_passes(game, count);
         self.failed = done.as_ref().err().cloned();
@@ -208,11 +210,11 @@ impl SplitRun {
     }
 
     /// The error of the step that failed, if one did.
-    fn usable(&self) -> Result<(), String> {
+    fn usable(&self) -> Result<(), Error> {
         self.failed.clone().map_or(Ok(()), Err)
     }
 
-    fn run_passes(&mut self, game: &mut Game, count: u32) -> Result<(), String> {
+    fn run_passes(&mut self, game: &mut Game, count: u32) -> Result<(), Error> {
         // A parked last-iterate game (the solve loop parks it between chunks) has its regrets where the CPU's walk
         // expects them again (parking moves rows, not numbers; the GPU's buffers wrap the same arena).
         game.unpark_last_iterate();
@@ -254,7 +256,7 @@ impl SplitRun {
 
     /// Before iteration `t` of a calibrated run: iterations 2 to 1 + `STEPS` take the middle of the share's range
     /// (narrowed after each by which side finished first); then the middle of what is left is kept.
-    fn calibrate(&mut self, game: &mut Game, t: u32) -> Result<(), String> {
+    fn calibrate(&mut self, game: &mut Game, t: u32) -> Result<(), Error> {
         if t < 2 {
             return Ok(());
         }
@@ -364,7 +366,7 @@ impl SplitRun {
     }
 
     /// The regrets, sums and iteration count into `game` (shared rows are the game's already).
-    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
         self.gpu.write_back_keeping(game, Some(&self.cpu_owned));
@@ -373,12 +375,12 @@ impl SplitRun {
     }
 
     /// During a run: the same as `write_back`.
-    pub fn sync_strategy_sums(&mut self, game: &mut Game) -> Result<(), String> {
+    pub fn sync_strategy_sums(&mut self, game: &mut Game) -> Result<(), Error> {
         self.write_back(game)
     }
 
     /// The end of a run.
-    pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
+    pub fn finish(mut self, game: &mut Game) -> Result<(), Error> {
         self.write_back(game)
     }
 }
@@ -914,24 +916,24 @@ mod tests {
             return;
         }
         let mut g = turn(false);
-        assert!(SplitRun::new(&mut g, Some(1.5), 0).err().unwrap().contains("between 0 and 1"));
+        assert!(SplitRun::new(&mut g, Some(1.5), 0).err().unwrap().to_string().contains("between 0 and 1"));
         // Exact bunching: the subtree kernel's refusal, with the reason.
         let mut g = turn(false);
         let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
         let b = crate::bunching::Bunching::new(&folds, &parse_board("Ks 7d 2c 5h").unwrap(), crate::bunching::BunchingMethod::Exact).unwrap();
         g.set_bunching(&b).unwrap();
-        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("bunching"));
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().to_string().contains("bunching"));
         // The storages the split's CPU half cannot hold: 16-bit (the subtree kernel alone takes it) and compact with
         // sums (no GPU kernel does, also with the default options). f32, low_memory and compact are accepted.
         let mut g = turn_in("16bit");
         assert!(g.is_compressed() && crate::gpu_kernel::subtree_unsupported(&g).is_none());
         assert!(refusal(&Ask::of(&g), Solver::Split).unwrap().text.contains("16bit"));
-        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("16bit"));
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().to_string().contains("16bit"));
         let mut g = turn_in("compact_avg");
         assert!(g.is_compact() && g.has_compact_sums());
-        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().contains("compact_avg"));
-        assert!(SubtreeSolver::new(&mut g).err().unwrap().contains("compact_avg"));
-        assert!(crate::gpu::GpuSolver::new(&mut g).err().unwrap().contains("compact_avg"));
+        assert!(SplitRun::new(&mut g, Some(0.5), 0).err().unwrap().to_string().contains("compact_avg"));
+        assert!(SubtreeSolver::new(&mut g).err().unwrap().to_string().contains("compact_avg"));
+        assert!(crate::gpu::GpuSolver::new(&mut g).err().unwrap().to_string().contains("compact_avg"));
         for storage in ["f32", "li", "compact"] {
             assert_eq!(refusal(&Ask::of(&turn_in(storage)), Solver::Split), None, "{storage}");
         }
