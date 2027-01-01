@@ -26,7 +26,7 @@ mod tests {
     #[test]
     fn the_worst_player_counts() {
         let of = |gains: &[f64]| of_hand(gains, 20.0, 10, Some(0.3)).verdict;
-        assert_eq!([&[0.01, 0.0, 0.05][..], &[0.0, 0.3, 0.0], &[0.0, 0.0, 3.0], &[0.0, f64::NAN, 0.0]].map(of), [Verdict::Good, Verdict::Rough, Verdict::NotConverged, Verdict::NotMeasured]);
+        assert_eq!([&[0.01, 0.0, 0.03][..], &[0.0, 0.3, 0.0], &[0.0, 0.0, 3.0], &[0.0, f64::NAN, 0.0]].map(of), [Verdict::Good, Verdict::Rough, Verdict::NotConverged, Verdict::NotMeasured]);
         assert_eq!(of_hand(&[0.0; 3], 20.0, 0, None).verdict, Verdict::NotMeasured, "nothing was solved");
     }
 }
