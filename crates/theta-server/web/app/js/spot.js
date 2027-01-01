@@ -8,7 +8,7 @@ import { betArgs, defaultBet } from './treeform.js';
 import { seatLabels } from './positions.js';
 import { applySettings } from './preflopsettings.js';
 import { Problem } from './problem.js';
-import { listIn, prizesIn } from './typed.js';
+import { othersIn, prizesIn } from './typed.js';
 
 export const CHIPS = 100;
 
@@ -138,9 +138,6 @@ export function bubbleOf(form) {
 
 /** The engine a form solves with: the choice in Engine, else exact for push/fold and Monte Carlo for a full tree. */
 export const engineOf = (form) => (form.solver === 'monte_carlo' || form.solver === 'enumerated' ? form.solver : form.engine === 'full' ? 'monte_carlo' : 'enumerated');
-
-/** The stacks of a list of the other tables (bb); a 0 is a player who is out. @param {unknown} text */
-export const othersIn = (text) => listIn(text, 'Stacks at the other tables', { field: 'equity.other_stacks' }).filter((x) => x > 0);
 
 /** The other tables' stacks typed in the MTT stacks section (bb), or null when the field is generated. */
 export function typedOthers(form) {

@@ -14,7 +14,7 @@ import { run } from './api.js';
 import { h, clear, fmt, field, listField, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
-import { listIn, prizesIn } from './typed.js';
+import { listIn, othersIn, prizesIn } from './typed.js';
 
 /** Bubble factors on a log scale from 1 (chip EV) to 10, risk premiums from 0 to 40 %: the same darkness from spot to spot. */
 const bfScale = (v) => Math.log(Math.max(1, v)) / Math.log(10);
@@ -127,7 +127,7 @@ export function bubbleTool() {
     const prizes = prizesIn(f.payouts, 'Prizes');
     if (!prizes.length) throw new Error('Enter the prizes, or pick a structure.');
     const equity = { model: f.model, payouts: prizes };
-    if (f.model === 'mtt_icm') equity.other_stacks = listIn(f.other, 'Other tables\' stacks');
+    if (f.model === 'mtt_icm') equity.other_stacks = othersIn(f.other);
     if (f.bounty === 'ko') equity.bounty = { type: 'knockout', amount: Number(f.ko) || 0 };
     if (f.bounty === 'pko') {
       const each = listIn(f.bounties, 'Bounties');

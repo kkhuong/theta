@@ -16,10 +16,10 @@
 
 import { SOLVER } from './defaults.js';
 import { Problem } from './problem.js';
-import { readLobby } from './typed.js';
+import { othersIn, readLobby } from './typed.js';
 import { run } from './api.js';
 import { h, fmt, field, listField, num, text, select, segmented, button, toast, named, readable } from './ui.js';
-import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
@@ -154,7 +154,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   function showField() {
     if (f.fieldMode !== 'list') { fieldInfo.textContent = 'The other tables\' stacks are generated from players left and this average (log-normal, as HRC).'; return; }
     try {
-      const s = parseStacks(f.fieldText, 'Stacks of the field');
+      const s = othersIn(f.fieldText, 'Stacks of the field');
       const want = Math.round(Number(f.left)) - f.players;
       const avg = s.length ? s.reduce((a, b) => a + b, 0) / s.length : 0;
       fieldInfo.textContent = `${s.length} stacks listed${s.length !== want ? ` (players left − table = ${want})` : ''}, average ${fmt.num(avg, unit === 'bb' ? 1 : 0)} ${unit}${unit === 'chips' ? ` = ${fmt.num(bbOf(avg), 1)} bb` : ''}`;
@@ -168,7 +168,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   fieldArea.addEventListener('input', () => {
     f.fieldText = fieldArea.value;
     // A pasted field sets players left: the table plus the stacks listed.
-    try { const n = parseStacks(f.fieldText).length; if (n) { f.left = f.players + n; leftIn.value = f.left; } } catch { /* shown below */ }
+    try { const n = othersIn(f.fieldText).length; if (n) { f.left = f.players + n; leftIn.value = f.left; } } catch { /* shown below */ }
     save(); showField();
   });
   const genBtn = button('Generate from the average', async () => {
@@ -200,7 +200,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     f.players = f.stacks.length;
     // A listed field stays as listed: players left = this table + the list.
     let listed = null;
-    if (f.fieldMode === 'list') { try { listed = parseStacks(f.fieldText).length; } catch { /* shown in the field line */ } }
+    if (f.fieldMode === 'list') { try { listed = othersIn(f.fieldText).length; } catch { /* shown in the field line */ } }
     if (listed) f.left = f.players + listed;
     else if (Number(f.left) < f.players) f.left = f.players;
     onChange(); redraw();

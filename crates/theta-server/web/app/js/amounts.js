@@ -2,7 +2,7 @@
 // set, where chips are big blinds), and they go out as they are: nothing is divided by the big blind. "bb" is a way of typing and showing alone
 // (`f.amounts`): 2.5 typed in bb at 1/3 is 7.5. No DOM; tested in node (tests/postflop_form.mjs, multiway_form.mjs).
 import { setView } from './answerunit.js';
-import { listText, numbersIn } from './typed.js';
+import { exact, listText, numbersIn } from './typed.js';
 
 /** What a field of a form holds: a number, or what somebody typed. @typedef {number | string | null | undefined} Typed */
 /** A form of the 2-way or 3-way page. @typedef {import('#types/settings').Form} Form */
@@ -22,8 +22,6 @@ export const inChips = (f) => f?.amounts === 'chips';
 /** @param {Form | null | undefined} f */
 export const unitText = (f) => (inChips(f) ? 'chips' : 'bb');
 
-/** To the millionth, as amounts are counted. @param {number | string} x */
-export const exact = (x) => Number(Number(x).toFixed(6));
 /** @param {unknown} x */
 const blank = (x) => x == null || String(x).trim() === '' || !Number.isFinite(Number(x));
 

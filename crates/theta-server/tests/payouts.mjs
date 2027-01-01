@@ -179,7 +179,7 @@ eq('a level without its ante opened: asked', P.spotForm({}, P.solveSpotFields({ 
 }
 refuses('half a level', L({ model: 'fgs', anteType: 'none', nextAt: 1 }), 'equity.next_level', 'big blind');
 refuses('depth', L({ model: 'fgs', anteType: 'none', fgsDepth: 'x' }), 'equity.depth', 'whole number');
-refuses('other tables', L({ fieldStacks: '10, 0' }), 'equity.other_stacks', 'above 0');
+refuses('other tables', L({ fieldStacks: '10, -1' }), 'equity.other_stacks', '0 or more');
 
 // ---------- Advanced: nothing changed sends nothing; a changed one is counted, sent, read back ----------
 const plain = request(form(RIVER));

@@ -9,9 +9,9 @@
 //   contextOf(args, engine)            the context of a request (also of a saved one)
 //   applySettings(args, engine, more, opts)   puts the changed settings into nash arguments; throws the first mistake
 //   notSampledOn(args)                     why the hand cannot be sampled on ('' when it can): its flop values are not kept
-import { chipsOf, exact, NO_MIN_BET, ofTheFile, ownMinBet } from './amounts.js';
+import { chipsOf, NO_MIN_BET, ofTheFile, ownMinBet } from './amounts.js';
 import { changedOf, readSettings, sendSettings } from './advancedmodel.js';
-import { sizesIn } from './typed.js';
+import { amountIn, exact, sizesIn } from './typed.js';
 
 /** @import { Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -92,8 +92,8 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
     // Offered to nobody (a bet under a big blind is not legal): a hand that came with its own keeps it.
     { key: 'flopMinBet', arg: 'postflop.caps.min_bet', group: 'flop', under: 'flopValues', label: 'Smallest bet in the flop solves', kind: 'text', def: '', unit: 'bb', off: inRounds(solves), only: (f) => !!f.flopMinBet,
       defText: () => '1', help: 'A size of the flop solves that comes to less is lifted to it. "none": bets under a big blind too, as in hands solved before 30 December 2026',
-      check: (v) => (v === NO_MIN_BET || Number(v) >= 1 ? '' : 'Smallest bet in the flop solves: at least 1 big blind, or none.'),
-      send: (v, a) => { (a.postflop.caps ??= {}).min_bet = v === NO_MIN_BET ? v : chipsOf(v, a.big_blind); },
+      check: (v) => (v === NO_MIN_BET || Number(amountIn(v)) >= 1 ? '' : 'Smallest bet in the flop solves: at least 1 big blind, or none.'),
+      send: (v, a) => { (a.postflop.caps ??= {}).min_bet = v === NO_MIN_BET ? v : chipsOf(Number(amountIn(v)), a.big_blind); },
       read: (a) => { const x = ownMinBet(a.postflop?.caps?.min_bet, a.big_blind); return typeof x === 'number' ? exact(x / a.big_blind) : x; } },
     { key: 'flopTarget', arg: 'postflop.target_pct', group: 'flop', under: 'flopValues', label: 'Accuracy of the flop solves', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 100, off: inRounds(solves), defText: () => '2', help: 'Each flop solve stops here. Lower takes longer' },
     { key: 'flopIterations', arg: 'postflop.max_iterations', group: 'flop', under: 'flopValues', label: 'Most iterations of a flop solve', kind: 'num', def: '', int: true, min: 20, max: 100000, off: inRounds(solves), defText: () => '60', help: 'Stops here even when the accuracy is not reached' },

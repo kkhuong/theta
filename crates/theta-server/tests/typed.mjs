@@ -28,6 +28,14 @@ eq('no number in a field', [NaN, undefined, null, Infinity].map(T.plain), ['', '
 eq('a list written', T.numbersIn(T.listText([33.333, 20, 1.5, 1.125, 1000, 12500])), [33.333, 20, 1.5, 1.125, 1000, 12500]);
 eq('no number in a list keeps its place', [T.listText([10, NaN, 5]), T.numbersIn(T.listText([10, NaN, 5]))], ['10, ?, 5', [10, NaN, 5]]);
 
+// ---------- bet sizes, other tables ----------
+eq('sizes', T.sizesIn('33, 75% b50 B125 2.5'), [33, 75, 50, 125, 2.5]);
+eq('no sizes', T.sizesIn('a bb 5x b'), [NaN, NaN, NaN, NaN]);
+eq('a player who is out is left out', T.othersIn('12, 0, 20'), [12, 20]);
+const fix = (t) => { try { T.listIn(t, 'Stacks'); return 'taken'; } catch (e) { return e.fix || ''; } };
+eq('a reason that says how to write it stands alone', [fix('12,5x'), fix('1.000,50'), fix('500,300,200')].map(Boolean), [true, false, false]);
+eq('to the millionth', [T.exact(0.1 + 0.2), T.exact('33.33333333')], [0.3, 33.333333]);
+
 // ---------- a board: Kh7d2c or Kh 7d 2c, never with commas ----------
 const Board = await import(pathToFileURL(path.join(process.argv[2], 'boardtext.js')).href);
 const KHI = ['Kh', '7d', '2c'];

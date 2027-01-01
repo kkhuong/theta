@@ -25,7 +25,7 @@
 import { applySettings, moreFrom } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { Problem } from './problem.js';
-import { blindsOf, listIn, listText, plain, readBlinds } from './typed.js';
+import { blindsOf, exact, listText, othersIn, plain, readBlinds } from './typed.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where it has no value yet, nor where the model plays the next hands (`playsOn`), which have one. */
 export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn && String(form.sb ?? '') !== '', title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
@@ -53,9 +53,6 @@ export function defaultQuick() {
 
 const num = (x) => (typeof x === 'number' ? x : Number(String(x ?? '').trim()));
 
-/** The stacks of a pasted field. */
-export const parseStacks = (text, what = 'Stacks') => listIn(text, what, { field: 'equity.other_stacks', above: true });
-
 /** The table's stacks (action order, first to act first) for n seats: positions are counted back from the BB, so
  * the stacks from the BB back keep their seats; a shorter table drops the earliest seats, a longer one adds `fill`
  * (or the first stack) before the first. */
@@ -64,9 +61,6 @@ export function resizeTable(stacks, n, fill) {
   if (stacks.length >= k) return stacks.slice(stacks.length - k);
   return [...Array(k - stacks.length).fill(stacks[0] ?? fill), ...stacks];
 }
-
-/** An amount to the millionth of a chip, as amounts are counted (12.5 big blinds of 1 are 12.5 chips). */
-export const exact = (x) => Number(x.toFixed(6));
 
 /** Stacks for the other tables. The generator makes whole chips: small blinds are counted a hundredfold and more for it. */
 export async function generated(generate, { stacks, bb, left, average }) {
@@ -86,7 +80,7 @@ export function switchUnit(f, unit) {
   const conv = (x) => (unit === 'bb' ? x / bb : exact(x * bb));
   f.stacks = f.stacks.map((x) => conv(Number(x)));
   f.avg = conv(Number(f.avg) || 0);
-  try { f.fieldText = listText(parseStacks(f.fieldText).map(conv), '\n'); } catch { /* keep the text */ }
+  try { f.fieldText = listText(othersIn(f.fieldText).map(conv), '\n'); } catch { /* keep the text */ }
   f.unit = unit;
 }
 
@@ -99,7 +93,7 @@ export function tableChips(form) {
 /** The field's listed stacks in chips (fieldMode 'list'). */
 export function fieldChips(form) {
   const bb = num(form.bb);
-  return parseStacks(form.fieldText, 'Stacks of the field').map((s) => (form.unit === 'bb' ? exact(s * bb) : s));
+  return othersIn(form.fieldText, 'Stacks of the field').map((s) => (form.unit === 'bb' ? exact(s * bb) : s));
 }
 
 export const placesPaid = (form) => (form.payouts || []).filter((p) => p > 0).length;

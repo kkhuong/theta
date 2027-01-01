@@ -12,7 +12,7 @@ import { seatLabels } from './positions.js';
 import { h, clear, fmt, field, listField, num, select, segmented, button, toast, named, store, readable, showProblem } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 import { seatValueOf } from './payouts.js';
-import { listIn, listText, prizesIn } from './typed.js';
+import { listText, othersIn, prizesIn } from './typed.js';
 
 const DEFAULTS = { mode: 'payouts', stacks: [12, 31, 7, 22, 45, 18], others: '', seats: 10, seatValue: 215, cash: '', payouts: '50, 30, 20', paid: 9, pool: 100000, show: 'bf', hero: 0 };
 
@@ -57,7 +57,7 @@ export function icmTool() {
 
   function drawBubble() {
     let left = f.stacks.length;
-    try { left += listIn(f.others, 'Other players').length; } catch { /* shown on Calculate */ }
+    try { left += othersIn(f.others, 'Other players').length; } catch { /* shown on Calculate */ }
     let paid = 0;
     let still = false; // everyone is paid, and the prizes still differ
     try { const p = prizesOf(f); paid = f.mode === 'satellite' ? Number(f.seats) || 0 : p.length; still = !nothingAtStake(p, left); } catch { paid = 0; }
@@ -144,7 +144,7 @@ export function icmTool() {
       readable(form);
       const table = f.stacks.map(postChips);
       if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
-      const others = listIn(f.others, 'Other players', { field: 'equity.other_stacks' }).map(postChips).filter((s) => s > 0);
+      const others = othersIn(f.others, 'Other players').map(postChips);
       const all = [...table, ...others];
       const prizes = prizesOf(f);
       if (!prizes.length) throw new Error('Enter the payouts.');

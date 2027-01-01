@@ -8,7 +8,7 @@ import { seatLabels } from './positions.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
 import { Problem } from './problem.js';
-import { sizeParts } from './typed.js';
+import { amountIn, sizeParts } from './typed.js';
 
 export const CASH_PRESETS = {
   wa13: {
@@ -119,12 +119,9 @@ function sizeList(text, unit, name, { limper = false } = {}) {
   if (!tokens.length) return null;
   return tokens.map((t) => {
     if (t === 'allin' || t === 'all-in' || t === 'ai') return 'all-in';
-    if (/^\d+(\.\d+)?$/.test(t)) {
-      const n = Number(t);
-      if (!(n > 0)) throw new Error(`${name}: ${t} is not a size.`);
-      return `${n}${unit}${limper ? ' + 1.0bb' : ''}`;
-    }
-    if (/^\d+(\.\d+)?(bb|x|%|g|e)$/.test(t)) return t;
+    const own = /(bb|x|%|g|e)?$/.exec(t)[0];
+    const n = amountIn(t.slice(0, t.length - own.length));
+    if (n > 0) return own ? `${n}${own}` : `${n}${unit}${limper ? ' + 1.0bb' : ''}`;
     throw new Error(`${name}: "${t}" is not a size. Write numbers like 3, 5 (or 2.5bb, 3x, 75%, all-in).`);
   }).join(', ');
 }
@@ -144,7 +141,7 @@ function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
   if ((v = pre('five', '5-bets'))) t.sizes_5bet_ip = t.sizes_5bet_oop = sizeList(v.text, 'x', v.name);
   const callers = String(a.callers ?? '').trim();
   if (callers !== '') {
-    const c = Number(callers);
+    const c = amountIn(callers);
     if (!(c >= 0)) throw new Error('Re-raises add the callers\u2019 money: a share, 0 or more (1: all of it).');
     t.caller_extra = c;
   }
@@ -171,7 +168,7 @@ function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
   if (flats.some((x) => x !== '')) {
     const n = (x, name) => {
       if (x === '') return null;
-      const k = Number(x);
+      const k = amountIn(x);
       if (!Number.isInteger(k) || k < 0 || k > 9) throw new Error(`${name}: a whole number from 0 to 9.`);
       return k;
     };

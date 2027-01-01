@@ -5,13 +5,14 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { APP, SOLVER } from './defaults.js';
 import { viewNow } from './answerunit.js';
-import { AMOUNTS, blindFields, blindOf, exact, NO_MIN_BET, sayBlinds } from './amounts.js';
+import { AMOUNTS, blindFields, blindOf, NO_MIN_BET, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
 import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
-import { listIn, numbersIn } from './typed.js';
+import { exact, listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
+import { PASSIVE } from './actions.js';
 import { boardCards } from './boardtext.js';
 import { bb, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -242,9 +243,6 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
 export const stepsOf = (path) => (path ? String(path).split('-') : []);
 /** @param {string[]} steps */
 export const joinSteps = (steps) => steps.join('-');
-
-/** @type {Record<string, string>} */
-const PASSIVE = { x: 'check', c: 'call', f: 'fold' };
 
 /** A report of a decision (`nodes[]` or `lines[]` of the answer) as the Sims screen's node.
  *  @param {RawNode} raw @param {{ board: string, players: Array<{ pos: string }>, locks?: Array<{ line?: string | null }> }} ctx @returns {MultiwayDecision | MultiwayOther} */

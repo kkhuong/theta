@@ -9,9 +9,10 @@
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
 import { APP, SOLVER } from './defaults.js';
-import { AMOUNTS, blindFields, blindOf, exact, hasMinBet, NO_MIN_BET, ownMinBet, stepOf } from './amounts.js';
+import { exact, amountIn } from './typed.js';
+import { AMOUNTS, blindFields, blindOf, hasMinBet, NO_MIN_BET, ownMinBet, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
-import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
+import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, numberIn, stacksOf } from './payouts.js';
 import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
 import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
 export { AVERAGING };
@@ -205,8 +206,8 @@ export function bunchingArg(f) {
   if (from === 'file' && !f.folded.from_preflop.file) throw Object.assign(new Error('Bunching: choose the saved preflop solve.'), { arg: 'bunching.from_preflop.file' });
   if (from === 'gtow' && !f.folded.from_gtow.file) throw Object.assign(new Error('Bunching: choose the saved GTO Wizard tree.'), { arg: 'bunching.from_gtow.file' });
   const count = String(f.bunchCount ?? '').trim();
-  if (count && count !== 'exact' && !(Number.isInteger(Number(count)) && Number(count) >= 1000)) throw Object.assign(new Error('Bunching: 1,000 deals or more, or blank.'), { arg: 'bunching.counting' });
-  const how = { ...(count ? { counting: count === 'exact' ? 'exact' : { samples: Number(count) } } : {}), ...(f.bunching && f.bunching !== 'auto' ? { method: f.bunching } : {}) };
+  if (count && count !== 'exact' && !(Number.isInteger(amountIn(count)) && amountIn(count) >= 1000)) throw Object.assign(new Error('Bunching: 1,000 deals or more, or blank.'), { arg: 'bunching.counting' });
+  const how = { ...(count ? { counting: count === 'exact' ? 'exact' : { samples: amountIn(count) } } : {}), ...(f.bunching && f.bunching !== 'auto' ? { method: f.bunching } : {}) };
   // Without folds a method alone is an error on the server: nothing is sent, and the answer says what is missing.
   if (!f.folded) return Object.keys(how).length && seatsArg(f) ? { method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how } : undefined;
   if (f.folded === NOBODY || f.folded.method === 'none') return f.folded;
@@ -380,9 +381,6 @@ export function againArgs(f, accuracy, maxIterations, typed = null) {
   const rule = typed || f.accuracyOf;
   return { accuracy, max_iterations: maxIterations, ...(rule ? { accuracy_of: rule } : {}) };
 }
-
-/** The number in a form field, null when blank. */
-const numberIn = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Number(x));
 
 /** Bets and raises a street as typed: blank is the page's `usual` number, below 1 is refused (it was solved with the usual one, unsaid). */
 export function capOf(typed, usual) {

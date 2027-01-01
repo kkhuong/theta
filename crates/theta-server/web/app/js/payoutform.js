@@ -4,11 +4,11 @@
 //
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
-import { blindOf, exact, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
+import { blindOf, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
 import { h, field, listField, num, text, select, segmented, button, toast, fmt } from './ui.js';
 import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
 import { POSITIONS, positionOf, seatOf } from './positions.js';
-import { listText, numbersIn } from './typed.js';
+import { exact, listText, numbersIn } from './typed.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -148,7 +148,7 @@ function seatTable({ f, save, redraw, note, arg }) {
 
 /** The other tables: none, or their stacks: typed, pasted or generated from players left and the average. */
 function fieldPart({ f, save, redraw, note, arg, nf }) {
-  const xs = numbersIn(f.fieldStacks);
+  const xs = numbersIn(f.fieldStacks).filter((x) => x !== 0);
   const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${inChips(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
   const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': `Stacks at the other tables (${unitText(f)})`, value: shownList(f, f.fieldStacks || ''), placeholder: '28.4, 12, 51' });
   listField(area);

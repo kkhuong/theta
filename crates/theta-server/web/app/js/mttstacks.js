@@ -9,8 +9,8 @@
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
 import { run } from './api.js';
-import { CHIPS, othersIn, postChips } from './spot.js';
-import { listText } from './typed.js';
+import { CHIPS, postChips } from './spot.js';
+import { listText, othersIn } from './typed.js';
 import { h, clear, fmt, field, listField, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

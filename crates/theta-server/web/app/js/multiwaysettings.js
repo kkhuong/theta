@@ -2,7 +2,7 @@
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
 import { boardCards } from './boardtext.js';
-import { sizeParts } from './typed.js';
+import { sizeIn, sizeParts } from './typed.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -28,7 +28,7 @@ export function menuOf(bet, raise, what) {
   if (/\|/.test(`${bet}${raise}`)) throw Object.assign(new Error(`${what}: a 3-way tree has one list of raises, without "|".`), { arg: 'bets' });
   const parts = [sizeParts(bet), sizeParts(raise)];
   /** @param {string} x */
-  const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
+  const num = (x) => { const v = sizeIn(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
   return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
 }
 /** The reverse; a menu that does not say all-in has none, as the solver reads it.

@@ -6,6 +6,7 @@
 //                     built by its own rules                          (live run { add_branch })
 
 import { live } from './api.js';
+import { amountIn } from './typed.js';
 import { h, field, num, select, text, toast, fmt } from './ui.js';
 import { decisionOf, nodeRef, lineText, subtreeOf, workDialog, liveRun, ensureSession, STREET_NAMES } from './handkit.js';
 import { settings } from './settings.js';
@@ -57,13 +58,13 @@ export async function solveBranch(ctx) {
 function sizingToChips(textValue, { bb, top, call, pot, allIn }) {
   const t = String(textValue).trim().toLowerCase();
   if (!t) return null;
-  const n = parseFloat(t);
   if (/^all-?in$/.test(t)) return allIn;
-  if (/^[\d.]+\s*bb$/.test(t)) return n * bb;
-  if (/^[\d.]+\s*x$/.test(t)) return n * (top > 0 ? top : bb);
-  if (/^[\d.]+\s*%$/.test(t)) return top + (n / 100) * (pot + call);
-  if (/^[\d.]+$/.test(t)) return n;
-  return NaN;
+  const unit = /(bb|x|%)?$/.exec(t)[0];
+  const n = amountIn(t.slice(0, t.length - unit.length)) ?? NaN;
+  if (!(n >= 0)) return NaN;
+  if (unit === 'bb') return n * bb;
+  if (unit === 'x') return n * (top > 0 ? top : bb);
+  return unit === '%' ? top + (n / 100) * (pot + call) : n;
 }
 
 export async function addBranch(ctx) {

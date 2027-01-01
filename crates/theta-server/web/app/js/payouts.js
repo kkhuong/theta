@@ -7,7 +7,7 @@
 import { anteWithoutSize, blindOf, noAnte, shown, smallOf } from './amounts.js';
 import { positionOf, seatOf } from './positions.js';
 import { Problem } from './problem.js';
-import { listIn, listText, numbersIn, prizesIn } from './typed.js';
+import { listIn, listText, numbersIn, othersIn, prizesIn } from './typed.js';
 
 /** @import { Arguments } from '#types/operations' */
 /** @import { AnyOf } from '#types/util' */
@@ -118,8 +118,8 @@ export const livePositions = (f) => f.live || [f.oopPos, f.ipPos];
 const fail = (field, what, fix = '') => { throw new Problem(what, { fix, field }); };
 /** @param {unknown} x */
 const blank = (x) => x == null || String(x).trim() === '';
-/** @param {unknown} x */
-const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
+/** The number in a field of the form, null for a blank. @param {unknown} x */
+export const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
 /** @param {number} x */
 export const round = (x) => Math.round(x * 1e4) / 1e4;
 /** Chips (or dollars) as big blinds; null for none. @param {number | null | undefined} chips @param {number} bigBlind */
@@ -193,7 +193,7 @@ function bountyOf(f) {
 /** The stacks of the other tables; [] for none or a model that takes none. @param {Form} f */
 function fieldOf(f) {
   if (playsOn(f) || isMilestone(f)) return [];
-  return listIn(f.fieldStacks, 'Other tables', { field: 'equity.other_stacks', above: true });
+  return othersIn(f.fieldStacks, 'Other tables');
 }
 
 /** @param {Form} f @param {string} key @param {string} arg @param {string} name @param {number} min @param {number} max */
@@ -320,7 +320,7 @@ export function listTheSeats(f) {
 /** Where the table stands: "19 left, 18 paid", '' for chip EV or an unfinished form. @param {Form} f */
 export function standing(f) {
   if (!isTournament(f)) return '';
-  const left = tableSize(f) + (playsOn(f) || isMilestone(f) ? 0 : numbersIn(f.fieldStacks).length);
+  const left = tableSize(f) + (playsOn(f) || isMilestone(f) ? 0 : numbersIn(f.fieldStacks).filter((x) => x !== 0).length);
   const paid = f.model === 'satellite' ? numberIn(f.satSeats) || 0 : numbersIn(f.payouts).filter((x) => x > 0).length;
   if (left < 2 || !paid) return '';
   return `${left.toLocaleString('en-US')} left, ${paid.toLocaleString('en-US')} ${f.model === 'satellite' ? 'seats' : 'paid'}`;

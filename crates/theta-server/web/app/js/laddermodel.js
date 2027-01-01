@@ -14,7 +14,8 @@
 //                                    folder takes a relative one from its root)
 
 import { weakerSide } from './problem.js';
-import { sizeParts } from './typed.js';
+import { PASSIVE } from './actions.js';
+import { sizeIn, sizeParts } from './typed.js';
 
 /** @import { Arguments, Answers } from '#types/operations' */
 /** @typedef {import('./simsmodel.js').Pos} Pos */
@@ -31,12 +32,12 @@ export const LEAKS = [
 
 /** @param {string | null | undefined} text */
 export function parseSteps(text) {
-  const parts = sizeParts(text).map((s) => s.replace(/^\+/, '').replace(/%$/, '')).filter(Boolean);
+  const parts = sizeParts(text).map((s) => s.replace(/^\+/, '')).filter(Boolean);
   if (!parts.length) throw new Error('steps: e.g. +5 +10 +20');
   /** @type {number[]} */
   const out = [];
   for (const p of parts) {
-    const x = Number(p);
+    const x = sizeIn(p);
     if (!Number.isFinite(x) || x <= 0 || x > 100) throw new Error(`steps: "${p}" is not 0 < points ≤ 100`);
     if (!out.includes(x)) out.push(x);
   }
@@ -50,7 +51,7 @@ export function playerName(who, names) {
 }
 
 /** @type {Record<string, string>} */
-const WORDS = { f: 'fold', x: 'check', c: 'call', allin: 'all-in' };
+const WORDS = { ...PASSIVE, allin: 'all-in' };
 /** An action of a ladder in words; a size stays b33 or r55. @param {string | null | undefined} short */
 export const actionWord = (short) => WORDS[short ?? ''] ?? String(short ?? '');
 /** A line of a ladder in words: "OOP x, IP b33" is "BB check, BTN b33"; the first decision has no line. @param {string | null | undefined} line @param {import('./simsmodel.js').Pos | null} names */

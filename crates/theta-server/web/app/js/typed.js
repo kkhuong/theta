@@ -8,26 +8,29 @@
 // What can be read in two ways (500,300,200) is refused, never guessed: a wrong guess is solved and looks like an answer.
 import { Problem } from './problem.js';
 
-/** An amount read, null for an empty field; or why not. @typedef {{ value: number | null, why?: undefined } | { value?: undefined, why: string }} Read */
+/** An amount read, null for an empty field; or why not, `mend`: the reason says how to write it. @typedef {{ value: number | null, why?: undefined, mend?: undefined } | { value?: undefined, why: string, mend?: boolean }} Read */
 /** Blinds read. `payer`: who posts the ante. @typedef {{ sb: number, bb: number, ante: number, payer: 'bb' | 'all' | 'none' }} Blinds */
 /** One line of a lobby's payouts: from place `first` to `last`, a prize each or a percentage of the prize pool. @typedef {{ first: number, last: number, prize: number, percent: boolean }} Band */
 
 const AMERICAN = /^(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d*)?$|^\.\d+$/;
 const MANY = { k: 1e3, m: 1e6 };
-/** To the millionth, as amounts are counted. @param {number} x */
-const exact = (x) => Number(x.toFixed(6));
+/** To the millionth, as amounts are counted (12.5 big blinds of 1 are 12.5 chips). @param {number | string} x */
+export const exact = (x) => Number(Number(x).toFixed(6));
 /** @param {number} x */
 const withCommas = (x) => x.toLocaleString('en-US', { maximumFractionDigits: 6 });
 
 /** A number as the app writes it into a field: what is no number leaves it empty. @param {unknown} x */
 export const plain = (x) => (typeof x === 'number' && !Number.isFinite(x) ? '' : String(x ?? ''));
 
-/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t */
+/** @param {string} t @returns {Read & { why: string }} */
+const noNumber = (t) => ({ why: `"${t}" is not a number.` });
+/** Why digits with marks between them are no number here: how to write the one that is meant, where that is clear. @param {string} t @returns {Read & { why: string }} */
 function whyNot(t) {
-  if (/^\d*,\d+$/.test(t)) return `Use a point for decimals: ${t.replace(',', '.').replace(/^\./, '0.')}.`;
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return `Use a point for decimals: ${t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ',')}.`;
-  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return `Write ${t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ',')}.`;
-  return `"${t}" is not a number.`;
+  const mend = (/** @type {string} */ why) => ({ why, mend: true });
+  if (/^\d*,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replace(',', '.').replace(/^\./, '0.')}.`);
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) return mend(`Use a point for decimals: ${t.replaceAll('.', ' ').replace(',', '.').replaceAll(' ', ',')}.`);
+  if (/^\d{1,3}(\.\d{3}){2,}$/.test(t) || /^\d{1,3}([\s'’]\d{3})+(\.\d+)?$/.test(t)) return mend(`Write ${t.replace(/[\s'’.](?=\d{3}(?!\d))/g, ',')}.`);
+  return noNumber(t);
 }
 
 /** One amount: "1,000", "12.5", "$1,000.50", "2.5K". @param {unknown} text @returns {Read} */
@@ -35,8 +38,8 @@ export function readAmount(text) {
   const t = String(text ?? '').trim();
   if (!t) return { value: null };
   const m = t.match(/^([-−]?)\s*[$€£]?\s*([\d.,\s'’]*[\d.])\s*([kKmM]?)\s*[$€£]?$/);
-  if (!m) return { why: `"${t}" is not a number.` };
-  if (!AMERICAN.test(m[2])) return { why: whyNot(m[2]) };
+  if (!m) return noNumber(t);
+  if (!AMERICAN.test(m[2])) return whyNot(m[2]);
   const value = Number(m[2].replaceAll(',', ''));
   const many = MANY[/** @type {'k' | 'm'} */ (m[3].toLowerCase())];
   return { value: (many ? exact(value * many) : value) * (m[1] ? -1 : 1) };
@@ -47,41 +50,43 @@ export const amountIn = (text) => { const r = readAmount(text); return r.why ? N
 
 /** A comma that may stand between thousands: one to three digits before it, three after. */
 const THOUSANDS = /(?:^|,)[1-9]\d{0,2},\d{3}(?!\d)/;
-/** One entry of a list with bare commas in it. `alone`: nothing else is in the list. @param {string} part @param {boolean} alone @returns {{ values: number[], why?: string }} */
+/** One entry of a list with bare commas in it. `alone`: nothing else is in the list. @param {string} part @param {boolean} alone @returns {{ values: number[], why?: string, mend?: boolean }} */
 function withBareCommas(part, alone) {
   const bare = part.replace(/^[$€£]/, '');
   const pieces = bare.split(',');
-  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(bare)) return { values: [NaN], why: whyNot(bare) }; // (1.000,50 is not 1 and 50.)
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(bare)) return { values: [NaN], ...whyNot(bare) }; // (1.000,50 is not 1 and 50.)
   if (!THOUSANDS.test(bare)) {
     const all = pieces.filter(Boolean).map(readAmount);
     const bad = all.find((x) => x.why);
-    return bad ? { values: [NaN], why: bad.why } : { values: all.map((x) => Number(x.value)) };
+    return bad ? { values: [NaN], why: bad.why, mend: bad.mend } : { values: all.map((x) => Number(x.value)) };
   }
   const whole = readAmount(bare).value;
   // An entry never begins with 00: that comma is a thousands comma. Another one is, where the entries beside it are apart already.
   const clear = /^00/.test(pieces[pieces.length - 1]) || (pieces.length === 2 && !alone);
   if (whole != null && clear) return { values: [whole] };
-  return { values: [NaN], why: `"${part}" can be read in two ways. Put a space after each comma between two numbers${whole != null ? `, or write ${whole}` : `: ${pieces.join(', ')}`}.` };
+  return { values: [NaN], mend: true, why: `"${part}" can be read in two ways. Put a space after each comma between two numbers${whole != null ? `, or write ${whole}` : `: ${pieces.join(', ')}`}.` };
 }
 
 /**
- * A list of amounts: "50, 30, 20", "50,30,20", "$1,000 $500", "1,000, 500, 250", one per line. `values` has NaN where a part is not read, `why` says which;
+ * A list of amounts: "50, 30, 20", "50,30,20", "$1,000 $500", "1,000, 500, 250", one per line. `values` has NaN where a part is not read, `why` says which, `mend` that it says how to write it;
  * `shown`: the numbers, where a comma was taken for one between thousands, for the field to say.
- * @param {unknown} text @returns {{ values: number[], why?: string, shown?: string }}
+ * @param {unknown} text @returns {{ values: number[], why?: string, mend?: boolean, shown?: string }}
  */
 export function readList(text) {
   const parts = String(text ?? '').replace(/([$€£])\s+(?=\d)/g, '$1').split(/[;\s]+/).map((x) => x.replace(/%/g, '').replace(/,$/, '')).filter(Boolean);
   /** @type {number[]} */
   const values = [];
-  let why = '';
+  /** @type {{ why?: string, mend?: boolean }} */
+  let wrong = {};
   let thousands = false;
   for (const part of parts) {
-    const r = part.includes(',') ? withBareCommas(part, parts.length === 1) : /^0\d/.test(part) ? { values: [NaN], why: `"${part}" is not a number.` } : { values: [amountIn(part) ?? NaN], why: readAmount(part).why };
-    if (r.why) why ||= r.why;
+    const one = /^0\d/.test(part) ? noNumber(part) : readAmount(part);
+    const r = part.includes(',') ? withBareCommas(part, parts.length === 1) : { values: [one.value ?? NaN], why: one.why, mend: one.mend };
+    if (r.why) { if (!wrong.why) wrong = { why: r.why, mend: r.mend }; }
     else if (part.includes(',') && r.values.length === 1) thousands = true;
     values.push(...r.values);
   }
-  return { values, ...(why ? { why } : thousands && values.length > 1 ? { shown: values.map(withCommas).join(' · ') } : {}) };
+  return { values, ...(wrong.why ? wrong : thousands && values.length > 1 ? { shown: values.map(withCommas).join(' · ') } : {}) };
 }
 
 /** The numbers of a list, NaN for what cannot be read. @param {unknown} text */
@@ -91,19 +96,24 @@ export const listText = (xs, between = ', ') => xs.map((x) => plain(x) || '?').j
 
 /** The parts of a list of sizes: "33,75", "33 75 a", "2.5bb, 3x". A size never reaches 1,000, so every comma separates. @param {unknown} text */
 export const sizeParts = (text) => String(text ?? '').split(/[,;\s]+/).filter(Boolean);
-/** Sizes that are numbers, with or without "%"; NaN for what is none. @param {unknown} text */
-export const sizesIn = (text) => sizeParts(text).map((x) => amountIn(x.replace(/%$/, '')) ?? NaN);
+/** One size as its number: "50", "50%" and "b50"; NaN for what is none. @param {string} part */
+export const sizeIn = (part) => amountIn(part.replace(/^b(?=[\d.])/i, '').replace(/%$/, '')) ?? NaN;
+/** The sizes of a list. @param {unknown} text */
+export const sizesIn = (text) => sizeParts(text).map(sizeIn);
 
 const LIST = 'Write numbers with a comma and a space between them: 1,000, 500, 250.';
 /** The numbers of a list, or a Problem that names the part that cannot be read, or is below `least`.
  *  @param {unknown} text @param {string} what "Payouts" @param {{ field?: string | null, above?: boolean }} [options] `above`: 0 is not taken */
 export function listIn(text, what, { field = null, above = false } = {}) {
-  const { values, why } = readList(text);
-  if (why) throw new Problem(`${what}: ${why}`, { fix: /is not a number/.test(why) ? LIST : '', field });
+  const { values, why, mend } = readList(text);
+  if (why) throw new Problem(`${what}: ${why}`, { fix: mend ? '' : LIST, field });
   const low = values.find((x) => (above ? !(x > 0) : !(x >= 0)));
   if (low !== undefined) throw new Problem(`${what}: ${low} is not ${above ? 'above 0' : '0 or more'}.`, { fix: LIST, field });
   return values;
 }
+
+/** The stacks of players at other tables: a 0 is a player who is out, and is left out. @param {unknown} text @param {string} [what] @param {string} [field] */
+export const othersIn = (text, what = 'Stacks at the other tables', field = 'equity.other_stacks') => listIn(text, what, { field }).filter((x) => x > 0);
 
 /** Prizes, first place first: a list in which no place pays more than the one above it. @param {unknown} text @param {string} [what] @param {string} [field] */
 export function prizesIn(text, what = 'Payouts', field = 'equity.payouts') {
@@ -154,8 +164,11 @@ export function readBlinds(text) {
   /** @param {string} plainText @param {string} [fix] @returns {never} */
   const fail = (plainText, fix = BLINDS) => { throw new Problem(plainText, { fix, field: 'ante' }); };
   if (t.endsWith('(?)')) fail('The blinds do not say the ante.');
-  const A = '([$€£]?[\\d.,]+[kKmM]?)';
-  const m = t.match(new RegExp(`^${A}(?:\\(${A}\\))?[/–-]${A}(?:\\(${A}\\))?(?:(?:[/–-]|,?(?:w/|with)?(ante|bba|bbante|bigblindante)[:=]?)${A}?(ante|bba|bbante)?)?$`, 'i'));
+  const size1 = '([$€£]?[\\d.,]+[kKmM]?)';
+  const blind = `${size1}(?:\\(${size1}\\))?`; // 200, 200(25)
+  const named = '(ante|bba|bbante|bigblindante)';
+  const behind = `(?:[/–-]|,?(?:w/|with)?${named}[:=]?)${size1}?(ante|bba|bbante)?`; // /200, BB ante 200, w/ante:25, /200 ante
+  const m = t.match(new RegExp(`^${blind}[/–-]${blind}(?:${behind})?$`, 'i'));
   if (!m || /[/–-]$/.test(t)) return fail(t ? `"${String(text).trim()}" is not read as blinds.` : 'The blinds are missing.');
   /** @param {string | undefined} x */
   const size = (x) => { if (x === undefined) return null; const r = readAmount(x); return r.why ? fail(r.why, '') : /** @type {number} */ (r.value); };
