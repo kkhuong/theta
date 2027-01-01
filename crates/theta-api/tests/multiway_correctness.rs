@@ -636,7 +636,7 @@ fn estimate_and_memory_limit() {
 #[test]
 fn an_answer_says_when_there_was_no_memory_for_the_all_ins() {
     let solve = |more: Value| {
-        let mut args = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 10, "compress": true, "device": "cpu",
+        let mut args = json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "bets": {"bet": [50, "a"], "raise": []}, "cap": 2, "iterations": 10, "compress": true, "device": "cpu",
             "players": [{"name": "A", "stack": 40, "range": "KK,AK"}, {"name": "B", "stack": 100, "range": "QQ,AQ"}, {"name": "C", "stack": 70, "range": "AA,77"}]});
         args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         theta_api::postflop::multiway::solve(args).unwrap()
