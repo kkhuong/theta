@@ -65,7 +65,8 @@ mod opening;
 mod pace;
 #[cfg(test)]
 use opening::{load_native, own};
-pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub(crate) use lock::values_of_hand;
 use lock::{action_index, LockArgs};
 mod preset;
 /// What a spot is built from, everything filled in: what a file holds.
@@ -95,7 +96,7 @@ pub use upi::{upi, upi_schema};
 mod device;
 use device::{choose_device, Device, REQUIRED};
 pub use storage::{with_storage_for, After};
-pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{any_gpu, gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, solve_class, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::worst_gain::Sides;
 use crate::Output;
@@ -2533,6 +2534,23 @@ pub(crate) fn decision(handle: &str, path: &str, hand: Option<&str>) -> Result<O
     let node = read_node(&mut spot, path, vec![], hand.is_some())?;
     let hand = hand.and_then(|h| node.hands.into_iter().find(|x| same_combo(&spot.hands[x.at], h))).map(|x| (spot.hands[x.at].clone(), x));
     Ok(Some(Decision { actions: node.actions, to_call: node.to_call, hand }))
+}
+
+/// The steps of `path` after the root: the path each is made at, and its token.
+fn steps(path: &str) -> Vec<(String, &str)> {
+    let tokens: Vec<&str> = path.split(':').collect();
+    (2..tokens.len()).map(|at| (tokens[..at].join(":"), tokens[at])).collect()
+}
+
+/// The decisions on the way to `path`, from the first; not `path` itself.
+fn decisions_before(spot: &mut Spot, path: &str) -> Result<Vec<String>, theta_runtime::error::Error> {
+    let mut decisions = Vec::new();
+    for (before, _) in steps(path) {
+        if matches!(spot.node(&before)?, NodeKind::Decision { .. }) {
+            decisions.push(before);
+        }
+    }
+    Ok(decisions)
 }
 
 /// "AhKd" and "KdAh" are one combo.

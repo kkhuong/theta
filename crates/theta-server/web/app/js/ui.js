@@ -100,6 +100,13 @@ export const fmt = {
   amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 6 })),
   /** @type {(x: Num, d?: number) => string} */
   bb: (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : `${numberFormat(d).format(x)}`),
+  /** Seconds: "42 s", "3:05", "1 h 5 min". @type {(s: number) => string} */
+  time: (s) => {
+    if (!Number.isFinite(s)) return '–';
+    const t = Math.round(s);
+    const m = Math.floor(t / 60);
+    return m < 1 ? `${t} s` : m < 60 ? `${m}:${String(t % 60).padStart(2, '0')}` : `${Math.floor(m / 60)} h ${m % 60} min`;
+  },
   /** A frequency 0..1 as "43%"; under 1% with a decimal. @type {(x: Num) => string} */
   pct: (x) => {
     if (x == null || !Number.isFinite(x)) return '–';
