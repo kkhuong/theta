@@ -1282,21 +1282,21 @@
                 "path": "r:0:c:b10:b40",
                 "line": "OOP x, IP b50, OOP allin",
                 "player": "IP",
-                "action": "f",
-                "label": "Fold",
-                "before": 0.55532,
-                "after": 0.6298,
-                "change": 0.07449
-              },
-              {
-                "path": "r:0:c:b10:b40",
-                "line": "OOP x, IP b50, OOP allin",
-                "player": "IP",
                 "action": "c",
                 "label": "Call 30",
                 "before": 0.44468,
                 "after": 0.3702,
                 "change": -0.07449
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "f",
+                "label": "Fold",
+                "before": 0.55532,
+                "after": 0.6298,
+                "change": 0.07449
               }
             ],
             "file": "{TMP}/ladder/step-5.theta",
@@ -1922,21 +1922,21 @@
                 "path": "r:0:c:b10:b40",
                 "line": "OOP x, IP b50, OOP allin",
                 "player": "IP",
-                "action": "f",
-                "label": "Fold",
-                "before": 0.55532,
-                "after": 0.82744,
-                "change": 0.27212
-              },
-              {
-                "path": "r:0:c:b10:b40",
-                "line": "OOP x, IP b50, OOP allin",
-                "player": "IP",
                 "action": "c",
                 "label": "Call 30",
                 "before": 0.44468,
                 "after": 0.17256,
                 "change": -0.27212
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "f",
+                "label": "Fold",
+                "before": 0.55532,
+                "after": 0.82744,
+                "change": 0.27212
               },
               {
                 "path": "r:0:c",
