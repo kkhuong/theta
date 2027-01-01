@@ -40,9 +40,6 @@ pub struct Call {
     pub table_stacks: Value,
     #[serde(default)]
     pub moving_button: Option<bool>,
-    /// This program's, or the call is refused.
-    #[serde(default, deserialize_with = "theta_study::rules::held_to", skip_serializing)]
-    pub rules: (),
     /// How finely the chips are counted, where the call says it (a file's list has it).
     #[serde(default, deserialize_with = "theta_study::equity::parts_given", skip_serializing)]
     pub parts_of_a_chip: Option<theta_preflop::grain::Grain>,

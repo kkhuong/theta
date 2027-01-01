@@ -127,7 +127,7 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
     // The generator (HRC's) counts whole hundredths; a table that needs finer amounts is given to it in larger chips.
     let mut amounts: Vec<(String, f64)> = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s)).collect();
     amounts.extend([("structure_chips", a.structure_chips), ("total_chips", a.total_chips)].into_iter().filter_map(|(name, x)| Some((name.to_string(), x?))));
-    let grain = theta_study::equity::grain_of(&amounts, a.big_blind, theta_preflop::compat::mode());
+    let grain = theta_study::equity::grain_of(&amounts, a.big_blind);
     let units = |chips: f64| grain.units(chips);
     if let Some((name, x)) = amounts.iter().find(|a| units(a.1) == 0) {
         return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
@@ -146,7 +146,6 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
                     players: a.players,
                     shape: a.shape,
                     randomize: a.randomize,
-                    compat: theta_preflop::compat::mode(),
                 },
             )?;
             let mut gaussian = Gaussian::new(a.seed);

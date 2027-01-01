@@ -8,7 +8,7 @@ use theta_preflop::nash::{EquityModel, Valuation};
 use theta_preflop::tree::TreeRules;
 
 fn dead_sb(stacks: Vec<i64>, ante: i64, ante_type: AnteType) -> HandSetup {
-    let mut s = HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(theta_preflop::compat::Compat::Fixed);
+    let mut s = HandSetup::new(stacks, 10_000, 5_000, ante);
     s.skip_sb = true;
     s.ante_type = ante_type;
     s

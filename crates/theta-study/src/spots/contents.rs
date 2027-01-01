@@ -165,10 +165,8 @@ impl Contents {
 
     /// With the words the writer of a `.theta` file takes out again (`theta_postflop::save`: `game`, the summary).
     pub fn for_the_writer(&self, spot: &Spot) -> Value {
-        // (A file opened from a program with the other rules keeps its own.)
-        let mode = self.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules());
         let paid = spot.payoffs.as_ref();
-        Caller::beside(self, paid.map(|p| p.in_words()), paid.map(|p| p.table_in_words()), mode, super::summary::of_spot(spot))
+        Caller::beside(self, paid.map(|p| p.in_words()), paid.map(|p| p.table_in_words()), super::summary::of_spot(spot))
     }
 }
 

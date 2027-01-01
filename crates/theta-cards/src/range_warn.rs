@@ -1,8 +1,8 @@
 //! What the range parser ignored or misread.
 //!
-//! [`crate::range::parse_range`] is a faithful port of HRC's parser, which reads what it can
+//! [`crate::range::parse_range`] is a port of HRC's parser, which reads what it can
 //! and drops the rest without a word: an unknown token, a weight it cannot read, a character
-//! outside its alphabet, `"100%"` (HRC knows only `"100.0%"`). [`warnings`] lists all of that
+//! outside its alphabet. [`warnings`] lists all of that
 //! for one range text, without changing what the parser reads: it runs the parser's own steps
 //! token by token on a scratch range and reports the tokens that set nothing, the classes set
 //! twice, the weights above 1 and so on.
@@ -14,7 +14,6 @@ use std::cell::RefCell;
 
 use crate::hands::{class_name, NUM_CLASSES};
 use crate::range;
-use theta_runtime::compat::Compat;
 
 /// One remark on a range text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,12 +37,12 @@ pub fn collect<T>(f: impl FnOnce() -> T) -> (T, Vec<RangeWarning>) {
 }
 
 /// Called by the parser for each text it reads: records its warnings while [`collect`] runs.
-pub(crate) fn note(input: &str, compat: Compat) {
+pub(crate) fn note(input: &str) {
     let active = SINK.with(|s| s.borrow().as_ref().is_some_and(|v| !v.iter().any(|w| w.range == input)));
     if !active || internal(input) {
         return;
     }
-    let found = warnings(input, compat);
+    let found = warnings(input);
     if found.is_empty() {
         return;
     }
@@ -61,7 +60,7 @@ fn internal(input: &str) -> bool {
 
 /// Everything the parser ignores or misreads in `input`, one sentence each; empty if it reads
 /// the whole text as written.
-pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
+pub fn warnings(input: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(rest) = input.strip_prefix("100.0%") {
         if rest.chars().any(|c| !matches!(c, ',' | ';' | ' ' | '\n' | '\r' | '\t')) {
@@ -80,17 +79,13 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
     if input.is_empty() {
         return out;
     }
-    if !compat.is_hrc() {
-        match range::whole_percentage(input) {
-            Some(share) if share <= 1.0 => return out,
-            Some(_) => {
-                out.push(format!("\"{}\" is above 100% of hands and is read as nothing", input.trim()));
-                return out;
-            }
-            None => {}
+    if let Some(share) = range::whole_percentage(input) {
+        if share > 1.0 {
+            out.push(format!("\"{}\" is above 100% of hands and is read as nothing", input.trim()));
         }
+        return out;
     }
-    let Some(cleaned) = range::clean(input).map(|t| range::both_suitings(t, compat)) else {
+    let Some(cleaned) = range::clean(input).map(range::both_suitings) else {
         out.push("this is not read as a range: under three quarters of the text is range notation".into());
         return out;
     };
@@ -134,14 +129,14 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
                 continue;
             }
             if tok.chars().count() < 2 {
-                out.push(unknown(tok, compat));
+                out.push(unknown(tok));
                 continue;
             }
             let mut scratch = [f32::NAN; NUM_CLASSES];
-            range::apply_token(&mut scratch, tok, *weight, compat);
+            range::apply_token(&mut scratch, tok, *weight);
             let touched: Vec<usize> = (0..NUM_CLASSES).filter(|&c| !scratch[c].is_nan()).collect();
             if touched.is_empty() {
-                out.push(unknown(tok, compat));
+                out.push(unknown(tok));
                 continue;
             }
             if let Some(&c) = touched.iter().find(|&&c| scratch[c] > 1.0) {
@@ -188,11 +183,11 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
 
 /// The first part of a range text the parser would leave out or misread, as written: a piece that is no hand, a weight that
 /// is none, a character it drops ("AKS" is read as AK). None when it reads all of it. A hand of weight 0 is read, and so are
-/// quotes around the text. In HRC mode nothing is unread: HRC solves with what it could read, and so does theta there.
-pub fn unread(input: &str, compat: Compat) -> Option<String> {
+/// quotes around the text.
+pub fn unread(input: &str) -> Option<String> {
     let all = input.starts_with("100.0%") || input.contains("Any Two") || input.contains("ATC");
     let share = range::whole_percentage(input).is_some_and(|s| s <= 1.0);
-    if compat.is_hrc() || input.trim().is_empty() || all || share {
+    if input.trim().is_empty() || all || share {
         return None;
     }
     let quote = |c: char| matches!(c, '"' | '\'');
@@ -202,7 +197,7 @@ pub fn unread(input: &str, compat: Compat) -> Option<String> {
         return Some(part.to_string());
     }
     let text: String = input.chars().filter(|c| !quote(*c)).collect();
-    let Some(cleaned) = range::clean(&text).map(|t| range::both_suitings(t, compat)) else {
+    let Some(cleaned) = range::clean(&text).map(range::both_suitings) else {
         return Some(input.trim().to_string());
     };
     let mut rest = cleaned.clone();
@@ -214,7 +209,7 @@ pub fn unread(input: &str, compat: Compat) -> Option<String> {
     bodies.push(rest);
     let read = |tok: &str| {
         let mut scratch = [f32::NAN; NUM_CLASSES];
-        range::apply_token(&mut scratch, tok, 1.0, compat);
+        range::apply_token(&mut scratch, tok, 1.0);
         scratch.iter().any(|x| !x.is_nan())
     };
     let zero = |tok: &str| {
@@ -237,18 +232,10 @@ fn is_combo_token(tok: &str) -> bool {
 }
 
 /// Why a token that sets nothing was not read.
-fn unknown(tok: &str, compat: Compat) -> String {
+fn unknown(tok: &str) -> String {
     let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == '.');
-    if let Some(number) = tok.strip_suffix('%').filter(|n| digits(n)) {
-        return if compat.is_hrc() {
-            if number.contains('.') {
-                format!("\"{tok}\" is read as nothing: only a text that starts with \"100.0%\" is read as a share of hands (all of them)")
-            } else {
-                format!("\"{tok}\" is read as nothing: a percentage needs a decimal point (\"100.0%\" is all hands)")
-            }
-        } else {
-            format!("\"{tok}\" is ignored: a share of hands must be the whole text")
-        };
+    if tok.strip_suffix('%').is_some_and(digits) {
+        return format!("\"{tok}\" is ignored: a share of hands must be the whole text");
     }
     let cards: Vec<char> = tok.chars().take(4).collect();
     if is_combo_token(tok) && cards[..2] == cards[2..] {
@@ -292,29 +279,28 @@ mod tests {
         assert!(SINK.with(|s| s.borrow().is_none()));
     }
 
-    /// The same card twice is no hand (it was read as a combo of the pair, without a word); HRC's reading stays.
+    /// The same card twice is no hand.
     #[test]
     fn the_same_card_twice() {
         for text in ["AsAs", "AsAs:0.5", "AsAs@50", "KK, AsAs"] {
-            let aces = range::parse_range(text, Compat::Fixed).unwrap()[crate::hands::class_index("AA").unwrap()];
+            let aces = range::parse_range(text).unwrap()[crate::hands::class_index("AA").unwrap()];
             assert_eq!(aces, 0.0, "{text}");
-            let said = warnings(text, Compat::Fixed);
+            let said = warnings(text);
             assert!(said.iter().any(|w| w.contains("same card twice")), "{text}: {said:?}");
         }
-        assert!(range::parse_range("AsAs", Compat::Hrc).unwrap().iter().any(|&w| w > 0.0));
-        assert!(range::parse_range("AsAh", Compat::Fixed).unwrap().iter().any(|&w| w > 0.0));
+        assert!(range::parse_range("AsAh").unwrap().iter().any(|&w| w > 0.0));
     }
 
     #[test]
     fn clean_ranges_say_nothing() {
         for s in ["22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "100.0%", "Kx-Qx"] {
-            assert!(warnings(s, Compat::Hrc).is_empty(), "{s}: {:?}", warnings(s, Compat::Hrc));
+            assert!(warnings(s).is_empty(), "{s}: {:?}", warnings(s));
         }
     }
 
     #[test]
     fn what_is_not_read() {
-        let part = |s: &str| unread(s, Compat::Fixed);
+        let part = |s: &str| unread(s);
         for s in [
             "", "100%", "12.5 %", "100.0%, Any two", "22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "Kx-Qx, 3x+",
             "AA: 1.0;KK:0.25", "\"AA,KK\"", "AA:0,KK", "AA:0.0,KK", "AA\nKK\r\nQQ", "AA,,KK, ", "99-66,A5s-A2s", "AK-A8", "QQ,[50]KQ-K9[/50],AK-A8:0.5",
@@ -338,9 +324,8 @@ mod tests {
             ("QQ,AK@x", "AK@x"),
         ] {
             assert_eq!(part(s).as_deref(), Some(want), "{s}");
-            assert_eq!(unread(s, Compat::Hrc), None, "{s}");
         }
-        let read = |s: &str, c| range::parse_range(s, c).unwrap();
+        let read = |s: &str| range::parse_range(s).unwrap();
         for (short, long) in [
             ("QQ, AK-A8", "QQ, AKs-A8s, AKo-A8o"),
             ("AK-A8:0.5,AK", "AKs-A8s:0.5,AKo-A8o:0.5,AK"),
@@ -348,11 +333,10 @@ mod tests {
             ("K9-KQ:0.5", "K9s-KQs:0.5,K9o-KQo:0.5"),
             ("AK@25, 77", "AKs@25, AKo@25, 77"),
         ] {
-            assert_eq!(read(short, Compat::Fixed), read(long, Compat::Fixed), "{short}");
-            assert_ne!(read(short, Compat::Fixed), read(short, Compat::Hrc), "{short}");
+            assert_eq!(read(short), read(long), "{short}");
             assert_eq!(part(short), None, "{short}");
         }
-        assert_eq!(read("QQ, AK-A8", Compat::Hrc), read("QQ", Compat::Hrc));
+        assert_ne!(read("QQ, AK-A8"), read("QQ"));
         // What the program writes itself.
         let mut r = [0.0f32; NUM_CLASSES];
         for (i, w) in r.iter_mut().enumerate() {
@@ -363,12 +347,12 @@ mod tests {
 
     #[test]
     fn remarks() {
-        let w = warnings("AA, KQx, AKs:1.5, AK, AKs, AsKd, AsKd", Compat::Hrc);
+        let w = warnings("AA, KQx, AKs:1.5, AK, AKs, AsKd, AsKd");
         assert!(w.iter().any(|m| m.contains("\"KQx\" is not a hand")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("AKs:1.5")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("given by \"AK\" and again by \"AKs\"")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("\"AsKd\" is given twice")), "{w:?}");
-        let w = warnings("QQ@150, [50]JJ[/40]", Compat::Hrc);
+        let w = warnings("QQ@150, [50]JJ[/40]");
         assert!(w.iter().any(|m| m.contains("above 1")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("different weight")), "{w:?}");
     }
@@ -376,14 +360,14 @@ mod tests {
     #[test]
     fn collect_gathers_each_text_once() {
         let (_, w) = collect(|| {
-            range::parse_range("AA, junk1", Compat::Hrc);
-            range::parse_range("AA, junk1", Compat::Hrc);
-            range::parse_range("KK", Compat::Hrc);
+            range::parse_range("AA, junk1");
+            range::parse_range("AA, junk1");
+            range::parse_range("KK");
         });
         assert_eq!(w.len(), 1, "{w:?}");
         assert_eq!(w[0].range, "AA, junk1");
         // Outside collect nothing is kept.
-        range::parse_range("AA, junk2", Compat::Hrc);
+        range::parse_range("AA, junk2");
         let (_, w) = collect(|| ());
         assert!(w.is_empty());
     }

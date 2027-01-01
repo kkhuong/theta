@@ -3,10 +3,8 @@
 
 use serde_json::{json, Value};
 
-/// theta's own mode, as users get it (`cargo test` sets THETA_COMPAT=hrc, .cargo/config.toml; HRC mode stays on the CPU), and
-/// no tuning file.
+/// Without a tuning file.
 fn call(arguments: &Value) -> Result<Value, String> {
-    std::env::remove_var("THETA_COMPAT");
     std::env::set_var("THETA_TUNE", "off");
     theta_api::call("nash", arguments).map(|o| o.json)
 }

@@ -40,7 +40,7 @@ fn cpu(n: usize, count: usize, iterations: usize) -> (Vec<Vec<f64>>, Vec<Group>,
             ThresholdSolver::new(
                 setup,
                 calc.end_equities_batched(setup, 1, None).unwrap(),
-                tables(setup.compat).unwrap(),
+                tables().unwrap(),
             )
         };
         if groups.last().is_none_or(|g| g.lanes == LANES as usize) {
@@ -73,7 +73,7 @@ pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision, 
         let (values, groups, shape) = cpu(n, count, iterations);
         let got = b
             .run(
-                tables(Compat::Fixed).unwrap(),
+                tables().unwrap(),
                 &Batch {
                     shape: &shape,
                     groups: &groups,
@@ -847,7 +847,7 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
     }
 }
 
-/// Batches under `min_hands` stay on the CPU and are counted; HRC's mode and the classic order of work are refused.
+/// Batches under `min_hands` stay on the CPU and are counted; the classic order of work is refused.
 #[test]
 fn small_batches_and_refusals() {
     let bb = 200_000i64;
@@ -888,9 +888,8 @@ fn small_batches_and_refusals() {
     };
     assert_eq!((of(true), of(false)), (1, hands_that_pay()));
     assert!(hands_that_pay() >= MIN_HANDS_PER_THREAD);
-    assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
     let _for_now = set_mode(Some(FgsMode::Classic));
-    assert!(refusal(Compat::Fixed).unwrap().contains("classic"));
+    assert!(refusal().unwrap().contains("classic"));
 }
 
 /// The shader with one product of the threshold averages fused into the sum, as NVIDIA's Vulkan driver did it (which of the two is
@@ -957,7 +956,7 @@ fn a_decision_looks_for_the_device_once() {
             up.then_some(()).ok_or_else(|| "out of memory".to_string())
         };
         let never = never.map(str::to_string);
-        let d = decide_on(requested, 4, 3, never, Compat::Fixed, true, ready);
+        let d = decide_on(requested, 4, 3, never, true, ready);
         (d, looked.get())
     };
     let (d, times) = ask(theta_runtime::device::Wanted::Gpu, None, false);
@@ -1010,7 +1009,7 @@ fn solves_after_solves_take_no_more_memory() {
     let bb = 200_000i64;
     let solve = |n: usize| {
         let stacks = [18, 12, 25, 14][..n].iter().map(|s| s * bb).collect();
-        let mut setup = HandSetup::new(stacks, bb, bb / 2, bb).with_compat(Compat::Fixed);
+        let mut setup = HandSetup::new(stacks, bb, bb / 2, bb);
         setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
         let calc = || Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap().value(&setup.stacks, false, 1, None).unwrap();
         let run = std::sync::Arc::new(Run::new(1));

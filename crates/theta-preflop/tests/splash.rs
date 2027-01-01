@@ -6,7 +6,6 @@
 //! strategy of every engine, is the same to the bit; only the big blind's start (its stack before posting) differs.
 
 use theta_preflop::betting::{end_states, AnteType, BettingState, HandSetup, Position, Rake, RakeType};
-use theta_preflop::compat::Compat;
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::mc::{McSolver, Rng, Sampling};
@@ -17,7 +16,7 @@ const BB: i64 = 10_000;
 
 /// Stacks in hundredths of a chip, a splash of `splash` and an ante of `ante` (BB ante, posted first).
 fn splashed(stacks: &[i64], splash: i64, ante: i64) -> HandSetup {
-    let mut s = HandSetup::new(stacks.to_vec(), BB, BB / 2, ante).with_compat(Compat::Fixed);
+    let mut s = HandSetup::new(stacks.to_vec(), BB, BB / 2, ante);
     s.ante_type = AnteType::BigBlindAnteFirst;
     s.splash = splash;
     s
@@ -162,7 +161,7 @@ fn root_continue(solver: &Solver) -> f64 {
 fn ranges_widen_with_more_to_win() {
     // Heads-up 10bb push/fold, chip EV: the small blind shoves wider into a bigger pot.
     let hu = |splash| {
-        let mut s = HandSetup::new(vec![100_000, 100_000], BB, BB / 2, 0).with_compat(Compat::Fixed);
+        let mut s = HandSetup::new(vec![100_000, 100_000], BB, BB / 2, 0);
         s.splash = splash;
         root_continue(&solve(s, EquityModel::ChipEv { rake: None }, AlgorithmKind::FictitiousPlay, 300))
     };
@@ -170,7 +169,7 @@ fn ranges_widen_with_more_to_win() {
     assert!(none < two && two < five, "SB shove share: {none} {two} {five}");
     // Three-handed ICM, the button too.
     let icm = |splash| {
-        let mut s = HandSetup::new(STACKS.to_vec(), BB, BB / 2, 0).with_compat(Compat::Fixed);
+        let mut s = HandSetup::new(STACKS.to_vec(), BB, BB / 2, 0);
         s.splash = splash;
         root_continue(&solve(s, EquityModel::Icm { payouts: vec![50.0, 30.0, 20.0], bounty: None }, AlgorithmKind::FictitiousPlay, 300))
     };
