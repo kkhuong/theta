@@ -70,13 +70,15 @@ export function preflopSims({ edit, classic, flop }) {
       return { token: a.token, kind, amount, frequency: a.frequency, strategy: a.strategy, ev: a.ev, evAvg: a.evAvg, locked: !!node.actions[i].locked };
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
+    const bbPerEv = evScale(args.stacks.map((s) => s / chip), view.result?.start_equity);
     const made = preflopNode({
       unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
+      scale: bbPerEv, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
     made.shown = node;
     made.named = view.result?.seats || seats;
+    made.evText = (ev) => `${(ev * bbPerEv).toFixed(3)} bb`;
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
     return made;
   }
@@ -158,7 +160,7 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, evText: (ev) => `${(ev * nd.scale).toFixed(3)} bb` }) : null),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, evText: nd.evText }) : null),
     onNode: (nd) => {
       store.set('preflop.simPath', nd.path);
       if (which() === 'main') solver.opened(nd.shown);

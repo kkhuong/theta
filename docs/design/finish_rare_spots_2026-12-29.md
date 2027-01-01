@@ -1,6 +1,6 @@
 # Proposal: finish the rare spots of a preflop solve with `solve_branch` (2026-12-29)
 
-**Status: all six steps are built (2026-12-31). The pass (step 4) is off by default and stays so until a decision of the owner's own; what it does on five tables: `results/rare_spots_2026-12-31/`.** The proposal below was measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
+**Status: all six steps are built (2026-12-31). The pass (step 4) is off by default and stays so until a decision of the owner's own; what it does on five tables: `results/rare_spots_2026-12-31/`.** Since 2027-01-01 a spot is solved from 100,000 visits, gets 400,000 deals and learns together with the rare ones of its line: alone it was solved against a player who cannot answer. The numbers below are the older ones. The proposal below was measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
 
 **After a Monte Carlo solve, Theta should deal extra hands to every decision it marks "not a strategy" that has too few visits, from the top of each line down.** On the 8-player all-in-or-fold satellite this took the rare spots from 5.6 points off GTO Wizard to 1.8, for one or two minutes on top of a five-minute solve. What is left is one line that GTO Wizard has not finished. First, a hang in `solve_branch` has to be fixed.
 
@@ -79,4 +79,4 @@ For impossible lines, offer looser ranges only as a choice with its own label: t
 4. A check that a solve without the pass gives the same numbers as before, to the last bit.
 5. On by default only after that, and only by the owner's decision.
 
-Points 1 to 4 are done (`results/rare_spots_2026-12-31/`). Open before point 5: on ChipEV tables 100,000 deals a spot leave 8 to 16 points a hand between two seeds.
+Points 1 to 4 are done (`results/rare_spots_2026-12-31/`). Open before point 5: the time it takes (two minutes at a six-handed table with raises), and ChipEV with raises, where two seeds stay 11 to 12 points a hand apart.
