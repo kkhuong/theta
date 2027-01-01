@@ -2,7 +2,8 @@
 //! action's is set or several. The app shows what this gives (`preview`); it ranks nothing itself.
 //!
 //! **The range gives up as little EV as it can for every action to have its share.** The fold is one action like the others; the actions that are
-//! not set are taken by whoever likes them best; a hand that never folds does not. Suit twins take the same.
+//! not set are taken by whoever likes them best; a hand that never folds does not. Suit twins take the same. EV is a hand's own, as it stands on
+//! the screen: one that meets fewer of the other player's hands (blockers) counts as much as any other.
 //!
 //! Against a bet hardly ever made the folds are given out before the rest, by what the call is worth (`call_value`): the EVs of the solve say
 //! little there.
@@ -18,7 +19,7 @@ pub(super) struct Hand {
     pub first_twin: usize,
     /// How much of it is in the range there.
     pub weight: f64,
-    /// What each action is worth to it. None: no EV is known.
+    /// What each action is worth to it, as the app shows it: against a hand it meets (not times how many it meets). None: no EV is known.
     pub worth: Vec<Option<f64>>,
     /// Against a bet hardly ever made: what its call is worth over its fold (`call_value`), which then says who folds.
     pub call_over_fold: Option<f64>,
@@ -80,7 +81,7 @@ pub(super) fn give_out(
     let mut left = weight.clone();
     let mut given = vec![vec![0.0; asked.len()]; of_each.len()];
     let folds_first = fold
-        .filter(|_| rare_bet)
+        .filter(|&fold| folds_go_by_the_call(&asked, fold, rare_bet))
         .and_then(|fold| Some((fold, asked[fold]?)));
     if let Some((fold, share)) = folds_first {
         let gains: Vec<f64> = of_each
@@ -136,6 +137,12 @@ pub(super) fn give_out(
             taken: taken(hand),
         })
         .collect()
+}
+
+/// Whether the folds are given out first and by the call alone: where they are set, against a bet hardly ever made. The EVs of the solve, by which all
+/// the rest goes, are against the few hands its first iterations left behind that bet.
+pub(super) fn folds_go_by_the_call(asked: &[Option<f64>], fold: usize, rare_bet: bool) -> bool {
+    rare_bet && asked[fold].is_some()
 }
 
 /// The hands of a range by their suit twins: the first of each, and how much there is of them together.
@@ -279,7 +286,7 @@ fn least_loss(worth: &[Vec<f64>], left: &[f64], needed: &[f64]) -> Vec<Vec<f64>>
         held[hand][best] = left[hand];
         over[best] += left[hand];
     }
-    let nothing = NOTHING * all.max(1.0);
+    let nothing = NOTHING * all;
     while let Some(way) = cheapest_way(worth, &held, &over, nothing) {
         let from = way[0].from;
         let to = way[way.len() - 1].to;
@@ -611,7 +618,7 @@ mod tests {
         }
     }
 
-    /// After "always check" nobody has an EV of the bets: a bet of 50 % was 0 %.
+    /// After "always check" nobody has an EV of the bets.
     #[test]
     fn an_action_nobody_has_an_ev_for_is_taken_by_every_hand_as_often() {
         let only_checks: Vec<Hand> = three()

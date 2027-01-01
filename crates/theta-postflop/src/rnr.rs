@@ -344,11 +344,12 @@ impl Game {
         filled.then(|| self.best_response_from(there, path, player)).transpose()
     }
 
-    /// Of every hand of `player` at `path` the first of its suit twins: hands that are the same but for suits nothing tells apart (itself: none).
+    /// Of every hand of `player` at `path` the first of its suit twins (itself: none before it): hands the starting position does not tell apart. A
+    /// nodelock since may: ask whether they are worth the same too.
     pub fn first_suit_twins(&self, path: &str, player: usize) -> Result<Vec<u32>, Error> {
         let hands = self.t.hands[player].len();
         let board = self.walk_path(path)?.board;
-        Ok(self.t.twins().at(player, &board).map_or_else(|| (0..hands as u32).collect(), |class| class.first_twins(hands)))
+        Ok(self.t.twins().first_twins(player, &board, hands))
     }
 
     fn best_response_from(&self, v: super::PathNode<'_>, path: &str, player: usize) -> Result<ValuesOfHands, Error> {

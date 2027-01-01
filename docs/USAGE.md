@@ -865,8 +865,9 @@ at the node, before and after):
   actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
   `frequencies`: several actions' shares at once, in `postflop_node`'s order; `null` leaves one to the others, which share what is left of each
   hand as in the solve. The rule, for one action or several: the range gives up as little EV as it can for every number to be met, the fold
-  being one action like the others; suit twins take the same. `preview: true` only answers the `strategy` a nodelock would set, per hand
-  (the app's Nodelock panel shows it).
+  being one action like the others; suit twins take the same. (EV is a hand's own, as the app shows it; how many hands it meets does not count.)
+  `preview: true` only answers the `strategy` a nodelock would set, per hand, and its `warnings`; it changes nothing (the app's Nodelock panel
+  shows it).
   **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go
   first, against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to
   leave there say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it. Hands whose bet somebody

@@ -99,3 +99,21 @@ fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
         NUM_COMBOS
     ])
 }
+
+/// Whether the bet faced at `path` is hardly ever made and was nodelocked in a file, which does not say which hands that nodelock named: all of
+/// them are then taken as set, and who folds can be another than before the spot was saved.
+pub(super) fn nodelocked_by_a_file(spot: &mut Spot, path: &str) -> Result<bool, Error> {
+    let Some((before, bet)) = path.rsplit_once(':') else {
+        return Ok(false);
+    };
+    let is = |list: &[String]| list.iter().any(|at| at == before);
+    if !is(&spot.kept.locked) || is(&spot.kept.held) || spot.nodelocks.named.contains_key(before) {
+        return Ok(false);
+    }
+    let actions = super::read_node(spot, before, vec![], false)?.actions;
+    let made = actions
+        .iter()
+        .find(|taken| taken.action.token == bet)
+        .and_then(|taken| taken.frequency);
+    Ok(made.is_some_and(|made| made < BETS_AT_LEAST as f64))
+}

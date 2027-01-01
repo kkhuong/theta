@@ -101,6 +101,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const st = {
     mode: 'range', tab: 'range', scope: 'all', earlier: 'none', runouts: false,
     simLocked: false, shares: current.slice(), pin: null, moved: false, set: [],
+    says: [], // what the server warns of for the shares as set
     paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
     painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
     inSim: new Set(), // combos the sim already holds nodelocked here (postflop_locks)
@@ -117,17 +118,19 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   /** Asks for the hands of the shares as set; until they are there the grid shows the ones before. */
   function readFill() {
     const mine = ++asked;
-    if (!st.moved) { fill = null; return; }
+    if (!st.moved) { fill = null; st.says = []; return; }
     const current = () => mine === asked && dlg.open;
     fillRead = run('postflop_lock', { handle, line: path, frequencies: sharesAsked(), preview: true }).then((r) => {
       if (!current()) return;
       fill = r.strategy;
+      st.says = r.warnings || [];
       const now = mean(live);
       st.shares = st.shares.map((x, i) => (st.set.includes(i) ? x : now[deco[i].index]));
       draw();
     }, (e) => {
       if (!current()) return;
       fill = null; // (not the hands of other numbers)
+      st.says = [];
       draw();
       right.prepend(problemEl(about('Nodelock', e), { small: true }));
     });
@@ -416,6 +419,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
         button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
     const applyCard = h('div', { class: 'nl-card' },
+      st.mode === 'range' ? st.says.map((text) => h('p', { class: 'small warn-text', role: 'status' }, `${text[0].toUpperCase()}${text.slice(1)}.`)) : null,
       button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', apply, { kind: 'primary nl-apply', disabled: st.busy }),
       h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
       button('Cancel', () => close(), { kind: 'sm' }));

@@ -74,6 +74,207 @@ fn who_folds_to_a_bet_hardly_ever_made_does_not_hang_on_the_solve() {
     );
 }
 
+/// Which hands count as set: those of the last nodelock with `partial`, which frees the others, and none of before an `unlock_all`.
+#[test]
+fn a_nodelock_forgets_the_hands_it_frees() {
+    let handle = "rare-named";
+    solved(handle, "dcfr");
+    let value = json!({"strategy": {"all": [0.5, 0.5, 0.0], "JJ": [0.9, 0.0, 0.1]}});
+    let deuces = json!({"2c2d": [1.0, 0.0, 0.0]});
+    locked(handle, "", value.clone());
+    assert!(call_value(handle, TWICE_THE_POT).is_none());
+    locked(handle, "", json!({"strategy": deuces, "partial": true}));
+    let named = |hand: &str| {
+        let spot = get(handle).unwrap();
+        let spot = spot.lock().unwrap();
+        let (_, found) = lock::hands_named(&spot, hand);
+        spot.nodelocks.named["r:0"][found[0]]
+    };
+    assert!(named("2c2d") && !named("JsJd"));
+    locked(handle, "", value);
+    lock::lock(&json!({"handle": handle, "unlock_all": true, "max_iterations": 0})).unwrap();
+    locked(handle, "", json!({"strategy": deuces}));
+    assert!(named("2c2d") && !named("JsJd"));
+    close(&json!({"handle": handle})).unwrap();
+}
+
+/// A preview changes nothing, whatever stands beside it: each argument of `postflop_lock` is tried, and a new one has to be added here.
+#[test]
+fn a_preview_changes_nothing() {
+    let handle = "preview-only";
+    solved(handle, "dcfr");
+    locked(handle, "", json!({"strategy": {"2c2d": [0.5, 0.5, 0.0]}}));
+    let state = || {
+        let spot = get(handle).unwrap();
+        let spot = spot.lock().unwrap();
+        let kept = (
+            spot.kept.locked.clone(),
+            spot.kept.held.clone(),
+            spot.kept.stale.clone(),
+            spot.nodelocks.named.clone(),
+        );
+        (
+            spot.engine.state().unwrap(),
+            spot.engine.iteration().unwrap(),
+            spot.results.ev.map(f64::to_bits),
+            kept,
+        )
+    };
+    let before = state();
+    let tried = [
+        ("strategy", json!({"all": [0.5, 0.4, 0.1]}), true),
+        ("ranges", json!({"fold": "22"}), true),
+        (
+            "frequency",
+            json!({"action": "fold", "frequency": 0.4}),
+            true,
+        ),
+        ("frequencies", json!([0.4, null, 0.1]), true),
+        ("partial", json!(true), true),
+        ("unlock", json!(true), false),
+        ("accuracy", json!(0.01), true),
+        ("accuracy_of", json!("largest gain"), true),
+        ("max_iterations", json!(100), true),
+        ("check_every", json!(10), true),
+        ("hands", json!(true), true),
+        ("freeze_line", json!(true), true),
+        ("earlier", json!("line"), true),
+        ("all_runouts", json!(true), true),
+        ("unlock_all", json!(true), false),
+        ("undo", json!(true), false),
+        ("undo_all", json!(true), false),
+        ("fit", json!("exploit"), false),
+        ("fit", json!("scale"), true),
+    ];
+    for (name, value, answered) in &tried {
+        let mut args = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true});
+        if !["strategy", "ranges", "frequencies"].contains(name) {
+            args["frequency"] = json!({"action": "fold", "frequency": 0.4});
+        }
+        args[*name] = value.clone();
+        assert_eq!(
+            lock::lock(&args).is_ok(),
+            *answered,
+            "{args}: {:?}",
+            lock::lock(&args).err()
+        );
+        assert!(state() == before, "{args} changed the spot");
+    }
+    let schema = lock::lock_schema();
+    for name in schema["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|name| !["handle", "line", "preview"].contains(&name.as_str()))
+    {
+        assert!(
+            tried.iter().any(|(tried, ..)| tried == name),
+            "{name} is not tried with preview"
+        );
+    }
+    close(&json!({"handle": handle})).unwrap();
+}
+
+/// What there is to say stands in the preview as well as in the nodelock's own answer.
+#[test]
+fn a_preview_says_what_the_nodelock_would() {
+    let handle = "preview-says";
+    solved(handle, "dcfr");
+    for (line, action) in [
+        ("", TWICE_THE_POT),
+        (TWICE_THE_POT, "fold"),
+        ("bet 75", "fold"),
+    ] {
+        let asked = json!({"frequency": {"action": action, "frequency": 0.5}});
+        let mut preview = json!({"handle": handle, "line": line, "preview": true});
+        preview["frequency"] = asked["frequency"].clone();
+        let shown = lock::lock(&preview).unwrap().json["warnings"].clone();
+        assert_eq!(
+            shown,
+            locked(handle, line, asked).json["warnings"],
+            "{line}"
+        );
+        assert_eq!(shown.is_null(), line == "bet 75", "{line}: {shown}");
+        lock::lock(&json!({"handle": handle, "undo": true, "max_iterations": 20})).unwrap();
+    }
+    close(&json!({"handle": handle})).unwrap();
+}
+
+/// Of a bet that a file brings nodelocked nobody knows which hands were named: said.
+#[test]
+fn a_rare_bet_nodelocked_in_a_file_is_said() {
+    let (handle, folder) = (
+        "rare-file",
+        theta_runtime::tempdir::TempDir::new("rare-file"),
+    );
+    solved(handle, "dcfr");
+    locked(handle, "", json!({"strategy": {"2c2d": [1.0, 0.0, 0.0]}}));
+    let fold = |handle: &str| {
+        let asked = json!({"handle": handle, "line": TWICE_THE_POT, "preview": true, "frequency": {"action": "fold", "frequency": 0.45}});
+        lock::lock(&asked).unwrap().json["warnings"]
+            .to_string()
+            .contains("the file does not say")
+    };
+    assert!(!fold(handle));
+    let file = folder.join("x.theta").to_string_lossy().to_string();
+    save(&json!({"handle": handle, "save": file})).unwrap();
+    let opened = load(&json!({"file": file})).unwrap().json["handle"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(fold(&opened));
+    [handle, &opened]
+        .into_iter()
+        .for_each(|handle| drop(close(&json!({"handle": handle}))));
+}
+
+/// On a board with interchangeable suits twins take the same, on a river too; a nodelock of one hand of a suit sets them apart (KhQh blocks AhKh), and they are then
+/// ranked each by its own EV.
+#[test]
+fn twins_share_until_a_nodelock_sets_them_apart() {
+    let handle = "twins";
+    solve(&json!({"handle": handle, "board": "9s6s2cKc", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AKs,QQ,99,66,A9s,T8s", "ip_range": "QJs,KQs,JJ,TT,K9s,87s,A5s",
+        "bets": {"turn": {"bet": "75"}, "river": {"bet": "75"}}, "accuracy": 0.3, "max_iterations": 1500, "threads": 1, "device": "cpu"})).unwrap();
+    let mixes = |line: &str| {
+        lock::lock(&json!({"handle": handle, "line": line, "preview": true, "frequency": {"action": "fold", "frequency": 0.37}})).unwrap().json["strategy"].clone()
+    };
+    for line in [
+        "bet 75",
+        "bet 75, call, 2h, bet 75",
+        "check, check, 3c, bet 75",
+    ] {
+        let mixes = mixes(line);
+        let together = if line.contains("2h") {
+            vec![]
+        } else {
+            vec![("QhJh", "QdJd"), ("JsJh", "JsJd"), ("KhQh", "KdQd")]
+        };
+        assert!(
+            together.iter().all(|(x, y)| mixes[x] == mixes[y]),
+            "{line}: {mixes}"
+        );
+    }
+    let strategy = json!({"all": [1.0, 0.0], "AhKh": [0.0, 1.0], "QQ": [0.0, 1.0]});
+    lock::lock(&json!({"handle": handle, "line": "", "strategy": strategy, "max_iterations": 300}))
+        .unwrap();
+    let first = {
+        let spot = get(handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let path = resolve(&mut spot, "bet 75").unwrap().0;
+        let actions = spot.actions(&path).unwrap();
+        let hands = lock::hands_to_set(&mut spot, &path, 1, &[], &actions).unwrap();
+        ["KhQh", "KdQd"].map(|name| {
+            hands
+                .iter()
+                .find(|hand| spot.hands[hand.at] == name)
+                .map(|hand| hand.first_twin)
+                .unwrap()
+        })
+    };
+    assert_ne!(first[0], first[1]);
+    close(&json!({"handle": handle})).unwrap();
+}
+
 /// What the call is worth at `line`, for IP. None: the EVs of the solve say who folds.
 fn call_value(handle: &str, line: &str) -> Option<[f64; 2]> {
     let spot = get(handle).unwrap();
