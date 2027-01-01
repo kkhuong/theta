@@ -7,7 +7,7 @@
 //! without children. What an export needs beyond that is missing; HRC ends
 //! in a `NullPointerException` there and this returns an error.
 
-use crate::nash::saved_line;
+use crate::nash::{saved_line, Selector};
 use theta_preflop::betting::{format_path, Action, HandSetup};
 use theta_preflop::cards::CardSet;
 use theta_preflop::hands::NUM_CLASSES;
@@ -76,7 +76,7 @@ impl<'a> ViewerTree<'a> {
     /// The decision a text names: its position among the decisions in the
     /// order they are listed, or its path; the first one if empty.
     pub(crate) fn decision_named(&self, text: &str) -> Result<usize, String> {
-        crate::nash::decision_typed(text, &self.setup, &self.order, |id| &self.paths[id])
+        crate::nash::decision_of(&Selector::typed(text), &self.setup, self.order.iter().map(|&id| (id, &self.paths[id][..])))
     }
 
     /// The board of a postflop calculation, as cumulative card sets.
@@ -113,7 +113,8 @@ impl ViewerTree<'_> {
     pub(crate) fn range_nodes(&self, unit: theta_library::units::Unit) -> crate::library::RangeNodes<'_> {
         crate::library::RangeNodes {
             tree: self,
-            decisions: self.order.iter().map(|&id| (id, format_path(&self.paths[id]))).collect(),
+            setup: &self.setup,
+            decisions: self.order.iter().map(|&id| (id, &self.paths[id][..])).collect(),
             edge: Box::new(|node, action| format_path(&self.save.nodes[self.children[node][action]].actions)),
             unit,
             own: self.own.as_ref().map(|s| s.boards.clone()),

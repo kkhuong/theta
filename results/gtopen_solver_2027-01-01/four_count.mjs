@@ -1,5 +1,5 @@
 // A four-player showdown for one pot, two ways: every deal of the three opponents, and the count of docs/design/gtopen_solver_2027-01.md ("Four players without every deal").
-// Random ranges, small numbers of cards and strengths so that ties and shared cards are common. Written from the formulas; no code of either program.
+// Random ranges, few cards and few strengths, so that ties and shared cards are common. Written from the formulas on that page.
 const C = 16, rnd = (s => () => (s = (s * 48271) % 2147483647) / 2147483647)(+(process.argv[2] ?? 7));
 const hands = n => { const m = new Map(); while (m.size < n) { const a = Math.floor(rnd() * C), b = Math.floor(rnd() * C); if (a !== b) m.set(Math.max(a, b) * C + Math.min(a, b), { a: Math.max(a, b), b: Math.min(a, b), w: rnd() }); } return [...m.values()]; };
 const strength = new Map(), rank = x => { const k = x.a * C + x.b; if (!strength.has(k)) strength.set(k, Math.floor(rnd() * 5)); return strength.get(k); };

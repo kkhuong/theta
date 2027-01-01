@@ -14,7 +14,7 @@
 
 use super::*;
 use std::collections::BTreeSet;
-use theta_preflop::betting::{Action, HandSetup, Named};
+use theta_preflop::betting::{Action, Candidate, HandSetup, Named};
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -60,24 +60,20 @@ pub(crate) trait Shape {
 
 /// Index of the decision a selector names: its position among the decisions in the order they are listed, or its path.
 pub(crate) fn decision(tree: &dyn Shape, selector: &Selector) -> Result<usize, String> {
-    let mut decisions = (0..tree.len()).filter(|&i| tree.children(i).is_some());
-    match selector {
-        Selector::Index(i) => decisions.nth(*i).ok_or_else(|| format!("there are only {} decisions", (0..tree.len()).filter(|&i| tree.children(i).is_some()).count())),
-        Selector::Label(label) => Named::new(label)
-            .find(tree.setup(), decisions.clone().map(|i| (i, &[][..], tree.path(i))))
-            .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.map(|i| format_path(tree.path(i))))),
-    }
+    decision_of(selector, tree.setup(), (0..tree.len()).filter(|&i| tree.children(i).is_some()).map(|i| (i, tree.path(i))))
 }
 
-/// The decision a text names, of `order`, the decisions as they are listed: its position among them, or its path; the first node if empty.
-pub(crate) fn decision_typed<'a>(text: &str, setup: &HandSetup, order: &[usize], path: impl Fn(usize) -> &'a Vec<Action> + Copy) -> Result<usize, String> {
-    let text = text.trim();
-    match text.parse::<usize>() {
-        Ok(index) => order.get(index).copied().ok_or_else(|| format!("there are only {} decisions", order.len())),
-        Err(_) if text.is_empty() => Ok(0),
-        Err(_) => Named::new(text)
-            .find(setup, order.iter().map(|&i| (i, &[][..], &path(i)[..])))
-            .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
+/// The same among `decisions`, each with its path, in the order they are listed. Every operation that takes a decision finds it here, but for the
+/// walks from the root of `nodes`, which read no other part of the tree.
+pub(crate) fn decision_of<'a, T>(selector: &Selector, setup: &HandSetup, mut decisions: impl Iterator<Item = (T, &'a [Action])> + Clone) -> Result<T, String> {
+    match selector {
+        Selector::Index(i) => {
+            let count = decisions.clone().count();
+            decisions.nth(*i).map(|(decision, _)| decision).ok_or_else(|| format!("there are only {count} decisions"))
+        }
+        Selector::Label(label) => Named::new(label)
+            .find(setup, decisions.clone().map(|(decision, path)| Candidate::node(decision, path)))
+            .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.map(|(_, path)| format_path(path)))),
     }
 }
 
@@ -88,7 +84,7 @@ pub(crate) fn action(tree: &dyn Shape, node: usize, selector: &Selector) -> Resu
         Selector::Index(i) if *i < children.len() => Ok(*i),
         Selector::Index(_) => Err(format!("the decision has {} actions", children.len())),
         Selector::Label(label) => Named::new(label)
-            .find(tree.setup(), children.iter().enumerate().map(|(k, &c)| (k, tree.path(node), tree.edge(c))))
+            .find(tree.setup(), children.iter().enumerate().map(|(k, &c)| Candidate { item: k, before: tree.path(node), named: tree.edge(c) }))
             .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(tree.edge(c))))),
     }
 }
@@ -158,10 +154,10 @@ impl Chosen {
 /// The decision at a path and the nodes on the way to it, found from the root down.
 fn walk(tree: &dyn Shape, root: usize, wanted: &str) -> Option<Vec<usize>> {
     let wanted = Named::new(wanted);
-    let mut way = vec![root];
-    let mut at = root;
+    let mut at = wanted.next(tree.setup(), std::iter::once((root, tree.path(root))))?;
+    let mut way = vec![at];
     loop {
-        if wanted.ends_at(tree.path(at)) {
+        if wanted.is_as_long_as(tree.path(at)) {
             return tree.children(at).is_some().then_some(way);
         }
         let next = wanted.next(tree.setup(), tree.children(at)?.iter().map(|&child| (child, tree.path(child))))?;

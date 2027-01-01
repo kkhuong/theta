@@ -12,6 +12,7 @@
 
 use std::fmt;
 
+use theta_runtime::error::Error;
 use theta_runtime::rules::TDA_RAISES;
 
 pub use crate::grain::Grain;
@@ -254,61 +255,76 @@ impl Action {
         let at = |a: &Action| (a.street, a.player, a.kind);
         at(self) == at(other) && (self.amount == other.amount || (self.kind == ActionKind::Raise && self.all_in && other.all_in))
     }
+
+    /// Whether this action, after `before` and `then`, is an all-in that `text` names by another amount.
+    fn is_all_in_named(&self, setup: &HandSetup, before: &[Action], then: &[Action], text: &str) -> bool {
+        let typed = || text.strip_prefix('R')?.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| setup.grain.units(x));
+        let (true, ActionKind::Raise, Some(total)) = (self.all_in, self.kind, typed()) else { return false };
+        let made_at = before.iter().chain(then).try_fold(Position::new(setup), |pos, &a| pos.replay(a).ok()).and_then(|pos| pos.on_street(self.street).ok());
+        made_at.is_some_and(|pos| pos.actor == Some(usize::from(self.player)) && pos.all_in_names().contains(&total))
+    }
 }
 
 /// Actions named by text ("R250, C150", with or without brackets), to be looked up in a tree.
 pub struct Named(Vec<String>);
 
+/// One of the things a name is looked up among: `item` is reached by the actions `named`, which follow those in `before`.
+#[derive(Clone, Copy)]
+pub struct Candidate<'a, T> {
+    pub item: T,
+    pub before: &'a [Action],
+    pub named: &'a [Action],
+}
+
+impl<'a, T> Candidate<'a, T> {
+    /// A node, named by all its actions from the start of the hand.
+    pub fn node(item: T, path: &'a [Action]) -> Self {
+        Candidate { item, before: &[], named: path }
+    }
+}
+
+/// How a text has to agree with an action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Match {
+    /// The very text a result writes.
+    Text,
+    /// The same, or an all-in under any of its amounts ([`Position::all_in_names`]).
+    AnyAllIn,
+}
+
 impl Named {
     pub fn new(text: &str) -> Named {
-        Named(plain(text).split(',').filter(|t| !t.is_empty()).map(String::from).collect())
+        let plain: String = text.chars().filter(|c| !c.is_whitespace() && !"[]".contains(*c)).collect();
+        Named(plain.split(',').filter(|t| !t.is_empty()).map(String::from).collect())
     }
 
-    /// The path among `paths` that has this name, each as the actions before it and the named ones. The very text comes first; else an all-in may be
-    /// named by any amount from what can be called up to the whole stack.
-    pub fn find<'a, T>(&self, setup: &HandSetup, paths: impl Iterator<Item = (T, &'a [Action], &'a [Action])> + Clone) -> Option<T> {
-        self.first(setup, paths.filter(|(_, _, named)| self.ends_at(named)))
+    /// The candidate with this name. The very text comes first; else an all-in may be named by any amount from what can be called up to the whole stack.
+    pub fn find<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        self.best_match(setup, candidates.filter(|c| self.is_as_long_as(c.named)))
     }
 
-    /// The same for the way down to the named decision: the child of `children` the name goes on with.
+    /// The same for the way down to the named decision: the node of `children` the name goes on with. Begin at the root itself: what a
+    /// postflop calculation starts with is part of the name.
     pub fn next<'a, T>(&self, setup: &HandSetup, children: impl Iterator<Item = (T, &'a [Action])> + Clone) -> Option<T> {
-        self.first(setup, children.map(|(child, path)| (child, &[][..], path)))
+        self.best_match(setup, children.map(|(child, path)| Candidate::node(child, path)))
     }
 
-    fn first<'a, T>(&self, setup: &HandSetup, paths: impl Iterator<Item = (T, &'a [Action], &'a [Action])> + Clone) -> Option<T> {
-        let first = |exact| paths.clone().find(|(_, before, named)| self.begins(setup, before, named, exact));
-        first(true).or_else(|| first(false)).map(|(found, ..)| found)
+    fn best_match<'a, T>(&self, setup: &HandSetup, candidates: impl Iterator<Item = Candidate<'a, T>> + Clone) -> Option<T> {
+        let matching = |how| candidates.clone().find(|c| self.begins_with(setup, c, how));
+        matching(Match::Text).or_else(|| matching(Match::AnyAllIn)).map(|c| c.item)
     }
 
-    /// Whether the name has as many actions as `path`: all of it, once the way there was found with [`Self::next`].
-    pub fn ends_at(&self, path: &[Action]) -> bool {
+    /// Whether the name has as many actions as `path`. It compares no action: [`Self::next`] has done that on the way to `path`.
+    pub fn is_as_long_as(&self, path: &[Action]) -> bool {
         self.0.len() == path.len()
     }
 
-    /// Whether the name begins with the actions `named`, which follow those in `before`.
-    fn begins(&self, setup: &HandSetup, before: &[Action], named: &[Action], exact: bool) -> bool {
+    fn begins_with<T>(&self, setup: &HandSetup, candidate: &Candidate<T>, how: Match) -> bool {
+        let Candidate { before, named, .. } = candidate;
         named.len() <= self.0.len()
-            && named.iter().zip(&self.0).enumerate().all(|(i, (a, text))| a.to_string() == *text || (!exact && a.is_all_in_named(setup, before, &named[..i], text)))
-    }
-}
-
-/// A path without brackets and spaces.
-fn plain(path: &str) -> String {
-    path.chars().filter(|c| !c.is_whitespace() && !"[]".contains(*c)).collect()
-}
-
-impl Action {
-    /// Whether this action, after `before` and `then`, is an all-in that `text` names by another amount.
-    fn is_all_in_named(&self, setup: &HandSetup, before: &[Action], then: &[Action], text: &str) -> bool {
-        let typed = || text.strip_prefix('R')?.parse::<f64>().ok().filter(|x| x.is_finite()).map(|x| setup.grain.units(x));
-        let (true, ActionKind::Raise, Some(total)) = (self.all_in, self.kind, typed()) else { return false };
-        let Ok(mut pos) = before.iter().chain(then).try_fold(Position::new(setup), |pos, &a| pos.replay(a)) else { return false };
-        while pos.state.street < self.street && pos.actor.is_none() {
-            pos = pos.next_street();
-        }
-        let player = usize::from(self.player);
-        let whole = pos.state.bets[player] + pos.state.stacks[player];
-        (whole.min(pos.state.max_opponent_total(player))..=whole).contains(&total)
+            && named.iter().zip(&self.0).enumerate().all(|(i, (action, text))| {
+                action.to_string() == *text || (how == Match::AnyAllIn && action.is_all_in_named(setup, before, &named[..i], text))
+            })
     }
 }
 
@@ -511,7 +527,8 @@ pub struct Position<'a> {
     pub actor: Option<usize>,
     /// Smallest legal raise (total bet), or -1 if the actor cannot raise.
     pub min_raise: i64,
-    /// Largest useful raise: all-in, capped by what any opponent can call.
+    /// Largest useful raise: all-in, capped by what any opponent can call. A raise to this much or more is an all-in
+    /// ([`Self::all_in_names`]).
     pub max_raise: i64,
 }
 
@@ -601,6 +618,17 @@ impl<'a> Position<'a> {
         total.max(self.min_raise).min(self.max_raise)
     }
 
+    /// The amounts one all-in of the player to act can go by: from what can be called ([`Self::max_raise`]) to his whole stack.
+    pub fn all_in_names(&self) -> std::ops::RangeInclusive<i64> {
+        self.max_raise..=self.whole_stack()
+    }
+
+    /// What the player to act has, his bet on this street included.
+    fn whole_stack(&self) -> i64 {
+        let a = self.actor.expect("no player to act");
+        self.state.bets[a] + self.state.stacks[a]
+    }
+
     pub fn can_check(&self) -> bool {
         let a = self.actor.expect("no player to act");
         if self.state.street > 0 {
@@ -629,17 +657,23 @@ impl<'a> Position<'a> {
         Self::build(self.setup, state, actions, last_raise, self.street_start)
     }
 
+    /// The same position once the streets up to `street` are dealt.
+    pub fn on_street(&self, street: u8) -> Result<Position<'a>, Error> {
+        let mut pos = self.clone();
+        while street > pos.state.street {
+            if pos.actor.is_some() {
+                return Err(Error::new(format!("comes before the betting of street {} is over", pos.state.street)));
+            }
+            pos = pos.next_street();
+        }
+        Ok(pos)
+    }
+
     /// Follows an action recorded elsewhere (a saved tree, a hand history),
     /// dealing the streets in between, and checks that it is what the
     /// player could do here. A raise may be one the other rule for short all-ins allows (HRC's): files made by HRC have them.
     pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
-        let mut pos = self.clone();
-        while action.street > pos.state.street {
-            if pos.actor.is_some() {
-                return Err(format!("{action} comes before the betting of street {} is over", pos.state.street));
-            }
-            pos = pos.next_street();
-        }
+        let pos = self.on_street(action.street).map_err(|e| format!("{action} {e}"))?;
         if pos.actor != Some(action.player as usize) || action.street != pos.state.street {
             return Err(format!("{action} by player {} is out of turn", action.player));
         }
@@ -710,8 +744,7 @@ impl<'a> Position<'a> {
     /// rule for short all-ins allows stays as it is, where the hand's own would lift it to the least raise or not have it. Trees
     /// are built by [`Self::raise_to`] alone.
     pub fn raise_as_given(&self, total: i64) -> Position<'a> {
-        let whole = self.actor.map(|a| self.state.bets[a] + self.state.stacks[a]);
-        if self.may_have_raised() && whole == Some(total) {
+        if self.may_have_raised() && self.whole_stack() == total {
             return self.apply(self.action(ActionKind::Raise, total, true));
         }
         let other = self.by_other_rule();
@@ -725,10 +758,8 @@ impl<'a> Position<'a> {
 
     /// Raises to `total`, clamped to the legal range. An all-in is what can be called: the whole stack, or what the deepest opponent has.
     pub fn raise_to(&self, total: i64) -> Position<'a> {
-        let a = self.actor.expect("no player to act");
-        let (whole, to) = (self.state.bets[a] + self.state.stacks[a], total.max(self.min_raise));
-        let all_in = whole.min(self.state.max_opponent_total(a));
-        self.apply(self.action(ActionKind::Raise, to.min(all_in), to >= all_in))
+        let to = total.max(self.min_raise);
+        self.apply(self.action(ActionKind::Raise, to.min(self.max_raise), to >= self.max_raise))
     }
 }
 
@@ -1053,7 +1084,7 @@ mod tests {
         let (new, old) = (new.actions, old.actions);
         let other = Action { amount: 85_000, all_in: false, ..new[2] };
         assert!(new[2].is(&old[2]) && old[2].is(&new[2]) && !new[2].is(&other) && !new[2].is(&new[1]));
-        let find = |paths: &[&[Action]], text: &str| Named::new(text).find(&setup, paths.iter().enumerate().map(|(i, p)| (i, &[][..], *p)));
+        let find = |paths: &[&[Action]], text: &str| Named::new(text).find(&setup, paths.iter().enumerate().map(|(i, p)| Candidate::node(i, p)));
         for text in ["[R700, F, R900]", "R700,F,R1000", "R700, F, R1100"] {
             assert_eq!((find(&[&new[..2], &new], text), find(&[&old], text)), (Some(1), Some(0)), "{text}");
             assert_eq!(Named::new(text.trim_end_matches(']')).next(&setup, [(7, &old[..])].into_iter()), Some(7));
@@ -1062,7 +1093,7 @@ mod tests {
             assert_eq!(find(&[&new, &old], text), None, "{text}");
         }
         assert_eq!(find(&[&new, &old], "R700, F, R1100"), Some(1), "the very name comes first");
-        let last = |text: &str| Named::new(text).find(&setup, [((), &old[..2], &old[2..])].into_iter());
+        let last = |text: &str| Named::new(text).find(&setup, std::iter::once(Candidate { item: (), before: &old[..2], named: &old[2..] }));
         assert!(last("R900").is_some() && last("R850").is_none());
     }
 

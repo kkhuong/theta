@@ -1179,6 +1179,16 @@ pub(crate) enum Selector {
     Label(String),
 }
 
+impl Selector {
+    /// A selector given as text: a number is the position among the decisions, anything else a path; the first decision if empty.
+    pub(crate) fn typed(text: &str) -> Selector {
+        match text.trim() {
+            "" => Selector::Index(0),
+            text => text.parse().map_or_else(|_| Selector::Label(text.to_string()), Selector::Index),
+        }
+    }
+}
+
 pub(super) use theta_study::equity::AnteKind;
 
 #[derive(Deserialize, Default, Clone, Copy)]

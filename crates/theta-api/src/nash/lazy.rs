@@ -112,10 +112,11 @@ impl Lazy {
     /// The decision at a path and the nodes on the way to it, as `selection` finds it.
     fn walk(&mut self, wanted: &str) -> Result<Option<Vec<usize>>, String> {
         let wanted = theta_preflop::betting::Named::new(wanted);
-        let mut way = vec![0];
-        let mut at = 0;
+        self.bare(0)?;
+        let Some(mut at) = wanted.next(&self.setup, std::iter::once((0, &self.paths[&0][..]))) else { return Ok(None) };
+        let mut way = vec![at];
         loop {
-            if wanted.ends_at(&self.paths[&at]) {
+            if wanted.is_as_long_as(&self.paths[&at]) {
                 return Ok(self.children(at)?.map(|_| way));
             }
             let Some(children) = self.children(at)? else { return Ok(None) };

@@ -478,21 +478,27 @@ pub(super) fn subtree_nodes(
     Ok(())
 }
 
-/// What the locks of a run will do to the decision with this number, reached
-/// by this path, as far as its size goes: [`apply_frequency_lock`] and
-/// [`apply_mc_lock`] before they happen. Two locks naming one action in
-/// different ways (by number and by label) count as two.
-pub(super) fn planned_locks(a: &McOptions, setup: &theta_preflop::betting::HandSetup, index: usize, path: &[theta_preflop::betting::Action]) -> theta_preflop::mc::PlannedLocks {
+/// What the locks of a run will do to the decision with this number, at this
+/// place of the hand, as far as its size goes: [`apply_frequency_lock`] and
+/// [`apply_mc_lock`] before they happen. Two locks naming one action by
+/// number and by label count as two.
+pub(super) fn planned_locks(a: &McOptions, index: usize, pos: &theta_preflop::betting::Position) -> theta_preflop::mc::PlannedLocks {
+    use theta_preflop::betting::{ActionKind, Candidate, Named};
     let here = |node: &Selector| match node {
         Selector::Index(i) => *i == index,
-        Selector::Label(wanted) => theta_preflop::betting::Named::new(wanted).find(setup, std::iter::once(((), &[][..], path))).is_some(),
+        Selector::Label(wanted) => Named::new(wanted).find(pos.setup, std::iter::once(Candidate::node((), &pos.actions))).is_some(),
+    };
+    let action = |label: &str| match super::branch::parse_action(label, pos.setup) {
+        // (One all-in goes by several amounts.)
+        Ok((ActionKind::Raise, amount)) if pos.all_in_names().contains(&amount) => "all-in".to_string(),
+        _ => strip(label).replace(' ', ""),
     };
     let mut actions: Vec<String> = Vec::new();
     for lock in &a.locks {
         if here(&lock.node) {
             actions.push(match &lock.action {
                 Selector::Index(i) => format!("#{i}"),
-                Selector::Label(label) => strip(label).replace(' ', ""),
+                Selector::Label(label) => action(label),
             });
         }
     }
@@ -537,7 +543,7 @@ pub(super) fn tree_sizes(
     let control = crate::control::current();
     let cancel = control.as_ref().map(|c| &*c.cancel);
     let limit = a.estimate_only.unwrap_or_else(default_estimate_limit);
-    let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, setup, index, path);
+    let plan = |index: usize, pos: &theta_preflop::betting::Position| planned_locks(a, index, pos);
     let locks: Option<theta_preflop::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
     McSolver::tree_sizes(setup, rules.players_in_a_pot, &rules.before, &rules.after, rules.check, abstraction, start, stores, limit, cancel, locks)
 }

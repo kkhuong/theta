@@ -5,6 +5,7 @@
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
 use theta_hrc::HrcSave;
+use theta_preflop::betting::{Candidate, Named};
 use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
 use theta_preflop::spot::{self, SpotTree};
@@ -159,8 +160,8 @@ fn find_node(tree: &dyn SpotTree, selector: &Value) -> Result<usize, String> {
             let index = n.as_u64().ok_or("node: an index is a whole number from 0")? as usize;
             if index < tree.node_count() { Ok(index) } else { Err(format!("node: the tree has {} nodes", tree.node_count())) }
         }
-        Value::String(text) => theta_preflop::betting::Named::new(&text.to_uppercase())
-            .find(tree.setup(), (0..tree.node_count()).map(|i| (i, &[][..], tree.path(i))))
+        Value::String(text) => Named::new(&text.to_uppercase())
+            .find(tree.setup(), (0..tree.node_count()).map(|i| Candidate::node(i, tree.path(i))))
             .ok_or_else(|| format!("node: no node is reached by \"{text}\"")),
         _ => Err("node: a path of actions or an index".into()),
     }

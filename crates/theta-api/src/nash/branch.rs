@@ -145,16 +145,9 @@ impl MoreOptions {
     }
 }
 
-/// [`selection::decision`] for a selector given as text: a number is the position
-/// among the decisions, anything else a path; the first decision if empty.
-pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, String> {
-    let text = text.trim();
-    let selector = match text.parse::<usize>() {
-        Ok(index) => Selector::Index(index),
-        Err(_) if text.is_empty() => Selector::Index(0),
-        Err(_) => Selector::Label(text.to_string()),
-    };
-    selection::decision(solver, &selector)
+/// [`selection::decision`] for a selector given as text ([`Selector::typed`]).
+pub(crate) fn decision_named(solver: &dyn selection::Shape, text: &str) -> Result<usize, String> {
+    selection::decision(solver, &Selector::typed(text))
 }
 
 /// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused.
@@ -169,7 +162,7 @@ fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -
 }
 
 /// `"F"`, `"X"`, `"C"` or `"R500"` (the total raised to, in chips).
-fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
+pub(super) fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
     let text = strip(text).trim();
     let bad = || format!("cannot read the action \"{text}\": F, X, C, or R with the amount raised to, like R500");
     let mut chars = text.chars();

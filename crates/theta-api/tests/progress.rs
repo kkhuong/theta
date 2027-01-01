@@ -124,6 +124,8 @@ fn own_bytes_are_predicted_to_the_byte() {
         ("a frequency lock without targets", with(&hu, json!({"tree": simple, "frequency_locks": [{"node": 0, "targets": [-1, -1, -1]}]}))),
         ("locked actions", with(&hu, json!({"tree": simple, "locks": [
             {"node": "[]", "action": 0, "range": "72o, 32o"}, {"node": 0, "action": 2, "range": "AA"}, {"node": 1, "action": 1, "range": "current"}]}))),
+        ("an all-in locked by two of its names", json!({"stacks": [2000, 1500], "big_blind": 100, "small_blind": 50, "ante": 0,
+            "locks": [{"node": 0, "action": "R1500", "range": "AA"}, {"node": 0, "action": "R2000", "range": "AA"}]})),
         ("a frequency lock undone by a locked action", with(&hu, json!({"tree": simple,
             "frequency_locks": [{"node": 0, "targets": [-1, 0.2, -1]}], "locks": [{"node": 0, "action": 0, "range": "72o"}]}))),
         ("postflop with a preflop frequency lock", with(&postflop_hand(), json!({"frequency_locks": [{"node": 0, "targets": [-1, 0.5, -1]}]}))),

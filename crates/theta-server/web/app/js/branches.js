@@ -74,24 +74,26 @@ export async function addBranch(ctx) {
   const top = table?.bet || 0;
   const call = table?.to_call || 0;
   const facing = call > 0;
-  // All-in is the whole stack, or as much as anybody left can call.
-  const totals = table ? table.bets.map((b, p) => b + table.stacks[p]) : [];
-  const allIn = table ? Math.min(totals[me], Math.max(...totals.filter((_, p) => p !== me && !table.folded[p]))) : 0;
+  const raise = table?.raise;
+  const allIn = raise?.all_in || 0;
+  /** The total the engine makes of a raise to `total`. */
+  const made = (total) => (raise ? Math.min(Math.max(total, raise.least), raise.all_in) : total);
   const existing = d.node.actions.map((a, i) => ({ token: a.action.split(',')[0].trim(), label: d.acts[i].label }));
-  const type = select([['F', 'Fold'], ['X', 'Check'], ['C', 'Call'], ['R', d.street > 0 && !facing ? 'Bet' : 'Raise']], 'R', null, { label: 'Action type' });
-  for (const o of type.options) { if (o.value === 'X') o.disabled = facing; if (o.value === 'C') o.disabled = !facing; }
+  const type = select([['F', 'Fold'], ['X', 'Check'], ['C', 'Call'], ['R', d.street > 0 && !facing ? 'Bet' : 'Raise']], raise ? 'R' : facing ? 'C' : 'X', null, { label: 'Action type' });
+  for (const o of type.options) { if (o.value === 'X') o.disabled = facing; if (o.value === 'C') o.disabled = !facing; if (o.value === 'R') o.disabled = !raise; }
   const sizing = text('', { placeholder: '2.5bb, 3x, 75%, all-in', label: 'Sizing', mono: true });
   const chips = num('', { min: 0, step: 'any', label: 'Chips (total raised to on this street)' });
   const inBb = h('p', { class: 'small muted', role: 'status' });
   const note = h('p', { class: 'small' });
-  // (A file may name an all-in by the whole stack.)
-  const same = (e) => e.token[0] === type.value && (type.value !== 'R' || Math.min(Number(e.token.slice(1)), allIn) === Math.min(Number(chips.value), allIn));
+  // (An all-in may be named by the whole stack.)
+  const same = (e) => e.token[0] === type.value && (type.value !== 'R' || (Number(chips.value) > 0 && made(Number(e.token.slice(1))) === made(Number(chips.value))));
   const sync = () => {
     chips.disabled = sizing.disabled = type.value !== 'R';
     const amount = Number(chips.value);
-    inBb.textContent = type.value === 'R' && chips.value !== '' && Number.isFinite(amount) ? `= ${fmt.num(amount / bb, 2)} bb in total on this street (all-in is ${fmt.num(allIn, 0)} chips, ${fmt.num(allIn / bb, 2)} bb)` : `All-in is ${fmt.num(allIn, 0)} chips (${fmt.num(allIn / bb, 2)} bb).`;
+    inBb.textContent = !raise ? 'No raise is possible here.' : type.value === 'R' && chips.value !== '' && Number.isFinite(amount) ? `= ${fmt.num(amount / bb, 2)} bb in total on this street (all-in is ${fmt.num(allIn, 0)} chips, ${fmt.num(allIn / bb, 2)} bb)` : `All-in is ${fmt.num(allIn, 0)} chips (${fmt.num(allIn / bb, 2)} bb).`;
     const old = existing.find(same);
-    note.textContent = old ? `This replaces the existing ${old.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.';
+    const moved = type.value === 'R' && amount > 0 && made(amount) !== amount ? `The raise becomes ${fmt.num(made(amount), 0)} chips${made(amount) === allIn ? ', all-in' : ', the least he can raise to'}. ` : '';
+    note.textContent = moved + (old ? `This replaces the existing ${old.label} with everything below it.` : 'The action is added to the decision, with a tree below it built by the rules below.');
   };
   sizing.addEventListener('input', () => {
     const total = sizingToChips(sizing.value, { bb, top, call, pot: table?.pot || 0, allIn });
@@ -119,7 +121,7 @@ export async function addBranch(ctx) {
     body: [h('p', { class: 'small muted' }, `${ctx.seats[me] || ''} to act at ${lineText(ctx)}, ${STREET_NAMES[d.street]}. Actions now: ${existing.map((e) => e.label).join(', ')}.`),
       h('div', { class: 'grid3' }, field('Action type', type), field('Sizing', sizing, 'Fills the chips'), field('Chips (total on this street)', chips, 'A raise is moved into the legal range')),
       inBb, note,
-      field('Branch setup', rules, 'The decision itself starts learning anew (its locks are dropped), the new nodes are empty, the rest of the tree keeps what it learned. An action that ends the hand cannot be added.'), fCustom,
+      field('Branch setup', rules, 'The action and everything below it start empty. The decision keeps its locks and what it learned about its other actions, and so does the rest of the tree. An action that ends the hand cannot be added.'), fCustom,
       field('Samples over the whole tree afterwards (millions)', after, '0: only build the branch')],
     buttons: [['Cancel', null], ['Create branch', async (close) => {
       const add = { node: nodeRef(ctx.path), action: type.value };

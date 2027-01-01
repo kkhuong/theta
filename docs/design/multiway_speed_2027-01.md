@@ -109,4 +109,4 @@ make the processor kernel quick first, and use a card for turns and flops only.
 - **Recorded answers** of three players move in their last digits with 2, 3 and 6, and in the third with 1.
 
 *Source.* The constant-time sums, the pairs for short ranges, the masses that are kept and the costs at the decision are GTOpen's methods, read in `crates/solver/src/multiway` and
-`multiway4` at 1.133.1. The trial was written anew.
+`multiway4` at 1.133.1. The trial kernel followed GTOpen's file `multiway/pairs.rs` step by step; its code is not in this repository.

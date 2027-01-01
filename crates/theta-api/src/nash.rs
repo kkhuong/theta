@@ -50,7 +50,7 @@ pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;
 use schemas::*;
-pub(crate) use selection::decision_typed;
+pub(crate) use selection::decision_of;
 
 fn strip(path: &str) -> &str {
     path.trim().trim_start_matches('[').trim_end_matches(']').trim()
