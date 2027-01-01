@@ -258,10 +258,10 @@ pub(crate) fn index_of(text: &str, needle: &str) -> i64 {
     text.find(needle).map_or(-1, |i| i as i64)
 }
 
-/// `text.substring(begin, end)` with Java's bounds check.
+/// `text.substring(begin, end)` with Java's bounds check: what was looked for is not in the hand.
 pub(crate) fn substring(text: &str, begin: i64, end: i64) -> Thrown<&str> {
     if begin < 0 || end > text.len() as i64 || begin > end {
-        return Err(format!("begin {begin}, end {end}, length {}", text.len()));
+        return Err("the hand is cut off, or a line of it is missing or unlike the others".into());
     }
     Ok(&text[begin as usize..end as usize])
 }

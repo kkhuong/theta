@@ -46,7 +46,7 @@ pub fn utf16_prefix(s: &str, n: usize) -> Thrown<&str> {
     if units == n {
         Ok(s)
     } else {
-        Err(format!("substring(0, {n}) of a string of length {units}"))
+        Err("the hand is cut off, or a line of it is missing or unlike the others".into())
     }
 }
 
