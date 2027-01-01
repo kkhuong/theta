@@ -982,7 +982,7 @@ impl CubeclBackend {
         // Buffers of f64 count in eight-byte elements.
         let num = |b: &CubeBuf| if mode > 0 { b.arg() } else { b.arg_wide() };
         let (shape, hands) = (batch.shape, batch.hands());
-        let tab = &self.tab.as_ref().expect("uploaded").1;
+        let tab = self.tab.as_ref().expect("uploaded");
         let ix = CubeBuf::from_words(c, shape.ix.len(), |i| shape.ix[i]);
         let group = shape.size * LANES as usize;
         let eq = self.numbers(batch.groups.len() * group, |i| {
