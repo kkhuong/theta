@@ -29,6 +29,8 @@
 #                 scripts/file_words_places.txt: the places that may, with the reason)
 #  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
+#  15 copies      copied code, renamed copies too: more doubled lines than a crate had (scripts/copies_counts.txt: they may only
+#                 fall), or a copy that is new since origin/main (scripts/check-copies.mjs)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -41,7 +43,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -436,8 +438,17 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_REPEATS"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS)"
+# ---------------------------------------------------------------------------------------------
+say "== 15 copies: copied code may only get less, and none is new (scripts/check-copies.mjs, scripts/copies_counts.txt, scripts/copies_kept.txt) =="
+{ node scripts/check-copies.mjs --self-test | grep -v ': ok$'; node scripts/check-copies.mjs
+  [ $? -le 1 ] || echo "scripts/check-copies.mjs did not run (it needs node)"; } | sed 's/^/  [ ] /' > "$TMPL"
+N_COPIES=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_COPIES"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"
