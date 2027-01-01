@@ -423,6 +423,7 @@ export function postflopPage() {
    *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
    *  without a solve: that changes nothing here (the node says "Not re-solved"). */
   async function solvedAgain(r) {
+    solveTick++;
     if (!handle || !solveInfo) return;
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
@@ -593,7 +594,14 @@ export function postflopPage() {
   const rv = createRangeViewer({ title: '', onUnit: () => draw() });
   const study = createStudy({ onFilter: () => draw() });
   const pair = sideBySide(rv);
-  let studyPath = null;
+  let studied = null;
+  /** Reads the study of the node on screen, once for each solve of it. */
+  function studyNode(deco) {
+    const key = `${handle}|${path}|${solveTick}`;
+    if (studied === key) return;
+    studied = key;
+    study.load(handle, path, deco).then(() => { if (deco.length && studied === key) study.setNode(node); });
+  }
   const centerBody = h('div', { class: 'center-body' });
   const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
   // Trust the read drops down over the grid from the model's chip (GTOpen's Play as model); the chip, × or Esc close it.
@@ -808,7 +816,7 @@ export function postflopPage() {
     pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
     if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
     else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
-    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
+    studyNode(deco);
     study.setNode(node);
     drawSide(deco);
     publishRanges();
@@ -1153,7 +1161,7 @@ export function postflopPage() {
       }
     }
     clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))), h('span', null, `${cards.length} cards can come`));
-    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, []); }
+    studyNode([]);
     clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, node.board && node.board.length >= 8 ? 'Pick the river' : 'Pick the turn'), deck,
       h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.'),
       node.board && node.board.replace(/[\s,]/g, '').length === 6 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
