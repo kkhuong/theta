@@ -36,9 +36,9 @@ pub(super) mod rnr_walk;
 /// The exact best response written into a player's strategy (`Game::install_best_response`).
 #[path = "br_install.rs"]
 pub(super) mod br_install;
-/// The batched walk of `Game::why` (one walk for many opponent pieces).
-#[path = "why_walk.rs"]
-pub(super) mod why_walk;
+/// The values of every hand against many groups of the other player's hands in one walk.
+#[path = "group_walk.rs"]
+pub(super) mod group_walk;
 /// The showdown sweep (`showdown_into`), whose unchecked reads are measured faster (phase 6). The
 /// `checked-kernels` feature selects its bounds-checked twin (same bits; safety/unsafe_sites.toml).
 #[path = "sweep.rs"]

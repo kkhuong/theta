@@ -2,7 +2,7 @@
 //! definition with a hand evaluator of its own, and merged answers written out on the full tree, decision by decision
 //! through `strategy_at` (nothing of `expand_isomorphic`), whose exploitability and EVs must be the ones the merged
 //! solve reports. Random menus and ranges, f32, 16-bit, low memory and compact; chip EV, rake, ICM, a nodelock. The
-//! readers (node views, best responses, WHY) at every river card, merged or not.
+//! readers (node views, best responses, values by group) at every river card, merged or not.
 
 use theta_postflop::cards::{card_str, parse_board};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
@@ -11,6 +11,7 @@ use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{
     build_compact, build_without_sums, child_id, Node, StreetSizes, TreeConfig, IDENTITY_PAIR,
 };
+use theta_postflop::solver::open_decision::{OpenDecision, PlaysOn};
 use theta_postflop::Game;
 
 struct Rng(u64);
@@ -378,7 +379,7 @@ fn every_reader_answers_at_a_merged_river() {
         let (g, mut full) = (mk(), mk());
         full.expand_isomorphic();
         assert!(ids(&g.root) > 0);
-        // WHY groups suit twins on a reduced tree: its twin here is the same tree without the merge.
+        // A reduced tree groups suit twins: its twin here is the same tree without the merge.
         let mut unmerged =
             Game::with_dead_rivers(c.clone(), [&rg[0], &rg[1]], BuildOptions::default(), false)
                 .unwrap();
@@ -437,46 +438,22 @@ fn every_reader_answers_at_a_merged_river() {
                     full.node_best_response(p, q).unwrap(),
                 );
                 assert!(a.0.iter().zip(&b.0).all(|(x, y)| close(x, y)), "{p}");
-                let groups: Vec<u16> = (0..g.t.hands[1 - q].len())
-                    .map(|h| (h % 3) as u16)
-                    .collect();
-                match (
-                    g.why(p, None, None, &groups),
-                    unmerged.why(p, None, None, &groups),
-                ) {
-                    (Ok(a), Ok(b)) => {
-                        assert_eq!(
-                            (a.base, a.target, a.river, a.closes),
-                            (b.base, b.target, b.river, b.closes)
-                        );
-                        assert!(
-                            close(&a.gain, &b.gain)
-                                && close(&a.reach, &b.reach)
-                                && close(&a.freq, &b.freq),
-                            "why {p}"
-                        );
-                        assert!(
-                            a.parts.iter().zip(&b.parts).all(|(x, y)| close(x, y)),
-                            "why parts {p}"
-                        );
-                        for (x, y) in a.who.iter().zip(&b.who) {
-                            for (x, y) in x.iter().zip(y) {
-                                for gr in x.iter().chain(y.iter()).map(|z| z.0) {
-                                    let v = |l: &Vec<(u16, f64)>| {
-                                        l.iter().filter(|z| z.0 == gr).map(|z| z.1).sum::<f64>()
-                                    };
-                                    assert!(close(&[v(x)], &[v(y)]), "why who {p}");
-                                }
-                            }
-                        }
-                        n += 1;
-                    }
-                    (Err(a), Err(b)) => assert_eq!(a, b, "{p}"),
-                    (a, b) => panic!("{p}: {:?} {:?}", a.err(), b.err()),
+                // What each action is worth against each group of hands.
+                let (a, b) = (g.open_decision(p).unwrap(), unmerged.open_decision(p).unwrap());
+                let groups = a.smallest_groups();
+                assert_eq!(groups, b.smallest_groups(), "{p}");
+                for action in 0..a.actions().len() {
+                    let of = |at: &OpenDecision| -> Vec<Vec<f64>> {
+                        let values = at.values(&[action], &groups, PlaysOn::AsSolved);
+                        let dealt = |row: &Vec<f32>| row.iter().zip(&at.met).map(|(&x, met)| x as f64 / met).collect();
+                        values.iter().map(dealt).collect()
+                    };
+                    assert!(of(&a).iter().zip(&of(&b)).all(|(x, y)| close(x, y)), "action {action} of {p} by group");
                 }
+                n += 1;
             }
         }
-        println!("{board}: {} paths, {n} whys", ps.len());
+        println!("{board}: {} paths, {n} decisions by group", ps.len());
         assert!(n > 0);
     }
 }

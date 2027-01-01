@@ -1,13 +1,11 @@
 # Features that still stand in the solver crates (scripts/check-solver-features.sh): file | names of a feature in it | what it waits for.
 # It may only get shorter: take a line off with the move that empties it, never add one.
-crates/theta-postflop/src/exploit.rs | 11 | arithmetic on answers, to theta-study: after theta-no-doubles-0101
-crates/theta-postflop/src/why.rs | 7 | the WHY split, to theta-study: after theta-why-0101
-crates/theta-postflop/src/why_walk.rs | 1 | the walk stays under a name of its own (values against pieces of a range), with why.rs
+crates/theta-postflop/src/exploit.rs | 5 | arithmetic on answers, to theta-study: after theta-no-doubles-0101
 crates/theta-postflop/src/rnr.rs | 13 | the game with a lock held with a probability stays, trust's names and read-out go: after the branches that change it
 crates/theta-postflop/src/rnr_walk.rs | 1 | with rnr.rs
 crates/theta-postflop/src/support.rs | 1 | with rnr.rs
-crates/theta-postflop/src/solver.rs | 2 | the modules rnr and why
-crates/theta-postflop/src/fast.rs | 2 | the modules rnr_walk and why_walk
+crates/theta-postflop/src/solver.rs | 1 | the module rnr
+crates/theta-postflop/src/fast.rs | 1 | the module rnr_walk
 crates/theta-postflop/src/unbeaten.rs | 2 | a rule of tools that reach a frequency, to theta-study: after theta-lock-folds-0101
 crates/theta-postflop/src/lib.rs | 2 | the modules exploit and unbeaten
 crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs

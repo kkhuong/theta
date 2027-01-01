@@ -921,7 +921,7 @@ at the node, before and after):
   have no counterpart. A `.theta` keeps every nodelock (and `held`).
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
-`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
+`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), WHY in `crates/theta-study/src/why/`, engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `open_decision.rs`):
 
     theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
     theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%

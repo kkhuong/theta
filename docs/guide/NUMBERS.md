@@ -104,7 +104,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §4.9 RNR and WHY
 - Table 8 (10.28/3.59/3.59/0.0012; 10.00/8.40/8.41/0.0034; 9.59/8.67/8.67/0.0034; 0.41 of 0.69; 300 iterations; spot): `results/gtopen_2026-12-14/README.md`.
-- Eight parts, 1e-3 check: `crates/theta-postflop/src/why.rs`, `results/gtopen_2026-12-14/README.md`.
+- Eight parts, 1e-3 check: `crates/theta-study/src/why/split.rs`, `results/gtopen_2026-12-14/README.md`.
 
 ## §4.10 Play
 - d = 0.10 min(1, SPR/6) preflop, 0.06 flop; 0.1 % human floor; 0.5 % / 85 % of 3 s; matrix DCFR (1.5, 0, 2); 1 % tremble: `docs/reference/play.md`, `crates/theta-play/src/matrix.rs` header.

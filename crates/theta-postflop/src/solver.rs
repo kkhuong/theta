@@ -27,8 +27,6 @@ pub(crate) mod rnr;
 mod node_values;
 pub use rnr::TrustReadout;
 pub use theta_runtime::gains::{Gains, Rule, Target};
-#[path = "why.rs"]
-pub mod why;
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
@@ -48,6 +46,9 @@ pub(crate) mod averaging;
 /// The way in for what sits on top of the solver: every decision of one player visited, and locked where the visitor says so.
 #[path = "decisions.rs"]
 pub mod decisions;
+/// The same for one decision: what its actions are worth against parts of the other player's range.
+#[path = "open_decision.rs"]
+pub mod open_decision;
 
 use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::arena::Row;

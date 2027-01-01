@@ -362,6 +362,7 @@ pub use theta_payout::equity::icm_with_busted as icm_equity;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::solver::open_decision::PlaysOn;
 
     /// Every reader of values adds the table's zero back. A big stack almost sure of a seat, paid three ways: `set_icm`; the
     /// same whole equities through `set_terminal_values` (a study solve); and the prizes one seat lower (0 for a seat, -1 for
@@ -433,11 +434,16 @@ mod tests {
             for (x, y) in x.iter().flatten().zip(y.iter().flatten()) {
                 same(0, *x, *y, 1.0, "an action's best-response value");
             }
-            let groups = vec![0u16; g.t.hands[1].len()];
-            let (x, y) = (g.why("r:0", None, None, &groups).unwrap(), exact.why("r:0", None, None, &groups).unwrap());
-            assert_eq!((x.base, x.target), (y.base, y.target));
-            for (x, y) in x.gain.iter().zip(&y.gain).chain(x.parts.iter().flatten().zip(y.parts.iter().flatten())) {
-                same(0, *x, *y, 0.0, "WHY");
+            // What one action gains over another, against each group of hands.
+            let gains = |g: &crate::Game| -> Vec<f64> {
+                let at = g.open_decision("r:0").unwrap();
+                let groups = at.smallest_groups();
+                let values = |action| at.values(&[action], &groups, PlaysOn::AsSolved).concat();
+                let weight = (0..groups.len()).flat_map(|_| at.met.iter());
+                values(1).iter().zip(&values(0)).zip(weight).map(|((x, y), met)| (x - y) as f64 / met).collect()
+            };
+            for (x, y) in gains(&*g).iter().zip(&gains(&*exact)) {
+                same(0, *x, *y, 0.0, "a gain against a group");
             }
             let (x, y) = (g.trust_readout().unwrap(), exact.trust_readout().unwrap());
             for (x, y) in [(x.ev_vs_read, y.ev_vs_read), (x.ev_vs_free, y.ev_vs_free), (x.ev_vs_mix, y.ev_vs_mix)] {

@@ -1170,7 +1170,7 @@ fn why_for(handle: &str, path: &str, base: Option<&Action>, target: Option<&Acti
     })
 }
 
-/// How loud a tree action is (`theta_postflop::solver::why::loudness`): fold 0, check or call 1, a bet or raise 2 +
+/// How loud a tree action is (`crate::why::split::loudness`): fold 0, check or call 1, a bet or raise 2 +
 /// its street total. WHY explains the louder of two actions against the quieter.
 fn loudness(a: &Action) -> f64 {
     match a.action {
@@ -1358,7 +1358,7 @@ fn odds_for(d: &Graded, m: &Money, equity: Option<f64>, whys: &[(usize, usize, W
     // semi-bluff before the river).
     let plain = || -> Option<(bool, bool)> {
         let weak = equity.is_some_and(|e| e < WEAK) && hand_kind > 14;
-        weak.then_some((true, has_draw || theta_postflop::exploit::is_draw_kind(hand_kind)))
+        weak.then_some((true, has_draw || crate::why::kinds::is_draw_kind(hand_kind)))
     };
     let mut bluffs: Vec<(usize, Bluff)> = Vec::new();
     for (k, &j) in reads_wanted.iter().enumerate() {

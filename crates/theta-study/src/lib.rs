@@ -18,7 +18,7 @@
 //!   ranges as 1326 weights (`gtow_range`);
 //! - [`mode`]: Fast mode and Default mode (the study modes of `postflop_solve` and `nash`); [`packs`]: fast packs,
 //!   spots solved ahead of time into the solve cache;
-//! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
+//! - [`why`]: why a hand bets: the gain of an action taken apart, its kinds and their words.
 
 pub mod accuracy;
 pub mod best_size;

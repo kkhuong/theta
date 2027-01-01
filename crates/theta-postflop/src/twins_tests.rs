@@ -7,6 +7,7 @@ use crate::bunching::{BoardWeights, Bunching, BunchingMethod};
 use crate::cards::{card_str, parse_board, Card};
 use crate::kernel::{CfrVariant, KernelOptions};
 use crate::range::Range;
+use crate::solver::open_decision::PlaysOn;
 use crate::solver::BuildOptions;
 use crate::tree::{build_compact, build_without_sums, live_pairs, pair_suits, swap_suits, Mirror, Node, StreetSizes, TreeConfig, IDENTITY_PAIR};
 use crate::twins::{deal, left_out};
@@ -313,55 +314,65 @@ fn parted_twins_with_skipped_cards() {
     }
 }
 
-/// WHY with twins apart: the batched walk gives the piece walks' split, and a hand's gain is the one it has with every suit written out. Tied, no
-/// left-out card is walked on its own.
+/// An action's values against groups of hands with twins apart: many groups a walk give what one at a time does, and what a game with every suit
+/// written out does. Tied, no left-out card is walked on its own.
 #[test]
-fn why_is_measured_as_twins_play() {
+fn values_against_groups_are_measured_as_twins_play() {
     for (board, storage, extra) in [("Ks7s2c4c", "f32", "chips"), ("8s6s5s2s", "16bit", "icm"), ("7s7d2c2h", "compact", "marginal"), ("Ks7s2s", "f32", "marginal"), ("Ks7s2c4c", "skipped", "chips")] {
         let skipped = storage == "skipped";
-        let mut g = game(board, if skipped { "f32" } else { storage }, extra, !skipped);
-        g.set_fast_isomorphism(skipped);
-        (0..5).for_each(|_| g.iterate());
-        let split = |g: &Game, path: &str, pieces: bool| {
-            let a = g.strategy_at(path).unwrap().0;
-            let groups = vec![0; g.t.hands[1 - a].len()];
-            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why_of_own_play(path, None, None, &groups) }.unwrap()
+        let solved = || {
+            let mut g = game(board, if skipped { "f32" } else { storage }, extra, !skipped);
+            g.set_fast_isomorphism(skipped);
+            (0..5).for_each(|_| g.iterate());
+            g
         };
-        let by_best_play = |g: &Game, path: &str| g.why(path, None, None, &vec![0; g.t.hands[1 - g.strategy_at(path).unwrap().0].len()]).unwrap();
-        split(&g, "r:0", false);
+        // By the average strategy or by the best play on, per hand dealt.
+        let values = |g: &Game, path: &str, action: usize, groups: &[Vec<usize>], best: bool| -> Vec<f64> {
+            let at = g.open_decision(path).unwrap();
+            let nobody = vec![false; at.met.len()];
+            let plays_on = if best { PlaysOn::Best { as_solved: &nobody } } else { PlaysOn::AsSolved };
+            let values = at.values(&[action], groups, plays_on);
+            values.iter().flat_map(|row| row.iter().zip(&at.met).map(|(&x, met)| x as f64 / met)).collect()
+        };
+        let mut g = solved();
+        let groups = g.open_decision("r:0").unwrap().smallest_groups();
+        values(&g, "r:0", 1, &groups, false);
         assert_eq!(g.left_out_walks(), 0, "{board} {storage}: tied twins are read from each other");
         part(&mut g);
+        let mut full = solved();
+        part(&mut full);
+        if skipped {
+            full.sync_isomorphic();
+            full.set_fast_isomorphism(false);
+        } else {
+            full.expand_isomorphic();
+        }
+        let unit = if g.payoff.is_some() { 100.0 } else { g.cfg.pot };
         for path in ["r:0", "r:0:c"] {
-            let before = g.left_out_walks();
-            let said = split(&g, path, false);
-            assert!(g.left_out_walks() > before, "{board} {storage} {path}: went unnoticed");
-            let reference = split(&g, path, true);
-            let mut full = game(board, if skipped { "f32" } else { storage }, extra, !skipped);
-            full.set_fast_isomorphism(skipped);
-            (0..5).for_each(|_| full.iterate());
-            part(&mut full);
-            if skipped {
-                full.sync_isomorphic();
-                full.set_fast_isomorphism(false);
-            } else {
-                full.expand_isomorphic();
-            }
-            let truly = split(&full, path, false);
-            let unit = if g.payoff.is_some() { 100.0 } else { g.cfg.pot };
-            // By the best play afterwards too (a hand whose two best plays are worth the same may take another one: the gain is the same).
-            let (best, best_truly) = (by_best_play(&g, path), by_best_play(&full, path));
-            for (x, y) in best.gain.iter().zip(&best_truly.gain).filter(|(_, y)| y.is_finite()) {
-                assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path}: by the best play {x}, with every suit written out {y}");
-            }
-            let mut checked = 0;
-            for h in (0..said.gain.len()).filter(|&h| truly.gain[h].is_finite()) {
-                assert!((said.gain[h] - truly.gain[h]).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: gains {}, with every suit written out {}", said.gain[h], truly.gain[h]);
-                for (x, y) in said.parts[h].iter().zip(&reference.parts[h]) {
-                    assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: a part of {x}, {y} piece by piece");
+            let at = g.open_decision(path).unwrap();
+            let groups = at.smallest_groups();
+            for action in 0..at.actions().len() {
+                let before = g.left_out_walks();
+                let said = values(&g, path, action, &groups, false);
+                assert!(g.left_out_walks() > before, "{board} {storage} {path}: went unnoticed");
+                let one_by_one = at.values_group_by_group(&[action], &groups).concat();
+                let many = at.values(&[action], &groups, PlaysOn::AsSolved).concat();
+                assert!(many.iter().zip(&one_by_one).all(|(x, y)| (x - y).abs() < 1e-4 * unit as f32), "{board} {storage} {path}: one group at a time");
+                // (A hand whose two best plays are worth the same may take another one, which pays it from other groups: the sum is the same.)
+                let sums = |values: Vec<f64>| -> Vec<f64> { (0..at.met.len()).map(|h| values.iter().skip(h).step_by(at.met.len()).sum()).collect() };
+                let pairs = [
+                    ("as solved", said, values(&full, path, action, &groups, false)),
+                    ("best", sums(values(&g, path, action, &groups, true)), sums(values(&full, path, action, &groups, true))),
+                ];
+                for (what, said, truly) in pairs {
+                    let mut checked = 0;
+                    for (x, y) in said.iter().zip(&truly).filter(|(_, y)| y.is_finite()) {
+                        assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path} {what}: {x}, with every suit written out {y}");
+                        checked += 1;
+                    }
+                    assert!(checked > 5, "{board} {storage} {path}: {checked}");
                 }
-                checked += 1;
             }
-            assert!(checked > 5, "{board} {storage} {path}: {checked}");
         }
     }
 }
