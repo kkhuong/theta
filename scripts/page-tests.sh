@@ -22,6 +22,7 @@ theta-api tests/seeds.rs
 theta-runtime src/environment.rs
 theta-runtime src/recordings.rs
 theta-runtime tests/device_table.rs
+theta-study src/lib.rs
 "
 # Named there, not read: a refusal's text names the page; the updater asks whether a folder is Theta's checkout.
 OTHERS="
@@ -63,21 +64,24 @@ esac
 
 # theta-cli is named each time so that every run, and CI's build of the programs before them, asks the shared crates for the same features: without
 # it each run built all of Theta again (2026-12-31). None of its own tests is run.
-# The readers in `src` are unit tests of that module, those in `tests` whole files.
+# The readers in `src` are unit tests of that module, those in `tests` whole files; a `src/lib.rs` has a page's example as a doctest, which
+# nextest does not run.
 rc=0
 run() { cargo nextest run --profile fast-test --cargo-profile fast-test --locked --no-fail-fast -p theta-cli "$@" || rc=1; }
 run -p theta-server -E 'package(theta-server)'
 for crate in $(printf '%s' "$READERS" | grep . | cut -d' ' -f1 | sort -u); do
-  args=(-p "$crate"); filter=
+  args=(-p "$crate"); filter=; doctests=0
   while read -r c f; do
     [ "$c" = "$crate" ] || continue
     name=$(basename "$f" .rs)
     case $f in
       tests/*) args+=(--test "$name"); filter="$filter | binary(=$name)" ;;
+      src/lib.rs) doctests=1 ;;
       src/*) args+=(--lib); filter="$filter | (kind(lib) & test(/^${name}::/))" ;;
     esac
   done <<< "$READERS"
-  run "${args[@]}" -E "${filter# | }"
+  [ -z "$filter" ] || run "${args[@]}" -E "${filter# | }"
+  [ $doctests = 0 ] || cargo test --profile fast-test --locked --no-fail-fast -p theta-cli -p "$crate" --doc || rc=1
 done
 bash scripts/check-app-types.sh || rc=1
 exit $rc
