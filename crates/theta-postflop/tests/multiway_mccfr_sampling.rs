@@ -9,7 +9,8 @@ use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::run::{run, Plan};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
-use theta_postflop::multiway::tree::{Caps, Lock, Node, StreetMenu, TreeConfig};
+use theta_postflop::multiway::tree::{Caps, Lock, Node, TreeConfig};
+use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
 
 struct Chips;
@@ -23,10 +24,11 @@ impl EndValue for Chips {
 }
 
 fn game() -> Game {
-    let menu = StreetMenu {
+    let menu = StreetSizes {
         bet: vec![50.0],
         raise: vec![],
         allin: false,
+        ..Default::default()
     };
     let cfg = TreeConfig {
         board: parse_board("Kc Qd 7h 4s 2c").unwrap(),
@@ -35,6 +37,7 @@ fn game() -> Game {
         menus: vec![[menu.clone(), menu.clone(), menu]; 3],
         cap: 1,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Caps::default(),
         round_to: 1,
         chip: theta_postflop::multiway::tree::UNIT,

@@ -1,7 +1,7 @@
 //! A tree's amounts, counted ([`Amount`]): made here from [`TreeConfig`], added and compared by the builder, and turned into chips for the nodes.
 
 use theta_runtime::error::Error;
-use super::{Action, TreeConfig};
+use super::{Action, StreetSizes, TreeConfig};
 use crate::betting_rules::{self, Chips, Limits};
 use theta_runtime::amount::{Amount, Step};
 
@@ -43,8 +43,6 @@ impl<'a> Counted<'a> {
                 max_bet: caps.max_bet.map(given),
                 max_total: caps.max_bet_total.map(given),
                 capped: !caps.is_off(),
-                any_raise: caps.is_off(),
-                no_call: Some(step.one()),
             },
             given_stack: cfg.eff_stack,
         }
@@ -82,6 +80,10 @@ impl Chips<Amount> for Counted<'_> {
         near_all_in(self.cfg, behind, pot)
     }
 
+    fn part(&self, of: Amount, share: f64) -> Amount {
+        of.times(share)
+    }
+
     fn whole(&self, x: Amount) -> Amount {
         self.unit.down(x)
     }
@@ -105,7 +107,7 @@ pub(crate) fn check(cfg: &TreeConfig) -> Result<(), Error> {
     betting_rules::check_limits([caps.max_bet, caps.max_bet_total], unit)?;
     // Every raise of every menus, the runout rules' too.
     let menus = cfg.sizes.iter().flatten().chain(cfg.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
-    let raises = menus.flat_map(|m| m.raise.iter().chain(m.reraise.iter().flatten()).copied());
+    let raises = menus.flat_map(StreetSizes::raises);
     let step = unit.max(caps.min_bet.unwrap_or(0.0));
     crate::raises::check(cfg.pot, cfg.eff_stack, step, raises, betting_rules::most_wagers(cfg.cap, caps.max_raises))
 }

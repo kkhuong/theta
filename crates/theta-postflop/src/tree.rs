@@ -13,7 +13,7 @@ use std::fmt;
 pub(crate) use counted::check as check_amounts;
 pub use counted::near_all_in;
 use counted::{Counted, Play};
-use crate::betting_rules::{act, new_street, next_to_act, Seat, Turn, Wagers};
+use crate::betting_rules::{act, new_street, next_to_act, Offer, Seat, Turn, Wagers};
 use theta_runtime::amount::{is_whole, Amount, CHIPS_APART};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -29,57 +29,7 @@ pub const IP: usize = 1;
 /// A node's board: up to five cards, stored inline (theta-cards' `BoardCards`).
 pub use theta_cards::cards::BoardCards as Board;
 
-/// Bet menu for one player on one street. Sizes are % of the pot.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct StreetSizes {
-    /// Bets when nobody has bet yet on this street.
-    pub bet: Vec<f64>,
-    /// Raises: % of the pot after calling. The first raise (raise level 1), and every raise level
-    /// when `reraise` is empty.
-    pub raise: Vec<f64>,
-    /// Raise sizes of the later raise levels (% of the pot after calling): `reraise[0]` for the
-    /// re-raise (level 2), `reraise[1]` for the raise after it (level 3), ...; the last list repeats
-    /// for every deeper level. Empty (the default): `raise` at every level, as before raise levels
-    /// existed. An empty list at a level offers no sized raise there (only the all-in, if `allin`).
-    pub reraise: Vec<Vec<f64>>,
-    /// OOP only: a lead into the previous street's aggressor. None = same as `bet`.
-    pub donk: Option<Vec<f64>>,
-    /// Always offer an all-in.
-    pub allin: bool,
-}
-
-impl StreetSizes {
-    /// The raise sizes at raise `level` (1 = the first raise, facing the street's opening bet; 2 =
-    /// the re-raise; ...): `raise` at level 1, then `reraise` with its last list repeating.
-    pub fn raise_sizes(&self, level: u32) -> &[f64] {
-        match self.reraise.len() {
-            0 => &self.raise,
-            _ if level <= 1 => &self.raise,
-            n => &self.reraise[(level as usize - 2).min(n - 1)],
-        }
-    }
-
-    /// Sets the raise sizes of raise `level` (1 = `raise`) and, while no deeper level is set, of
-    /// every level below it in the tree. Levels skipped between the deepest one set so far and `level`
-    /// get the sizes they have now (copied), so set the levels in order (`raise` first) to have
-    /// them follow later changes.
-    pub fn set_raise_level(&mut self, level: u32, sizes: Vec<f64>) {
-        if level <= 1 {
-            self.raise = sizes;
-            return;
-        }
-        let i = level as usize - 2;
-        while self.reraise.len() < i {
-            let now = self.raise_sizes(self.reraise.len() as u32 + 2).to_vec();
-            self.reraise.push(now);
-        }
-        if i < self.reraise.len() {
-            self.reraise[i] = sizes;
-        } else {
-            self.reraise.push(sizes);
-        }
-    }
-}
+pub use crate::street_sizes::StreetSizes;
 
 /// Bet menus that vary by runout and by line (`TreeConfig::runout`), as GTO Wizard's library trees pick one river
 /// size per player per runout. Empty (the default): every runout and line uses `TreeConfig::sizes`, the tree of
@@ -262,7 +212,7 @@ pub struct TreeConfig {
 ///   counts, an all-in for less too;
 /// - `bet_increment`: bet and raise totals are multiples of it (the nearest one, but at least
 ///   the smallest legal raise rounded up and at most the cap rounded down);
-/// - `min_bet`: smallest bet, and smallest raise increment over the street's largest bet.
+/// - `min_bet`: the smallest bet. (A raise goes up by at least the last one, with or without it: `crate::betting_rules`.)
 ///
 /// Every size above the cap becomes the cap and equal sizes are kept once; an all-in is
 /// offered only when the whole stack is within the cap (it then stays the exact stack).
@@ -1750,11 +1700,7 @@ pub fn smallest_bet_matters(cfg: &TreeConfig) -> bool {
     let (ours, free) = (Counted::new(cfg), Counted::new(&without));
     let by_runout = |street: usize| cfg.runout.rules.iter().any(|r| r.street == street);
     cfg.caps.min_bet.is_some() && (cfg.board.len().saturating_sub(3)..3).filter(|s| !by_runout(*s)).any(|street| {
-        let menu = |p: usize, bets: u32| {
-            let m = &cfg.sizes[p][street];
-            (if bets == 0 { &m.bet[..] } else { m.raise_sizes(bets) }, m.allin)
-        };
-        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &menu)
+        crate::betting_rules::plays_differ(&ours, [&ours.limits, &free.limits], &[ours.stack; 2], ours.pot, &|p| &cfg.sizes[p][street])
     })
 }
 
@@ -2128,7 +2074,7 @@ impl<'a> Builder<'a> {
     fn play(&self, s: &mut State, a: Play) -> bool {
         let p = s.to_act;
         s.line = self.line_after(s, a);
-        act(&mut s.seats, p, a, &mut s.wagers, &self.money.limits);
+        act(&mut s.seats, p, a, &mut s.wagers);
         if let Play::Bet(_) = a {
             s.last_aggressor = Some(p);
         }
@@ -2349,43 +2295,11 @@ impl<'a> Builder<'a> {
         c.cut(self.unit_nodes.get())
     }
 
-    /// The actions offered at `s` (`crate::betting_rules`), from its menu. Without caps a raise may be smaller than the bet it faces, as in Pio's trees; GTO
-    /// Wizard enforces no-limit's min-raise, which `caps.min_bet` turns on (docs/reference/solver.md, "GTO Wizard builds its trees with ...").
+    /// The actions offered at `s` (`crate::betting_rules`), from its menu.
     fn menu(&self, s: &State) -> Vec<Play> {
         let p = s.to_act;
-        let menu = self.street_sizes(s, p);
-        let donk = p == OOP && s.last_aggressor_prev == Some(IP) && s.wagers.count == 0;
-        let bets = menu.donk.as_ref().filter(|_| donk).unwrap_or(&menu.bet);
-        let turn = Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s));
-        // (Raise level: the street's opening bet and every raise so far.)
-        let plays = turn.plays(&self.money, bets, menu.raise_sizes(s.wagers.count), menu.allin);
-        self.apply_commit(s, plays, turn.all_in_allowed(&self.money))
-    }
-
-    /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's
-    /// chips behind become all-in (kept once, last). Off (0) on this street: the actions unchanged.
-    /// Where live caps keep the all-in out of the menu, nothing is converted (until 2026-12-26 nowhere under a `max_bet`).
-    fn apply_commit(&self, s: &State, actions: Vec<Play>, all_in_allowed: bool) -> Vec<Play> {
-        let share = self.cfg.allin_commit[Self::street(&s.board)];
-        if share <= 0.0 || !all_in_allowed {
-            return actions;
-        }
-        let Seat { bet, behind, .. } = s.seats[s.to_act];
-        let all_in = bet + behind;
-        let least = behind.times(share);
-        let mut out: Vec<Play> = Vec::with_capacity(actions.len());
-        let mut converted = false;
-        for a in actions {
-            match a {
-                Play::Bet(t) if t < all_in && t - bet >= least => converted = true,
-                Play::Bet(t) if t >= all_in => converted = true,
-                other => out.push(other),
-            }
-        }
-        if converted {
-            out.push(Play::Bet(all_in));
-        }
-        out
+        let offer = Offer { sizes: self.street_sizes(s, p), last_aggressor: s.last_aggressor_prev, allin_commit: self.cfg.allin_commit[Self::street(&s.board)] };
+        Turn::new(&s.seats, p, s.wagers, &self.money.limits, self.pot_now(s)).plays(&self.money, &offer)
     }
 
     fn street_end(&mut self, s: State) -> Node {

@@ -634,21 +634,30 @@ pub fn named(game: &Game, settings: &serde_json::Value) -> Result<serde_json::Va
     Ok(game_in_words)
 }
 
+fn menu_in_words(s: &crate::tree::StreetSizes) -> serde_json::Value {
+    serde_json::json!({"bet_pct": s.bet, "raise_pct": s.raise, "reraise_pct": s.reraise, "donk_pct": s.donk, "allin": s.allin})
+}
+
+/// A player's bet sizes by street, for the game in words of a file (any number of players).
+pub(crate) fn menus_in_words(player: &[crate::tree::StreetSizes; 3]) -> serde_json::Value {
+    let [flop, turn, river] = player.each_ref().map(menu_in_words);
+    serde_json::json!({"flop": flop, "turn": turn, "river": river})
+}
+
 fn in_words(game: &Game, caller: &Caller) -> serde_json::Value {
     use serde_json::json;
     let c = &game.cfg;
     let cards = |b: &[crate::cards::Card]| b.iter().map(|&x| crate::cards::card_str(x)).collect::<String>();
-    let menu = |s: &crate::tree::StreetSizes| json!({"bet_pct": s.bet, "raise_pct": s.raise, "reraise_pct": s.reraise, "donk_pct": s.donk, "allin": s.allin});
     let rules: Vec<_> = c.runout.rules.iter().map(|r| {
         let dealt: Vec<_> = r.cards.iter().map(|x| x.map(crate::cards::card_str)).collect();
         let street = ["flop", "turn", "river"][r.street.min(2)];
-        json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": [r.sizes[0].as_ref().map(menu), r.sizes[1].as_ref().map(menu)]})
+        json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": r.sizes.each_ref().map(|s| s.as_ref().map(menu_in_words))})
     }).collect();
     json!({
         "players": 2, "board": cards(&c.board), "pot": c.pot, "effective_stack": c.eff_stack,
         // The players' own stacks and the others' at the table, which tournament payoffs go by (the caller's).
         "table": caller.table.clone().unwrap_or("none".into()),
-        "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
+        "bets": c.sizes.iter().map(menus_in_words).collect::<Vec<_>>(),
         "runout_rules": rules, "bets_and_raises_per_street": c.cap, "chip_unit": c.chip_unit, "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
         "caps": {"max_bet": c.caps.max_bet, "max_bet_total": c.caps.max_bet_total, "max_raises": c.caps.max_raises, "bet_increment": c.caps.bet_increment, "min_bet": c.caps.min_bet},
         "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},

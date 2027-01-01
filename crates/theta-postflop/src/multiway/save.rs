@@ -368,12 +368,11 @@ fn layout(game: &Game, precision: Precision) -> Layout {
 fn named(game: &Game, caller: &Caller) -> Value {
     let c = &game.ctx.cfg;
     let chips = |u: i64| u as f64 / c.chip as f64;
-    let menu = |m: &crate::multiway::tree::StreetMenu| json!({"bet_pct": m.bet, "raise_pct": m.raise, "allin": m.allin});
         json!({
         "players": game.ctx.n, "board": c.board.iter().map(|&x| crate::cards::card_str(x)).collect::<String>(),
         "pot": chips(c.pot), "stacks": c.stacks.iter().map(|&s| chips(s)).collect::<Vec<_>>(),
-        "bets": c.menus.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
-        "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold,
+        "bets": c.menus.iter().map(crate::save::menus_in_words).collect::<Vec<_>>(),
+        "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
         "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
                  "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
         "rake": game.rake.map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": (r.cap < i64::MAX / 4).then(|| chips(r.cap))})),

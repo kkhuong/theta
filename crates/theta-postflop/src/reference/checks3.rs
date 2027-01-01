@@ -11,7 +11,8 @@ use crate::cards::{combo_index, Card};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
 use crate::multiway::solver::{Algorithm, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::multiway::tree::{Caps, TreeConfig, UNIT};
+use crate::tree::StreetSizes;
 use crate::range::Range;
 use std::sync::Arc;
 
@@ -86,9 +87,9 @@ impl Spot3 {
             .map(|_| u(pot * *r.pick(&[0.5, 1.0, 2.0, 3.0])))
             .collect();
         let menu_sizes = [33.0, 50.0, 75.0, 100.0];
-        let menus: Vec<[StreetMenu; 3]> = (0..3)
+        let menus: Vec<[StreetSizes; 3]> = (0..3)
             .map(|_| {
-                let mut m = || StreetMenu {
+                let mut m = || StreetSizes {
                     bet: vec![*r.pick(&menu_sizes)],
                     raise: if r.chance(0.5) {
                         vec![*r.pick(&[60.0, 100.0])]
@@ -96,6 +97,7 @@ impl Spot3 {
                         vec![]
                     },
                     allin: r.chance(0.5),
+                    ..Default::default()
                 };
                 [m(), m(), m()]
             })
@@ -107,6 +109,7 @@ impl Spot3 {
             menus,
             cap: 1 + r.below(2) as u32,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: 1,
             chip: UNIT,
@@ -128,10 +131,11 @@ impl Spot3 {
     /// cap 1, no ante, chip EV; examples/multiway_zero_reach.rs `river`).
     pub fn river_repro(lock: Lock3) -> Spot3 {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
-        let menu = StreetMenu {
+        let menu = StreetSizes {
             bet: vec![75.0],
             raise: vec![],
             allin: true,
+            ..Default::default()
         };
         let cfg = TreeConfig {
             board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
@@ -140,6 +144,7 @@ impl Spot3 {
             menus: vec![[menu.clone(), menu.clone(), menu]; 3],
             cap: 1,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: UNIT,
             chip: UNIT,

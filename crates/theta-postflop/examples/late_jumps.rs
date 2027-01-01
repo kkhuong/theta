@@ -190,7 +190,7 @@ fn three(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u3
     let u = |x: f64| (x * mt::UNIT as f64).round() as i64;
     let cards = parse_board(board).unwrap();
     let (mode, hold) = hold_of(label);
-    let m = |bet: f64| mt::StreetMenu { bet: vec![bet], raise: vec![], allin: false };
+    let m = |bet: f64| StreetSizes { bet: vec![bet], raise: vec![], allin: false, ..Default::default() };
     let cfg = mt::TreeConfig {
         board: cards,
         pot: u(6.0),
@@ -198,6 +198,7 @@ fn three(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u3
         menus: vec![[m(33.0), m(75.0), m(75.0)]; 3],
         cap: 1,
         allin_threshold: 0.5,
+        allin_commit: [0.0; 3],
         caps: mt::Caps::default(),
         round_to: mt::UNIT / 100,
         chip: mt::UNIT,

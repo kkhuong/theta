@@ -180,7 +180,8 @@ mod tests {
     use super::*;
     use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
     use crate::multiway::showdown::Kind;
-    use crate::multiway::tree::{EndKey, StreetMenu, TreeConfig};
+    use crate::multiway::tree::{EndKey, TreeConfig};
+    use crate::tree::StreetSizes;
     use std::sync::Arc;
     use crate::multiway::tree::{Caps, UNIT};
     use crate::range::Range;
@@ -217,7 +218,7 @@ mod tests {
         let all = [r("AA,KK,AKs"), r("QQ,JJ,AQs"), r("TT,99,KQs"), r("88,77,JTs")];
         let (pot, stacks) = (9.0, [12.0, 30.0, 5.5, 20.0]);
         let unit = |x: f64| (x * UNIT as f64).round() as i64;
-        let menu = StreetMenu { bet: vec![50.0], raise: vec![], allin: true };
+        let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: true, ..Default::default() };
         for (n, board, prizes) in [(3, "Ks7d2c", false), (3, "Ks7d2c5h9s", true), (4, "Ks7d2c5h9s", false), (4, "Ks7d2c5h9s", true), (3, "KsKd2c5h", true)] {
             let what = format!("{n} players on {board}, prizes {prizes}");
             let ranges = all[..n].to_vec();
@@ -228,9 +229,10 @@ mod tests {
                 board: crate::cards::parse_board(board).unwrap(),
                 pot: unit(pot),
                 stacks: behind[..n].to_vec(),
-                menus: vec![[menu.clone(), StreetMenu { bet: vec![], ..menu.clone() }, StreetMenu { bet: vec![], ..menu.clone() }]; n],
+                menus: vec![[menu.clone(), StreetSizes { bet: vec![], ..menu.clone() }, StreetSizes { bet: vec![], ..menu.clone() }]; n],
                 cap: 1,
                 allin_threshold: 0.0,
+                allin_commit: [0.0; 3],
                 caps: Caps::default(),
                 round_to: 1,
                 chip: UNIT,
@@ -239,7 +241,7 @@ mod tests {
             };
             let chips = PayoffModel::new(Arc::new(Chips(UNIT as f64)), (0..n).collect(), behind.clone(), unit(pot), Default::default(), None, UNIT).unwrap();
             let game = |cfg: &TreeConfig, payoff: &PayoffModel| Game::new_with(cfg.clone(), &ranges, payoff, Kind::Fast, 2 << 30, Some(false));
-            let down = TreeConfig { menus: vec![std::array::from_fn(|_| StreetMenu::default()); n], cap: 0, ..cfg.clone() };
+            let down = TreeConfig { menus: vec![std::array::from_fn(|_| StreetSizes::default()); n], cap: 0, ..cfg.clone() };
             // Player `w` wins what he can, the others tie for the rest.
             let won_by = |w: usize| {
                 let key = EndKey { invested: vec![0; n], folded: vec![false; n] };

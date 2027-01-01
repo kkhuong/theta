@@ -144,12 +144,13 @@ pub fn range_of(hands: &Hands) -> Result<Range, Error> {
 
 // ---------------------------------------------------------------- the tree
 
-fn menu(s: &pt::StreetSizes) -> Menu {
+/// (Taken apart by name: a size added to the menu does not compile until it is saved.)
+pub(crate) fn menu(s: &pt::StreetSizes) -> Menu {
     let pt::StreetSizes { bet, raise, reraise, donk, allin } = s.clone();
     Menu { bet, raise, reraise, donk, allin }
 }
 
-fn sizes(m: &Menu) -> pt::StreetSizes {
+pub(crate) fn sizes(m: &Menu) -> pt::StreetSizes {
     let Menu { bet, raise, reraise, donk, allin } = m.clone();
     pt::StreetSizes { bet, raise, reraise, donk, allin }
 }
@@ -237,17 +238,14 @@ pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
         return Err(TreeError::UnitTooFine(t.chip_unit));
     }
     // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
-    let menus = || t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
-    let all = |m: &pt::StreetSizes| [&m.bet, &m.raise].into_iter().chain(&m.reraise).chain(&m.donk).flatten().copied().collect::<Vec<f64>>();
-    if let Some(x) = menus().flat_map(all).find(|x| !(*x > 0.0 && x.is_finite())) {
+    let mut menus = t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
+    if let Some(x) = menus.find_map(pt::StreetSizes::impossible) {
         return Err(TreeError::Size(x));
     }
     if !good(t.allin_threshold) {
         return Err(TreeError::AllinThreshold(t.allin_threshold));
     }
-    if !t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0) {
-        return Err(TreeError::AllinCommit(t.allin_commit));
-    }
+    check_commit(t.allin_commit)?;
     let c = &t.caps;
     for (name, cap) in [("max_bet", c.max_bet), ("max_bet_total", c.max_bet_total), ("bet_increment", c.bet_increment), ("min_bet", c.min_bet)] {
         if let Some(x) = cap.filter(|x| !(*x > 0.0 && x.is_finite())) {
@@ -255,6 +253,11 @@ pub fn check(t: &TreeConfig) -> Result<(), TreeError> {
         }
     }
     Ok(())
+}
+
+/// Refuses shares of the chips behind (`allin_commit`) that cannot be.
+pub(crate) fn check_commit(shares: [f64; 3]) -> Result<(), TreeError> {
+    if shares.iter().all(|x| (0.0..=1.0).contains(x)) { Ok(()) } else { Err(TreeError::AllinCommit(shares)) }
 }
 
 // ---------------------------------------------------------------- the game

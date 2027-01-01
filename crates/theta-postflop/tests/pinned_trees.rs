@@ -156,9 +156,10 @@ fn multi_tree(rng: &mut Rng, n: usize) -> (String, u64) {
         board: BOARDS[street].to_vec(),
         pot: chip * (10 + rng.below(300) as i64) + odd(rng),
         stacks: (0..n).map(|_| if rng.below(12) == 0 { 0 } else { chip * (5 + rng.below(600) as i64) + odd(rng) }).collect(),
-        menus: (0..n).map(|_| [0; 3].map(|_| many::StreetMenu { bet: rng.sizes(most), raise: rng.sizes(most), allin: rng.below(2) == 0 })).collect(),
+        menus: (0..n).map(|_| [0; 3].map(|_| StreetSizes { bet: rng.sizes(most), raise: rng.sizes(most), allin: rng.below(2) == 0, ..Default::default() })).collect(),
         cap,
         allin_threshold: rng.pick(&[0.0, 0.1, 0.2, 0.333, 0.67]),
+        allin_commit: [0.0; 3],
         caps: if rng.below(2) == 0 {
             many::Caps::default()
         } else {
@@ -205,6 +206,7 @@ fn every_tree_is_the_one_of_before() {
     }
     // (Recorded again 2026-12-30 for four corrected rules: which of the 3,000 trees moved, and by which, is in results/betting_rules_2026-12-29/moved.tsv; and
     // for a smallest bet rounded up to the unit: moved_min_bet.tsv.)
+    // And 2027-01-01 for no-limit's smallest raise, which 2-way trees without a smallest bet did not have: only trees with a raise below it moved.
     // The 2-way builder; the multiway one with 2, 3 and 4 players.
-    assert_eq!(got, [0xf60cda59a371909c, 0xb896a2e022d91efc, 0xc18e00739830e382, 0x6d2e4aa5bf2ecc68], "{got:#x?}");
+    assert_eq!(got, [0xf4b52671f24e433f, 0xb896a2e022d91efc, 0xc18e00739830e382, 0x6d2e4aa5bf2ecc68], "{got:#x?}");
 }

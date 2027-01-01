@@ -529,7 +529,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
             }
         })
         .collect();
-    let menu = |r: &mut Rng| mt::StreetMenu {
+    let menu = |r: &mut Rng| StreetSizes {
         bet: if cards == 3 {
             vec![50.0]
         } else {
@@ -537,6 +537,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         },
         raise: vec![],
         allin: cards != 3 && r.chance(0.7),
+        ..Default::default()
     };
     let menus = (0..n).map(|_| [menu(r), menu(r), menu(r)]).collect();
     let cfg = mt::TreeConfig {
@@ -550,6 +551,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
             1
         },
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: mt::Caps::default(),
         round_to: u(0.1),
         chip: mt::UNIT,

@@ -13,7 +13,8 @@ use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use theta_postflop::multiway::tree::{Caps, TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 
 struct ChipEv;
 impl EndValue for ChipEv {
@@ -25,11 +26,12 @@ impl EndValue for ChipEv {
     }
 }
 
-fn menu(bet: &[f64], raise: &[f64]) -> StreetMenu {
-    StreetMenu {
+fn menu(bet: &[f64], raise: &[f64]) -> StreetSizes {
+    StreetSizes {
         bet: bet.to_vec(),
         raise: raise.to_vec(),
         allin: true,
+        ..Default::default()
     }
 }
 
@@ -39,7 +41,7 @@ fn game(spot: &str) -> (Game, f64) {
         &str,
         f64,
         f64,
-        [StreetMenu; 3],
+        [StreetSizes; 3],
         u32,
         [&str; 3],
         bool,
@@ -82,6 +84,7 @@ fn game(spot: &str) -> (Game, f64) {
         menus: vec![menus; 3],
         cap,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Caps::default(),
         round_to: UNIT,
         chip: theta_postflop::multiway::tree::UNIT,

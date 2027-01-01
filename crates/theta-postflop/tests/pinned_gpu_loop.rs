@@ -12,7 +12,8 @@ use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::run::{self, Plan};
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{StreetMenu, TreeConfig, UNIT};
+use theta_postflop::multiway::tree::{TreeConfig, UNIT};
+use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
 
 struct Chips;
@@ -28,10 +29,10 @@ impl EndValue for Chips {
 
 fn game(last_iterate: bool) -> Game {
     let stacks = vec![20 * UNIT, 25 * UNIT, 30 * UNIT];
-    let menu = StreetMenu { bet: vec![75.0], raise: vec![100.0], allin: false };
+    let menu = StreetSizes { bet: vec![75.0], raise: vec![100.0], allin: false, ..Default::default() };
     let cfg = TreeConfig {
         board: parse_board("Ks7s2c4c9h").unwrap(), pot: 10 * UNIT, stacks: stacks.clone(), menus: vec![[menu.clone(), menu.clone(), menu]; 3], cap: 2,
-        allin_threshold: 0.0, caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; 3], iso_swaps: [false; 6],
+        allin_threshold: 0.0, allin_commit: [0.0; 3], caps: Default::default(), round_to: UNIT, chip: UNIT, sit_out: vec![false; 3], iso_swaps: [false; 6],
     };
     let pay = PayoffModel::new(Arc::new(Chips), vec![0, 1, 2], stacks, 10 * UNIT, Default::default(), None, UNIT).unwrap();
     let r: Vec<Vec<f32>> = ["AA,KK,AKs,QJs", "QQ,AQs,KQs,JTs", "99,A5s,T9s,AJs"].iter().map(|r| Range::parse(r).unwrap().0).collect();

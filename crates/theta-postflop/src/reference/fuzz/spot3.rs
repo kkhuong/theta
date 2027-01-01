@@ -13,7 +13,8 @@ use crate::bunching::{Bunching, BunchingMethod};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
 use crate::multiway::solver::{Algorithm, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::multiway::tree::{Caps, TreeConfig, UNIT};
+use crate::tree::StreetSizes;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -96,6 +97,27 @@ fn units(x: f64) -> i64 {
 /// early), and long reduced solves must have the gain they report.
 pub const TWINS_TIED: bool = true;
 
+/// Smaller menus until the reference, where every deal walks every node, can walk the tree.
+fn trim(cfg: &mut TreeConfig, r: &mut Rng) {
+    let n = cfg.stacks.len();
+    let limit = [30000, 1500, 150][cfg.board.len() - 3] / if n == 4 { 2 } else { 1 };
+    while crate::multiway::tree::build(cfg, limit).is_err() {
+        let m = &mut cfg.menus[r.below(n)][r.below(3)];
+        match r.below(4) {
+            0 => m.allin = false,
+            1 => {
+                m.bet.pop();
+                m.donk = None;
+            }
+            2 => {
+                m.raise.pop();
+                m.reraise.pop();
+            }
+            _ => cfg.cap = cfg.cap.saturating_sub(1).max(1),
+        }
+    }
+}
+
 impl Spec3 {
     /// `plain`, or from seed `gen::EDGE` on an edge case.
     pub fn random(seed: u64) -> Spec3 {
@@ -137,7 +159,7 @@ impl Spec3 {
                 let bounty = (0..seats).map(|_| *r.pick(&[0.0, 0.0, 25.0, 1000.0])).collect();
                 s.prizes = Some(Prizes { payouts, bounty });
                 s.folded = None;
-                s.trim(r);
+                trim(&mut s.cfg, r);
             }
             4 => {
                 let (v, kind) = gen::odd_ranges(r, &mut s.cfg.board, n);
@@ -179,9 +201,9 @@ impl Spec3 {
             .map(|_| {
                 std::array::from_fn(|st| {
                     if len == 3 && st > 0 {
-                        return StreetMenu::default();
+                        return StreetSizes::default();
                     }
-                    StreetMenu { bet: r.pick(&[vec![50.0], vec![100.0], vec![]]).clone(), raise: if r.chance(0.3) { vec![60.0] } else { vec![] }, allin: r.chance(0.3) }
+                    StreetSizes { bet: r.pick(&[vec![50.0], vec![100.0], vec![]]).clone(), raise: if r.chance(0.3) { vec![60.0] } else { vec![] }, allin: r.chance(0.3), ..Default::default() }
                 })
             })
             .collect();
@@ -189,26 +211,7 @@ impl Spec3 {
         self.locks.clear();
         self.iterations = 3;
         self.steps = vec![2];
-        self.trim(r);
-    }
-
-    /// Smaller menus until the reference can walk the tree.
-    fn trim(&mut self, r: &mut Rng) {
-        let n = self.cfg.stacks.len();
-        let limit = [30000, 1500, 150][self.cfg.board.len() - 3] / if n == 4 { 2 } else { 1 };
-        while crate::multiway::tree::build(&self.cfg, limit).is_err() {
-            let m = &mut self.cfg.menus[r.below(n)][r.below(3)];
-            match r.below(4) {
-                0 => m.allin = false,
-                1 => {
-                    m.bet.pop();
-                }
-                2 => {
-                    m.raise.pop();
-                }
-                _ => self.cfg.cap = self.cfg.cap.saturating_sub(1).max(1),
-            }
-        }
+        trim(&mut self.cfg, r);
     }
 
     fn plain(seed: u64) -> Spec3 {
@@ -265,9 +268,9 @@ impl Spec3 {
             .map(|_| {
                 std::array::from_fn(|st| {
                     if len == 3 && st > 0 {
-                        return StreetMenu::default();
+                        return StreetSizes::default();
                     }
-                    StreetMenu {
+                    StreetSizes {
                         bet: r
                             .pick::<&[f64]>(if small {
                                 &[&[50.0], &[100.0], &[]]
@@ -281,6 +284,7 @@ impl Spec3 {
                             vec![]
                         },
                         allin: r.chance(if small { 0.25 } else { 0.4 }),
+                        ..Default::default()
                     }
                 })
             })
@@ -307,27 +311,27 @@ impl Spec3 {
             menus,
             cap: if small { r.below(3) } else { r.below(4) } as u32,
             allin_threshold: *r.pick(&[0.0, 0.0, 0.1, 0.67]),
+            allin_commit: [0.0; 3],
             caps,
             round_to: *r.pick(&[1, 10, UNIT, UNIT]),
             chip: UNIT,
             sit_out,
             iso_swaps: [r.chance(0.6); 6],
         };
-        // Small enough for the reference: every deal walks every node.
-        let limit = [30000, 1500, 150][len - 3] / if n == 4 { 2 } else { 1 };
-        while crate::multiway::tree::build(&cfg, limit).is_err() {
-            let m = &mut cfg.menus[r.below(n)][r.below(3)];
-            match r.below(4) {
-                0 => m.allin = false,
-                1 => {
-                    m.bet.pop();
+        // Raises by level, donk bets and the share of the stack that is all-in, for a third of the spots: a stream of their own, so the others stay the seed's.
+        let mut finer = gen::rng(seed, 34);
+        if finer.chance(0.33) {
+            for m in cfg.menus.iter_mut().flat_map(|streets| &mut streets[len - 3..]) {
+                if finer.chance(0.5) {
+                    m.donk = Some(finer.pick(&[vec![25.0], vec![]]).clone());
                 }
-                2 => {
-                    m.raise.pop();
+                if finer.chance(0.5) {
+                    m.reraise = finer.pick(&[vec![vec![50.0]], vec![vec![]], vec![vec![], vec![80.0]]]).clone();
                 }
-                _ => cfg.cap = cfg.cap.saturating_sub(1).max(1),
             }
+            cfg.allin_commit = [*finer.pick(&[0.0, 0.5, 0.65]); 3];
         }
+        trim(&mut cfg, &mut r);
         let rake = r.chance(0.3).then(|| {
             (
                 *r.pick(&[0.05, 0.1]),
@@ -719,6 +723,9 @@ impl Spec3 {
         if self.cfg.allin_threshold > 0.0 {
             push(&|s| s.cfg.allin_threshold = 0.0);
         }
+        if self.cfg.allin_commit != [0.0; 3] {
+            push(&|s| s.cfg.allin_commit = [0.0; 3]);
+        }
         if self.cfg.cap > 0 {
             push(&|s| s.cfg.cap -= 1);
         }
@@ -727,14 +734,20 @@ impl Spec3 {
                 push(&|s| s.cfg.sit_out[p] = false);
             }
             for st in self.cfg.board.len() - 3..3 {
-                if self.cfg.menus[p][st] != StreetMenu::default() {
-                    push(&|s| s.cfg.menus[p][st] = StreetMenu::default());
+                if self.cfg.menus[p][st] != StreetSizes::default() {
+                    push(&|s| s.cfg.menus[p][st] = StreetSizes::default());
                 }
                 if self.cfg.menus[p][st].allin {
                     push(&|s| s.cfg.menus[p][st].allin = false);
                 }
                 if !self.cfg.menus[p][st].raise.is_empty() {
                     push(&|s| s.cfg.menus[p][st].raise.clear());
+                }
+                if !self.cfg.menus[p][st].reraise.is_empty() {
+                    push(&|s| s.cfg.menus[p][st].reraise.clear());
+                }
+                if self.cfg.menus[p][st].donk.is_some() {
+                    push(&|s| s.cfg.menus[p][st].donk = None);
                 }
             }
             for i in 0..self.ranges[p].len() {

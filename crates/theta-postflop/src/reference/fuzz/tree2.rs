@@ -76,12 +76,12 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     let shove_legal = caps.max_bet.is_none_or(|m| stack - theirs.max(mine) <= m + EPS)
         && caps.max_bet_total.is_none_or(|m| stack <= m + EPS);
     let near = |t: f64| shove_legal && units(stack - t) < units(cfg.allin_threshold * (pot + t - mine));
-    // In whole steps; a raise that comes to no more than the call is none, or all-in where that leaves too little behind.
+    // The smallest bet is a step, or `min_bet` (which counts as the next whole step); a raise is at least as large as the last bet or raise.
+    let smallest = (caps.min_bet.unwrap_or(0.0) / unit - 1e-9).ceil() * unit;
+    let least = theirs.max(mine) + s.step.max(unit).max(smallest);
     let mut out: Vec<f64> = wanted
         .into_iter()
-        .map(|w| ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit).min(stack))
-        .map(|t| if t <= theirs + EPS && near(t) { stack } else { t })
-        .filter(|&t| t > theirs + EPS)
+        .map(|w| ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(least).min(stack))
         .collect();
     if menu.allin {
         out.push(stack);
@@ -95,10 +95,7 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
         let base = theirs.max(mine);
         let grid = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
         let floor = |x: f64, of: f64| (x / of + 1e-9).floor() * of;
-        // (`min_bet` counts as the next whole step.)
-        let smallest = (caps.min_bet.unwrap_or(0.0) / unit - 1e-9).ceil() * unit;
-        let low = (base + s.step.max(unit).max(smallest)) / grid;
-        let lo = (low - 1e-9).ceil() * grid;
+        let lo = (least / grid - 1e-9).ceil() * grid;
         let limit = caps.max_bet.map_or(f64::INFINITY, |m| base + m).min(caps.max_bet_total.unwrap_or(f64::INFINITY));
         let hi = floor(if shove_legal { stack } else { floor(limit, unit) }, grid);
         out = out

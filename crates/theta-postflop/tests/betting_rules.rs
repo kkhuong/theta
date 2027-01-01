@@ -1,5 +1,5 @@
-//! The betting rules after the flop, asked two ways: for two players and whole chips the 2-way builder and the one for 2 to 4 players make the same tree,
-//! every path, action, amount and pot, over 300 random menus. Where the two differ by design or history, a test of its own names both answers.
+//! The betting rules after the flop, asked two ways: for whole chips the 2-way builder and the one for 2 to 4 players make the same tree of the same bet
+//! sizes, every path, action, amount and pot, over 300 random menus: with two players, and with a third who is all-in already or folds first. Where the two differ by design or history, a test of its own names both answers.
 
 use theta_runtime::error::Error;
 use theta_runtime::fault::Code;
@@ -24,9 +24,10 @@ fn as_many(cfg: &TreeConfig, stacks: [f64; 2]) -> many::TreeConfig {
         board: cfg.board.clone(),
         pot: units(cfg.pot),
         stacks: stacks.map(units).to_vec(),
-        menus: cfg.sizes.iter().map(|p| p.clone().map(|m| many::StreetMenu { bet: m.bet, raise: m.raise, allin: m.allin })).collect(),
+        menus: cfg.sizes.to_vec(),
         cap: cfg.cap,
         allin_threshold: cfg.allin_threshold,
+        allin_commit: cfg.allin_commit,
         caps: many::Caps {
             max_bet: caps.max_bet.map(units),
             max_bet_total: caps.max_bet_total.map(units),
@@ -41,14 +42,56 @@ fn as_many(cfg: &TreeConfig, stacks: [f64; 2]) -> many::TreeConfig {
     }
 }
 
-/// The first place where the trees part, in words; `nodes` counts the decisions that agree.
-fn parted(path: &str, two: &Node, multi: &many::Node, b: &many::Built, nodes: &mut usize) -> Option<String> {
+/// Who sits with the two players of the 2-way tree, and where (0: acts first).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Third {
+    Nobody,
+    AllIn { seat: usize },
+    /// At the first decision.
+    Folds,
+}
+
+impl Third {
+    /// The places of the two others.
+    fn others(self) -> [usize; 2] {
+        match self {
+            Third::Nobody => [0, 1],
+            Third::AllIn { seat } => [usize::from(seat == 0), if seat == 2 { 1 } else { 2 }],
+            Third::Folds => [1, 2],
+        }
+    }
+
+    /// `cfg`, a tree of the two others, with this one too.
+    fn joins(self, mut cfg: many::TreeConfig) -> many::TreeConfig {
+        let (seat, stack) = match self {
+            Third::Nobody => return cfg,
+            Third::AllIn { seat } => (seat, 0),
+            Third::Folds => (0, units(1.0)),
+        };
+        cfg.stacks.insert(seat, stack);
+        cfg.menus.insert(seat, Default::default());
+        cfg.sit_out.insert(seat, self == Third::Folds);
+        cfg
+    }
+}
+
+fn first_end(n: &many::Node) -> &many::TerminalNode {
+    match n {
+        many::Node::Terminal(t) => t,
+        _ => first_end(&n.children()[0]),
+    }
+}
+
+/// The first place where the trees part, in words; `nodes` counts the decisions that agree. `at`: the places of the two players in `multi`.
+fn parted(path: &str, two: &Node, multi: &many::Node, at: [usize; 2], b: &many::Built, nodes: &mut usize) -> Option<String> {
     let ends = |t: &many::TerminalNode, invested: &[f64; 2], folder: Option<usize>| {
         let end = &b.ends[t.pay as usize];
-        let same = end.invested == invested.map(units) && end.folded == [folder == Some(0), folder == Some(1)];
+        let same = at.map(|p| end.invested[p]) == invested.map(units) && at.map(|p| end.folded[p]) == [folder == Some(0), folder == Some(1)];
         (!same).then(|| format!("{path}: the hand ends with {invested:?}, folded {folder:?} / {end:?}"))
     };
     match (two, multi) {
+        // The third player, whose only action is to fold.
+        (_, many::Node::Action(y)) if !at.contains(&y.player) => parted(path, two, &y.children[0], at, b, nodes),
         (Node::Action(x), many::Node::Action(y)) => {
             let pot = units(x.pot + x.invested[0] + x.invested[1]);
             let actions: Vec<Act> = x
@@ -61,34 +104,35 @@ fn parted(path: &str, two: &Node, multi: &many::Node, b: &many::Built, nodes: &m
                     Action::Bet(t) => Act::Bet(units(*t)),
                 })
                 .collect();
-            if (x.player, pot, &actions[..]) != (y.player, y.pot, &y.actions[..]) {
+            if (at[x.player], pot, &actions[..]) != (y.player, y.pot, &y.actions[..]) {
                 return Some(format!("{path}: player {}, pot {pot}, {actions:?} / player {}, pot {}, {:?}", x.player, y.player, y.pot, &y.actions[..]));
             }
             *nodes += 1;
-            (0..actions.len()).find_map(|i| parted(&format!("{path} {}", y.actions[i].token(CHIP)), &x.children[i], &y.children[i], b, nodes))
+            (0..actions.len()).find_map(|i| parted(&format!("{path} {}", y.actions[i].token(CHIP)), &x.children[i], &y.children[i], at, b, nodes))
         }
         (Node::Chance(x), many::Node::Chance(y)) => {
             if x.cards[..] != y.cards[..] {
                 return Some(format!("{path}: other cards"));
             }
-            x.built_children().iter().zip(y.children.iter()).find_map(|(s, t)| parted(&format!("{path} /"), s, t, b, nodes))
+            x.built_children().iter().zip(y.children.iter()).find_map(|(s, t)| parted(&format!("{path} /"), s, t, at, b, nodes))
         }
-        (Node::Fold { folder, invested, .. }, many::Node::Terminal(t)) => ends(t, invested, Some(*folder)),
+        // (Against a third player who is all-in the other one's hand goes on to the showdown.)
+        (Node::Fold { folder, invested, .. }, end) => ends(first_end(end), invested, Some(*folder)),
         (Node::Showdown { invested, .. }, many::Node::Terminal(t)) => ends(t, invested, None),
         _ => Some(format!("{path}: another kind of node")),
     }
 }
 
-fn compare(cfg: &TreeConfig, stacks: [f64; 2]) -> Result<usize, Error> {
+fn compare(cfg: &TreeConfig, stacks: [f64; 2], third: Third) -> Result<usize, Error> {
     let hands = [vec![(0, 1)], vec![(2, 3)]];
     let two = Builder::new(cfg, &hands).build();
-    let multi = many::build(&as_many(cfg, stacks), 10_000_000)?;
+    let multi = many::build(&third.joins(as_many(cfg, stacks)), 10_000_000)?;
     let mut nodes = 0;
-    parted("", &two, &multi.root, &multi, &mut nodes).map_or(Ok(nodes), |why| Err(Error::new(why)))
+    parted("", &two, &multi.root, third.others(), &multi, &mut nodes).map_or(Ok(nodes), |why| Err(Error::new(why)))
 }
 
 #[test]
-fn two_players_get_the_same_tree_from_both_builders() {
+fn the_same_sizes_are_the_same_tree_from_both_builders() {
     let mut rng = Rng(0x2b1d5);
     let mut nodes = 0;
     let mut bad = vec![];
@@ -105,14 +149,22 @@ fn two_players_get_the_same_tree_from_both_builders() {
             ..Default::default()
         };
         for s in cfg.sizes.iter_mut().flatten() {
-            let sorted = |mut sizes: Vec<f64>, least: f64| {
-                sizes.retain(|&x| x >= least);
+            let sorted = |mut sizes: Vec<f64>| {
                 sizes.sort_by(f64::total_cmp);
                 sizes
             };
-            let raise = sorted(rng.sizes(most), 10.0);
-            // (Smallest first, no raise of nothing. By level: the builder for more players has one list for every level.)
-            *s = StreetSizes { bet: sorted(rng.sizes(most), 0.0), reraise: vec![raise.clone(); rng.below(3) as usize], raise, donk: None, allin: rng.below(2) == 0 };
+            let raise = sorted(rng.sizes(most));
+            // (Smallest first.)
+            *s = StreetSizes {
+                bet: sorted(rng.sizes(most)),
+                reraise: (0..rng.below(3)).map(|_| sorted(rng.sizes(most))).collect(),
+                raise,
+                donk: (rng.below(2) == 0).then(|| sorted(rng.sizes(most))),
+                allin: rng.below(2) == 0,
+            };
+        }
+        if rng.below(3) == 0 {
+            cfg.allin_commit = [0.5, 0.65, 0.8];
         }
         if rng.below(2) == 0 {
             cfg.caps = StreetCaps {
@@ -123,15 +175,14 @@ fn two_players_get_the_same_tree_from_both_builders() {
                 min_bet: rng.maybe(&[cfg.chip_unit, 5.0 * cfg.chip_unit, 20.0]),
             };
         }
-        if cfg.caps.is_off() {
-            cfg.caps.min_bet = Some(cfg.chip_unit);
-        }
         // Often one player has more than the other can call.
         let more = if i % 2 == 0 { 1.0 + rng.below(300) as f64 } else { 0.0 };
         let stacks = if rng.below(2) == 0 { [cfg.eff_stack, cfg.eff_stack + more] } else { [cfg.eff_stack + more, cfg.eff_stack] };
-        match compare(&cfg, stacks) {
-            Ok(n) => nodes += n,
-            Err(e) => bad.push(format!("{i} {stacks:?} pot {} unit {} thr {} {:?}\n     {e}", cfg.pot, cfg.chip_unit, cfg.allin_threshold, cfg.caps)),
+        for third in [Third::Nobody, Third::AllIn { seat: i % 3 }, Third::Folds] {
+            match compare(&cfg, stacks, third) {
+                Ok(n) => nodes += n,
+                Err(e) => bad.push(format!("{i} {third:?} {stacks:?} pot {} unit {} thr {} {:?}\n     {e}", cfg.pot, cfg.chip_unit, cfg.allin_threshold, cfg.caps)),
+            }
         }
     }
     println!("{nodes} decisions");
@@ -158,21 +209,21 @@ fn offered(bet: &[f64], raise: &[f64], facing: bool, stacks: [f64; 2], set: impl
     [two, multi]
 }
 
-/// Until 2026-12-30 the builders gave two answers in the last five; the first three stay apart: the smallest case of each, 2-way first.
+/// The smallest case of each rule the builders once had two answers to.
 #[test]
 fn where_the_builders_differ_and_where_they_did() {
     let even = [1000.0; 2];
-    let min_raise = |cfg: &mut TreeConfig| cfg.caps.min_bet = Some(1.0);
+    let min_raise: fn(&mut TreeConfig) = |cfg| cfg.caps.min_bet = Some(1.0);
     // The menu's order is kept, or sorted: the same game.
     assert_eq!(offered(&[50.0, 25.0], &[], false, even, |_| ()), [vec![50.0, 25.0], vec![25.0, 50.0]]);
-    // Without caps a 2-way tree has no smallest raise, as Pio's (docs/reference/solver.md): 100 + 10 % of 300.
-    assert_eq!(offered(&[100.0], &[10.0], true, even, |_| ()), [vec![130.0], vec![200.0]]);
-    // A raise of 0 % is left out, or is the smallest raise.
-    assert_eq!(offered(&[100.0], &[0.0], true, even, min_raise), [vec![], vec![200.0]]);
-    // (All-in in both where a call leaves less than the threshold: 190 of 300.)
-    let much = |cfg: &mut TreeConfig| cfg.allin_threshold = 0.67;
-    assert_eq!(offered(&[100.0], &[0.0], true, [290.0; 2], much), [vec![290.0], vec![290.0]]);
     let same = |got: [Vec<f64>; 2], want: &[f64]| assert_eq!(got, [want, want]);
+    // A raise is at least as large as the last bet, whether a smallest bet is named or not: 100 + 10 % of 300 is less, and so are 0 and 20 %, which is the same raise then.
+    for set in [(|_| ()) as fn(&mut TreeConfig), min_raise] {
+        same(offered(&[100.0], &[10.0], true, even, set), &[200.0]);
+        same(offered(&[100.0], &[0.0, 10.0, 20.0, 50.0], true, even, set), &[200.0, 250.0]);
+    }
+    // (200 of 290 leaves 90 of 400, less than the threshold.)
+    same(offered(&[100.0], &[0.0], true, [290.0; 2], |cfg| cfg.allin_threshold = 0.67), &[290.0]);
     // A smallest bet that is no multiple of the unit is rounded up to one, as a largest is rounded down; then to the increment.
     for (increment, want) in [(None, 6.0), (Some(1.0), 6.0), (Some(5.0), 10.0)] {
         let twos = |cfg: &mut TreeConfig| (cfg.chip_unit, cfg.caps.min_bet, cfg.caps.bet_increment) = (2.0, Some(5.0), increment);
@@ -209,7 +260,7 @@ fn where_the_builders_differ_and_where_they_did() {
 /// 1,000 against 100 and 300: all-in is 300, for the threshold too, and there is no bet above it.
 #[test]
 fn what_can_be_called_is_the_all_in() {
-    let menu = many::StreetMenu { bet: vec![100.0, 250.0, 400.0], raise: vec![], allin: false };
+    let menu = StreetSizes { bet: vec![100.0, 250.0, 400.0], raise: vec![], allin: false, ..Default::default() };
     let mut cfg = as_many(&TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 1.0, allin_threshold: 0.2, ..Default::default() }, [1.0; 2]);
     (cfg.stacks, cfg.menus, cfg.sit_out) = ([1000.0, 100.0, 300.0].map(units).to_vec(), vec![[menu.clone(), menu.clone(), menu]; 3], vec![false; 3]);
     let built = many::build(&cfg, 1000).unwrap();
@@ -279,7 +330,7 @@ fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
     }
     let game = |round_to: f64| {
         let mut cfg = as_many(&TreeConfig { board: vec![0, 5, 10, 15, 21], pot: 100.0, eff_stack: 1000.0, ..Default::default() }, [1000.0; 2]);
-        let menu = many::StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: false, ..Default::default() };
         (cfg.stacks, cfg.menus, cfg.sit_out) = (vec![units(1000.0); 3], vec![[menu.clone(), menu.clone(), menu]; 3], vec![false; 3]);
         (cfg.round_to, cfg.caps) = (units(round_to), many::Caps { min_bet: Some(units(105.0)), ..Default::default() });
         let ranges: Vec<Vec<f32>> = ["AA,KK", "QQ,JJ", "TT,99"].iter().map(|r| Range::parse(r).unwrap().0).collect();

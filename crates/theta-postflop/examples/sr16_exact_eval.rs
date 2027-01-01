@@ -17,10 +17,11 @@ use std::sync::Arc;
 use theta_postflop::cards::parse_board;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::tree::{Caps, StreetMenu, TreeConfig as Tree3, UNIT};
+use theta_postflop::multiway::tree::{Caps, TreeConfig as Tree3, UNIT};
+use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
-use theta_postflop::tree::{set_exact_dither, sr16_exact, StreetSizes, TreeConfig};
+use theta_postflop::tree::{set_exact_dither, sr16_exact, TreeConfig};
 use theta_postflop::Game;
 
 const BB_DEF: &str = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o";
@@ -98,7 +99,7 @@ fn three(name: &str, mode: &str, most: u32) {
     let ranges: Vec<Vec<f32>> = RANGES3.iter().map(|r| Range::parse(r).unwrap().0.to_vec()).collect();
     let b = (behind * UNIT as f64) as i64;
     let pay = PayoffModel { value: Arc::new(Chips), seat: vec![0, 1, 2], behind: vec![b; 3], pot: (pot * UNIT as f64) as i64, before: Default::default(), rake: None, baseline: vec![behind; 3] };
-    let menu = StreetMenu { bet: vec![33.0, 75.0], raise: vec![60.0], allin: true };
+    let menu = StreetSizes { bet: vec![33.0, 75.0], raise: vec![60.0], allin: true, ..Default::default() };
     let config = Tree3 {
         board: parse_board(board).unwrap(),
         pot: pay.pot,
@@ -106,6 +107,7 @@ fn three(name: &str, mode: &str, most: u32) {
         menus: vec![[menu.clone(), menu.clone(), menu]; 3],
         cap: 3,
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: Caps::default(),
         round_to: 1,
         chip: theta_postflop::multiway::tree::UNIT,

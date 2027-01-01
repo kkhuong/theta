@@ -147,6 +147,7 @@ pub mod save;
 pub mod settle;
 pub mod simd;
 pub mod solver;
+pub mod street_sizes;
 pub mod tree;
 pub mod tree_error;
 /// What each solver can do: one list for the kernels, theta-study and theta-api.

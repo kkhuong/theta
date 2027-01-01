@@ -287,7 +287,7 @@ pub struct FlopValues {
     pub nodelocks_in_rounds: bool,
     pub flops: usize,
     pub bets: FlopBets,
-    /// The smallest bet of the flop solves and with it no-limit's smallest raise, big blinds. Neither, as in every file from before the rule (2026-12-30):
+    /// The smallest bet of the flop solves, big blinds. None, as in every file from before the rule (2026-12-30):
     /// it is not written, and those versions of Theta open the file then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_bet: Option<f64>,

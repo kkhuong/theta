@@ -16,7 +16,8 @@ use crate::gpu_multiway_pays::Pays;
 use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{Kind, Terminal};
 use crate::multiway::solver::Game;
-use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
+use crate::multiway::tree::{TreeConfig, UNIT};
+use crate::tree::StreetSizes;
 
 /// Small deterministic generator.
 pub(crate) struct Rng(pub u64);
@@ -79,15 +80,15 @@ pub(crate) struct Spot {
     pub stacks: [f64; 3],
     /// Put in before the board (with a stack of 0: who can win which part of the pot).
     pub put_in: [f64; 3],
-    pub menus: [StreetMenu; 3],
+    pub menus: [StreetSizes; 3],
     pub cap: u32,
     pub ranges: [Vec<f32>; 3],
     pub rake: bool,
     pub pays: Pays,
 }
 
-pub(crate) fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
-    StreetMenu { bet: bet.to_vec(), raise: raise.to_vec(), allin }
+pub(crate) fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetSizes {
+    StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), allin, ..Default::default() }
 }
 
 impl Spot {
@@ -111,6 +112,7 @@ impl Spot {
             menus: vec![self.menus.clone(); 3],
             cap: self.cap,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Default::default(),
             round_to: UNIT,
             chip: crate::multiway::tree::UNIT,

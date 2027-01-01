@@ -268,14 +268,14 @@ impl multiway::payoff::EndValue for Chips {
 #[test]
 #[cfg_attr(miri, ignore = "hundreds of trees")]
 fn the_list_says_what_the_solvers_for_more_players_say() {
-    use multiway::{inputs, payoff::PayoffModel, solver::build_without_sums, tree::StreetMenu, tree::UNIT};
+    use multiway::{inputs, payoff::PayoffModel, solver::build_without_sums, tree::UNIT};
     let ranges: Vec<Vec<f32>> = ["AA", "QJs", "99", "T9s"].iter().map(|r| Range::parse(r).unwrap().0.to_vec()).collect();
     let mut taken = [0; 2];
     for (n, name, k) in (2..=4).flat_map(|n| <Algorithm as theta_runtime::choice::Choice>::names().into_iter().flat_map(move |a| (0..96).map(move |k| (n, a, k)))) {
         let algorithm = Algorithm::parse(name).unwrap();
         let (packed, low, hold, folded, locked, kind) = (k & 1 > 0, k & 2 > 0, k & 4 > 0, k & 8 > 0, k & 16 > 0, [Kind::Fast, Kind::General, Kind::Brute][k / 32]);
         let stacks = vec![20 * UNIT; n];
-        let menu = StreetMenu { allin: true, ..Default::default() };
+        let menu = StreetSizes { allin: true, ..Default::default() };
         let tree = inputs::plain(parse_board("Ks7s2c4c9d").unwrap(), 10 * UNIT, stacks.clone(), std::array::from_fn(|_| menu.clone()), 1, UNIT, [false; 6]);
         let payoff = PayoffModel::new(Arc::new(Chips), (0..n).collect(), stacks, 10 * UNIT, Default::default(), None, UNIT).unwrap();
         let mk = || inputs::Spot { tree: &tree, ranges: &ranges[..n], payoff: &payoff }.game(kind, 1 << 30, Some(packed)).unwrap();

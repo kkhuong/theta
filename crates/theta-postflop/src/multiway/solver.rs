@@ -1877,7 +1877,8 @@ fn chance_sum<'r>(
 mod nan_tests {
     use super::*;
     use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
-    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig};
+    use crate::multiway::tree::{Caps, TreeConfig};
+    use crate::tree::StreetSizes;
     use std::sync::Arc;
 
     /// Chips, except an end where everyone else folded, which is worth nothing that is a number.
@@ -1896,7 +1897,7 @@ mod nan_tests {
     #[test]
     fn a_best_response_never_skips_a_value_that_is_not_a_number() {
         let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
-        let menu = StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        let menu = StreetSizes { bet: vec![50.0], raise: vec![], allin: false, ..Default::default() };
         let cfg = TreeConfig {
             board,
             pot: 1000,
@@ -1904,6 +1905,7 @@ mod nan_tests {
             menus: vec![[menu.clone(), menu.clone(), menu]; 3],
             cap: 1,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: 1,
             chip: crate::multiway::tree::UNIT,
@@ -1928,7 +1930,8 @@ mod nan_tests {
 pub(crate) mod zero_reach_tests {
     use super::*;
     use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
-    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+    use crate::multiway::tree::{Caps, TreeConfig, UNIT};
+    use crate::tree::StreetSizes;
     use std::sync::Arc;
 
     struct ChipEv;
@@ -1954,7 +1957,7 @@ pub(crate) mod zero_reach_tests {
 
     fn spot(board: &str, behind: f64, iso_swaps: [bool; 6]) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
-        let m = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
+        let m = StreetSizes { bet: vec![75.0], raise: vec![], allin: true, ..Default::default() };
         let cfg = TreeConfig {
             board: crate::cards::parse_board(board).unwrap(),
             pot: u(10.0),
@@ -1962,6 +1965,7 @@ pub(crate) mod zero_reach_tests {
             menus: vec![[m.clone(), m.clone(), m]; 3],
             cap: 1,
             allin_threshold: 0.0,
+            allin_commit: [0.0; 3],
             caps: Caps::default(),
             round_to: UNIT,
             chip: crate::multiway::tree::UNIT,

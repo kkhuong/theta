@@ -27,8 +27,8 @@ while g.exploitability_fast().0 > 0.003 * g.cfg.pot { for _ in 0..10 { g.iterate
 Money model: `pot` is dead money at the root, `invested[p]` what each player put in since the root; a chip-EV payoff
 is the change of the player's stack, so the two payoffs of a terminal sum to the pot (minus rake).
 
-Tree options (`TreeConfig`): per player and street `StreetSizes` (bets as % of pot, raises as % of the pot after
-calling, OOP donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
+Tree options (`TreeConfig`): per player and street `StreetSizes` (street_sizes.rs, the same for any number of players) (bets as % of pot, raises as % of the pot after
+calling, donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
 `reraise[k]` level k + 2, the last one repeating; `raise_sizes(level)`, `set_raise_level`; docs/reference/solver.md
 "Postflop trees: raise sizes by raise level"), `allin_commit` (per street: a bet or raise putting in at least that
 share of the stack behind becomes all-in, GTO Wizard's all-in threshold; 0 = off), `runout` (`RunoutSizes`: menus by
@@ -546,7 +546,7 @@ payoff's units, with reaches following the average strategies from the root.
 off), the same semantics as theta-preflop's `tree::caps` so preflop and postflop agree: `max_bet` caps a bet and each
 raise increment over the street's largest bet; `max_bet_total` caps a player's street total; `max_raises` raises
 after the opening bet (Washington: bet + 3 raises); sizes are rounded to the nearest `bet_increment` (at least the
-smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the smallest bet / raise increment.
+smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the smallest bet (a raise is always at least the last bet or raise).
 Sizes above the cap become the cap and equal sizes merge; an all-in stays (for the exact stack) only when the stack
 is within the cap.
 
