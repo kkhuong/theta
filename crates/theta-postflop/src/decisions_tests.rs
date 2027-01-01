@@ -418,7 +418,7 @@ fn both_ways_to_lock_refuse_a_hand_without_any_frequency() {
         text
     };
     let one = refused(
-        g.lock_strategy("r", &vec![0.0; 2 * hands], None)
+        g.lock_strategy("r:0", &vec![0.0; 2 * hands], None)
             .unwrap_err(),
     );
     let walk = g.lock_decisions(0, &|_| false, &|d| {
