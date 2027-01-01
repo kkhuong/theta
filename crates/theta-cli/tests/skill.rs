@@ -90,6 +90,7 @@ fn run(file: &str, server: &str) {
     assert!(!blocks.is_empty(), "{file} shows no command");
     for block in blocks {
         let (script, promises) = script(&block.replace(WRITTEN_ADDRESS, server));
+        // windows: the test is ignored there, with the reason
         let out = Command::new("bash").arg("-c").arg(&script).current_dir(folder.path()).env("PATH", &path).output().unwrap();
         let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success(), "{file}: this block fails:\n{block}\n{said}");
@@ -190,6 +191,7 @@ fn the_install_script_copies_the_skill_and_says_where_the_programs_are() {
     let programs = Path::new(env!("CARGO_BIN_EXE_theta")).parent().unwrap();
     let install = || {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-skill.sh");
+        // windows: the test is ignored there, with the reason
         Command::new("sh").arg(script).arg("--to").arg(folder.path()).arg("--bin").arg(programs).stdin(std::process::Stdio::null()).output().unwrap()
     };
     // A second time is an update.
