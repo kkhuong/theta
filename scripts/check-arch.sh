@@ -430,7 +430,7 @@ told; N_COPIES=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
-{ self_test 1 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+{ self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
 told; N_FEATURES=$N
 
 TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES))
