@@ -68,7 +68,7 @@ const at = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const [C, { comboIndex }, { whyView }] = [await at('handcells.js'), await at('blockersmodel.js'), await at('exploit.js')];
+const [C, { comboIndex }, { whyView }] = [await at('handcells.js'), await at('range.js'), await at('exploit.js')];
 const deck = [...RANKS].flatMap((r) => [...'cdhs'].map((s) => r + s));
 const reach = (x) => x.weight;
 const mean = (rows, weight, value) => { let s = 0; let w = 0; for (const x of rows) if (x.weight > 0) { const d = weight(x); s += d * value(x); w += d; } return w > 0 ? s / w : null; };

@@ -1,0 +1,70 @@
+{
+  "tracker_import": {
+    "dates?": {
+      "[]": {
+        "date": "number",
+        "first": "number",
+        "last": "number"
+      }
+    },
+    "hands?": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "player": "number",
+            "street": "number"
+          }
+        },
+        "ante": "number",
+        "ante_type?": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "bounties": "null",
+        "date": "string",
+        "effective_stack": "number",
+        "hero": "number",
+        "hero_hand": "string",
+        "id": "string",
+        "moving_button": "boolean",
+        "name": "string",
+        "nash": {
+          "ante": "number",
+          "ante_type?": "string",
+          "big_blind": "number",
+          "moving_button?": "boolean",
+          "small_blind": "number",
+          "stacks": {
+            "[]": "number"
+          }
+        },
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "push_or_fold": "boolean",
+        "site": "string",
+        "skip_sb": "boolean",
+        "small_blind": "number",
+        "tournament": {
+          "buy_in": "number",
+          "entrants": "number",
+          "fee": "number",
+          "first_hand": "string",
+          "id": "string",
+          "last_hand": "string"
+        }
+      }
+    },
+    "log?": "string",
+    "sql": "string"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "pio_export": {
+    "export_node?": "number",
+    "export_path?": "string",
+    "node?": "number",
+    "nodes?": {
+      "[]": {
+        "children": {
+          "[]": "number"
+        },
+        "error?": "string",
+        "export_node?": "number",
+        "export_path?": "string",
+        "node": "number",
+        "path": "string",
+        "text?": "string"
+      }
+    },
+    "path?": "string",
+    "replaced_model?": "string",
+    "text?": "string"
+  }
+}

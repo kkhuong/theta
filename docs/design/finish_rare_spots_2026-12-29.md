@@ -1,6 +1,6 @@
 # Proposal: finish the rare spots of a preflop solve with `solve_branch` (2026-12-29)
 
-**Status: all six steps approved by the owner (2026-12-30); step 1 is built, the pass (step 4) stays off until a decision of its own.** Measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
+**Status: all six steps approved by the owner (2026-12-30); steps 1 and 6 are built, the pass (step 4) stays off until a decision of its own.** Measured on one table; scripts and all numbers: `results/gtow_multiway_2026-12-29/`.
 
 **After a Monte Carlo solve, Theta should deal extra hands to every decision it marks "not a strategy" that has too few visits, from the top of each line down.** On the 8-player all-in-or-fold satellite this took the rare spots from 5.6 points off GTO Wizard to 1.8, for one or two minutes on top of a five-minute solve. What is left is one line that GTO Wizard has not finished. First, a hang in `solve_branch` has to be fixed.
 
@@ -49,7 +49,7 @@ Two solves of 200 million deals (two seeds), then five versions of the pass, aga
 | 3 | **Solve a marked spot when it is opened,** 100,000 deals | small to medium |
 | 4 | **The pass,** an option after a Monte Carlo solve: marked spots under 10,000 visits, top down, 100,000 deals each, with progress and stop | medium |
 | 5 | **Two marks instead of one:** "not solved yet" (too few visits) and "rare line: depends on unlikely ranges" (solved) | small |
-| 6 | **Deal smarter** for possible but slow spots: the tightest range first, the others only from hands that still fit, each deal weighted so the result stays fair | medium; needs proof against today's dealing |
+| 6 | **Deal smarter (done 2026-12-31)** for possible but slow spots: the tightest range first, each hand as often as the other players can still be dealt beside it. No weights are needed. Proof: `results/rare_dealing_2026-12-31/` | medium |
 
 For impossible lines, offer looser ranges only as a choice with its own label: that answers another question. A player model does the same for a real opponent.
 

@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 const [jsDir] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const B = await load('blockersmodel.js');
+const { cardIndex, comboIndex } = await load('range.js');
 const F = await load('foldmodel.js');
 const { classOf } = await load('simsmodel.js');
 const checks = [];
@@ -16,12 +17,12 @@ const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, w
 const near = (name, got, want, tol = 1e-9) => checks.push({ name, ok: Number.isFinite(got) && Math.abs(got - want) <= tol, got, want });
 
 // ---------- Blockers ----------
-eq('cardIndex 2c', B.cardIndex('2c'), 0);
-eq('cardIndex As', B.cardIndex('As'), 51);
-eq('comboIndex 2c3c', B.comboIndex('2c3c'), 6);
-eq('comboIndex 2c2d', B.comboIndex('2c2d'), 0);
-eq('comboIndex either order', B.comboIndex('AsKh'), B.comboIndex('KhAs'));
-eq('comboIndex AsAh', B.comboIndex('AsAh'), (51 * 50) / 2 + 50);
+eq('cardIndex 2c', cardIndex('2c'), 0);
+eq('cardIndex As', cardIndex('As'), 51);
+eq('comboIndex 2c3c', comboIndex('2c3c'), 6);
+eq('comboIndex 2c2d', comboIndex('2c2d'), 0);
+eq('comboIndex either order', comboIndex('AsKh'), comboIndex('KhAs'));
+eq('comboIndex AsAh', comboIndex('AsAh'), (51 * 50) / 2 + 50);
 
 // The fixed class map.
 eq('class: set', B.classOfMade('set').key, 'sets');
@@ -44,7 +45,7 @@ const hands = [
 ];
 const oppRange = new Array(1326).fill(0);
 const opp = [['AsAd', 1, 'overpair'], ['KhKd', 1, 'set'], ['6h5h', 2, 'nothing']];
-for (const [hand, w] of opp) oppRange[B.comboIndex(hand)] = w;
+for (const [hand, w] of opp) oppRange[comboIndex(hand)] = w;
 const oppCurve = opp.map(([hand, , made]) => ({ hand, made, draws: [] }));
 const m = B.blockerModel({ hands, oppRange, oppCurve, nActions: 2, board: ['Ks', '9s', '4d', '2c', '7s'] });
 const card = (c) => m.cards.find((x) => x.card === c);

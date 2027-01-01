@@ -1,0 +1,12 @@
+{
+  "hand_histories": {
+    "files": {
+      "[]": {
+        "hands": "number",
+        "name": "string"
+      }
+    },
+    "hands": "number",
+    "text": "string"
+  }
+}

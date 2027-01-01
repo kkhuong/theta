@@ -7,31 +7,37 @@ import { pct } from './simsmodel.js';
 import { exactText, markHere, solvedOnLines, movedActions, canSolveOn } from './fromheremodel.js';
 
 /**
- * @param {{ handle: string, off: () => string, onSolved: (answer: object) => Promise<void> }} o
+ * @param {{ handle: string, off: () => string, onSolved: (answer: import('./fromheremodel.js').SolvedOn) => Promise<void> }} o
  *   off: why nothing can be solved now ('': it can); onSolved: the spot has other strategies from this decision on
- * @returns {{ note: (node: object) => HTMLElement|null, dispose: () => void }}
+ * @returns {{ note: (node: import('./simsmodel.js').PostNode) => HTMLElement|null, dispose: () => void }}
  */
 export function createFromHere({ handle, off, onSolved }) {
-  const read = new Map(); // path -> the answer of postflop_accuracy_at, or its promise
-  const did = new Map(); // path -> the last answer of postflop_solve_on
+  /** @type {Map<string, Promise<{ here: import('./fromheremodel.js').Here }>>} */
+  const read = new Map(); // by path: postflop_accuracy_at's answer
+  /** @type {Map<string, import('./fromheremodel.js').SolvedOn>} */
+  const did = new Map(); // by path: the last answer
+  /** @type {{ cancel: () => unknown } | null} */
   let job = null;
 
+  /** @param {string} path */
   function accuracyAt(path) {
-    if (!read.has(path)) {
-      const p = run('postflop_accuracy_at', { handle, line: path });
-      read.set(path, p);
-      p.catch(() => read.delete(path));
-    }
-    return read.get(path);
+    const kept = read.get(path);
+    if (kept) return kept;
+    const p = run('postflop_accuracy_at', { handle, line: path });
+    read.set(path, p);
+    p.catch(() => read.delete(path));
+    return p;
   }
 
+  /** @param {string} path @param {HTMLElement} el */
   async function solveOn(path, el) {
     const why = off();
     if (why) { toast(why); return; }
-    job = runJob('postflop_solve_on', { handle, line: path });
-    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => job?.cancel() }, 'Stop'));
+    const solve = runJob('postflop_solve_on', { handle, line: path });
+    job = solve;
+    clear(el, h('p', null, 'Solving on from here…'), h('button', { type: 'button', class: 'rare-btn', onclick: () => solve.cancel() }, 'Stop'));
     try {
-      const r = await job.promise;
+      const r = await solve.promise;
       did.set(path, r);
       if (r.ending === 'put_in') read.clear();
       job = null;
@@ -42,12 +48,13 @@ export function createFromHere({ handle, off, onSolved }) {
     }
   }
 
+  /** @param {HTMLElement} el @param {{ path: string, street: string }} node @param {import('./fromheremodel.js').Here} here */
   function draw(el, node, here) {
     const exact = exactText(here);
     const mark = markHere(here);
     const r = did.get(node.path);
     el.className = `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
-    const moved = r?.ending === 'put_in' ? movedActions(r) : [];
+    const moved = r && r.ending === 'put_in' ? movedActions(r) : [];
     clear(el,
       mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
       r ? solvedOnLines(r).map((t) => h('p', null, t)) : h('p', { title: exact.tip }, exact.text),

@@ -1,0 +1,25 @@
+{
+  "play_structures": {
+    "max_starting_stack": "number",
+    "presets": {
+      "[]": {
+        "count_thinking": "boolean",
+        "id": "string",
+        "level_hands": "null",
+        "level_minutes": "number",
+        "levels": {
+          "[]": {
+            "ante": "number",
+            "ante_type": "string",
+            "bb": "number",
+            "blinds": "string",
+            "sb": "number",
+            "stack_bb": "number"
+          }
+        },
+        "name": "string",
+        "starting_stack": "number"
+      }
+    }
+  }
+}

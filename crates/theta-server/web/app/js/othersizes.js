@@ -7,17 +7,20 @@ import { typedSizes, sizeRows, worthText } from './othersizesmodel.js';
 
 /**
  * The dialog of one decision.
- * @param {{ handle: string, node: object, amount: (ev: number) => string }} o  node: simsmodel.js postflopNode; amount: writes an EV
+ * @param {{ handle: string, node: import('./simsmodel.js').DecisionNode, amount: (ev: number) => string }} o  node: simsmodel.js postflopNode; amount: writes an EV
  */
 export async function tryOtherSizes({ handle, node, amount }) {
+  /** @type {{ cancel: () => unknown } | null} */
   let job = null;
+  const stop = () => job?.cancel();
   const raise = node.toCall > 0;
   const input = h('input', { type: 'text', class: 'mono', value: raise ? '50, 100' : '33, 125', 'aria-label': 'Sizes, % of the pot', autocomplete: 'off' });
   const go = h('button', { type: 'submit', class: 'btn primary' }, 'Try');
   const out = h('div', { class: 'os-out', role: 'status' });
 
+  /** @param {import('./othersizesmodel.js').Tried} r */
   function show(r) {
-    const cells = (x) => [h('td', null, x ? pct(x.freq) : '–'), h('td', null, x ? amount(x.ev) : '–')];
+    const cells = (/** @type {{ freq: number, ev: number } | null} */ x) => [h('td', null, x ? pct(x.freq) : '–'), h('td', null, x ? amount(x.ev) : '–')];
     clear(out,
       h('p', null, worthText(r, node.actor, amount)),
       h('table', { class: 'sm-tbl' },
@@ -29,15 +32,17 @@ export async function tryOtherSizes({ handle, node, amount }) {
       r.notes.map((t) => h('p', { class: 'sm-note' }, t)));
   }
 
+  /** @param {Event} e */
   async function run(e) {
     e.preventDefault();
     if (job) { job.cancel(); return; }
     const typed = typedSizes(input.value);
-    if (typed.problem) { clear(out, h('p', { class: 'warn-text' }, typed.problem)); return; }
-    job = runJob('postflop_other_sizes', { handle, line: node.path, sizes: typed.sizes });
+    if (!typed.sizes) { clear(out, h('p', { class: 'warn-text' }, typed.problem)); return; }
+    const solve = runJob('postflop_other_sizes', { handle, line: node.path, sizes: typed.sizes });
+    job = solve;
     go.textContent = 'Stop';
     clear(out, h('p', null, node.street === 'flop' ? 'Solving from here on, twice. On a flop this takes about as long as the whole hand did…' : 'Solving from here on, twice…'));
-    try { show(await job.promise); } catch (err) { clear(out, problemEl(err, { small: true })); }
+    try { show(await solve.promise); } catch (err) { clear(out, problemEl(err, { small: true })); }
     job = null;
     go.textContent = 'Try';
   }
@@ -50,5 +55,5 @@ export async function tryOtherSizes({ handle, node, amount }) {
       out,
     ],
   });
-  job?.cancel();
+  stop();
 }

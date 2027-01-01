@@ -1672,6 +1672,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `bets` | object |  |  | {bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river. |
 | `cap` | integer |  |  |  |
 | `allin_threshold` | number |  |  |  |
+| `round_to` | number |  | `1` | Bet totals rounded to this many chips. |
 | `caps` | object |  |  | max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet. |
 | `rake` | object |  |  | {fraction, cap} |
 | `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps. |

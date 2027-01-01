@@ -10,17 +10,22 @@ import { h, clear, fmt, button, toast } from './ui.js';
 import { NOT_SOLVED_HAND } from './rarespots.js';
 import { averageCombos } from './handdata.js';
 
+/** @typedef {import('./actions.js').Decorated<{ kind: string, label: string }>} Deco */
+/** A combo: how much of it there is, how often and with what EV each action. @typedef {{ hand: string, cls: string, reach: number, s: number[], ev: Array<number | null> }} ComboRow */
+
 const RANKS = 'AKQJT98765432';
 const SUITS = [['s', '♠'], ['h', '♥'], ['d', '♦'], ['c', '♣']];
-/** "AhKd" -> "AKo" (the class name the grid uses). */
+/** "AhKd" -> "AKo" (the class name the grid uses). @param {string} hand */
 function classOf(hand) {
   const order = '23456789TJQKA';
   const [a, b] = [hand.slice(0, 2), hand.slice(2, 4)].sort((x, y) => order.indexOf(y[0]) - order.indexOf(x[0]));
   return a[0] === b[0] ? a[0] + b[0] : `${a[0]}${b[0]}${a[1] === b[1] ? 's' : 'o'}`;
 }
+/** @param {unknown} t */
 const cardsOf = (t) => (String(t).replace(/\s+/g, '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
-/** A board field: typed ("Ks8d3c") or clicked on a deck; Show applies it. */
+/** A board field: typed ("Ks8d3c") or clicked on a deck; Show applies it.
+ *  @param {{ need: number, board?: string, onApply: (board: string) => void }} options */
 export function boardPicker({ need, board = '', onApply }) {
   let cards = cardsOf(board).slice(0, need);
   const input = h('input', { type: 'text', class: 'mono bv-in', value: cards.join(''), placeholder: need === 3 ? 'Ks8d3c' : need === 4 ? 'Ks8d3c2h' : 'Ks8d3c2h7s', 'aria-label': 'Board', spellcheck: 'false' });
@@ -56,7 +61,8 @@ export function boardPicker({ need, board = '', onApply }) {
     deck);
 }
 
-/** Per-combo CSV lines (Hand,Class,Reach,Strategy,Played,EV) of every action -> classes and combos. */
+/** Per-combo CSV lines (Hand,Class,Reach,Strategy,Played,EV) of every action -> classes and combos.
+ *  @param {any} solver @param {string} path @param {Array<{ label?: string }>} acts @param {string} board (any: solve.js, which is not checked yet) */
 export async function loadBoard(solver, path, acts, board) {
   let csvs;
   try {
@@ -67,8 +73,9 @@ export async function loadBoard(solver, path, acts, board) {
     throw e;
   }
   const avg = averageCombos(csvs);
+  /** @type {Map<string, ComboRow>} */
   const byHand = new Map();
-  csvs.forEach((csv, a) => {
+  csvs.forEach((/** @type {string} */ csv, /** @type {number} */ a) => {
     for (const line of csv.split('\n').slice(1)) {
       const [hand, cls, reach, s, , e] = line.split(',');
       if (!hand || !s) continue;
@@ -82,20 +89,23 @@ export async function loadBoard(solver, path, acts, board) {
   return { avg, combos: [...byHand.values()] };
 }
 
-/** A viewer save's combos (solve.js viewerCombos: [{ hand, reach, strategy[], ev[] }]) in the CSV's shape. */
+/** A viewer save's combos (solve.js viewerCombos: [{ hand, reach, strategy[], ev[] }]) in the CSV's shape.
+ *  @param {Array<{ hand: string, reach?: number, strategy?: number[], ev?: Array<number | null> }>} list @param {number} n */
 function fromViewer(list, n) {
   const combos = list.map((x) => ({ hand: x.hand, cls: classOf(x.hand), reach: x.reach ?? 1, unsolved: !!x.strategy?.some((f) => f == null), s: Array.from({ length: n }, (_, i) => x.strategy?.[i] ?? 0), ev: Array.from({ length: n }, (_, i) => x.ev?.[i] ?? null) }));
   const csvs = Array.from({ length: n }, (_, a) => ['Hand,Class,Reach,Strategy,Played,EV', ...combos.map((c) => `${c.hand},${c.cls},${c.reach},${c.unsolved ? 'n/a' : c.s[a] ?? 0},0,${c.ev[a] ?? ''}`)].join('\n'));
   return { avg: averageCombos(csvs), combos };
 }
 
-/** The combos of the board view as the range viewer's suit-level data: Map(class -> [{ hand, w, s, ev, aev }]). */
+/** A combo's EV over what it does, null where no action has one. @param {ComboRow} c */
+const evOf = (c) => (c.ev.some((x) => x != null) ? c.s.reduce((sum, f, i) => sum + f * (c.ev[i] ?? 0), 0) : null);
+
+/** The combos of the board view as the range viewer's suit-level data: Map(class -> [{ hand, w, s, ev, aev }]). @param {ComboRow[]} combos */
 export function combosMap(combos) {
   const m = new Map();
   for (const c of combos) {
     if (!(c.reach > 0)) continue;
-    let ev = null;
-    if (c.ev.some((x) => x != null)) { ev = 0; c.s.forEach((f, i) => { ev += f * (c.ev[i] ?? 0); }); }
+    const ev = evOf(c);
     const list = m.get(c.cls) || [];
     list.push({ hand: c.hand, w: Math.min(1, c.reach), s: c.s, unsolved: c.unsolved, ev, aev: c.ev });
     m.set(c.cls, list);
@@ -103,9 +113,11 @@ export function combosMap(combos) {
   return m;
 }
 
-/** The per-combo table: class filter (text), suit of the high and the low card, sorted by reach. */
+/** The per-combo table: class filter (text), suit of the high and the low card, sorted by reach.
+ *  @param {{ combos: ComboRow[] }} data @param {Deco[]} deco @param {{ unit?: string }} [options] */
 export function comboTable(data, deco, { unit = '' } = {}) {
   const cls = h('input', { type: 'text', class: 'mono', placeholder: 'AK, 99, T9s', 'aria-label': 'Hand class filter', style: { width: '110px' } });
+  /** @param {string} label */
   const suitSel = (label) => h('select', { 'aria-label': label }, h('option', { value: '' }, `${label}: any`), SUITS.map(([s, sym]) => h('option', { value: s }, `${label}: ${sym}`)));
   const hi = suitSel('High card');
   const lo = suitSel('Low card');
@@ -119,8 +131,7 @@ export function comboTable(data, deco, { unit = '' } = {}) {
       .sort((a, b) => b.reach - a.reach);
     count.textContent = `${rows.length} combos`;
     clear(tbody, rows.slice(0, 400).map((c) => {
-      let ev = null;
-      if (c.ev.some((x) => x != null)) { ev = 0; c.s.forEach((f, i) => { ev += f * (c.ev[i] ?? 0); }); }
+      const ev = evOf(c);
       return h('tr', null, h('td', { class: 'mono' }, c.hand), h('td', { class: 'num' }, fmt.pct1(Math.min(1, c.reach))),
         deco.map((a) => h('td', { class: 'num', title: c.unsolved ? NOT_SOLVED_HAND : null }, fmt.pct1(c.unsolved ? null : c.s[a.index]))), h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2)));
     }));

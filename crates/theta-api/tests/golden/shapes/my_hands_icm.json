@@ -1,0 +1,419 @@
+{
+  "my_hands": {
+    "decisions": {
+      "[]": {
+        "action": "string",
+        "action_chips?": "string",
+        "best": "string",
+        "best_chips?": "string",
+        "cards": "string",
+        "cfr_variant?": "string",
+        "class": "string",
+        "date": "string",
+        "edge_bb?": "null",
+        "ev_loss?": "number",
+        "ev_loss_bb?": "number",
+        "frequency?": "number",
+        "hand": "string",
+        "line?": "string",
+        "loss?": "number",
+        "loss_bb": "number",
+        "mapped?": "string",
+        "mix?": {
+          "[]": {
+            "ev": "number",
+            "ev_bb": "number",
+            "frequency": "number",
+            "kind": "string",
+            "label": "string",
+            "label_chips": "string",
+            "name": "string"
+          }
+        },
+        "odds?": {
+          "bluffs": {
+            "[]": {
+              "action": "string",
+              "best": "boolean",
+              "folds": "number",
+              "mine": "boolean",
+              "needs": "number",
+              "pot": "number",
+              "risk": "number",
+              "semi": "boolean"
+            }
+          }
+        },
+        "open?": {
+          "ip": "number",
+          "line": "string",
+          "oop": "number",
+          "sizes": {
+            "flop": {
+              "bet": {
+                "[]": "number"
+              },
+              "raise": {
+                "[]": []
+              }
+            }
+          },
+          "spot": {
+            "accuracy": "number",
+            "accuracy_of": "string",
+            "ante": "number",
+            "ante_type": "string",
+            "bets": {
+              "flop": {
+                "bet": "string",
+                "raise": "string"
+              },
+              "river": {
+                "bet": "string",
+                "raise": "string"
+              },
+              "turn": {
+                "bet": "string",
+                "raise": "string"
+              }
+            },
+            "big_blind": "number",
+            "board": "string",
+            "bunching": {
+              "default": "string",
+              "depth_bb": "number",
+              "in_pot": {
+                "[]": "string"
+              },
+              "players": "number",
+              "raiser": "string",
+              "three_bettor": "string"
+            },
+            "cap": "number",
+            "equity?": {
+              "model": "string",
+              "payouts": {
+                "[]": "number"
+              }
+            },
+            "ip_range": "string",
+            "max_iterations": "number",
+            "oop_range": "string",
+            "pot": "number",
+            "small_blind": "number",
+            "stack": "number",
+            "table?": {
+              "other_stacks": {
+                "[]": "number"
+              },
+              "stacks": {
+                "[]": "number"
+              }
+            }
+          }
+        },
+        "played?": "string",
+        "position": "string",
+        "prizes_per_bb?": "number",
+        "range?": "string",
+        "spot": "string",
+        "street": "string",
+        "table": {
+          "at": "number",
+          "behind_bb?": "number",
+          "board": "string",
+          "line?": {
+            "[]": []
+          },
+          "pot_bb?": "number",
+          "to_call_bb?": "number"
+        },
+        "units": "string",
+        "verdict": "string",
+        "why?": {
+          "base": "string",
+          "bet": "string",
+          "frequency": "number",
+          "gain_bb": "number",
+          "kind": "string",
+          "notes": {
+            "[]": []
+          },
+          "parts": {
+            "bloat": "number",
+            "bluff": "number",
+            "denial": "number",
+            "draw": "number",
+            "lost": "number",
+            "pays": "number",
+            "raised": "number",
+            "split": "number",
+            "value": "number"
+          },
+          "solved": "boolean",
+          "target": "string",
+          "units": "string",
+          "who": {
+            "bluff": {
+              "[]": {
+                "amount": "number",
+                "kind": "string"
+              }
+            },
+            "draw": {
+              "[]": {
+                "amount": "number",
+                "kind": "string"
+              }
+            },
+            "pays": {
+              "[]": {
+                "amount": "number",
+                "kind": "string"
+              }
+            },
+            "raised": {
+              "[]": {
+                "amount": "number",
+                "kind": "string"
+              }
+            }
+          }
+        },
+        "whys?": {
+          "[]": {
+            "base": "string",
+            "best": "boolean",
+            "bet": "string",
+            "edge_bb": "number",
+            "frequency": "number",
+            "gain_bb": "number",
+            "kind": "string",
+            "notes": {
+              "[]": []
+            },
+            "other": "string",
+            "parts": {
+              "bloat": "number",
+              "bluff": "number",
+              "denial": "number",
+              "draw": "number",
+              "lost": "number",
+              "pays": "number",
+              "raised": "number",
+              "split": "number",
+              "value": "number"
+            },
+            "solved": "boolean",
+            "target": "string",
+            "units": "string",
+            "who": {
+              "bluff": {
+                "[]": {
+                  "amount": "number",
+                  "kind": "string"
+                }
+              },
+              "draw": {
+                "[]": {
+                  "amount": "number",
+                  "kind": "string"
+                }
+              },
+              "pays": {
+                "[]": {
+                  "amount": "number",
+                  "kind": "string"
+                }
+              },
+              "raised": {
+                "[]": {
+                  "amount": "number",
+                  "kind": "string"
+                }
+              }
+            },
+            "yours": "string"
+          }
+        }
+      }
+    },
+    "duplicates": "number",
+    "graded": "number",
+    "hands": "number",
+    "leaks": {
+      "class": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "line": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "position": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "spot": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      },
+      "street": {
+        "[]": {
+          "decisions": "number",
+          "key": "string",
+          "loss_bb": "number",
+          "loss_per_decision": "number",
+          "mistakes": "number"
+        }
+      }
+    },
+    "loss_bb": "number",
+    "loss_per_100": "number",
+    "mistakes": {
+      "[]": {
+        "action": "string",
+        "best": "string",
+        "cards": "string",
+        "class": "string",
+        "date": "string",
+        "edge_bb": "null",
+        "hand": "string",
+        "loss": "number",
+        "loss_bb": "number",
+        "position": "string",
+        "prizes_per_bb": "number",
+        "range": "string",
+        "spot": "string",
+        "street": "string",
+        "table": {
+          "at": "number",
+          "board": "string"
+        },
+        "units": "string",
+        "verdict": "string"
+      }
+    },
+    "notes": {
+      "[]": []
+    },
+    "postflop_bunching": {
+      "marginal": "number",
+      "none": {}
+    },
+    "postflop_solved": "number",
+    "ranges_note": "string",
+    "replays": {
+      "[]": {
+        "actions": {
+          "[]": {
+            "action": "string",
+            "all_in?": "boolean",
+            "amount?": "number",
+            "chips": "string",
+            "player": "number",
+            "street": "number",
+            "text": "string",
+            "verb": "string"
+          }
+        },
+        "ante": "number",
+        "ante_type": "string",
+        "big_blind": "number",
+        "board": {
+          "[]": "string"
+        },
+        "cards": "string",
+        "class": "string",
+        "date": "string",
+        "decisions": "number",
+        "end": {
+          "from_text": "boolean",
+          "hero_net": "number",
+          "how": "string",
+          "live": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "put_in": {
+            "[]": "number"
+          },
+          "rake": "null",
+          "rank": {
+            "[]": "null"
+          },
+          "returned": {
+            "[]": "number"
+          },
+          "shown": {
+            "[]": "null"
+          },
+          "unexplained": "null",
+          "won": {
+            "[]": "number"
+          }
+        },
+        "hand": "string",
+        "hero": "number",
+        "loss_bb": "number",
+        "players": {
+          "[]": {
+            "cards?": "string",
+            "name": "string",
+            "seat": "number",
+            "stack": "number"
+          }
+        },
+        "position": "string",
+        "positions": {
+          "[]": "string"
+        },
+        "preflop_not_graded": "null",
+        "small_blind": "number"
+      }
+    },
+    "stats": {
+      "[]": {
+        "chances": "number",
+        "solve": [
+          "null",
+          "number"
+        ],
+        "solve_chances": [
+          "null",
+          "number"
+        ],
+        "stat": "string",
+        "you": "number"
+      }
+    },
+    "trend": {
+      "[]": {
+        "day": "string",
+        "hands": "number",
+        "loss_bb": "number",
+        "loss_per_100": "number"
+      }
+    }
+  }
+}

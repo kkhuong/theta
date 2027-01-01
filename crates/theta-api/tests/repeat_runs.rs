@@ -134,6 +134,8 @@ fn cases() -> Vec<Case> {
         case("river", vec![("postflop_solve", river()), node("check"), node("bet 50"), ("postflop_study", json!({"handle": "h", "line": ""})),
             ("postflop_quiz", json!({"handle": "h", "line": "", "seed": 5}))]),
         case("turn", vec![("postflop_solve", turn()), node("check, check, Ac"), ("postflop_resolve", json!({"handle": "h", "accuracy": 0, "max_iterations": 10})), node("")]),
+        case("one decision", vec![("postflop_solve", turn()), ("postflop_accuracy_at", json!({"handle": "h", "line": "check, check, Ac"})),
+            ("postflop_other_sizes", json!({"handle": "h", "line": "check, check, Ac", "sizes": [30]})), ("postflop_solve_on", json!({"handle": "h", "line": "check, check, Ac"})), node("check, check, Ac")]),
         case("turn, 16 bit", vec![("postflop_solve", with(turn(), json!({"storage": "16bit"}))), node("bet 50, call, 3d")]),
         case("turn, compact", vec![("postflop_solve", with(turn(), json!({"storage": "compact"}))), node("bet 50, call, 3d")]),
         case("turn, sums dropped", vec![("postflop_solve", with(turn(), json!({"low_memory": true}))), node("check")]),

@@ -211,7 +211,7 @@ fn steps(id: &str, request: &Value) -> Answer {
         wait: bool,
         view: Option<Value>,
     }
-    let Steps { steps, wait, view } = match theta_runtime::words::arguments(request) {
+    let Steps { steps, wait, view } = match theta_runtime::words::part(request) {
         Ok(asked) => asked,
         Err(e) => return Answer::Json(400, json!({"error": format!("expected {{\"steps\": [..], \"wait\": false, \"view\": {{..}}}}: {e}")})),
     };

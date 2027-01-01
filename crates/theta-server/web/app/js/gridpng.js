@@ -7,9 +7,12 @@ import { hatch } from './hatch.js';
 import { inkOn } from './actions.js';
 import { unsolvedOf } from './handdata.js';
 
+/** @typedef {import('./handcells.js').GridCell} GridCell */
+
 /**
  * cells[k] = { w (0..1), s: [share per action, in `actions` order], unsolved } or null (unsolved: no strategy, hatched); actions = deco
  * (display order with .index, .color, .label, .frequency). Resolves to a PNG Blob.
+ * @param {{ cells: Array<GridCell | null>, actions: Array<{ index: number, label: string, color: string, frequency?: number | null }>, title?: string }} options
  */
 export function gridPng({ cells, actions, title = '' }) {
   const cell = 44;
@@ -24,7 +27,7 @@ export function gridPng({ cells, actions, title = '' }) {
   const scale = 2;
   c.width = W * scale;
   c.height = H * scale;
-  const g = c.getContext('2d');
+  const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
   g.scale(scale, scale);
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, W, H);
@@ -76,7 +79,8 @@ export function gridPng({ cells, actions, title = '' }) {
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('The browser could not draw the image.'))), 'image/png'));
 }
 
-/** The grid data of the decision on screen (cells as the preflop page draws them). */
+/** The grid data of the decision on screen (cells as the preflop page draws them).
+ *  @param {{ node: { reach?: ArrayLike<number> | null }, acts: Array<{ strategy?: ArrayLike<number> | null }> }} decision */
 export function cellsOf(decision) {
   const { node, acts } = decision;
   const missing = unsolvedOf(node);

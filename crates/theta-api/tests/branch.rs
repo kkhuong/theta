@@ -107,6 +107,11 @@ fn branch_options() {
     assert_eq!(actions_after_open(&plain), ["F", "C150", "R2000"]);
     let out = with(json!({"iterations": 500, "add_branch": {"node": 0, "action": "R250", "tree": {"type": "push_fold"}}})).unwrap();
     assert_eq!(actions_after_open(&out), ["F", "R2000"]);
+    for (part, list) in [("tree", json!(["push_fold"])), ("postflop", json!(["off"]))] {
+        let mut branch = json!({"node": 0, "action": "R250"});
+        branch[part] = list;
+        assert!(with(json!({"iterations": 10, "add_branch": branch})).unwrap_err().contains("an object with names is needed"), "{part}");
+    }
     assert!(with(json!({"iterations": 10, "add_branch": {"node": 0, "action": "X"}})).unwrap_err().contains("cannot check"));
 
     // Sampling below the big blind's decision after a limp touches nothing above it.

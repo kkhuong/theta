@@ -59,7 +59,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
         const p = line[i - 1].node;
         return { ...s, pot: p.pot + (p.toCall || 0) };
       });
-      const cards = stripCards(withPots, { cur, pos });
+      const cards = stripCards(withPots, { cur });
       // The street card of the first street holds the spot's flop (or turn) cards.
       return cards;
     },

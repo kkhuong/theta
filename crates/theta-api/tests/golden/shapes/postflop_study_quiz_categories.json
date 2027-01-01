@@ -1,0 +1,522 @@
+{
+  "hand_categories": {
+    "board": "string",
+    "combos?": {
+      "[]": {
+        "draws": {
+          "[]": "string"
+        },
+        "hand": "string",
+        "made": "string"
+      }
+    },
+    "legend": {
+      "draws": {
+        "[]": {
+          "label": "string",
+          "name": "string"
+        }
+      },
+      "groups": {
+        "[]": "string"
+      },
+      "made": {
+        "[]": {
+          "label": "string",
+          "name": "string"
+        }
+      }
+    },
+    "range?": {
+      "combos": "number",
+      "draws": {
+        "[]": {
+          "combos": "number",
+          "equity": "null",
+          "ev": "null",
+          "label": "string",
+          "name": "string",
+          "share": "number"
+        }
+      },
+      "groups": {
+        "[]": {
+          "combos": "number",
+          "equity": "null",
+          "ev": "null",
+          "label": "string",
+          "name": "string",
+          "share": "number"
+        }
+      },
+      "made": {
+        "[]": {
+          "combos": "number",
+          "equity": "null",
+          "ev": "null",
+          "label": "string",
+          "name": "string",
+          "share": "number"
+        }
+      }
+    }
+  },
+  "postflop_close": {
+    "closed": {
+      "[]": "string"
+    },
+    "open": {
+      "[]": []
+    }
+  },
+  "postflop_quiz": {
+    "action_ev?": {
+      "[]": "number"
+    },
+    "actions": {
+      "[]": "string"
+    },
+    "board": "string",
+    "class": "string",
+    "draws": {
+      "[]": []
+    },
+    "equity": "number",
+    "grade?": {
+      "best": "number",
+      "chosen": "number",
+      "ev_loss": "number",
+      "ev_loss_pct_pot": "number",
+      "frequency": "number",
+      "mix_ev": "number",
+      "verdict": "string"
+    },
+    "hand": "string",
+    "handle": "string",
+    "made": "string",
+    "path": "string",
+    "player": "string",
+    "pot": "number",
+    "strategy?": {
+      "[]": "number"
+    }
+  },
+  "postflop_solve": {
+    "algorithm": "string",
+    "best_response": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "board": "string",
+    "exploitability": "number",
+    "exploitability_pct": "number",
+    "gain": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "game_value": {
+      "ip": "number",
+      "oop": "number"
+    },
+    "handle": "string",
+    "isomorphic": "boolean",
+    "iterations": "number",
+    "pot": "number",
+    "pot_value": "number",
+    "root": {
+      "actions": {
+        "[]": {
+          "action": "string",
+          "allin?": "boolean",
+          "amount?": "number",
+          "ev": "number",
+          "frequency": "number",
+          "label": "string",
+          "pct_pot?": "number",
+          "size?": "string",
+          "street_to?": "number",
+          "to?": "number",
+          "token": "string"
+        }
+      },
+      "behind": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "board": "string",
+      "eqr_pot": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "ev_units": "string",
+      "grid": {
+        "*": {
+          "action_ev": {
+            "[]": "number"
+          },
+          "combos": "number",
+          "eqr": "number",
+          "equity": "number",
+          "ev": "number",
+          "strategy": {
+            "[]": "number"
+          }
+        }
+      },
+      "invested": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "line": {
+        "[]": []
+      },
+      "locked": "boolean",
+      "path": "string",
+      "player": "string",
+      "players": {
+        "ip": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        },
+        "oop": {
+          "combos": "number",
+          "equity": "number",
+          "ev": "number",
+          "grid": {
+            "*": "number"
+          },
+          "values": {
+            "eq": "number",
+            "eqr": "number",
+            "ev": "number"
+          }
+        }
+      },
+      "pot": "number",
+      "pot_start": "number",
+      "pot_value": "number",
+      "spr": "number",
+      "to_call": "number",
+      "type": "string"
+    },
+    "run": {
+      "accuracy_of": "string",
+      "bunching": {
+        "method": "string",
+        "reason": "string"
+      },
+      "cancelled": "boolean",
+      "check_times": {
+        "[]": {
+          "[]": "number"
+        }
+      },
+      "checks": {
+        "[]": {
+          "exploitability_pct": "number",
+          "iteration": "number",
+          "largest_gain_pct": "number"
+        }
+      },
+      "converged": "boolean",
+      "device": "string",
+      "device_note": "null",
+      "elapsed_ms": "number",
+      "estimate": {
+        "available_memory": "number",
+        "device": "string",
+        "est_iterations": "number",
+        "est_seconds": "number",
+        "est_seconds_range": {
+          "[]": "number"
+        },
+        "fits_in_memory": "boolean",
+        "hands": {
+          "[]": "number"
+        },
+        "isomorphic": "boolean",
+        "low_memory": "boolean",
+        "memory_bytes": "number",
+        "memory_bytes_compressed": "number",
+        "memory_bytes_full_tree": "number",
+        "memory_limit": "number",
+        "memory_parts": {
+          "base": "number",
+          "metadata": "number",
+          "rows": "number",
+          "scratch": "number",
+          "tables": "number"
+        },
+        "method": "string",
+        "nodes": "number",
+        "ram_bytes": "number",
+        "seconds_per_iteration": "number",
+        "storage": "string",
+        "storage_reason": "string",
+        "threads": "number"
+      },
+      "iterate_ms": "number",
+      "iterations": "number",
+      "target_exploitability_pct": "number",
+      "total_iterations": "number"
+    },
+    "stack": "number",
+    "tree": {
+      "isomorphic": "boolean",
+      "memory_mb": "number",
+      "nodes": "number"
+    },
+    "units": "string",
+    "weaker_side": {
+      "gain_pct": "number",
+      "player": "string"
+    },
+    "worst_gain": {
+      "gain": "number",
+      "gain_pct": "number",
+      "player": "string"
+    }
+  },
+  "postflop_study": {
+    "actions": {
+      "[]": {
+        "action": "string",
+        "ev": "number",
+        "frequency": "number",
+        "label": "string",
+        "token": "string"
+      }
+    },
+    "advantage": {
+      "equity": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "nut_equity": "number",
+      "nut_share": {
+        "ip": "number",
+        "oop": "number"
+      },
+      "strong_share": {
+        "ip": "number",
+        "oop": "number"
+      }
+    },
+    "board": "string",
+    "buckets": {
+      "[]": {
+        "hi": "number",
+        "lo": "number",
+        "name": "string"
+      }
+    },
+    "ev_units": "string",
+    "handle": "string",
+    "legend": {
+      "draws": {
+        "[]": {
+          "label": "string",
+          "name": "string"
+        }
+      },
+      "groups": {
+        "[]": "string"
+      },
+      "made": {
+        "[]": {
+          "label": "string",
+          "name": "string"
+        }
+      }
+    },
+    "line": {
+      "[]": "string"
+    },
+    "path": "string",
+    "player": "string",
+    "players": {
+      "ip": {
+        "buckets": {
+          "[]": {
+            "combos": "number",
+            "equity": "number",
+            "ev": "number",
+            "hi": "number",
+            "lo": "number",
+            "name": "string",
+            "share": "number",
+            "strategy?": {
+              "[]": "number"
+            }
+          }
+        },
+        "categories": {
+          "combos": "number",
+          "draws": {
+            "[]": []
+          },
+          "groups": {
+            "[]": {
+              "combos": "number",
+              "equity": [
+                "null",
+                "number"
+              ],
+              "ev": [
+                "null",
+                "number"
+              ],
+              "label": "string",
+              "name": "string",
+              "share": "number",
+              "strategy?": [
+                "null",
+                {
+                  "[]": "number"
+                }
+              ]
+            }
+          },
+          "made": {
+            "[]": {
+              "combos": "number",
+              "equity": "number",
+              "ev": "number",
+              "label": "string",
+              "name": "string",
+              "share": "number",
+              "strategy?": {
+                "[]": "number"
+              }
+            }
+          }
+        },
+        "combos": "number",
+        "curve": {
+          "[]": {
+            "class": "string",
+            "draws": {
+              "[]": []
+            },
+            "equity": "number",
+            "ev": "number",
+            "hand": "string",
+            "made": "string",
+            "weight": "number",
+            "x": "number"
+          }
+        },
+        "equity": "number",
+        "ev": "number",
+        "nut_share": "number",
+        "share": "number",
+        "strategy?": {
+          "[]": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      },
+      "oop": {
+        "buckets": {
+          "[]": {
+            "combos": "number",
+            "equity": "number",
+            "ev": "number",
+            "hi": "number",
+            "lo": "number",
+            "name": "string",
+            "share": "number",
+            "strategy?": {
+              "[]": "number"
+            }
+          }
+        },
+        "categories": {
+          "combos": "number",
+          "draws": {
+            "[]": []
+          },
+          "groups": {
+            "[]": {
+              "combos": "number",
+              "equity": [
+                "null",
+                "number"
+              ],
+              "ev": [
+                "null",
+                "number"
+              ],
+              "label": "string",
+              "name": "string",
+              "share": "number",
+              "strategy?": [
+                "null",
+                {
+                  "[]": "number"
+                }
+              ]
+            }
+          },
+          "made": {
+            "[]": {
+              "combos": "number",
+              "equity": "number",
+              "ev": "number",
+              "label": "string",
+              "name": "string",
+              "share": "number",
+              "strategy?": {
+                "[]": "number"
+              }
+            }
+          }
+        },
+        "combos": "number",
+        "curve": {
+          "[]": {
+            "class": "string",
+            "draws": {
+              "[]": []
+            },
+            "equity": "number",
+            "ev": "number",
+            "hand": "string",
+            "made": "string",
+            "weight": "number",
+            "x": "number"
+          }
+        },
+        "equity": "number",
+        "ev": "number",
+        "nut_share": "number",
+        "share": "number",
+        "strategy?": {
+          "[]": "number"
+        },
+        "values": {
+          "eq": "number",
+          "eqr": "number",
+          "ev": "number"
+        }
+      }
+    },
+    "pot": "number",
+    "summary": {
+      "[]": "string"
+    },
+    "type": "string"
+  }
+}

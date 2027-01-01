@@ -1,0 +1,10 @@
+{
+ "about": "postflop_node where no player acts (a card to come, a fold), and what a solve with the settled-root check says of its stop",
+ "steps": [
+  {"op": "postflop_solve", "args": {"board": "Ks7s2h5h", "pot": 100, "stack": 100, "oop_range": "AA,KK,AK,KQ,76s", "ip_range": "QQ-88,AQ,KJ,98s",
+   "bets": {"turn": {"bet": "50"}, "river": {"bet": "50"}}, "cap": 1, "accuracy": 1, "max_iterations": 200, "settle": "early", "handle": "g-kinds"}},
+  {"op": "postflop_node", "args": {"handle": "g-kinds", "line": "check, check"}},
+  {"op": "postflop_node", "args": {"handle": "g-kinds", "line": "bet, fold"}},
+  {"op": "postflop_close", "args": {"handle": "g-kinds"}, "quiet": true}
+ ]
+}

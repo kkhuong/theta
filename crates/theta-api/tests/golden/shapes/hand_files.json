@@ -1,0 +1,145 @@
+{
+  "add_postflop_data": {
+    "added_values": "number",
+    "postflop_decisions": "number",
+    "warning": "null",
+    "without_averages": "number"
+  },
+  "change_abstraction": {
+    "available": {
+      "flop": {
+        "[]": "number"
+      },
+      "river": {
+        "[]": "number"
+      },
+      "turn": {
+        "[]": "number"
+      }
+    },
+    "changed?": {
+      "flop": "boolean",
+      "river": "boolean",
+      "turn": "boolean"
+    },
+    "current": {
+      "[]": {
+        "buckets": "number",
+        "id": "string"
+      }
+    },
+    "new?": {
+      "[]": {
+        "buckets": "number",
+        "id": "string"
+      }
+    },
+    "reset_nodes?": {
+      "flop": "number",
+      "river": "number",
+      "turn": "number"
+    },
+    "saved?": "string",
+    "values": {
+      "flop": "number",
+      "river": "number",
+      "turn": "number"
+    },
+    "values_after?": {
+      "flop": "number",
+      "river": "number",
+      "turn": "number"
+    }
+  },
+  "duplicate_hand": {
+    "name": "string",
+    "original": "string",
+    "path": "string"
+  },
+  "hand_config": {
+    "name?": "string",
+    "nash?": {
+      "ante": "number",
+      "big_blind": "number",
+      "engine": "string",
+      "equity": {
+        "model": "string"
+      },
+      "max_active": "number",
+      "moving_button": "boolean",
+      "postflop?": {
+        "type": "string"
+      },
+      "skip_sb": "boolean",
+      "small_blind": "number",
+      "stacks": {
+        "[]": "number"
+      },
+      "straddle": "string",
+      "tree": {
+        "allow_sb_complete?": "boolean",
+        "allowed_flats_per_raise?": {
+          "[]": "number"
+        },
+        "preflop_allin_threshold?": "number",
+        "preflop_sizes?": {
+          "[]": "string"
+        },
+        "type": "string"
+      }
+    },
+    "notes?": {
+      "[]": []
+    },
+    "saved?": "string",
+    "settings": {
+      "engine": {
+        "maxactive": "number",
+        "type": "string"
+      },
+      "eqmodel": {
+        "id": "string",
+        "raked": "boolean"
+      },
+      "handdata": {
+        "*": [
+          "boolean",
+          "string",
+          {
+            "[]": "number"
+          }
+        ]
+      },
+      "treeconfig": {
+        "mode": "string",
+        "postflop?": {
+          "id": "string"
+        },
+        "preflop?": {
+          "id": "string",
+          "settings": {
+            "*": [
+              "boolean",
+              "number",
+              {
+                "[]": [
+                  "number",
+                  "string"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "tree_restored?": "boolean"
+  },
+  "rename_hand": {
+    "current?": "string",
+    "name?": "string",
+    "path?": "string",
+    "previous?": "string",
+    "problem?": "string",
+    "valid?": "boolean"
+  }
+}
