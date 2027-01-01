@@ -84,7 +84,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - defaults of a spot: `theta-study/src/defaults.rs: now`; accuracy and iterations: `theta-study/src/mode.rs: default_accuracy_pct, default_max_iterations`; app: `js/defaults.js: SOLVER, APP`
 - a setting that is one of a few words: `theta-runtime/src/choice.rs: Choice`; an argument that is an object: `theta-runtime/src/objects.rs: call, held`
 - an error and its plain words: `theta-runtime/src/fault.rs: Fault`, `theta-runtime/src/fault/said.rs: board`; a warning: `theta-runtime/src/warnings.rs: Warning`; app: `js/problem.js: Problem, problemOf, asProblem`
-- SHA-256 of bytes, of a file: `theta-api/src/datagen/mixes.rs: sha256_hex`, `theta-api/src/cache/sums.rs: sha256_of_file`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`
+- SHA-256 as text, of bytes, of a file, piece by piece: `theta-runtime/src/sha256.rs: hex, hex_of_file, Sha256`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`. Also in: theta-api cache.rs, source_id.rs (build.rs compiles it alone), theta-update code.rs (no crate of Theta below it)
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
 - a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
 - range grids: `js/rangeviewer.js: createRangeViewer`; a chart of lines: `js/linechart.js: lineChart`; heat colours: `js/heat.js: heatFill, divergingFill`

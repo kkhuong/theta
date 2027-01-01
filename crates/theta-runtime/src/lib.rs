@@ -58,6 +58,7 @@ pub mod registry;
 pub mod resources;
 pub mod rules;
 pub mod scoped;
+pub mod sha256;
 pub mod stored;
 pub mod run_id;
 pub mod sysinfo;

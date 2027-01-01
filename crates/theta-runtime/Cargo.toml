@@ -16,6 +16,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 zstd = "0.12"
 # The checksum over the first bytes of a `.theta` file (`stored::header`).
 crc32fast = "1"
+# Sums of files, keys, fingerprints (`sha256`); uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
+sha2 = "0.10"
 # The chunks of a `.theta` file, packed and unpacked side by side (`stored::numbers`); the CubeCL device's upload buffers.
 rayon = "1"
 

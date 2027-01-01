@@ -37,6 +37,7 @@ use crate::arena::Row;
 use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
+use theta_runtime::sha256::Sha256;
 use theta_runtime::stored;
 use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, Record, RecordPlace, Tables};
 use crate::save::quantize;
@@ -197,8 +198,7 @@ pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
 /// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), the pot, each player's stack, the parts of a chip that are counted (i64), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
 /// the ends pay is not in it (`settings.pot_worth`), as in the two-player file; what it is computed from is (`crate::save::with_the_list`).
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
-    use sha2::Digest;
-    let mut h = sha2::Sha256::new();
+    let mut h = Sha256::new();
     h.update(theta_runtime::poker::in_a_fingerprint());
     let c = &game.ctx.cfg;
     c.board.iter().for_each(|&x| h.update(crate::cards::card_str(x)));
@@ -224,7 +224,7 @@ fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
             h.update([0]);
         });
     }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    h.finish_hex()
 }
 
 /// How the records lie in the file, in the file's own words (as the 2-way file's `layout`).

@@ -70,7 +70,7 @@ theta-update string-error 0
 theta-update word 8
 # Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
 app copied 802
-theta-api copied 1343
+theta-api copied 1337
 theta-cards copied 78
 theta-check copied 201
 theta-cli copied 129

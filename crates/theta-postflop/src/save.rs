@@ -43,6 +43,7 @@ use crate::method::{KeptIn, SolvedBy};
 use crate::solver::Game;
 use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, Write};
+use theta_runtime::sha256::Sha256;
 use theta_runtime::stored;
 use theta_runtime::stored::numbers::{self, put, put_bits, put_f32s, put_u16s, ChunkPlace, OneChunk, Record, RecordPlace, Tables};
 
@@ -107,8 +108,7 @@ pub(crate) fn rake_in_a_fingerprint(fraction: f64, cap: f64, folds: bool) -> [u8
 /// program adds up a third of a blind changes no game. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines; what they are computed from is ([`with_the_list`]).
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
-    use sha2::Digest;
-    let mut h = sha2::Sha256::new();
+    let mut h = Sha256::new();
     h.update(theta_runtime::poker::in_a_fingerprint());
     game.cfg.board.iter().for_each(|&c| h.update(crate::cards::card_str(c)));
     h.update([0]);
@@ -131,7 +131,7 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
             h.update([0]);
         });
     }
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    h.finish_hex()
 }
 
 /// The fingerprint a file of `game` has whose list is `list` (`settings.inputs`).
@@ -142,11 +142,10 @@ pub fn fingerprint_of(game: &Game, list: &serde_json::Value) -> String {
 
 /// A file's fingerprint: of the game as it was built (`own`) and of what its list says beside (`theta_runtime::answers`: what the ends pay, who folded).
 pub(crate) fn with_the_list(own: &str, list: &serde_json::Value) -> String {
-    use sha2::Digest;
-    let mut h = sha2::Sha256::new();
+    let mut h = Sha256::new();
     h.update(own);
     h.update(theta_runtime::answers::of_a_list(list));
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    h.finish_hex()
 }
 
 /// The line below `line` after `name`.
