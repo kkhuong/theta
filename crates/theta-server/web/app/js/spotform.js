@@ -19,12 +19,13 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, CHIPS, toBb } from './spot.js';
 import { seatLabels } from './positions.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
 import { popupMenu } from './menu.js';
+import { listText, prizesIn } from './typed.js';
 import { settings } from './settings.js';
 import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
@@ -98,18 +99,18 @@ export async function formFromArgs(kind, a, name = '') {
   const payouts = eq.payouts || [];
   if (eq.model === 'chip_ev') f.model = 'chip';
   else if (eq.model === 'satellite') {
-    f.model = 'satellite'; f.satSeats = eq.seats; f.satValue = eq.seat_value; f.satExtra = (eq.extra || []).join(', ');
+    f.model = 'satellite'; f.satSeats = eq.seats; f.satValue = eq.seat_value; f.satExtra = listText(eq.extra || []);
     if (eq.milestone) f.satTarget = Math.round((eq.milestone.target / bb) * 100) / 100;
   } else if (eq.model === 'continuation') {
-    f.model = 'continuation'; f.payouts = payouts.join(', '); f.contPlayers = eq.players ?? ''; f.contSteps = eq.steps ?? ''; f.contPot = eq.max_active ?? '';
+    f.model = 'continuation'; f.payouts = listText(payouts); f.contPlayers = eq.players ?? ''; f.contSteps = eq.steps ?? ''; f.contPot = eq.max_active ?? '';
   }
   else if (eq.model === 'fgs') {
-    f.model = 'fgs'; f.payouts = payouts.join(', ');
+    f.model = 'fgs'; f.payouts = listText(payouts);
     if (eq.depth != null && !eq.depth_rules) { f.fgsAuto = false; f.fgsDepth = eq.depth; }
     if (eq.depth_3way != null) f.fgsDepth3 = eq.depth_3way;
     if (eq.next_level) f.nextLevel = { on: true, at: eq.next_level.at_depth, sb: eq.next_level.small_blind / bb, bb: eq.next_level.big_blind / bb, ante: eq.next_level.ante == null ? '' : eq.next_level.ante / bb, from: !(a.ante > 0) && eq.next_level.ante > 0 ? a.ante_type || '' : '' };
-  } else { f.model = 'icm'; f.payouts = payouts.join(', '); }
-  if (eq.other_stacks?.length) { f.mttMode = 'typed'; f.mttText = eq.other_stacks.map((s) => toBb(s, bb)).join('\n'); f.left = n + eq.other_stacks.length; }
+  } else { f.model = 'icm'; f.payouts = listText(payouts); }
+  if (eq.other_stacks?.length) { f.mttMode = 'typed'; f.mttText = listText(eq.other_stacks.map((s) => toBb(s, bb)), '\n'); f.left = n + eq.other_stacks.length; }
   const b = eq.bounty;
   if (b?.type === 'knockout') { f.bountyMode = 'ko'; f.koAmount = b.amount; }
   if (b?.type === 'progressive') { f.bountyMode = 'pko'; f.bounties = [...b.bounties]; f.pkoFactor = (b.factor ?? 0.5) * 100; if (eq.other_bounty != null) f.otherBounty = eq.other_bounty; }
@@ -361,7 +362,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   }
 
   function setStructure(f, s) {
-    f.payouts = (s.payouts || []).join(', ');
+    f.payouts = listText(s.payouts || []);
     if (s.bounty_type === 'ko') { f.bountyMode = 'ko'; if (s.bounty != null) f.koAmount = s.bounty; } else if (s.bounty_type === 'pko') { f.bountyMode = 'pko'; if (s.progressive_factor != null) f.pkoFactor = s.progressive_factor * 100; } else if (f.bountyMode === 'ko' || f.bountyMode === 'pko') f.bountyMode = 'none';
     f.chips = s.chips ?? null;
     f.structureName = s.path || s.name || '';
@@ -374,7 +375,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       { label: 'Load from a file…', run: async () => { try { const s = await loadStructureFile(); if (s) setStructure(f, s); } catch (e) { toast(e, 'error'); } } },
       { label: 'Save the structure as…', run: async () => {
         try {
-          const list = parseList(f.payouts, 'Payouts');
+          const list = prizesIn(f.payouts);
           if (!list.length) throw new Error('Enter the payouts first.');
           const args = { structure: list.join(','), bounty_type: f.bountyMode === 'ko' || f.bountyMode === 'pko' ? f.bountyMode : 'none' };
           if (f.bountyMode === 'ko') args.bounty = Number(f.koAmount) || 0;
@@ -432,14 +433,15 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const typed = f.mttMode === 'typed' && !tableOnly(f) && f.model !== 'chip';
     const milestone = isMilestone(f);
     const leftField = () => field('Players left', named('equity.other_stacks.left equity.other_stacks', num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; saveForms(); } })));
-    const lockedLeft = (why) => h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Players left'), h('input', { type: 'number', value: f.left, disabled: true, title: why, 'aria-label': 'Players left' }));
+    const lockedLeft = (why) => h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Players left'), num(f.left, { disabled: true, title: why, label: 'Players left' }));
     if (f.model === 'icm' || f.model === 'fgs' || f.model === 'continuation') {
+      const info = h('small', { class: 'fld-h', role: 'status' }, payoutsInfo(f));
       modelFields.push(
         h('div', { class: 'grid2' },
           f.model !== 'icm' ? lockedLeft(`${f.model === 'fgs' ? 'FGS' : 'The continuation model'} needs the whole field at this table`) : typed ? lockedLeft('This table plus the typed stacks (MTT stacks)') : leftField(),
           f.model === 'icm' && !typed ? field('Field avg stack (bb)', named('equity.other_stacks.average equity.other_stacks', num(f.avgStack, { min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } })), 'when more are left than seated') : h('span')),
         h('div', { class: 'fld' }, between(h('span', { class: 'fld-l' }, 'Payouts, 1st place first'), h('button', { type: 'button', class: 'btn ghost sm', 'aria-haspopup': 'menu', onclick: (e) => structureMenu(f, e.currentTarget) }, 'Structure ▾')),
-          named('equity.payouts', text(f.payouts, { mono: true, label: 'Payouts', onInput: (v) => { f.payouts = v; f.structureName = ''; saveForms(); } })), h('small', { class: 'fld-h' }, payoutsInfo(f))));
+          named('equity.payouts', text(f.payouts, { mono: true, label: 'Payouts', onInput: (v) => { f.payouts = v; f.structureName = ''; saveForms(); info.textContent = payoutsInfo(f); } })), info));
       if (f.model === 'fgs') modelFields.push(...fgsFields(f));
       if (f.model === 'continuation') modelFields.push(...continuationFields(f));
     } else if (f.model === 'satellite') {

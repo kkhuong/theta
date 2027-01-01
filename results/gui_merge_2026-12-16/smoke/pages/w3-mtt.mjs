@@ -21,7 +21,7 @@ export default async function (t) {
   await sleep(200);
   const d = dialog();
   check('generate dialog', /Generate the stacks/.test(text(d)));
-  const nums = [...d.querySelectorAll('input[type=number]')];
+  const nums = [...d.querySelectorAll('input.num-in')];
   input(nums[1], '30');
   input(nums[2], '20');
   d.querySelector('input[type=checkbox]').click(); // randomize

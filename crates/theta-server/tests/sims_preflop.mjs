@@ -126,7 +126,7 @@ eq('in chips', T.tableChips({ unit: 'bb', bb: 5000, players: 2, stacks: [12.5, 4
 const asked = []; const stub = (a) => { asked.push(a); return { other_stacks: a.stacks }; };
 eq('generated stacks keep parts of a blind of 1', await T.generated(stub, { stacks: [12.5, 40.12], bb: 1, left: 20, average: 25.5 }), [12.5, 40.12]);
 eq('asked for in hundredths', asked[0], { stacks: [1250, 4012], big_blind: 100, players: 20, average: 2550 });
-let err = null; try { T.parseBlinds('100-200'); } catch (e) { err = e.message; }
+let err = null; try { T.parseBlinds('100:200'); } catch (e) { err = e.message; }
 eq('parse: a readable error', /100\/200\(200\)/.test(err || ''), true);
 for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)', '0.5(0.125)/1(0.125)', '0.5/1(1)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
 

@@ -27,7 +27,7 @@ export default async function (t) {
   await sleep(300);
   check('shift-click: AJs+ (12 combos)', /^12 combos/.test(text('.rv-stats')), text('.rv-stats'));
   // exact %
-  const exact = $$('.re-fill input[type=number]')[0];
+  const exact = $$('.re-fill input.num-in')[0];
   input(exact, '5');
   exact.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('exact 5%', await until(() => /5\.0% of hands/.test(text('.rv-stats')), 5000), text('.rv-stats'));
@@ -127,14 +127,14 @@ export default async function (t) {
   click('EVs', $('.re-ev', d));
   await sleep(200);
   check('ev legend', $$('.heat-legend', d).length > 0);
-  const ex = $('.re-fill input[type=number]', d);
+  const ex = $('.re-fill input.num-in', d);
   input(ex, '10');
   ex.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('ranked fill', await until(() => /10\.0% of hands/.test(text('.rv-stats', d)), 5000), text('.rv-stats', d));
   document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'e', ctrlKey: true, bubbles: true }));
   check('filter by edge dialog (Ctrl+E)', await until(() => /Filter by edge/.test(text(dialog()?.querySelector('h2'))), 5000));
   const fd = dialog();
-  input(fd.querySelector('input[type=number]'), '0.2');
+  input(fd.querySelector('input.num-in'), '0.2');
   await sleep(600);
   check('edge readout', /of hands/.test(text(fd)), text(fd).slice(0, 120));
   click('Use these hands', fd.querySelector('footer'));

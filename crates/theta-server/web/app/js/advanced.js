@@ -10,7 +10,7 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, select, button, marked } from './ui.js';
+import { h, num, select, button, marked } from './ui.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** @import { Setting } from '#types/settings' */
@@ -136,8 +136,7 @@ function settingField(s, form, set) {
     control = box;
     inputs = [box];
   } else {
-    const box = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
-    box.addEventListener('input', () => put(box.value === '' ? '' : Number(box.value)));
+    const box = num(value(), { step: s.int ? 1 : 'any', min: s.min, max: s.unit === 'bb' ? undefined : s.max, label: `${s.label}${s.unit ? ` (${s.unit})` : ''}`, onInput: (v) => put(v ?? '') });
     control = box;
     inputs = [box];
   }
@@ -153,7 +152,6 @@ function settingField(s, form, set) {
     if (s.unit === 'bb') {
       unit.textContent = ` (${unitText(f)})`;
       control.setAttribute('aria-label', `${s.label} (${unitText(f)})`);
-      control.removeAttribute('max');
     }
     const choices = s.kind === 'select' ? menuOf(s, v) : [];
     if (menu && choices.map((o) => String(o[0])).join() !== [...menu.options].map((o) => o.value).join()) {
@@ -184,7 +182,7 @@ function settingField(s, form, set) {
     const wrong = problemOf(s, f);
     err.hidden = !wrong;
     err.textContent = wrong;
-    for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+    for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else if (i.dataset.unread === undefined) i.removeAttribute('aria-invalid');
   }
   return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.kind === 'select' ? menuOf(s, value()) : []).map((o) => o[1]).join(' ')} ${(s.kind === 'grid' ? s.cols : []).map((c) => c[1]).join(' ')}`.toLowerCase() };
 }

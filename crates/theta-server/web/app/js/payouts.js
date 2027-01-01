@@ -7,6 +7,7 @@
 import { anteWithoutSize, blindOf, noAnte, shown, smallOf } from './amounts.js';
 import { positionOf, seatOf } from './positions.js';
 import { Problem } from './problem.js';
+import { listIn, listText, numbersIn, prizesIn } from './typed.js';
 
 /** @import { Arguments } from '#types/operations' */
 /** @import { AnyOf } from '#types/util' */
@@ -119,14 +120,6 @@ const fail = (field, what, fix = '') => { throw new Problem(what, { fix, field }
 const blank = (x) => x == null || String(x).trim() === '';
 /** @param {unknown} x */
 const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
-/** The numbers of a list ("50, 30 20", "500,300,200"). A comma without a space is a thousands separator only where something
- *  else separates the numbers ("1,234,567; 800,000"), or where a group could not be a number of its own ("10,000").
- *  @param {unknown} text */
-export function numbersIn(text) {
-  const t = String(text ?? '').trim();
-  const thousands = /;|,\s|[^,\s]\s+[^,\s]/.test(t) || /^\d{1,3}(,\d{3})*,0\d\d(,\d{3})*$/.test(t);
-  return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
-}
 /** @param {number} x */
 export const round = (x) => Math.round(x * 1e4) / 1e4;
 /** Chips (or dollars) as big blinds; null for none. @param {number | null | undefined} chips @param {number} bigBlind */
@@ -159,15 +152,13 @@ export function bountySeats(f) {
  *  @param {string} text @param {number} n @param {Typed} fill */
 export function resizeTable(text, n, fill) {
   const xs = numbersIn(text);
-  return (xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(Number(Number(fill).toPrecision(12))), ...xs]).join(', ');
+  return listText(xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(Number(Number(fill).toPrecision(12))), ...xs]);
 }
 
 /** Payouts: the ladder of the form, first place first. @param {Form} f @param {string} name */
 function payoutsOf(f, name) {
-  const xs = numbersIn(f.payouts);
+  const xs = prizesIn(f.payouts, `${name}, payouts`);
   if (!xs.length) fail('equity.payouts', `${name}: the payouts are missing.`, 'Enter the prizes, first place first, with commas between them.');
-  if (xs.some((x) => !(x >= 0))) fail('equity.payouts', `${name}: one of the payouts is not a number of 0 or more.`, 'Write the prizes with commas between them.');
-  if (xs.some((x, i) => i && x > xs[i - 1])) fail('equity.payouts', `${name}: a lower place pays more than the one above it.`, 'Enter first place first.');
   if (!xs.some((x) => x > 0) && (f.model === 'continuation' || (f.bountyMode || 'none') === 'none')) fail('equity.payouts', 'Every payout is 0, so no result is worth more than another.', 'Enter the prizes, first place first, or choose Chip EV.');
   return xs;
 }
@@ -189,8 +180,8 @@ function bountyOf(f) {
   }
   if (mode === 'pko') {
     const n = bountyCount(f);
-    const bounties = numbersIn(f.bounties);
-    if (bounties.length !== n || bounties.some((x) => !(x >= 0))) fail('equity.bounty.bounties', `Progressive KO: enter ${n} bounties, one for each player at the table (${bountySeats(f).join(', ')}).`);
+    const bounties = listIn(f.bounties, 'Progressive KO, bounties', { field: 'equity.bounty.bounties' });
+    if (bounties.length !== n) fail('equity.bounty.bounties', `Progressive KO: enter ${n} bounties, one for each player at the table (${bountySeats(f).join(', ')}).`);
     const factor = (numberIn(f.pkoFactor) ?? 50) / 100;
     if (!(factor > 0 && factor <= 1)) fail('equity.bounty.factor', 'Progressive KO: the share paid at once is above 0 and at most 100 %.');
     return { type: 'progressive', bounties, factor };
@@ -201,9 +192,7 @@ function bountyOf(f) {
 /** The stacks of the other tables; [] for none or a model that takes none. @param {Form} f */
 function fieldOf(f) {
   if (playsOn(f) || isMilestone(f)) return [];
-  const xs = numbersIn(f.fieldStacks);
-  if (xs.some((x) => !(x > 0))) fail('equity.other_stacks', 'Other tables: stacks above 0, separated by commas.');
-  return xs;
+  return listIn(f.fieldStacks, 'Other tables', { field: 'equity.other_stacks', above: true });
 }
 
 /** @param {Form} f @param {string} key @param {string} arg @param {string} name @param {number} min @param {number} max */
@@ -227,12 +216,11 @@ function tableArgs(f) {
   // The 3-way form has no effective stack: the stacks are the seats'.
   const eff = f.live ? 0 : Number(f.stack);
   if (!bySeat(f)) {
-    const behind = numbersIn(f.behind);
-    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name} needs both players' stacks, or neither.`, 'Enter two numbers, out of position first, or leave the field blank.');
+    const behind = listIn(f.behind, `${name}, both players' stacks`, { field: 'table.stacks', above: true });
+    if (behind.length && behind.length !== 2) fail('table.stacks', `${name} needs both players' stacks, or neither.`, 'Enter two numbers, out of position first, or leave the field blank.');
     if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`, 'The effective stack is the shorter of the two: lower it, or raise that player\'s stack.');
     if (behind.length) coversBoth('table.stacks', name, behind, eff);
-    const others = numbersIn(f.others);
-    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: a stack of the other players is not a number of 0 or more.`, 'Enter them with commas between them.');
+    const others = listIn(f.others, `${name}, the other players' stacks`, { field: 'table.other_stacks' });
     return { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
   }
   const stacks = numbersIn(f.table);
@@ -283,8 +271,7 @@ export function equityArgs(f) {
     const seats = numberIn(f.satSeats); const value = numberIn(f.satValue) ?? 1;
     if (seats == null || !Number.isInteger(seats) || seats < 1) return fail('equity.seats', 'Satellite: enter how many seats are won.');
     if (!(value > 0)) fail('equity.seat_value', 'Satellite: a seat is worth more than 0.');
-    const cash = numbersIn(f.satExtra);
-    if (cash.some((x) => !(x >= 0))) fail('equity.extra', 'Satellite: the prizes after the seats are numbers of at least 0.');
+    const cash = prizesIn(f.satExtra, 'Satellite, prizes after the seats', 'equity.extra');
     /** @type {Extract<Equity, { model: 'satellite' }>} */
     const out = { model: 'satellite', seats, seat_value: value, ...(cash.length ? { extra: cash } : {}) };
     if (isMilestone(f)) {
@@ -323,9 +310,9 @@ export function listTheSeats(f) {
   const two = [f.oopPos, f.ipPos].map((p) => seatOf(p, stacks.length, f.deadSb));
   if (two.some((s) => s < 0) || two[0] === two[1]) return false;
   const rest = stacks.map((_, i) => i).filter((i) => !two.includes(i));
-  f.behind = two.map((i) => stacks[i]).join(', ');
-  f.others = rest.map((i) => stacks[i]).join(', ');
-  if (bounties.length === stacks.length) f.bounties = [...two, ...rest].map((i) => bounties[i]).join(', ');
+  f.behind = listText(two.map((i) => stacks[i]));
+  f.others = listText(rest.map((i) => stacks[i]));
+  if (bounties.length === stacks.length) f.bounties = listText([...two, ...rest].map((i) => bounties[i]));
   return true;
 }
 
@@ -341,13 +328,13 @@ export function standing(f) {
 // ---------- and back: a request as form fields ----------
 
 /** @param {number[]} xs @param {number} bb */
-const list = (xs, bb) => xs.map((x) => inBb(x, bb)).join(', ');
+const list = (xs, bb) => listText(xs.map((x) => inBb(x, bb)));
 
 /** @param {GivenEquity['bounty']} b @param {number | undefined} other */
 function bountyFields(b, other) {
   if (!b) return {};
   if (b.type === 'knockout') return { bountyMode: 'ko', koAmount: b.amount };
-  return { bountyMode: 'pko', bounties: (b.bounties ?? []).join(', '), pkoFactor: round((b.factor ?? 0.5) * 100), otherBounty: other || '' };
+  return { bountyMode: 'pko', bounties: listText(b.bounties ?? []), pkoFactor: round((b.factor ?? 0.5) * 100), otherBounty: other || '' };
 }
 
 /**
@@ -382,9 +369,9 @@ export function equityFields(equity, at, bigBlind) {
   const out = { ...seats, ...bountyFields(bounty, equity.other_bounty) };
   if (equity.other_stacks?.length) out.fieldStacks = list(equity.other_stacks, bigBlind);
   if (equity.model === 'satellite') {
-    return { ...out, model: 'satellite', satSeats: equity.seats, satValue: equity.seat_value, satExtra: (equity.extra || []).join(', '), satTarget: equity.milestone ? inBb(equity.milestone.target, bigBlind) : '' };
+    return { ...out, model: 'satellite', satSeats: equity.seats, satValue: equity.seat_value, satExtra: listText(equity.extra || []), satTarget: equity.milestone ? inBb(equity.milestone.target, bigBlind) : '' };
   }
-  out.payouts = (equity.payouts ?? []).join(', ');
+  out.payouts = listText(equity.payouts ?? []);
   if (on) Object.assign(out, { movingButton: !!t?.moving_button });
   if (equity.model === 'fgs') {
     const rules = equity.depth_rules && equity.depth_rules !== 'auto' ? equity.depth_rules : '';

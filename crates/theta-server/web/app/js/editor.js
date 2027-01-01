@@ -20,8 +20,9 @@ import { run, fs, joinPath } from './api.js';
 import {
   CLASS_NAMES, RANKS, cellClass, cellOf, combosIn, combosOf, comboIndexes, classMeans, expandClasses, comboRangeText, kindOf,
 } from './range.js';
-import { parseRangeFull, cardsText } from './rangeviewer.js';
-import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, handoff, button, field } from './ui.js';
+import { isNumbers, readRange } from './rangetext.js';
+import { cardsText } from './rangeviewer.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, handoff, button, field, num } from './ui.js';
 import { libraryManager, libraryFile, rangeWarnings } from './libmanager.js';
 import { heatLegend } from './heat.js';
 import { fitGrid } from './fit.js';
@@ -77,8 +78,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (t === lastWritten) return;
     if (!t) { apply(() => new Float64Array(1326), { fromText: true }); taStatus.textContent = ''; warn.clear(); return; }
     try {
-      const r = await parseRangeFull(t);
-      apply(() => r.combos || expandClasses(r.classes), { fromText: true });
+      const r = await readRange(t);
+      apply(() => r.combos, { fromText: true });
       taStatus.textContent = '';
       ta.classList.remove('bad');
     } catch (e) {
@@ -89,7 +90,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
   /** What HRC's parser ignores or misreads in the text (range_warnings), shown under the box. */
   async function checkWarnings(t) {
-    if (/^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t)) { warn.clear(); return; }
+    if (isNumbers(t)) { warn.clear(); return; }
     try { warn.show(await run('range', { range: t })); } catch { warn.clear(); }
   }
   async function writeText() {
@@ -110,7 +111,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
 
   // ---------- tools ----------
   const brushSeg = segmented([['1', '100%'], ['0.75', '75%'], ['0.5', '50%'], ['0.25', '25%']], '1', (v) => { brush = Number(v); custom.value = ''; setErase(false); }, { label: 'Brush weight' });
-  const custom = h('input', { type: 'number', min: 0, max: 100, step: 1, placeholder: 'custom %', style: { width: '86px' }, 'aria-label': 'Custom brush weight in percent' });
+  const custom = num('', { min: 0, max: 100, step: 1, placeholder: 'custom %', width: '86px', label: 'Custom brush weight in percent' });
   custom.addEventListener('input', () => { const v = Number(custom.value); if (custom.value !== '' && v >= 0 && v <= 100) { brush = v / 100; brushSeg.setValue(''); setErase(false); } });
   const modeSeg = segmented([['paint', 'Brush'], ['erase', 'Eraser']], 'paint', (v) => setErase(v === 'erase'), { label: 'Mode' });
   function setErase(on) { erase = on; modeSeg.setValue(on ? 'erase' : 'paint'); }
@@ -136,7 +137,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   let fillMode = store.get('re.fillMode', 'exact');
   const topSlider = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: 0, 'aria-label': 'Top percent of hands', style: { flex: 1 } });
   const topLabel = h('span', { class: 'num small', style: { minWidth: '120px' } }, '0%, 0 combos');
-  const topField = h('input', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '%', 'aria-label': 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
+  const topField = num('', { min: 0, max: 100, placeholder: '%', label: 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
   const fillSeg = segmented([['exact', 'From the top'], ['slider', 'Grow / shrink this range']], fillMode, (v) => { fillMode = v; store.set('re.fillMode', v); }, { small: true, label: 'How the percent fills the range' });
   const fillArgs = (fraction, mode) => ({ range: mode === 'slider' ? (comboRangeText(expandClasses(classMeans(w)), 'pio') || '') : '', fill: Math.max(0, Math.min(1, fraction)), fill_mode: mode, ...(ranking ? { ranking } : {}) });
   async function fillTo(p, mode) {
@@ -259,7 +260,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     const m = libraryManager('ranges', {
       onChange: () => loadLib(),
       onUse: async (r) => {
-        try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); toast(`${r.name}: in the editor`); } catch (e) { toast(e, 'error'); }
+        try { const p = await readRange(r.range); apply(() => p.combos); toast(`${r.name}: in the editor`); } catch (e) { toast(e, 'error'); }
       },
     });
     const keys = (e) => { if (e.key === 'Escape') return; e.stopPropagation(); };
@@ -294,7 +295,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       for (const r of rs) {
         const b = h('button', { type: 'button', class: 'lib-item', role: 'option', title: r.range }, h('span', null, r.name), h('span', { class: 'faint small' }, `${fmt.combos(r.combos)} c`));
         b.addEventListener('click', async () => {
-          try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); } catch (e) { toast(e, 'error'); }
+          try { const p = await readRange(r.range); apply(() => p.combos); } catch (e) { toast(e, 'error'); }
         });
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); setCompare(r.range, r.path); });
         libList.append(b);
@@ -343,8 +344,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
   async function setCompare(textValue, label) {
     try {
-      const p = await parseRangeFull(textValue);
-      compare = p.combos || expandClasses(p.classes);
+      const p = await readRange(textValue);
+      compare = p.combos;
       compare.label = label;
       showTab('compare');
       drawCompareInfo();
@@ -376,7 +377,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     try { first = await run('filter_by_edge', { ev: evs, edge: 0, factor }); } catch (e) { toast(e, 'error'); return; }
     const sl = first.slider || null;
     const slider = h('input', { type: 'range', min: 0, max: sl?.steps ?? 100, step: 1, value: Math.round(sl?.start ?? 0), 'aria-label': 'Edge', style: { width: '100%' } });
-    const edgeIn = h('input', { type: 'number', step: 'any', value: 0, 'aria-label': `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
+    const edgeIn = num(0, { label: `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
     const info = h('p', { class: 'small muted', role: 'status' });
     const notation = h('p', { class: 'mono small' });
     let latest = first;
@@ -760,6 +761,6 @@ export function editorPage() {
       h('h1', null, 'Range editor'),
       h('span', { class: 'small muted' }, 'Drag to paint, right-click a hand for its combos, text and grid stay in sync')),
     ed.el));
-  if (fromHash) parseRangeFull(fromHash).then((p) => ed.set(p.combos || p.classes)).catch((e) => toast(e, 'error'));
+  if (fromHash) readRange(fromHash).then((p) => ed.set(p.combos)).catch((e) => toast(e, 'error'));
   return { el, onKey: ed.onKey, dispose: ed.dispose };
 }

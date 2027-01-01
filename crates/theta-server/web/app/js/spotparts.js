@@ -4,8 +4,9 @@ import { h, clear, fmt, text, button, toast, dialog, handoff, named } from './ui
 import { asProblem } from './problem.js';
 import { parseBoard } from './boardtext.js';
 import { openRangeEditor } from './editor.js';
-import { importRange, parseRangeFull } from './rangeviewer.js';
-import { RANKS, cellClass, classMeans, comboRangeText, expandClasses } from './range.js';
+import { readRange } from './rangetext.js';
+import { importRange } from './rangeviewer.js';
+import { RANKS, cellClass, classMeans, comboIndexes, comboRangeText, expandClasses } from './range.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -83,11 +84,13 @@ export function rangeInput(f, key, label, save, onTake = null, arg = null) {
   let weights = null;
   async function load() {
     try {
-      const p = await parseRangeFull(f[key]);
-      weights = p.combos || expandClasses(p.classes);
+      const p = await readRange(f[key]);
+      weights = p.combos;
+      info.className = 'small';
       let c = 0; for (const x of weights) c += x;
       info.textContent = `${label}, ${fmt.combos(c)} combos`;
-      txt.textContent = p.notation || f[key];
+      // (HRC's notation has no single combos: with one in it, the combos themselves.)
+      txt.textContent = [...classMeans(weights)].every((m, k) => Math.abs(m - weights[comboIndexes(k)[0]]) < 1e-6) ? p.notation : comboRangeText(weights);
       drawMini(mini, classMeans(weights));
     } catch (e) { clear(info, `${label}: ${asProblem(e).plain}`); info.className = 'small err'; }
   }
@@ -111,7 +114,7 @@ export function rangeInput(f, key, label, save, onTake = null, arg = null) {
   const paste = button('Paste', async () => {
     const w = await importRange({ title: `${label} range: paste HRC, Pio or GTO Wizard text` });
     if (!w) return;
-    f[key] = comboRangeText(expandClasses(w), 'pio') || 'AA:0';
+    f[key] = comboRangeText(w.combos, 'pio') || 'AA:0';
     save(); load();
   }, { kind: 'sm' });
   load();

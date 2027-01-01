@@ -22,7 +22,7 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, readable } from './ui.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
@@ -167,6 +167,7 @@ export function postflopPage() {
     Object.assign(f, part);
     save();
     drawBunching();
+    showSpr();
   }
   // Drawn again on its own, so the field being typed in keeps the focus.
   let bunchEl = null;
@@ -194,7 +195,11 @@ export function postflopPage() {
     onChange: (k, v) => { f[k] = v; save(); if (k === 'treePreset' || k === 'algorithm') drawForm(); },
   });
 
+  const sprEl = h('p', { class: 'small faint', role: 'status' });
+  const showSpr = () => { sprEl.textContent = f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : ''; };
+
   function drawForm() {
+    showSpr();
     clear(formBody,
       boardPicker(f, save),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
@@ -203,7 +208,7 @@ export function postflopPage() {
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
         h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
-        h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
+        sprEl),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
       sizesSection(),
@@ -223,6 +228,7 @@ export function postflopPage() {
   }
 
   function argsOf({ noBoard = false } = {}) {
+    readable(formBody);
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
     if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
@@ -1398,7 +1404,7 @@ export function postflopPage() {
    *  where a nodelock has one (planOf). */
   function frequencyFields(deco, now, fit = () => null) {
     const typed = deco.map(() => null);
-    const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
+    const inputs = deco.map((a, i) => num(Math.round((now[i] ?? 0) * 100), { min: 0, max: 100, step: 1, label: `${a.label}, %`, width: '80px' }));
     const says = h('div', { class: 'small', role: 'status' });
     const shares = () => { if (fit() && fit() !== 'ev') oneTyped(now, typed); return sharesOf(now, typed); };
     const show = (at = -1) => {

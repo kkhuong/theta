@@ -29,7 +29,7 @@ import { showUsedRows, warningLines } from './usedsettings.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
-import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv, showProblem, problemEl } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv, clearProblem, readable, showProblem, problemEl } from './ui.js';
 import { setStatus, setCrumbs } from './main.js';
 import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
@@ -59,8 +59,11 @@ const MC_RESAMPLE = [[0, 'nothing'], [200_000, '200k'], [1_000_000, '1M'], [5_00
 
 export function preflopPage() {
   // ---------- the form ----------
-  const form = createSpotForm({ onChange: () => memCheck() });
+  // (What an earlier Solve said of the form is about the form of then.)
+  const form = createSpotForm({ onChange: () => { clearProblem(formErr, scope()); memCheck(); } });
   const formErr = h('p', { class: 'err', hidden: true });
+  /** Where the form is: this pane, or the tournament setup beside it. */
+  const scope = () => document.getElementById('main') || form.el;
   const pb = progressBar();
   const solveBtn = button('Solve', () => startSolve(), { kind: 'primary', keys: '⌘↵' });
   const stopBtn = button('Stop', () => solver.cancel(), { ico: 'stop' });
@@ -130,8 +133,9 @@ export function preflopPage() {
   let toSims = false;
   async function startSolve() {
     if (solver.busy()) return;
-    formErr.hidden = true;
+    clearProblem(formErr, scope());
     try {
+      readable(scope());
       const spot = await form.spot();
       const models = modelsArg(seatModels);
       if (models) {
@@ -151,7 +155,7 @@ export function preflopPage() {
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
     } catch (e) {
-      showProblem(formErr, e, document.getElementById('main') || form.el);
+      showProblem(formErr, e, scope());
     }
   }
 
@@ -369,7 +373,7 @@ export function preflopPage() {
     } else {
       setStatus();
     }
-    if (run?.state === 'failed') { showProblem(formErr, run.error, document.getElementById('main') || form.el); }
+    if (run?.state === 'failed') { showProblem(formErr, run.error, scope()); }
     sayConvergence(busy);
     exactBtn.hidden = busy || !last?.result?.accuracy?.exact_available;
   }
@@ -985,7 +989,7 @@ export function preflopPage() {
   async function lockFrequency(p = path) {
     const { acts, deco, node } = decisionOf(p);
     const pickSel = select(deco.map((a) => [a.index, `${a.label} (now ${fmt.pct1(a.frequency)})`]), deco[0].index, null, { label: 'Action' });
-    const freq = h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((deco[0].frequency ?? 0) * 100), style: { width: '90px' } });
+    const freq = num(Math.round((deco[0].frequency ?? 0) * 100), { min: 0, max: 100, step: 1, width: '90px' });
     pickSel.addEventListener('change', () => { const a = deco.find((x) => String(x.index) === pickSel.value); freq.value = Math.round((a.frequency ?? 0) * 100); });
     const ok = await dialog({
       title: 'Lock a frequency',

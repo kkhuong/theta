@@ -20,12 +20,13 @@
 import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, readable, showProblem } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
 import { POSITIONS } from './positions.js';
+import { prizesIn } from './typed.js';
 import { spotForm, solveSpotFields, treeFits } from './postflopform.js';
 import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
@@ -120,7 +121,7 @@ export function myHandsPage() {
     h('div', { class: 'pane-body' },
       h('div', { class: 'sec' }, drop, h('div', { class: 'row' }, button('Theta folder…', () => readServerFiles(), { kind: 'sm', title: 'Hand histories already in the theta folder (several at once)' })), fileInfo, paste),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Check against'),
-        field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
+        field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', 'data-arg': 'payouts', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
         h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
         h('label', { class: 'chk small' }, postBox, ' Solve 2-way flops (exact; cached)'),
         h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
@@ -132,7 +133,8 @@ export function myHandsPage() {
     if (job) return;
     if (!textValue.trim()) { toast('Drop or paste hand histories first.'); return; }
     err.hidden = true;
-    const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => x >= 0);
+    let payouts;
+    try { readable(left); payouts = prizesIn(pref.payouts, 'Payouts', 'payouts'); } catch (e) { showProblem(err, e, left); return; }
     const args = { text: textValue, max_push_bb: Number(pref.maxPush) || SOLVER.review.pushBb, postflop: !!pref.postflop, max_postflop: Math.round(pref.maxPost) || 0 };
     if (payouts.length > 1) {
       args.payouts = payouts;
@@ -499,7 +501,7 @@ export function myHandsPage() {
       }
       const x = nashById.get(String(r.hand));
       if (!x?.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
-      const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => v >= 0);
+      const payouts = prizesIn(pref.payouts);
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);
       location.hash = '#/preflop';

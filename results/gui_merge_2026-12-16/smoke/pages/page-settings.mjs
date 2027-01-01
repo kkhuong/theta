@@ -40,7 +40,7 @@ export default async function (t) {
   const before = freq();
   click('Bonus…');
   await until(() => dialog(), 3000);
-  put(dialog().querySelectorAll('input[type=number]')[1], '3');
+  put(dialog().querySelectorAll('input.num-in')[1], '3');
   click('Set and solve again', dialog());
   await until(() => $$('p').some((p) => /1 decision has a bonus/.test(p.textContent)), 30000);
   check('a bonus: solved again and said', $$('p').some((p) => /1 decision has a bonus: not an equilibrium/.test(p.textContent)) && freq() !== before, `${before} -> ${freq()}`);

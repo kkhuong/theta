@@ -2,6 +2,7 @@
 // requests), amounts in bb or chips, bet sizes in theta's notation (bNN, rNN), the bet panel's chips and its
 // size state, the seat map of a table of any size (desktop oval and phone felt) and the tags under the seats.
 // play.js draws it; tests/play_model.mjs drives it in node (tests/play_model.rs).
+import { amountIn, readBlinds } from './typed.js';
 
 // ---------- numbers and amounts ----------
 
@@ -55,28 +56,14 @@ export function blindsText({ sb, bb, ante = 0, ante_type: type = 'none' }) {
   return `${c(sb)}/${c(bb)}(${c(ante)})`;
 }
 
-/**
- * Reads blinds written in the compact form back into a level, or null. "100/200(200)" is a BB ante (posted after
- * the blind), "100(25)/200(25)" an ante from every player, "100/200" none. Thousands separators are fine.
- */
+/** Blinds as typed (typed.js readBlinds) as a level of a match, or null. */
 export function parseBlinds(text) {
-  const t = String(text || '').replace(/[,\s]/g, '');
-  const m = t.match(/^(\d+(?:\.\d+)?)(?:\((\d+(?:\.\d+)?)\))?\/(\d+(?:\.\d+)?)(?:\((\d+(?:\.\d+)?)\))?$/);
+  let read;
+  try { read = readBlinds(text); } catch { return null; }
+  const { sb, bb, ante, payer } = read;
   // (The matches played here are in whole chips: 0.5/1 would become 1/1.)
-  if (!m || m.slice(1).some((x) => x != null && !Number.isInteger(Number(x)))) return null;
-  const sb = Math.round(Number(m[1]));
-  const bb = Math.round(Number(m[3]));
-  if (!(sb > 0) || !(bb >= sb)) return null;
-  if (m[2] != null) {
-    const a = Math.round(Number(m[2]));
-    if (m[4] != null && Math.round(Number(m[4])) !== a) return null;
-    return { sb, bb, ante: a, ante_type: a > 0 ? 'regular' : 'none' };
-  }
-  if (m[4] != null) {
-    const a = Math.round(Number(m[4]));
-    return { sb, bb, ante: a, ante_type: a > 0 ? 'bb' : 'none' };
-  }
-  return { sb, bb, ante: 0, ante_type: 'none' };
+  if (![sb, bb, ante].every(Number.isInteger) || !(sb > 0)) return null;
+  return { sb, bb, ante, ante_type: { all: 'regular', bb: 'bb', none: 'none' }[payer] };
 }
 
 /** What a custom ante does not say yet; null: said in full. */
@@ -268,8 +255,8 @@ export function submitLabel(st, unit, big) {
 
 /** A size typed in the field (bb or chips, separators allowed) as chips, or NaN. */
 export function parseSize(text, unit, big) {
-  const v = parseFloat(String(text).replace(/,/g, '').replace(/bb$/i, ''));
-  if (!Number.isFinite(v)) return NaN;
+  const v = amountIn(String(text).replace(/\s*bb\s*$/i, ''));
+  if (v == null || Number.isNaN(v)) return NaN;
   return Math.round(unit === 'chips' ? v : v * big);
 }
 

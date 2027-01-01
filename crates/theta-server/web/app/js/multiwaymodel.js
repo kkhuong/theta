@@ -9,7 +9,8 @@ import { AMOUNTS, blindFields, blindOf, exact, NO_MIN_BET, sayBlinds } from './a
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
 import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
-import { PAYOUT_DEFAULTS, equityFields, numbersIn, round } from './payouts.js';
+import { PAYOUT_DEFAULTS, equityFields, round } from './payouts.js';
+import { listIn, numbersIn } from './typed.js';
 import { afterFlop, positionNamed, positionOf, seatOf } from './positions.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -155,8 +156,7 @@ export function requestOf(form) {
     }
   }
   Object.assign(args, foldArgs(f));
-  const foldedPut = numbersIn(f.foldedPut);
-  if (foldedPut.some((x) => !(x >= 0))) fail('folded_invested', 'What folded players put in: numbers of at least 0, one for each.');
+  const foldedPut = listIn(f.foldedPut, 'What folded players put in', { field: 'folded_invested' });
   if (early && foldedPut.length) args.folded_invested = foldedPut;
   if (f.locks?.length) args.locks = f.locks;
   const out = sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));

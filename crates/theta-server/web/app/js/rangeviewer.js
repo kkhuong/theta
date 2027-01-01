@@ -42,6 +42,7 @@ import { amountUnit } from './simsmodel.js';
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
+import { readRange } from './rangetext.js';
 import { run } from './api.js';
 import { actionTotals } from './handcells.js';
 import { fitGrid } from './fit.js';
@@ -743,8 +744,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   }
 
   async function importDialog() {
-    const weights = await importRange({ title: `Paste a range${title ? ` for ${title}` : ''}` });
-    if (weights) onImport?.(weights);
+    const read = await importRange({ title: `Paste a range${title ? ` for ${title}` : ''}` });
+    if (read) onImport?.(read.classes);
   }
 
   return {
@@ -777,56 +778,14 @@ export function cardsText(hand) {
   return out;
 }
 
-/**
- * The paste dialog: a range as text (Pio, HRC, GTO Wizard: classes, "22+", "AKs-ATs", weights
- * with ":0.5", single combos) or a GTO Wizard 1326 array. Resolves to 169 weights or null.
- * The server reads it (gtow_range; range for older servers).
- */
-export async function importRange({ title = 'Paste a range', initial = '' } = {}) {
-  const ta = h('textarea', { class: 'mono', rows: 7, spellcheck: 'false', placeholder: 'AA,KK,QQ:0.5,AKs,AQs:0.75,AsKd …\nor 22+, A2s+, KTo+ (HRC)\nor a GTO Wizard range / 1326 numbers' }, initial);
-  const status = h('p', { class: 'muted small' }, 'Pio, HRC and GTO Wizard texts are read; weights go from 0 to 1.');
-  for (;;) {
-    const ok = await dialog({ title, body: [ta, status], buttons: [['Cancel', null, ''], ['Use range', true, 'primary']] });
-    if (!ok) return null;
-    try {
-      return await parseRangeText(ta.value);
-    } catch (e) {
-      toast(e, 'error');
-      initial = ta.value;
-    }
-  }
-}
-
-/** Text -> 169 class weights, via the server. */
-export async function parseRangeText(textValue) {
-  return (await parseRangeFull(textValue)).classes;
-}
-
-/**
- * Text (or a 1326-number array) -> { classes: 169 weights, combos: 1326 weights | null, notation },
- * read by the server (gtow_range; `range` on a server without it).
- */
-export async function parseRangeFull(textValue) {
-  const t = String(textValue || '').trim();
-  if (!t) throw new Error('The range is empty.');
-  const isArray = /^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t);
-  try {
-    const source = isArray ? { combos: JSON.parse(t.startsWith('[') ? t : `[${t.replace(/\s+/g, ',')}]`) } : { text: t };
-    const r = await run('gtow_range', { range: source });
-    const combos = Float64Array.from(r.weights);
-    return { classes: classMeans(combos), combos, notation: r.notation };
-  } catch (e) {
-    if (isArray) throw e;
-    try {
-      // HRC notation through `range` (a server without gtow_range, or text only HRC's parser reads).
-      const r = await run('range', { range: t });
-      const out = new Float64Array(169);
-      for (const [n, w] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) out[k] = Number(w); }
-      return { classes: out, combos: null, notation: r.notation };
-    } catch {
-      throw e;
-    }
-  }
+/** The paste dialog: a range as text (Pio, HRC, GTO Wizard: classes, "22+", "AKs-ATs", weights with ":0.5", single combos) or a GTO Wizard 1326 array. Resolves to the range
+ *  as rangetext.js reads it, or null. The dialog stays, with what was typed, until it can be read. */
+export async function importRange({ title = 'Paste a range' } = {}) {
+  const ta = h('textarea', { class: 'mono', rows: 7, spellcheck: 'false', 'aria-label': 'Range', placeholder: 'AA,KK,QQ:0.5,AKs,AQs:0.75,AsKd …\nor 22+, A2s+, KTo+ (HRC)\nor a GTO Wizard range / 1326 numbers' });
+  const note = h('p', { class: 'muted small' }, 'Pio, HRC and GTO Wizard texts are read; weights go from 0 to 1.');
+  let read = null;
+  await dialog({ title, body: [ta, note], buttons: [['Cancel', null, ''], ['Use range', true, 'primary']], accept: async () => { read = await readRange(ta.value); } });
+  return read;
 }
 
 /** 1326 weights in theta's combo order (card = rank*4 + suit, suits c d h s; combo hi*(hi-1)/2 + lo) -> 169. */

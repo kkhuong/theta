@@ -9,7 +9,8 @@
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
 import { run } from './api.js';
-import { CHIPS, parseList, postChips } from './spot.js';
+import { CHIPS, othersIn, postChips } from './spot.js';
+import { listText } from './typed.js';
 import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -93,7 +94,7 @@ export function mttSection({ form, onChange, redraw }) {
   async function summarize() {
     const mine = ++seq;
     let others;
-    try { others = parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0); } catch (e) { clear(summaryEl, problemEl(e)); return; }
+    try { others = othersIn(form.mttText); } catch (e) { clear(summaryEl, problemEl(e)); return; }
     if (!others.length) { clear(summaryEl, h('p', { class: 'small faint' }, 'No stacks typed yet.')); return; }
     try {
       const args = { stacks: form.stacks.map(postChips), big_blind: CHIPS, other_stacks: others.map(postChips) };
@@ -121,18 +122,18 @@ export function mttSection({ form, onChange, redraw }) {
     const ta = h('textarea', { class: 'mono', rows: 6, spellcheck: 'false', 'aria-label': 'Stacks at the other tables, in big blinds, one per line', placeholder: 'One stack per line, in bb' }, form.mttText || '');
     ta.addEventListener('input', () => {
       form.mttText = ta.value;
-      try { form.left = form.players + parseList(ta.value, 'x').filter((x) => x > 0).length; } catch { /* the summary says */ }
+      try { form.left = form.players + othersIn(ta.value).length; } catch { /* the summary says */ }
       onChange();
       clearTimeout(timer);
       timer = setTimeout(summarize, 350);
     });
-    const setText = (list) => { form.mttText = list.join('\n'); ta.value = form.mttText; form.left = form.players + list.length; onChange(); summarize(); };
+    const setText = (list) => { form.mttText = listText(list, '\n'); ta.value = form.mttText; form.left = form.players + list.length; onChange(); summarize(); };
     clear(box, mode,
       field('Stacks at the other tables (bb)', ta, 'Players left = this table + these. Paste from a lobby: numbers separated by lines, commas or spaces.'),
       h('div', { class: 'row' },
         button('Generate…', async () => { try { const list = await generateDialog(form); if (list) setText(list); } catch (e) { toast(e, 'error'); } }, { kind: 'sm' }),
         button('Copy', () => copyText(form.mttText || '', 'Stacks copied'), { kind: 'ghost sm' }),
-        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(parseList(t, 'Pasted stacks').filter((x) => x > 0)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
+        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(othersIn(t)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
         button('Clear', () => setText([]), { kind: 'ghost sm' })),
       summaryEl);
     summarize();

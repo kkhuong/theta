@@ -16,11 +16,13 @@
 // "0.2#1" an item in it. Addresses shift with every change, so every action redraws from the result.
 
 import { run, fs } from './api.js';
-import { h, clear, fmt, field, button, toast, dialog, copyText, select, showProblem } from './ui.js';
+import { h, clear, fmt, field, num, button, toast, dialog, copyText, select, problemEl, showProblem } from './ui.js';
 import { settings } from './settings.js';
 import { askText, askPath, confirmAsk, fullPath } from './ask.js';
 import { createRangeViewer } from './rangeviewer.js';
-import { CLASS_INDEX } from './range.js';
+import { CLASS_INDEX, rangeCombos, rangeShare } from './range.js';
+import { readHands } from './rangetext.js';
+import { listText, prizesIn } from './typed.js';
 
 const KINDS = {
   structures: { title: 'Structures', item: 'structure', Item: 'Structure', items: 'structures', setting: 'structuresLibrary', file: 'theta-structures.json' },
@@ -42,17 +44,17 @@ export async function editStructure(existing) {
   const s = existing?.structure || {};
   const name = h('input', { type: 'text', value: existing?.name || '', spellcheck: 'false', autocomplete: 'off', maxlength: 100 });
   const prizes = h('textarea', { rows: 6, spellcheck: 'false', class: 'mono', placeholder: 'One prize per place: 50, 30, 20' });
-  prizes.value = (existing?.payouts || []).join('\n');
+  prizes.value = listText(existing?.payouts || [], '\n');
   const type = select([['none', 'No bounties'], ['ko', 'Knockout (KO)'], ['pko', 'Progressive knockout (PKO)']], existing?.bounty_type || 'none', null, { label: 'Bounties' });
-  const bounty = h('input', { type: 'number', min: 0, step: 'any', value: existing?.bounty ?? s.bounty ?? '' });
-  const factor = h('input', { type: 'number', min: 0, max: 100, step: 'any', value: Math.round((existing?.progressive_factor ?? s.progressiveFactor ?? 0.5) * 100) });
-  const chips = h('input', { type: 'number', min: 0, step: 'any', value: existing?.chips ?? s.chips ?? '' });
+  const bounty = num(existing?.bounty ?? s.bounty, { min: 0 });
+  const factor = num(Math.round((existing?.progressive_factor ?? s.progressiveFactor ?? 0.5) * 100), { min: 0, max: 100 });
+  const chips = num(existing?.chips ?? s.chips, { min: 0 });
   const summary = h('p', { class: 'small muted', role: 'status' });
   const bountyField = field('Bounty per player', bounty, 'In the unit of the prizes.');
   const factorField = field('Share paid out directly (%)', factor, 'The rest goes onto the winner\'s own bounty. HRC\'s default is 50.');
   const args = () => {
-    const list = String(prizes.value).split(/[\s,;]+/).filter(Boolean).map(Number);
-    if (!list.length || list.some((x) => !Number.isFinite(x) || x < 0)) throw new Error('Enter the prizes, one per place.');
+    const list = prizesIn(prizes.value, 'Prizes');
+    if (!list.length) throw new Error('Enter the prizes, one per place.');
     const a = { structure: list.join(','), name: name.value.trim(), bounty_type: type.value };
     if (type.value === 'ko') a.bounty = Number(bounty.value) || 0;
     if (type.value === 'pko') a.progressive_factor = (Number(factor.value) || 0) / 100;
@@ -97,20 +99,16 @@ export async function editSavedRange(existing) {
   const text = h('textarea', { rows: 3, spellcheck: 'false', class: 'mono', placeholder: '22+, A2s+, KTo+, 76s:0.5' });
   text.value = existing?.range || '';
   const info = h('p', { class: 'small muted', role: 'status' });
-  const warn = rangeWarnings();
   const rv = createRangeViewer({ title: 'Range', compact: true, showDetail: false });
   let timer = null;
   const parse = () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        const r = text.value.trim() ? await run('range', { range: text.value }) : { fraction: 0, combos: 0, hands: {} };
-        const w = new Float64Array(169);
-        for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) w[k] = x; }
+        const w = text.value.trim() ? (await readHands(text.value)).classes : new Float64Array(169);
         rv.setRange(w, { label: 'In range' });
-        info.textContent = `${fmt.pct1(r.fraction)} of hands, ${fmt.combos(r.combos)} combos`;
-        warn.show(r);
-      } catch (e) { info.textContent = e.message; warn.clear(); }
+        clear(info, `${fmt.pct1(rangeShare(w))} of hands, ${fmt.combos(rangeCombos(w))} combos`);
+      } catch (e) { clear(info, problemEl(e, { small: true })); }
     }, 200);
   };
   text.addEventListener('input', parse);
@@ -118,30 +116,26 @@ export async function editSavedRange(existing) {
   const editBtn = button('Edit on the grid…', async () => {
     const { openRangeEditor } = await import('./editor.js');
     const { comboRangeText } = await import('./range.js');
-    const parsed = text.value.trim() ? await run('range', { range: text.value }).catch(() => null) : null;
-    const w = new Float64Array(169);
-    for (const [n, x] of Object.entries(parsed?.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) w[k] = x; }
-    const got = await openRangeEditor({ title: `Range: ${name.value || 'new'}`, initial: w });
+    let initial = new Float64Array(169);
+    try { if (text.value.trim()) initial = (await readHands(text.value)).classes; } catch (e) { toast(e, 'error'); return; }
+    const got = await openRangeEditor({ title: `Range: ${name.value || 'new'}`, initial });
     if (!got) return;
     const pio = comboRangeText(got, 'pio');
     text.value = pio ? (await run('range', { range: pio })).notation : '';
     parse();
   }, { kind: 'sm' });
-  for (;;) {
-    const ok = await dialog({
-      title: existing ? `Edit ${existing.name}` : 'New range', width: 560, dirty: true,
-      body: [field('Name', name), field('Range (HRC notation)', text), warn.el, info, editBtn, rv.el],
-      buttons: [['Cancel', null], [existing ? 'Save' : 'Create', true, 'primary']],
-    });
-    if (!ok) return null;
-    try {
+  let saved = null;
+  await dialog({
+    title: existing ? `Edit ${existing.name}` : 'New range', width: 560, dirty: true,
+    body: [field('Name', name), field('Range (22+, A2s+, 76s:0.5)', text), info, editBtn, rv.el],
+    buttons: [['Cancel', null], [existing ? 'Save' : 'Create', true, 'primary']],
+    accept: async () => {
       const problem = nameProblem(name.value);
       if (problem) throw new Error(problem);
-      const c = await run('range', { range: text.value });
-      if (!(c.combos > 0)) throw new Error('The range is empty.');
-      return { name: name.value.trim(), range: c.notation };
-    } catch (e) { toast(e, 'error'); }
-  }
+      saved = { name: name.value.trim(), range: (await readHands(text.value)).notation };
+    },
+  });
+  return saved;
 }
 
 /** A dialog listing the saved ranges (search, folders); resolves to { path, name, range } or null. */

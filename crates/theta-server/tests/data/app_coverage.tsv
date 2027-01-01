@@ -770,10 +770,10 @@ postflop_load_multiway.check_every	out	the server picks how often it checks; it 
 postflop_load_multiway.threads	out	reading a decision is quick
 postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
 postflop_load_multiway.device	app	multiwaymodel.js
-gtow_range	app	rangeviewer.js#gtow_range
-gtow_range.range	app	rangeviewer.js
-gtow_range.range.text	app	rangeviewer.js
-gtow_range.range.combos	app	rangeviewer.js
+gtow_range	app	rangetext.js#gtow_range
+gtow_range.range	app	rangetext.js
+gtow_range.range.text	app	rangetext.js
+gtow_range.range.combos	app	rangetext.js
 gtow_range.range.file	app	editor.js
 gtow_range.range.line	app	editor.js
 gtow_range.range.actor	app	editor.js

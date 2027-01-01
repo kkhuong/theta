@@ -8,14 +8,7 @@ import { betArgs, defaultBet } from './treeform.js';
 import { seatLabels } from './positions.js';
 import { applySettings } from './preflopsettings.js';
 import { Problem } from './problem.js';
-
-/** "50, 30, 20" or one per line -> [50, 30, 20]. */
-export function parseList(text, name) {
-  const parts = String(text).split(/[\s,;]+/).map((s) => s.replace(/[$%]/g, '')).filter(Boolean);
-  const values = parts.map(Number);
-  if (values.some((v) => !Number.isFinite(v) || v < 0)) throw new Problem(`${name}: one of them is not a number of 0 or more.`, { fix: 'Write numbers with commas between them.', field: name === 'Payouts' ? 'payouts' : 'other_stacks' });
-  return values;
-}
+import { listIn, prizesIn } from './typed.js';
 
 export const CHIPS = 100;
 
@@ -91,9 +84,9 @@ export function applyPreset(form, id) {
 
 /** The prizes a form stands for (satellite: N equal seats). */
 export function payoutsOf(form) {
-  if (form.model === 'satellite') return [...Array(Math.max(0, Math.round(form.satSeats))).fill(Number(form.satValue) || 1), ...parseList(form.satExtra || '', 'Prizes after the seats')];
+  if (form.model === 'satellite') return [...Array(Math.max(0, Math.round(form.satSeats))).fill(Number(form.satValue) || 1), ...prizesIn(form.satExtra, 'Prizes after the seats', 'equity.extra')];
   if (form.model === 'chip') return [];
-  return parseList(form.payouts, 'Payouts');
+  return prizesIn(form.payouts);
 }
 
 /** A target stack wins the seat (American satellite). */
@@ -146,10 +139,13 @@ export function bubbleOf(form) {
 /** The engine a form solves with: the choice in Engine, else exact for push/fold and Monte Carlo for a full tree. */
 export const engineOf = (form) => (form.solver === 'monte_carlo' || form.solver === 'enumerated' ? form.solver : form.engine === 'full' ? 'monte_carlo' : 'enumerated');
 
+/** The stacks of a list of the other tables (bb); a 0 is a player who is out. @param {unknown} text */
+export const othersIn = (text) => listIn(text, 'Stacks at the other tables', { field: 'equity.other_stacks' }).filter((x) => x > 0);
+
 /** The other tables' stacks typed in the MTT stacks section (bb), or null when the field is generated. */
 export function typedOthers(form) {
   if (form.model === 'chip' || tableOnly(form) || form.mttMode !== 'typed') return null;
-  return parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0);
+  return othersIn(form.mttText);
 }
 
 const blank = (x) => String(x ?? '').trim() === '';
@@ -159,7 +155,8 @@ export const anteKind = (form) => (!form.anteMode || form.anteMode === 'none' ||
 export const anteModeOf = (a) => (a.ante == null ? '' : !(a.ante > 0) ? 'none' : { regular: 'all', bb_blind_first: 'bb', bb_ante_first: 'bb' }[a.ante_type] ?? '');
 /** Another way to post this hand's ante, chosen in the form: a size for the table is none per player, so it stays between the two big blind antes only. */
 export const changeAnteMode = (form, mode) => changeAnte(form, () => {
-  if (form.anteMode !== mode) form.ante = '';
+  // (A size nobody is said to post keeps for the one chosen.)
+  if (mode === 'none' || (form.anteMode && form.anteMode !== mode)) form.ante = '';
   form.anteMode = mode;
 });
 /** A form kept by this browser or in a saved spot. Until 2026-12-26 a raised ante of 0 was what nobody had typed. */

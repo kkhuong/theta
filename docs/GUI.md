@@ -624,6 +624,17 @@ when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on 
 histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
 what was measured, every automatic choice and where it comes from, Measure, Forget).
 
+## What is typed
+
+Amounts, lists of amounts, prizes and blinds are read by `js/typed.js` alone (table: `tests/typed.mjs`), ranges by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole,
+or refused with the reason and the place; a text with two readings is never guessed.
+
+- A number field is `num` (ui.js), never `<input type="number">`, which drops what the browser's language does not expect. 12,5, 1,000, 1.000,50, $1,000 and 2.5K are read;
+  1.000 is 1,000 or 1 and is refused. The app writes its own numbers with `plain` and `listText`, so that they are read back.
+- A field with something unread in it is marked (`checked`, `data-unread`). A page calls `readable(form)` before it solves; `dialog` does it before its main button.
+- `dialog({ accept })` does what the button is for while the dialog is open: refused, it stays with what was typed and says why.
+- Bet sizes ("33,75") are a list with commas alone and keep their own reader.
+
 ## Types (scripts/check-app-types.sh)
 
 The app is plain JavaScript modules, served as they are; TypeScript only checks them, on a developer's machine and in CI (lint and the page part). Types stand in

@@ -23,6 +23,8 @@ eq('read: everyone', M.parseBlinds('100(25)/200(25)'), { sb: 100, bb: 200, ante:
 eq('read: none, spaces and separators', M.parseBlinds(' 1,000 / 2,000 '), { sb: 1000, bb: 2000, ante: 0, ante_type: 'none' });
 eq('read: sb over bb is not blinds', M.parseBlinds('200/100'), null);
 eq('read: parts of a chip are not rounded', M.parseBlinds('0.5/1(0.125)'), null);
+eq('read: as live rooms write it', M.parseBlinds('1000/2000/2000'), { sb: 1000, bb: 2000, ante: 2000, ante_type: 'bb' });
+eq('a size typed', ['1,5', '2.25', '7bb', '1,000', '1.000', 'x', ''].map((t) => M.parseSize(t, 'bb', 100)), [150, 225, 700, 100000, NaN, NaN, NaN]);
 eq('read: half typed is not blinds', M.parseBlinds('100/'), null);
 eq('read: two different antes are not blinds', M.parseBlinds('100(25)/200(50)'), null);
 for (const l of [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }, { sb: 10, bb: 20, ante: 0, ante_type: 'none' }, { sb: 300, bb: 600, ante: 75, ante_type: 'regular' }]) {

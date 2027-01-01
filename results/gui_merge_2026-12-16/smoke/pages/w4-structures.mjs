@@ -39,7 +39,7 @@ export default async function (t) {
   input(d.querySelector('textarea'), '50\n30\n20');
   input(d.querySelector('select'), 'ko');
   await sleep(100);
-  input([...d.querySelectorAll('input[type=number]')][0], '5');
+  input([...d.querySelectorAll('input.num-in')][0], '5');
   await sleep(400);
   check('structure summary', /paid|place|prize/i.test(text(d)), text(d).slice(-120));
   click('Create', d.querySelector('footer'));

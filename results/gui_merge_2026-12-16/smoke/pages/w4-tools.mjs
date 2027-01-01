@@ -35,7 +35,7 @@ export default async function (t) {
   check('cmd-enter calculates with the field', await until(() => /Field 1/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Satellite seats');
   await sleep(200);
-  input($$('.tl-form input[type=number]').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
+  input($$('.tl-form input.num-in').find((x) => x.closest('label')?.textContent.includes('Seats awarded')), '3');
   click('Calculate', $('.tl-form'));
   check('satellite seat chances', await until(() => /Seat chance/.test(text('.tl-out')), 20000), text('.tl-out').slice(0, 100));
   click('Payout list');

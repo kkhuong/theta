@@ -16,7 +16,7 @@
 
 import { SOLVER } from './defaults.js';
 import { run } from './api.js';
-import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
+import { h, fmt, field, num, text, select, segmented, button, toast, named, readable } from './ui.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
@@ -193,14 +193,15 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   }, { label: 'Players at the table' });
   const seats = labels.map((l, i) => {
     const hint = h('span', { class: 'qt-bb small faint' });
-    const showHint = () => { hint.textContent = unit === 'chips' ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)}bb` : ''; };
+    const showHint = () => { hint.textContent = unit === 'chips' && f.stacks[i] != null ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)}bb` : ''; };
     showHint();
     const input = named(`stacks.${i}`, num(shownStack(f.stacks[i]), { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } }));
     return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => {
     // (A size for the table is none per player. A BB ante is one big blind to start with, in the field.)
-    if (v !== f.anteKind) f.ante = v === 'bb' ? f.bb : '';
+    // (A size typed before anybody was said to post it stays.)
+    if (v === 'none' || (v !== f.anteKind && (f.anteKind || String(f.ante ?? '') === ''))) f.ante = v === 'bb' ? f.bb : '';
     f.anteKind = v; onChange(); redraw();
   }, { small: true, label: 'Ante' });
   const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.amount(f.ante)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
@@ -225,7 +226,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Load a GTOW ICM spot file (fixtures/gtow/icm/*.json) or nash arguments (.json) into the form' });
   const fullBtn = button('Full form…', async () => {
-    try { toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
+    try { readable(fullBtn.closest('.ts-page, .qt') ?? document); toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Open this spot in the Tournament form (raise trees, bounties, FGS, more settings)' });
 
   live = {

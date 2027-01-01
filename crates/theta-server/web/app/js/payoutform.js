@@ -6,8 +6,9 @@
 import { run } from './api.js';
 import { blindOf, exact, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
+import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
 import { POSITIONS, positionOf, seatOf } from './positions.js';
+import { listText, numbersIn } from './typed.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -112,10 +113,10 @@ export function seatTheStacks(f) {
   const two = live.map((p) => seatOf(p, n, f.deadSb));
   if (!f.live && heads.length === n && others.length === n - 2) {
     const rest = heads.slice(2);
-    f.bounties = xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())).join(', ');
+    f.bounties = listText(xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())));
   }
   for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || Math.max(...own));
-  f.table = xs.join(', ');
+  f.table = listText(xs);
 }
 
 /** Every seat with its stack (and bounty), the two players marked; how many are at the table; a dead small blind. */
@@ -124,7 +125,7 @@ function seatTable({ f, save, redraw, note, arg }) {
   const stacks = numbersIn(f.table);
   const pko = f.bountyMode === 'pko' && f.model !== 'continuation';
   const bounties = numbersIn(f.bounties);
-  const put = (list, k, i) => (v) => { list[i] = v ?? 0; for (let j = 0; j < n; j++) list[j] ??= 0; f[k] = list.slice(0, n).join(', '); save(); note(); };
+  const put = (list, k, i) => (v) => { list[i] = v ?? 0; for (let j = 0; j < n; j++) list[j] ??= 0; f[k] = listText(list.slice(0, n)); save(); note(); };
   const rows = Array.from({ length: n }, (_, i) => {
     const pos = positionOf(i, n, f.deadSb) || `Seat ${i + 1}`;
     const role = f.live ? (f.live.includes(pos) ? 'in' : '') : pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
@@ -159,7 +160,7 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
     try {
       // In chips at 100 a big blind: the generator makes whole chips.
       const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round((x / blindOf(f)) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blindOf(f)) * 100 });
-      f.fieldStacks = r.other_stacks.map((x) => exact(inBb(x, 100) * blindOf(f))).join(', ');
+      f.fieldStacks = listText(r.other_stacks.map((x) => exact(inBb(x, 100) * blindOf(f))));
       save(); redraw();
     } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });

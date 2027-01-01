@@ -16,18 +16,37 @@
 
 use serde_json::Value;
 use theta_preflop::cards::parse_card;
+use theta_preflop::compat::Compat;
 use theta_preflop::hands::combo_index;
 use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
 /// ("AsKd") or anything theta's class parser reads ("AA", "AKs", "KQo+", "22-55"), with an
-/// optional ":weight". A later item overrides an earlier one for the combos it names.
+/// optional ":weight". A later item overrides an earlier one for the combos it names. HRC's notation is read too. What cannot be read is an error that names it.
 pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
+    from_items(text).or_else(|why| from_whole(text).ok_or(why))
+}
+
+/// The parts of HRC's notation that reach over several items ("[50]JJ, TT[/50]", "AA: 0.5") or are no list ("20%"): None unless all of it is read. Its parser
+/// spreads a single combo over its class, so a text with one in it is none of its.
+fn from_whole(text: &str) -> Option<Vec<f64>> {
+    let combo = |item: &str| {
+        let card = |at: std::ops::Range<usize>| item.get(at).and_then(parse_card);
+        card(0..2).is_some() && card(2..4).is_some()
+    };
+    if text.split([',', ';', ' ', '\n', ']']).any(combo) || theta_preflop::range_warn::unread(text, Compat::Fixed).is_some() {
+        return None;
+    }
+    let weights = combos_of(&parse_range(text, Compat::Fixed)?);
+    weights.iter().any(|w| *w > 0.0).then_some(weights)
+}
+
+fn from_items(text: &str) -> Result<Vec<f64>, String> {
     let mut out = vec![0.0; NUM_COMBOS];
     let mut any = false;
     for item in text
-        .split([',', '\n', ' '])
+        .split([',', ';', '\n', '\r', '\t', ' '])
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
@@ -52,10 +71,10 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
                 }
             }
         }
-        if let Some(part) = theta_preflop::range_warn::unread(hand, theta_preflop::compat::mode()) {
+        if let Some(part) = theta_preflop::range_warn::unread(hand, Compat::Fixed) {
             return Err(theta_runtime::fault::said::range_part(&part).text(format!("not a hand or range: {hand:?}")));
         }
-        let classes = parse_range(hand, theta_preflop::compat::mode())
+        let classes = parse_range(hand, Compat::Fixed)
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
@@ -328,6 +347,25 @@ mod tests {
         assert_eq!(w("AsKd"), 0.25);
         assert_eq!(w("AsKh"), 0.0);
         assert!(range_from_text("not a range").is_err());
+    }
+
+    /// Every notation people paste is read whole, and what is not read is named, never left out.
+    #[test]
+    fn text_is_read_whole_or_refused_by_name() {
+        let combos = |t: &str| range_from_text(t).map(|w| (w.iter().sum::<f64>() * 1e4).round() / 1e4);
+        for (text, count) in [
+            ("AsKs", 1.0), ("AsAh", 1.0), ("KsAs", 1.0), ("AA,AsKd:0.5", 6.5), ("AsKs, AhKh; AdKd\nAcKc", 4.0), ("AKs,AsKs:0", 3.0),
+            ("22+, A2s+, KTo+", 78.0 + 48.0 + 36.0), ("[50]JJ, TT[/50]", 6.0), ("AA: 0.5, KK", 9.0), ("QQ@50", 3.0), ("AK-AT", 64.0), ("100%", 1326.0), ("AA KK", 12.0),
+        ] {
+            assert_eq!(combos(text), Ok(count), "{text}");
+        }
+        for (text, part) in [
+            ("AA,KK,AKx,22-", "AKx"), ("AKs+, 22-", "22-"), ("AA:1.5", "AA:1.5"), ("22+, A2z+", "A2z+"), ("AA, foo", "foo"), ("AsKs,AsKx", "AsKx"), ("AsAs", "AsAs"),
+            ("AsKs, [50]JJ, TT[/50]", "[50]JJ"), ("[50]JJ, foo[/50]", "[50]JJ"),
+        ] {
+            let why = range_from_text(text).unwrap_err();
+            assert!(why.contains(part), "{text}: {why}");
+        }
     }
 
     fn tiny_tree() -> Tree {

@@ -77,8 +77,8 @@ export default async function (t) {
   d = await open('Self-play hand histories…');
   click('Show three sample hands', d);
   check('three sample hands', await until(() => /PokerStars Hand/.test(d.querySelector('textarea.ht-text')?.value || ''), 30000));
-  input(d.querySelectorAll('input[type=number]')[0], 1000);
-  input(d.querySelectorAll('input[type=number]')[1], 500);
+  input(d.querySelectorAll('input.num-in')[0], 1000);
+  input(d.querySelectorAll('input.num-in')[1], 500);
   press('Generate', d);
   check('histories generated', await until(() => /Wrote [\d,]+ hands/.test(text(d)), 120000), text(d).slice(-160));
   closeDialogs();
@@ -90,13 +90,13 @@ export default async function (t) {
 
   // Line EV sampling (5000 hands) and bunching (20000 samples)
   d = await open('Line EV sampling…');
-  const hands = [...d.querySelectorAll('input[type=number]')].find((x) => x.getAttribute('aria-label') === 'Hands');
+  const hands = [...d.querySelectorAll('input.num-in')].find((x) => x.getAttribute('aria-label') === 'Hands');
   input(hands, 5000);
   click('Start sampling', d);
   check('line EV results', await until(() => /overall/.test(text(d.querySelector('.ht-results'))) && /PFR/.test(text(d)), 120000), text(d).slice(-200));
   d.querySelectorAll('.seg button')[1].click();
   await sleep(300);
-  const samples = [...d.querySelectorAll('input[type=number]')].find((x) => x.getAttribute('aria-label') === 'Samples');
+  const samples = [...d.querySelectorAll('input.num-in')].find((x) => x.getAttribute('aria-label') === 'Samples');
   input(samples, 20000);
   click('Run sampling', d);
   check('bunching table and charts', await until(() => d.querySelectorAll('.ht-chartcard svg').length === 2 && /Start of the hand/.test(text(d)), 120000), text(d).slice(-200));

@@ -25,6 +25,7 @@
 import { applySettings, moreFrom } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { Problem } from './problem.js';
+import { listIn, listText, plain, readBlinds } from './typed.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where it has no value yet, nor where the model plays the next hands (`playsOn`), which have one. */
 export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn && String(form.sb ?? '') !== '', title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
@@ -52,16 +53,8 @@ export function defaultQuick() {
 
 const num = (x) => (typeof x === 'number' ? x : Number(String(x ?? '').trim()));
 
-/** Numbers of a pasted list: one per line, or separated by spaces, commas or semicolons (a comma
- * between groups of three digits, "1,234,567", is a thousands separator). */
-export function parseStacks(text, what = 'Stacks') {
-  const t = String(text ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
-  const parts = t.split(/[\s,;]+/).filter(Boolean);
-  const values = parts.map(Number);
-  const bad = parts.findIndex((p, i) => !Number.isFinite(values[i]) || values[i] <= 0);
-  if (bad >= 0) throw new Error(`${what}: "${parts[bad]}" is not a stack above 0.`);
-  return values;
-}
+/** The stacks of a pasted field. */
+export const parseStacks = (text, what = 'Stacks') => listIn(text, what, { field: 'equity.other_stacks', above: true });
 
 /** The table's stacks (action order, first to act first) for n seats: positions are counted back from the BB, so
  * the stacks from the BB back keep their seats; a shorter table drops the earliest seats, a longer one adds `fill`
@@ -93,7 +86,7 @@ export function switchUnit(f, unit) {
   const conv = (x) => (unit === 'bb' ? x / bb : exact(x * bb));
   f.stacks = f.stacks.map((x) => conv(Number(x)));
   f.avg = conv(Number(f.avg) || 0);
-  try { f.fieldText = parseStacks(f.fieldText).map(conv).join('\n'); } catch { /* keep the text */ }
+  try { f.fieldText = listText(parseStacks(f.fieldText).map(conv), '\n'); } catch { /* keep the text */ }
   f.unit = unit;
 }
 
@@ -128,19 +121,13 @@ export function standing(form) {
   return { left, paid, away, text };
 }
 
-/** A prize as plain digits; a fraction never has exactly 3 decimals (the ladder reader takes "1.234" as 1234). */
-const plain = (x) => {
-  const t = String(Math.round(x * 1e6) / 1e6);
-  return /\.\d{3}$/.test(t) ? `${t}0` : t;
-};
-
 /** A ladder as lobby lines, bands of equal prizes as "10-11", read back exactly by payout_ladder. */
 export function ladderText(payouts) {
   const lines = [];
   for (let i = 0; i < payouts.length;) {
     let j = i;
     while (j + 1 < payouts.length && payouts[j + 1] === payouts[i]) j += 1;
-    lines.push(`${i === j ? i + 1 : `${i + 1}-${j + 1}`}\t${plain(payouts[i])}`);
+    lines.push(`${i === j ? i + 1 : `${i + 1}-${j + 1}`}\t${plain(exact(payouts[i]))}`);
     i = j + 1;
   }
   return lines.join('\n');
@@ -283,44 +270,19 @@ export function chipsShort(x) {
   return t(v);
 }
 
-/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none; 100/200(?) where nobody said it. */
+/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none; 100/200(?) where nobody said it, 100(?)/200(?) where its size is missing. */
 export function blindsText({ sb, bb, ante = 0, anteKind = '' }) {
   if (!anteKind) return `${chipsShort(sb)}/${chipsShort(bb)}(?)`;
+  if (anteKind !== 'none' && String(ante ?? '') === '') return anteKind === 'all' ? `${chipsShort(sb)}(?)/${chipsShort(bb)}(?)` : `${chipsShort(sb)}/${chipsShort(bb)}(?)`;
   const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
   if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;
   return anteKind === 'all' ? `${chipsShort(sb)}(${a})/${chipsShort(bb)}(${a})` : `${chipsShort(sb)}/${chipsShort(bb)}(${a})`;
 }
 
-const chipsOf = (t) => {
-  const m = String(t).trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
-  if (!m) return NaN;
-  // (To the millionth, as amounts are counted: 0.5/1 with an ante of 0.125 is typed as it is, 1.1K is 1100.)
-  return exact(Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1));
-};
-
-/** "2M/4M(4M)" → { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" → anteKind 'all'; "100/200" → 'none'.
- * Throws a readable error for anything else. */
+/** The blinds of a form from the one field: "2M/4M(4M)" is { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" anteKind 'all'; "100/200" 'none'. Throws a Problem for what is not read. */
 export function parseBlinds(text) {
-  const t = String(text || '').replace(/\s+/g, '');
-  if (t.endsWith('(?)')) throw new Error('Say the ante: 100/200(200) for a BB ante, 100(25)/200(25) from everyone, 100/200 for none.');
-  const bad = () => new Error('Blinds: write them as 100/200(200) (BB ante), 100(25)/200(25) (everyone antes) or 100/200.');
-  const m = t.match(/^([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?\/([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?$/);
-  if (!m) throw bad();
-  const sb = chipsOf(m[1]);
-  const bb = chipsOf(m[3]);
-  if (!(sb >= 0) || !(bb > 0)) throw bad();
-  if (m[2] != null) {
-    const a = chipsOf(m[2]);
-    const b = m[4] != null ? chipsOf(m[4]) : a;
-    if (!(a > 0) || a !== b) throw bad();
-    return { sb, bb, ante: a, anteKind: 'all' };
-  }
-  if (m[4] != null) {
-    const a = chipsOf(m[4]);
-    if (!(a >= 0)) throw bad();
-    return { sb, bb, ante: a, anteKind: a > 0 ? 'bb' : 'none' };
-  }
-  return { sb, bb, ante: 0, anteKind: 'none' };
+  const { payer, ...sizes } = readBlinds(text);
+  return { ...sizes, anteKind: payer };
 }
 
 /** The stage buttons: [{ label, left }] for the money bubble (paid + 1), the final-table bubble (the table + 1) and

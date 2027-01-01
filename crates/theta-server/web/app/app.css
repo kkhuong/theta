@@ -94,7 +94,7 @@ kbd {
 /* ---------- controls ---------- */
 
 input, select, textarea, button { font: inherit; color: inherit; }
-input[type="text"], input[type="number"], select, textarea {
+input[type="text"], input.num-in, select, textarea {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
@@ -102,7 +102,7 @@ input[type="text"], input[type="number"], select, textarea {
   min-height: 28px;
   min-width: 0;
 }
-input[type="number"] { font-variant-numeric: tabular-nums; }
+input.num-in { font-variant-numeric: tabular-nums; }
 textarea { width: 100%; resize: vertical; line-height: 1.4; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-weak); }
 input:disabled, select:disabled { opacity: 0.55; }
@@ -975,7 +975,7 @@ dialog > .toasts { position: absolute; }
 .bt-flats input { width: 100%; }
 .bt-checks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .bt-table { overflow-x: auto; }
-.bt-table .tbl td input[type="text"], .bt-table .tbl td input[type="number"] { width: 100%; min-width: 60px; }
+.bt-table .tbl td input[type="text"], .bt-table .tbl td input.num-in { width: 100%; min-width: 60px; }
 .bt-table .tbl th[scope="row"] { font-size: var(--fs-s); font-weight: 500; color: var(--text-2); text-transform: none; letter-spacing: 0; white-space: normal; }
 .bt-checkdown { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .bt-script { width: 100%; min-height: 160px; }
@@ -986,7 +986,9 @@ dialog > .toasts { position: absolute; }
 .sz input { flex: 1; min-width: 0; }
 .sz-note { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .sz-note.bad { color: var(--danger); }
-input[aria-invalid="true"] { border-color: var(--danger); }
+input[aria-invalid="true"], textarea[aria-invalid="true"], .ts-page input[aria-invalid="true"] { border-color: var(--danger) !important; }
+input[data-unread]:focus, textarea[data-unread]:focus { outline-color: var(--danger) !important; box-shadow: 0 0 0 2px #f6d5d0; }
+.unread { color: var(--danger); overflow-wrap: anywhere; }
 
 /* the Preview dialog */
 .bt-prev-cols { display: grid; grid-template-columns: 1fr 260px; gap: var(--s3); align-items: start; }
@@ -1105,7 +1107,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 
 /* ---------- range editor additions ---------- */
 .re-fill { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
-.re-fill input[type="number"] { width: 76px; }
+.re-fill input.num-in { width: 76px; }
 .re-ev { display: flex; flex-direction: column; gap: 4px; }
 
 /* ---------- Shell, files and import: top bar menu, update line, settings, help, file browser, Files and Import pages ---------- */
@@ -1900,7 +1902,7 @@ dd.im-v-mistake { color: var(--danger); }
 .ts-fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ts-fld > span { font-size: 13px; color: #3D3D3D; }
 .ts-fld > b { height: 40px; display: flex; align-items: center; font-size: 16px; font-weight: 400; color: #00175A; }
-.ts-page input[type=number], .ts-page input[type=text]:not(.ts-title), .ts-page select, .ts-page textarea { border: 1px solid #B8B8B8; border-radius: 8px; padding: 0 10px; height: 40px; font-size: 15px; color: #1F1F1F; background: #FFFFFF; box-sizing: border-box; min-width: 0; width: 100%; }
+.ts-page input.num-in, .ts-page input[type=text]:not(.ts-title), .ts-page select, .ts-page textarea { border: 1px solid #B8B8B8; border-radius: 8px; padding: 0 10px; height: 40px; font-size: 15px; color: #1F1F1F; background: #FFFFFF; box-sizing: border-box; min-width: 0; width: 100%; }
 .ts-page textarea { height: auto; padding: 8px 10px; font-size: 13px; }
 .ts-page select { width: auto; height: 32px; font-size: 13px; }
 .ts-page input:focus, .ts-page select:focus, .ts-page textarea:focus { outline: 2px solid #006FCF; outline-offset: 0; border-color: #006FCF; }
@@ -1947,7 +1949,6 @@ dd.im-v-mistake { color: var(--danger); }
 .ts-seats .qt-bb { display: block; font-size: 11px; color: #6B6B6B; }
 .ts-blindrow { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .ts-blindrow .ts-fld { flex: 0 1 240px; }
-.ts-page input.ts-blinds.bad { border-color: #B42318; outline-color: #B42318; }
 .ts-err { color: #B42318; font-size: 12px; }
 .ts-err:empty { display: none; }
 .ts-tools { display: flex; gap: 6px; align-items: center; }
@@ -2129,7 +2130,7 @@ dd.im-v-mistake { color: var(--danger); }
   .sr-step { min-height: 44px; }
   /* the tournament setup */
   .ts-page .seg button, .ts-page .btn, .ts-chip { min-height: 44px; }
-  .ts-page input[type=number], .ts-page input[type=text], .ts-page select { min-height: 44px; }
+  .ts-page input.num-in, .ts-page input[type=text], .ts-page select { min-height: 44px; }
   .ts-page input[type=checkbox] { width: 22px; height: 22px; }
   .ts-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 }
@@ -2142,7 +2143,7 @@ dd.im-v-mistake { color: var(--danger); }
   .sm-panel select, .sm-vs select { min-height: 44px; }
   .bar .btn, .bar-settings, .bar-crumb a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .sh-link, .sh-home-about a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
-  .ts-page input[type=number], .ts-page input[type=text], .ts-page select { min-height: 44px; }
+  .ts-page input.num-in, .ts-page input[type=text], .ts-page select { min-height: 44px; }
   .ts-page input[type=checkbox] { width: 22px; height: 22px; }
   .ts-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 }

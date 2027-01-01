@@ -32,7 +32,7 @@ export default async function (t) {
   if (d) {
     const alg = [...d.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'cfr_plus'));
     alg.value = 'cfr_plus'; alg.dispatchEvent(new w.Event('change'));
-    input(d.querySelectorAll('input[type=number]')[0], 200);
+    input(d.querySelectorAll('input.num-in')[0], 200);
     click('Run', d.querySelector('footer'));
   }
   await idle();

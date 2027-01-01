@@ -40,7 +40,7 @@ export default async function (t) {
   const first = exploitable();
   click('Set frequencies…');
   await until(() => dialog(), 4000);
-  let fields = [...dialog().querySelectorAll('input[type=number]')];
+  let fields = [...dialog().querySelectorAll('input.num-in')];
   input(fields[1], '80');
   check('the other actions are the hands\' to set, and no number is made up for them', fields[1].value === '80' && fields.every((x, i) => i === 1 || (x.value === '' && x.placeholder === 'by hands')), fields.map((x) => x.value || x.placeholder).join(' '));
   n = toasts.length;
@@ -55,7 +55,7 @@ export default async function (t) {
   // More than 100 % is said, and nothing is locked.
   click('Set frequencies…');
   await until(() => dialog(), 4000);
-  fields = [...dialog().querySelectorAll('input[type=number]')];
+  fields = [...dialog().querySelectorAll('input.num-in')];
   input(fields[1], '80'); input(fields[2], '60');
   click('Nodelock and solve', dialog());
   await sleep(200);
@@ -66,7 +66,7 @@ export default async function (t) {
   click('Set frequencies…');
   await until(() => dialog(), 4000);
   [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Scale').click();
-  fields = [...dialog().querySelectorAll('input[type=number]')];
+  fields = [...dialog().querySelectorAll('input.num-in')];
   input(fields[0], '30'); input(fields[1], '40');
   n = toasts.length;
   click('Nodelock and solve', dialog());

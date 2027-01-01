@@ -10,7 +10,7 @@
 // After GTOpen 1.60.0's Practice tab (github.com/MatthewPDingle/GTOpen, Apache-2.0, 52f432edd); reimplemented in
 // Theta's design (the Practice board of the redesign canvas).
 
-import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
+import { h, clear, segmented, button, num, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
 import * as M from './practicemodel.js';
 import { solveSpotFields, spotForm } from './postflopform.js';
@@ -142,9 +142,9 @@ export function practicePage() {
       return;
     }
     const rows = M.leakRows(leaks);
-    const hands = h('input', { type: 'number', min: 1, max: 40, step: 1, value: pref.hands, class: 'pr-num', id: 'pr-hands', oninput: (e) => { pref.hands = Number(e.target.value) || 12; save(); } });
+    const hands = num(pref.hands, { min: 1, max: 40, step: 1, class: 'pr-num', id: 'pr-hands', onInput: (v) => { pref.hands = v || 12; save(); } });
     const mixBox = h('input', { type: 'checkbox', checked: pref.mixRight, onchange: (e) => { pref.mixRight = e.target.checked; save(); } });
-    const closeIn = h('input', { type: 'number', min: 0.01, step: 0.05, value: pref.closeBb ?? '', placeholder: '0.3', disabled: !pref.closeOnly, class: 'pr-num', 'aria-label': 'Close means within (bb)', oninput: (e) => { pref.closeBb = e.target.value; save(); } });
+    const closeIn = num(pref.closeBb, { min: 0.01, step: 0.05, placeholder: '0.3', disabled: !pref.closeOnly, class: 'pr-num', label: 'Close means within (bb)', onInput: (v) => { pref.closeBb = v ?? ''; save(); } });
     const closeBox = h('input', { type: 'checkbox', checked: pref.closeOnly, onchange: (e) => { pref.closeOnly = e.target.checked; closeIn.disabled = !pref.closeOnly; save(); } });
     clear(leftBody,
       segmented(M.GROUPS.map(([id, t]) => [id, t]), pref.by, (v) => { pref.by = v; save(); loadLeaks(); }, { label: 'Group by', small: true }),

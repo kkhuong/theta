@@ -6,14 +6,15 @@
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
+import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, readable } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
-import { asksAnte, isTournament, numbersIn } from './payouts.js';
+import { asksAnte, isTournament } from './payouts.js';
+import { numbersIn } from './typed.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
@@ -27,8 +28,8 @@ import { keptAnte, keptList, showIn, shownList, takeGame, unitText } from './amo
 import { amountField, amountSwitch } from './amountswitch.js';
 import { bb, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
-import { parseRangeFull } from './rangeviewer.js';
-import { comboRangeText, expandClasses } from './range.js';
+import { readRange } from './rangetext.js';
+import { comboRangeText } from './range.js';
 
 const mb = (x) => (x >= 1000 ? `${fmt.num(x / 1000, 1)} GB` : x < 1 ? '< 1 MB' : `${fmt.num(x, 0)} MB`);
 const sec = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
@@ -74,7 +75,8 @@ export function multiwayPage() {
   const save = () => { store.set('multiway.form', f); estimate(); advanced.refresh(); stale(); };
   const redraw = () => { M.settle(f); store.set('multiway.form', f); drawForm(); estimate(); stale(); };
   const advanced = advancedSection({ id: 'multiway', settings: MULTIWAY_SETTINGS, groups: GROUPS, form: () => f, onChange: (k, v) => { f[k] = v; save(); } });
-  const now = () => { try { return JSON.stringify(M.requestOf(f)); } catch { return null; } };
+  const request = () => { readable(formBody); return M.requestOf(f); };
+  const now = () => { try { return JSON.stringify(request()); } catch { return null; } };
   function stale() { staleEl.hidden = !solved || !solved.asked || solved.asked === now(); }
 
   function playersSection() {
@@ -164,7 +166,7 @@ export function multiwayPage() {
   function estimate() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      try { size = await sizeOf(M.requestOf(f)); } catch { size = null; }
+      try { size = await sizeOf(request()); } catch { size = null; }
       sizeEl.textContent = size ? sizeText(size) : '';
       sizeEl.className = `small ${size && !size.fits_in_memory ? 'err' : 'muted'}`;
     }, 500);
@@ -188,11 +190,11 @@ export function multiwayPage() {
     if (job) return;
     clearProblem(formErr, formBody);
     let args;
-    try { args = M.requestOf(f); asksAnte(f); } catch (e) { formError(e); return; }
+    try { args = request(); asksAnte(f); } catch (e) { formError(e); return; }
     const before = JSON.stringify([f.folded, f.bunching, f.live]);
     if (!await askFolds(f) || job) return;
     if (JSON.stringify([f.folded, f.bunching, f.live]) !== before) redraw();
-    try { args = M.requestOf(f); } catch (e) { formError(e); return; }
+    try { args = request(); } catch (e) { formError(e); return; }
     try {
       const e = await sizeOf(args);
       if (!e.fits_in_memory || e.est_seconds > 300) {
@@ -389,8 +391,8 @@ export function multiwayPage() {
     const inputs = n.actions.map((a) => {
       const input = text(played?.[a.token] ?? start[a.token], { mono: true, label: `${a.label}: hands` });
       const edit = button('Edit', async () => {
-        const p = await parseRangeFull(input.value || 'AA:0');
-        const w = await openRangeEditor({ title: `${n.actor}: ${a.label}`, initial: p.combos || expandClasses(p.classes) });
+        const p = await readRange(input.value || 'AA:0');
+        const w = await openRangeEditor({ title: `${n.actor}: ${a.label}`, initial: p.combos });
         if (w) input.value = comboRangeText(w, 'pio');
       }, { kind: 'sm' });
       return { a, input, el: h('div', { class: 'row', style: { alignItems: 'end' } }, field(a.label, input), edit) };

@@ -41,7 +41,7 @@ export default async function (t) {
   const dlg = dialog();
   check('lock dialog', dlg);
   if (dlg) {
-    dlg.querySelector('input[type=number]').value = '20';
+    dlg.querySelector('input.num-in').value = '20';
     click(/^Lock/, dlg.querySelector('footer') || dlg);
     check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 60000), text('.pane-r').slice(0, 120));
   }

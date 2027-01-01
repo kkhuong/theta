@@ -13,6 +13,7 @@ import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRo
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
+import { amountIn } from './typed.js';
 import { bird } from './brand.js';
 
 const SUIT = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
@@ -171,11 +172,11 @@ export function playPage() {
     // Session: a stack in bb and an ante preset (blinds 100/200, every hand from the same stacks).
     const sessionEl = () => {
       const stack = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.stackBb), 'aria-label': 'Stack in bb' });
-      stack.addEventListener('input', () => { form.stackBb = Number(stack.value); stack.classList.toggle('bad', !!M.sessionProblem({ ...form, ante: 'none' })); check(); saveForm(); });
+      stack.addEventListener('input', () => { form.stackBb = amountIn(stack.value) ?? NaN; stack.classList.toggle('bad', !!M.sessionProblem({ ...form, ante: 'none' })); check(); saveForm(); });
       const blinds = h('b', { class: 'pl-blinds' }, M.sessionBlinds(form.ante, form));
       const customEl = h('div', { class: 'pl-row pl-wrap-row', hidden: form.ante !== 'custom' });
       const anteBb = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.anteBb), 'aria-label': 'Ante in bb' });
-      anteBb.addEventListener('input', () => { form.anteBb = anteBb.value.trim() === '' ? '' : Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
+      anteBb.addEventListener('input', () => { form.anteBb = amountIn(anteBb.value) ?? ''; anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
       customEl.append(
         h('label', { class: 'pl-fld' }, h('span', { class: 'pl-fld-l' }, 'Ante'), h('span', { class: 'pl-row' }, anteBb, h('span', null, 'bb'))),
         seg('Who posts', [['regular', 'Everyone'], ['bb', 'BB ante'], ['bb_ante_first', 'BB ante, ante first']], form.anteType, (v) => { form.anteType = v; blinds.textContent = M.sessionBlinds(form.ante, form); saveForm(); }),
@@ -212,12 +213,12 @@ export function playPage() {
       };
       const stack = h('input', { type: 'text', inputmode: 'numeric', class: 'pl-input pl-w96', value: M.num(form.stack, 0), 'aria-label': 'Starting stack in chips' });
       stack.addEventListener('input', () => {
-        form.stack = Number(stack.value.replace(/,/g, ''));
+        form.stack = amountIn(stack.value) ?? NaN;
         stack.classList.toggle('bad', !(form.stack > 0 && form.stack <= 32767 && Number.isInteger(form.stack)));
         saveForm(); refresh();
       });
       const every = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w56', value: String(form.every), 'aria-label': form.pace === 'hands' ? 'Hands per level' : 'Minutes per level' });
-      every.addEventListener('input', () => { form.every = Number(every.value); every.classList.toggle('bad', !(form.every > 0)); saveForm(); refresh(); });
+      every.addEventListener('input', () => { form.every = amountIn(every.value) ?? NaN; every.classList.toggle('bad', !(form.every > 0)); saveForm(); refresh(); });
       const thinking = h('input', { type: 'checkbox', checked: form.countThinking });
       thinking.addEventListener('change', () => { form.countThinking = thinking.checked; saveForm(); });
       const custom = form.struct === 'custom';

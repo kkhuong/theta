@@ -15,6 +15,7 @@ import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { settings } from './settings.js';
 import { pickServerFile } from './filebrowser.js';
+import { prizesIn } from './typed.js';
 
 /** The largest text sent in one request (the server takes bodies up to 1 MB; JSON escaping adds). */
 const CHUNK_CHARS = 350_000;
@@ -36,7 +37,6 @@ function actionOf(x) {
   if (first.all_in) return first.action === 'raise' ? 'Push' : 'Call all-in';
   return first.amount != null && first.action === 'raise' ? `${word} ${plain(first.amount)}` : word;
 }
-const parseList = (t) => String(t).split(/[\s,;]+/).filter(Boolean).map((s) => Number(s.replace(/[$%]/g, '')));
 
 /** The arguments of review_hands: the two limits are percentages of the prizes in play (normalize) or of the total. */
 export function reviewArgs(s, normalize) {
@@ -410,7 +410,7 @@ export function importPage() {
   }
 
   // ---------- quick analyze ----------
-  const qaSettings = () => ({ ...QA_DEFAULTS, ...store.get('import.qa', {}), payouts: parseList(store.get('import.qa', {}).payoutsText ?? QA_DEFAULTS.payouts) });
+  const qaSettings = () => ({ ...QA_DEFAULTS, ...store.get('import.qa', {}), payouts: prizesIn(store.get('import.qa', {}).payoutsText ?? QA_DEFAULTS.payouts) });
   async function qaDialog() {
     const saved = { ...QA_DEFAULTS, payoutsText: QA_DEFAULTS.payouts, ...store.get('import.qa', {}) };
     let sc = current && tournaments.length > 1 ? 'one' : 'all';
@@ -424,8 +424,9 @@ export function importPage() {
     const strict = h('input', { type: 'checkbox', checked: saved.strict });
     const errEl = h('p', { class: 'err', hidden: true, role: 'alert' });
     const describe = () => {
-      const list = parseList(prizes.value);
-      label.textContent = list.some((v) => !Number.isFinite(v)) ? 'The prizes are not all numbers.' : list.length ? `${list.length} places paid, ${plain(list.reduce((a, b) => a + b, 0))} in prizes${Number(bounty.value) > 0 ? ', KO' : ''}` : 'Enter the prizes.';
+      let list;
+      try { list = prizesIn(prizes.value, 'Prizes'); } catch (e) { label.textContent = e.message; return; }
+      label.textContent = list.length ? `${list.length} places paid, ${plain(list.reduce((a, b) => a + b, 0))} in prizes${Number(bounty.value) > 0 ? ', KO' : ''}` : 'Enter the prizes.';
     };
     prizes.addEventListener('input', describe);
     bounty.addEventListener('input', describe);
@@ -443,10 +444,11 @@ export function importPage() {
     for (;;) {
       const ok = await dialog({ title: 'Quick analyze', body, width: 560, buttons: [['Cancel', null], ['Analyze', true, 'primary']] });
       if (!ok) return null;
-      const payouts = parseList(prizes.value);
-      const v = { scope: sc, payouts, bounty: Number(bounty.value) || 0, warning: Number(warning.value), mistake: Number(mistake.value), maxBb: Number(maxBb.value), strict: strict.checked };
+      let payouts = [];
       let problem = null;
-      if (!payouts.length || payouts.some((p) => !Number.isFinite(p) || p < 0)) problem = 'Enter the ICM prizes: numbers, first place first.';
+      try { payouts = prizesIn(prizes.value, 'Prizes'); } catch (e) { problem = e.message; }
+      const v = { scope: sc, payouts, bounty: Number(bounty.value) || 0, warning: Number(warning.value), mistake: Number(mistake.value), maxBb: Number(maxBb.value), strict: strict.checked };
+      if (problem) { /* said below */ } else if (!payouts.length) problem = 'Enter the ICM prizes, first place first.';
       else if (![v.warning, v.mistake, v.maxBb].every(Number.isFinite) || v.maxBb <= 0) problem = 'EQDiff% warning, EQDiff% mistake and max. effective BB must be numbers.';
       else if (v.mistake > v.warning) problem = 'EQDiff% mistake must not be above EQDiff% warning.';
       if (!problem) { store.set('import.qa', { payoutsText: prizes.value, bounty: v.bounty, warning: v.warning, mistake: v.mistake, maxBb: v.maxBb, strict: v.strict }); return v; }

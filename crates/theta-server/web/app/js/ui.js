@@ -2,7 +2,8 @@
 // Plain ES module, no dependencies outside web/.
 
 import { jobs } from './api.js';
-import { asProblem, controlsOf, isStop, problemOf } from './problem.js';
+import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
+import { amountIn, plain, readAmount } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
 /** @import { Arguments, Answers } from '#types/operations' */
@@ -161,13 +162,77 @@ export function field(label, control, hint) {
 }
 
 /**
- * A number field; `onInput` gets null for an empty one.
- * @param {number | string | null | undefined} value
- * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean }} [options]
+ * A field whose text is read by one of the readers of typed.js. What it cannot read is marked with the reason, and its form does not solve (`readable`).
+ * @template {HTMLInputElement | HTMLTextAreaElement} El
+ * @param {El} el @param {(text: string) => string | null | undefined} why the reason, nothing for a text that is read
  */
-export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled } = {}) {
-  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
-  if (onInput) el.addEventListener('input', () => onInput(el.value === '' ? null : Number(el.value)));
+export function checked(el, why) {
+  const look = () => markUnread(el, why(typedIn(el)) || null);
+  el.addEventListener('input', look);
+  look();
+  return el;
+}
+/** The tooltips of marked fields, to come back. @type {WeakMap<Element, string>} */
+const titles = new WeakMap();
+/** @param {HTMLElement} el @param {string | null} why null: it is read */
+function markUnread(el, why) {
+  if (!why && el.dataset.unread === undefined) return;
+  const next = el.nextElementSibling;
+  if (next?.classList.contains('unread')) next.remove();
+  if (!why) { delete el.dataset.unread; el.removeAttribute('aria-invalid'); el.title = titles.get(el) ?? ''; return; }
+  if (el.dataset.unread === undefined) titles.set(el, el.title);
+  el.title = el.dataset.unread = why;
+  el.setAttribute('aria-invalid', 'true');
+  if (el.parentElement?.classList.contains('fld')) el.after(h('small', { class: 'unread', role: 'status' }, why));
+}
+/** The text in a field as it was typed (a number field's `value` is the number read from it). @type {WeakMap<Element, () => string>} */
+const typedTexts = new WeakMap();
+/** @param {HTMLInputElement | HTMLTextAreaElement} el */
+const typedIn = (el) => typedTexts.get(el)?.() ?? el.value;
+
+/** Refuses a form with something in it that is not read: a Problem that says where and why. Every page asks before it solves, every dialog before it closes with its main button.
+ *  @param {ParentNode} scope */
+export function readable(scope) {
+  const el = marked(scope, 'unread').find((x) => !x.matches(':disabled') && !x.closest('[hidden]'));
+  if (!el) return;
+  const arg = el.closest('[data-arg]');
+  const name = el.getAttribute('aria-label') || el.closest('.fld')?.querySelector('.fld-l')?.textContent;
+  // (A field without a name of the API's gets one for showProblem.)
+  for (const x of marked(scope, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
+  if (!(arg instanceof HTMLElement)) el.dataset.arg = UNREAD;
+  throw new Problem(`${name ? `${name}: ` : ''}${el.dataset.unread}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
+}
+const UNREAD = 'unread';
+
+/**
+ * A number field. Its text is read by typed.js, whatever the browser's language: 12,5 and 1,000 are 12.5 and 1000. `onInput` gets null for an empty one and for what
+ * cannot be read; `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
+ * @param {number | string | null | undefined} value
+ * @param {{ min?: number, max?: number, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string }} [options]
+ */
+export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id } = {}) {
+  const el = h('input', { type: 'text', class: `num-in ${also}`.trim(), id: id || null, value: plain(value), inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
+  const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+  const typed = () => (own?.get ? own.get.call(el) : el.value);
+  if (own?.get) {
+    typedTexts.set(el, typed);
+    Object.defineProperty(el, 'value', {
+      configurable: true,
+      get: () => { const r = readAmount(typed()); return r.why ? typed() : String(r.value ?? ''); },
+      set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, null); },
+    });
+  }
+  checked(el, (text) => readAmount(text).why);
+  if (onInput) el.addEventListener('input', () => { const x = amountIn(typed()); onInput(Number.isNaN(x) ? null : x); });
+  el.addEventListener('keydown', (e) => {
+    if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;
+    const now = amountIn(typed()) ?? 0;
+    if (Number.isNaN(now)) return;
+    e.preventDefault();
+    const next = now + (Number(step) || 1) * (e.key === 'ArrowUp' ? 1 : -1);
+    el.value = String(Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next)).toFixed(6)));
+    for (const kind of ['input', 'change']) el.dispatchEvent(new Event(kind, { bubbles: true }));
+  });
   return el;
 }
 
@@ -301,21 +366,34 @@ const CLOSE = [['Close', null, 'primary']];
  * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
  * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
  * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
+ * accept: does what the button is for before the dialog closes. Where it refuses (throws) the dialog stays as it is, what was typed too, and says why.
  * @template [V=null]
- * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null }} options
+ * @param {{ title: string, body: Child, buttons?: ReadonlyArray<readonly [string, V, string?]>, width?: number, tall?: boolean, dirty?: AppDialog['dirty'] | null, accept?: ((value: V) => unknown) | null }} options
  * @returns {Promise<V | null>}
  */
-export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false, dirty = null }) {
+export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false, dirty = null, accept = null }) {
   return new Promise((resolve) => {
     /** @type {AppDialog} */
     const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });
     if (dirty) d.dirty = dirty;
     /** @param {V | null} v */
     const close = (v) => { d.close(); d.remove(); resolve(v); };
+    const said = h('div', { class: 'err dlg-err', hidden: true });
+    /** @param {V} v @param {string | undefined} kind */
+    const press = async (v, kind) => {
+      if (v == null) { close(v); return; }
+      const all = [...d.querySelectorAll(/** @type {'button'} */ ('footer button'))];
+      for (const b of all) b.disabled = true;
+      try {
+        if (kind === 'primary') readable(d);
+        await accept?.(v);
+        close(v);
+      } catch (e) { showProblem(said, e, d); } finally { for (const b of all) b.disabled = false; }
+    };
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),
-      h('div', { class: 'dlg-body' }, body),
-      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, onclick: () => close(value) }, label))),
+      h('div', { class: 'dlg-body' }, body), said,
+      h('footer', null, buttons.map(([label, value, kind]) => h('button', { type: 'button', class: `btn ${kind || ''}`, onclick: () => press(value, kind) }, label))),
     );
     d.addEventListener('cancel', (e) => { e.preventDefault(); close(null); });
     document.body.append(d);

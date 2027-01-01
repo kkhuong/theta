@@ -14,12 +14,7 @@ import { run } from './api.js';
 import { h, clear, fmt, field, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
-
-const list = (t, name) => {
-  const v = String(t || '').split(/[\s,;]+/).filter(Boolean).map((x) => Number(x.replace(/[$%]/g, '')));
-  if (v.some((x) => !Number.isFinite(x) || x < 0)) throw new Error(`${name}: numbers separated by commas.`);
-  return v;
-};
+import { listIn, prizesIn } from './typed.js';
 
 /** Bubble factors on a log scale from 1 (chip EV) to 10, risk premiums from 0 to 40 %: the same darkness from spot to spot. */
 const bfScale = (v) => Math.log(Math.max(1, v)) / Math.log(10);
@@ -127,16 +122,16 @@ export function bubbleTool() {
   }
   function args() {
     if (f.path) return { path: f.path };
-    const stacks = list(f.stacks, 'Stacks');
+    const stacks = listIn(f.stacks, 'Stacks');
     if (stacks.length < 2) throw new Error('Enter two or more stacks.');
     if (stacks.length > 10) throw new Error('At most 10 stacks at the table.');
-    const prizes = list(f.payouts, 'Prizes');
+    const prizes = prizesIn(f.payouts, 'Prizes');
     if (!prizes.length) throw new Error('Enter the prizes, or pick a structure.');
     const equity = { model: f.model, payouts: prizes };
-    if (f.model === 'mtt_icm') equity.other_stacks = list(f.other, 'Other tables\' stacks');
+    if (f.model === 'mtt_icm') equity.other_stacks = listIn(f.other, 'Other tables\' stacks');
     if (f.bounty === 'ko') equity.bounty = { type: 'knockout', amount: Number(f.ko) || 0 };
     if (f.bounty === 'pko') {
-      const each = list(f.bounties, 'Bounties');
+      const each = listIn(f.bounties, 'Bounties');
       if (each.length !== stacks.length) throw new Error(`Enter one bounty per player: ${stacks.length} stacks, ${each.length} bounties.`);
       equity.bounty = { type: 'progressive', bounties: each, factor: (Number(f.factor) || 0) / 100 };
     }
