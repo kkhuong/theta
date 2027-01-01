@@ -68,9 +68,9 @@ fn three_players(spot: &Value, third: Third, lines: &[String]) -> Vec<Decision> 
     );
     // (Who folds first acts first; the all-in player sits between the two and is never asked.)
     let (players, first) = match third {
-        Third::AllIn => (json!([bb, seat("CO", 0.0, &json!("AA"), false), btn]), None),
+        Third::AllIn => (json!([bb, seat("SB", 0.0, &json!("AA"), false), btn]), None),
         Third::Folds => (
-            json!([seat("CO", 1.0, &json!("AA"), true), bb, btn]),
+            json!([seat("SB", 1.0, &json!("AA"), true), bb, btn]),
             Some("f"),
         ),
     };
@@ -278,7 +278,7 @@ fn refusals_are_the_same() {
             "BB acts first after the flop, BTN last",
         ),
         (
-            json!({"CO": {"river": "33"}}),
+            json!({"SB": {"river": "33"}}),
             "unknown key \"CO\" (BB, BTN, flop",
         ),
         (
