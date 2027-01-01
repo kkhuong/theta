@@ -27,14 +27,33 @@ impl Player for Responder<'_> {
 
 /// What `one` wins in `seat` over `all`, who sit in the other seats, on the same deals: mean, standard error, and
 /// decisions without an answer per hand.
-fn gain(spec: &TableSpec, one: &(dyn Player + Sync), all: &(dyn Player + Sync), seat: usize, hands: u64, threads: u64) -> (f64, f64, f64) {
+fn gain(
+    spec: &TableSpec,
+    one: &(dyn Player + Sync),
+    all: &(dyn Player + Sync),
+    seat: usize,
+    hands: u64,
+    threads: u64,
+) -> (f64, f64, f64) {
     let n = spec.setup.stacks.len();
     let part = |t: u64| {
         let (mut sum, mut squares, mut lost) = (0.0, 0.0, 0u64);
         for i in (t..hands).step_by(threads as usize) {
-            let start = Hand::start(Setup { seed: 1_000_003 + i, ..spec.setup.clone() }).expect("a hand");
+            let start = Hand::start(Setup {
+                seed: 1_000_003 + i,
+                ..spec.setup.clone()
+            })
+            .expect("a hand");
             let run = |who: &(dyn Player + Sync)| {
-                let players: Vec<&dyn Player> = (0..n).map(|s| if s == seat { who as &dyn Player } else { all as &dyn Player }).collect();
+                let players: Vec<&dyn Player> = (0..n)
+                    .map(|s| {
+                        if s == seat {
+                            who as &dyn Player
+                        } else {
+                            all as &dyn Player
+                        }
+                    })
+                    .collect();
                 play(&start, &players, &mut Rng::new(i))
             };
             let (a, b) = (run(one), run(all));
@@ -48,11 +67,19 @@ fn gain(spec: &TableSpec, one: &(dyn Player + Sync), all: &(dyn Player + Sync), 
     let parts: Vec<_> = std::thread::scope(|sc| {
         let part = &part;
         let hs: Vec<_> = (0..threads).map(|t| sc.spawn(move || part(t))).collect();
-        hs.into_iter().map(|h| h.join().expect("a match thread")).collect()
+        hs.into_iter()
+            .map(|h| h.join().expect("a match thread"))
+            .collect()
     });
-    let (sum, squares, lost) = parts.iter().fold((0.0, 0.0, 0), |s, x| (s.0 + x.0, s.1 + x.1, s.2 + x.2));
+    let (sum, squares, lost) = parts
+        .iter()
+        .fold((0.0, 0.0, 0), |s, x| (s.0 + x.0, s.1 + x.1, s.2 + x.2));
     let m = hands as f64;
-    (sum / m, ((squares / m - (sum / m).powi(2)) / m).sqrt(), lost as f64 / m)
+    (
+        sum / m,
+        ((squares / m - (sum / m).powi(2)) / m).sqrt(),
+        lost as f64 / m,
+    )
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -61,7 +88,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("grade_table FILE PLAYERS MINUTES_A_SEAT HANDS [THREADS] [OLDER_FILE]");
         std::process::exit(2);
     };
-    let (players, minutes, hands) = (players.parse::<usize>()?, minutes.parse::<f64>()?, hands.parse::<u64>()?);
+    let (players, minutes, hands) = (
+        players.parse::<usize>()?,
+        minutes.parse::<f64>()?,
+        hands.parse::<u64>()?,
+    );
     let threads = rest.first().map_or(Ok(2), |t| t.parse::<u64>())?.max(1);
     let spec = TableSpec::kept(players);
     let s = Arc::new(TableStrategy::open(spec.clone(), Path::new(file))?);
@@ -69,8 +100,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(older) = rest.get(1) {
         let old = TableStrategy::open(spec.clone(), Path::new(older))?;
         for seat in 0..players {
-            let (new, back) = (gain(&spec, &*s, &old, seat, hands, threads), gain(&spec, &old, &*s, seat, hands, threads));
-            println!("seat {seat}: wins {:.3} ± {:.3} among {} passes, which win {:.3} ± {:.3} among it", new.0, new.1, old.passes(), back.0, back.1);
+            let (new, back) = (
+                gain(&spec, &*s, &old, seat, hands, threads),
+                gain(&spec, &old, &*s, seat, hands, threads),
+            );
+            println!(
+                "seat {seat}: wins {:.3} ± {:.3} among {} passes, which win {:.3} ± {:.3} among it",
+                new.0,
+                new.1,
+                old.passes(),
+                back.0,
+                back.1
+            );
         }
     }
     for seat in (0..players).filter(|_| minutes > 0.0) {
@@ -79,7 +120,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         while at.elapsed() < end {
             r.train(STEP, threads as usize);
         }
-        let g = gain(&spec, &Responder(r.strategy(), &s), &*s, seat, hands, threads);
+        let g = gain(
+            &spec,
+            &Responder(r.strategy(), &s),
+            &*s,
+            seat,
+            hands,
+            threads,
+        );
         println!("seat {seat}: a responder of {} passes wins {:.3} ± {:.3}, {:.3} decisions a hand without an answer", r.passes(), g.0, g.1, g.2);
     }
     Ok(())

@@ -43,10 +43,17 @@ impl Classes {
                         best = (m, mapped);
                     }
                 }
-                let slot = best.0.map(|c| best.1.iter().position(|&x| x == c).unwrap() as u8);
+                let slot = best
+                    .0
+                    .map(|c| best.1.iter().position(|&x| x == c).unwrap() as u8);
                 (combo_index(best.0) as u32, slot)
             });
-            let mut c = Classes { of: vec![0; all.len()], rep: Vec::new(), size: Vec::new(), slot: Vec::with_capacity(all.len()) };
+            let mut c = Classes {
+                of: vec![0; all.len()],
+                rep: Vec::new(),
+                size: Vec::new(),
+                slot: Vec::with_capacity(all.len()),
+            };
             for (i, &(r, slot)) in canon.iter().enumerate() {
                 // The representative is the smallest hand of its class, so it comes first.
                 if r as usize == i {
@@ -74,7 +81,9 @@ impl Classes {
 
     /// Map a discard mask from the representative of hand `i` to hand `i`.
     pub fn map_mask(&self, i: usize, mask: u8) -> u8 {
-        (0..4).filter(|k| mask & (1 << k) != 0).fold(0, |m, k| m | 1 << self.slot[i][k])
+        (0..4)
+            .filter(|k| mask & (1 << k) != 0)
+            .fold(0, |m, k| m | 1 << self.slot[i][k])
     }
 
     /// Average `v` over the hands of each class.
@@ -113,7 +122,10 @@ mod tests {
                 assert_eq!(h.cards[j] >> 2, r.cards[k] >> 2);
                 for l in 0..k {
                     let m = c.slot[i][l] as usize;
-                    assert_eq!(h.cards[j] & 3 == h.cards[m] & 3, r.cards[k] & 3 == r.cards[l] & 3);
+                    assert_eq!(
+                        h.cards[j] & 3 == h.cards[m] & 3,
+                        r.cards[k] & 3 == r.cards[l] & 3
+                    );
                 }
             }
         }

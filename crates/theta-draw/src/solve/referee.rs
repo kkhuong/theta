@@ -10,9 +10,9 @@
 
 use super::error::SolveError;
 use crate::hands::draw_value::Rng;
+use crate::hands::Combo;
 use crate::rules::{BetAction, Hand, Phase, Setup};
 use crate::solve::tree::{self, draw_masks, skip_to, Tree};
-use crate::hands::Combo;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use theta_cards::badugi::parse_hand;
@@ -32,7 +32,10 @@ pub struct TinySpec {
 }
 
 fn cards(s: &str) -> Vec<Card> {
-    s.as_bytes().chunks(2).map(|c| theta_cards::cards::parse_card(std::str::from_utf8(c).unwrap()).unwrap()).collect()
+    s.as_bytes()
+        .chunks(2)
+        .map(|c| theta_cards::cards::parse_card(std::str::from_utf8(c).unwrap()).unwrap())
+        .collect()
 }
 
 fn hand(s: &str) -> [Card; 4] {
@@ -56,8 +59,21 @@ pub fn cross(r0: &[(&str, f64)], r1: &[(&str, f64)]) -> Vec<([Card; 4], [Card; 4
 impl TinySpec {
     /// Eleven cards, one-card draws, one bet behind.
     pub fn small() -> Self {
-        let r = [("As2h3d4c", 1.0), ("As2h3d3s", 1.0), ("5s6h7d8c", 1.0), ("2h3d6h8c", 1.0), ("5s6h6c7d", 1.0), ("3s4c5s6c", 1.0), ("As4c8c8d", 1.0)];
-        Self { deck: cards("As2h3d3s4c5s6h6c7d8c8d"), deals: cross(&r, &r), stack: 30, max_draw: 1 }
+        let r = [
+            ("As2h3d4c", 1.0),
+            ("As2h3d3s", 1.0),
+            ("5s6h7d8c", 1.0),
+            ("2h3d6h8c", 1.0),
+            ("5s6h6c7d", 1.0),
+            ("3s4c5s6c", 1.0),
+            ("As4c8c8d", 1.0),
+        ];
+        Self {
+            deck: cards("As2h3d3s4c5s6h6c7d8c8d"),
+            deals: cross(&r, &r),
+            stack: 30,
+            max_draw: 1,
+        }
     }
 
     /// A harder game: twelve cards, sixteen deals from a fixed random pool, two bets behind.
@@ -81,7 +97,12 @@ impl TinySpec {
                 }
             }
         }
-        Self { deck, deals, stack: 50, max_draw: 1 }
+        Self {
+            deck,
+            deals,
+            stack: 50,
+            max_draw: 1,
+        }
     }
 }
 
@@ -89,7 +110,13 @@ pub use crate::solve::tree::Act as TinyAction;
 
 #[derive(Clone, Debug)]
 enum Node {
-    Decide { player: usize, stage: usize, children: Vec<usize>, actions: Vec<TinyAction>, draw: bool },
+    Decide {
+        player: usize,
+        stage: usize,
+        children: Vec<usize>,
+        actions: Vec<TinyAction>,
+        draw: bool,
+    },
     /// Net chips for seat 0 when it loses, ties, wins.
     End { stage: usize, pay: [f64; 3] },
 }
@@ -165,14 +192,23 @@ enum Mode<'a> {
 fn passive(h: &mut Hand) {
     while h.phase() == Phase::Betting {
         let l = h.legal_bets();
-        h.bet(if l.contains(&BetAction::Check) { BetAction::Check } else { BetAction::Call }).unwrap();
+        h.bet(if l.contains(&BetAction::Check) {
+            BetAction::Check
+        } else {
+            BetAction::Call
+        })
+        .unwrap();
     }
 }
 
 fn normalise(src: &[f64], out: &mut [f64]) {
     let s: f64 = src.iter().map(|x| x.max(0.0)).sum();
     for (o, x) in out.iter_mut().zip(src) {
-        *o = if s > 0.0 { x.max(0.0) / s } else { 1.0 / src.len() as f64 };
+        *o = if s > 0.0 {
+            x.max(0.0) / s
+        } else {
+            1.0 / src.len() as f64
+        };
     }
 }
 
@@ -198,16 +234,30 @@ impl TinyGame {
         }
         let burns = usize::from(spec.max_draw > 0);
         if spec.max_draw > 4 || spec.deck.len() < 8 + burns + 2 * spec.max_draw as usize {
-            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need: 8 + burns + 2 * spec.max_draw as usize });
+            return Err(SolveError::DeckTooShort {
+                cards: spec.deck.len(),
+                need: 8 + burns + 2 * spec.max_draw as usize,
+            });
         }
         if spec.stack < 10 {
-            return Err(SolveError::StackTooShort { stack: spec.stack, least: 10 });
+            return Err(SolveError::StackTooShort {
+                stack: spec.stack,
+                least: 10,
+            });
         }
         let total: f64 = spec.deals.iter().map(|d| d.2).sum();
         if spec.deals.is_empty() || total <= 0.0 {
             return Err(SolveError::NoDeals);
         }
-        let mut g = TinyGame { combos: vec![], nodes: vec![], lines: vec![], stages: vec![], info: vec![], train: RefCell::default(), iters: 0 };
+        let mut g = TinyGame {
+            combos: vec![],
+            nodes: vec![],
+            lines: vec![],
+            stages: vec![],
+            info: vec![],
+            train: RefCell::default(),
+            iters: 0,
+        };
         let mut index: HashMap<u64, u16> = HashMap::new();
         let mut id = |g: &mut TinyGame, c: [Card; 4]| -> u16 {
             *index.entry(mask_of(&c)).or_insert_with(|| {
@@ -222,7 +272,15 @@ impl TinyGame {
                 return Err(SolveError::BadDeal);
             }
             let s = [id(&mut g, a), id(&mut g, b)];
-            root.push(Hist { start: s, now: s, dead: ma | mb, parent: 0, act: 0, w: w / total, outs: 1 });
+            root.push(Hist {
+                start: s,
+                now: s,
+                dead: ma | mb,
+                parent: 0,
+                act: 0,
+                w: w / total,
+                outs: 1,
+            });
         }
         g.stages.push(root);
 
@@ -243,14 +301,24 @@ impl TinyGame {
             for (i, hist) in prev.iter().enumerate() {
                 let held = g.combos[hist.now[p] as usize].cards;
                 let burns: Vec<Option<Card>> = if opening {
-                    spec.deck.iter().copied().filter(|&c| hist.dead & (1 << c) == 0).map(Some).collect()
+                    spec.deck
+                        .iter()
+                        .copied()
+                        .filter(|&c| hist.dead & (1 << c) == 0)
+                        .map(Some)
+                        .collect()
                 } else {
                     vec![None]
                 };
                 let burn_w = burns.len() as f64;
                 for burn in burns {
                     let dead = hist.dead | burn.map_or(0, |b| 1 << b);
-                    let stub: Vec<Card> = spec.deck.iter().copied().filter(|&c| dead & (1 << c) == 0).collect();
+                    let stub: Vec<Card> = spec
+                        .deck
+                        .iter()
+                        .copied()
+                        .filter(|&c| dead & (1 << c) == 0)
+                        .collect();
                     for (ai, &m) in masks.iter().enumerate() {
                         let outs = subsets(&stub, m.count_ones() as usize);
                         for o in &outs {
@@ -283,22 +351,45 @@ impl TinyGame {
         Ok(g)
     }
 
-    fn build(&mut self, tree: &mut Tree, at: usize, stage: usize, line: &mut Vec<TinyAction>) -> usize {
+    fn build(
+        &mut self,
+        tree: &mut Tree,
+        at: usize,
+        stage: usize,
+        line: &mut Vec<TinyAction>,
+    ) -> usize {
         let idx = self.nodes.len();
         self.lines.push(line.clone());
         match tree.nodes[at].clone() {
             tree::Node::End(pay) => self.nodes.push(Node::End { stage, pay }),
-            tree::Node::Decide { player, bets, children } => {
-                self.nodes.push(Node::End { stage, pay: [0.0; 3] });
+            tree::Node::Decide {
+                player,
+                bets,
+                children,
+            } => {
+                self.nodes.push(Node::End {
+                    stage,
+                    pay: [0.0; 3],
+                });
                 let draw = bets.is_empty();
                 let mut kids = Vec::new();
                 for c in 0..children.len() {
-                    line.push(if draw { TinyAction::Draw(c as u8) } else { TinyAction::Bet(bets[c]) });
+                    line.push(if draw {
+                        TinyAction::Draw(c as u8)
+                    } else {
+                        TinyAction::Bet(bets[c])
+                    });
                     let k = tree.child(at, c);
                     kids.push(self.build(tree, k, stage + draw as usize, line));
                     line.pop();
                 }
-                self.nodes[idx] = Node::Decide { player, stage, children: kids, actions: bets.into_iter().map(TinyAction::Bet).collect(), draw };
+                self.nodes[idx] = Node::Decide {
+                    player,
+                    stage,
+                    children: kids,
+                    actions: bets.into_iter().map(TinyAction::Bet).collect(),
+                    draw,
+                };
             }
         }
         idx
@@ -308,7 +399,14 @@ impl TinyGame {
         let mut off = 0;
         for n in &self.nodes {
             let mut info = Info::default();
-            if let Node::Decide { player, stage, actions, draw, .. } = n {
+            if let Node::Decide {
+                player,
+                stage,
+                actions,
+                draw,
+                ..
+            } = n
+            {
                 let mut map = HashMap::new();
                 for h in &self.stages[*stage] {
                     let k = (h.start[*player], h.now[*player]);
@@ -341,7 +439,10 @@ impl TinyGame {
 
     fn actions(&self, n: usize, i: usize) -> Vec<TinyAction> {
         match &self.nodes[n] {
-            Node::Decide { draw: true, .. } => self.info[n].draws[i].iter().map(|&m| TinyAction::Draw(m)).collect(),
+            Node::Decide { draw: true, .. } => self.info[n].draws[i]
+                .iter()
+                .map(|&m| TinyAction::Draw(m))
+                .collect(),
             Node::Decide { actions, .. } => actions.clone(),
             Node::End { .. } => vec![],
         }
@@ -360,15 +461,29 @@ impl TinyGame {
     }
 
     /// Fill a profile from an outside strategy. `f` returns one weight per action.
-    pub fn profile_from(&self, mut f: impl FnMut(&Decision) -> Vec<f64>) -> Result<Profile, SolveError> {
+    pub fn profile_from(
+        &self,
+        mut f: impl FnMut(&Decision) -> Vec<f64>,
+    ) -> Result<Profile, SolveError> {
         let mut p = vec![0.0; self.train.borrow().sum.len()];
         for (n, node) in self.nodes.iter().enumerate() {
-            let Node::Decide { player, .. } = node else { continue };
+            let Node::Decide { player, .. } = node else {
+                continue;
+            };
             let info = &self.info[n];
             for (i, &(s, c)) in info.keys.iter().enumerate() {
-                let d = Decision { line: &self.lines[n], player: *player, dealt: self.combos[s as usize].cards, now: self.combos[c as usize].cards, actions: self.actions(n, i) };
+                let d = Decision {
+                    line: &self.lines[n],
+                    player: *player,
+                    dealt: self.combos[s as usize].cards,
+                    now: self.combos[c as usize].cards,
+                    actions: self.actions(n, i),
+                };
                 let w = f(&d);
-                if w.len() != d.actions.len() || w.iter().any(|x| !x.is_finite() || *x < 0.0) || w.iter().sum::<f64>() <= 0.0 {
+                if w.len() != d.actions.len()
+                    || w.iter().any(|x| !x.is_finite() || *x < 0.0)
+                    || w.iter().sum::<f64>() <= 0.0
+                {
                     return Err(SolveError::OtherActions(format!("at {:?}", d.line)));
                 }
                 normalise(&w, &mut p[info.off[i]..info.off[i + 1]]);
@@ -378,12 +493,26 @@ impl TinyGame {
     }
 
     /// Strategy of one decision, found by public line and the actor's cards.
-    pub fn strategy(&self, prof: &Profile, line: &[TinyAction], dealt: [Card; 4], now: [Card; 4]) -> Option<Vec<(TinyAction, f64)>> {
-        let n = (0..self.nodes.len()).find(|&n| self.lines[n] == line && matches!(self.nodes[n], Node::Decide { .. }))?;
+    pub fn strategy(
+        &self,
+        prof: &Profile,
+        line: &[TinyAction],
+        dealt: [Card; 4],
+        now: [Card; 4],
+    ) -> Option<Vec<(TinyAction, f64)>> {
+        let n = (0..self.nodes.len())
+            .find(|&n| self.lines[n] == line && matches!(self.nodes[n], Node::Decide { .. }))?;
         let (a, b) = (mask_of(&dealt), mask_of(&now));
         let info = &self.info[n];
-        let i = info.keys.iter().position(|&(s, c)| self.combos[s as usize].mask == a && self.combos[c as usize].mask == b)?;
-        Some(self.actions(n, i).into_iter().zip(prof.p[info.off[i]..info.off[i + 1]].iter().copied()).collect())
+        let i = info.keys.iter().position(|&(s, c)| {
+            self.combos[s as usize].mask == a && self.combos[c as usize].mask == b
+        })?;
+        Some(
+            self.actions(n, i)
+                .into_iter()
+                .zip(prof.p[info.off[i]..info.off[i + 1]].iter().copied())
+                .collect(),
+        )
     }
 
     /// Exact full-tree iterations (discounted CFR, alternating).
@@ -394,7 +523,8 @@ impl TinyGame {
             let ta = t.powf(1.5);
             {
                 let tr = self.train.get_mut();
-                (tr.pos, tr.avg, tr.weight, tr.plus) = (ta / (ta + 1.0), (t / (t + 1.0)).powi(2), 1.0, false);
+                (tr.pos, tr.avg, tr.weight, tr.plus) =
+                    (ta / (ta + 1.0), (t / (t + 1.0)).powi(2), 1.0, false);
             }
             self.pass();
         }
@@ -474,12 +604,22 @@ impl TinyGame {
                     .iter()
                     .zip(opp)
                     .map(|(h, &o)| {
-                        let r = self.combos[h.now[0] as usize].key.cmp(&self.combos[h.now[1] as usize].key) as i8 + 1;
+                        let r = self.combos[h.now[0] as usize]
+                            .key
+                            .cmp(&self.combos[h.now[1] as usize].key)
+                            as i8
+                            + 1;
                         sign * pay[r as usize] * h.w * o
                     })
                     .collect()
             }
-            Node::Decide { player, stage, children, draw, .. } => {
+            Node::Decide {
+                player,
+                stage,
+                children,
+                draw,
+                ..
+            } => {
                 let info = &self.info[node];
                 let hs = &self.stages[*stage];
                 let base = info.off[0];
@@ -502,7 +642,11 @@ impl TinyGame {
                 let mut v = vec![0.0; hs.len()];
                 let mut q = vec![0.0; len];
                 let mut child_vals: Vec<Vec<f64>> = Vec::new();
-                let keep = if matches!(mode, Mode::Train) && *draw { self.train.borrow().keep.get(*stage + 1).cloned() } else { None };
+                let keep = if matches!(mode, Mode::Train) && *draw {
+                    self.train.borrow().keep.get(*stage + 1).cloned()
+                } else {
+                    None
+                };
 
                 for (c, &child) in children.iter().enumerate() {
                     // Map each child history to (parent history, action, chance scale).
@@ -515,7 +659,13 @@ impl TinyGame {
                                 let scale = match (&keep, live) {
                                     (_, false) => 0.0,
                                     (None, true) => 1.0,
-                                    (Some(k), true) => if k[j] { h.outs as f64 } else { 0.0 },
+                                    (Some(k), true) => {
+                                        if k[j] {
+                                            h.outs as f64
+                                        } else {
+                                            0.0
+                                        }
+                                    }
                                 };
                                 (h.parent as usize, h.act as usize, scale)
                             })
@@ -575,7 +725,9 @@ impl TinyGame {
                         })
                         .collect();
                     if !*draw {
-                        return (0..hs.len()).map(|i| child_vals[pick[info.of[i] as usize]][i]).collect();
+                        return (0..hs.len())
+                            .map(|i| child_vals[pick[info.of[i] as usize]][i])
+                            .collect();
                     }
                     // Draw actions of one count share a child, so walk the chosen ones again.
                     let mut out = vec![0.0; hs.len()];
@@ -585,8 +737,13 @@ impl TinyGame {
                             .iter()
                             .map(|h| {
                                 let i = h.parent as usize;
-                                let chosen = pick[info.of[i] as usize] == h.act as usize && info.draws[0][h.act as usize].count_ones() as usize == c;
-                                if chosen { opp[i] } else { 0.0 }
+                                let chosen = pick[info.of[i] as usize] == h.act as usize
+                                    && info.draws[0][h.act as usize].count_ones() as usize == c;
+                                if chosen {
+                                    opp[i]
+                                } else {
+                                    0.0
+                                }
                             })
                             .collect();
                         if r2.iter().any(|&x| x != 0.0) {
@@ -604,7 +761,15 @@ impl TinyGame {
                         reach[info.of[i] as usize] += own[i] * h.w;
                     }
                     let mut t = self.train.borrow_mut();
-                    let Train { regret, sum, pos, avg, weight, plus, .. } = &mut *t;
+                    let Train {
+                        regret,
+                        sum,
+                        pos,
+                        avg,
+                        weight,
+                        plus,
+                        ..
+                    } = &mut *t;
                     for k in 0..info.keys.len() {
                         let r = info.off[k]..info.off[k + 1];
                         let ev: f64 = r.clone().map(|x| sig[x - base] * q[x - base]).sum();
@@ -613,7 +778,8 @@ impl TinyGame {
                             if *plus {
                                 regret[x] = (regret[x] + d).max(0.0);
                             } else {
-                                regret[x] = regret[x] * if regret[x] > 0.0 { *pos } else { 0.5 } + d;
+                                regret[x] =
+                                    regret[x] * if regret[x] > 0.0 { *pos } else { 0.5 } + d;
                             }
                             sum[x] = sum[x] * *avg + reach[k] * sig[x - base] * *weight;
                         }
@@ -649,14 +815,26 @@ mod tests {
     }
 
     fn all_in_draw() -> TinySpec {
-        TinySpec { deck: cards("As2h3dKd5s6h7d8c4c9dQc"), deals: vec![(hand("5s6h7d8c"), hand("As2h3dKd"), 1.0)], stack: 10, max_draw: 1 }
+        TinySpec {
+            deck: cards("As2h3dKd5s6h7d8c4c9dQc"),
+            deals: vec![(hand("5s6h7d8c"), hand("As2h3dKd"), 1.0)],
+            stack: 10,
+            max_draw: 1,
+        }
     }
 
     #[test]
     fn all_in_draw_has_the_hand_computed_value() {
         let mut g = TinyGame::new(&all_in_draw()).unwrap();
         let h = hand("As2h3dKd");
-        let pat = g.profile_from(|d| d.actions.iter().map(|&a| (a == Draw(0)) as u8 as f64).collect()).unwrap();
+        let pat = g
+            .profile_from(|d| {
+                d.actions
+                    .iter()
+                    .map(|&a| (a == Draw(0)) as u8 as f64)
+                    .collect()
+            })
+            .unwrap();
         assert!((g.value_of(&pat) - 10.0).abs() < 1e-9);
         assert!((g.best_response(1, &pat) + 10.0 / 3.0).abs() < 1e-9);
         assert!((g.exploitability_of(&pat) - 10.0 / 3.0).abs() < 1e-9);
@@ -677,10 +855,16 @@ mod tests {
             let mut tot: HashMap<(u32, u8), f64> = HashMap::new();
             for h in &g.stages[s] {
                 let par = g.stages[s - 1][h.parent as usize];
-                let (a, b) = (g.combos[h.now[0] as usize].mask, g.combos[h.now[1] as usize].mask);
+                let (a, b) = (
+                    g.combos[h.now[0] as usize].mask,
+                    g.combos[h.now[1] as usize].mask,
+                );
                 assert_eq!(a & b, 0);
-                let thrown = (g.combos[h.start[0] as usize].mask | g.combos[h.start[1] as usize].mask) & !(a | b);
-                let drawn = (a | b) & !(g.combos[par.now[0] as usize].mask | g.combos[par.now[1] as usize].mask);
+                let thrown = (g.combos[h.start[0] as usize].mask
+                    | g.combos[h.start[1] as usize].mask)
+                    & !(a | b);
+                let drawn = (a | b)
+                    & !(g.combos[par.now[0] as usize].mask | g.combos[par.now[1] as usize].mask);
                 assert_eq!(drawn & par.dead, 0);
                 assert_eq!(drawn & thrown, 0);
                 *tot.entry((h.parent, h.act)).or_default() += h.w / par.w;
@@ -694,14 +878,31 @@ mod tests {
         let r0 = [("As2h3d4c", 1.0), ("KcKdKhKs", 1.0), ("5s6h7d8c", 0.5)];
         let r1 = [("7s8h9dTc", 1.0), ("Ah2c3s5c", 0.7), ("9s9hQcJc", 0.6)];
         let deck: Vec<Card> = r0.iter().chain(&r1).flat_map(|x| hand(x.0)).collect();
-        let mut g = TinyGame::new(&TinySpec { deck, deals: cross(&r0, &r1), stack: 50, max_draw: 0 }).unwrap();
+        let mut g = TinyGame::new(&TinySpec {
+            deck,
+            deals: cross(&r0, &r1),
+            stack: 50,
+            max_draw: 0,
+        })
+        .unwrap();
         g.iterate(1500);
-        let combos: Vec<Combo> = r0.iter().chain(&r1).map(|x| Combo::new(hand(x.0))).collect();
+        let combos: Vec<Combo> = r0
+            .iter()
+            .chain(&r1)
+            .map(|x| Combo::new(hand(x.0)))
+            .collect();
         let w: Vec<f64> = r0.iter().chain(&r1).map(|x| x.1).collect();
         let a: Vec<f64> = (0..6).map(|i| if i < 3 { w[i] } else { 0.0 }).collect();
         let b: Vec<f64> = (0..6).map(|i| if i >= 3 { w[i] } else { 0.0 }).collect();
-        let spot = LastRoundSpot { pot: 20.0, bet: 20.0, stack0: 40.0, stack1: 40.0, cap: None };
-        let mut lr = LastRound::build(Hands::new(combos), None, spot, 1, [0.0; 2], [a.clone(), b]).unwrap();
+        let spot = LastRoundSpot {
+            pot: 20.0,
+            bet: 20.0,
+            stack0: 40.0,
+            stack1: 40.0,
+            cap: None,
+        };
+        let mut lr =
+            LastRound::build(Hands::new(combos), None, spot, 1, [0.0; 2], [a.clone(), b]).unwrap();
         lr.iterate(1500);
         let ev = lr.root_ev().0;
         let want: f64 = (0..3).map(|i| a[i] * ev[i]).sum::<f64>() / a.iter().sum::<f64>();
@@ -724,10 +925,13 @@ mod tests {
                     node = lr.follow(&path).unwrap();
                 }
                 let s = lr.strategy_for(node, d.now).unwrap();
-                d.actions.iter().map(|&x| {
-                    let Bet(x) = x else { unreachable!() };
-                    s.iter().find(|y| y.0 == x).unwrap().1
-                }).collect()
+                d.actions
+                    .iter()
+                    .map(|&x| {
+                        let Bet(x) = x else { unreachable!() };
+                        s.iter().find(|y| y.0 == x).unwrap().1
+                    })
+                    .collect()
             })
             .unwrap();
         assert!((g.value_of(&prof) - want).abs() < 1e-4);
@@ -743,7 +947,9 @@ mod tests {
         let late = g.exploitability();
         assert!(late < early && late < 0.05, "{early} -> {late}");
         let prof = g.profile();
-        assert!((g.eval(0, Mode::Average(&prof.p)) + g.eval(1, Mode::Average(&prof.p))).abs() < 1e-9);
+        assert!(
+            (g.eval(0, Mode::Average(&prof.p)) + g.eval(1, Mode::Average(&prof.p))).abs() < 1e-9
+        );
         let line = [Bet(BetAction::Check), Bet(BetAction::Check)];
         let nuts = hand("As2h3d4c");
         assert!(freq(&g.strategy(&prof, &line, nuts, nuts).unwrap(), Draw(0)) > 0.95);
@@ -761,7 +967,10 @@ mod tests {
     fn best_response_matches_trying_every_pure_strategy() {
         let spec = TinySpec {
             deck: cards("As2h3dKd5s6h7d8c4c9dQc"),
-            deals: vec![(hand("5s6h7d8c"), hand("As2h3dKd"), 1.0), (hand("4c6h7d8c"), hand("As2h3dKd"), 2.0)],
+            deals: vec![
+                (hand("5s6h7d8c"), hand("As2h3dKd"), 1.0),
+                (hand("4c6h7d8c"), hand("As2h3dKd"), 2.0),
+            ],
             stack: 10,
             max_draw: 1,
         };
@@ -792,7 +1001,11 @@ mod tests {
         a.iterate_sampled(1500, &mut Rng::new(1));
         let mut b = TinyGame::new(&TinySpec::small()).unwrap();
         b.iterate(1);
-        assert!(a.exploitability() < 0.4 && a.exploitability() < b.exploitability(), "{}", a.exploitability());
+        assert!(
+            a.exploitability() < 0.4 && a.exploitability() < b.exploitability(),
+            "{}",
+            a.exploitability()
+        );
         let mut c = TinyGame::new(&TinySpec::small()).unwrap();
         c.iterate_sampled(1500, &mut Rng::new(1));
         assert_eq!(c.iterations(), 1500);

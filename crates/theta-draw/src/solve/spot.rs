@@ -4,7 +4,7 @@ use super::blueprint::Blueprint;
 use super::error::SolveError;
 use super::kinds::{kinds_with, Kinds};
 use super::pairs::Policy;
-use super::table::{bets, TableStrategy};
+use super::table::{bets, At, TableStrategy};
 use super::tree::{Act, Node};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Setup, Street};
@@ -72,7 +72,11 @@ impl Seat {
 }
 
 fn players(h: &Hand) -> Vec<Seat> {
-    (1..=h.n()).map(|i| (h.button() + i) % h.n()).filter(|&s| !h.folded(s)).map(|s| Seat::of(h, s)).collect()
+    (1..=h.n())
+        .map(|i| (h.button() + i) % h.n())
+        .filter(|&s| !h.folded(s))
+        .map(|s| Seat::of(h, s))
+        .collect()
 }
 
 #[derive(Clone, Debug)]
@@ -113,15 +117,27 @@ impl Blueprint {
             };
             range[q] = match choice {
                 Choice::Draw(n) => self.advance_as(node, &range[q], n, 0.0, DRAW_SAMPLES),
-                Choice::Bet(b) => self.bet_freq(node, b).ok_or(SolveError::NoSuchLine)?.iter().zip(&range[q]).map(|(f, r)| f * r).collect(),
+                Choice::Bet(b) => self
+                    .bet_freq(node, b)
+                    .ok_or(SolveError::NoSuchLine)?
+                    .iter()
+                    .zip(&range[q])
+                    .map(|(f, r)| f * r)
+                    .collect(),
             };
             if range[q].iter().sum::<f64>() <= 0.0 {
                 return Err(SolveError::NeverPlayed);
             }
             node = self.next(node, act).ok_or(SolveError::NoSuchLine)?;
         }
-        let Node::Decide { player, bets, .. } = &self.s.g.tree.nodes[node] else { return Err(SolveError::NotADecision) };
-        let choices: Vec<Choice> = if bets.is_empty() { (0..=self.s.g.spec.max_draw).map(Choice::Draw).collect() } else { bets.iter().map(|&b| Choice::Bet(b)).collect() };
+        let Node::Decide { player, bets, .. } = &self.s.g.tree.nodes[node] else {
+            return Err(SolveError::NotADecision);
+        };
+        let choices: Vec<Choice> = if bets.is_empty() {
+            (0..=self.s.g.spec.max_draw).map(Choice::Draw).collect()
+        } else {
+            bets.iter().map(|&b| Choice::Bet(b)).collect()
+        };
         let seat = h.actor().ok_or(SolveError::NotADecision)?;
         Ok(Spot {
             actor: Seat::of(&h, seat),
@@ -137,13 +153,20 @@ impl Blueprint {
 
     fn unseen(&self, node: usize, range: &[f64]) -> f64 {
         let total: f64 = range.iter().sum();
-        let lost: f64 = range.iter().enumerate().filter(|x| *x.1 > 0.0 && !self.s.seen(&self.s.g.here(node, x.0 as u32, 0))).map(|x| x.1).sum();
+        let lost: f64 = range
+            .iter()
+            .enumerate()
+            .filter(|x| *x.1 > 0.0 && !self.s.seen(&self.s.g.here(node, x.0 as u32, 0)))
+            .map(|x| x.1)
+            .sum();
         lost / total
     }
 
     fn rows(&self, node: usize, range: &[f64], choices: &[Choice]) -> Vec<Row> {
         let all = combos();
-        let mut by_strength: Vec<u32> = (0..all.len() as u32).filter(|&i| range[i as usize] > 0.0).collect();
+        let mut by_strength: Vec<u32> = (0..all.len() as u32)
+            .filter(|&i| range[i as usize] > 0.0)
+            .collect();
         by_strength.sort_by_key(|&i| all[i as usize].key);
         let total: f64 = range.iter().sum();
         by_strength
@@ -157,12 +180,20 @@ impl Blueprint {
                     weight += w;
                     for (a, p) in self.s.policy(&here)[..here.n].iter().enumerate() {
                         // A draw's menu lists the cards to throw; the choices go by their number.
-                        let to = if here.nbets == 0 { here.menu[a].count_ones() as usize } else { a };
+                        let to = if here.nbets == 0 {
+                            here.menu[a].count_ones() as usize
+                        } else {
+                            a
+                        };
                         chances[to] += w * *p as f64;
                     }
                 }
                 chances.iter_mut().for_each(|c| *c /= weight);
-                Row { live: live(all[hands[0] as usize].cards), weight: weight / total, chances }
+                Row {
+                    live: live(all[hands[0] as usize].cards),
+                    weight: weight / total,
+                    chances,
+                }
             })
             .collect()
     }
@@ -177,9 +208,13 @@ impl TableStrategy {
         let mut range = vec![kinds.share.clone(); h.n()];
         for &choice in line {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
-            let (choices, rows) = self.here(&h, &kinds)?;
+            let (choices, At { chances: rows, .. }) = self.here(&h, &kinds)?;
             let at = choices.iter().position(|&c| c == choice);
-            let took: Vec<f32> = rows.iter().enumerate().map(|(x, s)| s * range[seat][x % k]).collect();
+            let took: Vec<f32> = rows
+                .iter()
+                .enumerate()
+                .map(|(x, s)| s * range[seat][x % k])
+                .collect();
             range[seat] = match choice {
                 Choice::Bet(b) => {
                     h.bet(b)?;
@@ -200,15 +235,29 @@ impl TableStrategy {
             range[seat].iter_mut().for_each(|x| *x /= sum);
         }
         let seat = h.actor().ok_or(SolveError::NotADecision)?;
-        let (choices, rows) = self.here(&h, &kinds)?;
+        let (
+            choices,
+            At {
+                chances: rows,
+                seen,
+            },
+        ) = self.here(&h, &kinds)?;
         let drawing = matches!(choices[0], Choice::Draw(_));
         let counts = &kinds.count[h.street().draws_left()];
         // Kinds of one strength hold the same live cards and differ in the draw they are offered.
         let mut one = vec![0usize; k];
-        kinds.labels.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i);
+        kinds
+            .labels
+            .of
+            .iter()
+            .enumerate()
+            .for_each(|(i, &kind)| one[kind as usize] = i);
         let of: Vec<usize> = (0..k).filter(|&i| range[seat][i] > 0.0).collect();
         let key = |i: usize| combos()[one[i]].key;
-        let unseen = of.iter().filter(|&&i| !self.seen(&h, i)).map(|&i| range[seat][i] as f64).sum();
+        let unseen = of
+            .iter()
+            .filter(|&&i| !seen[i])
+            .fold(0.0, |sum, &i| sum + range[seat][i] as f64);
         let rows = of
             .chunk_by(|&a, &b| key(a) == key(b))
             .map(|same| {
@@ -217,11 +266,16 @@ impl TableStrategy {
                     let w = range[seat][i] as f64;
                     weight += w;
                     for a in 0..rows.len() / k {
-                        chances[if drawing { a * counts[i] as usize } else { a }] += w * rows[a * k + i] as f64;
+                        chances[if drawing { a * counts[i] as usize } else { a }] +=
+                            w * rows[a * k + i] as f64;
                     }
                 }
                 chances.iter_mut().for_each(|c| *c /= weight);
-                Row { live: live(combos()[one[same[0]]].cards), weight, chances }
+                Row {
+                    live: live(combos()[one[same[0]]].cards),
+                    weight,
+                    chances,
+                }
             })
             .collect();
         Ok(Spot {
@@ -238,17 +292,24 @@ impl TableStrategy {
 
     /// The choices of the player to act, and what every kind does: a row of kinds per bet, or for standing pat and
     /// for drawing.
-    fn here(&self, h: &Hand, kinds: &Kinds) -> Result<(Vec<Choice>, Vec<f32>), SolveError> {
+    fn here(&self, h: &Hand, kinds: &Kinds) -> Result<(Vec<Choice>, At), SolveError> {
         let bets = bets(h, &self.spec);
-        let rows = self.rows_at(h, kinds).ok_or(SolveError::NeverPlayed)?;
-        let choices = if bets.is_empty() { (0..=self.spec.max_draw).map(Choice::Draw).collect() } else { bets.into_iter().map(Choice::Bet).collect() };
+        let rows = self.rows_at(h, kinds)?.ok_or(SolveError::NeverPlayed)?;
+        let choices = if bets.is_empty() {
+            (0..=self.spec.max_draw).map(Choice::Draw).collect()
+        } else {
+            bets.into_iter().map(Choice::Bet).collect()
+        };
         Ok((choices, rows))
     }
 }
 
 fn live(cards: [u8; 4]) -> Vec<u8> {
     let mask = evaluate(cards).live;
-    let mut ranks: Vec<u8> = (0..4).filter(|i| mask & (1 << i) != 0).map(|i| ace_low(cards[i])).collect();
+    let mut ranks: Vec<u8> = (0..4)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| ace_low(cards[i]))
+        .collect();
     ranks.sort_unstable_by(|a, b| b.cmp(a));
     ranks
 }
@@ -264,37 +325,71 @@ mod tests {
     #[test]
     fn the_first_spot_has_every_hand_dealt() {
         let s = small().spot(&[]).unwrap();
-        assert_eq!((s.actor, &s.players[..]), (Seat::Button, &[Seat::BigBlind, Seat::Button][..]));
+        assert_eq!(
+            (s.actor, &s.players[..]),
+            (Seat::Button, &[Seat::BigBlind, Seat::Button][..])
+        );
         assert_eq!((s.pot, s.to_call, s.rows.len()), (15, 5, 1092));
         assert_eq!(s.choices, [Fold, Call, Raise].map(Choice::Bet));
         // 17,160 of 270,725 hands are dealt as a Badugi.
-        let four: f64 = s.rows.iter().filter(|r| r.live.len() == 4).map(|r| r.weight).sum();
+        let four: f64 = s
+            .rows
+            .iter()
+            .filter(|r| r.live.len() == 4)
+            .map(|r| r.weight)
+            .sum();
         assert!((four - 17_160.0 / 270_725.0).abs() < 1e-9);
         assert_eq!(s.rows.last().unwrap().live, [4, 3, 2, 1]);
-        assert!(s.rows.iter().all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
+        assert!(s
+            .rows
+            .iter()
+            .all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
     }
 
     #[test]
     fn a_range_narrows_along_the_line() {
         let b = small();
         let open = b.spot(&[]).unwrap();
-        let drew = b.spot(&[Choice::Bet(Raise), Choice::Bet(Call), Choice::Draw(1)]).unwrap();
+        let drew = b
+            .spot(&[Choice::Bet(Raise), Choice::Bet(Call), Choice::Draw(1)])
+            .unwrap();
         assert_eq!(drew.actor, Seat::Button);
         assert_eq!(drew.choices.len(), 4);
         // The button's range at its draw is what it raised.
         let raised: f64 = open.rows.iter().map(|r| r.weight * r.chances[2]).sum();
-        let of = |s: &Spot| s.rows.iter().find(|r| r.live == [13, 12, 11, 10]).map_or(0.0, |r| r.weight);
-        let want = open.rows.iter().find(|r| r.live == [13, 12, 11, 10]).map(|r| r.weight * r.chances[2] / raised).unwrap();
+        let of = |s: &Spot| {
+            s.rows
+                .iter()
+                .find(|r| r.live == [13, 12, 11, 10])
+                .map_or(0.0, |r| r.weight)
+        };
+        let want = open
+            .rows
+            .iter()
+            .find(|r| r.live == [13, 12, 11, 10])
+            .map(|r| r.weight * r.chances[2] / raised)
+            .unwrap();
         assert!((of(&drew) - want).abs() < 1e-6);
     }
 
     #[test]
     fn a_line_that_cannot_be_is_refused() {
         let b = small();
-        assert!(matches!(b.spot(&[Choice::Bet(Check)]), Err(SolveError::Rules(RuleError::IllegalBet(Check)))));
-        assert!(matches!(b.spot(&[Choice::Draw(1)]), Err(SolveError::Rules(RuleError::NotDrawing))));
-        assert!(matches!(b.spot(&[Choice::Bet(Fold)]), Err(SolveError::NotADecision)));
-        assert!(b.spot(&[Choice::Bet(Call), Choice::Bet(Check), Choice::Draw(4)]).is_err());
+        assert!(matches!(
+            b.spot(&[Choice::Bet(Check)]),
+            Err(SolveError::Rules(RuleError::IllegalBet(Check)))
+        ));
+        assert!(matches!(
+            b.spot(&[Choice::Draw(1)]),
+            Err(SolveError::Rules(RuleError::NotDrawing))
+        ));
+        assert!(matches!(
+            b.spot(&[Choice::Bet(Fold)]),
+            Err(SolveError::NotADecision)
+        ));
+        assert!(b
+            .spot(&[Choice::Bet(Call), Choice::Bet(Check), Choice::Draw(4)])
+            .is_err());
     }
 
     #[test]
@@ -303,17 +398,39 @@ mod tests {
         t.train(40, 2);
         let b = t.strategy();
         let s = b.spot(&[]).unwrap();
-        assert_eq!((s.actor, &s.players[..]), (Seat::Button, &[Seat::SmallBlind, Seat::BigBlind, Seat::Button][..]));
+        assert_eq!(
+            (s.actor, &s.players[..]),
+            (
+                Seat::Button,
+                &[Seat::SmallBlind, Seat::BigBlind, Seat::Button][..]
+            )
+        );
         assert_eq!((s.pot, s.to_call, s.rows.len()), (15, 10, 1092));
-        let four: f64 = s.rows.iter().filter(|r| r.live.len() == 4).map(|r| r.weight).sum();
+        let four: f64 = s
+            .rows
+            .iter()
+            .filter(|r| r.live.len() == 4)
+            .map(|r| r.weight)
+            .sum();
         assert!((four - 17_160.0 / 270_725.0).abs() < 1e-5);
-        assert!(s.rows.iter().all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
+        assert!(s
+            .rows
+            .iter()
+            .all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
         // The button out of it, the blinds draw: the small blind first.
-        let s = b.spot(&[Choice::Bet(Fold), Choice::Bet(Call), Choice::Bet(Check)]).unwrap();
+        let s = b
+            .spot(&[Choice::Bet(Fold), Choice::Bet(Call), Choice::Bet(Check)])
+            .unwrap();
         assert_eq!((s.actor, s.players.len(), s.pot), (Seat::SmallBlind, 2, 20));
         assert_eq!(s.choices.len(), 4);
-        assert!(s.rows.iter().all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
+        assert!(s
+            .rows
+            .iter()
+            .all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
         // Of six seats.
-        assert_eq!((0..6).map(|p| Seat::at(p, 6).word()).collect::<Vec<_>>(), ["BTN", "SB", "BB", "LJ", "HJ", "CO"]);
+        assert_eq!(
+            (0..6).map(|p| Seat::at(p, 6).word()).collect::<Vec<_>>(),
+            ["BTN", "SB", "BB", "LJ", "HJ", "CO"]
+        );
     }
 }

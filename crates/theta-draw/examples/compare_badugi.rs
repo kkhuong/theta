@@ -11,7 +11,8 @@ use theta_draw::solve::table::{play, Player};
 /// A strategy of either way of training.
 fn read(path: &str) -> Result<Blueprint, BlueprintError> {
     let bytes = std::fs::read(path).map_err(|e| BlueprintError::File(e.into()))?;
-    Blueprint::from_bytes(SamplerSpec::long_training(PLAY_STACK, 1), &bytes).or_else(|_| Blueprint::from_bytes(SamplerSpec::whole_ranges(PLAY_STACK, 1), &bytes))
+    Blueprint::from_bytes(SamplerSpec::long_training(PLAY_STACK, 1), &bytes)
+        .or_else(|_| Blueprint::from_bytes(SamplerSpec::whole_ranges(PLAY_STACK, 1), &bytes))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,10 +39,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (sum, squares, lost)
     };
     let parts: Vec<_> = std::thread::scope(|sc| {
-        let hs: Vec<_> = (0..threads).map(|t| { let part = &part; sc.spawn(move || part(t)) }).collect();
-        hs.into_iter().map(|h| h.join().expect("a match thread")).collect()
+        let hs: Vec<_> = (0..threads)
+            .map(|t| {
+                let part = &part;
+                sc.spawn(move || part(t))
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| h.join().expect("a match thread"))
+            .collect()
     });
-    let (sum, squares, lost) = parts.iter().fold((0.0, 0.0, 0), |s, x| (s.0 + x.0, s.1 + x.1, s.2 + x.2));
+    let (sum, squares, lost) = parts
+        .iter()
+        .fold((0.0, 0.0, 0), |s, x| (s.0 + x.0, s.1 + x.1, s.2 + x.2));
     let n = hands as f64;
     let mean = sum / n;
     println!("A ({} passes) wins {mean:.3} ± {:.3} chips a hand from B ({} passes), {hands} deals, {lost} decisions without an answer", a.passes(), ((squares / n - mean * mean) / n).sqrt(), b.passes());

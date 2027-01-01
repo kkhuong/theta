@@ -5,7 +5,7 @@ use super::pairs::second_choice;
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{par_fill, Rng};
 use crate::hands::{combo_index, combos};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use theta_cards::cards::Card;
 
 /// Factors kept of the table of card clashes. 96 follow the table seven times as closely and grade no better
@@ -17,6 +17,15 @@ pub(super) const RANK: usize = 32;
 pub(super) const NEVER: f32 = 1e-15;
 
 /// Groups of hands that share every row, and what the solver needs to know about them.
+/// Chance that hands of two kinds share no card, as `RANK` factors per kind: the sum of `left[i] * right[j]` over the
+/// factors.
+pub(super) struct Meets {
+    pub left: Vec<[f32; RANK]>,
+    pub right: Vec<[f32; RANK]>,
+    /// The chance that two hands of the same kind share no card.
+    itself: Vec<f32>,
+}
+
 pub(super) struct Kinds {
     pub labels: Arc<Labels>,
     /// Share of random hands in each kind.
@@ -24,12 +33,8 @@ pub(super) struct Kinds {
     pub runs: Vec<Run>,
     /// Cards thrown by the draw beside standing pat, per draws left; 0 when there is none.
     pub count: [Vec<u8>; 4],
-    /// Chance that hands of two kinds share no card, as `RANK` factors per kind: the sum of
-    /// `left[i] * right[j]` over the factors.
-    pub left: Vec<[f32; RANK]>,
-    pub right: Vec<[f32; RANK]>,
-    /// The chance that two hands of the same kind share no card.
-    itself: Vec<f32>,
+    /// Counted when first asked for: it takes seconds, and reading a strategy does without.
+    meets: OnceLock<Meets>,
     /// Per draws left, the kinds that draw leads to, for every kind.
     pub draws: [Vec<Vec<(u16, f32)>>; 4],
 }
@@ -55,7 +60,10 @@ fn runs(key: &[u32]) -> Vec<Run> {
         at = kinds.end;
         match out.last_mut() {
             Some(r) if !r.tied && g.len() == 1 => r.kinds.end = at,
-            _ => out.push(Run { kinds, tied: g.len() > 1 }),
+            _ => out.push(Run {
+                kinds,
+                tied: g.len() > 1,
+            }),
         }
     }
     out
@@ -78,7 +86,13 @@ impl Labels {
         let cl = Classes::get();
         let second: Vec<[u8; 4]> = par_fill(cl.count(), [0u8; 4], |k| {
             let i = cl.rep[k] as usize;
-            [0, 1, 2, 3].map(|left| if left == 0 { 0 } else { second_choice(i, left, max_draw) })
+            [0, 1, 2, 3].map(|left| {
+                if left == 0 {
+                    0
+                } else {
+                    second_choice(i, left, max_draw)
+                }
+            })
         });
         Self::with(second)
     }
@@ -87,13 +101,25 @@ impl Labels {
     pub fn with(second: Vec<[u8; 4]>) -> Labels {
         let all = combos();
         let cl = Classes::get();
-        let label = |k: usize| (all[cl.rep[k] as usize].key, second[k].map(|m| m.count_ones() as u8));
+        let label = |k: usize| {
+            (
+                all[cl.rep[k] as usize].key,
+                second[k].map(|m| m.count_ones() as u8),
+            )
+        };
         let mut labels: Vec<_> = (0..cl.count()).map(label).collect();
         labels.sort_unstable();
         labels.dedup();
-        let of_class: Vec<u16> = (0..cl.count()).map(|k| labels.binary_search(&label(k)).unwrap() as u16).collect();
+        let of_class: Vec<u16> = (0..cl.count())
+            .map(|k| labels.binary_search(&label(k)).unwrap() as u16)
+            .collect();
         let of = cl.spread(&of_class);
-        Labels { second, labels, of_class, of }
+        Labels {
+            second,
+            labels,
+            of_class,
+            of,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -122,31 +148,43 @@ impl Kinds {
     /// For every kind, the weight of a range that shares no card with it.
     pub fn clear(&self, r: &[f32]) -> Vec<f32> {
         let mut out = vec![0f32; self.len()];
-        against_all(&total(r, &self.right), &self.left, &mut out);
+        let m = self.meets();
+        against_all(&total(r, &m.right), &m.left, &mut out);
         out
     }
 
     /// Every kind held against a range.
     pub fn against(&self, r: &[f32]) -> Met {
         let (mut win, mut tie) = (vec![0f32; self.len()], vec![0f32; self.len()]);
+        let m = self.meets();
         let mut w = [0f32; RANK];
         for run in &self.runs {
             let at = run.kinds.clone();
             if run.tied {
-                let gain = total(&r[at.clone()], &self.right[at.clone()]);
-                against_all(&w, &self.left[at.clone()], &mut win[at.clone()]);
-                against_all(&gain, &self.left[at.clone()], &mut tie[at]);
+                let gain = total(&r[at.clone()], &m.right[at.clone()]);
+                against_all(&w, &m.left[at.clone()], &mut win[at.clone()]);
+                against_all(&gain, &m.left[at.clone()], &mut tie[at]);
                 w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
             } else {
-                climb(&mut w, &r[at.clone()], &self.right[at.clone()], &self.left[at.clone()], &mut win[at.clone()]);
+                climb(
+                    &mut w,
+                    &r[at.clone()],
+                    &m.right[at.clone()],
+                    &m.left[at.clone()],
+                    &mut win[at.clone()],
+                );
                 // Alone at its strength, a kind ties with itself.
-                for ((t, r), x) in tie[at.clone()].iter_mut().zip(&r[at.clone()]).zip(&self.itself[at]) {
+                for ((t, r), x) in tie[at.clone()]
+                    .iter_mut()
+                    .zip(&r[at.clone()])
+                    .zip(&m.itself[at])
+                {
                     *t = r * x;
                 }
             }
         }
         let mut all = vec![0f32; self.len()];
-        against_all(&w, &self.left, &mut all);
+        against_all(&w, &m.left, &mut all);
         Met { win, tie, all }
     }
 
@@ -154,20 +192,39 @@ impl Kinds {
     /// it against the opponents' cards of now: `clear` is the chance of each kind to share none with them. The draw
     /// cannot change that chance, as new cards come from a deck without the opponents' cards. So the values are
     /// averaged over the hands such a deck gives.
-    pub fn before_draw(&self, out: &mut [f32], left: usize, count: u8, after: &[f32], clear: &[f32]) {
-        for (i, o) in out.iter_mut().enumerate().filter(|x| self.count[left][x.0] == count) {
+    pub fn before_draw(
+        &self,
+        out: &mut [f32],
+        left: usize,
+        count: u8,
+        after: &[f32],
+        clear: &[f32],
+    ) {
+        for (i, o) in out
+            .iter_mut()
+            .enumerate()
+            .filter(|x| self.count[left][x.0] == count)
+        {
             let (mut value, mut met) = (0f32, 0f32);
             for &(j, p) in &self.draws[left][i] {
                 value += p * after[j as usize];
                 met += p * clear[j as usize];
             }
-            *o = if met > 0.0 { value * clear[i] / met } else { 0.0 };
+            *o = if met > 0.0 {
+                value * clear[i] / met
+            } else {
+                0.0
+            };
         }
     }
 
     /// The same when the opponent draws: `before` and `after` are each kind's chances to share no card with them.
     pub fn still_held(&self, v: &mut [f32], before: &[f32], after: &[f32]) {
-        v.iter_mut().zip(before).zip(after).filter(|x| *x.1 > 0.0).for_each(|((v, b), a)| *v *= b / a);
+        v.iter_mut()
+            .zip(before)
+            .zip(after)
+            .filter(|x| *x.1 > 0.0)
+            .for_each(|((v, b), a)| *v *= b / a);
     }
 
     /// The part of a range that throws `count` cards, still holding them. `took`: the range times its strategy,
@@ -177,7 +234,11 @@ impl Kinds {
         if count == 0 {
             return took[..k].to_vec();
         }
-        took[k..].iter().zip(&self.count[left]).map(|(w, &c)| if c == count { *w } else { 0.0 }).collect()
+        took[k..]
+            .iter()
+            .zip(&self.count[left])
+            .map(|(w, &c)| if c == count { *w } else { 0.0 })
+            .collect()
     }
 
     /// A range that threw `count` cards, after the replacements.
@@ -194,16 +255,78 @@ impl Kinds {
 
     #[cfg(test)]
     pub fn meet(&self, i: usize, j: usize) -> f32 {
-        self.left[i].iter().zip(&self.right[j]).map(|(x, y)| x * y).sum()
+        self.meets().left[i]
+            .iter()
+            .zip(&self.meets().right[j])
+            .map(|(x, y)| x * y)
+            .sum()
     }
 
     pub fn len(&self) -> usize {
         self.share.len()
     }
 
+    pub fn meets(&self) -> &Meets {
+        self.meets.get_or_init(|| Meets::count(&self.labels))
+    }
+
     pub fn new(made: Arc<Labels>) -> Kinds {
         let (all, cl) = (combos(), Classes::get());
-        let Labels { second, labels, of_class, of } = &*made;
+        let Labels {
+            second,
+            labels,
+            of_class,
+            of,
+        } = &*made;
+        let n = labels.len();
+        let mut size = vec![0f64; n];
+        of.iter().for_each(|&k| size[k as usize] += 1.0);
+
+        let draws = [0usize, 1, 2, 3].map(|left| {
+            if left == 0 {
+                return vec![];
+            }
+            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| {
+                after_draw(all[cl.rep[k] as usize].cards, second[k][left], of, n)
+            });
+            let mut dense = vec![vec![0f64; n]; n];
+            for (k, r) in rows.iter().enumerate() {
+                let i = of_class[k] as usize;
+                for &(j, p) in r {
+                    dense[i][j as usize] += p as f64 * cl.size[k] as f64 / size[i];
+                }
+            }
+            dense
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .enumerate()
+                        .filter(|x| *x.1 > 0.0)
+                        .map(|(j, &p)| (j as u16, p as f32))
+                        .collect()
+                })
+                .collect()
+        });
+        Kinds {
+            labels: made.clone(),
+            meets: OnceLock::new(),
+            share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
+            runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
+            count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
+            draws,
+        }
+    }
+}
+
+impl Meets {
+    fn count(made: &Labels) -> Meets {
+        let (all, cl) = (combos(), Classes::get());
+        let Labels {
+            labels,
+            of_class,
+            of,
+            ..
+        } = made;
         let n = labels.len();
         let mut size = vec![0f64; n];
         of.iter().for_each(|&k| size[k as usize] += 1.0);
@@ -224,32 +347,14 @@ impl Kinds {
                 *x += cl.size[k] as f64 * c as f64;
             }
         }
-        let meet: Vec<f64> = (0..n * n).map(|x| meet[x] / (size[x / n] * size[x % n])).collect();
+        let meet: Vec<f64> = (0..n * n)
+            .map(|x| meet[x] / (size[x / n] * size[x % n]))
+            .collect();
         let (left, right) = factor(&meet, n);
-
-        let draws = [0usize, 1, 2, 3].map(|left| {
-            if left == 0 {
-                return vec![];
-            }
-            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], of, n));
-            let mut dense = vec![vec![0f64; n]; n];
-            for (k, r) in rows.iter().enumerate() {
-                let i = of_class[k] as usize;
-                for &(j, p) in r {
-                    dense[i][j as usize] += p as f64 * cl.size[k] as f64 / size[i];
-                }
-            }
-            dense.iter().map(|r| r.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(j, &p)| (j as u16, p as f32)).collect()).collect()
-        });
-        Kinds {
-            labels: made.clone(),
+        Meets {
             itself: left.iter().zip(&right).map(|(x, y)| dot(x, y)).collect(),
-            share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
-            runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
-            count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
             left,
             right,
-            draws,
         }
     }
 }
@@ -266,7 +371,9 @@ fn factor(m: &[f64], n: usize) -> (Vec<[f32; RANK]>, Vec<[f32; RANK]>) {
         })
     };
     let mut rng = Rng::new(1);
-    let mut q: Vec<[f64; RANK]> = (0..n).map(|_| [0; RANK].map(|_| rng.unit() - 0.5)).collect();
+    let mut q: Vec<[f64; RANK]> = (0..n)
+        .map(|_| [0; RANK].map(|_| rng.unit() - 0.5))
+        .collect();
     for _ in 0..30 {
         // Repeated multiplication turns the columns towards the directions that matter most.
         q = times(&q);
@@ -277,7 +384,12 @@ fn factor(m: &[f64], n: usize) -> (Vec<[f32; RANK]>, Vec<[f32; RANK]>) {
                     q.iter_mut().for_each(|r| r[c] -= d * r[b]);
                 }
             }
-            let len = q.iter().map(|r| r[c] * r[c]).sum::<f64>().sqrt().max(1e-300);
+            let len = q
+                .iter()
+                .map(|r| r[c] * r[c])
+                .sum::<f64>()
+                .sqrt()
+                .max(1e-300);
             q.iter_mut().for_each(|r| r[c] /= len);
         }
     }
@@ -291,7 +403,9 @@ fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)
     let live: Vec<Card> = (0..52).filter(|c| !hole.contains(c)).collect();
     let mut hits = vec![0u32; n];
     fn fill(x: &mut [Card; 4], slots: &[usize], live: &[Card], hit: &mut impl FnMut([Card; 4])) {
-        let Some((&s, rest)) = slots.split_first() else { return hit(*x) };
+        let Some((&s, rest)) = slots.split_first() else {
+            return hit(*x);
+        };
         for (i, &c) in live.iter().enumerate() {
             x[s] = c;
             fill(x, rest, &live[i + 1..], hit);
@@ -302,7 +416,11 @@ fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)
         hits[of[combo_index(x)] as usize] += 1;
         total += 1;
     });
-    hits.iter().enumerate().filter(|x| *x.1 > 0).map(|(j, &c)| (j as u16, c as f32 / total as f32)).collect()
+    hits.iter()
+        .enumerate()
+        .filter(|x| *x.1 > 0)
+        .map(|(j, &c)| (j as u16, c as f32 / total as f32))
+        .collect()
 }
 
 /// The kinds for one draw limit, counted once per process.
@@ -369,7 +487,13 @@ pub(super) fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]
 
 /// Kinds each alone at their strength, weakest first: what each beats.
 #[inline(never)]
-fn climb(w: &mut [f32; RANK], r: &[f32], right: &[[f32; RANK]], left: &[[f32; RANK]], win: &mut [f32]) {
+fn climb(
+    w: &mut [f32; RANK],
+    r: &[f32],
+    right: &[[f32; RANK]],
+    left: &[[f32; RANK]],
+    win: &mut [f32],
+) {
     for (((&r, y), x), o) in r.iter().zip(right).zip(left).zip(win) {
         *o = dot(x, w);
         if r != 0.0 {
@@ -381,10 +505,22 @@ fn climb(w: &mut [f32; RANK], r: &[f32], right: &[[f32; RANK]], left: &[[f32; RA
 /// Kinds each alone at their strength: stop losing to one, take its own value while tied with itself, then start
 /// winning against it.
 #[inline(never)]
-pub(super) fn sweep(w: &mut [f32; RANK], shown: &[f32], right: &[[f32; RANK]], left: &[[f32; RANK]], out: &mut [f32]) {
+pub(super) fn sweep(
+    w: &mut [f32; RANK],
+    shown: &[f32],
+    right: &[[f32; RANK]],
+    left: &[[f32; RANK]],
+    out: &mut [f32],
+) {
     for (((&s, r), x), o) in shown.iter().zip(right).zip(left).zip(out) {
         let mut lanes = [0f32; 8];
-        for ((w, r), x) in w.as_chunks_mut::<8>().0.iter_mut().zip(r.as_chunks::<8>().0).zip(x.as_chunks::<8>().0) {
+        for ((w, r), x) in w
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(r.as_chunks::<8>().0)
+            .zip(x.as_chunks::<8>().0)
+        {
             for l in 0..8 {
                 let gain = s * r[l];
                 let tie = w[l] + gain;
@@ -395,7 +531,6 @@ pub(super) fn sweep(w: &mut [f32; RANK], shown: &[f32], right: &[[f32; RANK]], l
         *o = lanes.iter().sum();
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -408,20 +543,33 @@ mod tests {
         let k = kinds(3);
         // An opponent who holds low cards, and may throw some.
         let n = k.len();
-        let range: Vec<f32> = k.share.iter().enumerate().map(|(i, s)| if i % 3 == 0 { s * i as f32 } else { 0.0 }).collect();
+        let range: Vec<f32> = k
+            .share
+            .iter()
+            .enumerate()
+            .map(|(i, s)| if i % 3 == 0 { s * i as f32 } else { 0.0 })
+            .collect();
         let held = k.clear(&range);
         for left in 1..4 {
             for count in 1..4u8 {
                 let mut before = vec![f32::NAN; n];
                 k.before_draw(&mut before, left, count, &held, &held);
                 for i in (0..n).filter(|&i| k.count[left][i] == count) {
-                    assert!((before[i] - held[i]).abs() <= 1e-4 * held[i].abs(), "kind {i}: {} for {}", before[i], held[i]);
+                    assert!(
+                        (before[i] - held[i]).abs() <= 1e-4 * held[i].abs(),
+                        "kind {i}: {} for {}",
+                        before[i],
+                        held[i]
+                    );
                 }
                 let part = k.sent(&[vec![0f32; n], range.clone()].concat(), left, count);
                 let (before, after) = (k.clear(&part), k.clear(&k.replaced(&part, left, count)));
                 let mut v = after.clone();
                 k.still_held(&mut v, &before, &after);
-                assert!(v.iter().zip(&before).all(|(v, b)| (v - b).abs() <= 1e-4 * b.abs()));
+                assert!(v
+                    .iter()
+                    .zip(&before)
+                    .all(|(v, b)| (v - b).abs() <= 1e-4 * b.abs()));
             }
         }
     }
@@ -431,7 +579,11 @@ mod tests {
     fn kinds_are_the_same_on_every_computer() {
         let l = Labels::new(3);
         let sum = |bytes: Vec<u8>| super::super::blueprint::checksum(&bytes);
-        let got = (l.labels.len(), sum(l.second.iter().flatten().copied().collect()), sum(l.of.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        let got = (
+            l.labels.len(),
+            sum(l.second.iter().flatten().copied().collect()),
+            sum(l.of.iter().flat_map(|x| x.to_le_bytes()).collect()),
+        );
         assert_eq!(got, (1145, 12697504736197508521, 9040845413311772268));
     }
 }

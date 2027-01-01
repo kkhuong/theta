@@ -43,15 +43,32 @@ impl Slots {
         let [a, b, c, d] = cards;
         Self {
             card: cards,
-            pair: [pair_id(a, b), pair_id(a, c), pair_id(a, d), pair_id(b, c), pair_id(b, d), pair_id(c, d)],
-            triple: [triple_id(a, b, c), triple_id(a, b, d), triple_id(a, c, d), triple_id(b, c, d)],
+            pair: [
+                pair_id(a, b),
+                pair_id(a, c),
+                pair_id(a, d),
+                pair_id(b, c),
+                pair_id(b, d),
+                pair_id(c, d),
+            ],
+            triple: [
+                triple_id(a, b, c),
+                triple_id(a, b, d),
+                triple_id(a, c, d),
+                triple_id(b, c, d),
+            ],
         }
     }
 }
 
 impl Tables {
     fn empty() -> Self {
-        Self { total: 0.0, card: [0.0; 52], pair: vec![0.0; PAIRS], triple: vec![0.0; TRIPLES] }
+        Self {
+            total: 0.0,
+            card: [0.0; 52],
+            pair: vec![0.0; PAIRS],
+            triple: vec![0.0; TRIPLES],
+        }
     }
 
     #[inline]
@@ -126,13 +143,25 @@ impl Kernel {
         }
         let slots: Vec<Slots> = combos.iter().map(|c| Slots::new(c.cards)).collect();
         let sorted = order.iter().map(|&i| slots[i as usize]).collect();
-        Self { slots, order, sorted, groups, leaf: Leaf::Exact }
+        Self {
+            slots,
+            order,
+            sorted,
+            groups,
+            leaf: Leaf::Exact,
+        }
     }
 
     /// Same kernel with the approximate leaf for streets that still have draws to come.
     pub fn with_expected(&self, score: Vec<f64>, slope: f64) -> Self {
         assert_eq!(score.len(), self.slots.len());
-        Self { slots: self.slots.clone(), order: Vec::new(), sorted: Vec::new(), groups: Vec::new(), leaf: Leaf::Expected { score, slope } }
+        Self {
+            slots: self.slots.clone(),
+            order: Vec::new(),
+            sorted: Vec::new(),
+            groups: Vec::new(),
+            leaf: Leaf::Expected { score, slope },
+        }
     }
 
     fn table(&self, reach: &[f64]) -> Tables {
@@ -209,7 +238,8 @@ impl Kernel {
                     for k in lo..hi {
                         let s = &self.sorted[k];
                         // win - lose = win + (win + tie) - compat
-                        out[self.order[k] as usize] = half * (win[k] + seen.mass(s, r[k]) - all.mass(s, r[k]));
+                        out[self.order[k] as usize] =
+                            half * (win[k] + seen.mass(s, r[k]) - all.mass(s, r[k]));
                     }
                 }
             }
@@ -226,11 +256,20 @@ pub fn masses(combos: &[Combo], reach: &[f64]) -> Vec<f64> {
 
 /// Showdown values per hand: winner nets `half`, loser nets `-half`, split nets 0.
 #[cfg(test)]
-pub fn showdown(combos: &[Combo], reach0: &[f64], reach1: &[f64], half: f64) -> (Vec<f64>, Vec<f64>) {
+pub fn showdown(
+    combos: &[Combo],
+    reach0: &[f64],
+    reach1: &[f64],
+    half: f64,
+) -> (Vec<f64>, Vec<f64>) {
     let k = Kernel::new(combos);
     let one = |opp: &[f64]| -> Vec<f64> {
         let m = k.masses(opp);
-        k.showdown_sums(opp, half).into_iter().zip(m).map(|(v, m)| if m > 0.0 { v / m } else { 0.0 }).collect()
+        k.showdown_sums(opp, half)
+            .into_iter()
+            .zip(m)
+            .map(|(v, m)| if m > 0.0 { v / m } else { 0.0 })
+            .collect()
     };
     (one(reach1), one(reach0))
 }
@@ -262,7 +301,12 @@ pub fn brute_mass(combos: &[Combo], hero: usize, reach: &[f64]) -> f64 {
 }
 
 #[cfg(test)]
-pub fn brute_showdown(combos: &[Combo], reach0: &[f64], reach1: &[f64], half: f64) -> (Vec<f64>, Vec<f64>) {
+pub fn brute_showdown(
+    combos: &[Combo],
+    reach0: &[f64],
+    reach1: &[f64],
+    half: f64,
+) -> (Vec<f64>, Vec<f64>) {
     let n = combos.len();
     let mut v0 = vec![0.0; n];
     let mut v1 = vec![0.0; n];
@@ -323,7 +367,9 @@ mod tests {
     fn expected_leaf_matches_brute_force() {
         let combos = sample_combos(120);
         let n = combos.len();
-        let score: Vec<f64> = (0..n).map(|i| ((i * 37) % 101) as f64 / 50.0 - 1.0).collect();
+        let score: Vec<f64> = (0..n)
+            .map(|i| ((i * 37) % 101) as f64 / 50.0 - 1.0)
+            .collect();
         let opp: Vec<f64> = (0..n).map(|i| (i % 4) as f64 * 0.5).collect();
         let k = Kernel::new(&combos).with_expected(score.clone(), 0.8);
         let got = k.showdown_sums(&opp, 3.0);
@@ -346,7 +392,11 @@ mod tests {
         for hero in (0..combos.len()).step_by(9000) {
             let (w, _t, l, mass) = brute_wdl(&combos, hero, &reach);
             let want = if mass > 0.0 { (w - l) / mass } else { 0.0 };
-            assert!((ie[hero] - want).abs() < 1e-8, "hero {hero}: {} vs {want}", ie[hero]);
+            assert!(
+                (ie[hero] - want).abs() < 1e-8,
+                "hero {hero}: {} vs {want}",
+                ie[hero]
+            );
         }
     }
 }

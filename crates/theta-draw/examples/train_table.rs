@@ -16,9 +16,17 @@ const STEP: u64 = 20;
 
 fn main() -> Result<(), BlueprintError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [out, hours, players, rest @ ..] = &args[..] else { usage() };
-    let (Ok(hours), Ok(players)) = (hours.parse::<f64>(), players.parse::<usize>()) else { usage() };
-    let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().unwrap_or_else(|_| usage()));
+    let [out, hours, players, rest @ ..] = &args[..] else {
+        usage()
+    };
+    let (Ok(hours), Ok(players)) = (hours.parse::<f64>(), players.parse::<usize>()) else {
+        usage()
+    };
+    let threads = rest
+        .first()
+        .map_or_else(theta_runtime::resources::threads, |t| {
+            t.parse().unwrap_or_else(|_| usage())
+        });
     let spec = match rest.get(1).map(|b| b.parse()) {
         None => TableSpec::kept(players),
         Some(Ok(big_blinds)) => TableSpec::kept_with(players, big_blinds),
@@ -27,7 +35,11 @@ fn main() -> Result<(), BlueprintError> {
     let out = PathBuf::from(out);
     std::fs::create_dir_all(&out).map_err(|e| BlueprintError::File(e.into()))?;
     let state = out.join("state.bin");
-    let mut trainer = if state.exists() { TableTrainer::resume(spec, &state)? } else { TableTrainer::new(spec)? };
+    let mut trainer = if state.exists() {
+        TableTrainer::resume(spec, &state)?
+    } else {
+        TableTrainer::new(spec)?
+    };
     println!("from {} passes, {threads} threads", trainer.passes());
     let (start, mut saved) = (Instant::now(), Instant::now());
     let end = Duration::from_secs_f64(hours * 3600.0);
@@ -36,7 +48,12 @@ fn main() -> Result<(), BlueprintError> {
         if over || saved.elapsed() >= SAVE_EVERY {
             // A full disk must not end hours of training: it goes on, and tries again at the next turn.
             match save(&trainer, &out) {
-                Ok(()) => println!("{} passes, {} views after {:.0} min", trainer.passes(), trainer.views(), start.elapsed().as_secs_f64() / 60.0),
+                Ok(()) => println!(
+                    "{} passes, {} views after {:.0} min",
+                    trainer.passes(),
+                    trainer.views(),
+                    start.elapsed().as_secs_f64() / 60.0
+                ),
                 Err(e) if over => return Err(e),
                 Err(e) => println!("not saved at {} passes: {e}", trainer.passes()),
             }

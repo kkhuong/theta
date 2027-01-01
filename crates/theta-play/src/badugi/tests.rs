@@ -8,7 +8,10 @@ fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);
-        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: true,
+        };
         Arc::new(Blueprint::train(Method::Pairs, spec, 40_000, 4, |_| {}).unwrap())
     })
     .clone()
@@ -28,7 +31,14 @@ fn a_review_judges_by_value() {
     let taken = |act, dead, opp: Vec<f32>| {
         let ones = vec![1.0; combos().len()];
         let g = for_hand(&hand, Hands::all(), None, [ones.clone(), ones], Some(4)).unwrap();
-        Taken { street: Street::Draw3, hole, dead, act: Act::Bet(act), judge: Judge::Round(Arc::new(g), vec![]), opp }
+        Taken {
+            street: Street::Draw3,
+            hole,
+            dead,
+            act: Act::Bet(act),
+            judge: Judge::Round(Arc::new(g), vec![]),
+            opp,
+        }
     };
     let fold = review_one(&taken(BetAction::Fold, 0, vec![1.0; combos().len()]), 1, 1);
     assert!(fold.options[0].1 > 0.1, "{fold:?}");
@@ -43,8 +53,12 @@ fn a_review_judges_by_value() {
     assert!(call(theta_cards::cards::mask_of(&[h("Ah2s3c4d")[0]])) > call(0) + 5.0);
 }
 
-
-const QUICK: Budget = Budget { last_iters: 4, street_iters: 4, max_bets: 3, review_samples: 200 };
+const QUICK: Budget = Budget {
+    last_iters: 4,
+    street_iters: 4,
+    max_bets: 3,
+    review_samples: 200,
+};
 
 fn blue(seed: u64) -> HuPlay {
     HuPlay::open(seed, QUICK, Source::Fixed(small())).unwrap()
@@ -90,7 +104,13 @@ fn blueprint_bot_plays_its_strategy_from_both_seats() {
         let mut g = blue(seed);
         g.human_bet(BetAction::Fold).unwrap();
         g.deal_next().unwrap();
-        let first = g.log.iter().rev().find(|l| l.starts_with("Bot:")).unwrap().clone();
+        let first = g
+            .log
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("Bot:"))
+            .unwrap()
+            .clone();
         let a = BetAction::parse(first.trim_start_matches("Bot: ").trim_end_matches('.')).unwrap();
         let st = b.strategy(0, g.hand.hole(1)).unwrap();
         assert!(st.iter().any(|x| x.0 == Act::Bet(a) && x.1 > 0.0));
@@ -135,7 +155,8 @@ fn reduced_solves_play_out() {
 #[test]
 fn review_marks_a_folded_monster() {
     let mut g = blue(2);
-    g.hand.set_hole(0, theta_cards::badugi::parse_hand("As2h3d4c").unwrap());
+    g.hand
+        .set_hole(0, theta_cards::badugi::parse_hand("As2h3d4c").unwrap());
     g.human_bet(BetAction::Fold).unwrap();
     let r = g.review().unwrap();
     assert_eq!(r[0].options[0].2, -5.0);
@@ -148,7 +169,12 @@ fn passive(g: &mut HuPlay) {
         let m = g.hint.unwrap();
         g.human_draw(m).unwrap();
     } else {
-        g.human_bet(if v.legal.contains(&BetAction::Check) { BetAction::Check } else { BetAction::Call }).unwrap();
+        g.human_bet(if v.legal.contains(&BetAction::Check) {
+            BetAction::Check
+        } else {
+            BetAction::Call
+        })
+        .unwrap();
     }
 }
 
@@ -162,7 +188,10 @@ fn finish(g: &mut HuPlay) {
         let s = g.solved.as_ref();
         if !v.drawing {
             let s = s.expect("a solve for this round");
-            assert_eq!(s.game.actor_at(s.game.follow(&s.line).unwrap()), Some(g.human));
+            assert_eq!(
+                s.game.actor_at(s.game.follow(&s.line).unwrap()),
+                Some(g.human)
+            );
         } else {
             assert!(v.draw_hint.is_some());
         }
@@ -189,12 +218,18 @@ fn the_human_keeps_the_seat_and_every_hand_starts_alike() {
 fn bot_answers_the_action_taken() {
     let mut g = HuPlay::with_budget(2, QUICK).unwrap();
     let s = g.solved.as_ref().unwrap();
-    assert_eq!(s.game.actions(s.game.root()), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
+    assert_eq!(
+        s.game.actions(s.game.root()),
+        [BetAction::Fold, BetAction::Call, BetAction::Raise]
+    );
     g.bet(BetAction::Raise).unwrap();
     let s = g.solved.as_ref().unwrap();
     let node = s.game.follow(&s.line).unwrap();
     assert_eq!(s.game.actor_at(node), Some(1));
-    assert_eq!(s.game.actions(node), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
+    assert_eq!(
+        s.game.actions(node),
+        [BetAction::Fold, BetAction::Call, BetAction::Raise]
+    );
 }
 
 #[test]
@@ -225,8 +260,16 @@ fn blueprint_against_quick() {
             _ => std::thread::sleep(std::time::Duration::from_secs(5)),
         }
     };
-    let budget = Budget { last_iters: 20, street_iters: 20, max_bets: 4, review_samples: 1 };
-    let hands: u32 = std::env::var("HANDS").ok().and_then(|x| x.parse().ok()).unwrap_or(200);
+    let budget = Budget {
+        last_iters: 20,
+        street_iters: 20,
+        max_bets: 4,
+        review_samples: 1,
+    };
+    let hands: u32 = std::env::var("HANDS")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(200);
     let run = |w: u32| -> Vec<f64> {
         let mut g = HuPlay::with_budget(9 + w as u64, budget).unwrap();
         g.reduced = true;
@@ -250,10 +293,17 @@ fn blueprint_against_quick() {
                     match st.map(|st| sample(&mut g.rng, &st)) {
                         Some(Act::Bet(a)) => g.bet(a).unwrap(),
                         Some(Act::Draw(m)) => g.draw(m).unwrap(),
-                        None if g.hand.phase() == Phase::Drawing => g.draw(g.hint.unwrap()).unwrap(),
+                        None if g.hand.phase() == Phase::Drawing => {
+                            g.draw(g.hint.unwrap()).unwrap()
+                        }
                         None => {
                             let l = g.hand.legal_bets();
-                            g.bet(if l.contains(&BetAction::Check) { BetAction::Check } else { BetAction::Call }).unwrap();
+                            g.bet(if l.contains(&BetAction::Check) {
+                                BetAction::Check
+                            } else {
+                                BetAction::Call
+                            })
+                            .unwrap();
                         }
                     }
                     g.advance().unwrap();
@@ -292,7 +342,12 @@ fn play_timing() {
             let v = g.view();
             if t.elapsed().as_millis() > 200 {
                 let e = v.last_exploitability.map(|e| 100.0 * e / v.last_pot);
-                eprintln!("  {:?} -> {} ({} iterations, {e:?}% pot)", t.elapsed(), v.street, v.last_iterations);
+                eprintln!(
+                    "  {:?} -> {} ({} iterations, {e:?}% pot)",
+                    t.elapsed(),
+                    v.street,
+                    v.last_iterations
+                );
             }
         }
         g.deal_next().unwrap();

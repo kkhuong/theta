@@ -1,8 +1,8 @@
 //! What a session shows: plain values for whoever draws the table.
 
+use super::bot::BotKind;
 use theta_cards::badugi::{evaluate, hand_text};
 use theta_cards::cards::Card;
-use super::bot::BotKind;
 use theta_draw::rules::{BetAction, Phase, Street};
 
 #[derive(Clone, Debug)]
@@ -15,7 +15,12 @@ pub struct HandView {
 
 pub(super) fn cards_view(cards: [Card; 4]) -> HandView {
     let h = evaluate(cards);
-    HandView { cards: hand_text(cards), name: h.name(), size: h.size, live: h.live }
+    HandView {
+        cards: hand_text(cards),
+        name: h.name(),
+        size: h.size,
+        live: h.live,
+    }
 }
 
 #[derive(Clone, Debug)]

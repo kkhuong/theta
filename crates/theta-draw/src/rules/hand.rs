@@ -97,7 +97,13 @@ pub enum BetAction {
 }
 
 impl BetAction {
-    pub const ALL: [BetAction; 5] = [BetAction::Fold, BetAction::Check, BetAction::Call, BetAction::Bet, BetAction::Raise];
+    pub const ALL: [BetAction; 5] = [
+        BetAction::Fold,
+        BetAction::Check,
+        BetAction::Call,
+        BetAction::Bet,
+        BetAction::Raise,
+    ];
 
     pub fn word(self) -> &'static str {
         match self {
@@ -235,9 +241,16 @@ impl Hand {
             return Err(RuleError::NoSuchButton(setup.button));
         }
         if setup.players_left_in_event < n {
-            return Err(RuleError::EventTooSmall { left: setup.players_left_in_event, seated: n });
+            return Err(RuleError::EventTooSmall {
+                left: setup.players_left_in_event,
+                seated: n,
+            });
         }
-        let (sb, bb) = if n == 2 { (setup.button, (setup.button + 1) % n) } else { ((setup.button + 1) % n, (setup.button + 2) % n) };
+        let (sb, bb) = if n == 2 {
+            (setup.button, (setup.button + 1) % n)
+        } else {
+            ((setup.button + 1) % n, (setup.button + 2) % n)
+        };
         let mut hand = Hand {
             n,
             button: setup.button,
@@ -460,7 +473,9 @@ impl Hand {
         if self.street_put[seat] + self.stacks[seat] <= self.bet_to {
             return false;
         }
-        let covered = (0..self.n).any(|o| o != seat && self.can_act(o) && self.street_put[o] + self.stacks[o] > self.bet_to);
+        let covered = (0..self.n).any(|o| {
+            o != seat && self.can_act(o) && self.street_put[o] + self.stacks[o] > self.bet_to
+        });
         if !covered {
             return false;
         }
@@ -530,12 +545,19 @@ impl Hand {
         // One player left with chips and nothing to call: nobody can bet into an all-in.
         if actors.len() == 1 {
             let s = actors[0];
-            let most = live.iter().filter(|&&o| o != s).map(|&o| self.street_put[o]).max().unwrap_or(0);
+            let most = live
+                .iter()
+                .filter(|&&o| o != s)
+                .map(|&o| self.street_put[o])
+                .max()
+                .unwrap_or(0);
             if self.street_put[s] >= most {
                 return true;
             }
         }
-        actors.iter().all(|&s| self.acted[s] && self.street_put[s] == self.bet_to)
+        actors
+            .iter()
+            .all(|&s| self.acted[s] && self.street_put[s] == self.bet_to)
     }
 
     fn advance_betting(&mut self) -> Result<(), RuleError> {
@@ -625,7 +647,10 @@ impl Hand {
             }
             s = self.next_from(s);
         }
-        let mut need: usize = order.iter().map(|&p| self.pending[p].unwrap_or(0).count_ones() as usize).sum();
+        let mut need: usize = order
+            .iter()
+            .map(|&p| self.pending[p].unwrap_or(0).count_ones() as usize)
+            .sum();
         self.deck.burn(need + 1)?;
         for p in order {
             let mask = self.pending[p].unwrap_or(0);
@@ -692,8 +717,10 @@ impl Hand {
             }
             let best = best.unwrap();
             // Compare strength only: tied hands can use different card slots.
-            let mut winners: Vec<usize> =
-                eligible.into_iter().filter(|&s| evaluate(self.hole[s]).cmp(&best) == std::cmp::Ordering::Equal).collect();
+            let mut winners: Vec<usize> = eligible
+                .into_iter()
+                .filter(|&s| evaluate(self.hole[s]).cmp(&best) == std::cmp::Ordering::Equal)
+                .collect();
             // The odd chip goes to the first winner left of the button.
             winners.sort_by_key(|&s| (s + self.n - self.button - 1) % self.n);
             let share = amount / winners.len() as u32;
@@ -728,7 +755,9 @@ pub(crate) fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize
         let slice = level - prev;
         let payers = contrib.iter().filter(|&&c| c >= level).count() as u32;
         let amount = slice * payers;
-        let eligible: Vec<usize> = (0..contrib.len()).filter(|&s| !folded[s] && contrib[s] >= level).collect();
+        let eligible: Vec<usize> = (0..contrib.len())
+            .filter(|&s| !folded[s] && contrib[s] >= level)
+            .collect();
         pots.push((amount, eligible));
         prev = level;
     }
@@ -772,10 +801,16 @@ mod tests {
 
     #[test]
     fn an_all_in_of_less_than_half_a_bet_does_not_reopen_the_betting() {
-        assert_eq!(short_raise(13).legal_bets(), [BetAction::Fold, BetAction::Call]);
+        assert_eq!(
+            short_raise(13).legal_bets(),
+            [BetAction::Fold, BetAction::Call]
+        );
         assert_eq!(short_raise(13).bets_made(), 1);
         let mut h = short_raise(16);
-        assert_eq!(h.legal_bets(), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
+        assert_eq!(
+            h.legal_bets(),
+            [BetAction::Fold, BetAction::Call, BetAction::Raise]
+        );
         assert_eq!(h.bets_made(), 2);
         h.bet(BetAction::Raise).unwrap();
         // It stood for the bet to 20, so the next one is to 30.
@@ -811,7 +846,12 @@ mod tests {
                     continue;
                 }
                 let free = h.legal_bets().contains(&BetAction::Check);
-                h.bet(if free { BetAction::Check } else { BetAction::Call }).unwrap();
+                h.bet(if free {
+                    BetAction::Check
+                } else {
+                    BetAction::Call
+                })
+                .unwrap();
             }
             let all = (0..8).flat_map(|s| h.hole(s)).fold(0u64, |m, c| m | 1 << c);
             assert_eq!(all.count_ones(), 32);
@@ -852,7 +892,11 @@ mod tests {
         assert_eq!(h.phase(), Phase::Drawing);
         let first = h.actor().unwrap();
         h.draw(0).unwrap();
-        assert_eq!(h.phase(), Phase::Drawing, "the other player still has to draw");
+        assert_eq!(
+            h.phase(),
+            Phase::Drawing,
+            "the other player still has to draw"
+        );
         assert_ne!(h.actor(), Some(first));
         h.draw(0).unwrap();
         assert_eq!(h.phase(), Phase::Betting);
@@ -866,7 +910,11 @@ mod tests {
         let left = h.cards_left();
         let held = [h.hole(0), h.hole(1)];
         h.draw(0).unwrap();
-        assert_eq!(h.cards_left(), left, "no burn until both players have acted");
+        assert_eq!(
+            h.cards_left(),
+            left,
+            "no burn until both players have acted"
+        );
         assert_eq!([h.hole(0), h.hole(1)], held);
         h.draw(0).unwrap();
         assert_eq!(h.cards_left(), left - 1);
@@ -881,7 +929,11 @@ mod tests {
         let first = h.actor().unwrap();
         let before = h.hole(first);
         h.draw(1).unwrap();
-        assert_eq!(h.hole(first), before, "replacements wait until the other player draws");
+        assert_eq!(
+            h.hole(first),
+            before,
+            "replacements wait until the other player draws"
+        );
         assert_eq!(h.cards_left(), left);
         let burn = h.next_card().unwrap();
         h.draw(1).unwrap();

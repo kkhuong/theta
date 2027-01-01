@@ -14,7 +14,9 @@ pub fn file(players: usize) -> String {
 
 /// Table sizes `folder` has a file for.
 fn sizes_in(folder: &Path) -> Vec<usize> {
-    (2..=MAX_PLAYERS).filter(|&n| folder.join(file(n)).is_file()).collect()
+    (2..=MAX_PLAYERS)
+        .filter(|&n| folder.join(file(n)).is_file())
+        .collect()
 }
 
 /// Table sizes there is a strategy for.
@@ -29,7 +31,9 @@ pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
     if let Some(s) = read.iter().find(|s| s.0 == players) {
         return Some(s.1.clone());
     }
-    let s = Arc::new(TableStrategy::open(TableSpec::kept(players), &folder()?.join(file(players))).ok()?);
+    let s = Arc::new(
+        TableStrategy::open_filed(TableSpec::kept(players), &folder()?.join(file(players))).ok()?,
+    );
     read.push((players, s.clone()));
     Some(s)
 }
@@ -46,5 +50,42 @@ mod tests {
             std::fs::write(dir.path().join(file(n)), b"").unwrap();
         }
         assert_eq!(sizes_in(dir.path()), [2, 3, 5]);
+    }
+
+    /// How long a strategy takes to open and its first decisions to read. FILE, PLAYERS.
+    #[test]
+    #[ignore = "needs a trained file"]
+    fn opening_times() {
+        use crate::rules::BetAction::{Call, Fold, Raise};
+        use crate::solve::spot::Choice::{Bet, Draw};
+        let players: usize = std::env::var("PLAYERS").unwrap().parse().unwrap();
+        let at = std::time::Instant::now();
+        let s = TableStrategy::open_filed(
+            TableSpec::kept(players),
+            Path::new(&std::env::var("FILE").unwrap()),
+        )
+        .unwrap();
+        eprintln!("opened in {:?}, {} passes", at.elapsed(), s.passes());
+        let mut line = vec![Bet(Fold); players - 3];
+        for next in [
+            None,
+            Some(Bet(Raise)),
+            Some(Bet(Fold)),
+            Some(Bet(Call)),
+            Some(Draw(1)),
+            Some(Draw(0)),
+        ] {
+            line.extend(next);
+            let at = std::time::Instant::now();
+            let spot = s.spot(&line).unwrap();
+            eprintln!(
+                "{} {} {:?}: {:.1}% unseen, {:?}",
+                spot.actor.word(),
+                spot.street.word(),
+                at.elapsed(),
+                100.0 * spot.unseen,
+                spot.players.iter().map(|p| p.word()).collect::<Vec<_>>()
+            );
+        }
     }
 }

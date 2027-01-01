@@ -56,7 +56,12 @@ impl Strategy {
             at.push(end);
             end += groups * width(n, g.spec.max_draw);
         }
-        Self { groups, at, chances: vec![UNSEEN; end], g }
+        Self {
+            groups,
+            at,
+            chances: vec![UNSEEN; end],
+            g,
+        }
     }
 
     /// An empty strategy of the game of `spec`.
@@ -81,7 +86,9 @@ impl Strategy {
     /// Keep the weights `w` of the actions of `h`, in any scale.
     pub(super) fn keep(&mut self, h: &Here, w: &[f32]) {
         let sum: f32 = w.iter().sum();
-        let Some((at, n)) = self.place(h).filter(|_| sum > 0.0) else { return };
+        let Some((at, n)) = self.place(h).filter(|_| sum > 0.0) else {
+            return;
+        };
         // Of a draw only the second weight is kept: the other is the rest.
         for (o, x) in self.chances[at..at + n].iter_mut().zip(&w[w.len() - n..]) {
             *o = (ONE * x / sum).round() as u8;
@@ -89,7 +96,8 @@ impl Strategy {
     }
 
     pub(super) fn seen(&self, h: &Here) -> bool {
-        self.place(h).is_none_or(|(at, _)| self.chances[at] != UNSEEN)
+        self.place(h)
+            .is_none_or(|(at, _)| self.chances[at] != UNSEEN)
     }
 
     pub(super) fn bytes(&self) -> &[u8] {
@@ -117,14 +125,18 @@ fn width(n: &Node, max_draw: u8) -> usize {
 impl Policy for Strategy {
     fn policy(&self, h: &Here) -> [f32; 16] {
         let mut out = [1.0 / h.n as f32; 16];
-        let Some((at, n)) = self.place(h).filter(|p| self.chances[p.0] != UNSEEN) else { return out };
+        let Some((at, n)) = self.place(h).filter(|p| self.chances[p.0] != UNSEEN) else {
+            return out;
+        };
         let c = &self.chances[at..at + n];
         if h.nbets == 0 {
             out[1] = c[0] as f32 / ONE;
             out[0] = 1.0 - out[1];
         } else {
             let sum: f32 = c.iter().map(|&x| x as f32).sum();
-            out.iter_mut().zip(c).for_each(|(o, &x)| *o = x as f32 / sum);
+            out.iter_mut()
+                .zip(c)
+                .for_each(|(o, &x)| *o = x as f32 / sum);
         }
         out
     }

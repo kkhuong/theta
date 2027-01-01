@@ -15,8 +15,8 @@ use super::error::SolveError;
 use super::strategy::{Strategy, Trainer};
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{candidates, DrawTable, Rng};
-use crate::rules::{BetAction, Hand, Setup, Stakes};
 use crate::hands::{combo_index, combos};
+use crate::rules::{BetAction, Hand, Setup, Stakes};
 use crate::solve::tree::{draw_masks, skip_to, Act, Memory, Node, Tree};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -119,7 +119,16 @@ impl SamplerSpec {
             max_draw: 3,
             max_bets: 4,
             menu: Menu::Two,
-            cuts: Cuts { merge: Some(Memory::default()), sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, groups: Grouping::Strength { buckets: 200, by_draw: true } },
+            cuts: Cuts {
+                merge: Some(Memory::default()),
+                sample_draws_from: 2,
+                prune_after: 500_000,
+                prune_below: 5000.0,
+                groups: Grouping::Strength {
+                    buckets: 200,
+                    by_draw: true,
+                },
+            },
             tie_twins: true,
             recall: Recall::Current,
             max_rows: 30_000_000,
@@ -138,7 +147,10 @@ impl SamplerSpec {
     /// there is time to learn it.
     pub fn long_training(stack: u32, seed: u64) -> Self {
         let mut spec = Self::whole_ranges(stack, seed);
-        spec.cuts.merge = Some(Memory { bettor: true, older_draw: false });
+        spec.cuts.merge = Some(Memory {
+            bettor: true,
+            older_draw: false,
+        });
         spec
     }
 }
@@ -193,15 +205,30 @@ impl Here {
     /// The decision a stored row of a grouped two-choice game belongs to, and its number of actions. The menu has
     /// the right number of cards, not the right ones.
     fn of_row(g: &Game, key: Key) -> Option<(Here, usize)> {
-        let Node::Decide { player, bets, .. } = &g.tree.nodes[key.0 as usize] else { return None };
+        let Node::Decide { player, bets, .. } = &g.tree.nodes[key.0 as usize] else {
+            return None;
+        };
         let mut menu = [0u8; 16];
         let mut n = bets.len();
         if bets.is_empty() {
             let offered = (key.1 as usize % OFFERS) >> 1;
             n = if offered == 0 { 1 } else { 2 };
-            menu[1] = if offered == 0 { 0 } else { (2u8 << offered.trailing_zeros()) - 1 };
+            menu[1] = if offered == 0 {
+                0
+            } else {
+                (2u8 << offered.trailing_zeros()) - 1
+            };
         }
-        Some((Here { q: *player, nbets: bets.len(), n, menu, key }, n))
+        Some((
+            Here {
+                q: *player,
+                nbets: bets.len(),
+                n,
+                menu,
+                key,
+            },
+            n,
+        ))
     }
 }
 
@@ -242,7 +269,9 @@ impl Table {
         &mut self.data[off..off + 2 * n]
     }
     pub(super) fn get(&self, key: Key, n: usize) -> Option<&[f32]> {
-        self.rows.get(&key).map(|&o| &self.data[o as usize..o as usize + 2 * n])
+        self.rows
+            .get(&key)
+            .map(|&o| &self.data[o as usize..o as usize + 2 * n])
     }
     /// Each row's regrets become its average strategy, worth `chips` per unit of the row's
     /// own visit weight, and its strategy sums are cleared.
@@ -335,7 +364,11 @@ fn capped_best(i: usize, left: usize, max: u8) -> u8 {
         return best;
     }
     let by = t.by_count(i, left);
-    (1..=max as usize).rev().filter_map(|k| by.get(k).copied().flatten()).next().unwrap_or(0)
+    (1..=max as usize)
+        .rev()
+        .filter_map(|k| by.get(k).copied().flatten())
+        .next()
+        .unwrap_or(0)
 }
 
 /// The draw offered beside standing pat. A hand the table keeps pat may still draw its
@@ -352,7 +385,9 @@ pub(crate) fn second_choice(i: usize, left: usize, max: u8) -> u8 {
 
 fn symmetric(r: &[f64]) -> bool {
     let c = Classes::get();
-    r.iter().zip(&c.of).all(|(&w, &k)| (w - r[c.rep[k as usize] as usize]).abs() <= 1e-9 * (1.0 + w.abs()))
+    r.iter()
+        .zip(&c.of)
+        .all(|(&w, &k)| (w - r[c.rep[k as usize] as usize]).abs() <= 1e-9 * (1.0 + w.abs()))
 }
 
 /// Equal-weight buckets of table score over the hands that reach each round.
@@ -363,10 +398,20 @@ pub(crate) fn make_buckets(k: u32, split: bool) -> Vec<Vec<u16>> {
     let mut r = vec![1.0; n];
     for left in (0..4).rev() {
         let mut order: Vec<u32> = (0..n as u32).collect();
-        order.sort_by(|&a, &b| t.at(a as usize, left).1.total_cmp(&t.at(b as usize, left).1));
+        order.sort_by(|&a, &b| {
+            t.at(a as usize, left)
+                .1
+                .total_cmp(&t.at(b as usize, left).1)
+        });
         let total: f64 = r.iter().sum();
         let mut b = vec![0u16; n];
-        let group = |i: u32| if split { t.at(i as usize, left).0.count_ones() as usize } else { 0 };
+        let group = |i: u32| {
+            if split {
+                t.at(i as usize, left).0.count_ones() as usize
+            } else {
+                0
+            }
+        };
         let mut mass = [0.0; 5];
         for (i, &w) in r.iter().enumerate() {
             mass[group(i as u32)] += w;
@@ -392,7 +437,11 @@ pub(crate) fn make_buckets(k: u32, split: bool) -> Vec<Vec<u16>> {
             let mut acc = 0.0;
             for &i in order.iter().filter(|&&i| group(i) == g) {
                 let w = r[i as usize];
-                let at = if size[g] == 0 { 0 } else { base + (((acc + w / 2.0) / mass[g] * size[g] as f64) as u32).min(size[g] - 1) };
+                let at = if size[g] == 0 {
+                    0
+                } else {
+                    base + (((acc + w / 2.0) / mass[g] * size[g] as f64) as u32).min(size[g] - 1)
+                };
                 b[i as usize] = at.min(k - 1) as u16;
                 acc += w;
             }
@@ -410,7 +459,10 @@ impl Sampler {
     pub fn new(spec: SamplerSpec) -> Result<Self, SolveError> {
         let least = spec.stakes.big_blind();
         if spec.stack < least {
-            return Err(SolveError::StackTooShort { stack: spec.stack, least });
+            return Err(SolveError::StackTooShort {
+                stack: spec.stack,
+                least,
+            });
         }
         let mut setup = Setup::heads_up(1);
         setup.stacks = vec![spec.stack; 2];
@@ -431,7 +483,11 @@ impl Sampler {
             crate::rules::Street::Draw2 => 1,
             crate::rules::Street::Draw3 => 0,
         };
-        spec.stack = seats.iter().map(|&s| h.stacks()[s] + h.contrib(s)).min().unwrap();
+        spec.stack = seats
+            .iter()
+            .map(|&s| h.stacks()[s] + h.contrib(s))
+            .min()
+            .unwrap();
         let dead_share = crate::solve::tree::dead_money(&h) as f64 / 2.0;
         let deck = mask_of(&spec.deck);
         if deck.count_ones() as usize != spec.deck.len() {
@@ -442,7 +498,10 @@ impl Sampler {
         }
         let need = 8 + spec.draws as usize * (1 + 2 * spec.max_draw as usize);
         if spec.deck.len() < need {
-            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need });
+            return Err(SolveError::DeckTooShort {
+                cards: spec.deck.len(),
+                need,
+            });
         }
         let even = match &spec.deals {
             Deals::Random => true,
@@ -453,7 +512,9 @@ impl Sampler {
             return Err(SolveError::TwinsNotAlike);
         }
         let too_many = matches!(spec.cuts.groups, Grouping::Strength { buckets, .. } if buckets == 0 || buckets > 60_000);
-        if too_many || spec.cuts.groups != Grouping::Every && !matches!(spec.menu, Menu::Two | Menu::Near) {
+        if too_many
+            || spec.cuts.groups != Grouping::Every && !matches!(spec.menu, Menu::Two | Menu::Near)
+        {
             return Err(SolveError::GroupsNeedShortMenu);
         }
         let mut cum = Vec::new();
@@ -464,20 +525,43 @@ impl Sampler {
             }
             for (r, c) in r.iter().zip([&mut cum, &mut cum1]) {
                 if r.len() != combos().len() {
-                    return Err(SolveError::RangeLength { found: r.len(), want: combos().len() });
+                    return Err(SolveError::RangeLength {
+                        found: r.len(),
+                        want: combos().len(),
+                    });
                 }
                 if r.iter().any(|w| !w.is_finite() || *w < 0.0) {
                     return Err(SolveError::RangeWeight);
                 }
                 let mut acc = 0.0;
-                *c = r.iter().map(|w| { acc += w; acc }).collect();
+                *c = r
+                    .iter()
+                    .map(|w| {
+                        acc += w;
+                        acc
+                    })
+                    .collect();
                 if acc <= 0.0 {
                     return Err(SolveError::RangeEmpty);
                 }
             }
-            let first = combos().iter().zip(&r[0]).filter(|x| *x.1 > 0.0).fold(u64::MAX, |m, x| m & x.0.mask);
-            let fits = |m: u64| combos().iter().zip(&r[1]).any(|(c, &w)| w > 0.0 && c.mask & m == 0);
-            let some = combos().iter().zip(&r[0]).filter(|x| *x.1 > 0.0).take(64).any(|x| fits(x.0.mask));
+            let first = combos()
+                .iter()
+                .zip(&r[0])
+                .filter(|x| *x.1 > 0.0)
+                .fold(u64::MAX, |m, x| m & x.0.mask);
+            let fits = |m: u64| {
+                combos()
+                    .iter()
+                    .zip(&r[1])
+                    .any(|(c, &w)| w > 0.0 && c.mask & m == 0)
+            };
+            let some = combos()
+                .iter()
+                .zip(&r[0])
+                .filter(|x| *x.1 > 0.0)
+                .take(64)
+                .any(|x| fits(x.0.mask));
             if !some && !fits(first) {
                 return Err(SolveError::RangesClash);
             }
@@ -506,7 +590,15 @@ impl Sampler {
             Grouping::Strength { buckets, by_draw } => make_buckets(buckets, by_draw),
             Grouping::Kinds => vec![super::kinds::kind_of(spec.max_draw); 4],
         };
-        let mut g = Game { spec, tree, deck, cum, cum1, bucket, two: vec![] };
+        let mut g = Game {
+            spec,
+            tree,
+            deck,
+            cum,
+            cum1,
+            bucket,
+            two: vec![],
+        };
         if g.spec.menu == Menu::Two && g.spec.deck.len() == 52 {
             g.two = (0..4u8)
                 .map(|left| {
@@ -523,9 +615,14 @@ impl Sampler {
                 })
                 .collect();
         }
-        Ok(Self { g, t: Table::default(), rng, iters: 0, dead_share })
+        Ok(Self {
+            g,
+            t: Table::default(),
+            rng,
+            iters: 0,
+            dead_share,
+        })
     }
-
 }
 
 impl Game {
@@ -556,7 +653,11 @@ impl Game {
             Menu::Sensible => put(&candidates(c).into_iter().filter(fits).collect::<Vec<_>>()),
             Menu::Two => {
                 let best = second_choice(hand as usize, left as usize, max);
-                if best == 0 { put(&[0]) } else { put(&[0, best]) }
+                if best == 0 {
+                    put(&[0])
+                } else {
+                    put(&[0, best])
+                }
             }
             Menu::Near => {
                 let by = DrawTable::get().by_count(hand as usize, left as usize);
@@ -591,15 +692,28 @@ impl Game {
         }
         let hk = if !self.bucket.is_empty() {
             // Hands of one bucket that are offered different draw counts keep separate draw rows.
-            let offered = menu[..n.min(16)].iter().fold(0u32, |x, m| x | 1 << m.count_ones());
-            self.bucket[left as usize][hand as usize] as u32 * OFFERS as u32 + if nbets == 0 { offered } else { 0 }
+            let offered = menu[..n.min(16)]
+                .iter()
+                .fold(0u32, |x, m| x | 1 << m.count_ones());
+            self.bucket[left as usize][hand as usize] as u32 * OFFERS as u32
+                + if nbets == 0 { offered } else { 0 }
         } else if self.spec.tie_twins {
             Classes::get().of[hand as usize] as u32
         } else {
             hand
         };
-        let th = if self.spec.recall == Recall::Full { thrown } else { 0 };
-        Here { q, nbets, n, menu, key: (node as u32, hk, th) }
+        let th = if self.spec.recall == Recall::Full {
+            thrown
+        } else {
+            0
+        };
+        Here {
+            q,
+            nbets,
+            n,
+            menu,
+            key: (node as u32, hk, th),
+        }
     }
 
     /// Burn one unused card at the first draw decision of a round, including a pat round.
@@ -647,16 +761,38 @@ impl Game {
                         break (a as u32, b as u32);
                     }
                 };
-                return Deal { now: [a, b], thrown: [0; 2], used: all[a as usize].mask | all[b as usize].mask, burned: false };
+                return Deal {
+                    now: [a, b],
+                    thrown: [0; 2],
+                    used: all[a as usize].mask | all[b as usize].mask,
+                    burned: false,
+                };
             }
         };
-        Deal { now: hands.map(|h| combo_index(h) as u32), thrown: [0; 2], used, burned: false }
+        Deal {
+            now: hands.map(|h| combo_index(h) as u32),
+            thrown: [0; 2],
+            used,
+            burned: false,
+        }
     }
 
-    fn batch(&self, base: &Table, fixed: Option<&Table>, seed: u64, start: u64, k: u64, threads: usize) -> Vec<(u64, Table)> {
+    fn batch(
+        &self,
+        base: &Table,
+        fixed: Option<&Table>,
+        seed: u64,
+        start: u64,
+        k: u64,
+        threads: usize,
+    ) -> Vec<(u64, Table)> {
         const PARTS: u64 = 32;
         let part = |i: u64| -> Table {
-            let mut b = Batch { base, upd: Table::default(), fixed };
+            let mut b = Batch {
+                base,
+                upd: Table::default(),
+                fixed,
+            };
             let mut rng = Rng::new(seed ^ i.wrapping_mul(0xD1B5_4A32_D192_ED03));
             let mut j = i;
             while j < k {
@@ -672,8 +808,19 @@ impl Game {
         let th = threads.clamp(1, PARTS as usize) as u64;
         std::thread::scope(|sc| {
             let part = &part;
-            let hs: Vec<_> = (0..th).map(|t| sc.spawn(move || (t..PARTS).step_by(th as usize).map(|i| (i, part(i))).collect::<Vec<_>>())).collect();
-            hs.into_iter().flat_map(|h| h.join().expect("sampler thread")).collect()
+            let hs: Vec<_> = (0..th)
+                .map(|t| {
+                    sc.spawn(move || {
+                        (t..PARTS)
+                            .step_by(th as usize)
+                            .map(|i| (i, part(i)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            hs.into_iter()
+                .flat_map(|h| h.join().expect("sampler thread"))
+                .collect()
         })
     }
 
@@ -682,7 +829,13 @@ impl Game {
         self.play_from(t, 0, d, seed)
     }
 
-    pub(super) fn play_from<P: Policy>(&self, t: [&P; 2], mut node: usize, mut d: Deal, seed: u64) -> f64 {
+    pub(super) fn play_from<P: Policy>(
+        &self,
+        t: [&P; 2],
+        mut node: usize,
+        mut d: Deal,
+        seed: u64,
+    ) -> f64 {
         let (mut rng, mut cards) = (Rng::new(seed), Rng::new(!seed));
         loop {
             if let Node::End(pay) = &self.tree.nodes[node] {
@@ -704,7 +857,9 @@ impl Game {
     }
 
     pub(super) fn choice(&self, node: usize, a: Act) -> Option<usize> {
-        let Node::Decide { bets, children, .. } = &self.tree.nodes[node] else { return None };
+        let Node::Decide { bets, children, .. } = &self.tree.nodes[node] else {
+            return None;
+        };
         let c = match a {
             Act::Bet(b) => bets.iter().position(|&x| x == b)?,
             Act::Draw(k) if bets.is_empty() => k as usize,
@@ -715,7 +870,9 @@ impl Game {
 
     pub(super) fn next(&self, node: usize, a: Act) -> Option<usize> {
         let c = self.choice(node, a)?;
-        let Node::Decide { children, .. } = &self.tree.nodes[node] else { return None };
+        let Node::Decide { children, .. } = &self.tree.nodes[node] else {
+            return None;
+        };
         children[c]
     }
 
@@ -736,7 +893,15 @@ impl Game {
         matches!(&self.tree.nodes[node], Node::Decide { bets, .. } if bets.is_empty())
     }
 
-    fn walk(&self, st: &mut impl Store, rng: &mut Rng, node: usize, p: usize, mut d: Deal, w: f32) -> f32 {
+    fn walk(
+        &self,
+        st: &mut impl Store,
+        rng: &mut Rng,
+        node: usize,
+        p: usize,
+        mut d: Deal,
+        w: f32,
+    ) -> f32 {
         if let Node::End(pay) = &self.tree.nodes[node] {
             let v = settle(pay, &d) as f32;
             return if p == 0 { v } else { -v };
@@ -747,7 +912,11 @@ impl Game {
         let n = h.n;
         let mut reg = [0f32; 16];
         let mut sig = [0f32; 16];
-        let fixed = if q != p { st.fixed().map(|t| t.policy(&h)) } else { None };
+        let fixed = if q != p {
+            st.fixed().map(|t| t.policy(&h))
+        } else {
+            None
+        };
         match fixed {
             Some(f) => sig = f,
             None => {
@@ -759,7 +928,11 @@ impl Game {
         // One order of replacement cards, shared by every draw choice here.
         let mut fresh = [0u8; 4];
         if h.nbets == 0 {
-            let most = h.menu[..n].iter().map(|m| m.count_ones()).max().unwrap_or(0);
+            let most = h.menu[..n]
+                .iter()
+                .map(|m| m.count_ones())
+                .max()
+                .unwrap_or(0);
             let mut used = d.used;
             for f in fresh.iter_mut().take(most as usize) {
                 *f = self.take(rng, &mut used);
@@ -778,7 +951,12 @@ impl Game {
             return self.walk(st, rng, k, p, e, w);
         }
         let cuts = self.spec.cuts;
-        if h.nbets == 0 && n > 1 && st.fixed().is_none() && cuts.sample_draws_from > 0 && self.tree.shapes[node].left >= cuts.sample_draws_from {
+        if h.nbets == 0
+            && n > 1
+            && st.fixed().is_none()
+            && cuts.sample_draws_from > 0
+            && self.tree.shapes[node].left >= cuts.sample_draws_from
+        {
             // One sampled choice, with a floor so every choice keeps being tried.
             let mut ex = [0f32; 16];
             for a in 0..n {
@@ -818,7 +996,14 @@ impl Game {
         ev
     }
 
-    pub(super) fn step(&self, node: usize, h: &Here, a: usize, fresh: &[Card; 4], d: Deal) -> (usize, Deal) {
+    pub(super) fn step(
+        &self,
+        node: usize,
+        h: &Here,
+        a: usize,
+        fresh: &[Card; 4],
+        d: Deal,
+    ) -> (usize, Deal) {
         let mut e = d;
         let mut c = a;
         if h.nbets == 0 {
@@ -837,7 +1022,9 @@ impl Game {
                 e.now[h.q] = combo_index(cards) as u32;
             }
         }
-        let Node::Decide { children, .. } = &self.tree.nodes[node] else { unreachable!() };
+        let Node::Decide { children, .. } = &self.tree.nodes[node] else {
+            unreachable!()
+        };
         (children[c].expect("tree grown"), e)
     }
 }
@@ -864,7 +1051,11 @@ impl Sampler {
 
     fn check_rows(&self) -> Result<(), SolveError> {
         if self.rows() > self.g.spec.max_rows {
-            return Err(SolveError::TooManyRows { rows: self.rows(), limit: self.g.spec.max_rows, iterations: self.iters });
+            return Err(SolveError::TooManyRows {
+                rows: self.rows(),
+                limit: self.g.spec.max_rows,
+                iterations: self.iters,
+            });
         }
         Ok(())
     }
@@ -887,7 +1078,12 @@ impl Sampler {
     /// Run `times` iterations on `threads` threads, in batches of `batch`. Every walk in a
     /// batch reads the table as it was before the batch. The result depends on `batch` and
     /// not on `threads`.
-    pub fn iterate_batched(&mut self, times: u64, batch: u64, threads: usize) -> Result<(), SolveError> {
+    pub fn iterate_batched(
+        &mut self,
+        times: u64,
+        batch: u64,
+        threads: usize,
+    ) -> Result<(), SolveError> {
         self.g.tree.grow_all()?;
         let mut done = 0;
         while done < times {
@@ -906,7 +1102,14 @@ impl Sampler {
     /// responder for each seat trains `times` iterations against the frozen average
     /// strategy, then its gain is measured on `deals` fresh deals. The responder is limited
     /// to this solver's own draw menu and buckets.
-    pub fn response_gain(&mut self, times: u64, batch: u64, deals: usize, threads: usize, seed: u64) -> Result<(f64, f64), SolveError> {
+    pub fn response_gain(
+        &mut self,
+        times: u64,
+        batch: u64,
+        deals: usize,
+        threads: usize,
+        seed: u64,
+    ) -> Result<(f64, f64), SolveError> {
         self.g.tree.grow_all()?;
         let mut rng = Rng::new(seed);
         // The responder starts from the strategy it answers, so rows it rarely sees stay sane.
@@ -916,7 +1119,9 @@ impl Sampler {
         let mut done = 0;
         while done < times {
             let k = batch.min(times - done).max(1);
-            let parts = self.g.batch(&resp, Some(&self.t), rng.next(), done, k, threads);
+            let parts = self
+                .g
+                .batch(&resp, Some(&self.t), rng.next(), done, k, threads);
             resp.merge(parts);
             done += k;
         }
@@ -932,7 +1137,10 @@ impl Sampler {
             sq += x * x;
         }
         let m = sum / deals as f64;
-        Ok((m, ((sq / deals as f64 - m * m).max(0.0) / deals as f64).sqrt()))
+        Ok((
+            m,
+            ((sq / deals as f64 - m * m).max(0.0) / deals as f64).sqrt(),
+        ))
     }
 
     pub(super) fn policy(&self, h: &Here) -> [f32; 16] {
@@ -1002,8 +1210,14 @@ impl Sampler {
                         }
                     }
                     let (k, e) = self.g.step(a, &h, act, &fresh, d);
-                    let c = if h.nbets == 0 { h.menu[act].count_ones() as usize } else { act };
-                    let Node::Decide { children, .. } = &other.g.tree.nodes[b] else { unreachable!() };
+                    let c = if h.nbets == 0 {
+                        h.menu[act].count_ones() as usize
+                    } else {
+                        act
+                    };
+                    let Node::Decide { children, .. } = &other.g.tree.nodes[b] else {
+                        unreachable!()
+                    };
                     b = children[c].unwrap();
                     (a, d) = (k, e);
                 }
@@ -1013,7 +1227,10 @@ impl Sampler {
             sq += x * x;
         }
         let m = sum / deals as f64;
-        (m, ((sq / deals as f64 - m * m).max(0.0) / deals as f64).sqrt())
+        (
+            m,
+            ((sq / deals as f64 - m * m).max(0.0) / deals as f64).sqrt(),
+        )
     }
 
     fn follow(&mut self, line: &[Act]) -> Option<usize> {
@@ -1028,10 +1245,18 @@ impl Sampler {
     /// standard errors. The opponent's hands are weighted by how often the strategy plays
     /// `line` with them, and both players follow the strategy afterwards. `line` must end
     /// before this player's first draw.
-    pub fn action_values(&mut self, line: &[Act], now: [Card; 4], samples: usize, seed: u64) -> Result<Vec<(Act, f64, f64)>, SolveError> {
+    pub fn action_values(
+        &mut self,
+        line: &[Act],
+        now: [Card; 4],
+        samples: usize,
+        seed: u64,
+    ) -> Result<Vec<(Act, f64, f64)>, SolveError> {
         self.g.tree.grow_all()?;
         let node = self.follow(line).ok_or(SolveError::NoSuchLine)?;
-        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else { return Err(SolveError::NotADecision) };
+        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else {
+            return Err(SolveError::NotADecision);
+        };
         let me = self.g.actor(node);
         let mine = combo_index(now) as u32;
         let mask = combos()[mine as usize].mask;
@@ -1054,7 +1279,8 @@ impl Sampler {
         while got < samples {
             let mut d = self.g.deal(&mut rng);
             let opp = combos()[d.now[1 - me] as usize].mask;
-            if opp & mask != 0 || (matches!(self.g.spec.deals, Deals::List(_)) && d.now[me] != mine) {
+            if opp & mask != 0 || (matches!(self.g.spec.deals, Deals::List(_)) && d.now[me] != mine)
+            {
                 continue;
             }
             d.now[me] = mine;
@@ -1125,25 +1351,53 @@ impl Sampler {
             .map(|a| {
                 let m = acc[a].0 / wsum;
                 let var = (acc[a].1 / wsq - m * m).max(0.0);
-                (if bets.is_empty() { Act::Draw(h.menu[a]) } else { Act::Bet(bets[a]) }, m, (var * wsq / (wsum * wsum)).sqrt())
+                (
+                    if bets.is_empty() {
+                        Act::Draw(h.menu[a])
+                    } else {
+                        Act::Bet(bets[a])
+                    },
+                    m,
+                    (var * wsq / (wsum * wsum)).sqrt(),
+                )
             })
             .collect())
     }
 
     /// Average strategy after `line` for a player holding `now` who has thrown `thrown`.
     /// None when training never reached this decision.
-    pub fn strategy(&mut self, line: &[Act], now: [Card; 4], thrown: u64) -> Option<Vec<(Act, f64)>> {
+    pub fn strategy(
+        &mut self,
+        line: &[Act],
+        now: [Card; 4],
+        thrown: u64,
+    ) -> Option<Vec<(Act, f64)>> {
         let mut node = 0;
         for &a in line {
             let c = self.g.choice(node, a)?;
             node = self.g.tree.child(node, c);
         }
-        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else { return None };
+        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else {
+            return None;
+        };
         let bets: Vec<BetAction> = bets.clone();
         let h = self.g.here(node, combo_index(now) as u32, thrown);
         self.t.rows.get(&h.key)?;
         let s = self.policy(&h);
-        Some((0..h.n).map(|a| (if bets.is_empty() { Act::Draw(h.menu[a]) } else { Act::Bet(bets[a]) }, s[a] as f64)).collect())
+        Some(
+            (0..h.n)
+                .map(|a| {
+                    (
+                        if bets.is_empty() {
+                            Act::Draw(h.menu[a])
+                        } else {
+                            Act::Bet(bets[a])
+                        },
+                        s[a] as f64,
+                    )
+                })
+                .collect(),
+        )
     }
 }
 
@@ -1175,11 +1429,19 @@ impl Trainer for Sampler {
     }
 
     fn strategy(self: Box<Self>) -> Strategy {
-        let groups = 1 + self.g.bucket.iter().flatten().max().map_or(0, |&b| b as usize);
+        let groups = 1 + self
+            .g
+            .bucket
+            .iter()
+            .flatten()
+            .max()
+            .map_or(0, |&b| b as usize);
         let t = self.t;
         let mut s = Strategy::empty(self.g, groups);
         for (&key, &at) in &t.rows {
-            let Some((h, n)) = Here::of_row(&s.g, key) else { continue };
+            let Some((h, n)) = Here::of_row(&s.g, key) else {
+                continue;
+            };
             let row = &t.data[at as usize..at as usize + 2 * n];
             s.keep(&h, average(row));
         }
@@ -1220,7 +1482,11 @@ pub(crate) fn average(row: &[f32]) -> &[f32] {
 pub(crate) fn normalise(src: &[f32], out: &mut [f32]) {
     let s: f32 = src.iter().map(|x| x.max(0.0)).sum();
     for (o, x) in out.iter_mut().zip(src) {
-        *o = if s > 0.0 { x.max(0.0) / s } else { 1.0 / src.len() as f32 };
+        *o = if s > 0.0 {
+            x.max(0.0) / s
+        } else {
+            1.0 / src.len() as f32
+        };
     }
 }
 
@@ -1254,7 +1520,11 @@ mod tests {
         g.profile_from(|d| {
             let thrown = mask_of(&d.dealt) & !mask_of(&d.now);
             match s.strategy(d.line, d.now, thrown) {
-                Some(st) => d.actions.iter().map(|a| st.iter().find(|x| x.0 == *a).map_or(0.0, |x| x.1)).collect(),
+                Some(st) => d
+                    .actions
+                    .iter()
+                    .map(|a| st.iter().find(|x| x.0 == *a).map_or(0.0, |x| x.1))
+                    .collect(),
                 None => vec![1.0; d.actions.len()],
             }
         })
@@ -1291,7 +1561,12 @@ mod tests {
     fn two_card_draws_match_the_exact_game() {
         let t = TinySpec {
             deck: deck(&["As2h3dKd", "5s6h7d8c", "4c9dTcJh", "QsKh2c3c"]),
-            deals: vec![(h("5s6h7d8c"), h("As2h3dKd"), 1.0), (h("Tc6h7d8c"), h("As2h9dKd"), 1.0), (h("5s9dJh8c"), h("4c2h3dKd"), 1.0), (h("5s6h7d8c"), h("4c2h9dJh"), 1.0)],
+            deals: vec![
+                (h("5s6h7d8c"), h("As2h3dKd"), 1.0),
+                (h("Tc6h7d8c"), h("As2h9dKd"), 1.0),
+                (h("5s9dJh8c"), h("4c2h3dKd"), 1.0),
+                (h("5s6h7d8c"), h("4c2h9dJh"), 1.0),
+            ],
             stack: 30,
             max_draw: 2,
         };
@@ -1300,7 +1575,11 @@ mod tests {
         let mut s = on(&t, Recall::Full, 3);
         s.iterate(200_000).unwrap();
         let prof = graded(&g, &mut s);
-        assert!(g.exploitability_of(&prof) < 0.3, "{}", g.exploitability_of(&prof));
+        assert!(
+            g.exploitability_of(&prof) < 0.3,
+            "{}",
+            g.exploitability_of(&prof)
+        );
         assert!((g.value_of(&prof) - g.value_of(&g.profile())).abs() < 0.3);
     }
 
@@ -1340,13 +1619,18 @@ mod tests {
         let mut b = Sampler::new(spec).unwrap();
         a.iterate(20_000).unwrap();
         b.iterate(20_000).unwrap();
-        assert_eq!((a.rows(), a.nodes(), a.iterations()), (b.rows(), b.nodes(), b.iterations()));
+        assert_eq!(
+            (a.rows(), a.nodes(), a.iterations()),
+            (b.rows(), b.nodes(), b.iterations())
+        );
         let line = [Act::Bet(BetAction::Check), Act::Bet(BetAction::Check)];
         let mut seen = 0;
         for i in (0..combos().len()).step_by(97) {
             let c = combos()[i].cards;
             let twin = c.map(|x| (x & !3) | ((x + 1) & 3));
-            let (Some(x), Some(y)) = (a.strategy(&line, c, 0), a.strategy(&line, twin, 0)) else { continue };
+            let (Some(x), Some(y)) = (a.strategy(&line, c, 0), a.strategy(&line, twin, 0)) else {
+                continue;
+            };
             assert_eq!(Some(&x), b.strategy(&line, c, 0).as_ref());
             let ranks = |mut cards: [Card; 4], st: &[(Act, f64)]| -> Vec<(Vec<u8>, u64)> {
                 cards.sort();
@@ -1354,7 +1638,13 @@ mod tests {
                     .iter()
                     .map(|&(m, p)| {
                         let Act::Draw(m) = m else { panic!() };
-                        ((0..4).filter(|k| m & (1 << k) != 0).map(|k| cards[k] >> 2).collect(), p.to_bits())
+                        (
+                            (0..4)
+                                .filter(|k| m & (1 << k) != 0)
+                                .map(|k| cards[k] >> 2)
+                                .collect(),
+                            p.to_bits(),
+                        )
                     })
                     .collect();
                 v.sort();
@@ -1371,7 +1661,13 @@ mod tests {
         let t = TinySpec::mixed();
         let g = TinyGame::new(&t).unwrap();
         let base = on(&t, Recall::Current, 2).g.spec;
-        let cuts = Cuts { merge: Some(Memory::default()), sample_draws_from: 1, prune_after: 50_000, prune_below: 5000.0, ..Cuts::default() };
+        let cuts = Cuts {
+            merge: Some(Memory::default()),
+            sample_draws_from: 1,
+            prune_after: 50_000,
+            prune_below: 5000.0,
+            ..Cuts::default()
+        };
         let mut s = Sampler::new(SamplerSpec { cuts, ..base }).unwrap();
         s.iterate(300_000).unwrap();
         let e = g.exploitability_of(&graded(&g, &mut s));
@@ -1382,7 +1678,10 @@ mod tests {
     #[test]
     fn merged_lines_play_out_like_separate_ones() {
         let mut spec = SamplerSpec::full_hand(60, 4);
-        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: true,
+        };
         let mut a = Sampler::new(spec.clone()).unwrap();
         spec.cuts.merge = None;
         let mut b = Sampler::new(spec).unwrap();
@@ -1395,7 +1694,18 @@ mod tests {
                         assert_eq!(p, q);
                         break;
                     }
-                    (Node::Decide { player: p, bets: m, children: c }, Node::Decide { player: q, bets: n, children: d }) => {
+                    (
+                        Node::Decide {
+                            player: p,
+                            bets: m,
+                            children: c,
+                        },
+                        Node::Decide {
+                            player: q,
+                            bets: n,
+                            children: d,
+                        },
+                    ) => {
                         assert_eq!((p, m, c.len()), (q, n, d.len()));
                         assert_eq!(a.g.tree.shapes[x], b.g.tree.shapes[y]);
                         let k = rng.below(c.len());
@@ -1413,7 +1723,10 @@ mod tests {
     fn longer_training_wins_on_the_full_deck() {
         let mut spec = SamplerSpec::full_hand(40, 5);
         spec.draws = 1;
-        spec.cuts.groups = Grouping::Strength { buckets: 30, by_draw: true };
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 30,
+            by_draw: true,
+        };
         let mut a = Sampler::new(spec.clone()).unwrap();
         let mut b = Sampler::new(spec).unwrap();
         a.iterate(60_000).unwrap();
@@ -1449,7 +1762,10 @@ mod tests {
             s.iterate(k).unwrap();
             let exact = g.exploitability_of(&graded(&g, &mut s));
             let (m, se) = s.response_gain(100_000, 1_000, 200_000, 8, 1).unwrap();
-            assert!(m < exact + 4.0 * se && m > 0.7 * exact - 4.0 * se, "{m} vs {exact}");
+            assert!(
+                m < exact + 4.0 * se && m > 0.7 * exact - 4.0 * se,
+                "{m} vs {exact}"
+            );
         }
     }
 
@@ -1457,7 +1773,10 @@ mod tests {
     fn limits_are_refused() {
         let mut spec = SamplerSpec::full_hand(40, 1);
         spec.max_rows = 100;
-        assert!(matches!(Sampler::new(spec).unwrap().iterate(1000), Err(SolveError::TooManyRows { .. })));
+        assert!(matches!(
+            Sampler::new(spec).unwrap().iterate(1000),
+            Err(SolveError::TooManyRows { .. })
+        ));
         let mut spec = SamplerSpec::full_hand(40, 1);
         spec.deck.truncate(20);
         assert!(Sampler::new(spec).is_err());
@@ -1472,7 +1791,10 @@ mod tests {
             for seed in 1..4 {
                 let mut s = on(&t, r, seed);
                 s.iterate(1_000_000).unwrap();
-                eprintln!("{r:?} seed {seed}: {:.4}", g.exploitability_of(&graded(&g, &mut s)));
+                eprintln!(
+                    "{r:?} seed {seed}: {:.4}",
+                    g.exploitability_of(&graded(&g, &mut s))
+                );
             }
         }
     }
@@ -1486,19 +1808,51 @@ mod tests {
         let c0 = Cuts::default();
         let cases = [
             ("none", Menu::All, c0),
-            ("share", Menu::All, Cuts { merge: Some(Memory::default()), ..c0 }),
-            ("sample", Menu::All, Cuts { sample_draws_from: 1, ..c0 }),
-            ("prune", Menu::All, Cuts { prune_after: 50_000, prune_below: 5000.0, ..c0 }),
+            (
+                "share",
+                Menu::All,
+                Cuts {
+                    merge: Some(Memory::default()),
+                    ..c0
+                },
+            ),
+            (
+                "sample",
+                Menu::All,
+                Cuts {
+                    sample_draws_from: 1,
+                    ..c0
+                },
+            ),
+            (
+                "prune",
+                Menu::All,
+                Cuts {
+                    prune_after: 50_000,
+                    prune_below: 5000.0,
+                    ..c0
+                },
+            ),
             ("sensible", Menu::Sensible, c0),
             ("near", Menu::Near, c0),
             ("two", Menu::Two, c0),
         ];
         for (name, menu, cuts) in cases {
-            let mut s = Sampler::new(SamplerSpec { menu, cuts, ..base.clone() }).unwrap();
+            let mut s = Sampler::new(SamplerSpec {
+                menu,
+                cuts,
+                ..base.clone()
+            })
+            .unwrap();
             let now = std::time::Instant::now();
             s.iterate(500_000).unwrap();
             let el = now.elapsed();
-            eprintln!("CUT {name}: {:.4} rows {} {:?}", g.exploitability_of(&graded(&g, &mut s)), s.rows(), el);
+            eprintln!(
+                "CUT {name}: {:.4} rows {} {:?}",
+                g.exploitability_of(&graded(&g, &mut s)),
+                s.rows(),
+                el
+            );
         }
     }
 
@@ -1512,7 +1866,12 @@ mod tests {
             let mut s = Sampler::new(spec).unwrap();
             let t = std::time::Instant::now();
             s.iterate(k).unwrap();
-            eprintln!("TIME {draws} draws {k}: {:?} rows {} nodes {}", t.elapsed(), s.rows(), s.nodes());
+            eprintln!(
+                "TIME {draws} draws {k}: {:?} rows {} nodes {}",
+                t.elapsed(),
+                s.rows(),
+                s.nodes()
+            );
         }
     }
 
@@ -1523,9 +1882,17 @@ mod tests {
         let mut base = SamplerSpec::full_hand(100, 1);
         base.draws = 1;
         base.max_bets = 3;
-        let c = Cuts { prune_after: 0, ..base.cuts };
+        let c = Cuts {
+            prune_after: 0,
+            ..base.cuts
+        };
         let run = |name: &str, menu: Menu, cuts: Cuts, k: u64| {
-            let mut s = Sampler::new(SamplerSpec { menu, cuts, ..base.clone() }).unwrap();
+            let mut s = Sampler::new(SamplerSpec {
+                menu,
+                cuts,
+                ..base.clone()
+            })
+            .unwrap();
             let t = std::time::Instant::now();
             s.iterate(k).unwrap();
             eprintln!("M {name}: {:?} rows {}", t.elapsed(), s.rows());
@@ -1534,14 +1901,52 @@ mod tests {
         let mut a = run("two b200", Menu::Two, c, 2_000_000);
         let mut short = run("two b200 short", Menu::Two, c, 50_000);
         eprintln!("M vs short {:?}", a.versus(&mut short, 200_000, 9));
-        let mut b = run("two b2000", Menu::Two, Cuts { groups: Grouping::Strength { buckets: 2000, by_draw: true }, ..c }, 2_000_000);
+        let mut b = run(
+            "two b2000",
+            Menu::Two,
+            Cuts {
+                groups: Grouping::Strength {
+                    buckets: 2000,
+                    by_draw: true,
+                },
+                ..c
+            },
+            2_000_000,
+        );
         eprintln!("M b2000 vs b200 {:?}", b.versus(&mut a, 200_000, 9));
-        let mut u = run("two exact", Menu::Two, Cuts { groups: Grouping::Every, ..c }, 2_000_000);
+        let mut u = run(
+            "two exact",
+            Menu::Two,
+            Cuts {
+                groups: Grouping::Every,
+                ..c
+            },
+            2_000_000,
+        );
         eprintln!("M exact vs b200 {:?}", u.versus(&mut a, 200_000, 9));
-        let mut nr = run("near exact", Menu::Near, Cuts { groups: Grouping::Every, ..c }, 2_000_000);
+        let mut nr = run(
+            "near exact",
+            Menu::Near,
+            Cuts {
+                groups: Grouping::Every,
+                ..c
+            },
+            2_000_000,
+        );
         eprintln!("M near vs two exact {:?}", nr.versus(&mut u, 200_000, 9));
-        let mut se = run("sensible exact", Menu::Sensible, Cuts { groups: Grouping::Every, ..c }, 1_000_000);
-        eprintln!("M sensible vs two exact {:?}", se.versus(&mut u, 200_000, 9));
+        let mut se = run(
+            "sensible exact",
+            Menu::Sensible,
+            Cuts {
+                groups: Grouping::Every,
+                ..c
+            },
+            1_000_000,
+        );
+        eprintln!(
+            "M sensible vs two exact {:?}",
+            se.versus(&mut u, 200_000, 9)
+        );
     }
 
     #[test]
@@ -1555,7 +1960,13 @@ mod tests {
         c.iterate(1_000_000).unwrap();
         let t = std::time::Instant::now();
         a.iterate_batched(4_000_000, 20_000, 10).unwrap();
-        eprintln!("L 4M: {:?} rows {} nodes {} vs 100k {:?}", t.elapsed(), a.rows(), a.nodes(), a.versus(&mut b, 100_000, 3));
+        eprintln!(
+            "L 4M: {:?} rows {} nodes {} vs 100k {:?}",
+            t.elapsed(),
+            a.rows(),
+            a.nodes(),
+            a.versus(&mut b, 100_000, 3)
+        );
         eprintln!("L vs 1M serial {:?}", a.versus(&mut c, 100_000, 3));
         for x in ["As2h3d4c", "As2h3dKd", "4s5h8dKc", "9s9hJdQc", "TsJhQdKc"] {
             eprintln!("L {x} {:?}", a.strategy(&[], h(x), 0));
@@ -1565,13 +1976,20 @@ mod tests {
     #[test]
     #[ignore]
     fn full_deck_gain() {
-        for (draws, steps, r) in [(1u8, [500_000u64, 1_500_000, 6_000_000], 2_000_000u64), (3, [1_000_000, 3_000_000, 0], 2_000_000)] {
+        for (draws, steps, r) in [
+            (1u8, [500_000u64, 1_500_000, 6_000_000], 2_000_000u64),
+            (3, [1_000_000, 3_000_000, 0], 2_000_000),
+        ] {
             let mut spec = SamplerSpec::full_hand(if draws == 1 { 100 } else { 200 }, 1);
             spec.draws = draws;
             let mut s = Sampler::new(spec).unwrap();
             for k in steps.into_iter().filter(|&k| k > 0) {
                 s.iterate_batched(k, 20_000, 10).unwrap();
-                eprintln!("G {draws} draws {} iters: {:?}", s.iterations(), s.response_gain(r, 20_000, 300_000, 10, 5).unwrap());
+                eprintln!(
+                    "G {draws} draws {} iters: {:?}",
+                    s.iterations(),
+                    s.response_gain(r, 20_000, 300_000, 10, 5).unwrap()
+                );
             }
         }
     }
@@ -1586,7 +2004,9 @@ mod tests {
         let me = s.g.actor(0);
         let hand = t.deals[0];
         let mine = if me == 0 { hand.0 } else { hand.1 };
-        let Node::Decide { bets, .. } = s.g.tree.nodes[0].clone() else { panic!() };
+        let Node::Decide { bets, .. } = s.g.tree.nodes[0].clone() else {
+            panic!()
+        };
         let v = s.action_values(&[], mine, 20_000, 1).unwrap();
         assert_eq!(v.len(), bets.len());
         let st = s.strategy(&[], mine, 0).unwrap();
@@ -1616,7 +2036,15 @@ mod tests {
         let mut s = Setup::six_max(1);
         s.stacks = vec![30; 6];
         let mut t = Hand::start(s).unwrap();
-        for a in [BetAction::Call, BetAction::Raise, BetAction::Fold, BetAction::Fold, BetAction::Fold, BetAction::Call, BetAction::Fold] {
+        for a in [
+            BetAction::Call,
+            BetAction::Raise,
+            BetAction::Fold,
+            BetAction::Fold,
+            BetAction::Fold,
+            BetAction::Call,
+            BetAction::Fold,
+        ] {
             t.bet(a).unwrap();
         }
         let seats = crate::solve::tree::seats(&t).unwrap();
@@ -1630,7 +2058,10 @@ mod tests {
         spec.cuts = Cuts::default();
         spec.menu = Menu::Sensible;
         spec.deals = Deals::Ranges(Box::new([range("As2h3d4c"), range("5s6h7d8c")]));
-        assert!(matches!(Sampler::from_hand(spec.clone(), t.clone()), Err(SolveError::TwinsNotAlike)));
+        assert!(matches!(
+            Sampler::from_hand(spec.clone(), t.clone()),
+            Err(SolveError::TwinsNotAlike)
+        ));
         spec.tie_twins = false;
         let mut g = Sampler::from_hand(spec, t).unwrap();
         assert_eq!(g.dead_share(), 7.5);
@@ -1643,7 +2074,10 @@ mod tests {
     #[test]
     fn cached_menus_match_built_ones() {
         let mut spec = SamplerSpec::full_hand(40, 1);
-        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: true,
+        };
         let s = Sampler::new(spec).unwrap();
         for left in 1..4u8 {
             for i in (0..combos().len() as u32).step_by(101) {
@@ -1660,8 +2094,20 @@ mod tests {
         let mut base = SamplerSpec::full_hand(100, 1);
         base.draws = 1;
         let run = |name: &str, menu: Menu, b: u32, k: u64, seed: u64| {
-            let cuts = Cuts { groups: Grouping::Strength { buckets: b, by_draw: true }, ..base.cuts };
-            let mut s = Sampler::new(SamplerSpec { menu, cuts, seed, ..base.clone() }).unwrap();
+            let cuts = Cuts {
+                groups: Grouping::Strength {
+                    buckets: b,
+                    by_draw: true,
+                },
+                ..base.cuts
+            };
+            let mut s = Sampler::new(SamplerSpec {
+                menu,
+                cuts,
+                seed,
+                ..base.clone()
+            })
+            .unwrap();
             let t = std::time::Instant::now();
             s.iterate_batched(k, 20_000, 10).unwrap();
             eprintln!("A {name}: {:?} rows {}", t.elapsed(), s.rows());
@@ -1669,7 +2115,13 @@ mod tests {
         };
         let k = 8_000_000;
         let mut a = run("two 200", Menu::Two, 200, k, 1);
-        for (name, menu, b, m) in [("two 200 seed2", Menu::Two, 200, 1), ("near 200", Menu::Near, 200, 1), ("two 1000", Menu::Two, 1000, 1), ("two 1000 x3", Menu::Two, 1000, 3), ("two 50", Menu::Two, 50, 1)] {
+        for (name, menu, b, m) in [
+            ("two 200 seed2", Menu::Two, 200, 1),
+            ("near 200", Menu::Near, 200, 1),
+            ("two 1000", Menu::Two, 1000, 1),
+            ("two 1000 x3", Menu::Two, 1000, 3),
+            ("two 50", Menu::Two, 50, 1),
+        ] {
             let mut c = run(name, menu, b, k * m, 2);
             eprintln!("A {name} vs base {:?}", c.versus(&mut a, 400_000, 9));
         }
@@ -1693,26 +2145,46 @@ mod tests {
     #[test]
     #[ignore]
     fn split_cost() {
-        let draws: u8 = std::env::var("DRAWS").ok().and_then(|x| x.parse().ok()).unwrap_or(1);
+        let draws: u8 = std::env::var("DRAWS")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(1);
         let k = if draws == 1 { 8_000_000 } else { 6_000_000 };
         let run = |split: bool, seed: u64| {
             let mut spec = SamplerSpec::full_hand(if draws == 1 { 100 } else { 200 }, seed);
             spec.draws = draws;
-            spec.cuts.groups = Grouping::Strength { buckets: 200, by_draw: split };
+            spec.cuts.groups = Grouping::Strength {
+                buckets: 200,
+                by_draw: split,
+            };
             let mut s = Sampler::new(spec).unwrap();
             s.iterate_batched(k, 20_000, 10).unwrap();
             s
         };
         let mut a = run(false, 1);
         let mut b = run(true, 2);
-        eprintln!("S {draws} draws split vs plain {:?}", b.versus(&mut a, 600_000, 9));
+        eprintln!(
+            "S {draws} draws split vs plain {:?}",
+            b.versus(&mut a, 600_000, 9)
+        );
         for x in ["TsJhQdKc", "9sThJdQc", "As2h3dKc"] {
-            eprintln!("S {x} plain {:?} {:?}", a.strategy(&[], h(x), 0), a.action_values(&[], h(x), 30_000, 3));
-            eprintln!("S {x} split {:?} {:?}", b.strategy(&[], h(x), 0), b.action_values(&[], h(x), 30_000, 3));
+            eprintln!(
+                "S {x} plain {:?} {:?}",
+                a.strategy(&[], h(x), 0),
+                a.action_values(&[], h(x), 30_000, 3)
+            );
+            eprintln!(
+                "S {x} split {:?} {:?}",
+                b.strategy(&[], h(x), 0),
+                b.action_values(&[], h(x), 30_000, 3)
+            );
         }
         let mut c = run(true, 3);
         let mut d = run(false, 4);
-        eprintln!("S {draws} draws split vs plain, other seeds {:?}", c.versus(&mut d, 600_000, 9));
+        eprintln!(
+            "S {draws} draws split vs plain, other seeds {:?}",
+            c.versus(&mut d, 600_000, 9)
+        );
     }
 
     /// One change to the full-hand cuts. `CUT` names it. The challenger is the changed spec.
@@ -1725,7 +2197,12 @@ mod tests {
             "sample" => spec.cuts.sample_draws_from = 0,
             "prune" => spec.cuts.prune_after = 0,
             "buckets0" => spec.cuts.groups = Grouping::Every,
-            "buckets1000" => spec.cuts.groups = Grouping::Strength { buckets: 1000, by_draw: true },
+            "buckets1000" => {
+                spec.cuts.groups = Grouping::Strength {
+                    buckets: 1000,
+                    by_draw: true,
+                }
+            }
             "near" => spec.menu = Menu::Near,
             "sensible" => spec.menu = Menu::Sensible,
             "all" => spec.menu = Menu::All,
@@ -1762,7 +2239,12 @@ mod tests {
             }
         };
         match s.iterate_batched(20_000, 5_000, 4) {
-            Ok(()) => eprintln!("F {name}: {:?} nodes {} rows {}", t.elapsed(), s.nodes(), s.rows()),
+            Ok(()) => eprintln!(
+                "F {name}: {:?} nodes {} rows {}",
+                t.elapsed(),
+                s.nodes(),
+                s.rows()
+            ),
             Err(e) => eprintln!("F {name}: failed after {:?}: {e}", t.elapsed()),
         }
     }
@@ -1780,10 +2262,16 @@ mod tests {
         };
         let mut base = run(&against, 1);
         let mut var = run(&name, 2);
-        eprintln!("C {name} vs {against} {:?}", var.versus(&mut base, 600_000, 9));
+        eprintln!(
+            "C {name} vs {against} {:?}",
+            var.versus(&mut base, 600_000, 9)
+        );
         let mut var2 = run(&name, 3);
         let mut base2 = run(&against, 4);
-        eprintln!("C {name} vs {against}, other seeds {:?}", var2.versus(&mut base2, 600_000, 9));
+        eprintln!(
+            "C {name} vs {against}, other seeds {:?}",
+            var2.versus(&mut base2, 600_000, 9)
+        );
     }
 
     #[test]
@@ -1793,21 +2281,33 @@ mod tests {
         let t = std::time::Instant::now();
         s.iterate_batched(4_000_000, 20_000, 10).unwrap();
         eprintln!("P trained {:?}", t.elapsed());
-        for x in ["As2h3d4c", "As2h3d7c", "As2h3dKd", "As2h5dKd", "4s5h8dKc", "9s9hJdQc", "TsJhQdKc"] {
-            eprintln!("P {x} {:?} {:?}", s.strategy(&[], h(x), 0), s.action_values(&[], h(x), 50_000, 3));
+        for x in [
+            "As2h3d4c", "As2h3d7c", "As2h3dKd", "As2h5dKd", "4s5h8dKc", "9s9hJdQc", "TsJhQdKc",
+        ] {
+            eprintln!(
+                "P {x} {:?} {:?}",
+                s.strategy(&[], h(x), 0),
+                s.action_values(&[], h(x), 50_000, 3)
+            );
             let l = [Act::Bet(BetAction::Raise)];
             eprintln!("P   vs raise {:?}", s.strategy(&l, h(x), 0));
             let l = [Act::Bet(BetAction::Call)];
             eprintln!("P   vs limp {:?}", s.strategy(&l, h(x), 0));
         }
-        for l in [vec![], vec![Act::Bet(BetAction::Raise)], vec![Act::Bet(BetAction::Call)]] {
+        for l in [
+            vec![],
+            vec![Act::Bet(BetAction::Raise)],
+            vec![Act::Bet(BetAction::Call)],
+        ] {
             let mut tot = [0.0; 3];
             let mut names = vec![];
             let mut n = 0.0;
             for i in (0..combos().len()).step_by(53) {
                 if let Some(st) = s.strategy(&l, combos()[i].cards, 0) {
                     names = st.iter().map(|x| x.0).collect();
-                    for (k, x) in st.iter().enumerate() { tot[k] += x.1; }
+                    for (k, x) in st.iter().enumerate() {
+                        tot[k] += x.1;
+                    }
                     n += 1.0;
                 }
             }

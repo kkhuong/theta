@@ -7,18 +7,30 @@ use std::fmt;
 pub enum SolveError {
     Rules(RuleError),
     // The game.
-    PlayersLeft { found: usize, want: usize },
+    PlayersLeft {
+        found: usize,
+        want: usize,
+    },
     Draws(u8),
     DrawLimit(u8),
-    StackTooShort { stack: u32, least: u32 },
+    StackTooShort {
+        stack: u32,
+        least: u32,
+    },
     NoDecision,
-    DeckTooShort { cards: usize, need: usize },
+    DeckTooShort {
+        cards: usize,
+        need: usize,
+    },
     CardTwice,
     /// A listed deal repeats a card or uses one the deck does not have.
     BadDeal,
     NoDeals,
     // Ranges.
-    RangeLength { found: usize, want: usize },
+    RangeLength {
+        found: usize,
+        want: usize,
+    },
     RangeWeight,
     RangeEmpty,
     /// No pair of hands of the two ranges can be held at once.
@@ -30,15 +42,27 @@ pub enum SolveError {
     RangeTrainingNeeds,
     // Size.
     TreeTooLarge,
-    TooManyRows { rows: usize, limit: usize, iterations: u64 },
+    TooManyRows {
+        rows: usize,
+        limit: usize,
+        iterations: u64,
+    },
     // Questions.
     FirstActor(usize),
     NotADecision,
     NoSuchLine,
-    LineTooLong { step: usize },
-    IllegalStep { step: usize, action: usize, choices: usize },
+    LineTooLong {
+        step: usize,
+    },
+    IllegalStep {
+        step: usize,
+        action: usize,
+        choices: usize,
+    },
     OtherActions(String),
     HandNotInSolve,
+    /// The file of a strategy went away or cannot be read.
+    StrategyFile,
     AfterOwnDraw,
     NeverPlayed,
 }
@@ -74,6 +98,7 @@ impl fmt::Display for SolveError {
             IllegalStep { step, action, choices } => write!(f, "action {action} is not one of the {choices} at step {step}"),
             OtherActions(what) => write!(f, "the strategy has an action the tree does not: {what}"),
             HandNotInSolve => f.write_str("hand is not in this solve"),
+            StrategyFile => f.write_str("the strategy's file cannot be read"),
             AfterOwnDraw => f.write_str("values are only estimated before the player's first draw"),
             NeverPlayed => f.write_str("the strategy never plays this line"),
         }

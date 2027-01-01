@@ -46,7 +46,12 @@ pub struct Budget {
 
 impl Default for Budget {
     fn default() -> Self {
-        Self { last_iters: 40, street_iters: 20, max_bets: 4, review_samples: 4000 }
+        Self {
+            last_iters: 40,
+            street_iters: 20,
+            max_bets: 4,
+            review_samples: 4000,
+        }
     }
 }
 
@@ -60,7 +65,13 @@ pub(super) struct Solved {
 
 impl Solved {
     pub(super) fn new(game: Arc<LastRound>, street: Street) -> Self {
-        Self { #[cfg(test)] ids: None, game, line: Vec::new(), street }
+        Self {
+            #[cfg(test)]
+            ids: None,
+            game,
+            line: Vec::new(),
+            street,
+        }
     }
 
     pub(super) fn freq(&self, node: usize, ai: usize) -> Vec<f32> {
@@ -105,4 +116,3 @@ pub(super) fn weigh(r: &mut [f64], freq: impl Iterator<Item = f64>) {
     }
     range::scale(r);
 }
-

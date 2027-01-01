@@ -6,9 +6,9 @@ use theta_cards::badugi::hand_text;
 use theta_cards::cards::Card;
 use theta_draw::hands::combos;
 use theta_draw::hands::draw_value::discard_text;
+use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Blueprint;
 use theta_draw::solve::last_round::LastRound;
-use theta_draw::rules::Street;
 use theta_draw::solve::tree::Act;
 
 pub(super) enum Judge {
@@ -111,23 +111,58 @@ pub(super) fn act_word(hole: [Card; 4], a: Act) -> String {
 
 pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     // The bot cannot hold a card the human threw.
-    let opp: Vec<f64> = t.opp.iter().zip(combos()).map(|(&x, c)| if c.mask & t.dead == 0 { x as f64 } else { 0.0 }).collect();
-    let mut r = Reviewed { street: t.street, draw: matches!(t.act, Act::Draw(_)), cards: hand_text(t.hole), action: act_word(t.hole, t.act), source: JudgedBy::Nothing, options: vec![], loss: None, error: 0.0, verdict: Verdict::NotJudged };
+    let opp: Vec<f64> = t
+        .opp
+        .iter()
+        .zip(combos())
+        .map(|(&x, c)| if c.mask & t.dead == 0 { x as f64 } else { 0.0 })
+        .collect();
+    let mut r = Reviewed {
+        street: t.street,
+        draw: matches!(t.act, Act::Draw(_)),
+        cards: hand_text(t.hole),
+        action: act_word(t.hole, t.act),
+        source: JudgedBy::Nothing,
+        options: vec![],
+        loss: None,
+        error: 0.0,
+        verdict: Verdict::NotJudged,
+    };
     let judged = match &t.judge {
         Judge::None => None,
         Judge::Round(g, line) => (|| {
             let st = g.strategy_for(g.follow(line).ok()?, t.hole).ok()?;
             let v = g.action_values(line, t.hole, &opp).ok()?;
-            Some((if t.street == Street::Draw3 { JudgedBy::ExactRound } else { JudgedBy::CheckDown }, st.iter().zip(v).map(|(s, v)| (s.0.word().to_string(), s.1, v.1)).collect::<Vec<_>>(), 0.0))
+            Some((
+                if t.street == Street::Draw3 {
+                    JudgedBy::ExactRound
+                } else {
+                    JudgedBy::CheckDown
+                },
+                st.iter()
+                    .zip(v)
+                    .map(|(s, v)| (s.0.word().to_string(), s.1, v.1))
+                    .collect::<Vec<_>>(),
+                0.0,
+            ))
         })(),
         Judge::Blueprint(b, n) => (|| {
             let st = b.strategy(*n, t.hole)?;
             let v = b.values(*n, t.hole, t.dead, &opp, samples, seed)?;
             let err = v.iter().map(|x| x.2).fold(0.0, f64::max);
-            Some((JudgedBy::Blueprint, st.iter().zip(v).map(|(s, v)| (act_word(t.hole, s.0), s.1, v.1)).collect(), err))
+            Some((
+                JudgedBy::Blueprint,
+                st.iter()
+                    .zip(v)
+                    .map(|(s, v)| (act_word(t.hole, s.0), s.1, v.1))
+                    .collect(),
+                err,
+            ))
         })(),
     };
-    let Some((source, options, err)) = judged else { return r };
+    let Some((source, options, err)) = judged else {
+        return r;
+    };
     r.source = source;
     r.error = err;
     r.options = options;
@@ -135,7 +170,11 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
         r.verdict = Verdict::OutsideChoices;
         return r;
     };
-    let best = r.options.iter().map(|o| o.2).fold(f64::NEG_INFINITY, f64::max);
+    let best = r
+        .options
+        .iter()
+        .map(|o| o.2)
+        .fold(f64::NEG_INFINITY, f64::max);
     let loss = best - mine.2;
     r.loss = Some(loss);
     // By value alone: where a strategy was hardly trained, how often it takes an action says nothing.
@@ -149,4 +188,3 @@ pub(super) fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     };
     r
 }
-

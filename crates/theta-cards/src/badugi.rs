@@ -57,7 +57,11 @@ impl BadugiHand {
     pub fn key(self) -> u32 {
         let mut k = 0u32;
         for i in 0..4 {
-            let r = if (i as u8) < self.size { self.ranks[self.size as usize - 1 - i] } else { 0 };
+            let r = if (i as u8) < self.size {
+                self.ranks[self.size as usize - 1 - i]
+            } else {
+                0
+            };
             let inv = if r == 0 { 0 } else { 14 - r as u32 };
             k = (k << 4) | inv;
         }
@@ -78,7 +82,11 @@ impl BadugiHand {
             }
             s
         } else {
-            format!("{}-card {}", self.size, rank_char(self.ranks[self.size as usize - 1]))
+            format!(
+                "{}-card {}",
+                self.size,
+                rank_char(self.ranks[self.size as usize - 1])
+            )
         }
     }
 }
@@ -109,7 +117,11 @@ impl Ord for BadugiHand {
 
 /// Rank a 4-card hand. Cards must be distinct; the caller checks that.
 pub fn evaluate(cards: [Card; 4]) -> BadugiHand {
-    let mut best = BadugiHand { size: 0, ranks: [0; 4], live: 0 };
+    let mut best = BadugiHand {
+        size: 0,
+        ranks: [0; 4],
+        live: 0,
+    };
     for mask in 1u8..16 {
         let mut subset = [0u8; 4];
         let mut n = 0usize;
@@ -127,7 +139,11 @@ pub fn evaluate(cards: [Card; 4]) -> BadugiHand {
             ranks[i] = ace_low(subset[i]);
         }
         ranks[..n].sort_unstable();
-        let cand = BadugiHand { size: n as u8, ranks, live: mask };
+        let cand = BadugiHand {
+            size: n as u8,
+            ranks,
+            live: mask,
+        };
         if cand > best {
             best = cand;
         }
@@ -152,7 +168,10 @@ fn is_badugi(cards: &[Card]) -> bool {
 
 /// Four distinct cards from text such as `"As2h3d4c"`.
 pub fn parse_hand(s: &str) -> Result<[Card; 4], String> {
-    let chars: Vec<char> = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let chars: Vec<char> = s
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     if chars.len() != 8 {
         return Err("expected four cards, e.g. As2h3d4c".into());
     }
@@ -177,7 +196,10 @@ pub fn hand_text(cards: [Card; 4]) -> String {
 
 /// Cards of `cards` whose bits are set in `mask`, in input order.
 pub fn masked_text(cards: [Card; 4], mask: u8) -> String {
-    (0..4).filter(|&i| mask & (1 << i) != 0).map(|i| card_name(cards[i])).collect()
+    (0..4)
+        .filter(|&i| mask & (1 << i) != 0)
+        .map(|i| card_name(cards[i]))
+        .collect()
 }
 
 /// Who wins a showdown: 1 hero, -1 villain, 0 split.
@@ -200,7 +222,11 @@ struct Rng(u64);
 
 impl Rng {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     fn next(&mut self) -> u64 {
         let mut x = self.0;
@@ -253,7 +279,10 @@ pub fn draw(hand: [Card; 4], discard: &str, seed: u64) -> Result<[Card; 4], Stri
     let throw = if discard.trim().is_empty() {
         [false; 4]
     } else {
-        let chars: Vec<char> = discard.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+        let chars: Vec<char> = discard
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != ',')
+            .collect();
         if chars.len() % 2 != 0 {
             return Err("discard cards look like As2h".into());
         }

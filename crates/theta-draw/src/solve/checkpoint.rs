@@ -40,7 +40,9 @@ impl<F: Write> Sums<F> {
 
 impl<F: Read> Sums<F> {
     pub fn take(&mut self, bytes: &mut [u8]) -> Result<(), BlueprintError> {
-        self.file.read_exact(bytes).map_err(|_| BlueprintError::EndsEarly)?;
+        self.file
+            .read_exact(bytes)
+            .map_err(|_| BlueprintError::EndsEarly)?;
         self.add(bytes);
         Ok(())
     }
@@ -58,7 +60,12 @@ impl<F: Read> Sums<F> {
         }
         let mut bytes = vec![0u8; 4 * n];
         self.take(&mut bytes)?;
-        Ok(bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
+        Ok(bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect())
     }
 }
 
@@ -90,7 +97,10 @@ impl RangeTrainer {
     pub fn resume(spec: SamplerSpec, path: &Path) -> Result<Self, BlueprintError> {
         let mut t = RangeTrainer::new(spec)?;
         let file = std::fs::File::open(path).map_err(BlueprintError::file)?;
-        let mut file = Sums { file: BufReader::with_capacity(1 << 20, file), sum: 0 };
+        let mut file = Sums {
+            file: BufReader::with_capacity(1 << 20, file),
+            sum: 0,
+        };
         let mut magic = [0u8; 8];
         file.take(&mut magic)?;
         if &magic != MAGIC {
@@ -128,7 +138,10 @@ mod tests {
     fn a_stopped_training_goes_on_as_if_it_never_had() {
         let mut spec = SamplerSpec::whole_ranges(100, 5);
         spec.draws = 1;
-        spec.cuts.merge = Some(Memory { bettor: true, older_draw: false });
+        spec.cuts.merge = Some(Memory {
+            bettor: true,
+            older_draw: false,
+        });
         let dir = TempDir::new("badugi-checkpoint");
         let path = dir.path().join("half");
         let mut whole = RangeTrainer::new(spec.clone()).unwrap();
@@ -142,13 +155,22 @@ mod tests {
         // Another game, a damaged file, a short one.
         let mut other = spec.clone();
         other.cuts.merge = Some(Memory::default());
-        assert!(matches!(RangeTrainer::resume(other, &path), Err(BlueprintError::OtherGame)));
+        assert!(matches!(
+            RangeTrainer::resume(other, &path),
+            Err(BlueprintError::OtherGame)
+        ));
         let mut bytes = std::fs::read(&path).unwrap();
         let at = bytes.len() - 100;
         bytes[at] ^= 1;
         std::fs::write(&path, &bytes).unwrap();
-        assert!(matches!(RangeTrainer::resume(spec.clone(), &path), Err(BlueprintError::Damaged)));
+        assert!(matches!(
+            RangeTrainer::resume(spec.clone(), &path),
+            Err(BlueprintError::Damaged)
+        ));
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
-        assert!(matches!(RangeTrainer::resume(spec, &path), Err(BlueprintError::EndsEarly)));
+        assert!(matches!(
+            RangeTrainer::resume(spec, &path),
+            Err(BlueprintError::EndsEarly)
+        ));
     }
 }

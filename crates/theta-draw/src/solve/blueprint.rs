@@ -8,13 +8,13 @@ use super::pairs::{Deal, Game, Grouping, Here, Map, Menu, Policy, Recall, Sample
 use super::ranges::RangeTrainer;
 use super::strategy::{Method, Strategy, Trainer};
 use super::tree::{Act, Node};
-use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
+use crate::hands::draw_value::{advance_with, fallback_mask, unsort, DrawTable, Rng, OFF_POLICY};
 use crate::hands::{combo_index, combos};
 use crate::rules::{BetAction, Hand};
-use theta_cards::cards::Card;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use theta_cards::cards::Card;
 
 /// Why a blueprint is not trained, saved or read.
 #[derive(Clone, Debug)]
@@ -100,7 +100,9 @@ pub(super) fn checksum(bytes: &[u8]) -> u64 {
     for c in bytes.chunks(8) {
         let mut w = [0u8; 8];
         w[..c.len()].copy_from_slice(c);
-        sum = (sum ^ u64::from_le_bytes(w)).wrapping_mul(0x100_0000_01b3).rotate_left(5);
+        sum = (sum ^ u64::from_le_bytes(w))
+            .wrapping_mul(0x100_0000_01b3)
+            .rotate_left(5);
     }
     sum
 }
@@ -113,10 +115,16 @@ pub(super) fn fingerprint(g: &Game) -> u64 {
     for n in &g.tree.nodes {
         match n {
             Node::End(p) => p.iter().for_each(|x| fnv(&mut h, x.to_bits())),
-            Node::Decide { player, bets, children } => {
+            Node::Decide {
+                player,
+                bets,
+                children,
+            } => {
                 fnv(&mut h, *player as u64);
                 bets.iter().for_each(|&b| fnv(&mut h, 100 + b as u64));
-                children.iter().for_each(|c| fnv(&mut h, c.map_or(u64::MAX, |c| c as u64)));
+                children
+                    .iter()
+                    .for_each(|c| fnv(&mut h, c.map_or(u64::MAX, |c| c as u64)));
             }
         }
     }
@@ -131,14 +139,25 @@ pub(super) fn fingerprint(g: &Game) -> u64 {
 
 impl Blueprint {
     fn check(spec: &SamplerSpec) -> Result<(), BlueprintError> {
-        if spec.menu != Menu::Two || spec.cuts.groups == Grouping::Every || spec.cuts.merge.is_none() || spec.deck.len() != 52 || spec.recall != Recall::Current {
+        if spec.menu != Menu::Two
+            || spec.cuts.groups == Grouping::Every
+            || spec.cuts.merge.is_none()
+            || spec.deck.len() != 52
+            || spec.recall != Recall::Current
+        {
             return Err(BlueprintError::Unsuited);
         }
         Ok(())
     }
 
     /// Train a blueprint. `progress` hears the passes done so far.
-    pub fn train(method: Method, spec: SamplerSpec, passes: u64, threads: usize, mut progress: impl FnMut(u64)) -> Result<Self, BlueprintError> {
+    pub fn train(
+        method: Method,
+        spec: SamplerSpec,
+        passes: u64,
+        threads: usize,
+        mut progress: impl FnMut(u64),
+    ) -> Result<Self, BlueprintError> {
         Self::check(&spec)?;
         let mut t = method.trainer(spec)?;
         let step = (passes / 100).max(1);
@@ -150,7 +169,10 @@ impl Blueprint {
     }
 
     pub(super) fn of(t: Box<dyn Trainer>) -> Self {
-        Self { passes: t.passes(), s: t.strategy() }
+        Self {
+            passes: t.passes(),
+            s: t.strategy(),
+        }
     }
 
     /// What a training knows by now. It goes on.
@@ -158,7 +180,10 @@ impl Blueprint {
         Self::check(&spec)?;
         let mut s = Strategy::of_game(spec)?;
         t.write(&mut s);
-        Ok(Self { s, passes: t.passes() })
+        Ok(Self {
+            s,
+            passes: t.passes(),
+        })
     }
 
     pub fn passes(&self) -> u64 {
@@ -187,7 +212,11 @@ impl Blueprint {
         if !bytes.starts_with(MAGIC) {
             return Err(BlueprintError::NotOne);
         }
-        let Some((body, tail)) = bytes.split_last_chunk::<8>().filter(|x| x.0.len() >= HEADER).map(|(b, t)| (b, u64::from_le_bytes(*t))) else {
+        let Some((body, tail)) = bytes
+            .split_last_chunk::<8>()
+            .filter(|x| x.0.len() >= HEADER)
+            .map(|(b, t)| (b, u64::from_le_bytes(*t)))
+        else {
             return Err(BlueprintError::EndsEarly);
         };
         if checksum(body) != tail {
@@ -201,7 +230,10 @@ impl Blueprint {
         if !s.fill(&body[HEADER..]) {
             return Err(BlueprintError::Misfit);
         }
-        Ok(Self { s, passes: word(16) })
+        Ok(Self {
+            s,
+            passes: word(16),
+        })
     }
 
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
@@ -214,7 +246,9 @@ impl Blueprint {
     /// The blueprint decision that matches the table, if there is one with the same actions.
     pub fn find(&self, h: &Hand) -> Option<usize> {
         let node = self.s.g.tree.find(h)?;
-        let Node::Decide { bets, .. } = &self.s.g.tree.nodes[node] else { return None };
+        let Node::Decide { bets, .. } = &self.s.g.tree.nodes[node] else {
+            return None;
+        };
         let legal = h.legal_bets();
         (!bets.iter().any(|b| !legal.contains(b))).then_some(node)
     }
@@ -228,7 +262,11 @@ impl Blueprint {
     }
 
     fn act(bets: &[BetAction], h: &Here, a: usize) -> Act {
-        if bets.is_empty() { Act::Draw(h.menu[a]) } else { Act::Bet(bets[a]) }
+        if bets.is_empty() {
+            Act::Draw(h.menu[a])
+        } else {
+            Act::Bet(bets[a])
+        }
     }
 
     fn bets(&self, node: usize) -> &[BetAction] {
@@ -249,7 +287,12 @@ impl Blueprint {
         }
         let sig = self.s.policy(&h);
         let bets = self.bets(node);
-        Some((0..h.n).map(|a| (Self::act(bets, &h, a), sig[a] as f64)).map(|(a, p)| (in_order(hole, a), p)).collect())
+        Some(
+            (0..h.n)
+                .map(|a| (Self::act(bets, &h, a), sig[a] as f64))
+                .map(|(a, p)| (in_order(hole, a), p))
+                .collect(),
+        )
     }
 
     /// How often each hand takes bet `a` at `node`.
@@ -279,7 +322,14 @@ impl Blueprint {
 
     /// [`Self::advance`] with `off` of every hand drawing `count` whatever the strategy says. To grade the
     /// strategy `off` is 0: it is not to blame for hands it never brings. More `samples` make a smoother range.
-    pub fn advance_as(&self, node: usize, range: &[f64], count: u8, off: f64, samples: usize) -> Vec<f64> {
+    pub fn advance_as(
+        &self,
+        node: usize,
+        range: &[f64],
+        count: u8,
+        off: f64,
+        samples: usize,
+    ) -> Vec<f64> {
         let left = self.s.g.tree.shapes[node].left as usize;
         let t = DrawTable::get();
         let mut seen: Map<u32, [f32; 16]> = Map::default();
@@ -292,7 +342,14 @@ impl Blueprint {
             let sig = *seen.entry(h.key.1).or_insert_with(|| self.s.policy(&h));
             let (mask, p) = match (0..h.n).find(|&a| h.menu[a].count_ones() == count as u32) {
                 Some(a) => (h.menu[a], sig[a] as f64),
-                None => (t.by_count(i, left).get(count as usize).copied().flatten().unwrap_or_else(|| fallback_mask(combos()[i].cards, count)), 0.0),
+                None => (
+                    t.by_count(i, left)
+                        .get(count as usize)
+                        .copied()
+                        .flatten()
+                        .unwrap_or_else(|| fallback_mask(combos()[i].cards, count)),
+                    0.0,
+                ),
             };
             out[i] = (mask, (1.0 - off) * p + off);
         }
@@ -302,7 +359,15 @@ impl Blueprint {
     /// Estimated net chips of each action at `node` for `hole` against `opp`, with the
     /// standard error of its gap to the first action. `dead` are cards `hole`'s owner threw.
     /// None when no opponent hand fits.
-    pub fn values(&self, node: usize, hole: [Card; 4], dead: u64, opp: &[f64], samples: usize, seed: u64) -> Option<Vec<(Act, f64, f64)>> {
+    pub fn values(
+        &self,
+        node: usize,
+        hole: [Card; 4],
+        dead: u64,
+        opp: &[f64],
+        samples: usize,
+        seed: u64,
+    ) -> Option<Vec<(Act, f64, f64)>> {
         let g = &self.s.g;
         let i = combo_index(hole);
         let mine = combos()[i].mask | dead;
@@ -323,7 +388,12 @@ impl Blueprint {
         for _ in 0..samples {
             let u = rng.unit() * acc;
             let j = cum.partition_point(|&c| c <= u).min(cum.len() - 1);
-            let mut d = Deal { now: [j as u32; 2], thrown: [0; 2], used: mine | combos()[j].mask, burned: false };
+            let mut d = Deal {
+                now: [j as u32; 2],
+                thrown: [0; 2],
+                used: mine | combos()[j].mask,
+                burned: false,
+            };
             d.now[h.q] = i as u32;
             d.thrown[h.q] = dead;
             g.open_draw(node, &mut d, &mut rng);
@@ -350,10 +420,18 @@ impl Blueprint {
         }
         let n = samples as f64;
         let bets = self.bets(node);
-        Some((0..h.n).map(|a| {
-            let m = sum[a].1 / n;
-            (in_order(hole, Self::act(bets, &h, a)), sum[a].0 / n, ((sum[a].2 / n - m * m).max(0.0) / n).sqrt())
-        }).collect())
+        Some(
+            (0..h.n)
+                .map(|a| {
+                    let m = sum[a].1 / n;
+                    (
+                        in_order(hole, Self::act(bets, &h, a)),
+                        sum[a].0 / n,
+                        ((sum[a].2 / n - m * m).max(0.0) / n).sqrt(),
+                    )
+                })
+                .collect(),
+        )
     }
 }
 
@@ -395,9 +473,14 @@ pub fn long_file(stack: u32) -> String {
 
 /// The best strategy `folder` has: one of a long training before the quick one.
 fn kept(folder: &Path, stack: u32) -> Option<Blueprint> {
-    [(long_file(stack), SamplerSpec::long_training(stack, 1)), (quick_file(stack), SamplerSpec::whole_ranges(stack, 1))]
-        .into_iter()
-        .find_map(|(name, spec)| Blueprint::from_bytes(spec, &std::fs::read(folder.join(name)).ok()?).ok())
+    [
+        (long_file(stack), SamplerSpec::long_training(stack, 1)),
+        (quick_file(stack), SamplerSpec::whole_ranges(stack, 1)),
+    ]
+    .into_iter()
+    .find_map(|(name, spec)| {
+        Blueprint::from_bytes(spec, &std::fs::read(folder.join(name)).ok()?).ok()
+    })
 }
 
 /// The shared Play blueprint for `stack`. The first call reads it from the cache or starts
@@ -415,11 +498,18 @@ pub fn shared(stack: u32) -> Shared {
                     let set = |x| *SHARED.lock().unwrap_or_else(|e| e.into_inner()) = x;
                     let threads = theta_runtime::resources::threads().saturating_sub(2).max(1);
                     let train = || {
-                        let b = Blueprint::train(Method::Ranges, spec, PLAY_PASSES, threads, |done| set(Shared::Training { done, of: PLAY_PASSES }))?;
+                        let b =
+                            Blueprint::train(Method::Ranges, spec, PLAY_PASSES, threads, |done| {
+                                set(Shared::Training {
+                                    done,
+                                    of: PLAY_PASSES,
+                                })
+                            })?;
                         Ok(b)
                     };
                     // A fault here would otherwise show "training" for ever.
-                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or(Err(BlueprintError::Fault));
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train))
+                        .unwrap_or(Err(BlueprintError::Fault));
                     match made {
                         Ok(b) => {
                             if let Some(f) = &folder {
@@ -430,7 +520,10 @@ pub fn shared(stack: u32) -> Shared {
                         Err(e) => set(Shared::Failed(e)),
                     }
                 });
-                Shared::Training { done: 0, of: PLAY_PASSES }
+                Shared::Training {
+                    done: 0,
+                    of: PLAY_PASSES,
+                }
             }
         };
     }
@@ -442,7 +535,10 @@ pub(super) fn small() -> Arc<Blueprint> {
     static B: std::sync::OnceLock<Arc<Blueprint>> = std::sync::OnceLock::new();
     B.get_or_init(|| {
         let mut spec = SamplerSpec::full_hand(200, 3);
-        spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
+        spec.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: true,
+        };
         Arc::new(Blueprint::train(Method::Pairs, spec, 40_000, 4, |_| {}).unwrap())
     })
     .clone()
@@ -450,20 +546,25 @@ pub(super) fn small() -> Arc<Blueprint> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::*;
     use crate::hands::classes::Classes;
     use crate::rules::Setup;
-    use super::*;
     use theta_cards::badugi::parse_hand;
 
     #[test]
     fn a_long_training_is_read_before_the_quick_one() {
         let dir = theta_runtime::tempdir::TempDir::new("badugi-kept");
-        let make = |spec, passes| Blueprint::train(Method::Ranges, spec, passes, 2, |_| {}).unwrap();
+        let make =
+            |spec, passes| Blueprint::train(Method::Ranges, spec, passes, 2, |_| {}).unwrap();
         assert!(kept(dir.path(), 45).is_none());
-        make(SamplerSpec::whole_ranges(45, 1), 1).save(&dir.path().join(quick_file(45))).unwrap();
+        make(SamplerSpec::whole_ranges(45, 1), 1)
+            .save(&dir.path().join(quick_file(45)))
+            .unwrap();
         assert_eq!(kept(dir.path(), 45).unwrap().passes(), 1);
         let long = dir.path().join(long_file(45));
-        make(SamplerSpec::long_training(45, 1), 2).save(&long).unwrap();
+        make(SamplerSpec::long_training(45, 1), 2)
+            .save(&long)
+            .unwrap();
         assert_eq!(kept(dir.path(), 45).unwrap().passes(), 2);
         // One that cannot be read does not stand in the way.
         std::fs::write(&long, b"THBDG002").unwrap();
@@ -478,14 +579,29 @@ pub(super) mod tests {
         let c = Blueprint::from_bytes(spec.clone(), &bytes).unwrap();
         assert_eq!(c.to_bytes(), bytes);
         let mut other = spec.clone();
-        other.cuts.groups = Grouping::Strength { buckets: 21, by_draw: true };
-        assert!(matches!(Blueprint::from_bytes(other, &bytes), Err(BlueprintError::OtherGame)));
+        other.cuts.groups = Grouping::Strength {
+            buckets: 21,
+            by_draw: true,
+        };
+        assert!(matches!(
+            Blueprint::from_bytes(other, &bytes),
+            Err(BlueprintError::OtherGame)
+        ));
         let mut unsplit = spec.clone();
-        unsplit.cuts.groups = Grouping::Strength { buckets: 20, by_draw: false };
-        assert!(matches!(Blueprint::from_bytes(unsplit, &bytes), Err(BlueprintError::OtherGame)));
+        unsplit.cuts.groups = Grouping::Strength {
+            buckets: 20,
+            by_draw: false,
+        };
+        assert!(matches!(
+            Blueprint::from_bytes(unsplit, &bytes),
+            Err(BlueprintError::OtherGame)
+        ));
         let mut bad = bytes.clone();
         bad[200] ^= 1;
-        assert!(matches!(Blueprint::from_bytes(spec, &bad), Err(BlueprintError::Damaged)));
+        assert!(matches!(
+            Blueprint::from_bytes(spec, &bad),
+            Err(BlueprintError::Damaged)
+        ));
     }
 
     #[test]
@@ -497,7 +613,14 @@ pub(super) mod tests {
             setup.button = button;
             let mut h = Hand::start(setup).unwrap();
             let mut node = 0;
-            for a in [Act::Bet(BetAction::Raise), Act::Bet(BetAction::Call), Act::Draw(1), Act::Draw(0), Act::Bet(BetAction::Check), Act::Bet(BetAction::Bet)] {
+            for a in [
+                Act::Bet(BetAction::Raise),
+                Act::Bet(BetAction::Call),
+                Act::Draw(1),
+                Act::Draw(0),
+                Act::Bet(BetAction::Check),
+                Act::Bet(BetAction::Bet),
+            ] {
                 assert_eq!(b.find(&h), Some(node));
                 assert_eq!(b.s.g.actor(node), (h.actor().unwrap() + 2 - button) % 2);
                 match a {
@@ -513,7 +636,12 @@ pub(super) mod tests {
     #[test]
     fn draw_masks_follow_the_card_order() {
         let b = small();
-        let node = b.next(b.next(0, Act::Bet(BetAction::Call)).unwrap(), Act::Bet(BetAction::Check)).unwrap();
+        let node = b
+            .next(
+                b.next(0, Act::Bet(BetAction::Call)).unwrap(),
+                Act::Bet(BetAction::Check),
+            )
+            .unwrap();
         let hole = parse_hand("KdAs3d2h").unwrap();
         let st = b.strategy(node, hole).unwrap();
         let Act::Draw(m) = st[1].0 else { panic!() };
@@ -530,7 +658,9 @@ pub(super) mod tests {
             s.train(400, 2).unwrap();
         }
         let want = s.action_values(&[], hole, 20_000, 1).unwrap();
-        let got = b.values(0, hole, 0, &vec![1.0; combos().len()], 20_000, 2).unwrap();
+        let got = b
+            .values(0, hole, 0, &vec![1.0; combos().len()], 20_000, 2)
+            .unwrap();
         assert_eq!(got[0].1, -5.0);
         for (x, y) in want.iter().zip(&got) {
             assert!((x.1 - y.1).abs() < 5.0 * (x.2 + y.2) + 0.01, "{x:?} {y:?}");
@@ -560,7 +690,9 @@ pub(super) mod tests {
     #[test]
     #[ignore]
     fn last_round_against_exact() {
-        let Shared::Ready(b) = shared(200) else { panic!("train the blueprint first") };
+        let Shared::Ready(b) = shared(200) else {
+            panic!("train the blueprint first")
+        };
         grade_last_rounds(&b);
     }
 
@@ -571,7 +703,11 @@ pub(super) mod tests {
         // One hand per class keeps the exact solve quick.
         let pick: Vec<usize> = cl.rep.iter().map(|&i| i as usize).collect();
         let hands = Hands::new(pick.iter().map(|&i| combos()[i]).collect());
-        for (pre, mid) in [(vec![Call, Check], vec![Check, Check]), (vec![Raise, Call], vec![Check, Check]), (vec![Raise, Call], vec![Check, Bet, Call])] {
+        for (pre, mid) in [
+            (vec![Call, Check], vec![Check, Check]),
+            (vec![Raise, Call], vec![Check, Check]),
+            (vec![Raise, Call], vec![Check, Bet, Call]),
+        ] {
             for counts in [[1u8, 1], [0, 1], [1, 2], [2, 1]] {
                 let mut setup = Setup::heads_up(1);
                 setup.stacks = vec![200, 200];
@@ -589,7 +725,11 @@ pub(super) mod tests {
                         h.draw((1 << c) - 1).unwrap();
                         Act::Draw(c)
                     } else {
-                        let l = if h.street() == crate::rules::Street::PreDraw { &pre } else { &mid };
+                        let l = if h.street() == crate::rules::Street::PreDraw {
+                            &pre
+                        } else {
+                            &mid
+                        };
                         let a = l[k];
                         k += 1;
                         let f = b.bet_freq(node, a).unwrap();
@@ -600,26 +740,49 @@ pub(super) mod tests {
                     node = b.next(node, a).unwrap();
                     for x in r.iter_mut() {
                         let m = x.iter().copied().fold(0.0, f64::max);
-                        if m <= 0.0 { ok = false; } else { x.iter_mut().for_each(|v| *v /= m); }
+                        if m <= 0.0 {
+                            ok = false;
+                        } else {
+                            x.iter_mut().for_each(|v| *v /= m);
+                        }
                     }
-                    if !ok { break; }
+                    if !ok {
+                        break;
+                    }
                 }
-                if !ok { continue; }
-                let sub = [0, 1].map(|q| cl.mean(&r[q]).iter().zip(&cl.size).map(|(m, &z)| m * z as f64).collect::<Vec<f64>>());
+                if !ok {
+                    continue;
+                }
+                let sub = [0, 1].map(|q| {
+                    cl.mean(&r[q])
+                        .iter()
+                        .zip(&cl.size)
+                        .map(|(m, &z)| m * z as f64)
+                        .collect::<Vec<f64>>()
+                });
                 let mut g = for_hand(&h, hands.clone(), None, sub, Some(4)).unwrap();
                 g.load_strategy(|line, _| {
                     let mut at = node;
                     for &a in line {
                         at = b.next(at, Act::Bet(a)).ok_or(SolveError::NoSuchLine)?;
                     }
-                    Ok(b.bets(at).iter().map(|&a| {
-                        let f = b.bet_freq(at, a).unwrap();
-                        (a, pick.iter().map(|&i| f[i]).collect())
-                    }).collect())
-                }).unwrap();
+                    Ok(b.bets(at)
+                        .iter()
+                        .map(|&a| {
+                            let f = b.bet_freq(at, a).unwrap();
+                            (a, pick.iter().map(|&i| f[i]).collect())
+                        })
+                        .collect())
+                })
+                .unwrap();
                 let e = g.exploitability();
                 g.iterate(200);
-                eprintln!("X {pre:?} {mid:?} {counts:?} pot {}: blueprint {:.2}% exact {:.2}%", g.pot(), 100.0 * e / g.pot(), 100.0 * g.exploitability() / g.pot());
+                eprintln!(
+                    "X {pre:?} {mid:?} {counts:?} pot {}: blueprint {:.2}% exact {:.2}%",
+                    g.pot(),
+                    100.0 * e / g.pot(),
+                    100.0 * g.exploitability() / g.pot()
+                );
             }
         }
     }

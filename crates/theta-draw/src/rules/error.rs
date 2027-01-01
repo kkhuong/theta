@@ -11,8 +11,13 @@ pub enum RuleError {
     /// The small blind is half a small bet, in whole chips.
     OddStakes(u32),
     /// Fewer players left in the event than sit in this hand.
-    EventTooSmall { left: usize, seated: usize },
-    NothingToPost { seat: usize },
+    EventTooSmall {
+        left: usize,
+        seated: usize,
+    },
+    NothingToPost {
+        seat: usize,
+    },
     NotBetting,
     IllegalBet(BetAction),
     NotDrawing,

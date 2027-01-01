@@ -5,5 +5,4 @@ mod combos;
 pub mod draw_value;
 pub mod range;
 
-
 pub use combos::{all_combos, combo_index, combos, Combo};

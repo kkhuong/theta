@@ -6,8 +6,8 @@
 
 use super::error::SolveError;
 use crate::hands::draw_value::Rng;
-use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::hands::{combo_index, combos};
+use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::solve::pairs::{average, make_buckets, normalise, pick, second_choice};
 use crate::solve::tree::{draw_masks, skip_to, Act};
 use std::collections::HashMap;
@@ -36,7 +36,16 @@ impl MultiwaySpec {
     pub fn full_hand(stack: u32, seed: u64) -> Self {
         let mut setup = Setup::six_max(seed);
         setup.stacks = vec![stack; N];
-        Self { setup, deck: (0..52).collect(), deals: vec![], draws: 3, max_draw: 2, max_bets: 3, buckets: 100, seed }
+        Self {
+            setup,
+            deck: (0..52).collect(),
+            deals: vec![],
+            draws: 3,
+            max_draw: 2,
+            max_bets: 3,
+            buckets: 100,
+            seed,
+        }
     }
 }
 
@@ -53,9 +62,18 @@ struct Shape {
 }
 
 enum Node {
-    Decide { player: usize, left: u8, bets: Vec<BetAction>, children: Vec<usize>, opens: bool },
+    Decide {
+        player: usize,
+        left: u8,
+        bets: Vec<BetAction>,
+        children: Vec<usize>,
+        opens: bool,
+    },
     /// Pots as (chips, eligible seats), and what each seat put in.
-    End { pots: Vec<(f64, Vec<usize>)>, paid: [f64; N] },
+    End {
+        pots: Vec<(f64, Vec<usize>)>,
+        paid: [f64; N],
+    },
 }
 
 impl Node {
@@ -64,7 +82,10 @@ impl Node {
         let mut out = paid.map(|x| -x);
         for (chips, who) in pots {
             let best = who.iter().map(|&s| all[now[s] as usize].key).max().unwrap();
-            let k = who.iter().filter(|&&s| all[now[s] as usize].key == best).count() as f64;
+            let k = who
+                .iter()
+                .filter(|&&s| all[now[s] as usize].key == best)
+                .count() as f64;
             for &s in who {
                 if all[now[s] as usize].key == best {
                     out[s] += chips / k;
@@ -84,13 +105,25 @@ fn left_of(s: Street) -> u8 {
     }
 }
 
-fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: &MultiwaySpec) -> Result<usize, SolveError> {
+fn grow(
+    nodes: &mut Vec<Node>,
+    seen: &mut HashMap<Shape, usize>,
+    h: Hand,
+    spec: &MultiwaySpec,
+) -> Result<usize, SolveError> {
     let each = |f: &dyn Fn(usize) -> u32| [f(0), f(1), f(2)];
     let Some(player) = h.actor() else {
         let folded: Vec<bool> = (0..N).map(|s| h.folded(s)).collect();
         let contrib: Vec<u32> = (0..N).map(|s| h.contrib(s)).collect();
-        let pots = side_pots(&contrib, &folded).into_iter().filter(|p| p.0 > 0 && !p.1.is_empty()).map(|(c, w)| (c as f64, w)).collect();
-        nodes.push(Node::End { pots, paid: [0, 1, 2].map(|s| contrib[s] as f64) });
+        let pots = side_pots(&contrib, &folded)
+            .into_iter()
+            .filter(|p| p.0 > 0 && !p.1.is_empty())
+            .map(|(c, w)| (c as f64, w))
+            .collect();
+        nodes.push(Node::End {
+            pots,
+            paid: [0, 1, 2].map(|s| contrib[s] as f64),
+        });
         return Ok(nodes.len() - 1);
     };
     let left = left_of(h.street());
@@ -104,7 +137,19 @@ fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: 
         put: each(&|s| if draw { 0 } else { h.street_put(s) }),
         acted: [0, 1, 2].map(|s| h.has_acted(s)),
         folded: [0, 1, 2].map(|s| h.folded(s)),
-        counts: [0, 1, 2].map(|s| if draw { if h.has_acted(s) { h.draw_count(s, i) } else { 9 } } else if i > 0 { h.draw_count(s, i - 1) } else { 9 }),
+        counts: [0, 1, 2].map(|s| {
+            if draw {
+                if h.has_acted(s) {
+                    h.draw_count(s, i)
+                } else {
+                    9
+                }
+            } else if i > 0 {
+                h.draw_count(s, i - 1)
+            } else {
+                9
+            }
+        }),
     };
     if let Some(&k) = seen.get(&shape) {
         return Ok(k);
@@ -116,15 +161,29 @@ fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: 
     if h.bets_made() >= spec.max_bets {
         bets.retain(|a| !matches!(a, BetAction::Bet | BetAction::Raise));
     }
-    let n = if draw { spec.max_draw as usize + 1 } else { bets.len() };
+    let n = if draw {
+        spec.max_draw as usize + 1
+    } else {
+        bets.len()
+    };
     let id = nodes.len();
     seen.insert(shape, id);
     let opens = draw && (0..N).filter(|&s| !h.folded(s)).all(|s| !h.has_acted(s));
-    nodes.push(Node::Decide { player, left, bets: bets.clone(), children: vec![], opens });
+    nodes.push(Node::Decide {
+        player,
+        left,
+        bets: bets.clone(),
+        children: vec![],
+        opens,
+    });
     let mut kids = Vec::with_capacity(n);
     for c in 0..n {
         let mut x = h.clone();
-        if draw { x.draw((1 << c) - 1)? } else { x.bet(bets[c])? }
+        if draw {
+            x.draw((1 << c) - 1)?
+        } else {
+            x.bet(bets[c])?
+        }
         kids.push(grow(nodes, seen, x, spec)?);
     }
     if let Node::Decide { children, .. } = &mut nodes[id] {
@@ -223,12 +282,18 @@ fn swap_in(hand: u32, mask: u8, fresh: &[Card]) -> u32 {
 impl Multiway {
     pub fn new(spec: MultiwaySpec) -> Result<Self, SolveError> {
         if spec.setup.stacks.len() != N {
-            return Err(SolveError::PlayersLeft { found: spec.setup.stacks.len(), want: N });
+            return Err(SolveError::PlayersLeft {
+                found: spec.setup.stacks.len(),
+                want: N,
+            });
         }
         let deck = mask_of(&spec.deck);
         let need = 4 * N + spec.draws as usize * (1 + N * spec.max_draw as usize);
         if spec.max_draw > 4 || spec.deck.len() < need {
-            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need });
+            return Err(SolveError::DeckTooShort {
+                cards: spec.deck.len(),
+                need,
+            });
         }
         if spec.buckets > 0 && spec.deck.len() != 52 {
             return Err(SolveError::NeedsFullDeck);
@@ -250,10 +315,33 @@ impl Multiway {
         let (mut bucket, mut two) = (vec![], vec![]);
         if spec.buckets > 0 {
             bucket = make_buckets(spec.buckets, false);
-            two = (0..4usize).map(|l| if l == 0 || l > spec.draws as usize { vec![] } else { (0..combos().len()).map(|i| second_choice(i, l, spec.max_draw)).collect() }).collect();
+            two = (0..4usize)
+                .map(|l| {
+                    if l == 0 || l > spec.draws as usize {
+                        vec![]
+                    } else {
+                        (0..combos().len())
+                            .map(|i| second_choice(i, l, spec.max_draw))
+                            .collect()
+                    }
+                })
+                .collect();
         }
         let rng = Rng::new(spec.seed);
-        Ok(Self { g: Game { all_masks: draw_masks(spec.max_draw), spec, nodes, deck, cum, bucket, two }, t: Table::new(), rng, iters: 0 })
+        Ok(Self {
+            g: Game {
+                all_masks: draw_masks(spec.max_draw),
+                spec,
+                nodes,
+                deck,
+                cum,
+                bucket,
+                two,
+            },
+            t: Table::new(),
+            rng,
+            iters: 0,
+        })
     }
 
     pub fn iterations(&self) -> u64 {
@@ -265,12 +353,17 @@ impl Multiway {
     }
 
     pub fn iterate(&mut self, times: u64) {
-        let mut st = Store { base: None, upd: &mut self.t, fixed: None };
+        let mut st = Store {
+            base: None,
+            upd: &mut self.t,
+            fixed: None,
+        };
         for _ in 0..times {
             self.iters += 1;
             for p in 0..N {
                 let d = self.g.deal(&mut self.rng);
-                self.g.walk(&mut st, &mut self.rng, 0, p, d, self.iters as f32);
+                self.g
+                    .walk(&mut st, &mut self.rng, 0, p, d, self.iters as f32);
             }
         }
     }
@@ -281,7 +374,9 @@ impl Multiway {
         let end = self.iters + times;
         while self.iters < end {
             let k = batch.min(end - self.iters).max(1);
-            let parts = self.g.batch(&self.t, None, self.rng.next(), self.iters, k, threads);
+            let parts = self
+                .g
+                .batch(&self.t, None, self.rng.next(), self.iters, k, threads);
             merge(&mut self.t, parts);
             self.iters += k;
         }
@@ -290,7 +385,14 @@ impl Multiway {
     /// For each seat, what a responder trained `times` iterations against the other two
     /// frozen strategies wins over this one, in chips per hand, with its standard error.
     /// A lower bound inside this solver's own buckets and draw menu.
-    pub fn response_gains(&self, times: u64, batch: u64, deals: usize, threads: usize, seed: u64) -> [(f64, f64); N] {
+    pub fn response_gains(
+        &self,
+        times: u64,
+        batch: u64,
+        deals: usize,
+        threads: usize,
+        seed: u64,
+    ) -> [(f64, f64); N] {
         let mut rng = Rng::new(seed);
         let scale = (times as f32 / self.iters.max(1) as f32).powi(2);
         let mut resp: Table = self
@@ -308,7 +410,9 @@ impl Multiway {
         let mut done = 0;
         while done < times {
             let k = batch.min(times - done).max(1);
-            let parts = self.g.batch(&resp, Some(&self.t), rng.next(), done, k, threads);
+            let parts = self
+                .g
+                .batch(&resp, Some(&self.t), rng.next(), done, k, threads);
             merge(&mut resp, parts);
             done += k;
         }
@@ -337,7 +441,10 @@ impl Multiway {
         let mut tot = [0.0; N];
         for _ in 0..n {
             let d = self.g.deal(&mut self.rng);
-            for (t, v) in tot.iter_mut().zip(self.g.play_out([&self.t; N], d, self.rng.next())) {
+            for (t, v) in tot
+                .iter_mut()
+                .zip(self.g.play_out([&self.t; N], d, self.rng.next()))
+            {
                 *t += v;
             }
         }
@@ -348,7 +455,9 @@ impl Multiway {
     pub fn strategy(&self, line: &[Act], now: [Card; 4]) -> Option<Vec<(Act, f64)>> {
         let mut node = 0;
         for &s in line {
-            let Node::Decide { bets, children, .. } = &self.g.nodes[node] else { return None };
+            let Node::Decide { bets, children, .. } = &self.g.nodes[node] else {
+                return None;
+            };
             let c = match s {
                 Act::Bet(b) => bets.iter().position(|&x| x == b)?,
                 Act::Draw(k) if bets.is_empty() => k as usize,
@@ -356,20 +465,47 @@ impl Multiway {
             };
             node = *children.get(c)?;
         }
-        let Node::Decide { bets, .. } = &self.g.nodes[node] else { return None };
+        let Node::Decide { bets, .. } = &self.g.nodes[node] else {
+            return None;
+        };
         let (key, n, m) = self.g.here(node, combo_index(now) as u32);
         self.t.get(&key)?;
         let s = policy(&self.t, key, n);
-        Some((0..n).map(|a| (if bets.is_empty() { Act::Draw(m[a]) } else { Act::Bet(bets[a]) }, s[a] as f64)).collect())
+        Some(
+            (0..n)
+                .map(|a| {
+                    (
+                        if bets.is_empty() {
+                            Act::Draw(m[a])
+                        } else {
+                            Act::Bet(bets[a])
+                        },
+                        s[a] as f64,
+                    )
+                })
+                .collect(),
+        )
     }
 }
 
 impl Game {
-    fn batch(&self, base: &Table, fixed: Option<&Table>, seed: u64, start: u64, k: u64, threads: usize) -> Vec<Table> {
+    fn batch(
+        &self,
+        base: &Table,
+        fixed: Option<&Table>,
+        seed: u64,
+        start: u64,
+        k: u64,
+        threads: usize,
+    ) -> Vec<Table> {
         const PARTS: u64 = 32;
         let part = |i: u64| -> Table {
             let mut upd = Table::new();
-            let mut st = Store { base: Some(base), upd: &mut upd, fixed };
+            let mut st = Store {
+                base: Some(base),
+                upd: &mut upd,
+                fixed,
+            };
             let mut rng = Rng::new(seed ^ i.wrapping_mul(0xD1B5_4A32_D192_ED03));
             let mut j = i;
             while j < k {
@@ -384,8 +520,19 @@ impl Game {
         let th = threads.clamp(1, PARTS as usize) as u64;
         let mut out: Vec<(u64, Table)> = std::thread::scope(|sc| {
             let part = &part;
-            let hs: Vec<_> = (0..th).map(|t| sc.spawn(move || (t..PARTS).step_by(th as usize).map(|i| (i, part(i))).collect::<Vec<_>>())).collect();
-            hs.into_iter().flat_map(|h| h.join().expect("solver thread")).collect()
+            let hs: Vec<_> = (0..th)
+                .map(|t| {
+                    sc.spawn(move || {
+                        (t..PARTS)
+                            .step_by(th as usize)
+                            .map(|i| (i, part(i)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            hs.into_iter()
+                .flat_map(|h| h.join().expect("solver thread"))
+                .collect()
         });
         out.sort_by_key(|x| x.0);
         out.into_iter().map(|x| x.1).collect()
@@ -417,16 +564,28 @@ impl Game {
     fn deal(&self, rng: &mut Rng) -> Deal {
         if !self.cum.is_empty() {
             let u = rng.unit() * self.cum[self.cum.len() - 1];
-            return fixed(&self.spec.deals[self.cum.partition_point(|&c| c <= u).min(self.cum.len() - 1)].0);
+            return fixed(
+                &self.spec.deals[self
+                    .cum
+                    .partition_point(|&c| c <= u)
+                    .min(self.cum.len() - 1)]
+                .0,
+            );
         }
         let mut used = 0;
         let now = [0; N].map(|_| combo_index([0; 4].map(|_| self.take(rng, &mut used))) as u32);
-        Deal { now, used, burned: false }
+        Deal {
+            now,
+            used,
+            burned: false,
+        }
     }
 
     /// (row key, number of actions, draw masks).
     fn here(&self, node: usize, hand: u32) -> (Key, usize, [u8; 16]) {
-        let Node::Decide { left, bets, .. } = &self.nodes[node] else { unreachable!() };
+        let Node::Decide { left, bets, .. } = &self.nodes[node] else {
+            unreachable!()
+        };
         let mut m = [0u8; 16];
         let mut n = bets.len();
         let mut key = hand;
@@ -447,7 +606,15 @@ impl Game {
     }
 
     fn step(&self, node: usize, a: usize, m: &[u8; 16], fresh: &[Card], d: Deal) -> (usize, Deal) {
-        let Node::Decide { player, bets, children, .. } = &self.nodes[node] else { unreachable!() };
+        let Node::Decide {
+            player,
+            bets,
+            children,
+            ..
+        } = &self.nodes[node]
+        else {
+            unreachable!()
+        };
         if !bets.is_empty() {
             return (children[a], d);
         }
@@ -460,10 +627,20 @@ impl Game {
         (children[c], e)
     }
 
-    fn walk(&self, st: &mut Store, rng: &mut Rng, node: usize, p: usize, mut d: Deal, w: f32) -> f32 {
+    fn walk(
+        &self,
+        st: &mut Store,
+        rng: &mut Rng,
+        node: usize,
+        p: usize,
+        mut d: Deal,
+        w: f32,
+    ) -> f32 {
         let (q, draw, left) = match &self.nodes[node] {
             Node::End { pots, paid } => return Node::settle(pots, paid, &d.now)[p] as f32,
-            Node::Decide { player, bets, left, .. } => (*player, bets.is_empty(), *left),
+            Node::Decide {
+                player, bets, left, ..
+            } => (*player, bets.is_empty(), *left),
         };
         self.open_draw(node, &mut d, rng);
         let (key, n, m) = self.here(node, d.now[q]);
@@ -548,7 +725,11 @@ impl Game {
 }
 
 fn fixed(d: &[[Card; 4]; N]) -> Deal {
-    Deal { now: d.map(|x| combo_index(x) as u32), used: d.iter().fold(0, |m, x| m | mask_of(x)), burned: false }
+    Deal {
+        now: d.map(|x| combo_index(x) as u32),
+        used: d.iter().fold(0, |m, x| m | mask_of(x)),
+        burned: false,
+    }
 }
 
 #[cfg(test)]
@@ -565,12 +746,24 @@ mod tests {
             return 0.0;
         }
         let (q, draw) = match &g.g.nodes[node] {
-            Node::End { pots, paid } => return ws.iter().map(|(d, w)| w * Node::settle(pots, paid, &d.now)[p]).sum(),
-            Node::Decide { player, bets, opens, .. } => {
+            Node::End { pots, paid } => {
+                return ws
+                    .iter()
+                    .map(|(d, w)| w * Node::settle(pots, paid, &d.now)[p])
+                    .sum()
+            }
+            Node::Decide {
+                player,
+                bets,
+                opens,
+                ..
+            } => {
                 if *opens && ws.iter().any(|(d, _)| !d.burned) {
                     let mut burned = Vec::new();
                     for &(d, w) in ws {
-                        let free: Vec<Card> = (0..52u8).filter(|&x| (g.g.deck & !d.used) >> x & 1 == 1).collect();
+                        let free: Vec<Card> = (0..52u8)
+                            .filter(|&x| (g.g.deck & !d.used) >> x & 1 == 1)
+                            .collect();
                         for &b in &free {
                             let mut e = d;
                             e.used |= 1 << b;
@@ -592,13 +785,19 @@ mod tests {
                 return;
             }
             assert_eq!(c, 1);
-            let free: Vec<Card> = (0..52u8).filter(|&x| (g.g.deck & !d.used) >> x & 1 == 1).collect();
+            let free: Vec<Card> = (0..52u8)
+                .filter(|&x| (g.g.deck & !d.used) >> x & 1 == 1)
+                .collect();
             for &f in &free {
                 let (k, e) = g.g.step(node, a, m, &[f], d);
                 into.entry(k).or_default().push((e, w / free.len() as f64));
             }
         };
-        let sum = |kids: HashMap<usize, Worlds>| kids.iter().map(|(&k, w)| exact(g, k, p, w, best)).sum::<f64>();
+        let sum = |kids: HashMap<usize, Worlds>| {
+            kids.iter()
+                .map(|(&k, w)| exact(g, k, p, w, best))
+                .sum::<f64>()
+        };
         if best && q == p {
             let mut groups: HashMap<u32, Worlds> = HashMap::new();
             for &(d, w) in ws {
@@ -635,7 +834,11 @@ mod tests {
 
     fn worlds(g: &Multiway) -> Worlds {
         let t: f64 = g.g.spec.deals.iter().map(|x| x.1).sum();
-        g.g.spec.deals.iter().map(|(d, w)| (fixed(d), w / t)).collect()
+        g.g.spec
+            .deals
+            .iter()
+            .map(|(d, w)| (fixed(d), w / t))
+            .collect()
     }
 
     fn gains(g: &Multiway) -> [f64; N] {
@@ -658,7 +861,16 @@ mod tests {
         }
         let mut setup = Setup::six_max(1);
         setup.stacks = vec![stack; N];
-        MultiwaySpec { setup, deck: pool.concat(), deals, draws, max_draw: draws.min(1), max_bets: 2, buckets: 0, seed: 3 }
+        MultiwaySpec {
+            setup,
+            deck: pool.concat(),
+            deals,
+            draws,
+            max_draw: draws.min(1),
+            max_bets: 2,
+            buckets: 0,
+            seed: 3,
+        }
     }
 
     #[test]
@@ -672,13 +884,25 @@ mod tests {
             skip_to(&mut h, 0).unwrap();
             let Ok(g) = Multiway::new(spec) else { continue };
             let mut node = 0;
-            while let Node::Decide { bets, children, player, .. } = &g.g.nodes[node] {
+            while let Node::Decide {
+                bets,
+                children,
+                player,
+                ..
+            } = &g.g.nodes[node]
+            {
                 assert_eq!(h.actor(), Some(*player));
-                let a = if k % 2 == 0 { bets.len() - 1 } else { rng.below(bets.len()) };
+                let a = if k % 2 == 0 {
+                    bets.len() - 1
+                } else {
+                    rng.below(bets.len())
+                };
                 h.bet(bets[a]).unwrap();
                 node = children[a];
             }
-            let Node::End { pots, paid } = &g.g.nodes[node] else { unreachable!() };
+            let Node::End { pots, paid } = &g.g.nodes[node] else {
+                unreachable!()
+            };
             let now = [0, 1, 2].map(|s| combo_index(h.hole(s)) as u32);
             let got = Node::settle(pots, paid, &now);
             for s in 0..N {
@@ -713,7 +937,10 @@ mod tests {
             let before = top(&g);
             g.iterate(k);
             let after = top(&g);
-            assert!(after < 0.1 * before && after < 0.3, "{draws} draws: {before} -> {after}");
+            assert!(
+                after < 0.1 * before && after < 0.3,
+                "{draws} draws: {before} -> {after}"
+            );
             let ws = worlds(&g);
             let v = g.sampled_values(100_000);
             for p in 0..N {
@@ -724,7 +951,11 @@ mod tests {
 
     fn mixed_spec(draws: u8) -> MultiwaySpec {
         let h = |s| parse_hand(s).unwrap();
-        let r = [["As2h3dKd", "6s7h8d8s"], ["2s3h5d5c", "7s9hTdJc"], ["4s4h6dQc", "Ah3c4dTh"]];
+        let r = [
+            ["As2h3dKd", "6s7h8d8s"],
+            ["2s3h5d5c", "7s9hTdJc"],
+            ["4s4h6dQc", "Ah3c4dTh"],
+        ];
         let mut deals = vec![];
         for i in 0..8 {
             deals.push(([h(r[0][i & 1]), h(r[1][i >> 1 & 1]), h(r[2][i >> 2])], 1.0));
@@ -747,13 +978,19 @@ mod tests {
             let before = top(&g);
             g.iterate(if draws == 0 { 300_000 } else { 600_000 });
             let after = top(&g);
-            assert!(after < 0.1 * before && after < 0.5, "{draws} draws: {before} -> {after}");
+            assert!(
+                after < 0.1 * before && after < 0.5,
+                "{draws} draws: {before} -> {after}"
+            );
         }
     }
 
     #[test]
     fn batched_three_way_ignores_thread_count() {
-        let (mut a, mut b) = (Multiway::new(mixed_spec(0)).unwrap(), Multiway::new(mixed_spec(0)).unwrap());
+        let (mut a, mut b) = (
+            Multiway::new(mixed_spec(0)).unwrap(),
+            Multiway::new(mixed_spec(0)).unwrap(),
+        );
         a.iterate_batched(5_000, 500, 2);
         b.iterate_batched(5_000, 500, 5);
         assert_eq!(a.t, b.t);
@@ -770,7 +1007,11 @@ mod tests {
             let got = g.response_gains(60_000, 1_000, 100_000, 8, 1);
             for p in 0..N {
                 let (m, se) = got[p];
-                assert!(m < want[p] + 4.0 * se + 0.01 && m > 0.7 * want[p] - 4.0 * se - 0.05, "seat {p}: {m} vs {}", want[p]);
+                assert!(
+                    m < want[p] + 4.0 * se + 0.01 && m > 0.7 * want[p] - 4.0 * se - 0.05,
+                    "seat {p}: {m} vs {}",
+                    want[p]
+                );
             }
         }
     }
@@ -778,7 +1019,10 @@ mod tests {
     #[test]
     #[ignore]
     fn three_way_gain() {
-        let draws: u8 = std::env::var("DRAWS").ok().and_then(|x| x.parse().ok()).unwrap_or(1);
+        let draws: u8 = std::env::var("DRAWS")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(1);
         let mut spec = MultiwaySpec::full_hand(100, 1);
         spec.draws = draws;
         let mut g = Multiway::new(spec).unwrap();
@@ -786,7 +1030,12 @@ mod tests {
             let t = std::time::Instant::now();
             g.iterate_batched(k, 20_000, 10);
             let el = t.elapsed();
-            eprintln!("M3 {draws} draws {} iters ({el:?}, {} rows): {:?}", g.iterations(), g.t.len(), g.response_gains(1_000_000, 20_000, 200_000, 10, 5));
+            eprintln!(
+                "M3 {draws} draws {} iters ({el:?}, {} rows): {:?}",
+                g.iterations(),
+                g.t.len(),
+                g.response_gains(1_000_000, 20_000, 200_000, 10, 5)
+            );
         }
     }
 
@@ -794,7 +1043,10 @@ mod tests {
     fn other_table_sizes_are_refused() {
         let mut spec = MultiwaySpec::full_hand(100, 1);
         spec.setup.stacks = vec![100; 4];
-        assert!(matches!(Multiway::new(spec), Err(SolveError::PlayersLeft { want: N, .. })));
+        assert!(matches!(
+            Multiway::new(spec),
+            Err(SolveError::PlayersLeft { want: N, .. })
+        ));
     }
 
     #[test]
@@ -808,7 +1060,12 @@ mod tests {
             eprintln!("T {draws} draws: {} nodes in {:?}", g.nodes(), t.elapsed());
             let t = std::time::Instant::now();
             g.iterate(200_000);
-            eprintln!("T 200k in {:?}, rows {}, values {:?}", t.elapsed(), g.t.len(), g.sampled_values(100_000));
+            eprintln!(
+                "T 200k in {:?}, rows {}, values {:?}",
+                t.elapsed(),
+                g.t.len(),
+                g.sampled_values(100_000)
+            );
         }
     }
 }

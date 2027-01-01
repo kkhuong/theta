@@ -19,7 +19,11 @@ pub enum Act {
 #[derive(Clone, Debug)]
 pub enum Node {
     /// `children` follow `bets`, or the draw count when `bets` is empty.
-    Decide { player: usize, bets: Vec<BetAction>, children: Vec<Option<usize>> },
+    Decide {
+        player: usize,
+        bets: Vec<BetAction>,
+        children: Vec<Option<usize>>,
+    },
     /// Net chips for seat 0 when it loses, ties, wins.
     End([f64; 3]),
 }
@@ -63,16 +67,25 @@ pub fn seats(h: &Hand) -> Result<[usize; 2], SolveError> {
     if h.n() == 2 {
         return Ok([0, 1]);
     }
-    let live: Vec<usize> = (1..=h.n()).map(|k| (h.button() + k) % h.n()).filter(|&s| !h.folded(s)).collect();
+    let live: Vec<usize> = (1..=h.n())
+        .map(|k| (h.button() + k) % h.n())
+        .filter(|&s| !h.folded(s))
+        .collect();
     match live[..] {
         [oop, ip] => Ok([ip, oop]),
-        _ => Err(SolveError::PlayersLeft { found: live.len(), want: 2 }),
+        _ => Err(SolveError::PlayersLeft {
+            found: live.len(),
+            want: 2,
+        }),
     }
 }
 
 /// Chips the folded players left in the pot.
 pub fn dead_money(h: &Hand) -> u32 {
-    (0..h.n()).filter(|&s| h.folded(s)).map(|s| h.contrib(s)).sum()
+    (0..h.n())
+        .filter(|&s| h.folded(s))
+        .map(|s| h.contrib(s))
+        .sum()
 }
 
 impl Shape {
@@ -94,19 +107,34 @@ impl Shape {
         let draw = h.phase() == Phase::Drawing;
         let counts = [0, 1].map(seat).map(|s| {
             if draw {
-                if h.has_acted(s) { h.draw_count(s, i) } else { 9 }
+                if h.has_acted(s) {
+                    h.draw_count(s, i)
+                } else {
+                    9
+                }
             } else if i > 0 {
                 h.draw_count(s, i - 1)
             } else {
                 9
             }
         });
-        let put = if draw { [0, 0] } else { [h.street_put(seat(0)), h.street_put(seat(1))] };
+        let put = if draw {
+            [0, 0]
+        } else {
+            [h.street_put(seat(0)), h.street_put(seat(1))]
+        };
         // At a draw the round just played is the one before; in a round, the round before the draw.
         let rounds = [Street::PreDraw, Street::Draw1, Street::Draw2, Street::Draw3];
         let past = if draw { Some(i) } else { i.checked_sub(1) };
-        let bettor = past.filter(|_| memory.bettor).and_then(|r| h.bettor(rounds[r]));
-        let older = (if draw { i.checked_sub(1) } else { i.checked_sub(2) }).filter(|_| memory.older_draw);
+        let bettor = past
+            .filter(|_| memory.bettor)
+            .and_then(|r| h.bettor(rounds[r]));
+        let older = (if draw {
+            i.checked_sub(1)
+        } else {
+            i.checked_sub(2)
+        })
+        .filter(|_| memory.older_draw);
         let kept = Kept {
             bettor: bettor.map_or(NOTHING, |s| u8::from(s == seats[1])),
             older: [0, 1].map(|k| older.map_or(NOTHING, |d| h.draw_count(seats[k], d))),
@@ -118,7 +146,11 @@ impl Shape {
             player: u8::from(player == seats[1]),
             before: h.contrib(seat(0)) - put[0],
             put,
-            acted: if draw { [false; 2] } else { [h.has_acted(seat(0)), h.has_acted(seat(1))] },
+            acted: if draw {
+                [false; 2]
+            } else {
+                [h.has_acted(seat(0)), h.has_acted(seat(1))]
+            },
             counts,
         })
     }
@@ -140,13 +172,20 @@ pub struct Tree {
 fn passive(h: &mut Hand) {
     while h.phase() == Phase::Betting {
         let l = h.legal_bets();
-        h.bet(if l.contains(&BetAction::Check) { BetAction::Check } else { BetAction::Call }).unwrap();
+        h.bet(if l.contains(&BetAction::Check) {
+            BetAction::Check
+        } else {
+            BetAction::Call
+        })
+        .unwrap();
     }
 }
 
 /// Play `h` passively up to the betting round that has `draws` draws after it.
 pub fn skip_to(h: &mut Hand, draws: u8) -> Result<(), SolveError> {
-    let target = *[Street::Draw3, Street::Draw2, Street::Draw1, Street::PreDraw].get(draws as usize).ok_or(SolveError::Draws(draws))?;
+    let target = *[Street::Draw3, Street::Draw2, Street::Draw1, Street::PreDraw]
+        .get(draws as usize)
+        .ok_or(SolveError::Draws(draws))?;
     while h.street() != target {
         if h.phase() == Phase::Betting {
             passive(h);
@@ -171,7 +210,16 @@ impl Tree {
             return Err(SolveError::NoDecision);
         }
         let dead = dead_money(&h) as f64;
-        let mut t = Tree { nodes: vec![], shapes: vec![], hands: vec![], merged: None, max_draw, max_bets, seats, dead };
+        let mut t = Tree {
+            nodes: vec![],
+            shapes: vec![],
+            hands: vec![],
+            merged: None,
+            max_draw,
+            max_bets,
+            seats,
+            dead,
+        };
         t.push(h);
         Ok(t)
     }
@@ -233,14 +281,20 @@ impl Tree {
             }
         }
         self.shapes.push(shape);
-        self.nodes.push(Node::Decide { player, bets, children: vec![None; n] });
+        self.nodes.push(Node::Decide {
+            player,
+            bets,
+            children: vec![None; n],
+        });
         self.hands.push(Some(h));
         self.nodes.len() - 1
     }
 
     /// Child `c` of decision `node`, grown if new.
     pub fn child(&mut self, node: usize, c: usize) -> usize {
-        let Node::Decide { bets, children, .. } = &self.nodes[node] else { unreachable!() };
+        let Node::Decide { bets, children, .. } = &self.nodes[node] else {
+            unreachable!()
+        };
         if let Some(k) = children[c] {
             return k;
         }
@@ -284,9 +338,17 @@ mod tests {
     use theta_cards::badugi::parse_hand;
 
     fn check(t: &mut Tree, n: usize, h: &Hand, seen: &mut usize) {
-        let Node::Decide { bets, children, .. } = t.nodes[n].clone() else { return };
+        let Node::Decide { bets, children, .. } = t.nodes[n].clone() else {
+            return;
+        };
         for c in 0..children.len() {
-            let go = |x: &mut Hand| if bets.is_empty() { x.draw((1 << c) - 1).unwrap() } else { x.bet(bets[c]).unwrap() };
+            let go = |x: &mut Hand| {
+                if bets.is_empty() {
+                    x.draw((1 << c) - 1).unwrap()
+                } else {
+                    x.bet(bets[c]).unwrap()
+                }
+            };
             let k = t.child(n, c);
             let mut x = h.clone();
             go(&mut x);
@@ -315,10 +377,23 @@ mod tests {
     #[test]
     fn a_table_folded_to_two_matches_the_rules_engine() {
         fn walk(t: &mut Tree, n: usize, h: &Hand, seats: [usize; 2], dead: f64, seen: &mut usize) {
-            let Node::Decide { player, bets, children } = t.nodes[n].clone() else { return };
+            let Node::Decide {
+                player,
+                bets,
+                children,
+            } = t.nodes[n].clone()
+            else {
+                return;
+            };
             assert_eq!(h.actor(), Some(seats[player]));
             for c in 0..children.len() {
-                let go = |x: &mut Hand| if bets.is_empty() { x.draw((1 << c) - 1).unwrap() } else { x.bet(bets[c]).unwrap() };
+                let go = |x: &mut Hand| {
+                    if bets.is_empty() {
+                        x.draw((1 << c) - 1).unwrap()
+                    } else {
+                        x.bet(bets[c]).unwrap()
+                    }
+                };
                 let k = t.child(n, c);
                 let mut x = h.clone();
                 go(&mut x);
@@ -347,7 +422,10 @@ mod tests {
         let mut s = Setup::six_max(1);
         s.stacks = vec![45; 6];
         let mut h = Hand::start(s).unwrap();
-        assert!(matches!(Tree::new(h.clone(), 1, 3), Err(SolveError::PlayersLeft { found: 6, want: 2 })));
+        assert!(matches!(
+            Tree::new(h.clone(), 1, 3),
+            Err(SolveError::PlayersLeft { found: 6, want: 2 })
+        ));
         h.bet(BetAction::Raise).unwrap();
         while seats(&h).is_err() {
             h.bet(BetAction::Fold).unwrap();

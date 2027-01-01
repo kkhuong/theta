@@ -11,7 +11,11 @@ struct Rng(u64);
 
 impl Rng {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     fn next(&mut self) -> u64 {
         let mut x = self.0;
@@ -51,7 +55,15 @@ impl Deck {
         let mut rng = Rng::new(seed);
         let mut stub: Vec<Card> = (0..52).collect();
         shuffle(&mut stub, &mut rng);
-        Self { stub, muck: Vec::new(), earlier: Vec::new(), current: Vec::new(), burns: Vec::new(), rng_seed: seed, rng }
+        Self {
+            stub,
+            muck: Vec::new(),
+            earlier: Vec::new(),
+            current: Vec::new(),
+            burns: Vec::new(),
+            rng_seed: seed,
+            rng,
+        }
     }
 
     /// Cards left in the stub.

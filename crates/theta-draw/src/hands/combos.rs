@@ -16,7 +16,11 @@ pub struct Combo {
 impl Combo {
     pub fn new(mut cards: [Card; 4]) -> Self {
         cards.sort_unstable();
-        Self { cards, mask: mask_of(&cards), key: evaluate(cards).key() }
+        Self {
+            cards,
+            mask: mask_of(&cards),
+            key: evaluate(cards).key(),
+        }
     }
 }
 

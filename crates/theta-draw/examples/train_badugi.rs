@@ -23,12 +23,23 @@ fn main() -> Result<(), BlueprintError> {
         eprintln!("train_badugi OUT_FOLDER HOURS [THREADS]");
         std::process::exit(2);
     };
-    let (out, hours) = (PathBuf::from(out), hours.parse::<f64>().expect("HOURS: a number"));
-    let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().expect("THREADS: a whole number"));
+    let (out, hours) = (
+        PathBuf::from(out),
+        hours.parse::<f64>().expect("HOURS: a number"),
+    );
+    let threads = rest
+        .first()
+        .map_or_else(theta_runtime::resources::threads, |t| {
+            t.parse().expect("THREADS: a whole number")
+        });
     let spec = SamplerSpec::long_training(STACK, SEED);
     std::fs::create_dir_all(&out).expect("OUT_FOLDER");
     let (state, strategy) = (out.join("state.bin"), out.join("strategy.bin"));
-    let mut trainer = if state.exists() { RangeTrainer::resume(spec.clone(), &state)? } else { RangeTrainer::new(spec.clone())? };
+    let mut trainer = if state.exists() {
+        RangeTrainer::resume(spec.clone(), &state)?
+    } else {
+        RangeTrainer::new(spec.clone())?
+    };
     println!("from {} passes, {threads} threads", trainer.passes());
     let (start, mut saved) = (Instant::now(), Instant::now());
     let end = Duration::from_secs_f64(hours * 3600.0);
@@ -37,7 +48,11 @@ fn main() -> Result<(), BlueprintError> {
         if over || saved.elapsed() >= SAVE_EVERY {
             trainer.save(&state)?;
             Blueprint::so_far(&trainer, spec.clone())?.save(&strategy)?;
-            println!("{} passes after {:.0} min", trainer.passes(), start.elapsed().as_secs_f64() / 60.0);
+            println!(
+                "{} passes after {:.0} min",
+                trainer.passes(),
+                start.elapsed().as_secs_f64() / 60.0
+            );
             saved = Instant::now();
         }
         if over {

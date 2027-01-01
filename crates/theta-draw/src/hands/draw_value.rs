@@ -46,7 +46,11 @@ impl Rng {
 }
 
 /// Fill `out` in parallel chunks; `f(index)` must not depend on the thread.
-pub(crate) fn par_fill<T: Send + Clone>(n: usize, init: T, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(crate) fn par_fill<T: Send + Clone>(
+    n: usize,
+    init: T,
+    f: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
     let mut out = vec![init; n];
     let threads = theta_runtime::resources::threads().clamp(1, 11);
     let chunk = n.div_ceil(threads).max(1);
@@ -157,7 +161,11 @@ pub struct DrawTable {
 
 fn showdown_scores(k: &Kernel, range: &[f64]) -> Vec<f32> {
     let m = k.masses(range);
-    k.showdown_sums(range, 1.0).into_iter().zip(m).map(|(v, m)| if m > 0.0 { (v / m) as f32 } else { 0.0 }).collect()
+    k.showdown_sums(range, 1.0)
+        .into_iter()
+        .zip(m)
+        .map(|(v, m)| if m > 0.0 { (v / m) as f32 } else { 0.0 })
+        .collect()
 }
 
 /// Average score over every suit twin.
@@ -167,7 +175,14 @@ fn symmetric(v: &[f64]) -> Vec<f64> {
 }
 
 /// Mean value of the hands one draw can give. One and two cards are enumerated; three are sampled.
-fn draw_value(hole: [Card; 4], mask: u8, live: &[Card], decks: &[[Card; 52]], dead: u64, value: impl Fn(usize) -> f64) -> f64 {
+fn draw_value(
+    hole: [Card; 4],
+    mask: u8,
+    live: &[Card],
+    decks: &[[Card; 52]],
+    dead: u64,
+    value: impl Fn(usize) -> f64,
+) -> f64 {
     let slots: Vec<usize> = (0..4).filter(|i| mask & (1 << i) != 0).collect();
     let mut x = hole;
     let (mut sum, mut n) = (0.0, 0.0);
@@ -235,13 +250,21 @@ fn build_level(next: &[f32], left: usize, cands: &[Vec<u8>], samples: usize) -> 
     let map = |i: usize, m: u8| if m == NONE { NONE } else { cl.map_mask(i, m) };
     Level {
         score: cl.of.iter().map(|&k| rows[k as usize].0).collect(),
-        by_count: (0..all.len()).map(|i| rows[cl.of[i] as usize].1.map(|m| map(i, m))).collect(),
-        best: (0..all.len()).map(|i| map(i, rows[cl.of[i] as usize].2)).collect(),
+        by_count: (0..all.len())
+            .map(|i| rows[cl.of[i] as usize].1.map(|m| map(i, m)))
+            .collect(),
+        best: (0..all.len())
+            .map(|i| map(i, rows[cl.of[i] as usize].2))
+            .collect(),
     }
 }
 
 fn empty_level(score: Vec<f32>) -> Level {
-    Level { score, by_count: Vec::new(), best: Vec::new() }
+    Level {
+        score,
+        by_count: Vec::new(),
+        best: Vec::new(),
+    }
 }
 
 impl DrawTable {
@@ -256,11 +279,20 @@ impl DrawTable {
         let hands = Hands::all();
         let cl = Classes::get();
         let cands = par_fill(cl.count(), Vec::new(), |k| candidates(cl.rep_cards(k)));
-        let mut t = DrawTable { levels: Vec::new(), final_range: vec![1.0; n], slope: [1.0; 4] };
+        let mut t = DrawTable {
+            levels: Vec::new(),
+            final_range: vec![1.0; n],
+            slope: [1.0; 4],
+        };
         // The first pass only finds a realistic showdown range.
         for samples in [200, 1000] {
-            let base: Vec<f64> = showdown_scores(hands.kernel(), &t.final_range).into_iter().map(f64::from).collect();
-            t.levels = vec![empty_level(symmetric(&base).into_iter().map(|x| x as f32).collect())];
+            let base: Vec<f64> = showdown_scores(hands.kernel(), &t.final_range)
+                .into_iter()
+                .map(f64::from)
+                .collect();
+            t.levels = vec![empty_level(
+                symmetric(&base).into_iter().map(|x| x as f32).collect(),
+            )];
             for left in 1..4 {
                 let l = build_level(&t.levels[left - 1].score, left, &cands, samples);
                 t.levels.push(l);
@@ -337,7 +369,10 @@ impl DrawTable {
 
     /// Table discard and score for hand index `i`.
     pub(crate) fn at(&self, i: usize, left: usize) -> (u8, f32) {
-        (self.levels[left].best.get(i).copied().unwrap_or(0), self.levels[left].score[i])
+        (
+            self.levels[left].best.get(i).copied().unwrap_or(0),
+            self.levels[left].score[i],
+        )
     }
 
     pub fn slope(&self, left: usize) -> f64 {
@@ -346,17 +381,31 @@ impl DrawTable {
 
     /// Approximate leaf for a betting round with `left` draws still to come.
     pub fn leaf(&self, left: usize) -> Kernel {
-        Hands::all().kernel().with_expected(self.levels[left].score.iter().map(|&x| x as f64).collect(), self.slope[left])
+        Hands::all().kernel().with_expected(
+            self.levels[left].score.iter().map(|&x| x as f64).collect(),
+            self.slope[left],
+        )
     }
 
     /// [`Self::leaf`] for a subset of hands.
     pub fn leaf_on(&self, left: usize, ids: &[usize]) -> Kernel {
-        Kernel::new(&ids.iter().map(|&i| combos()[i]).collect::<Vec<_>>()).with_expected(ids.iter().map(|&i| self.levels[left].score[i] as f64).collect(), self.slope[left])
+        Kernel::new(&ids.iter().map(|&i| combos()[i]).collect::<Vec<_>>()).with_expected(
+            ids.iter()
+                .map(|&i| self.levels[left].score[i] as f64)
+                .collect(),
+            self.slope[left],
+        )
     }
 
     /// Move a range through one draw. `count` keeps only hands that would draw that many,
     /// with a small share of every other hand drawing that many too.
-    pub fn advance(&self, range: &[f64], left: usize, count: Option<u8>, samples: usize) -> Vec<f64> {
+    pub fn advance(
+        &self,
+        range: &[f64],
+        left: usize,
+        count: Option<u8>,
+        samples: usize,
+    ) -> Vec<f64> {
         let all = combos();
         let lv = &self.levels[left];
         advance_with(range, left, samples, |i| {
@@ -377,7 +426,10 @@ impl DrawTable {
 
     /// Showdown score of every hand against `opp`.
     pub fn showdown_against(&self, opp: &[f64]) -> Vec<f64> {
-        showdown_scores(Hands::all().kernel(), opp).into_iter().map(f64::from).collect()
+        showdown_scores(Hands::all().kernel(), opp)
+            .into_iter()
+            .map(f64::from)
+            .collect()
     }
 
     pub fn final_range(&self) -> &[f64] {
@@ -387,7 +439,12 @@ impl DrawTable {
 
 /// Move a range through one draw. `f` gives each hand's discard (sorted order) and the
 /// share of its weight that makes that draw.
-pub(crate) fn advance_with(range: &[f64], left: usize, samples: usize, f: impl Fn(usize) -> (u8, f64)) -> Vec<f64> {
+pub(crate) fn advance_with(
+    range: &[f64],
+    left: usize,
+    samples: usize,
+    f: impl Fn(usize) -> (u8, f64),
+) -> Vec<f64> {
     let all = combos();
     let mut out = vec![0.0; all.len()];
     for (i, &w) in range.iter().enumerate() {
@@ -420,7 +477,9 @@ pub(crate) fn fallback_mask(hole: [Card; 4], count: u8) -> u8 {
     let live = evaluate(hole).live;
     let mut idx = [0usize, 1, 2, 3];
     idx.sort_by_key(|&i| (live & (1 << i) != 0, std::cmp::Reverse(ace_low(hole[i]))));
-    idx[..count.min(4) as usize].iter().fold(0, |m, &i| m | 1 << i)
+    idx[..count.min(4) as usize]
+        .iter()
+        .fold(0, |m, &i| m | 1 << i)
 }
 
 /// Value of each 4-card hand after the last draw, indexed by [`combo_index`].
@@ -437,7 +496,14 @@ pub struct DrawChoice {
 
 /// Choose a draw. `draws_left` is 1 on the last draw, 3 before any draw. `dead` holds cards
 /// this player threw on earlier draws. `last` optionally values hands after the final draw.
-pub fn choose_draw(table: &DrawTable, hole: [Card; 4], draws_left: u8, dead: u64, last: Option<&Continuation>, seed: u64) -> DrawChoice {
+pub fn choose_draw(
+    table: &DrawTable,
+    hole: [Card; 4],
+    draws_left: u8,
+    dead: u64,
+    last: Option<&Continuation>,
+    seed: u64,
+) -> DrawChoice {
     let left = draws_left.clamp(1, 3) as usize;
     let dead = dead | mask_bits(hole);
     let value = |i: usize| -> f64 {
@@ -509,7 +575,10 @@ mod tests {
         ];
         for row in order {
             for l in 1..4 {
-                let v: Vec<f64> = row.iter().map(|s| t.score(parse_hand(s).unwrap(), l)).collect();
+                let v: Vec<f64> = row
+                    .iter()
+                    .map(|s| t.score(parse_hand(s).unwrap(), l))
+                    .collect();
                 assert!(v.windows(2).all(|w| w[0] > w[1]), "{l} draws left: {v:?}");
             }
         }
