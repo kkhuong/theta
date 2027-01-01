@@ -170,7 +170,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
     if !a.flop.is_object() {
         return Err("flop: the flop report (postflop_report's answer) is an object".into());
     }
-    theta_runtime::files::ask_before(path, a.overwrite)?;
+    theta_runtime::files::ask_before(path, a.overwrite, "path")?;
     // The report may be opened on another person's computer: no path, nothing of this machine, the day and not the time.
     let mut request = a.request.unwrap_or(Value::Null);
     let mut warnings: Vec<String> = vec![];

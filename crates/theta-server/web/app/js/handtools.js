@@ -27,7 +27,7 @@ import { run as call, live, fs, splitPath, joinPath } from './api.js';
 import { h, field, text, toast, copyText, clear } from './ui.js';
 import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, extOf, scratchPath, subtreeOf } from './handkit.js';
 import { downloadFile } from './filebrowser.js';
-import { fileOut, recent } from './files.js';
+import { fileOut, isThere, recent, saidToReplace } from './files.js';
 
 const fail = (e) => toast(e, 'error');
 const lazy = (mod, fn, ...args) => () => import(`./${mod}.js`).then((m) => m[fn](...args)).catch(fail);
@@ -146,9 +146,11 @@ export async function saveViewer(ctx) {
   if (!path) return;
   const target = extOf(path) === 'hrcv' ? path : `${path}.hrcv`;
   const run = ctx.run;
-  if (run.session) await live.save(run.session, { path: target, viewer: true });
-  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite: true });
-  else await call('load', { path: run.file, save_viewer: target });
+  const overwrite = await isThere(target);
+  if (overwrite && !await saidToReplace(target)) return;
+  if (run.session) await live.save(run.session, { path: target, viewer: true, overwrite });
+  else if (extOf(run.file) === 'hrcv') await call('duplicate_hand', { path: run.file, to: target, overwrite });
+  else await call('load', { path: run.file, save_viewer: target, overwrite });
   recent.add({ path: target, kind: 'preflop', name: ctx.spot.name, format: 'hrcv' });
   toast(`Saved ${target}`);
 }

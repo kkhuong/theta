@@ -90,7 +90,7 @@ pub fn rename(a: RenameArgs) -> Result<Output, String> {
         return Ok(Output { json: value, text: format!("{} -> {}", from.display(), to.display()) });
     }
     if to != from {
-        theta_runtime::files::ask_before(&to, a.overwrite)?;
+        theta_runtime::files::ask_before(&to, a.overwrite, "name")?;
         theta_runtime::files::replace(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let value = json!({"path": to.to_string_lossy(), "name": hand_name(&to), "previous": a.path});
@@ -131,7 +131,7 @@ pub fn duplicate(a: DuplicateArgs) -> Result<Output, String> {
     if to == from {
         return Err("the copy needs another file than the original".into());
     }
-    theta_runtime::files::ask_before(&to, a.overwrite)?;
+    theta_runtime::files::ask_before(&to, a.overwrite, "to")?;
     // A save file must be one: a damaged file is not worth a second copy.
     if extension(&from) != ".json" {
         theta_hrc::viewer::Viewer::open(&from).map(|_| ())?;

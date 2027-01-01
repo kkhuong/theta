@@ -322,10 +322,11 @@ pub fn refusals_name(way: WayToReplace) {
 }
 
 /// Refuses to write over a file without a word. (An empty one has nothing to lose, and what is no file, `/dev/stdout`, is none to replace.)
-pub fn ask_before(path: &Path, overwrite: bool) -> Result<(), Error> {
+/// `field`: the argument that names the file.
+pub fn ask_before(path: &Path, overwrite: bool, field: &str) -> Result<(), Error> {
     let there = std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0);
     if there && !overwrite {
-        return Err(crate::fault::said::file_there().error(format!("{} exists already; give {} to replace it", path.display(), WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words())));
+        return Err(crate::fault::said::file_there(&path.to_string_lossy()).field(field).error(format!("{} exists already; give {} to replace it", path.display(), WAY_TO_REPLACE.get().unwrap_or(&WayToReplace::Argument).words())));
     }
     Ok(())
 }

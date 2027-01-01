@@ -1,7 +1,7 @@
 // theta app: small DOM helpers, number formats, toasts, a dialog, jobs with progress.
 // Plain ES module, no dependencies outside web/.
 
-import { jobs } from './api.js';
+import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, problemOf } from './problem.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
@@ -335,6 +335,8 @@ export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false
   });
 }
 
+askBeforeReplacing(async (question) => !!await dialog({ title: 'Replace the file?', body: h('p', null, question), buttons: [['Cancel', null], ['Replace', true, 'danger']] }));
+
 // A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (the owner, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
 // Escape from closing it (a run in progress) stays open. Only a press and a release both outside the dialog's box
@@ -420,8 +422,8 @@ export function runJob(op, args, onProgress) {
   let started = null;
   let cancelled = false;
   /** @returns {Promise<Answers[Name]>} */
-  const work = async () => {
-    const id = await jobs.start(op, args);
+  const work = async (/** @type {Arguments[Name]} */ asked) => {
+    const id = await jobs.start(op, asked);
     started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
@@ -435,7 +437,7 @@ export function runJob(op, args, onProgress) {
     }
   };
   return {
-    promise: work(),
+    promise: askingToReplace(args, work),
     cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
   };

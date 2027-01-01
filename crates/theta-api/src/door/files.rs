@@ -118,19 +118,19 @@ pub(super) fn ask(operation: &str, args: &Value) -> Result<(), Error> {
         let Some(path) = object[name].as_str().filter(|p| !p.is_empty()) else { continue };
         let root = Place::root();
         let inside = inside.map(|inside| root.at(inside));
-        may_write(Path::new(path), object[OVERWRITE] == true, writes, inside.as_ref().unwrap_or(&root).at(name).field())?;
+        may_write(Path::new(path), object[OVERWRITE] == true, writes, inside.as_ref().unwrap_or(&root).at(name).field().as_ref())?;
     }
     Ok(())
 }
 
 /// The same question for a save that is no operation's argument: the hand of a live session.
 pub(crate) fn ask_to_save(path: &str, overwrite: bool) -> Result<(), Error> {
-    may_write(Path::new(path), overwrite, Save, "path".into())
+    may_write(Path::new(path), overwrite, Save, "path")
 }
 
-fn may_write(path: &Path, overwrite: bool, writes: Writes, field: String) -> Result<(), Error> {
+fn may_write(path: &Path, overwrite: bool, writes: Writes, field: &str) -> Result<(), Error> {
     let given = overwrite || REPLACE.load(Ordering::Relaxed) || writes == Save && is_a_save(path);
-    theta_runtime::files::ask_before(path, given).map_err(|e| theta_runtime::fault::said::file_there().field(field).error(e.to_string()))
+    theta_runtime::files::ask_before(path, given, field)
 }
 
 /// A file of Theta's or HRC's that holds a solve: known by how it begins.
