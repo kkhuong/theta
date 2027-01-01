@@ -270,8 +270,8 @@ blind, moving button, all tree kinds, postflop calculations from flop, turn and 
 20,000 deals): 13,745 identical, no difference; the only cases both refuse are the bubble
 factors of chip-EV hands. `JsonExportDialog` cannot be loaded without the Eclipse workspace, so
 the harness repeats its methods line by line on HRC's classes (`ShowBubbleFactorsCommand` runs
-as it is). `crates/theta-api/tests/json_export.rs` replays one hand; `json_export_fixed.rs` checks
-the fixed behaviour against HRC mode.
+as it is). `crates/theta-api/tests/json_export.rs` replays one hand; `json_export_evs.rs` checks
+what HRC writes wrongly.
 
 `--viewer` runs the same checks on viewer saves: the harness opens each file as `ViewHandCommand`
 does, into HRC's own `ViewerHandEditorInput` (its tree is made of `SavedDecisionNode`s read

@@ -76,9 +76,6 @@ What to know about the tools:
 - There is no progress or cancel over MCP. A Monte Carlo solve with millions of iterations, a deep
   FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
   `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
-- `THETA_COMPAT=hrc` in `env` reproduces HRC's own bugs (README, "Known bugs and differences"); the
-  default is the fixed behaviour. The process reads it once and passes it to every solve as an explicit option
-  (`HandSetup::compat`); engine code never reads the variable (refactor phase 6).
 
 ## 3. Command line
 
@@ -354,7 +351,7 @@ external contract (ARCHITECTURE.md, principle 5).
 | the `theta` command: every subcommand's help, a solve, ops, models, tune, upi, call | `cargo test --release -p theta-cli --test golden_cli` | `crates/theta-cli/tests/golden/cases.json` -> `*.txt` |
 | UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-pio --test golden` | `crates/theta-pio/tests/golden/` |
 | file formats: `.cfr`, `.hrcz` / `.hrcv`, model files v1 and v2, HRC library files (`.theta` only round-trips) | `cargo test --release -p theta-api --test golden_formats` | `crates/theta-api/tests/golden/formats.json`, `files/` |
-| range texts (every range string of the fixtures, test inputs and range libraries through each range parser, HRC mode and fixed) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
+| range texts (every range string of the fixtures, test inputs and range libraries through each range parser) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
 | the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
 
 They run in the normal suite (`cargo test --release --workspace`), together in about a minute. For correctness

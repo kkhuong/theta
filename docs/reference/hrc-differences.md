@@ -6,17 +6,8 @@ What is known to be wrong or missing ("Bugs and gaps in the port"), what differs
 purpose, where theta copes with what HRC cannot, and what was not verified. "HRC" below is version
 4.1.0 as decompiled.
 
-**HRC mode.** Where HRC 4.1.0 has a bug of its own, the port can either fix it (the default)
-or reproduce it exactly (HRC mode, which the comparisons with HRC use). HRC mode is on with
-`THETA_COMPAT=hrc` in the environment of any program, or `theta-website http --compat hrc` (which sets
-it at the start, before anything reads it; `--compat fixed` turns it off whatever the
-environment says). `GET /api/server` reports the mode as `"compat"`, Help > About shows it and
-`theta version` adds "(compatibility mode: hrc)". The bugs that HRC mode keeps are under "HRC bugs
-reproduced on purpose"; `cargo test` and `re/harness` run in HRC mode. Inside the engines and foundations the mode
-is an explicit option of each calculation (`theta_runtime::compat::Compat`: the hand's `HandSetup::compat`, or an
-argument), which the programs, the server and the API set from the process-wide mode above; two calculations in one
-process can so run in different modes (refactor phase 6). The 34 places that check it and where each takes the mode
-from: `results/refactor_phase6_hrc_option_2026-12-17/README.md`.
+Where HRC 4.1.0 has a bug of its own, Theta does it right ("HRC bugs fixed"). HRC's files are read and written all the same, and a file made by HRC
+goes on. A recorded result that differs from HRC's names its entry here (`differs_from_hrc`).
 
 ## Bugs and gaps in the port
 
@@ -223,7 +214,7 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
 - **Amounts finer than a hundredth of a chip.** HRC counts whole hundredths. Theta counts a hand whose amounts need more (big
   blind 1, ante 0.125), or whose big blind needs it (every hand typed in big blinds: USAGE.md, Conventions), in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
   same hand in larger chips with the theta-only key `handdata.chipScale`. HRC does not know the key: it opens such an `.hrcz` as the hand in the larger chips
-  (big blind 100 for 1), with every amount and chip EV that many times larger; strategies and prize values are the same. HRC mode rounds to hundredths and says so.
+  (big blind 100 for 1), with every amount and chip EV that many times larger; strategies and prize values are the same.
 - **Odd chips of a split pot.** HRC gives all that a pot does not divide into to one of the tied players, the one who put in least. Theta gives one unit each
   (what the hand is counted in, at most 0.001bb), from the worst position on: small blind first, button last, heads-up the big blind first.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
@@ -379,13 +370,7 @@ These are HRC's own, kept so that results match.
 
 ## HRC bugs fixed
 
-Hand histories, libraries and exports, ranges, the bunching panel, the stack generator, tournament ICM and HRC's files have no HRC
-mode: their entries say what HRC does and what Theta does ("Theta:"). For the engines:
-
-HRC's own bugs that the port no longer has. Each was reproduced on purpose before; HRC mode
-(`THETA_COMPAT=hrc`, passed to the engines as `theta_runtime::compat::Compat`) keeps HRC's behaviour exactly, so the comparisons with
-HRC still hold, and each fix is tested in a file of its own that runs both modes on the same input
-(`crates/*/tests/fixed_*.rs` and `*_fixed.rs`).
+HRC's own bugs that Theta does not have: what HRC does, and what Theta ("the port") does.
 
 - **Rake on uncalled chips.** HRC rakes a bet nobody called as part of the pot (a 1000 shove
   into a fold pays rake on 1100; a shove called by a shorter stack and won pays rake on the
@@ -405,7 +390,7 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   Frequency Lock command does. If the remaining targets add up to 100%, the new action is
   never taken until the lock is changed (that is what the lock asks for). Dropping the lock or
   rescaling the targets was rejected: either would silently change a constraint the user set.
-  `crates/theta-api/tests/branch_frequency_lock_fixed.rs`.
+  `crates/theta-api/tests/branch_frequency_lock.rs`.
 - **Reach ranges remove board cards unevenly** (`lq`): HRC removes only the flop below a
   preflop decision and only the cards of the street of the player's own last decision below
   it, so the ranges of a new postflop calculation could contain hands the board blocks. The
@@ -514,7 +499,7 @@ postflop calculation the port made with it.
   - **The hero**: HRC takes the last "Dealt to" of a PokerStars-format hand. Theta takes the first: Play's histories deal "Hero",
     then "theta".
   - **Antes**: HRC takes every ante as every player's. Theta reads who posted it, and refuses to solve a hand whose posts fit no rule.
-- **Written hand histories** (theta-history's `writer.rs`, tests `writer.rs`, `selfplay_fixed.rs`).
+- **Written hand histories** (theta-history's `writer.rs`, tests `writer.rs`, `selfplay_writer.rs`).
   HRC: the showdown calls the first pot "main pot" and the summary the last one; an odd chip of
   a split pot is shown with the last of the tied players although the stacks give it to the
   first; a player too short for the ante has the whole ante deducted, so the blind he posts next
@@ -538,14 +523,14 @@ postflop calculation the port made with it.
   if he did not fold before it and two players or more were left, and went to showdown if he
   never folded and two players or more were left at the end, all-in players included; one rule,
   the running sum, everywhere.
-- **JSON export** (`theta-library/src/archive.rs`, `json_export_fixed.rs`). HRC: the EVs of a hand
+- **JSON export** (`theta-library/src/archive.rs`, `json_export_evs.rs`). HRC: the EVs of a hand
   that never gets to a decision are written as 0 (`Math.round` of not-a-number), like a hand
   whose actions are worth the same; the EVs are in percent of the table's equity even when HRC
   displays percent of the prizes; a decision after the flop selected without board cards for its
   street becomes a file containing `null`. Theta: `null`; the unit asked for (`display`:
   `table_equity` or `regular_prizes`, named in `equityUnit` as `TABLE_EQUITY_PERCENT` or
   `REGULAR_PRIZE_PERCENT`); an error that names the decision and asks for the board.
-- **Bunching** (`theta-cards/src/bunching/panel.rs`, `bunching_fixed.rs`). HRC: the sample counter ends one above the
+- **Bunching** (`theta-cards/src/bunching/panel.rs`, `bunching_counts.rs`). HRC: the sample counter ends one above the
   number of samples drawn, so "Passed of Total" is a hair low; a player's hand is dealt when he
   first acts, so players who have not acted yet take no cards out of the deck. Theta: the counter
   counts the samples; every player is dealt a hand at the start of each sample, so the panel's
@@ -605,7 +590,7 @@ postflop calculation the port made with it.
 - **Tournament ICM** (`theta-payout/src/mtt_de.rs`). HRC integrates exactly up to 99 players at other tables and approximates
   from 100. Theta's "auto" is HRC's integral up to 20 players left in all and DE-ICM, exact at any size, above; `method` chooses by hand.
 - **"Relaxed" river abstraction** (`abstraction/rules.rs`, `fixed_river_relaxed.rs`,
-  `theta-api/tests/fixed_river_suits.rs`). HRC's key for a hand on the river keeps the runout in
+  `theta-api/tests/river_suits.rs`). HRC's key for a hand on the river keeps the runout in
   canonical suits but adds the river card's suit as dealt (`card % 4`), so in a calculation that
   starts on the flop, runouts that are the same up to suits get different buckets: on AhAd7c,
   KhQh after 2h 9h and KdQd after 2d 9d are one situation in two buckets. Theta: the river suit is
@@ -633,7 +618,7 @@ postflop calculation the port made with it.
   decision added about 1500 updates to it. Now the player's decisions on the sampled line are
   always valued and updated, as a whole-tree walk does for the line it samples, and pruning
   applies to the other actions as before; the node gets one update per deal (3000 of 3000).
-  Without pruning (`explore`, `plain`) both modes walk the same way. Convergence, from
+  Without pruning (`explore`, `plain`) both walk the same way. Convergence, from
   a comparison of both walks (heads-up 20bb, 2.5bb
   open, 7bb 3-bet, checked down after the flop; the same solved hand, then DEALS deals below the
   big blind facing the open from 10 seeds per mode; distance = total variation of the average

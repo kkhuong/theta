@@ -174,7 +174,7 @@ Before the flop the file holds what the hand is built from (`settings.inputs`), 
 the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets, with their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 **On opening** this Theta's starting values and values at the ends are compared with the file's (`theta-hrc/src/compare.rs`): a difference over a millionth is said with both numbers (`file_info.notes`), and the file's stay. With chip EV a lost rake shows at the ends only. A file opened decision by decision (`lazy`) is not compared.
 
-HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A hand before the flop goes by its file's too. A new solve and an `.hrcz` go by the program's (`--compat`, one for the whole program): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## Random numbers
 

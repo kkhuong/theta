@@ -216,7 +216,7 @@ in 10 more both sides refuse (a board too short for the decision, a seat that ne
 The same for hands with HRC's precomputed abstractions, with frequency-locked decisions and
 with 8 and 9 players. `crates/theta-api/tests/selfplay.rs` replays six samples, two from files
 HRC saved. `crates/theta-history/tests/writer.rs` writes one made-up hand per slip of HRC's text, and
-`crates/theta-api/tests/selfplay_fixed.rs` reads 900 hands back with the
+`crates/theta-api/tests/selfplay_writer.rs` reads 900 hands back with the
 port's PokerStars reader (stacks and actions) and checks their books: what each player puts in
 adds up to the pot, the pots of the showdown are those of the summary, and what is collected is
 the pot less the rake.
@@ -248,7 +248,7 @@ lines played.
   players without a decision count), and went to showdown when he never folded and at least two
   players were left at the end. Every action, the sampled decision's too, is drawn by the running
   sum of the strategy. These are the usual definitions; HRC's own (it labels the statistics
-  experimental) are kept in HRC mode, see "HRC bugs fixed". AF is raises over calls after the
+  experimental) differ, see "HRC bugs fixed". AF is raises over calls after the
   flop and AFq the share of streets seen with a raise. CBet, Fold CBet, Check-Raise, Donk and Probe are counted per street by the rules in
   `mc/linestats.rs` (`LineStatsCollector`, `PlayerLineStats`, `FrequencyCounter`). Mean and
   deviation follow Commons Math's `SummaryStatistics` step for step.
@@ -289,7 +289,7 @@ unknown cards are counted by rank. The unknown cards are the deck left after eve
 dealt a hand (`52 - 2 x players` at every row; the hands of players who have not acted yet are
 random), as the real deck is dealt. HRC deals a player's hand only when he first acts, so its
 unknown cards are those not held by a player who has acted, which includes the cards of the
-players still to act; HRC mode does the same ("HRC bugs fixed").
+players still to act ("HRC bugs fixed").
 
     theta bunching hand.hrcz --node 3 --action 1 --samples 1000000 [--seed 1]
 
@@ -311,7 +311,7 @@ random hands (2 to 6 players, all equity models and tree kinds of `compare_selfp
 nodes each, 1 to 20,000 samples: 252 panels identical, 24 refused by both (the root, or a node
 below a decision after the flop). The reference for a deck without bunching uses logarithms that
 HRC takes from Commons Math's `FastMath` and the port from Java's `Math.log`; no difference was
-seen. `crates/theta-api/tests/bunching.rs` replays six panels; `bunching_fixed.rs` checks the fixed
+seen. `crates/theta-api/tests/bunching.rs` replays six panels; `bunching_counts.rs` checks the fixed
 deal and counter.
 
 ## Several threads

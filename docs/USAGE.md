@@ -59,7 +59,7 @@ operation directly. Add `--json` for machine-readable output.
   amount, with a warning (`amount_rounded`). With stacks from 1e10 chips hundredths are the finest. Refused: amounts from 1e13
   chips, amounts so small that nothing is left of them, a small blind larger than the big blind, more than ten players.
   Sizes that follow the action (`3x`, `90%`) are rounded to what the hand is counted in, and labels say them in full (`R5.175`:
-  2.3x of 2.25); the app shows them rounded, and hand histories have hundredths where the table's own amounts do. HRC mode keeps HRC's hundredths.
+  2.3x of 2.25); the app shows them rounded, and hand histories have hundredths where the table's own amounts do.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.
@@ -139,8 +139,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   still in hold aces and broadways a little more often, and the board brings high cards a little more often. With
   `bunching: "folded"` (the default) theta takes the folded hands out of the deck, drawn from each folder's fold range
   in the strategy being solved (or the nodelocked range of a locked folder), as GTO Wizard and the `monte_carlo`
-  engine do by dealing every seat. `bunching: "none"` removes only the live hands (HRC's model; the default in HRC
-  mode, `THETA_COMPAT=hrc`, which promises HRC's numbers). The result says which was used (`bunching`).
+  engine do by dealing every seat. `bunching: "none"` removes only the live hands (HRC's model). The result says which was used (`bunching`).
   - **What it changes:** late-position call-vs-jam decisions most. Small pairs and suited connectors call for less
     (overcards come more often and the jammer holds more high cards), Ax and broadways for more. Example, 8-max
     20bb ChipEV (0.125bb ante from every player, from the stack, so 20bb behind), BB facing a BTN jam after five
@@ -389,7 +388,7 @@ simple postflop bet rules.
   reference takes 1.45-1.9x fewer deals (1.2-1.5x less time; the key frequencies vary across seeds at 10M as much as
   with 1 runout at 30M), in push/fold about 3x fewer (2x less time); each deal costs 15-50% more CPU.
   A `.theta` file keeps the number, an `.hrcz` does not: `load` takes `runouts` too, for sampling it on otherwise.
-  `runouts: 1` is HRC's sampler; HRC mode (`THETA_COMPAT=hrc`) and postflop calculations always use 1.
+  `runouts: 1` is HRC's sampler; postflop calculations always use 1.
   Reference: [solver reference](reference/solver.md), "Several runouts per showdown"; `results/mc_cache_2026-12-14.md`.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
@@ -713,7 +712,7 @@ back, with the same numbers, the next time their handle is used.
   | My Hands (`my_hands`), Practice | on: the charts by the hand's line, 2 to 9 players. Off, with the reason in the spot, only when nobody folded or the charts know none of the folds |
   | `postflop_solve_multiway` | on where every range is `{"gtow"}` at one closed line, or with `seats`; else off, with the reason |
   | Play | nobody has folded: always two players |
-  | Pio's algorithms, `theta-upi`, HRC mode | off (they promise another program's numbers) |
+  | Pio's algorithms, `theta-upi` | off (they promise another program's numbers) |
 
 
       theta --json call postflop_solve '{"board":"Kh7d2c5s9h","pot":550,"stack":1800,"oop_range":"...","ip_range":"...",
@@ -1369,7 +1368,7 @@ theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr+`, `THETA_CHECK_PRUN
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
 over 551 turns), and so do 2-way solves that start on a **flop with an SPR of 1 or more** (9 % less time over 156 flops, CPU solves; `results/averaging_flop_check_2026-12-24`). `run.cfr_variant` then says `dcfr-g4`.
-Flops with an SPR under 1, rivers, 3-way solves and Play's own re-solves keep t^2 (Play solves flops with another method), and HRC mode (`THETA_COMPAT=hrc`) keeps it on every flop.
+Flops with an SPR under 1, rivers, 3-way solves and Play's own re-solves keep t^2 (Play solves flops with another method).
 - **The SPR** is the call's `stack` over its `pot` at the root: the effective stack, so with uneven stacks the shorter one (`table.stacks` only price the payouts). A stack of exactly the pot is an SPR of 1. Bet rounding (`chip_unit`) does not enter; a stack
   less than a millionth of the pot short of it, as a sum of decimals can be, counts as the pot.
 - **Every solve that starts on a flop says which it ran** in `run.cfr_variant` (`dcfr` or `dcfr-g4`; not in the storages without averages): `postflop_solve`, nodelocks and the other re-solves of its handle, each row of `postflop_report` and of `postflop_patterns`' drill-down, the solves of `postflop_auto_sizing`, the steps of `postflop_ladder`, the levels of a trust sweep, `postflop_load`, each postflop decision of My Hands.
@@ -2535,7 +2534,7 @@ written to its own slot, combined in a fixed order: the same bits; multi-thread 
 `threads: 1` still is, at any deal batch); lanes do each lane's scalar operations in the same order (the same bits);
 the GPU runs the same DCFR in f32 (agreement within the bounds of `theta-api/tests/gpu.rs`). **Not tuned**, because
 they change results and stay your choice: `cfr_variant`, `prune`, `runouts`, iterations / accuracy / seed, the
-bunching method, 16-bit storage and save precision, the card abstraction, `THETA_COMPAT`; also not: `isomorphic`
+bunching method, 16-bit storage and save precision, the card abstraction; also not: `isomorphic`
 (a memory setting), `memory_mb`, the solve cache, the `THETA_FGS/ICM/ENDS=classic` comparison switches (batched
 measured faster everywhere), the allocator (mimalloc, compiled in, no run-time setting). `theta tune --show` lists
 them with the reason.
@@ -2762,7 +2761,7 @@ A `save` over a file marked read-only is refused, before anything is solved, whe
 A question solved once is answered from disk the next time, instantly: `nash` (enumerated and Monte Carlo),
 `postflop_solve`, `postflop_solve_multiway` and `postflop_report`, through any front end (CLI `theta call`, HTTP, MCP,
 GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key", "solved_at" (Unix seconds),
-"solve_seconds" (the original solve time), "version", "compat", "provenance"}`; the text starts with "(cached: solved
+"solve_seconds" (the original solve time), "version", "provenance"}`; the text starts with "(cached: solved
 ... ago in ... s)".
 
     theta call nash @spot.json          # solves (e.g. 190 s) and stores
@@ -2774,8 +2773,7 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
 - **Same question** = the same operation with the same arguments after normalising: key order, defaults (an argument
   left out = its default written out), `20` = `20.0`, spaces in ranges. Arguments that cannot change the result are
   not part of it: `threads`, `progress`, `memory_mb` / `memory_limit_mb`, `estimate_limit`, `refresh`, `handle`,
-  the `save` path. theta's version, the program build (a rebuilt `theta` starts a fresh cache) and the compat mode
-  (`THETA_COMPAT`) are, and so is `THETA_DEVICE` where the answer depends on it: the call names no `device`, or it is a `nash` hand with
+  the `save` path. theta's version and the program build (a rebuilt `theta` starts a fresh cache) are, and so is `THETA_DEVICE` where the answer depends on it: the call names no `device`, or it is a `nash` hand with
   realization, whose flops follow the variable alone (`postflop_solve_multiway` reads only its argument). Until 2026-12-24
   `THETA_DEVICE=gpu_only` could be answered by an earlier CPU solve; the files of the realization rounds are kept apart
   for it too.
@@ -2813,11 +2811,11 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   `~/.cache/theta` (Linux), `%LOCALAPPDATA%\theta\cache` (Windows). `THETA_CACHE_MB` (default 2048), and never more than a tenth of
   the free disk space (free + what the cache holds; `theta cache stats` shows both): after each store the least
   recently used entries go until the cache fits (a hit counts as a use). `THETA_CACHE=off` turns it off
-  (`cargo test` does, in `.cargo/config.toml`). An entry that cannot be read or comes from another version, build or
-  mode is ignored and removed. Code: `crates/theta-api/src/cache.rs`.
+  (`cargo test` does, in `.cargo/config.toml`). An entry that cannot be read or comes from another version or build
+  is ignored and removed. Code: `crates/theta-api/src/cache.rs`.
 - **Preflop tables (a separate cache in the same directory).** The three-way all-in table (85 MB) and FGS's range
-  table (92 MB) are decoded once into `tables/` in that directory (`3wh-theta.tmap`, `3wh-hrc.tmap`, `fgs3-*.tmap`,
-  up to 354 MB for both number sets) and then memory-mapped read-only: every theta process running preflop solves at
+  table (92 MB) are decoded once into `tables/` in that directory (`3wh-theta.tmap`, `fgs3-*.tmap`,
+  177 MB) and then memory-mapped read-only: every theta process running preflop solves at
   the same time shares one copy in RAM, and a start with the files present maps them instead of decoding (about
   0.25 s saved per process). The first run after an install or a data change builds them; a file that is stale
   (other data, another format) or damaged (checksum) is rebuilt by the next process that needs it. `THETA_TABLE_CACHE=off`
