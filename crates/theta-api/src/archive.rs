@@ -140,7 +140,7 @@ pub fn factors_of(a: BubbleArgs) -> Result<Factors, String> {
             (setup, equity.into_model(players, grain)?)
         }
     };
-    let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
+    let factors = theta_library::bubble::bubble_factors(&setup, &model)?;
     let n = setup.players();
     let names: Vec<String> = theta_preflop::positions::hrc_names(n, setup.skip_sb).unwrap_or_else(|| (0..n).map(|p| format!("P{p}")).collect());
     Ok(Factors { names, factors, warnings })

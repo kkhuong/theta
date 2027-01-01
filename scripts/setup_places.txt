@@ -24,6 +24,7 @@ crates/theta-preflop/src/fgs/gpu.rs | hand | 1 | engine | the hands that follow,
 crates/theta-preflop/src/fgs/gpu.rs | values | 2 | check | the same
 crates/theta-preflop/src/fgs/gpu/reference.rs | values | 1 | check | the GPU's reference
 crates/theta-api/src/postflop/multiway/inputs.rs | table | 1 | setup | 3+ way: chip EV, whose values need no blinds
+crates/theta-library/src/bubble.rs | table | 1 | engine | bubble factors: the same stacks without blinds or antes, for who busts in an all-in; no hand is solved on it
 crates/theta-postflop/src/inputs.rs | game | 2 | setup | the game of a spot
 crates/theta-postflop/src/inputs.rs | rake | 4 | setup | the rake of the list
 crates/theta-postflop/src/inputs.rs | tree | 2 | setup | the tree of the list, and one with bet sizes only

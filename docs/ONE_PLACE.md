@@ -48,7 +48,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - rake: `theta-preflop/src/betting.rs: Rake`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
 - bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders and a pasted lobby: `theta-payout/src/ladder.rs: standard, parse_lobby`
-- bubble factor and risk premium: `theta-preflop/src/bubble.rs: bubble_factors`
+- bubble factor and risk premium: `theta-library/src/bubble.rs: bubble_factors`
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
 
 ## Equity and values of a solve

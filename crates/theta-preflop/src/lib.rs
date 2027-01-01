@@ -37,7 +37,6 @@ pub mod named;
 pub mod abstraction;
 pub mod rangetools;
 pub mod spot;
-pub mod bubble;
 pub mod continuation;
 /// The data files compiled into the program (see build.rs, `write_embedded_data`).
 pub mod embedded {
