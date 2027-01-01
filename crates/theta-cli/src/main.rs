@@ -461,10 +461,12 @@ enum Command {
         #[arg(default_value = "{}")]
         arguments: String,
     },
-    /// List the operations and the JSON schema of their arguments.
+    /// List the operations, or show the arguments of one; with --json, as JSON Schema.
     Ops {
+        /// An operation ("nash") or one of its arguments ("nash.equity", "nash.equity.bounty"): what it takes.
+        topic: Option<String>,
         /// Print the operation reference in Markdown (docs/operations.md) instead.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "topic")]
         markdown: bool,
     },
     /// Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so
@@ -1828,15 +1830,16 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 None => arguments.clone(),
             };
             let args: Value = serde_json::from_str(&text).map_err(|e| format!("arguments are not JSON: {e}"))?;
-            theta_api::call(operation, &args)
+            theta_api::call(operation, &args).map_err(nothing_stays_open)
         }
-        Command::Ops { markdown } => {
+        Command::Ops { topic: Some(topic), .. } => theta_api::reference::topic(topic),
+        Command::Ops { topic: None, markdown } => {
             let ops = theta_api::operations();
             let text = if *markdown {
                 // Without the line break println adds: the file ends as the function's text does.
                 theta_api::reference::markdown().trim_end().to_string()
             } else {
-                ops.iter().map(|o| format!("{:<8} {}", o.name, o.description)).collect::<Vec<_>>().join("\n")
+                theta_api::reference::names()
             };
             let list: Vec<Value> = ops
                 .into_iter()
@@ -2326,6 +2329,19 @@ fn play_terminal(
 fn non_finite(arg: &str) -> Option<String> {
     let value = arg.split_once('=').map_or(arg, |(_, v)| v);
     value.split(',').map(str::trim).find(|w| w.parse::<f64>().is_ok_and(|x| !x.is_finite())).map(str::to_string)
+}
+
+/// A handle of an earlier call: this program ends after each call, and a solved spot ends with it.
+fn nothing_stays_open(message: String) -> String {
+    use theta_runtime::fault::{of, Code};
+    if of(&message).is_none_or(|fault| fault.code != Code::Gone) {
+        return message;
+    }
+    let server = theta_runtime::programs::WEBSITE;
+    format!(
+        "{message}: each call of this program ends with nothing open. Solve with \"save\" and give \"file\" in place of \
+         \"handle\" where the operation takes it, or call the same operations over HTTP ({server} http), which keeps solved spots"
+    )
 }
 
 fn main() {

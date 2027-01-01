@@ -1,9 +1,12 @@
 $ theta ops --help
 exit: 0
 --- stdout
-List the operations and the JSON schema of their arguments
+List the operations, or show the arguments of one; with --json, as JSON Schema
 
-Usage: theta ops [OPTIONS]
+Usage: theta ops [OPTIONS] [TOPIC]
+
+Arguments:
+  [TOPIC]  An operation ("nash") or one of its arguments ("nash.equity", "nash.equity.bounty"): what it takes
 
 Options:
       --json      Print a JSON object instead of text
