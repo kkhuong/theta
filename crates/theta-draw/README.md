@@ -350,7 +350,7 @@ One round alone, the rest played as trained (120 lines each):
 
 1. **Who else uses this?** `library::exact` is the one door, for `badugi_study`. `rounds.rs` (was `draw_two.rs`) holds what two solvers share: a solved part, how it was reached, and how a line is told through it. Draw 2 and draw 3 take the ranges of whatever was solved before them, and the trained ones where nothing was.
 2. **What changes for who has no net?** Nothing: `can_solve` offers draw 1 only where `draw2.net` is found and fits the table's hand buckets.
-3. **Silent mistakes:** a net's word taken for a count, so `exact_by_net` goes with it to the app, which says so; ranges of draw 2 from the training though draw 1 was solved (`draw_two_goes_on_from_draw_one`).
+3. **Silent mistakes:** a net's word taken for a count, so `exact_by_net` goes with it to the app, which says so; a net asked about a game it has no lessons of, such as 2-max with eight bets a round, which `Net::open_for`, the one way to open it, refuses; ranges of draw 2 from the training though draw 1 was solved (`draw_two_goes_on_from_draw_one`).
 4. **Time:** about a minute for 200 passes on four cores of a cloud machine, some seconds more for draw 2 after it. Solved rounds are kept, two of each.
 
 ## Think-through, lessons from the net's own questions (2027-01-01)

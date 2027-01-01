@@ -1,6 +1,5 @@
 //! How well draw 1 is played when a net says what follows it ([`super::net`]), measured by solving what follows.
 
-use super::hand_buckets::buckets_with;
 use super::net::{Answer, Net};
 use super::spot::Choice;
 use super::table::{loss, worth_of_many, DrawOne, Place, TableStrategy};
@@ -31,7 +30,7 @@ pub struct Grader<'a> {
 
 impl<'a> Grader<'a> {
     pub fn new(trained: &'a TableStrategy, net: &Path, passes: (u32, u32)) -> Result<Self, Error> {
-        let net = Net::open(net, buckets_with(&trained.labels))?;
+        let net = Net::open_for(trained, net)?;
         Ok(Grader {
             trained,
             net,

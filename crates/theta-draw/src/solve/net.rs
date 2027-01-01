@@ -3,8 +3,9 @@
 //! net and its file; what is reckoned here is what is reckoned there, and each file brings an example to prove it.
 
 use super::bucket_rows::add_to;
-use super::hand_buckets::BadugiHandBuckets;
+use super::hand_buckets::{buckets_with, BadugiHandBuckets};
 use super::side_by_side::numbered;
+use super::table::TableStrategy;
 use std::path::Path;
 use std::sync::Arc;
 use theta_runtime::err;
@@ -12,6 +13,8 @@ use theta_runtime::error::{Context, Error};
 use theta_runtime::resources::threads;
 
 const MAGIC: &[u8] = b"BADUGIN2";
+/// The most bets a round in the games the lessons are of.
+const BETS: u8 = 4;
 /// Kinds of draws: no card to three.
 const DRAWS: usize = 4;
 /// What a bucket's net is told that changes with the spot: how the bucket stands, both ranges there and below it.
@@ -232,8 +235,19 @@ impl Norm {
 }
 
 impl Net {
+    /// The net of the file for the game of `strategy`, which must be the one the lessons are of.
+    pub fn open_for(strategy: &TableStrategy, path: &Path) -> Result<Net, Error> {
+        let spec = strategy.spec();
+        if !spec.never_all_in() || spec.max_bets != BETS {
+            return Err(err!(
+                "the net knows only games of {BETS} bets a round in which nobody is ever all in"
+            ));
+        }
+        Self::open(path, buckets_with(&strategy.labels))
+    }
+
     /// The net of the file, for hands grouped as in `buckets`.
-    pub fn open(path: &Path, buckets: Arc<BadugiHandBuckets>) -> Result<Net, Error> {
+    fn open(path: &Path, buckets: Arc<BadugiHandBuckets>) -> Result<Net, Error> {
         let bytes = std::fs::read(path).context(path.display())?;
         Self::read(&bytes, buckets).context(path.display())
     }
@@ -325,11 +339,6 @@ impl Net {
             return Err(err!("the net's own example comes out {most} pots off"));
         }
         Ok(net)
-    }
-
-    /// Whether the net is for hands grouped as in `buckets`.
-    pub fn fits(&self, buckets: &BadugiHandBuckets) -> bool {
-        self.buckets.labels.print() == buckets.labels.print()
     }
 
     /// The answers to many questions, side by side.
@@ -585,6 +594,19 @@ mod tests {
         });
         assert!(Net::read(&wrong, buckets(3)).is_err());
         assert!(Net::read(&file[..file.len() - 4], buckets(3)).is_err());
+    }
+
+    /// 2-max is played with eight bets a round, which no lesson is of.
+    #[test]
+    fn a_net_is_not_asked_about_another_game() {
+        use crate::solve::table::{TableSpec, TableTrainer};
+        let mut t = TableTrainer::new(TableSpec::kept_with(2, 60)).unwrap();
+        t.train(1, 2);
+        let strategy = t.strategy();
+        assert!(strategy.spec().never_all_in());
+        let refused = Net::open_for(&strategy, Path::new("no such file"));
+        let why = refused.err().unwrap().to_string();
+        assert!(why.contains("4 bets"), "{why}");
     }
 
     /// A net made by `draw_two_net.py`, in NET.

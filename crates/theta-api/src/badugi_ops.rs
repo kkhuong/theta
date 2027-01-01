@@ -481,7 +481,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     // Between two players: whether the rest can be solved, and from where and how well it was.
     let (mut exact_possible, mut exact) = (false, None);
     let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
-        exact_possible = library::can_solve(&b, &line);
+        exact_possible = library::can_solve(a.players, &b, &line);
         let solved = a
             .exact
             .then(|| library::exact(a.players, &b, &line, target));

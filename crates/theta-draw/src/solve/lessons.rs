@@ -124,7 +124,7 @@ pub struct Asker<'a> {
 
 impl<'a> Asker<'a> {
     pub fn new(strategy: &'a TableStrategy, net: &Path) -> Result<Self, Error> {
-        let net = Net::open(net, buckets_with(&strategy.labels))?;
+        let net = Net::open_for(strategy, net)?;
         Ok(Asker { strategy, net })
     }
 

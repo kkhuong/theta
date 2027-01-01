@@ -4,7 +4,6 @@
 use super::blueprint::folder;
 use super::draw_three::DrawThree;
 use super::error::SolveError;
-use super::hand_buckets::buckets_with;
 use super::net::Net;
 use super::rounds::SolvedRounds;
 use super::spot::{Choice, Line, Walk};
@@ -48,19 +47,15 @@ pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
 /// The net that says what follows draw 2, made by `scripts/badugi/draw_two_net.py`.
 const NET: &str = "draw2.net";
 
-/// That net, read once. None when this computer has none that can be read and fits `strategy`.
-fn net(strategy: &TableStrategy) -> Option<Arc<Net>> {
-    static READ: Mutex<Option<Arc<Net>>> = Mutex::new(None);
-    if !strategy.spec().never_all_in() {
-        return None;
-    }
+/// That net for the strategy of a table of `players`, read once. None when this computer has none, or it is of another game.
+fn net(players: usize, strategy: &TableStrategy) -> Option<Arc<Net>> {
+    static READ: Mutex<Vec<(usize, Arc<Net>)>> = Mutex::new(Vec::new());
     let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
-    let buckets = buckets_with(&strategy.labels);
-    if let Some(net) = read.iter().find(|x| x.fits(&buckets)) {
-        return Some(net.clone());
+    if let Some(net) = read.iter().find(|x| x.0 == players) {
+        return Some(net.1.clone());
     }
-    let net = Arc::new(Net::open(&folder()?.join(NET), buckets).ok()?);
-    *read = Some(net.clone());
+    let net = Arc::new(Net::open_for(strategy, &folder()?.join(NET)).ok()?);
+    read.push((players, net.clone()));
     Some(net)
 }
 
@@ -110,9 +105,11 @@ pub struct Exact {
 }
 
 /// Whether [`exact`] solves the last rounds of `line`.
-pub fn can_solve(strategy: &TableStrategy, line: &[Choice]) -> bool {
+pub fn can_solve(players: usize, strategy: &TableStrategy, line: &[Choice]) -> bool {
     let from = |s| strategy.until(line, s).is_some();
-    from(Street::Draw2) || from(Street::Draw3) || from(Street::Draw1) && net(strategy).is_some()
+    from(Street::Draw2)
+        || from(Street::Draw3)
+        || from(Street::Draw1) && net(players, strategy).is_some()
 }
 
 /// `line` with what comes after draw 1 solved where this computer has a net for it, what comes after draw 2 for the ranges
@@ -127,7 +124,7 @@ pub fn exact(
     static ONE: Solved<SolvedRounds> = Solved(Mutex::new(Vec::new()));
     static TWO: Solved<SolvedRounds> = Solved(Mutex::new(Vec::new()));
     static THREE: Solved<DrawThree> = Solved(Mutex::new(Vec::new()));
-    if !can_solve(strategy, line) {
+    if !can_solve(players, strategy, line) {
         return None;
     }
     let (spec, until) = (strategy.spec(), |s| strategy.until(line, s));
@@ -139,7 +136,7 @@ pub fn exact(
                 .map_or_else(|| strategy.walk(before), |x| x.walk(before))
         };
         let (one, two, three) = (
-            until(Street::Draw1).zip(net(strategy)),
+            until(Street::Draw1).zip(net(players, strategy)),
             until(Street::Draw2),
             until(Street::Draw3),
         );
