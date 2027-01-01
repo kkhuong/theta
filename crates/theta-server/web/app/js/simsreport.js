@@ -75,17 +75,21 @@ export function createReports(o) {
     if (!nodes.has(path)) nodes.set(path, run('postflop_node', { handle: handle(), line: path }).then((raw) => postflopNode(raw, ctx)));
     try { return await nodes.get(path); } catch (e) { nodes.delete(path); throw e; }
   }
-  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]. */
+  /** The streets of a line up to a chance node: [{ street, cards, text, via: { first, reply }, end }]; the flop of a spot that starts on the turn
+   *  has nothing but its cards. */
   async function stepsOf(path) {
     const toks = postflopSteps(path);
     const out = [];
-    let street = { street: 'Flop', cards: boardCards(info.board).slice(0, 3), parts: [], via: {}, end: null };
+    const begin = (name, cards) => ({ street: name, cards, parts: [], via: {}, end: null });
+    const board = boardCards(info.board);
+    let street = begin('Flop', board.slice(0, 3));
+    if (board.length > 3) { out.push(street); street = begin('Turn', board.slice(3, 4)); }
     let p = 'r:0';
     for (const t of toks) {
       if (isCard(t)) {
         street.end = p;
         out.push(street);
-        street = { street: street.street === 'Flop' ? 'Turn' : 'River', cards: [t], parts: [], via: {}, end: null };
+        street = begin(street.street === 'Flop' ? 'Turn' : 'River', [t]);
         p = `${p}:${t}`;
         continue;
       }
@@ -468,7 +472,8 @@ export function createReports(o) {
       // The flop step opens the flop report; the turn step the turn report of the line (the flop step ends at its card).
       const turnLine = doc.steps[0]?.end;
       const target = s.street === 'Flop' ? () => openFlop(null, null, 'reply') : () => openTurn(turnLine, 'reply');
-      out.push(h('button', { type: 'button', class: 'sr-step', title: `Back to the ${s.street.toLowerCase()} report`, onclick: target },
+      // (No report lies before the street a spot starts on.)
+      out.push(h('button', { type: 'button', class: 'sr-step', disabled: !turnLine, title: turnLine ? `Back to the ${s.street.toLowerCase()} report` : null, onclick: target },
         h('span', { class: 'sr-step-h' }, s.street, h('span', { class: 'sr-step-c' }, s.cards.map((c) => chip(c, 'sr-c sr-c-s')))), h('span', { class: 'sr-step-t' }, s.text)), h('i', { class: 'sr-link', 'aria-hidden': 'true' }));
     }
     out.push(h('span', { class: 'sr-street' }, doc.kind === 'flop' ? 'Flop' : doc.kind === 'turn' ? 'Turn' : 'River'));
