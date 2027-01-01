@@ -207,6 +207,7 @@ fn every_tree_is_the_one_of_before() {
     // (Recorded again 2026-12-30 for four corrected rules: which of the 3,000 trees moved, and by which, is in results/betting_rules_2026-12-29/moved.tsv; and
     // for a smallest bet rounded up to the unit: moved_min_bet.tsv.)
     // And 2027-01-01 for no-limit's smallest raise, which 2-way trees without a smallest bet did not have: only trees with a raise below it moved.
+    // The multiway ones the same day for the order of the sizes, as typed and no longer smallest first: hashed with sorted sizes, all three are as before.
     // The 2-way builder; the multiway one with 2, 3 and 4 players.
-    assert_eq!(got, [0xf4b52671f24e433f, 0xb896a2e022d91efc, 0xc18e00739830e382, 0x6d2e4aa5bf2ecc68], "{got:#x?}");
+    assert_eq!(got, [0xf4b52671f24e433f, 0xb68dce2f61f1db2d, 0xd539ec0c45845915, 0xa6f9f07cadcc09ba], "{got:#x?}");
 }
