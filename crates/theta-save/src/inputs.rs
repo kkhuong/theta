@@ -1029,13 +1029,14 @@ struct InAFile {
     accuracy: Option<Accuracy>,
     /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
-    /// Of `inputs`, `hrc` and the file's `state` ([`sum`]): one hand said twice, and what it is worth, belong together.
+    /// Of `inputs`, `hrc`, the file's `state` and `accuracy` where it is there ([`sum`]): one hand said twice, what it is worth and how good it is belong together.
     sha256: String,
 }
 
-fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value) -> String {
+fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value, accuracy: &Option<Accuracy>) -> String {
     let mut sum = Sha256::new();
-    [inputs, &hrc.clone().into(), state].iter().for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+    let measured = accuracy.as_ref().map(|a| serde_json::json!(a));
+    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
     sum.finish_hex()
 }
 
@@ -1065,14 +1066,15 @@ impl InAFile {
 pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, Error> {
     let without = "the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)";
     let (inputs, hrc) = (Inputs::among(settings)?.ok_or(without)?.to_value()?, without_ours(settings).as_object().cloned().ok_or(without)?);
+    let accuracy = accuracy(settings)?;
     let said = InAFile {
-        sha256: sum(&inputs, &hrc, state),
+        sha256: sum(&inputs, &hrc, state, &accuracy),
         inputs,
         fingerprint: settings[FINGERPRINT].as_str().ok_or(without)?.into(),
         method: Method::among(settings)?,
         stale: settings[STALE].as_str().map(String::from),
         rare_spots: rare_pass(settings)?,
-        accuracy: accuracy(settings)?,
+        accuracy,
         hrc,
     };
     Ok(serde_json::to_value(said.checked()?)?)
@@ -1093,8 +1095,8 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), Error> {
     let InAFile { fingerprint, method, stale, rare_spots, accuracy, hrc, inputs, sha256 } =
         theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").error(format!("the settings: {e}")).caused_by(e))?;
     let state = state_of_a_file(meta, list.table.stacks.len())?;
-    if sha256 != sum(&inputs, &hrc, &state) {
-        return Err(said::file_unreadable("This file").error("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand) and state (eqpre, eqpost)"));
+    if sha256 != sum(&inputs, &hrc, &state, &accuracy) {
+        return Err(said::file_unreadable("This file").error("damaged, or changed by hand: settings.sha256 is another over settings.inputs, settings.hrc (HRC's words of the same hand), state (eqpre, eqpost) and settings.accuracy"));
     }
     let mut settings = Value::Object(hrc);
     (settings[KEY], settings[FINGERPRINT]) = (list.to_value()?, fingerprint.into());
@@ -1236,9 +1238,10 @@ pub(crate) mod tests {
             assert_eq!(file["settings"].get(ACCURACY).is_some(), accuracy_of_it.is_some(), "an older Theta sees the name");
             let e = theta_runtime::file_notes::unknown_setting(&file, ACCURACY).unwrap_err();
             assert_eq!(e.to_string(), "the file has a setting this Theta does not know (accuracy): a newer version made it, update Theta");
-            let mut older = file.clone();
-            older["settings"].as_object_mut().unwrap().shift_remove(ACCURACY);
-            assert_eq!(accuracy(&from_file(&mut older).unwrap().0).unwrap(), None);
+            // A measure that is changed or taken away alone is damage.
+            let mut without = file.clone();
+            let had = without["settings"].as_object_mut().unwrap().shift_remove(ACCURACY).is_some();
+            assert_eq!(from_file(&mut without).is_err(), had);
         }
     }
 

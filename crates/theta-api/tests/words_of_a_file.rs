@@ -92,6 +92,7 @@ fn a_dealt_hand() {
     let args = json!({"stacks": [1500, 900, 2200], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "engine": "monte_carlo", "threads": 1, "iterations": 300, "seed": 7,
         "equity": {"model": "icm", "payouts": [50, 30, 20]}});
     walk("nash", args, "load", "path", &[
+        ("settings.accuracy.", "refused by the checksum over it"),
         PRIZES, HRCS, TEXT, LIST, ("settings.inputs.payoffs.payouts[", "refused by the fingerprint: any prizes are possible ones"),
     ]);
 }

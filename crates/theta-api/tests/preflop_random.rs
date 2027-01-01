@@ -49,8 +49,9 @@ fn hand(d: &mut Dice, players: usize) -> Value {
     })
 }
 
+/// (Null: a hand the solve never came to there.)
 fn floats(v: &Value) -> Vec<f64> {
-    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
+    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(-1.0)).collect()
 }
 
 fn seeds(default: u64) -> u64 {

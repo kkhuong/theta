@@ -185,6 +185,7 @@ draws and is not in `theta-api/tests/seeds_sources.txt`.
 |---|---|---|
 | Monte Carlo before the flop | `settings.method`: `seed` (the call's) and `updates` (of all decisions; each one's own count is in single precision) | every call starts a generator from the seed mixed with the updates, in an open session too: a file deals what the session's next call would have dealt, never the same hands again. A call's `seed` or `rng_state` wins for that call; the hand keeps its own. Several steps of one call on one thread draw from one generator: closing between them deals other hands. On several threads the hands depend on how the threads share them |
 | Monte Carlo below one decision | the same (`solve_branch`, `add_branch`) | the same; on several threads mixed with that decision's own count |
+| how good a dealt hand is | `settings.accuracy`: what was measured | measured again after every run, on deals from a seed of their own (the call's `seed` and `updates`): the same hand gives the same measure |
 | Monte Carlo on the GPU | the same | the same generator of keys, from the same mix (by the code, not compared here) |
 | rounds of a realization or a leaf net | nothing: such a hand is not dealt on | refused; from the start it is a new solve with the call's seed |
 | `cfr_plus` of the enumerated engine | the generator's state in the numbers, and the call's `seed` for a step that goes over to it | to the bit |
