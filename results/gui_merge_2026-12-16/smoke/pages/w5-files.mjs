@@ -99,7 +99,7 @@ export default async function (t) {
   check('overwrite question', replace);
   click('Choose another name', replace);
   await until(() => !document.querySelector('dialog .dlg-err').hidden, 5000);
-  check('another name is asked for, and nothing was written', nameIn.isConnected && !written.length && /already in this folder/.test(text(d.querySelector('.dlg-err'))), text(d.querySelector('.dlg-err')));
+  check('another name is asked for, and nothing was written', nameIn.isConnected && !written.length && /exists already/.test(text(d.querySelector('.dlg-err'))), text(d.querySelector('.dlg-err')));
   input(nameIn, `new-${stamp}`);
   click(/^Save$/, d.querySelector('footer'));
   const target = await saving;

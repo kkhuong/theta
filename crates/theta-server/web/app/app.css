@@ -2189,6 +2189,7 @@ dd.im-v-mistake { color: var(--danger); }
   .bar .brand { min-height: 44px; min-width: 44px; justify-content: center; }
   .nav a { min-width: 44px; justify-content: center; box-sizing: border-box; }
   .sr-page .sm-linkbtn { min-height: 44px; }
+  .sr-page .seg button { min-height: 44px; min-width: 44px; }
   .ts-slider { height: 44px; margin: -10px 0; }
   .sm-panel .sm-linkbtn, .sm-panel .btn { min-height: 44px; display: inline-flex; align-items: center; }
 }
