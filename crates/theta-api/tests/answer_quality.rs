@@ -481,3 +481,22 @@ fn a_sampled_gain_is_a_share_of_the_pot_in_any_unit() {
     // So few deals leave about 1 % of the pot to win; a pot in another unit than the EVs would say 100 times less or more.
     assert!((0.3..5.0).contains(&in_chips), "{in_chips}");
 }
+
+/// With play after the flop the new deals are too few to say how much a player could still win: the answer says so and is never good. That a hand is badly
+/// solved they can show.
+#[test]
+fn a_sampled_hand_played_on_after_the_flop_is_never_good() {
+    let solved = |deals: u64| {
+        let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
+            "engine": "monte_carlo", "postflop": {"type": "basic"}, "iterations": deals, "threads": 4});
+        asked("nash", args).1
+    };
+    let many = solved(3_000_000);
+    assert_eq!(
+        (many.verdict, many.gain, many.about_equal_ev),
+        (Verdict::NotMeasured, None, None),
+        "{many:?}"
+    );
+    assert!(many.moved.is_some() && many.text.contains("play after the flop"));
+    assert_eq!(solved(2_000).verdict, Verdict::NotConverged);
+}

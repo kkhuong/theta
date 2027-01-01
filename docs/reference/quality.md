@@ -44,6 +44,8 @@ stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/ans
 - **Before the flop, push or fold** (`nash`): each player's gain is counted.
 - **Before the flop, sampled** (`engine: "monte_carlo"`): measured on new deals after the run, 3 to 6 % of its time. By itself it reads too small; the verdict adds two of its errors. Each decision of `nodes` has its own `quality`. A `.theta` file keeps it
   (`settings.accuracy`); an `.hrcz` can't, and is measured when it is loaded whole.
+- **The same with play after the flop** (`postflop` of `nash`): `gain` is null and the verdict `not_measured` at best, since far more new deals would be needed to say it. `moved` holds, and a hand that is clearly badly solved
+  is still `not_converged`.
 - **Several solves in one answer** (a report, My Hands, best size): the worst of them, named in `text`.
 - **Against a player model**: `gain` is that of the seats that learn, and the verdict is `not_measured`: how far the EVs are off depends on what the model does where the solution is indifferent, and nobody
   measured it.

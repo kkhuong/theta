@@ -10,18 +10,19 @@
 //! How much the answers still move: solves of more and more deals against one of REFERENCE_DEALS with another seed, at the decisions reached at least 1 % of
 //! the time (the worst of them), beside what the measure says. Prints a table (tabs).
 //!
-//!   ... --example mc_accuracy -- deals SPOT SOLVE_DEALS
+//!   ... --example mc_accuracy -- deals SPOT SOLVE_DEALS [MOST]
 //!
-//! What the measure says of one solve with more and more new deals: how many are enough.
+//! What the measure says of one solve with more and more new deals, up to MOST (500,000): how many are enough. Spots that end in `post` have one bet size after
+//! the flop, hands grouped by class.
 //!
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
 
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::hands::class_weight;
-use theta_preflop::mc::{McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
+use theta_preflop::mc::{ClassBuckets, McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::rare;
-use theta_preflop::tree::{CheckRules, GeneralRules, TreeRules};
+use theta_preflop::tree::{BasicPostflop, CheckRules, GeneralRules, PostflopRules, TreeRules};
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +37,7 @@ fn main() {
         return hands(&a[1], number(2, 100_000_000));
     }
     if a[0] == "deals" {
-        return by_deals(&a[1], number(2, 1_000_000));
+        return by_deals(&a[1], number(2, 1_000_000), number(3, 500_000));
     }
     let (solve, measure, seed) = (number(1, 1_000_000), number(2, 30_000), number(3, 1));
     let of = spot(&a[0]);
@@ -49,6 +50,7 @@ fn main() {
         model,
         rules,
         pot,
+        ..
     } = of;
     let n = setup.players();
     let mut exact = Solver::with_rules(
@@ -93,6 +95,7 @@ struct Spot {
     setup: HandSetup,
     model: EquityModel,
     rules: TreeRules,
+    postflop: PostflopRules,
     /// The blinds and the ante, in the unit of the EVs (chips; amounts are hundredths of them).
     pot: f64,
 }
@@ -106,11 +109,14 @@ fn threads() -> usize {
 
 impl Spot {
     fn solved(&self, deals: u64, seed: u64, max_active: usize) -> McSolver {
-        let mut mc = McSolver::new(
+        let mut mc = McSolver::with_postflop(
             self.setup.clone(),
             self.model.clone(),
             max_active,
             &self.rules,
+            &self.postflop,
+            CheckRules::app(false),
+            Box::new(ClassBuckets),
             Sampling::Pruned,
             Rng::for_worker(seed, 0),
         )
@@ -143,19 +149,25 @@ fn spot(name: &str) -> Spot {
     let (setup, model, prizes) = match name {
         "hu10" => hand(&[10.0, 10.0], &[]),
         "hu20" => hand(&[20.0, 20.0], &[]),
-        "hu25r" => hand(&[25.0, 25.0], &[]),
-        "p3" | "p3r" => hand(&[20.0, 20.0, 20.0], &[]),
+        "hu25r" | "hu25post" => hand(&[25.0, 25.0], &[]),
+        "p3" | "p3r" | "p3post" => hand(&[20.0, 20.0, 20.0], &[]),
         "p6" | "p6r" => hand(&[if name == "p6" { 12.0 } else { 30.0 }; 6], &[]),
         "ft3" | "ft3r" => hand(&[12.0, 20.0, 15.0], &[50.0, 30.0, 20.0]),
         "sat5r" => hand(&[18.0, 9.0, 25.0, 14.0, 21.0], &[20.0, 20.0, 20.0]),
         "p4r" => hand(&[40.0; 4], &[]),
+        "p8r" | "p8post" => hand(&[20.0; 8], &[]),
         "ft6" | "ft6r" => hand(
             &[18.0, 12.5, 25.0, 14.0, 21.0, 16.5],
             &[50.0, 32.0, 22.0, 16.0, 12.5, 10.0],
         ),
         _ => panic!("no such spot"),
     };
-    let rules = if name.ends_with('r') {
+    let postflop = if name.ends_with("post") {
+        PostflopRules::Basic(BasicPostflop::default())
+    } else {
+        PostflopRules::Off
+    };
+    let rules = if name.ends_with('r') || postflop != PostflopRules::Off {
         TreeRules::General(GeneralRules::default())
     } else {
         TreeRules::PushFold
@@ -171,6 +183,7 @@ fn spot(name: &str) -> Spot {
         setup,
         model,
         rules,
+        postflop,
         pot,
     }
 }
@@ -326,12 +339,17 @@ fn hands(name: &str, reference: u64) {
     }
 }
 
-fn by_deals(name: &str, solve: u64) {
+fn by_deals(name: &str, solve: u64, most: u64) {
     let of = spot(name);
     let (pot, threads, players) = (of.pot, threads(), of.setup.players());
     let mc = of.solved(solve, 1, players);
     println!("spot\tsolve_deals\tmeasure_deals\tseconds\tplayer\tat_least\terror\tat_most");
-    for deals in [2_000, 5_000, 20_000, 100_000, 500_000] {
+    for deals in [
+        2_000, 5_000, 20_000, 100_000, 500_000, 2_000_000, 10_000_000,
+    ]
+    .into_iter()
+    .filter(|&d| d <= most)
+    {
         let started = std::time::Instant::now();
         let gains = mc.gains(deals, threads, 5).unwrap();
         let seconds = started.elapsed().as_secs_f64();

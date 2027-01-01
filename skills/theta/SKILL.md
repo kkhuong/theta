@@ -98,7 +98,7 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
   |---|---|
   | `good` | Answer |
   | `rough` | Better solve on first. Else trust which action is best where the gap is wider than `about_equal_ev`, and roughly how much the whole range bets (6 to 9 points off). Not how often one hand mixes, not which of two close sizes |
-  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off) |
+  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either. (Against a player model it is always `not_measured`: say which way the answer leans, and that nobody knows how far its EVs are off. Before the flop with play after it, too: [preflop.md](references/preflop.md), "Not good enough") |
 
   Aim at `good` before you quote a frequency: a range's is then right to 2 or 3 points.
   Not good: `to_do` says what helps. If that takes about a minute, do it, and answer from the better solve. If not, or if it is still not good, **tell the player in plain words what is not settled**

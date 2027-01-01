@@ -110,16 +110,33 @@ impl Sampled<'_> {
         if self.unsolved {
             return Known::NotMeasured(NotGood::NOT_SOLVED.into());
         }
-        let Some(worst) = self.accuracy.and_then(most) else {
+        let Some((accuracy, worst)) = self.accuracy.and_then(|a| Some((a, most(a)?))) else {
             return Known::NotMeasured(
                 "nobody has measured how much a player could still win".into(),
             );
         };
         let pct = |x: f64| self.pot.pct(x * self.factor);
+        let surely = pct(worst.at_least - 2.0 * worst.error);
+        // (Few deals can show that such a hand is badly solved, never that it is well solved.)
+        if accuracy.plays_on && surely <= quality::ROUGH_GAIN_PCT {
+            return Known::NotMeasured(
+                "with play after the flop nobody knows how much a player could still win".into(),
+            );
+        }
         Known::Gain(Gain::sampled(
             pct(worst.at_least.max(0.0)),
             pct(worst.error),
         ))
+    }
+
+    /// Nothing is left but that nobody knows the gain of a hand with play after the flop: more deals don't tell it.
+    fn more_deals_are_no_help(&self, known: &Measured) -> bool {
+        let plays_on = self.accuracy.is_some_and(|a| a.plays_on);
+        let settled = matches!(&known.settled, Settled::Moved(x) if x.pp <= x.target_pp);
+        plays_on
+            && settled
+            && matches!(known.gain, Known::NotMeasured(_))
+            && known.not_good.is_empty()
     }
 
     fn of(
@@ -154,7 +171,7 @@ impl Sampled<'_> {
             },
         };
         Quality::of(Measured {
-            to_do: Some(to_do),
+            to_do: (!self.more_deals_are_no_help(&known)).then_some(to_do),
             ..known
         })
     }

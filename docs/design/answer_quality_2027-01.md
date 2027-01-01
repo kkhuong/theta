@@ -89,6 +89,20 @@ deals it was chosen on it is *at most* that, which says nothing with few deals: 
 solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), and single runs as little as 30 %. What the verdict goes by adds two of its errors and was
 never clearly below the truth.
 
+**With play after the flop it is no measure yet.** A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
+the seat that could win most, % of the pot:
+
+| New deals for each player | At least | At most | Time, 4 cores |
+|---|---|---|---|
+| 20,000 (what an answer takes) | 0.6 ± 0.2 | 17.4 | 0.7 s |
+| 500,000 | 1.4 ± 0.05 | 3.9 | 11 s |
+| 2 million | 1.7 ± 0.02 | 2.7 | 37 s |
+| 10 million | 2.0 ± 0.01 | 2.3 | 184 s |
+
+Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. So the gain of such a hand is
+`not_measured`, and it is never good; the verdict still goes by how far its frequencies moved, and by the lower bound where that alone is more than a rough solve has. The upper bound is not taken: with 20,000
+deals it calls every hand badly solved, and no further solving would change that.
+
 | Candidate | Why, or why not |
 |---|---|
 | **A sampled best reply, judged on other deals** (chosen) | the number the other engines have, with its error; 0.1 to 0.35 s on 4 cores, 3 to 6 % of a solve of 3 to 10 million deals |

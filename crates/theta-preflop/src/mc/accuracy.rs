@@ -51,6 +51,10 @@ pub struct Accuracy {
     /// The deals the strategies were learnt from, and the new ones they were measured with, for each player.
     pub learnt_from: u64,
     pub deals_each: u64,
+    /// Whether the hand is played on after its first street. Then the deals are far too few: with [`MOST`] of them
+    /// [`Gain::at_least`] was up to 3 times too small for the worst seat and [`Gain::at_most`] up to 8 times too large
+    /// (results/answer_quality_2027-01-01, `how_many_deals.tsv`).
+    pub plays_on: bool,
     /// By player.
     pub gains: Vec<Gain>,
     pub decisions: Vec<Learnt>,
@@ -136,6 +140,7 @@ impl McSolver {
             self.accuracy = whole.then(|| Accuracy {
                 learnt_from: learnt,
                 deals_each,
+                plays_on: self.plays_on(),
                 gains,
                 decisions: self.learnt(),
             });
