@@ -9,7 +9,7 @@ use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
 use super::spot::Reached;
 use super::table::{after, bets, worth, Place, TableStrategy};
 #[cfg(feature = "gpu-cubecl")]
-use super::table::{card_gaps, worth_all};
+use super::table::{card_gaps, worth_all, CardGap};
 use super::tree::Act;
 use crate::hands::combos;
 use crate::hands::draw_value::Rng;
@@ -191,14 +191,13 @@ pub fn solve_on_card(
         .collect())
 }
 
-/// The card against the processor: of each spot, by how many pots they differ at most over all buckets of both players, when
-/// both do the same `passes` passes.
+/// How far the card is from the processor in each spot, when both do `passes` passes.
 #[cfg(feature = "gpu-cubecl")]
 pub fn gaps_on_card(
     strategy: &TableStrategy,
     questions: &[Question],
     passes: u32,
-) -> Result<Vec<f32>, String> {
+) -> Result<Vec<CardGap>, String> {
     let places: Vec<&Place> = questions.iter().map(|q| &q.place).collect();
     card_gaps(strategy.spec(), &places, passes)
 }

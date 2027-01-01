@@ -2,7 +2,7 @@
 //!
 //!     cargo run --release -p theta-draw --example draw_two_lessons -- FILE PLAYERS OUT HOURS [THREADS] [SEED] [HOW]
 //!
-//! HOW: `processor` solves each to 0.2% of the pot, `card` (feature `gpu-cubecl`) 100 passes of 128 side by side, `open`
+//! HOW: `processor` solves each to 0.2% of the pot, `card` (feature `gpu-cubecl`) 200 passes of 128 side by side, `open`
 //! leaves them to `scripts/badugi/draw_two_gpu.py`. `check` makes none: it holds the card to the processor on spots like
 //! those it is to solve, and fails where they differ. Run it on every sort of card before `card`.
 //!
@@ -25,15 +25,15 @@ use theta_draw::solve::table::{TableSpec, TableStrategy};
 use theta_runtime::resources;
 
 /// Passes on the card, and spots side by side.
-const ON_CARD: (u32, usize) = (100, 128);
+const ON_CARD: (u32, usize) = (200, 128);
 /// To what share of the pot the processor solves.
 const TARGET: f64 = 0.002;
 /// A lesson this far from solved, as a share of the pot, says that something is wrong.
 const FAR: f32 = 0.05;
-/// `check`: passes, spots, and by what share of the pot one bucket of one spot may differ. A mistake shows in the first,
-/// before rounding grows; by 100 passes two processors that round differently are up to 1% apart too.
+/// `check`: passes, spots, and by what share of the pot one bucket of a spot may always differ. A mistake shows in the first,
+/// before rounding grows, and the second says what a lesson is worth.
 #[cfg(feature = "gpu-cubecl")]
-const CHECKS: [(u32, usize, f32); 2] = [(20, 128, 0.001), (100, 24, 0.05)];
+const CHECKS: [(u32, usize, f32); 2] = [(8, 128, 0.0005), (ON_CARD.0, 16, 0.02)];
 
 #[derive(Clone, Copy, PartialEq)]
 enum How {
@@ -82,7 +82,7 @@ fn on_card(s: &TableStrategy, spots: &[Question]) -> Result<Vec<Lesson>, Failure
 
 #[cfg(feature = "gpu-cubecl")]
 fn check(s: &TableStrategy, seed: u64) -> Result<(), Failure> {
-    use theta_draw::solve::lessons::gaps_on_card;
+    use theta_draw::solve::{lessons::gaps_on_card, table::CardGap};
     let mut rng = Rng::new(seed);
     for (passes, many, limit) in CHECKS {
         let mut spots = Vec::new();
@@ -91,18 +91,25 @@ fn check(s: &TableStrategy, seed: u64) -> Result<(), Failure> {
         }
         let begun = Instant::now();
         let gaps = gaps_on_card(s, &spots, passes)?;
-        let most = gaps.iter().fold(0f32, |a, &x| a.max(x));
+        let mean = |of: &dyn Fn(&CardGap) -> f32| {
+            100.0 * gaps.iter().map(of).sum::<f32>() / gaps.len() as f32
+        };
         println!(
-            "{many} spots after {passes} passes: the worst bucket of the worst spot is {:.4}% of the pot from the processor's, \
-             of the usual spot {:.4}% ({:.0} s)",
-            100.0 * most,
-            100.0 * gaps.iter().sum::<f32>() / many as f32,
+            "{many} spots after {passes} passes, % of the pot: the card is {:.4} from the processor for hands held, {:.4} in \
+             the worst bucket; the processor nudged by a millionth {:.4} and {:.4} from itself ({:.0} s)",
+            mean(&|g| g.card.held),
+            mean(&|g| g.card.worst),
+            mean(&|g| g.nudged.held),
+            mean(&|g| g.nudged.worst),
             begun.elapsed().as_secs_f64()
         );
-        if most > limit {
-            return Err(
-                format!("the card is wrong: no more than {}% may be", 100.0 * limit).into(),
-            );
+        let wrong: Vec<_> = gaps
+            .iter()
+            .enumerate()
+            .filter(|g| g.1.is_wrong(limit))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(format!("the card is wrong in {} spots: {wrong:?}", wrong.len()).into());
         }
     }
     Ok(())

@@ -1030,35 +1030,80 @@ pub(in crate::solve) fn worth_all(
     Ok(solved.collect())
 }
 
-/// By how many pots the card and the processor differ at most in each spot, over every bucket of both players and for
-/// the average strategy as for the best answer, when both do `passes` passes.
+/// How far two solves of one spot are from each other, in pots: for the hands held, and in the worst bucket.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Apart {
+    pub held: f32,
+    pub worst: f32,
+}
+
+/// The card against the processor, and the processor against itself when its ranges change by a millionth. What is equal
+/// but for rounding can be far apart in both, where a hand has two ways equally good.
+#[derive(Clone, Copy, Debug)]
+pub struct CardGap {
+    pub card: Apart,
+    pub nudged: Apart,
+}
+
+impl CardGap {
+    /// Further off than `least` and ten times as far as the processor is from itself: no rounding does that.
+    pub fn is_wrong(&self, least: f32) -> bool {
+        self.card.worst.is_nan() || self.card.worst > least.max(10.0 * self.nudged.worst)
+    }
+}
+
+/// How far the card is from the processor in each spot after `passes` passes of both, for the average strategy and for the
+/// best answer to it.
 pub(in crate::solve) fn card_gaps(
     spec: &TableSpec,
     spots: &[&Place],
     passes: u32,
-) -> Result<Vec<f32>, String> {
-    let mut duels = laid_out(spec, spots)?;
+) -> Result<Vec<CardGap>, String> {
+    let duels = laid_out(spec, spots)?;
     let card = learned(&duels, passes)?;
-    // The card walks every way, and so must the processor to know the same.
-    duels.iter_mut().for_each(|d| d.skips = -1.0);
-    let gap = |(s, (duel, at)): (usize, (&Duel, &&Place))| {
-        (1..=passes).for_each(|pass| duel.pass(pass));
-        let mut most = 0f32;
-        for (card, best) in card.iter().zip([false, true]) {
-            for (p, want) in duel.worth(best).iter().enumerate() {
-                let met = duel.buckets.clear(&duel.ranges[1 - p]);
-                let got = row(&card[p], s, met.len()).iter().zip(want).zip(&met);
-                // What is no number counts as no answer at all.
-                let far = got.map(|((x, y), met)| (x - y).abs() / met.max(1e-3));
-                most = far.fold(
-                    most,
-                    |a, x| if x.is_nan() { f32::INFINITY } else { a.max(x) },
-                );
+    let one = |(s, (duel, at)): (usize, (&Duel, &&Place))| -> Result<CardGap, String> {
+        // The card walks every way, and so must the processor to know the same.
+        let solve = |nudge: f32| -> Result<[[Vec<f32>; 2]; 2], String> {
+            let mut d = Duel::new(spec, at).map_err(|e| e.to_string())?;
+            d.skips = -1.0;
+            for (i, x) in d.ranges.iter_mut().flatten().enumerate() {
+                *x *= 1.0 + nudge * (i * 7919 % 13) as f32;
             }
-        }
-        most / at.hand.pot() as f32
+            (1..=passes).for_each(|pass| d.pass(pass));
+            Ok([d.worth(false), d.worth(true)])
+        };
+        let met = [1, 0].map(|other: usize| duel.buckets.clear(&duel.ranges[other]));
+        let pot = at.hand.pot() as f32;
+        let apart = |a: &dyn Fn(usize, usize) -> Vec<f32>, b: &[[Vec<f32>; 2]; 2]| {
+            let mut out = Apart::default();
+            for (walk, p) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                let far = a(walk, p).into_iter().zip(&b[walk][p]).zip(&met[p]);
+                let far: Vec<f32> = far.map(|((x, y), m)| (x - y).abs() / m / pot).collect();
+                let held = far.iter().zip(&duel.ranges[p]).map(|(x, r)| x * r).sum();
+                out.held = out.held.max(held);
+                // What is no number must not pass for none.
+                for x in far {
+                    out.worst = if x.is_nan() {
+                        f32::INFINITY
+                    } else {
+                        out.worst.max(x)
+                    };
+                }
+            }
+            out
+        };
+        let (plain, up, down) = (solve(0.0)?, solve(1e-7)?, solve(-1e-7)?);
+        let of_card = |w: usize, p: usize| row(&card[w][p], s, met[p].len()).to_vec();
+        let [up, down] = [up, down].map(|x| apart(&|w, p| x[w][p].clone(), &plain));
+        Ok(CardGap {
+            card: apart(&of_card, &plain),
+            nudged: Apart {
+                held: up.held.max(down.held),
+                worst: up.worst.max(down.worst),
+            },
+        })
     };
-    Ok(duels.iter().zip(spots).enumerate().map(gap).collect())
+    duels.iter().zip(spots).enumerate().map(one).collect()
 }
 
 #[cfg(test)]
@@ -1145,7 +1190,7 @@ mod tests {
         }
         let (spec, spots) = spots();
         for gap in card_gaps(&spec, &spots.iter().collect::<Vec<_>>(), 20).unwrap() {
-            assert!(gap < 2e-4, "{gap} of the pot");
+            assert!(!gap.is_wrong(2e-4), "{gap:?}");
         }
     }
 
