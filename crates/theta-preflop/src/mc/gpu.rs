@@ -67,6 +67,12 @@ fn outside(why: String) -> String {
     format!("this hand is outside the kernel: {why}")
 }
 
+/// The GPU's side of a [`Stretch`]: its random numbers, and the deals the hand has seen (a batch is a 32nd of them).
+pub(super) struct Keys {
+    numbers: Rng,
+    seen: u64,
+}
+
 /// What a GPU run did.
 #[derive(Clone, Debug, Default)]
 pub struct GpuRun {
@@ -343,20 +349,26 @@ impl McSolver {
         threads: Option<usize>,
         seed: u64,
     ) -> Result<(), String> {
-        if deals == 0 {
-            return Ok(());
+        self.deal_part(&mut Stretch::new(deals, threads, seed), deals).map(drop)
+    }
+
+    /// The next deals of `stretch`, as [`Self::sample_deals`]: `at_least` of them, or what is left of it, and on the GPU to the end of
+    /// a batch (its size is the run's, not the part's). How many were dealt.
+    pub fn deal_part(&mut self, stretch: &mut Stretch, at_least: u64) -> Result<u64, String> {
+        let before = stretch.left();
+        let wanted = at_least.min(before);
+        if wanted == 0 {
+            return Ok(0);
         }
-        let mut left = deals;
         if let Some(plan) = self.plan_of_next_deals()? {
             let mut ran = GpuRun::default();
             let mut name = String::new();
             let result = g::with_backend(|b| {
                 name = b.name();
-                let (run, result) = self.run_gpu_partial(b, &plan, deals, seed);
+                let (run, result) = self.run_gpu_part(b, &plan, stretch, wanted);
                 ran = run;
                 result
             });
-            left -= ran.deals;
             let path = self.gpu.as_mut().expect("set above");
             path.deals += ran.deals;
             path.device = name;
@@ -367,12 +379,11 @@ impl McSolver {
                 path.failure = Some(e);
             }
         }
-        match (left, threads) {
-            (0, _) => {}
-            (n, None) => self.run(n),
-            (n, Some(t)) => self.run_parallel(n, t, seed),
+        let dealt = before - stretch.left();
+        if dealt < wanted {
+            self.deal_on_cpu(stretch, wanted - dealt);
         }
-        Ok(())
+        Ok(before - stretch.left())
     }
 
     /// The kernel's plan for this tree, checked ([`Plan::check`]); errors name what the GPU refuses.
@@ -590,6 +601,11 @@ impl McSolver {
         deals: u64,
         seed: u64,
     ) -> (GpuRun, Result<(), String>) {
+        self.run_gpu_part(backend, plan, &mut Stretch::new(deals, None, seed), deals)
+    }
+
+    /// Where the GPU's random numbers start for a stretch from `seed`.
+    fn gpu_keys(&self, seed: u64) -> Keys {
         // The deals this hand has seen: the first decision counts every one, those of a hand read from its file too; the
         // solver's own count stays when a reset cleared the decisions'. The larger, not the sum: a deal counts in both.
         let first = self
@@ -597,17 +613,27 @@ impl McSolver {
             .iter()
             .find_map(Node::decision)
             .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = first.max(self.warm_up + self.iterations);
         // The seed as every later run of the hand has it; the index is one no CPU thread has.
-        let mut keys = Rng::for_worker(self.run_seed(seed), 0x0067_7075);
+        Keys { numbers: Rng::for_worker(self.run_seed(seed), 0x0067_7075), seen: first.max(self.warm_up + self.iterations) }
+    }
+
+    /// The next batches of `stretch`, until `at_least` deals are done.
+    fn run_gpu_part(
+        &mut self,
+        backend: &mut dyn Backend,
+        plan: &Plan,
+        stretch: &mut Stretch,
+        at_least: u64,
+    ) -> (GpuRun, Result<(), String>) {
+        let mut keys = stretch.gpu.take().unwrap_or_else(|| self.gpu_keys(stretch.seed()));
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
         let mut run = GpuRun::default();
         let mut result = Ok(());
-        while run.deals < deals {
-            let batch = ((done + run.deals) / 32)
+        while run.deals < at_least {
+            let batch = (keys.seen / 32)
                 .clamp(MIN_BATCH.min(cap), cap)
-                .min(deals - run.deals);
-            let key = keys.next_long();
+                .min(stretch.left());
+            let key = keys.numbers.next_long();
             let t0 = std::time::Instant::now();
             let snap = self.gpu_snapshot(plan);
             run.snapshot_s += t0.elapsed().as_secs_f64();
@@ -666,10 +692,13 @@ impl McSolver {
             }
             run.apply_s += t2.elapsed().as_secs_f64();
             run.deals += batch;
+            keys.seen += batch;
+            stretch.count(batch);
             run.batches += 1;
         }
         self.iterations += run.deals;
         self.now_dealt(run.deals);
+        stretch.gpu = Some(keys);
         (run, result)
     }
 }

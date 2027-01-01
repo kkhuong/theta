@@ -541,21 +541,34 @@ impl McSolver {
     }
 
     /// As [`Self::run_branch`], on `threads` threads sharing the regrets. A later call on the same node (another
-    /// chunk, another `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
+    /// `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
     /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
     /// solve_branch with the same seed dealt the branch's hands of the first one again. A node never updated keeps
     /// the seed.
     pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) -> Result<u64, String> {
-        let n = self.setup.players();
-        let threads = threads.max(1) as u64;
+        let mut generators = self.branch_generators(branch, threads, seed);
+        self.run_branch_on(branch, iterations, &mut generators)
+    }
+
+    /// The generators of a sampling below `branch` on `threads` threads.
+    pub fn branch_generators(&self, branch: &Branch, threads: usize, seed: u64) -> Vec<Rng> {
         let seed = self.branch_seed(branch.node, seed);
+        (0..threads.max(1) as u64).map(|t| Rng::for_worker(seed, t)).collect()
+    }
+
+    /// A part of [`Self::run_branch_parallel`], one thread for each of the `generators`, which the next part goes on with.
+    pub fn run_branch_on(&mut self, branch: &Branch, iterations: u64, generators: &mut [Rng]) -> Result<u64, String> {
+        let (n, threads) = (self.setup.players(), generators.len() as u64);
         let this = &*self;
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..threads)
-                .map(|t| scope.spawn(move || {
+                .zip(generators)
+                .map(|(t, rng)| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-                    this.iterate_branch_times(branch, &mut worker, share)
+                    let mut worker = Worker { rng: rng.clone(), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+                    let done = this.iterate_branch_times(branch, &mut worker, share);
+                    *rng = worker.rng;
+                    done
                 }))
                 .collect();
             workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()

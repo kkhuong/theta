@@ -72,6 +72,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
+- a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
+- a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
 - a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`
 - writing over a file is asked for: `theta-runtime/src/files.rs: ask_before`; which operations write one: `theta-api/src/door/files.rs: FILES`
 - a temporary folder: `theta-runtime/src/tempdir.rs: TempDir`; the cache's folder, the person's home: `theta-runtime/src/cache.rs: cache_dir, subdir, home`

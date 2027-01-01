@@ -284,8 +284,9 @@ impl McSolver {
     /// Samples up to `total` deals in chunks, until the convergence
     /// indicator of the tree below `root` is under `target` if there is
     /// one (HRC: "MC-CFR [Target CI < x]"), or `control` says stop.
-    /// `step(solver, deals, chunk)` does the sampling of one chunk; its error
-    /// ends the run (the chunks before it stay).
+    /// `step(solver, deals)` does the sampling of one chunk and says how many
+    /// deals it was (the GPU ends a batch it began); its error ends the run
+    /// (the chunks before it stay).
     ///
     /// With a target a new estimate of the indicator is made every
     /// `interval` deals; with 0, HRC's way: when 15 seconds have passed
@@ -297,7 +298,7 @@ impl McSolver {
         total: u64,
         target: Option<f64>,
         interval: u64,
-        step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+        step: &mut dyn FnMut(&mut McSolver, u64) -> Result<u64, String>,
         control: &mut RunControl,
     ) -> Result<RunReport, String> {
         // HRC takes its first snapshot when the run is set up.
@@ -311,7 +312,7 @@ impl McSolver {
         let started = Instant::now();
         let start_ms = clock_ms();
         let mut time_left = TimeLeft::new(start_ms);
-        let (mut done, mut chunks) = (0u64, 0u64);
+        let mut done = 0u64;
         let mut since = Instant::now();
         let mut gap_ms = 15_000u128;
         let mut cancelled = false;
@@ -321,9 +322,7 @@ impl McSolver {
                 break;
             }
             let deals = if target.is_some() || control.active() { chunk.min(total - done) } else { total - done };
-            step(self, deals, chunks)?;
-            done += deals;
-            chunks += 1;
+            done += step(self, deals)?;
             if let (Some(c), Some(t)) = (&mut convergence, target) {
                 if interval > 0 || since.elapsed().as_millis() >= gap_ms {
                     let begun = Instant::now();
