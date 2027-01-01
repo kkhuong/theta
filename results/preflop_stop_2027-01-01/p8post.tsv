@@ -1,0 +1,8 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled
+p8post	1	4	30000000	79	1	20000	0.0554	0.0112	2.5104	2.25	[F, F, F, F, F, R4600, C3600]	false
+p8post	1	4	60000000	161	2	20000	0.0351	0.0057	2.0071	3.66	[F, F, F, R4600]	false
+p8post	1	4	120000000	333	9	320000	0.0435	0.0015	0.2883	3.10	[F, F, F, F, F, R4600]	false
+spot	seed	deals	reference_deals	decisions	worst_range_pp	mean_range_pp	worst_hand_pp	mean_hand_pp
+p8post	1	30000000	480000000	39	9.38	3.75	16.75	7.15
+p8post	1	60000000	480000000	51	6.68	2.07	13.89	4.78
+p8post	1	120000000	480000000	78	3.65	0.89	12.16	2.85
