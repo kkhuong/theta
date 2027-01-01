@@ -1948,7 +1948,7 @@ fn fmt_pct(pct: f64) -> String {
 /// the root (`b696` on the turn after a 198 flop bet: 498 on the turn).
 fn street_chips(path: &str) -> f64 {
     let toks: Vec<&str> = path.split(':').skip(2).collect();
-    match toks.iter().rposition(|t| lock::is_card(t)) {
+    match toks.iter().rposition(|t| lock::is_card_name(t)) {
         Some(last) => toks[..last].iter().filter_map(|t| t.strip_prefix('b')?.parse::<f64>().ok()).fold(0.0, f64::max),
         None => 0.0,
     }
@@ -2156,7 +2156,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
 /// including `path` (0 if he has not decided on it yet). Reads the decisions after the last dealt card.
 fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), String> {
     let tokens = theta_postflop::tree::path_tokens(path)?;
-    let first = tokens.iter().rposition(|t| lock::is_card(t)).map_or(0, |i| i + 1);
+    let first = tokens.iter().rposition(|t| lock::is_card_name(t)).map_or(0, |i| i + 1);
     let prefix = |k: usize| if k == 0 { "r:0".to_string() } else { format!("r:0:{}", tokens[..k].join(":")) };
     let (mut start, mut decided) = (None, [0.0; 2]);
     for k in first..=tokens.len() {

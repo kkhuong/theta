@@ -16,7 +16,7 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
-use super::lock::is_card;
+use super::lock::is_card_name;
 use theta_postflop::settle::range_frequencies_by_row;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
 use super::action::{Action, Kind as Does};
@@ -196,7 +196,7 @@ fn street_walk(spot: &mut Spot, start: &str, limit: usize) -> Result<Vec<(String
 /// The start of `path`'s street: the path up to its last card (or the root).
 fn street_start(path: &str) -> String {
     let tokens: Vec<&str> = path.split(':').collect();
-    match tokens.iter().rposition(|t| is_card(t)) {
+    match tokens.iter().rposition(|t| is_card_name(t)) {
         Some(i) => tokens[..=i].join(":"),
         None => tokens[..2.min(tokens.len())].join(":"),
     }
@@ -283,12 +283,13 @@ fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], ba
         if spot_locked.contains(path) || mass0[*player] <= 0.0 || b.0 / mass0[*player] < 0.01 {
             continue;
         }
-        for (a, (x, y)) in b.1.iter().zip(&n.1).enumerate() {
+        // (The most aggressive first, as everywhere: a decision lists its fold first and its biggest size last.)
+        for (a, (x, y)) in b.1.iter().zip(&n.1).enumerate().rev() {
             let d = y - x;
             if d.abs() >= 0.005 {
                 let act = &labels[k][a];
                 let line = if words.is_empty() { "root".to_string() } else { words.join(", ") };
-                // (To a millionth: the two actions of a decision change alike, and stay in its order.)
+                // (To a millionth: the two actions of a decision change alike, and stay in that order.)
                 all.push(((d.abs() * 1e6).round(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
             }
         }
@@ -622,6 +623,20 @@ mod tests {
         }
         drop(spot);
         super::super::spots().remove("ladder_without_hands");
+    }
+
+    /// Two actions that change alike: the more aggressive one first.
+    #[test]
+    fn equal_changes_go_from_the_most_aggressive_action_on() {
+        let act = |short: &str| Played { label: short.into(), short: short.into(), token: short.into(), frequency: None };
+        let street = [("r:0:b5".to_string(), vec!["bet 50".to_string()], 0)];
+        let line = |names: &[&str], before: Vec<f64>, now: Vec<f64>| -> Vec<String> {
+            let labels = [names.iter().map(|n| act(n)).collect::<Vec<_>>()];
+            top_lines(&[], &street, &[(1.0, before)], &[(1.0, now)], &labels, 9).into_iter().map(|l| l.action).collect()
+        };
+        assert_eq!(line(&["fold", "call"], vec![0.4, 0.6], vec![0.5, 0.5]), ["call", "fold"]);
+        assert_eq!(line(&["fold", "call", "r60", "r100"], vec![0.25; 4], vec![0.3, 0.2, 0.3, 0.2]), ["r100", "r60", "call", "fold"]);
+        assert_eq!(line(&["fold", "call", "r60"], vec![0.5, 0.3, 0.2], vec![0.2, 0.5, 0.3]), ["fold", "call", "r60"]);
     }
 
     #[test]

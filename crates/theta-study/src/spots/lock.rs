@@ -224,7 +224,7 @@ fn board_cards(board: &str) -> usize {
     board.chars().filter(|c| matches!(c, 's' | 'h' | 'd' | 'c')).count()
 }
 
-pub(super) use theta_postflop::cards::is_card_name as is_card;
+pub(super) use theta_postflop::cards::is_card_name;
 
 /// Pio's lock_line walk: the decisions with `path`'s action line under every card dealt on the way (the path's own
 /// cards only say where the line goes). Every runout must reach a decision with as many actions as `path`'s, as Pio
@@ -242,7 +242,7 @@ fn runouts(spot: &mut Spot, path: &str) -> Result<Vec<String>, String> {
             }
             continue;
         }
-        if is_card(&tokens[i]) {
+        if is_card_name(&tokens[i]) {
             if !matches!(spot.node(&at)?, NodeKind::Chance { .. }) {
                 return Err(format!("{at}: no card is dealt here"));
             }
@@ -666,7 +666,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             }
         }
     }
-    if !spot.fast && (path.split(':').any(is_card) || earlier == Earlier::Streets) {
+    if !spot.fast && (path.split(':').any(is_card_name) || earlier == Earlier::Streets) {
         spot.engine.tell_twin_cards_apart();
     }
     let (before, value_before) = (results_json(&spot), spot.results.ev);
@@ -805,7 +805,7 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let mut changed: Vec<String> = Vec::new();
     if a.unlock_all {
         let mut edit = Edit::new();
-        if !spot.fast && spot.kept.locked.iter().any(|p| p.split(':').any(is_card)) {
+        if !spot.fast && spot.kept.locked.iter().any(|p| p.split(':').any(is_card_name)) {
             spot.engine.tell_twin_cards_apart();
         }
         for t in spot.kept.locked.clone() {
