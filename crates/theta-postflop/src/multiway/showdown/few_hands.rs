@@ -14,8 +14,9 @@
 //! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
 use super::four::{DealCounter, OPPONENTS};
+use super::holdings::LANES;
 use super::live::{cards_held, LiveHand, CARDS};
-use super::pairs::{OfCard, Pairs, LANES};
+use super::pairs::{cards_of_four, F64Pairs, OfCard, Pairs};
 use crate::simd::v::{add, mul};
 
 /// Which of the two ranges of `Pairs` is this opponent's, when `fixed` is the one gone through.
@@ -25,7 +26,7 @@ fn side(opponent: usize, fixed: usize) -> usize {
 
 /// See the head of the file.
 pub(super) struct FewHands {
-    pairs: Pairs,
+    pairs: Box<F64Pairs>,
     /// The opponent with the fewest hands.
     fewest: usize,
     /// His hands that are in, and the part of their reach.
@@ -94,7 +95,7 @@ impl DealCounter for FewHands {
 /// The deals in which one opponent has one certain hand, and the two others and the traverser none that it blocks: the pairs of the two others, times
 /// its weight. (`four.rs`, `Counting::HandByHand`.)
 pub(super) struct OneHand {
-    pairs: Pairs,
+    pairs: Box<F64Pairs>,
     /// The opponent whose hand it is.
     whose: usize,
     /// The part of its reach that is in.
@@ -136,7 +137,7 @@ impl DealCounter for OneHand {
             return;
         }
         for hands in hands.chunks(LANES) {
-            let pairs = self.pairs.left(Pairs::cards_of_four(hands)).all();
+            let pairs = self.pairs.left(cards_of_four(hands)).all();
             for (h, pairs) in hands.iter().zip(pairs) {
                 values[h.at as usize] += pay * self.weight * pairs;
             }

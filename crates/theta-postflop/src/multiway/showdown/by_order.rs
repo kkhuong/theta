@@ -21,8 +21,8 @@
 //! at commit 9d951ccdb831397b8b1d05d1f6d3a032381bd7d0 (version 1.133.1), licensed under the Apache License, Version 2.0
 //! (third_party/GTOpen-LICENSE-2.0.txt). Changed by Theta: every name; the tables' layout; the walk; the tests.
 
+use super::holdings::{at, bump, plus, times, F32Holdings, F32Row};
 use super::live::{LiveHand, CARDS};
-use super::three_way::{plus, times, Grid, HeldHands, Row, GROUPS};
 
 /// The way a walk goes through the strengths.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,18 +53,18 @@ pub(super) enum Counts {
 /// See the head of the file.
 pub(super) struct OrderedPairs {
     /// The waiting hands, each with its weight times its worth now.
-    waiting: HeldHands,
+    waiting: F32Holdings,
     /// Their sums by card again, to be read in whole registers.
-    by_card: Row,
+    by_card: F32Row,
     /// The weight of the hands that arrived.
     arrived: f64,
     /// What they met, were it only for their own cards.
     met: f64,
     /// By card: what they met less for it.
-    less: Row,
+    less: F32Row,
     /// By card, of the arrived hands with it: `met`, and `less` with the waiting weight of the two cards added.
     met_with_card: [f64; CARDS],
-    with_card: Grid,
+    with_card: [F32Row; CARDS],
     /// At (a, b), a < b: what the arrived hand {a, b} adds to both of its cards, and would be taken out twice.
     same_hand: Box<[[f64; CARDS]; CARDS]>,
     /// At (a, b), a < b: what the waiting hand {a, b} missed: its weight times what arrived before it had it.
@@ -74,13 +74,13 @@ pub(super) struct OrderedPairs {
 impl OrderedPairs {
     pub(super) fn new() -> Box<OrderedPairs> {
         Box::new(OrderedPairs {
-            waiting: HeldHands::EMPTY,
-            by_card: Row::ZERO,
+            waiting: F32Holdings::EMPTY,
+            by_card: F32Row::ZERO,
             arrived: 0.0,
             met: 0.0,
-            less: Row::ZERO,
+            less: F32Row::ZERO,
             met_with_card: [0.0; CARDS],
-            with_card: [Row::ZERO; CARDS],
+            with_card: [F32Row::ZERO; CARDS],
             same_hand: Box::new([[0.0; CARDS]; CARDS]),
             missed: Box::new([[0.0; CARDS]; CARDS]),
         })
@@ -88,12 +88,12 @@ impl OrderedPairs {
 
     fn clear(&mut self) {
         self.waiting.clear();
-        self.by_card = Row::ZERO;
+        self.by_card = F32Row::ZERO;
         self.arrived = 0.0;
         self.met = 0.0;
-        self.less = Row::ZERO;
+        self.less = F32Row::ZERO;
         self.met_with_card = [0.0; CARDS];
-        self.with_card.fill(Row::ZERO);
+        self.with_card.fill(F32Row::ZERO);
         self.same_hand.as_flattened_mut().fill(0.0);
         self.missed.as_flattened_mut().fill(0.0);
     }
@@ -103,8 +103,8 @@ impl OrderedPairs {
     fn wait(&mut self, hand: &LiveHand, more: f64) {
         let (a, b) = hand.cards();
         self.waiting.add((a, b), more);
-        self.by_card.gain(a, more);
-        self.by_card.gain(b, more);
+        bump(&mut self.by_card, a, more);
+        bump(&mut self.by_card, b, more);
         self.missed[a][b] += more * self.arrived;
     }
 
@@ -113,12 +113,13 @@ impl OrderedPairs {
         let (c, d) = hand.cards();
         let weight = hand.reach;
         let (with_c, with_d) = (&self.waiting.weight[c], &self.waiting.weight[d]);
-        let both = with_c.at(d);
-        let met = self.waiting.all - self.waiting.by_card[c] - self.waiting.by_card[d] + both;
+        let both = at(with_c, d);
+        let met =
+            self.waiting.all - at(&self.waiting.by_card, c) - at(&self.waiting.by_card, d) + both;
         let Ok([row_c, row_d]) = self.with_card.get_disjoint_mut([c, d]) else {
             unreachable!("a hand has two cards")
         };
-        for group in 0..GROUPS {
+        for group in 0..with_c.0.len() {
             let (from_c, from_d) = (with_c.0[group], with_d.0[group]);
             let all = times(self.by_card.0[group], -1.0);
             let less = plus(plus(from_c, from_d), all);
@@ -129,7 +130,7 @@ impl OrderedPairs {
         self.met += weight * met;
         self.met_with_card[c] += weight * met;
         self.met_with_card[d] += weight * met;
-        let own = met + 3.0 * both - self.waiting.by_card[c] - self.waiting.by_card[d];
+        let own = met + 3.0 * both - at(&self.waiting.by_card, c) - at(&self.waiting.by_card, d);
         self.same_hand[c][d] += weight * own;
         self.arrived += weight;
     }
@@ -138,12 +139,12 @@ impl OrderedPairs {
     #[inline(always)]
     fn beside(&self, hand: &LiveHand) -> f64 {
         let (a, b) = hand.cards();
-        let less = self.less.at(a) + self.less.at(b);
-        let itself = self.waiting.weight[a].at(b) * self.arrived - self.missed[a][b];
+        let less = at(&self.less, a) + at(&self.less, b);
+        let itself = at(&self.waiting.weight[a], b) * self.arrived - self.missed[a][b];
         let holding = |card: usize, other: usize| {
             self.met_with_card[card]
-                + self.with_card[card].at(card)
-                + self.with_card[card].at(other)
+                + at(&self.with_card[card], card)
+                + at(&self.with_card[card], other)
         };
         (self.met - holding(a, b) - holding(b, a)) + (less + itself + self.same_hand[a][b])
     }
