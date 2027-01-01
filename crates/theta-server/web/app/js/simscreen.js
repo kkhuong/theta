@@ -124,6 +124,12 @@ export function createSimScreen(adapter) {
     cur = paths.length - 1;
     draw();
   }
+  /** Reads every node of the line again (the spot was solved on), the same card open. */
+  async function reread() {
+    cache.clear();
+    line = line.slice(0, cur + 1);
+    await open(step().path);
+  }
   /** Goes to card i of the line (a past or a later step already on the line). */
   function goTo(i) {
     if (i < 0 || i >= line.length) return;
@@ -451,7 +457,7 @@ export function createSimScreen(adapter) {
   }
 
   const api = {
-    el, open, play, goTo, back, onKey, overlay,
+    el, open, play, goTo, back, onKey, overlay, reread,
     get overlaid() { return overlayEl; },
     get line() { return line; }, get cur() { return cur; }, get sel() { return sel; }, get node() { return node(); },
     refresh: () => draw(), fit: fitGrid,

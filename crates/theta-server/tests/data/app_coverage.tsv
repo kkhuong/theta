@@ -1030,6 +1030,15 @@ tune.profile	app	tunesection.js
 tune.show	app	tunesection.js
 tune.reset	app	tunesection.js
 tune.save	out	the app keeps what it measures; a trial run is for scripts
+postflop_accuracy_at	app	fromhere.js#postflop_accuracy_at
+postflop_accuracy_at.handle	app	fromhere.js
+postflop_accuracy_at.line	app	fromhere.js
+postflop_accuracy_at.file	out	the page asks about the spot it has open
+postflop_solve_on	app	fromhere.js#postflop_solve_on
+postflop_solve_on.handle	app	fromhere.js
+postflop_solve_on.line	app	fromhere.js
+postflop_solve_on.accuracy	out	the default is far below what shows in a frequency
+postflop_solve_on.max_iterations	out	the default is never the limit in a normal spot
 postflop_exploit	app	postflop.js#postflop_exploit
 postflop_exploit.handle	app	postflop.js
 postflop_exploit.line	app	postflop.js

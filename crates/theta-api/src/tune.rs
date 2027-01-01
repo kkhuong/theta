@@ -158,7 +158,7 @@ fn features(macos: bool) -> Vec<&'static str> {
 /// Held while operation `name` solves: a calibration in the background, of any program, stops for it.
 pub fn mark_solving(name: &str, args: &Value) -> Option<std::fs::File> {
     const MORE: &[&str] = &[
-        "postflop_lock", "postflop_play_as_model", "postflop_ladder", "postflop_resolve", "postflop_trust", "postflop_auto_sizing", "postflop_best_size",
+        "postflop_lock", "postflop_play_as_model", "postflop_ladder", "postflop_resolve", "postflop_solve_on", "postflop_trust", "postflop_auto_sizing", "postflop_best_size",
         "postflop_turn_cards", "postflop_exploit", "postflop_load_multiway", "my_hands", "play_new", "play_act",
     ];
     // A saved spot opened by solving it again.

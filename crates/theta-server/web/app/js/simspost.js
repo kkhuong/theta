@@ -11,6 +11,7 @@
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
+import { createFromHere } from './fromhere.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
@@ -21,7 +22,7 @@ import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {} }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -30,6 +31,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   const runoutCache = new Map();
   const studyCache = new Map();
   const whyCache = new Map();
+  const fromHere = createFromHere({
+    handle, off: noSolveOn,
+    onSolved: async (r) => {
+      if (r.ending === 'put_in') for (const c of [runoutCache, studyCache, whyCache]) c.clear();
+      onSolvedOn(r);
+      await screen.reread();
+    },
+  });
 
   const adapter = {
     root: () => 'r:0',
@@ -62,6 +71,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       bunching: bunching(), used,
     }),
     edit,
+    note: (n) => fromHere.note(n),
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
@@ -373,6 +383,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   }
 
   const screen = createSimScreen(adapter);
+  const { dispose } = screen;
+  screen.dispose = () => { fromHere.dispose(); dispose(); };
   return screen;
 }
 

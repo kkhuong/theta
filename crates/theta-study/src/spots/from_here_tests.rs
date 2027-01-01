@@ -9,8 +9,8 @@ fn turn(iterations: u64, more: Value) -> String {
     register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0)
 }
 
-fn run(name: &str, args: Value) -> Result<Value, String> {
-    call(name, &args).unwrap().map(|o| o.json)
+fn run(operation: fn(&Value) -> Result<Output, String>, args: Value) -> Result<Value, String> {
+    operation(&args).map(|o| o.json)
 }
 
 fn largest(of: &Value) -> f64 {
@@ -42,7 +42,7 @@ fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
     ] {
         let h = turn(12, more);
         let was = can_win(&h);
-        let v = run("postflop_solve_on", json!({"handle": h, "line": RIVER})).unwrap();
+        let v = run(solve_on, json!({"handle": h, "line": RIVER})).unwrap();
         assert_eq!(v["ending"], "put_in", "{name}: {v}");
         assert!(largest(&v["before"]) > 1.0 && largest(&v["after"]) < 2.5 * within, "{name}: {} -> {}", v["before"], v["after"]);
         let now = can_win(&h);
@@ -50,13 +50,13 @@ fn solved_on_it_is_exact_there_and_no_worse_elsewhere() {
         let shown = |v: &Value| ["oop", "ip"].map(|p| v["best_response"][p].as_f64().unwrap());
         assert_eq!((shown(&v["whole_before"]), shown(&v["whole_after"])), (was.0, now.0), "{name}");
         assert_eq!(results_json(&get(&h).unwrap().lock().unwrap())["best_response"], v["whole_after"]["best_response"], "{name}");
-        let here = run("postflop_accuracy_at", json!({"handle": h, "line": RIVER})).unwrap()["here"].clone();
+        let here = run(accuracy_at, json!({"handle": h, "line": RIVER})).unwrap()["here"].clone();
         assert_eq!(here, v["after"], "{name}");
 
         let file = d.join("x.theta").to_string_lossy().into_owned();
         cfr_parked::save(&json!({"handle": h, "save": file})).unwrap();
         let back = cfr_parked::load(&json!({"file": file})).unwrap().json;
-        let again = run("postflop_accuracy_at", json!({"handle": back["handle"], "line": RIVER})).unwrap()["here"].clone();
+        let again = run(accuracy_at, json!({"handle": back["handle"], "line": RIVER})).unwrap()["here"].clone();
         assert!((largest(&again) - largest(&here)).abs() < 1e-3, "{name}: {again} in the file, {here}");
         assert_eq!(back["file_info"]["changes"][0]["to"], "solved on from one decision", "{name}: {}", back["file_info"]);
 
@@ -76,7 +76,7 @@ fn nodelocks_folded_cards_and_payouts_together() {
         "bunching": {"folded": [{"seat": "HJ", "range": "QQ+,AKs,76s"}], "method": "marginal"}}));
     lock(&json!({"handle": h, "line": "check, check, 7c, check", "partial": true, "strategy": {"AKs": [1, 0]}, "max_iterations": 15, "accuracy": 0})).unwrap();
     let was = can_win(&h);
-    let v = run("postflop_solve_on", json!({"handle": h, "line": "check, check, 7c"})).unwrap();
+    let v = run(solve_on, json!({"handle": h, "line": "check, check, 7c"})).unwrap();
     assert_eq!(v["ending"], "put_in", "{v}");
     let now = can_win(&h);
     assert!((0..2).all(|p| now.0[p] <= was.0[p] + 2e-5 * was.1), "{was:?} -> {now:?}");
@@ -91,7 +91,7 @@ fn what_is_not_solved_on_says_why() {
     let on = |line: &str, more: Value| {
         let mut v = json!({"handle": h, "line": line});
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        run("postflop_solve_on", v)
+        run(solve_on, v)
     };
     let v = on(RIVER, json!({"accuracy": 5})).unwrap();
     assert_eq!((v["ending"].as_str(), v["iterations"].as_u64()), (Some("exact_already"), Some(0)));
@@ -112,7 +112,7 @@ fn stopped_it_is_as_it_was() {
     let was = can_win(&h);
     let control = theta_runtime::control::Control::default();
     control.cancel.store(true, Ordering::Relaxed);
-    let v = theta_runtime::control::under(control, || run("postflop_solve_on", json!({"handle": h, "line": RIVER}))).unwrap();
+    let v = theta_runtime::control::under(control, || run(solve_on, json!({"handle": h, "line": RIVER}))).unwrap();
     assert_eq!(v["ending"], "cancelled");
     assert_eq!((v["before"].clone(), can_win(&h)), (v["after"].clone(), was));
     spots().remove(&h);
@@ -123,7 +123,7 @@ fn stopped_it_is_as_it_was() {
 fn a_decision_hardly_anybody_comes_to_is_marked() {
     // OOP has nothing he wants to bet: IP's every hand is better and never folds to a small bet.
     let h = turn(600, json!({"oop_range": "3c3s,4c4s,6c6s", "ip_range": "KsKc,9s9c,AdAs", "bets": {"turn": {"bet": "10", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}}));
-    let at = |line: &str| run("postflop_accuracy_at", json!({"handle": h, "line": line})).unwrap()["here"].clone();
+    let at = |line: &str| run(accuracy_at, json!({"handle": h, "line": line})).unwrap()["here"].clone();
     assert_eq!(at("")["mark"], Value::Null);
     let here = at("bet 10");
     assert!(here["reached"].as_f64().unwrap() < 1e-3, "{here}");

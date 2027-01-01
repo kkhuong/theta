@@ -73,12 +73,12 @@ fn main() {
             let mut g = game(s);
             (0..n).for_each(|_| g.iterate());
             let unit = worth(&g, s) / 100.0;
-            let state = tempfile(&g);
             for line in s.lines {
                 let before = g.exploitability_per_player().map(|x| x / unit);
                 let cards: Vec<String> = g.children_at(line).unwrap().into_iter().filter(|c| { let p = format!("{line}:{c}"); g.own_path(&p).unwrap() == p }).step_by(every).collect();
                 for (what, guards) in [("as they come", false), ("guarded", true)] {
-                    let mut g = reload(s, &state);
+                    // Both ways start from the same numbers.
+                    let solved_hand = g.numbers_from("r:0").unwrap();
                     let (mut here, mut after, mut more, mut ms, mut iters) = (0.0, 0.0, 0.0f64, 0.0, 0);
                     let pieces: Vec<_> = cards.iter().map(|c| {
                         let path = format!("{line}:{c}");
@@ -127,44 +127,9 @@ fn main() {
                     let now = g.exploitability_per_player().map(|x| x / unit);
                     let k = cards.len() as f64;
                     println!("{} | {n} | {line} ({}) | {what} | {:.3} {:.3} | {:.3} {:.3} | {:.3} | {:.3} | {more:.2} | {} {:.0}", s.name, cards.len(), before[0], before[1], now[0], now[1], here / k, after / k, iters as f64 / k, ms / k);
+                    g.go_back("r:0", solved_hand).unwrap();
                 }
             }
         }
     }
-}
-
-/// The solved numbers, to start each way from the same ones.
-fn tempfile(g: &Game) -> Vec<(Vec<f32>, Vec<f32>)> {
-    fn go(n: &theta_postflop::Node, out: &mut Vec<(Vec<f32>, Vec<f32>)>) {
-        match n {
-            theta_postflop::Node::Action(a) => {
-                out.push((a.regrets.to_vec(), a.strat_sum.to_vec()));
-                a.children.iter().for_each(|c| go(c, out));
-            }
-            theta_postflop::Node::Chance(c) => c.children().iter().for_each(|c| go(c, out)),
-            _ => {}
-        }
-    }
-    let mut out = vec![];
-    go(&g.root, &mut out);
-    out
-}
-
-fn reload(s: &Spot, rows: &[(Vec<f32>, Vec<f32>)]) -> Game {
-    fn go(n: &mut theta_postflop::Node, rows: &mut std::slice::Iter<(Vec<f32>, Vec<f32>)>) {
-        match n {
-            theta_postflop::Node::Action(a) => {
-                let (r, s) = rows.next().unwrap();
-                a.regrets.copy_from_slice(r);
-                a.strat_sum.copy_from_slice(s);
-                a.children.iter_mut().for_each(|c| go(c, rows));
-            }
-            theta_postflop::Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| go(c, rows)),
-            _ => {}
-        }
-    }
-    let mut g = game(s);
-    go(&mut g.root, &mut rows.iter());
-    g.iteration = 1;
-    g
 }

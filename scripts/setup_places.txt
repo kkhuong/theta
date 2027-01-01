@@ -53,6 +53,8 @@ crates/theta-study/src/spots/resolved.rs | payoffs | 1 | setup | the game of the
 crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
 crates/theta-study/src/spots/setup.rs | tree | 6 | setup | what was typed, filled in; a .theta file's tree
 crates/theta-postflop/src/payoff.rs | payoffs | 2 | engine | set_icm and set_utility end here; a solved game's payoffs set aside while its chip EV is read, then put back
+crates/theta-postflop/src/cut_out.rs | payoffs | 1 | engine | a part of a solved game takes the game's own payoffs
+crates/theta-postflop/src/cut_out.rs | tree | 1 | engine | a part of a solved game takes the game's own settings and where it begins
 crates/theta-postflop/src/problem.rs | trust | 2 | engine | what is attached to a spot, copied to its twin
 crates/theta-postflop/src/rnr.rs | trust | 1 | engine | set_trust itself
 crates/theta-postflop/src/solver.rs | bunching | 1 | engine | set_bunching itself
@@ -111,10 +113,10 @@ crates/theta-api/examples | tree | 2 | check | benchmarks and checks of the engi
 crates/theta-pio/examples | game | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-pio/examples | tree | 1 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | bunching | 27 | check | the same (examples, counted together)
-crates/theta-postflop/examples | game | 47 | check | benchmarks and checks of the engine (examples, counted together)
-crates/theta-postflop/examples | payoffs | 21 | check | the same (examples, counted together)
+crates/theta-postflop/examples | game | 48 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-postflop/examples | payoffs | 22 | check | the same (examples, counted together)
 crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted together)
-crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-postflop/examples | tree | 50 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
 crates/theta-preflop/examples | bunching | 8 | check | the same (examples, counted together)
 crates/theta-preflop/examples | hand | 15 | check | the same (examples, counted together)

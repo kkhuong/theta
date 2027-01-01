@@ -6,6 +6,7 @@
 pub mod multiway;
 mod exploit;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
+pub(crate) mod from_here;
 pub(crate) use theta_study::spots::as_model;
 
 use crate::Output;

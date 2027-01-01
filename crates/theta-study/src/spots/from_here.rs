@@ -24,14 +24,6 @@ const LOOK_EVERY: u32 = 25;
 /// What a player may win more against the whole hand than before, % of the pot: a rounding.
 const ROUNDING_PCT: f64 = 1e-3;
 
-pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    Some(match name {
-        "postflop_accuracy_at" => accuracy_at(args),
-        "postflop_solve_on" => solve_on(args),
-        _ => return None,
-    })
-}
-
 /// A number of each player.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub(super) struct Each {
@@ -167,7 +159,7 @@ struct AccuracyAt {
     whole: Whole,
 }
 
-fn accuracy_at(args: &Value) -> Result<Output, String> {
+pub fn accuracy_at(args: &Value) -> Result<Output, String> {
     let a: AccuracyArgs = crate::parse(args)?;
     let (handle, spot) = spot_for(&a.handle, &a.file)?;
     let mut spot = spot.lock().unwrap();
@@ -238,15 +230,18 @@ struct SolvedOn {
     /// up to close the rest, another hand would take.)
     accuracy: f64,
     reached: bool,
+    /// The iterations ended before the new play was as exact as asked.
+    ran_out: bool,
     iterations: u32,
     elapsed_ms: u64,
     before: Exactness,
     after: Exactness,
     whole_before: Whole,
     whole_after: Whole,
-    /// As postflop_lock's.
+    /// As postflop_lock's and postflop_node's; the spot's, as postflop_solve's.
     compare: Value,
     node: Value,
+    results: Value,
 }
 
 fn stopped() -> std::sync::Arc<dyn Fn() -> bool + Send + Sync> {
@@ -264,7 +259,7 @@ fn fits(spot: &Spot, path: &str, more_sizes: &[f64], copies: u64) -> Result<(), 
     Ok(())
 }
 
-fn solve_on(args: &Value) -> Result<Output, String> {
+pub fn solve_on(args: &Value) -> Result<Output, String> {
     let a: SolveOnArgs = crate::parse(args)?;
     let accuracy = a.accuracy.unwrap_or(DEFAULT_ACCURACY_PCT);
     if !(accuracy.is_finite() && accuracy > 0.0) {
@@ -284,8 +279,8 @@ fn solve_on(args: &Value) -> Result<Output, String> {
     let (before, whole_before) = (exactness(&spot, &path)?, Whole::of(&spot));
     let value_before = spot.results.ev;
     let node_before = read_node(&mut spot, &path, line.clone(), false)?;
-    let (ending, iterations) = if before.largest_pct() <= accuracy {
-        (Ending::ExactAlready, 0)
+    let Put { ending, iterations, ran_out } = if before.largest_pct() <= accuracy {
+        Put { ending: Ending::ExactAlready, iterations: 0, ran_out: false }
     } else {
         fits(&spot, &path, &[], 2)?;
         put_in(&mut spot, &path, accuracy, a.max_iterations.unwrap_or(DEFAULT_ITERATIONS), &before)?
@@ -302,19 +297,26 @@ fn solve_on(args: &Value) -> Result<Output, String> {
     let whole_after = Whole::of(&spot);
     let text = format!("{path}: {}\nbefore: {}\nnow:    {}\nthe whole hand: {:.3}% -> {:.3}% of the pot exploitable on average", ending.text(), before.text(), after.text(), whole_before.exploitability_pct, whole_after.exploitability_pct);
     let done = SolvedOn {
-        handle: a.handle, path, line, ending, accuracy, reached: after.largest_pct() <= accuracy, iterations, elapsed_ms: started.elapsed().as_millis() as u64,
-        before, after, whole_before, whole_after, compare, node: node.json,
+        handle: a.handle, path, line, ending, accuracy, reached: after.largest_pct() <= accuracy, ran_out, iterations, elapsed_ms: started.elapsed().as_millis() as u64,
+        before, after, whole_before, whole_after, compare, node: node.json, results: results_json(&spot),
     };
     Ok(Output { json: json!(done), text })
 }
 
+/// What [`put_in`] did.
+struct Put {
+    ending: Ending,
+    iterations: u32,
+    ran_out: bool,
+}
+
 /// Solves from `path` on and puts the play into the hand, if nobody can win more against the whole hand than before and the decision is more exact.
-fn put_in(spot: &mut Spot, path: &str, accuracy: f64, cap: u32, before: &Exactness) -> Result<(Ending, u32), String> {
+fn put_in(spot: &mut Spot, path: &str, accuracy: f64, cap: u32, before: &Exactness) -> Result<Put, String> {
     let (stop, target) = (stopped(), accuracy / 100.0 * before.pot_value);
-    let solve = |g: &theta_postflop::Game, own: &str, player: usize| -> Result<CutOut, String> {
+    let solve = |g: &theta_postflop::Game, own: &str, player: usize| -> Result<(CutOut, bool), String> {
         let mut half = g.cut_out(own, &[], Entrance::Guarded { player })?;
-        half.solve(target, cap, LOOK_EVERY, &*stop);
-        Ok(half)
+        let left = half.solve(target, cap, LOOK_EVERY, &*stop);
+        Ok((half, left > target))
     };
     // The play of each player is solved on its own, the other being free to come with other hands.
     let done = spot.engine.with_game_on(spot.threads, |g| -> Result<_, String> {
@@ -325,12 +327,13 @@ fn put_in(spot: &mut Spot, path: &str, accuracy: f64, cap: u32, before: &Exactne
         }
         g.open_from(&own)?;
         let was = g.numbers_from(&own)?;
-        for (player, half) in halves.iter().enumerate() {
+        for (player, (half, _)) in halves.iter().enumerate() {
             g.put_back(&own, half, [player == 0, player == 1])?;
         }
-        Ok(Some((own, was, halves[0].iterations().max(halves[1].iterations()))))
+        let [(one, one_ran_out), (two, two_ran_out)] = &halves;
+        Ok(Some((own, was, one.iterations().max(two.iterations()), *one_ran_out || *two_ran_out)))
     })??;
-    let Some((own, was, iterations)) = done else { return Ok((Ending::Cancelled, 0)) };
+    let Some((own, was, iterations, ran_out)) = done else { return Ok(Put { ending: Ending::Cancelled, iterations: 0, ran_out: false }) };
     let best = spot.results.mes;
     let now = spot_results(spot)?;
     let worse = (0..2).any(|p| now.mes[p] > best[p] + ROUNDING_PCT / 100.0 * spot.scale);
@@ -338,10 +341,10 @@ fn put_in(spot: &mut Spot, path: &str, accuracy: f64, cap: u32, before: &Exactne
         spot.engine.with_game(|g| g.go_back(&own, was))??;
         // (The gains beside the results are of the numbers again.)
         spot.results = spot_results(spot)?;
-        return Ok((Ending::LeftAsItWas, iterations));
+        return Ok(Put { ending: Ending::LeftAsItWas, iterations, ran_out });
     }
     spot.results = now;
-    Ok((Ending::PutIn, iterations))
+    Ok(Put { ending: Ending::PutIn, iterations, ran_out })
 }
 
 #[cfg(test)]
