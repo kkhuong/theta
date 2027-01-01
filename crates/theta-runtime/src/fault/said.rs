@@ -365,6 +365,15 @@ pub fn storage_lock() -> Fault {
     )
 }
 
+pub fn lock_without_hands() -> Fault {
+    say(
+        Code::Nodelock,
+        "No hand gets to this decision, so there is no range whose frequency could be set.",
+        "Nodelock an earlier decision so that hands get here, or give the hands here a strategy of their own.",
+    )
+    .field("frequency")
+}
+
 pub fn lock_frequency() -> Fault {
     say(
         Code::Nodelock,

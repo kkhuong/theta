@@ -324,7 +324,8 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     let found = spots().get(handle);
     if let Some(spot) = &found {
         // A spilled spot is read back once the others have made room for it.
-        let mut s = spot.lock().unwrap();
+        // (A call that broke off inside Theta leaves the spot half changed: no later one goes on from that.)
+        let mut s = spot.lock().map_err(|_| theta_runtime::fault::said::spot_gone().text(format!("an earlier call on the spot \"{handle}\" broke off with an error inside Theta: solve it again, or open its saved file")))?;
         if let Some(bytes) = s.spilled.as_ref().map(|a| a.bytes) {
             spots().set_bytes(handle, bytes);
             make_room(Some(handle));
@@ -1746,7 +1747,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, solved: Solved) -
 /// None when there is nothing to continue (another question, a simpler tree, anything changed on the spot since, the
 /// GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<(Answer, Output)>, String> {
-    let Some(found) = spots().get(handle) else { return Ok(None) };
+    let Some(found) = spots().get(handle).filter(|s| !s.is_poisoned()) else { return Ok(None) };
     let question = fast_question(a);
     {
         let s = found.lock().unwrap();
@@ -1839,11 +1840,16 @@ fn fmt_pct(pct: f64) -> String {
 /// the root (`b696` on the turn after a 198 flop bet: 498 on the turn).
 fn street_chips(path: &str) -> f64 {
     let toks: Vec<&str> = path.split(':').skip(2).collect();
-    let is_card = |t: &str| t.len() == 2 && theta_postflop::cards::parse_card(t).is_some();
-    match toks.iter().rposition(|t| is_card(t)) {
+    match toks.iter().rposition(|t| lock::is_card_name(t)) {
         Some(last) => toks[..last].iter().filter_map(|t| t.strip_prefix('b')?.parse::<f64>().ok()).fold(0.0, f64::max),
         None => 0.0,
     }
+}
+
+/// A card of a typed path as its node is named: "ah" is "Ah". Everything that keeps or reads a path goes by that name.
+fn named_cards(path: &str) -> String {
+    use theta_postflop::cards::{card_str, parse_card};
+    path.split(':').map(|t| if t.len() == 2 { parse_card(t).map_or(t.into(), card_str) } else { t.into() }).collect::<Vec<String>>().join(":")
 }
 
 /// Follows an action line ("check, bet 33, call, Ah, bet 75") or takes a Pio path ("r:0:c:b33").
@@ -1851,7 +1857,7 @@ fn street_chips(path: &str) -> f64 {
 fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String> {
     let line = line.trim();
     if line.starts_with("r:0") {
-        return Ok((line.to_string(), vec![]));
+        return Ok((named_cards(line), vec![]));
     }
     let mut path = "r:0".to_string();
     let mut labels = Vec::new();
@@ -2042,11 +2048,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
 /// including `path` (0 if he has not decided on it yet). Reads the decisions after the last dealt card.
 fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), String> {
     let tokens = theta_postflop::tree::path_tokens(path)?;
-    let is_card = |t: &str| {
-        let b = t.as_bytes();
-        b.len() == 2 && b"23456789TJQKA".contains(&b[0].to_ascii_uppercase()) && b"cdhs".contains(&b[1].to_ascii_lowercase())
-    };
-    let first = tokens.iter().rposition(|t| is_card(t)).map_or(0, |i| i + 1);
+    let first = tokens.iter().rposition(|t| lock::is_card_name(t)).map_or(0, |i| i + 1);
     let prefix = |k: usize| if k == 0 { "r:0".to_string() } else { format!("r:0:{}", tokens[..k].join(":")) };
     let (mut start, mut decided) = (None, [0.0; 2]);
     for k in first..=tokens.len() {

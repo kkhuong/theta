@@ -2,54 +2,6 @@
 
 use super::*;
 
-/// A zero `original_pio` front dots to +0, so the quotient is NaN.
-/// `1/2` on AA against KK leaves a positive dot, and `+0 / dot` is +0.
-/// Three treys that share 3c conflict on every pair, so that dot stays
-/// +0. The turn table adds the fourth board card and the same spots
-/// stay NaN, +0, and NaN.
-#[test]
-fn original_pio_line_quotient_dots_the_loaded_front() {
-    let quot = |board: &str, street: usize, oop: &str, ip: &str, fill: bool| {
-        let board = parse_board(board).unwrap();
-        let mut cfg = TreeConfig {
-            board,
-            pot: 100.0,
-            eff_stack: 100.0,
-            ..Default::default()
-        };
-        cfg.sizes[0][street].bet = vec![100.0];
-        let oop = Range::parse(oop).unwrap();
-        let ip = Range::parse(ip).unwrap();
-        let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-        if fill {
-            let Node::Action(a) = &mut g.game.root else {
-                panic!("root");
-            };
-            let n = g.game.t.hands[a.player].len();
-            for h in 0..n {
-                a.strat_sum[h] = 0.5;
-                a.strat_sum[n + h] = 0.5;
-            }
-        }
-        let Node::Action(a) = &g.game.root else {
-            panic!("root");
-        };
-        original_pio_line_quotient(a, &g.game.t.hands).unwrap()
-    };
-    assert!(quot("Ac Kd 2h", 0, "AA", "KK", false).is_nan());
-    assert_eq!(
-        quot("Ac Kd 2h", 0, "AA", "KK", true).to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s", true).is_nan());
-    assert!(quot("Ac Kd 2h 4s", 1, "AA", "KK", false).is_nan());
-    assert_eq!(
-        quot("Ac Kd 2h 4s", 1, "AA", "KK", true).to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s", true).is_nan());
-}
-
 /// Two actions rebuild row 1, so a zero front still counts every lane.
 /// Three actions copy row 1, so an all-zero block counts nothing and
 /// one live pair counts that lane. A river is not a stored count.

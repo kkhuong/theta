@@ -115,11 +115,12 @@ next hands do not depend on it otherwise.
 ## Alike suits
 
 With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
-cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for all but `suits_apart`:
 
 - `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
 - `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
 - `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+- `all_ins_not_kept`: the memory limit left no room for what speeds up the all-ins before the river. The answer is as exact, the solve took longer.
 
 The app's 3-way page shows every warning, and what an opened file has to say (`storage_note`, `file_info.notes`), under the accuracy and in "Solved with"; one that asks to solve again stands out.
 
@@ -330,10 +331,23 @@ the same bits as before:
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
   evaluated once. `Game::gains` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
-- River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
+- An all-in before the river is priced once per board (`multiway/runouts.rs`): a turn and a river card make the same board in either order, so a flop all-in
+  has 1,176 boards and not 2,352, and boards that are suit twins are priced once over both cards together (344 on a flop of one suit with ranges that do not
+  tell the other suits apart). Three and four players, any payoffs, with bunching too. Where an opponent plays suit twins apart, a check prices each
+  twin board by itself. The tree keeps every card in its order, for the readers.
+- With few hands, what those all-ins come to is kept between rounds (`multiway/kept.rs`): how often each hand wins does not depend on how anybody plays, so
+  it is counted once, when the game is built, for every set of hands (one of each player), and a round only adds it up. Two players in: three tables of
+  how many boards the one wins, they tie, the other wins, for every pot they play; more in: one table a payoff. Kept while there are at most 1,000 sets
+  of hands for each board a table stands for (a turn with about 36 hands each, three players; a flop with about 105) and the tables take at most 64 MB, the
+  starting board's first. They are part of the memory the estimate and the answer name; a solve that is short of memory goes without, and `warnings` says so
+  (`all_ins_not_kept`). Bunching and the evaluators `general` and `brute` go without too.
+- A walk for a player stops where that player has folded, if what the fold costs is settled there (`Ctx::end_for`). The payoff tables say so when a game is
+  built (`payoff::folds_are_settled`): with chips it is, raked or not; with prizes and bounties it is not, and the walk goes on. Nor does it stop with
+  bunching, where each board has its own weight.
+- The subtrees of a street are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
   kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,
-  `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
+  `sweep_u`, `semi`, `folded_showdown`); before the river, the all-ins of all lines share the sweeps of each board. Each
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
   by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV
