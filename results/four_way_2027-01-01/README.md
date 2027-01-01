@@ -80,22 +80,56 @@ Under ICM and bounties, ends with few ways to give everybody a hand are gone thr
 
 ### Likely hands that block each other
 
-River Ks 9d 4c 2h 8d, chips, `spots/kings_*.json`: each player two combos of KK with the weight 1 (KhKc and KhKd, KhKc and KcKd, KhKd and KdKc, KhKc and KdKc), all other hands hardly ever. Seconds for
-the iterations, 4 threads; "one by one": every such hand counted with care.
+Rivers for chips where nearly all of everybody's weight lies on a few hands that block each other, all other hands at 1e-7 (the second: 1e-5). Seconds for the iterations and, after the slash, for the check; 4 threads, medians of 3.
+Kings: two combos of KK each on Ks 9d 4c 2h 8d (`spots/kings_*`). Four likely: three combos of KK and one of AK or KQ (`four_likely_*`). Aces: every Ad and Ac with a card from K to 8 on As Ah 7c 4d 2s, 46 likely hands (`aces_*`).
 
-| Hands | Weight of the others | Iterations | Main | One by one | With the likely hands apart |
+| Likely hands | Hands | Iterations | Main | Every such hand with care | Now |
 |---|---|---|---|---|---|
-| 86-104 | 1e-7 | 2 | 0.128 | 3.80 | 0.065 |
-| 46-64 | 1e-5 | 5 | 0.063 | 0.64 | 0.042 |
-| 352-558 | 1e-7 | 1 | 3.65 | over 60 | 0.128 |
+| Kings | 86-104 | 2 | 0.124 / 0.249 | 3.80 / 8.7 | 0.039 / 0.058 |
+| Kings | 46-64 | 5 | 0.064 / 0.014 | 0.64 / 0.077 | 0.033 / 0.008 |
+| Kings | 352-558 | 1 | 3.56 / 11.4 | over 60 | 0.61 / 0.28 |
+| Four | 87-105 | 2 | 0.173 / 0.258 | | 0.105 / 0.129 |
+| Four | 46-65 | 5 | 0.123 / 0.083 | | 0.107 / 0.058 |
+| Four | 352-558 | 1 | 4.19 / 11.9 | | 0.38 / 0.82 |
+| Aces | 104-128 | 2 | 0.424 / 0.427 | 17.8 | 0.377 / 0.486 |
+| Aces | 77-95 | 5 | 0.601 / 0.220 | 10.7 / 7.1 | 0.528 / 0.244 |
+| Aces | 352-558 | 1 | 4.89 / 11.1 | | 1.81 / 3.30 |
 
-How many steps with care are allowed before the likely hands are taken apart, seconds:
+Measured before the last change (below), which on these spots costs at most 1.7 times what main takes (Aces, 77-95) and little elsewhere.
 
-| Hands | 300 | 1,000 | 3,000 | 10,000 |
-|---|---|---|---|---|
-| 86-104 | 0.073 | 0.069 | 0.060 | 0.081 |
-| 46-64 | 0.042 | 0.043 | 0.040 | 0.071 |
-| 352-558 | 0.134 | 0.122 | 0.124 | 0.121 |
+**No hand left over.** With a bound on the time, some hands kept values that were wrong. River As Ks 9d 4c 2h, chips, pot 30, stacks 60 / 15 / 35 / 20, 50 hands a player: the nine AK at uneven weights 0.3 to 1, all
+others at the weight below. What the worst hand of a player that the AK hands block could still gain, in chips, after learning with the bound and without:
+
+| Weight of the others | Iterations | With the bound | Without |
+|---|---|---|---|
+| 1e-8 | 1,000 | 0.006 | 0.000 |
+| 1e-9 | 200 | 0.745 | 0.057 |
+| 1e-9 | 1,000 | 1.355 | 0.006 |
+| 1e-10 | 1,000 | 8.396 | 0.149 |
+
+It took between 16 % less and 38 % more time there. On seven ordinary spots (rivers and turns, chips and ICM) both give the same bits in the same time. Seconds for the iterations with the other hands at still smaller weights, main and now (one run each, a loaded
+machine: only the comparison counts):
+
+| | 1e-7 | 1e-9 | 1e-11 |
+|---|---|---|---|
+| Kings, 86-104 | 0.25 / 0.08 | 0.26 / 0.07 | 0.25 / 0.50 |
+| Four, 87-105 | 0.37 / 0.18 | 0.34 / 0.15 | 0.34 / 1.5 |
+| Aces, 77-95 | 1.2 / 2.1 | 1.3 / 2.3 | 1.2 / 19 |
+| Aces, 104-128 | 0.84 / 0.85 | 0.79 / 1.5 | 0.81 / 24 |
+| Aces, 352-558 | 10.5 / 4.0 | 10.0 / 4.6 | |
+
+Ranges like the last column are made up; main's values are wrong there. Another reader's spots of this kind, on a quiet machine: up to 2.2 times as long as main at 1e-7, 2.9 times at 1e-9 (the check 3.7 times), 25 times at 1e-12. The longest found: AK nearly always, 324-542
+hands a player, all others at 1e-11: 56 seconds an iteration. A normal range with rare hands at 1 to 0.01 % never comes here. Stop gives the first iteration up at the next end of a hand; a later one is waited for, as its solve
+would be lost.
+
+A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed before the hands are gone through, seconds for the iterations:
+
+| | 300 | 1,000 | 3,000 |
+|---|---|---|---|
+| Kings, 86-104 | 0.035 | 0.040 | 0.044 |
+| Four, 87-105 | 0.098 | 0.103 | 0.120 |
+| Four, 46-65 | 0.089 | 0.094 | 0.137 |
+| Aces, 77-95 | 0.433 | 0.428 | 0.464 |
 
 ### The estimate
 

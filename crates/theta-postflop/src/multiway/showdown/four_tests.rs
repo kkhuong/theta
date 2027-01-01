@@ -2,7 +2,8 @@
 //! that `route` picks. Random ends of a hand (who folded, who is all-in for less), pots down to a few units so that odd
 //! chips weigh, rake, boards that tie many hands, ranges that block each other, folded players' cards.
 
-use super::hardly_dealt::{Extra, FEW_STEPS};
+use super::exact::{Payoff, MOST_ROUNDS};
+use super::four::Counting;
 use super::tests::rng;
 use super::*;
 use crate::multiway::payoff::{Before, EndValue, HandEnd, PayoffModel, RakeRule};
@@ -14,6 +15,15 @@ const PLAYERS: usize = 4;
 /// How far a value may be from the count, in parts of what the deals beside the hand weigh times the largest payoff. (Not of all triples of
 /// hands: next to those, the error on a hand that can hardly be dealt does not show.)
 const WITHIN: f64 = 1e-7;
+
+/// Each way to count.
+const WAYS: [Counting; 3] = [
+    Counting::AtOnce {
+        few_hands: usize::MAX,
+    },
+    Counting::AtOnce { few_hands: 0 },
+    Counting::HandByHand,
+];
 
 struct Chips;
 impl EndValue for Chips {
@@ -171,22 +181,16 @@ fn judge(
             .brute_values(|h, v| scale[h] = v * size);
             match t.route(Kind::Fast) {
                 Route::Four { u } => {
-                    // Both ways, whatever the number of hands; each with the likely hands taken out even where few steps would do.
-                    for few_hands in [usize::MAX, 0] {
-                        for few_steps in [0, FEW_STEPS] {
-                            t.count_exactly(
-                                &|t, values, left| t.count_by_class(&u, few_hands, values, left),
-                                few_steps,
-                                |h, v| got[h] = v,
-                            );
-                            check(&t, true, &got, &want, &scale);
-                        }
+                    // Every way, whatever the number of hands.
+                    for first in WAYS {
+                        t.count_exactly(&u, first, Payoff::ByClass, |h, v| got[h] = v);
+                        check(&t, true, &got, &want, &scale);
                     }
                 }
                 Route::Ordered { u } => {
-                    // As the solver does it, and by pairs however few the deals.
-                    for few_steps in [0, FEW_STEPS] {
-                        t.any_four_by_pairs(&u, few_steps, |h, v| got[h] = v);
+                    // By pairs however few the deals, and as the solver does it.
+                    for first in WAYS {
+                        t.count_exactly(&u, first, Payoff::AnyOrder, |h, v| got[h] = v);
                         check(&t, false, &got, &want, &scale);
                     }
                     t.any_four(&u, |h, v| got[h] = v);
@@ -297,55 +301,118 @@ fn four_players_with_bunching_weights() {
     }
 }
 
-/// Kings nearly always, and no two opponents can have them at once: every hand of the traverser is hardly dealt. Then not every hand may
-/// be counted with care, which takes the third power of the ranges: a few quick counts must do.
+/// Ranges whose likely hands block each other, in every way the table below names: nearly every hand of the traverser can hardly be dealt. However the
+/// ranges look, every EV must be as good as with care.
 #[test]
-fn likely_hands_that_block_each_other_take_a_few_quick_counts() {
-    let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
-    let combo = |a: &str, b: &str| combo_table()[card(a) as usize][card(b) as usize];
-    let board = crate::cards::parse_board("Ks9d4c2h8d").unwrap();
-    let mask = board.iter().fold(0u64, |m, &c| m | 1 << c);
-    let (strength, n_strength) = crate::multiway::solver::river_strengths(&board);
+fn likely_hands_that_block_each_other_are_counted_right() {
+    // The weight of every other hand.
+    const RARE: [f32; 4] = [1e-5, 1e-7, 1e-9, 1e-11];
+    // How far a shown EV may be off, in parts of the largest payoff.
+    const SHOWN_WITHIN: f64 = 1e-6;
+    // The likely hands, by player: pairs of cards; a card alone stands for every hand with it and a card from K to 8.
+    let shapes: [(&str, [&str; PLAYERS]); 9] = [
+        (
+            "AsKs9d4c2h",
+            ["AhKh AhKd AhKc AdKh AdKd AdKc AcKh AcKd AcKc"; PLAYERS],
+        ),
+        ("Ks9d4c2h8d", ["QhJd QdTh JhTd"; PLAYERS]),
+        // (None: every hand with a weight of its own, from 1 down to a thousand millionth.)
+        ("Ks9d4c2h8d", [""; PLAYERS]),
+        (
+            "Ks9d4c2h8d",
+            ["KhKc KhKd", "KhKc KcKd", "KdKc KhKd", "KdKc KhKc"],
+        ),
+        (
+            "Ks9d4c2h8d",
+            [
+                "KhKc KhKd KcKd AhKh",
+                "KhKc KhKd KcKd KhQh",
+                "KhKc KhKd KcKd AdKd",
+                "KhKc KhKd KcKd KcQc",
+            ],
+        ),
+        ("AsAh7c4d2s", ["Ad Ac", "Ad Ac", "Ad Ac", "Ad Ac"]),
+        ("Ks9d4c2h8d", ["AsQs AsJs AsTs", "AsAh", "AsAd", "AsAc"]),
+        ("Ks9d4c2h8d", ["7h6h", "AsAh", "AsAd", "AhAd"]),
+        ("QsJs2c2d7h", ["As Ks", "As Ks", "As Ks", "Ah Kh"]),
+    ];
     let cards = combo_cards_table();
-    let kings = [
-        ["KhKc", "KhKd"],
-        ["KhKc", "KcKd"],
-        ["KdKc", "KhKd"],
-        ["KdKc", "KhKc"],
-    ]
-    .map(|two| two.map(|hand| combo(&hand[..2], &hand[2..])));
+    let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
+    let combo = |a: u8, b: u8| combo_table()[a as usize][b as usize];
     let mut s = 0x4b4b_u64;
-    for (rare_hands, weight) in [
-        (24, 1e-7),
-        (95, 1e-7),
-        (55, 1e-5),
-        (if cfg!(miri) { 24 } else { 450 }, 1e-7),
-    ] {
-        let others: Vec<u16> = (0..1326u16)
-            .filter(|&c| {
-                let (low, high) = cards[c as usize];
-                mask & (1 << low | 1 << high) == 0 && !kings.iter().flatten().any(|k| *k == c)
-            })
-            .collect();
-        let hands: Vec<Vec<u16>> = kings
+    let mut largest_error = 0f64;
+    for (case, (board, likely)) in shapes
+        .iter()
+        .cycle()
+        .take(if cfg!(miri) {
+            1
+        } else {
+            shapes.len() * RARE.len()
+        })
+        .enumerate()
+    {
+        let board = crate::cards::parse_board(board).unwrap();
+        let mask = board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let free = |c: u16| {
+            let (low, high) = cards[c as usize];
+            low != high && mask & (1 << low | 1 << high) == 0
+        };
+        let all: Vec<u16> = (0..1326u16).filter(|&c| free(c)).collect();
+        let (strength, n_strength) = crate::multiway::solver::river_strengths(&board);
+        let rare = RARE[case / shapes.len() % RARE.len()];
+        let rare_hands = pick(&mut s, &[20, 50, 90]);
+        let ranges = likely.map(|hands| {
+            let likely: Vec<u16> = hands
+                .split_whitespace()
+                .flat_map(|hand| {
+                    let first = card(&hand[..2]);
+                    let seconds: Vec<u8> = if hand.len() == 4 {
+                        vec![card(&hand[2..])]
+                    } else {
+                        ["K", "Q", "J", "T", "9", "8"]
+                            .iter()
+                            .flat_map(|r| {
+                                ["c", "d", "h", "s"].map(|suit| card(&format!("{r}{suit}")))
+                            })
+                            .collect()
+                    };
+                    seconds
+                        .into_iter()
+                        .filter(move |&c| c != first)
+                        .map(move |c| combo(first, c))
+                        .collect::<Vec<_>>()
+                })
+                .filter(|&c| free(c))
+                .collect();
+            let mut range: Vec<(u16, f32)> = likely
+                .iter()
+                // (Uneven: equal weights cancel without rounding.)
+                .map(|&c| {
+                    (
+                        c,
+                        0.3 + 0.7 * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32),
+                    )
+                })
+                .collect();
+            for _ in 0..rare_hands {
+                let weight = if hands.is_empty() {
+                    10f32.powf(-9.0 * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32))
+                } else {
+                    rare
+                };
+                range.push((pick(&mut s, &all), weight));
+            }
+            range.sort_by(|x, y| (x.0, -x.1).partial_cmp(&(y.0, -y.1)).unwrap());
+            range.dedup_by_key(|hand| hand.0);
+            range
+        });
+        let hands: Vec<Vec<u16>> = ranges
             .iter()
-            .map(|two| {
-                let rare = (0..rare_hands).map(|_| pick(&mut s, &others));
-                let mut hands: Vec<u16> = two.iter().copied().chain(rare).collect();
-                hands.sort_unstable();
-                hands.dedup();
-                hands
-            })
+            .map(|r| r.iter().map(|hand| hand.0).collect())
             .collect();
-        let reach: Vec<Vec<f32>> = hands
+        let reach: Vec<Vec<f32>> = ranges
             .iter()
-            .zip(&kings)
-            .map(|(hands, two)| {
-                hands
-                    .iter()
-                    .map(|c| if two.contains(c) { 1.0 } else { weight })
-                    .collect()
-            })
+            .map(|r| r.iter().map(|hand| hand.1).collect())
             .collect();
         let reach: Vec<&[f32]> = reach.iter().map(|r| &r[..]).collect();
         for value in [Arc::new(Chips) as Arc<dyn EndValue>, Arc::new(Prizes)] {
@@ -365,6 +432,8 @@ fn likely_hands_that_block_each_other_take_a_few_quick_counts() {
                 folded: folded.clone(),
             };
             let table = model.table(&end, &mut Default::default()).unwrap();
+            let ones = vec![1.0; table.len()];
+            let largest = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
             for trav in 0..PLAYERS {
                 let t = Terminal {
                     trav,
@@ -377,35 +446,30 @@ fn likely_hands_that_block_each_other_take_a_few_quick_counts() {
                     board: mask,
                     order: None,
                 };
-                let mut got = vec![0.0; hands[trav].len()];
-                // At most two of his hands are left to count with care.
-                let most_hands = hands.iter().map(Vec::len).max().unwrap();
-                let two_hands = 2 * most_hands * most_hands;
-                let extra: Extra = match t.route(Kind::Fast) {
-                    Route::Four { u } => t.count_exactly(
-                        &|t, values, left| t.count_by_class(&u, four::FEW_HANDS, values, left),
-                        FEW_STEPS,
-                        |h, v| got[h] = v,
-                    ),
-                    Route::Ordered { u } => t.any_four_by_pairs(&u, FEW_STEPS, |h, v| got[h] = v),
+                let n = hands[trav].len();
+                let (u, payoff) = match t.route(Kind::Fast) {
+                    Route::Four { u } => (u, Payoff::ByClass),
+                    Route::Ordered { u } => (u, Payoff::AnyOrder),
                     other => panic!("four players went to {other:?}"),
                 };
-                assert!(
-                    extra.steps <= two_hands && extra.quick_counts <= 16,
-                    "{rare_hands} rare hands: {extra:?}"
-                );
-                // (Every hand with care: 450 hands a player would take minutes.)
-                if rare_hands < 100 {
-                    let (mut want, mut left) = (vec![0.0; got.len()], vec![0.0; got.len()]);
-                    t.count_with_care(|_| true, &mut want);
-                    let ones = vec![1.0; table.len()];
-                    Terminal { table: &ones, ..t }.count_with_care(|_| true, &mut left);
-                    let largest = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
-                    for ((g, w), left) in got.iter().zip(&want).zip(&left) {
-                        assert!((g - w).abs() <= WITHIN * largest * left, "{g} against {w}");
+                let (mut got, mut want, mut left) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+                let first = Counting::AtOnce {
+                    few_hands: FEW_HANDS,
+                };
+                let extra = t.count_exactly(&u, first, payoff, |h, v| got[h] = v);
+                assert!(extra.hand_by_hand <= MOST_ROUNDS);
+                let all: Vec<usize> = (0..n).collect();
+                t.count_with_care(&all, &mut want);
+                Terminal { table: &ones, ..t }.count_with_care(&all, &mut left);
+                for h in 0..n {
+                    let scale = largest * left[h];
+                    if scale > 0.0 {
+                        largest_error = largest_error.max((got[h] - want[h]).abs() / scale);
                     }
+                    assert!((got[h] - want[h]).abs() <= SHOWN_WITHIN * scale, "{likely:?}, rare {rare}, {} hands, player {trav}, hand {:?}: {} against {}, scale {scale}, {extra:?}", n, cards[hands[trav][h] as usize], got[h], want[h]);
                 }
             }
         }
     }
+    println!("EVs off by at most {largest_error:.1e} of the largest payoff");
 }

@@ -761,15 +761,7 @@ pub(super) fn folded_showdown<const K: usize>(
                 mul(rj[c], mix(p.klt[c], p.keq[c], p.kgt[c], (u[0], u[2]))),
             );
         }
-        let ucls = |sb: u16, sc: u16| {
-            if sb < sc {
-                u[2]
-            } else if sb == sc {
-                u[1]
-            } else {
-                u[0]
-            }
-        };
+        let ucls = |sb: u16, sc: u16| u[compare(sc, sb)];
         let tol: V<K> = std::array::from_fn(|q| {
             SNAP * u.iter().fold(0f64, |m, x| m.max(x[q].abs())) * p.jtot[52][q] * p.ktot[52][q]
         });

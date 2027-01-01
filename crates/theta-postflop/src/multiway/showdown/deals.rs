@@ -17,11 +17,22 @@
 //! does not simply take a fourth. The formulas, with the names used here: docs/reference/multiway.md, "Four players".
 //!
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
+//!
+//! A running weight of all deals, to which each entering hand adds the pairs of the two others beside it, is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt). It takes the blocked deals out hand by
+//! hand; the sums by card and the products of tables that do it here are Theta's.
 
-use super::four::{Count, OPPONENTS as N};
-use super::holdings::{at, bump, grid, splat, Grid, Holdings, Row, LANES, ZERO};
-use super::live::{cards_of, LiveHand, CARDS};
+use super::four::{DealCounter, OPPONENTS as N};
+use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
+use super::live::{LiveHand, CARDS};
+use crate::cards::cards_in;
 use crate::simd::v::{add, mul, sub, V};
+
+#[inline(always)]
+fn splat(x: f64) -> V<LANES> {
+    [x; LANES]
+}
 
 #[inline(always)]
 fn sum(x: V<LANES>) -> f64 {
@@ -72,7 +83,7 @@ fn of_prev(x: Each) -> Each {
 #[inline(always)]
 fn products(one: &Holdings, c: usize, other: &Holdings) -> Row {
     let mut row = ZERO;
-    for d in cards_of(one.partners[c]) {
+    for d in cards_in(one.partners[c]) {
         let w = splat(at(&one.weight[c], d));
         for (x, &y) in row.0.iter_mut().zip(&other.weight[d].0) {
             *x = add(*x, mul(w, y));
@@ -142,7 +153,7 @@ impl Deals {
             .fold(0, |held, range| held | range.clear());
         self.beside_cards_of = [[ZERO; N]; N];
         for couple in &mut self.couple {
-            for c in cards_of(held) {
+            for c in cards_in(held) {
                 couple.same_hand[c] = ZERO;
             }
             couple.same_hand_by_card = ZERO;
@@ -431,7 +442,7 @@ struct OfCard {
     through: [Row; N],
 }
 
-impl Count for Deals {
+impl DealCounter for Deals {
     fn clear(&mut self) {
         self.clear_all();
     }

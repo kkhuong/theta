@@ -187,7 +187,7 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
   dealt cards removed), `range_combos` (each player's range size there), `table` (the chips there, lists in the order of `players`: `pot`, `pot_start` when the
   street began, `behind`, `put` on this street, `folded`; at a decision also `to_call`, `spr` of the street and per action `to`, `all_in`,
   `pct_pot`; a card or an end of the hand has a `table` too), and for nodes at depth <
-  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player,
+  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player (null: the others' hands leave it no deal, or weigh so little beside it, under 1e-32, that no EV can be worked out),
   `classes` per hand class (`{"AKs": {"combos": 3.2, "strategy": [...], "ev": 4.1}}`, weighted the same way) and
   `ev`: each player's expected value from this node on, over its range there, in the units of `players[].ev`
   (chip EV: final stack minus stack at the flop). Each EV costs a traversal of the subtree, so only full
@@ -458,21 +458,28 @@ aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and
 weight of the deals left beside each hand. Under $10^{-6}$ of the triples the hand is counted again: the blocked hands are left out first and only positive numbers are added,
 $O(n^2)$ for a hand. The same count serves ICM where there are at most 1,000 ways to give everybody a hand.
 
-**Likely hands that block each other** (`showdown/likely_hands.rs`). If every opponent nearly always has two kings, no two of them can, and then *every* hand can hardly be dealt: one by one with care
-would take $O(n^3)$. Where it would take more than 3,000 steps, the likely hands (at least a twentieth of a range's weight) are taken out first. With $L_i$ the likely hands of opponent $i$ and $R_i$ the rest, all triples fall into parts:
+**Likely hands that block each other** (`showdown/exact.rs`). If every opponent nearly always has two kings, no two of them can, and then *every* hand can hardly be dealt: one by one with care
+would take $O(n^3)$. So there is a way between, `Counting::HandByHand`. With $L_i$ the likely hands of opponent $i$ (all but the lightest that weigh a thousandth together) and $R_i$ the rest, all triples fall into parts:
 
 $$ \sum_{x \in L_0} \{x\} \times (L_1 \cup R_1) \times (L_2 \cup R_2) \;+\; \sum_{y \in L_1} R_0 \times \{y\} \times (L_2 \cup R_2) \;+\; \sum_{z \in L_2} R_0 \times R_1 \times \{z\} \;+\; R_0 \times R_1 \times R_2. $$
 
-In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Each part is one quick count (seven for two likely hands each), and the parts are added. A part
-that still has too little left beside a hand falls apart again. At most 64 parts; hands that are hardly dealt even then are counted with care.
+In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Are the likely hands more than the shortest range has hands, then all hands of that range are
+fixed one after the other and nothing else. So it is never more than $n$ short sweeps, $O(n^2)$ in all, whatever the ranges.
 
-A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
-all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
+Is a hand hardly dealt even then, because its own cards block nearly everything, then the same again for the hands with the one card, or with both, without the opponents' hands that hold them. After at most six rounds every hand that is still hardly dealt is counted
+with care: no value that is shown or learnt from stays wrong. (Under ICM each round counts its part by pairs again too.) With nearly all weight on a few hands and one in a hundred thousand millions on all others that can take up to 30 times
+as long as the count by every third hand did; in ordinary spots it takes nothing.
 
-*Source.* That a pot with four players can be counted in one sweep over running masses, with ties as a weight between 0 and 1,
-and that cutting deals in the middle prices any order in $O(H^2)$, is from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-`crates/solver/src/multiway4`), whose code was read. The passes from the payoff table, the masses read by card, the part by class
-taken off first, and the code are Theta's own.
+Where the others' hands weigh less than $10^{-32}$ beside a hand it has no EV (null): f32 holds no such values. At a node each opponent's reach is doubled until his likeliest hand counts about 1 before the values are worked out, so how rare the line is does not matter.
+
+A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), random ends within $10^{-7}$ of what is left beside the hand asked ($3 \cdot 10^{-8}$ found), and likely hands that block
+all others, the rest at weights down to $10^{-11}$: EVs within $10^{-6}$ of the largest payoff ($1.6 \cdot 10^{-7}$ found). Measurements: `results/four_way_2027-01-01`.
+
+*Source.* GTOpen (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, `crates/solver/src/multiway4`, at 9d951cc), whose code was read before this was written. From it are: a pot in one sweep over running
+masses, with ties as a weight between 0 and 1; the three sums for two opponents' pairs, how an entering hand changes them, and four hands asked side by side (`pairs.rs`); going through a short range hand by hand
+(`few_hands.rs`); a running weight of all deals, to which each hand adds the pairs beside it (`deals.rs`); adding up directly what survives where nearly all cancels (`hardly_dealt.rs`); deals cut in the
+middle for any payoff in $O(H^2)$ (`ordered.rs`). Theta's own: the passes from the payoff table, the blocked deals read by card with products of tables, the part by class taken off first, the
+parts and the bound for likely hands that block each other (`exact.rs`). All code was written anew, none copied.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned

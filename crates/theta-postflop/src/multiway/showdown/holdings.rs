@@ -1,6 +1,7 @@
-//! One opponent's hands as far as they are in, by their cards: what the counts of pairs and deals (`pairs.rs`, `deals.rs`, `few_hands.rs`) keep.
+//! One opponent's hands as far as they are in, by their cards: what both counts of four players (`deals.rs`, `few_hands.rs`) keep.
 
-use super::live::{cards_of, CARDS};
+use super::live::CARDS;
+use crate::cards::cards_in;
 use crate::simd::v::V;
 
 /// A number for each card stands in groups of four (one vector register on processors that have AVX).
@@ -14,12 +15,6 @@ pub(super) struct Row(pub [V<LANES>; CARDS / LANES]);
 pub(super) type Grid = Box<[Row; CARDS]>;
 
 pub(super) const ZERO: Row = Row([[0.0; LANES]; CARDS / LANES]);
-
-/// The same number for four cards.
-#[inline(always)]
-pub(super) fn splat(x: f64) -> V<LANES> {
-    [x; LANES]
-}
 
 pub(super) fn grid() -> Grid {
     Box::new([ZERO; CARDS])
@@ -73,7 +68,7 @@ impl Holdings {
         for (c, partners) in self.partners.iter_mut().enumerate() {
             held |= u64::from(*partners != 0) << c;
             // (Only what was filled: whole rows take longer.)
-            for d in cards_of(std::mem::take(partners)) {
+            for d in cards_in(std::mem::take(partners)) {
                 self.weight[c].0.as_flattened_mut()[d] = 0.0;
             }
         }

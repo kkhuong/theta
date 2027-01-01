@@ -1,396 +1,224 @@
-//! The pairs of two opponents' hands: how much weight the pairs have that share no card, kept up to date while hands enter
-//! one by one, and read for the traverser's hand in a fixed number of steps. `Terminal::sweep_pairs` counts three-player
-//! showdowns with it, by the same walk through the strengths as four players' (`four.rs`).
+//! The pairs of hands of two opponents: what they weigh together beside some cards, without a pair being listed.
 //!
-//! An example. The traverser holds As Ks. The first opponent has Qh Qd or As Qs, the second Qh Jh or 9c 9d, each with
-//! weight 1. Of the 2 x 2 pairs one holds the Qh twice and two the As: one is left, Qh Qd with 9c 9d.
+//! An example. One opponent has Qh Qd or As Qs, the other Qh Jh or 9c 9d, each with weight 1: four pairs. Qh Qd with Qh Jh uses the Qh twice: three are
+//! left (`all x all + touching`). Beside a hand with the As the two pairs with As Qs go too: 1.
 //!
-//! The pairs are never listed: 400 hands each are 160,000. Beside the traverser's cards a and b their weight is
+//! Three sums are kept while hands enter: one number, one by card, one by two cards (`touching`, `card_out`, `both_out`). With them a question takes the same few
+//! steps however many hands the two hold. The formula: docs/reference/multiway.md, "Few hands".
 //!
-//! - all of the first's hands without a and b times all of the second's without a and b,
-//! - less, for each other card c, the first's hands with c times the second's with c (`a` and `b` taken out of both),
-//! - plus the hands both can hold, which share two cards and were taken off twice.
-//!
-//! Multiplied out, nothing is left to add up over c but sums that hang on no card (`touching`), on one card of the traverser's
-//! (`through`) or on both (`crossed`). A hand that enters changes these by three rows of 52 numbers; the traverser's hand
-//! reads about ten. The older way (`sweep_u`) keeps less and goes, for each of the traverser's hands, through every
-//! opponent's hand that touches it, but does so for four ends of a hand at once (`lanes.rs`). `ends_by_pairs` says which is quicker.
-//!
-//! Formulas: docs/reference/multiway.md, "Three players, many hands".
-//!
-//! Made from GTOpen, https://github.com/MatthewPDingle/GTOpen, by MatthewPDingle: crates/solver/src/multiway/pairs.rs at commit
-//! 9d951ccdb831397b8b1d05d1f6d3a032381bd7d0 (version 1.133.1), licensed under the Apache License, Version 2.0
-//! (third_party/GTOpen/LICENSE). Changed by Theta: every name; the tables' layout (rows of 52 numbers in groups, without padding to 64); the walk through the
-//! strengths, which is the one of our other sweeps; what counts as rounding noise; when it is used (`ends_by_pairs`); and the tests. What GTOpen's file does
-//! for tournament prizes is not here.
+//! The method is GTOpen's: these sums (there `rest`, `u`, `g`), how an entering hand changes them, and four of the traverser's hands asked side by side
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
-use super::four::Count;
+use super::holdings::{at, bump, grid, Grid, Holdings, Row, ZERO};
 use super::live::{LiveHand, CARDS};
-use super::{Route, Terminal, SNAP};
-use std::ops::{Add, Mul};
+use crate::cards::{cards_in, mask_of_two};
+use crate::simd::v::{add, mul, sub, V};
 
-/// So many numbers are added and multiplied in one step: as many f32 as a vector register holds.
-const GROUP: usize = 8;
-/// Groups in a row of a number for each card. (52 cards: four places at the end are never used.)
-const GROUPS: usize = CARDS.div_ceil(GROUP);
+pub(super) use super::holdings::LANES;
+type Four = V<LANES>;
 
-/// What the tables are kept in. f32 is a third quicker: twice as many numbers at once, and the three tables fit the processor's
-/// first cache.
-pub(super) trait Number: Copy + Add<Output = Self> + Mul<Output = Self> + 'static {
-    const ZERO: Self;
-    /// Values this small beside the product of both ranges and the largest payoff are rounding noise, and count as exactly 0: a
-    /// hand whose every deal is blocked must not learn from noise.
-    const NOISE: f64;
-    fn of(x: f64) -> Self;
-    fn wide(self) -> f64;
-}
-
-impl Number for f32 {
-    const ZERO: f32 = 0.0;
-    /// (Each sum rounds by 6e-8.)
-    const NOISE: f64 = 1e-6;
-    fn of(x: f64) -> f32 {
-        x as f32
-    }
-    fn wide(self) -> f64 {
-        self.into()
-    }
-}
-
-impl Number for f64 {
-    const ZERO: f64 = 0.0;
-    const NOISE: f64 = SNAP;
-    fn of(x: f64) -> f64 {
-        x
-    }
-    fn wide(self) -> f64 {
-        self
-    }
-}
-
-/// A number for each card. Aligned to a cache line: with rows across two lines a showdown took half as long again.
-#[derive(Clone, Copy)]
-#[repr(align(64))]
-struct Row<T>([[T; GROUP]; GROUPS]);
-/// A number for each two cards.
-type Grid<T> = [Row<T>; CARDS];
-
-// (Whole groups in, whole groups out: written so, the compiler makes each of these one instruction.)
-#[inline(always)]
-fn plus<T: Number>(x: [T; GROUP], y: [T; GROUP]) -> [T; GROUP] {
-    std::array::from_fn(|i| x[i] + y[i])
-}
-
-#[inline(always)]
-fn times<T: Number>(x: [T; GROUP], by: T) -> [T; GROUP] {
-    x.map(|x| x * by)
-}
-
-impl<T: Number> Row<T> {
-    const ZERO: Row<T> = Row([[T::ZERO; GROUP]; GROUPS]);
-
-    #[inline(always)]
-    fn at(&self, card: usize) -> f64 {
-        self.0.as_flattened()[card].wide()
-    }
-
-    #[inline(always)]
-    fn gain(&mut self, card: usize, by: f64) {
-        let number = &mut self.0.as_flattened_mut()[card];
-        *number = *number + T::of(by);
-    }
-}
-
-/// One opponent's hands as far as they are in. (`Holdings` of the four-player counts in a table without more, of f32 or f64, that lies beside the others.)
-struct HeldHands<T> {
-    /// At (a, b) and (b, a) the weight of the hand {a, b}.
-    weight: Grid<T>,
-    /// The weight of the hands with this card.
-    by_card: [f64; CARDS],
-    /// The weight of all hands.
-    all: f64,
-}
-
-impl<T: Number> HeldHands<T> {
-    const EMPTY: HeldHands<T> = HeldHands {
-        weight: [Row::ZERO; CARDS],
-        by_card: [0.0; CARDS],
-        all: 0.0,
-    };
-
-    /// The hand of these two cards gains `weight`.
-    #[inline(always)]
-    fn add(&mut self, (first, second): (usize, usize), weight: f64) {
-        self.weight[first].gain(second, weight);
-        self.weight[second].gain(first, weight);
-        self.by_card[first] += weight;
-        self.by_card[second] += weight;
-        self.all += weight;
-    }
-
-    /// The weight of his hands by which of the traverser's cards a and b they hold.
-    #[inline(always)]
-    fn split(&self, (a, b): (usize, usize)) -> Split {
-        let both = self.weight[a].at(b);
-        let (only_a, only_b) = (self.by_card[a] - both, self.by_card[b] - both);
-        Split {
-            neither: self.all - only_a - only_b - both,
-            only_a,
-            only_b,
-            both,
-        }
-    }
-}
-
-struct Split {
-    neither: f64,
-    only_a: f64,
-    only_b: f64,
-    both: f64,
-}
-
-/// Two opponents' hands as far as they are in. (`Count` has room for three: nobody is in the third seat.)
-pub(super) struct Pairs<T> {
-    range: [HeldHands<T>; 2],
-    /// What hands that share a card take from the product of all hands, and the hands both can hold give back.
+/// The pairs of hands of two opponents: what of them holds none of some cards.
+pub(super) struct Pairs {
+    range: [Holdings; 2],
+    /// The weight of the pairs that hold the same hand twice, less the product of the two `by_card` over all cards.
     touching: f64,
-    /// By card a: what of `touching` goes through hands with a, and so must be left alone beside a.
-    through: Row<T>,
-    /// The same for the entering hands' own two cards. (Apart: a number that is written alone and then read in a whole register
-    /// makes the processor wait.)
-    through_own: [f64; CARDS],
-    /// At (a, b): over the other cards c, the weight of one opponent's {b, c} times the other's {a, c}. Beside {a, b} both directions
-    /// count; an entering hand writes the two rows it has anyway.
-    crossed: Grid<T>,
+    /// What goes back to the pairs when a card is out, by card: for the hands with it, their weight times the other range's `by_card`
+    /// of their other card, in both ranges, less twice the pairs with the same hand on it.
+    card_out: Row,
+    /// The same for two cards out together: the pairs with the same hand on them, less those with one each and a third card in common.
+    both_out: Grid,
 }
 
-impl<T: Number> Pairs<T> {
-    /// (In one piece: the tables are read together.)
-    pub(super) fn new() -> Box<Pairs<T>> {
-        Box::new(Pairs {
-            range: [const { HeldHands::EMPTY }; 2],
+impl Pairs {
+    pub(super) fn new() -> Pairs {
+        Pairs {
+            range: std::array::from_fn(|_| Holdings::new()),
             touching: 0.0,
-            through: Row::ZERO,
-            through_own: [0.0; CARDS],
-            crossed: [Row::ZERO; CARDS],
-        })
-    }
-
-    /// The hand of these two cards of an opponent gains `weight`.
-    #[inline(always)]
-    fn add_weight(&mut self, opponent: usize, (first, second): (usize, usize), weight: f64) {
-        let other = &self.range[1 - opponent];
-        if other.all != 0.0 {
-            // The other opponent's hands with the one card and with the other: these, and no more, make a pair with this hand that shares a card.
-            let (with_first, with_second) = (&other.weight[first], &other.weight[second]);
-            let Ok([crossed_first, crossed_second]) =
-                self.crossed.get_disjoint_mut([first, second])
-            else {
-                unreachable!("a hand has two cards")
-            };
-            let narrow = T::of(weight);
-            for group in 0..GROUPS {
-                let by_first = times(with_first.0[group], narrow);
-                let by_second = times(with_second.0[group], narrow);
-                self.through.0[group] = plus(self.through.0[group], plus(by_first, by_second));
-                crossed_first.0[group] = plus(crossed_first.0[group], by_second);
-                crossed_second.0[group] = plus(crossed_second.0[group], by_first);
-            }
-            let same_hand = with_first.at(second);
-            self.through_own[first] += weight * (other.by_card[second] - 2.0 * same_hand);
-            self.through_own[second] += weight * (other.by_card[first] - 2.0 * same_hand);
-            self.touching += weight * (same_hand - other.by_card[first] - other.by_card[second]);
+            card_out: ZERO,
+            both_out: grid(),
         }
-        self.range[opponent].add((first, second), weight);
     }
 
-    /// The largest value that is only rounding noise, where no payoff is larger than `largest_pay`.
-    pub(super) fn noise(&self, largest_pay: f64) -> f64 {
-        T::NOISE * largest_pay * self.range[0].all * self.range[1].all
-    }
-
-    /// The weight of the pairs without the cards a and b.
-    #[inline(always)]
-    fn beside(&self, (a, b): (usize, usize)) -> f64 {
-        let [one, two] = [&self.range[0], &self.range[1]].map(|range| range.split((a, b)));
-        // (All of the one times all of the other, less what shares only a card of the traverser's, which the sums below take off again.)
-        let product = (one.neither * two.neither + one.only_a * two.only_a)
-            + (one.only_b * two.only_b + one.both * two.both);
-        let crossed = self.crossed[a].at(b) + self.crossed[b].at(a);
-        let through = |c: usize| self.through.at(c) + self.through_own[c];
-        product + self.touching + (through(a) + through(b) - crossed)
-    }
-}
-
-impl<T: Number> Count for Pairs<T> {
-    fn clear(&mut self) {
-        for range in &mut self.range {
-            range.weight.fill(Row::ZERO);
-            range.by_card = [0.0; CARDS];
-            range.all = 0.0;
+    pub(super) fn clear(&mut self) {
+        let [one, other] = &mut self.range;
+        for c in cards_in(one.clear() | other.clear()) {
+            self.both_out[c] = ZERO;
         }
         self.touching = 0.0;
-        self.through = Row::ZERO;
-        self.through_own = [0.0; CARDS];
-        self.crossed.fill(Row::ZERO);
+        self.card_out = ZERO;
+    }
+
+    pub(super) fn add(&mut self, i: usize, (p, q): (usize, usize), w: f64) {
+        let [first, second] = &mut self.range;
+        let (mine, other) = if i == 0 {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        let same = w * at(&other.weight[p], q);
+        self.touching += same - w * (at(&other.by_card, p) + at(&other.by_card, q));
+        for (c, d) in [(p, q), (q, p)] {
+            bump(
+                &mut self.card_out,
+                c,
+                w * at(&other.by_card, d) - 2.0 * same,
+            );
+            bump(&mut self.both_out[c], d, same);
+            for e in cards_in(other.partners[d]) {
+                let linked = w * at(&other.weight[d], e);
+                bump(&mut self.card_out, e, linked);
+                bump(&mut self.both_out[c], e, -linked);
+                bump(&mut self.both_out[e], c, -linked);
+            }
+        }
+        mine.add((p, q), w);
+    }
+}
+
+/// What a card of the fewest hands means beside four of the traverser's hands {a, b}.
+#[derive(Clone, Copy, Default)]
+pub(super) struct OfCard {
+    /// For each of the two ranges: the weight of the hand of this card and a, of this card and b, and of all other hands with it.
+    with_a: [Four; 2],
+    with_b: [Four; 2],
+    with_others: [Four; 2],
+    out: Four,
+}
+
+/// What four of the traverser's hands {a, b} leave of the pairs.
+pub(super) struct Left {
+    /// For each of the two ranges: the weight of the hands with neither card, with a but not b, with b but not a.
+    neither: [Four; 2],
+    a_alone: [Four; 2],
+    b_alone: [Four; 2],
+    /// What is added to the products of these.
+    fixed: Four,
+}
+
+impl Left {
+    /// The pairs beside each of the four hands.
+    #[inline(always)]
+    pub(super) fn all(&self) -> Four {
+        let product = |of: &[Four; 2]| mul(of[0], of[1]);
+        add(
+            add(self.fixed, product(&self.neither)),
+            add(product(&self.a_alone), product(&self.b_alone)),
+        )
+    }
+}
+
+/// The same with the cards of an opponent's hands at hand. (Fewer than four hands: the rest hold every card, so no deal is beside them.)
+pub(super) struct Beside<'a> {
+    pairs: &'a Pairs,
+    cards: [u64; LANES],
+    left: Left,
+    of_card: &'a [OfCard; CARDS],
+}
+
+impl Pairs {
+    /// The cards a and b of up to four hands (the first one's again where there are fewer).
+    #[inline(always)]
+    pub(super) fn cards_of_four(hands: &[LiveHand]) -> [[usize; LANES]; 2] {
+        let hand = |k: usize| hands.get(k).unwrap_or(&hands[0]);
+        [
+            std::array::from_fn(|k| hand(k).low as usize),
+            std::array::from_fn(|k| hand(k).high as usize),
+        ]
     }
 
     #[inline(always)]
-    fn add(&mut self, opponent: usize, hand: &LiveHand, part: f64) {
-        self.add_weight(opponent, hand.cards(), part * hand.reach);
+    pub(super) fn left(&self, [a, b]: [[usize; LANES]; 2]) -> Left {
+        let [x, y] = &self.range;
+        let each =
+            |f: &dyn Fn(usize, usize) -> f64| -> Four { std::array::from_fn(|k| f(a[k], b[k])) };
+        Left {
+            neither: [x, y].map(|r| {
+                each(&|a, b| r.all - at(&r.by_card, a) - at(&r.by_card, b) + at(&r.weight[a], b))
+            }),
+            a_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, a) - at(&r.weight[a], b))),
+            b_alone: [x, y].map(|r| each(&|a, b| at(&r.by_card, b) - at(&r.weight[a], b))),
+            fixed: each(&|a, b| {
+                self.touching
+                    + at(&self.card_out, a)
+                    + at(&self.card_out, b)
+                    + at(&self.both_out[a], b)
+            }),
+        }
     }
 
-    fn add_deals(&mut self, hands: &[LiveHand], pay: f64, values: &mut [f64]) {
-        if self.range.iter().all(|range| range.all != 0.0) {
-            for hand in hands {
-                values[hand.at as usize] += pay * self.beside(hand.cards());
+    /// `asked`: the cards of the hands that will be asked for.
+    #[inline(always)]
+    pub(super) fn beside<'a>(
+        &'a self,
+        hands: &[LiveHand],
+        asked: u64,
+        of_card: &'a mut [OfCard; CARDS],
+    ) -> Beside<'a> {
+        let [a, b] = Pairs::cards_of_four(hands);
+        for c in cards_in(asked) {
+            let of = &mut of_card[c];
+            for (i, r) in self.range.iter().enumerate() {
+                let row = &r.weight[c];
+                of.with_a[i] = a.map(|a| at(row, a));
+                of.with_b[i] = b.map(|b| at(row, b));
+                of.with_others[i] =
+                    sub([at(&r.by_card, c); LANES], add(of.with_a[i], of.with_b[i]));
             }
+            let row = &self.both_out[c];
+            of.out = add(
+                [at(&self.card_out, c); LANES],
+                add(a.map(|a| at(row, a)), b.map(|b| at(row, b))),
+            );
         }
+        Beside {
+            pairs: self,
+            cards: std::array::from_fn(|k| hands.get(k).map_or(!0, LiveHand::mask)),
+            left: self.left([a, b]),
+            of_card,
+        }
+    }
+
+    /// Whether one of the two has no hand in yet, so that there is no pair.
+    pub(super) fn is_empty(&self) -> bool {
+        self.range.iter().any(|r| r.all == 0.0)
     }
 }
 
-/// What values are counted for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Purpose {
-    /// A round of the solve: in f32, as the regrets it ends up in are kept coarser still (16 bits).
-    Learn,
-    /// EVs and gains that are reported: in f64.
-    Measure,
-}
-
-/// From so many hands of the two opponents together, at most so many ends of a hand go by pairs.
-type Limits = &'static [(usize, usize)];
-/// All three in, and one folded. Measured (results/three_way_pairs_2027-01-01): a sweep of `lanes.rs` takes the same time however
-/// few of its four places are filled, and one end by pairs takes, with 40, 150 and 400 hands each, 0.4, 0.3 and 0.2 of it with all three in, and 1.0, 0.6
-/// and 0.4 with one folded.
-const THREE_IN: Limits = &[(300, 4), (80, 3)];
-const ONE_FOLDED: Limits = &[(350, 2), (150, 1)];
-
-impl Terminal<'_> {
-    /// How many ends of a hand with this kernel, that could share a sweep of `lanes.rs`, are quicker one by one with
-    /// `eval_by_pairs`. `opponents_hands`: how many hands the two opponents hold together.
-    pub fn ends_by_pairs(route: &Route, opponents_hands: usize) -> usize {
-        let limits = match route {
-            Route::Sweep { .. } => THREE_IN,
-            Route::TwoWay { .. } => ONE_FOLDED,
-            _ => &[],
-        };
-        let most = limits.iter().find(|(from, _)| opponents_hands >= *from);
-        most.map_or(0, |&(_, ends)| ends)
-    }
-
-    /// What `eval_routed` gives for three players and chips: to `Measure` up to the last digit of an f32, to `Learn` to about 1e-7 of the
-    /// pot times what the opponents hold.
-    pub fn eval_by_pairs(&self, route: &Route, purpose: Purpose, out: &mut [f32]) {
-        let pays = match *route {
-            Route::Sweep { u, .. } => u,
-            // Only the live opponent's class matters; the lower seat's comes first.
-            Route::TwoWay { l, d, om } if l < d => om.map(|pay| [pay; 3]),
-            Route::TwoWay { om, .. } => [om; 3],
-            _ => unreachable!("`ends_by_pairs` is 0 for other kernels"),
-        };
-        match purpose {
-            Purpose::Learn => self.sweep_pairs(&pays, |tables| &mut *tables.learn, out),
-            Purpose::Measure => self.sweep_pairs(&pays, |tables| &mut *tables.measure, out),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The example at the head of the file.
-    #[test]
-    fn four_hands() {
-        let card = |text: &str| crate::cards::parse_board(text).unwrap()[0] as usize;
-        let hand = |a: &str, b: &str| (card(a), card(b));
-        let mut pairs = Pairs::<f32>::new();
-        for (opponent, cards) in [
-            (0, hand("Qh", "Qd")),
-            (0, hand("As", "Qs")),
-            (1, hand("Qh", "Jh")),
-            (1, hand("9c", "9d")),
-        ] {
-            pairs.add_weight(opponent, cards, 1.0);
-        }
-        assert_eq!(pairs.beside(hand("As", "Ks")), 1.0);
-        assert_eq!(pairs.beside(hand("2c", "3c")), 3.0);
-        assert_eq!(pairs.beside(hand("9c", "3c")), 1.0);
-        pairs.clear();
-        assert_eq!(pairs.beside(hand("2c", "3c")), 0.0);
-    }
-
-    /// Against the lists of touching hands (`sweep_u`, `two_way`: f64, themselves held against every deal): to measure the same but for
-    /// the last digit, to learn within 2e-7 of the largest payoff times what the opponents hold; exactly 0 where that is 0. Any payoffs, ties, blocked hands, each player asked, each folded.
-    #[test]
-    fn the_same_as_by_touching_hands() {
-        use crate::multiway::showdown::tests::{random_pays, RandomRiver};
-        let mut seed = 0x2027_0102_u64;
-        for case in 0..120 {
-            let river = RandomRiver::new(&mut seed);
-            let pays = random_pays(&mut seed);
-            let traverser = case % 3;
-            let [first, second] = [[1, 2], [0, 2], [0, 1]][traverser];
-            let by_class = pays[0];
-            let (j, k) = (first as u8, second as u8);
-            let routes = [
-                (None, Route::Sweep { j, k, u: pays }),
-                (
-                    Some(second),
-                    Route::TwoWay {
-                        l: j,
-                        d: k,
-                        om: by_class,
-                    },
+impl Beside<'_> {
+    /// The pairs without the cards of each of the four hands and of {c, d}; 0 where these two share a card.
+    #[inline(always)]
+    pub(super) fn and(&self, (c, d): (usize, usize)) -> Four {
+        let (of_c, of_d) = (&self.of_card[c], &self.of_card[d]);
+        // By range: the weight of the hands with none of the four cards, and with just one of them.
+        let of = [0, 1].map(|i| {
+            let cd = [at(&self.pairs.range[i].weight[c], d); LANES];
+            [
+                add(
+                    sub(
+                        sub(self.left.neither[i], of_c.with_others[i]),
+                        of_d.with_others[i],
+                    ),
+                    cd,
                 ),
-                (
-                    Some(first),
-                    Route::TwoWay {
-                        l: k,
-                        d: j,
-                        om: by_class,
-                    },
-                ),
-                (
-                    Some(first),
-                    Route::TwoWay {
-                        l: k,
-                        d: j,
-                        om: [7.0; 3],
-                    },
-                ),
-            ];
-            let weight = |p: usize| river.reach[p].iter().map(|&x| f64::from(x)).sum::<f64>();
-            for (folded, route) in routes {
-                let folded: [bool; 3] = std::array::from_fn(|p| folded == Some(p));
-                river.end(traverser, &folded, case % 2 == 0, |end| {
-                    let hands = river.hands[traverser].len();
-                    let mut by_hands = vec![f32::NAN; hands];
-                    end.eval_routed(&route, &mut by_hands);
-                    let scale = 50.0f64.max(120.0) * weight(first) * weight(second);
-                    for (purpose, within) in [
-                        (Purpose::Learn, 2e-7 * scale),
-                        (Purpose::Measure, 1e-13 * scale),
-                    ] {
-                        let mut by_pairs = vec![f32::NAN; hands];
-                        end.eval_by_pairs(&route, purpose, &mut by_pairs);
-                        for (hand, (x, y)) in by_pairs.iter().zip(&by_hands).enumerate() {
-                            // (The f32 result itself is rounded.)
-                            let within = within + f64::from(y.abs()) * f64::from(f32::EPSILON);
-                            let apart = (f64::from(*x) - f64::from(*y)).abs();
-                            assert!(
-                                apart <= within,
-                                "case {case}, {purpose:?}, {route:?}, hand {hand}: {x} and {y}"
-                            );
-                            assert!(
-                                *y != 0.0 || *x == 0.0,
-                                "case {case}, hand {hand}: {x} is noise"
-                            );
-                        }
-                    }
-                });
-            }
+                sub(of_c.with_others[i], cd),
+                sub(of_d.with_others[i], cd),
+                sub(sub(self.left.a_alone[i], of_c.with_a[i]), of_d.with_a[i]),
+                sub(sub(self.left.b_alone[i], of_c.with_b[i]), of_d.with_b[i]),
+            ]
+        });
+        let mut pairs = add(
+            add(self.left.fixed, [at(&self.pairs.both_out[c], d); LANES]),
+            add(of_c.out, of_d.out),
+        );
+        for n in 0..5 {
+            pairs = add(pairs, mul(of[0][n], of[1][n]));
         }
+        let hand = mask_of_two(c, d);
+        mul(
+            pairs,
+            self.cards
+                .map(|cards| if cards & hand == 0 { 1.0 } else { 0.0 }),
+        )
     }
 }

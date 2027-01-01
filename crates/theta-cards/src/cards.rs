@@ -330,6 +330,24 @@ pub fn mask_of(cards: &[Card]) -> u64 {
     cards.iter().fold(0u64, |m, &c| m | (1u64 << c))
 }
 
+/// Two cards as bits (`mask_of` for the inner loops).
+#[inline(always)]
+pub fn mask_of_two(a: usize, b: usize) -> u64 {
+    1 << a | 1 << b
+}
+
+/// The cards of a mask, lowest first.
+#[inline(always)]
+pub fn cards_in(mut mask: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = mask.trailing_zeros() as usize;
+        (mask != 0).then(|| {
+            mask &= mask - 1;
+            card
+        })
+    })
+}
+
 /// Index of the combo made of two distinct cards.
 #[inline]
 pub fn combo_index(a: Card, b: Card) -> usize {

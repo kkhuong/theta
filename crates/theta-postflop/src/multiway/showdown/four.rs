@@ -5,16 +5,15 @@
 //! counted 3/4, and one with them in full, counted 1/4. No tie: 3/4 + 1/4 = 1. One: 1/4 + 1/4 = 1/2. Two: 1/12 + 1/4 = 1/3.
 //! `Passes` finds such numbers for any way to split a pot, odd chips too.
 //!
-//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind,
-//! a tie as a weight between 0 and 1, is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4); the weights from the payoff table and the masses (`deals.rs`) are ours.
+//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind, a tie as a weight between 0 and 1, is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/eval.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt); the weights from the payoff table are Theta's.
 
 use super::deals::Deals;
-use super::few_hands::FewHands;
-use super::hardly_dealt::FEW_STEPS;
+use super::exact::Payoff;
+use super::few_hands::{FewHands, OneHand};
 use super::live::{AllHands, LiveHand};
-use super::pairs::{Number, Pairs};
-use super::{snap, Terminal};
+use super::Terminal;
 use std::cell::{OnceCell, RefCell};
 
 /// Opponents of the traverser.
@@ -192,7 +191,8 @@ struct Prize {
 /// The payoff as what the traverser has when every opponent is stronger, and the prizes on top of it: for any payoff by
 /// class, a cell is `base` plus every prize whose opponents are all weaker or tied.
 /// `in_hand`: the opponents who did not fold, the only ones a prize can be against.
-fn prizes(cell: impl Fn([usize; OPPONENTS]) -> f64, in_hand: Set) -> (f64, Vec<Prize>) {
+fn prizes(u: &ByClass, in_hand: Set) -> (f64, Vec<Prize>) {
+    let cell = |class: [usize; OPPONENTS]| u[9 * class[0] + 3 * class[1] + class[2]] as f64;
     let mut out = vec![];
     for against in (1..OPPONENT_SETS).filter(|set| set & !in_hand == 0) {
         // By inclusion and exclusion over who of `against` is not stronger.
@@ -224,24 +224,28 @@ fn prizes(cell: impl Fn([usize; OPPONENTS]) -> f64, in_hand: Set) -> (f64, Vec<P
     (cell([2; OPPONENTS]), out)
 }
 
-/// The weights of two opponents' pairs (`pairs::Purpose`).
-pub(super) struct PairTables {
-    pub learn: Box<Pairs<f32>>,
-    pub measure: Box<Pairs<f64>>,
-}
-
 /// What a thread keeps from one terminal to the next (buffers only).
 struct Buffers {
-    pairs: PairTables,
-    values: Vec<f64>,
-    left: Vec<f64>,
     deals: Deals,
     few: FewHands,
+    one: OneHand,
     all: AllHands,
+    /// Everybody's hands that one hand leaves (`with_hand`).
+    unblocked: AllHands,
 }
 
 thread_local! {
-    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: PairTables { learn: Pairs::new(), measure: Pairs::new() }, values: vec![], left: vec![], deals: Deals::new(), few: FewHands::new(), all: AllHands::default() });
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { deals: Deals::new(), few: FewHands::new(), one: OneHand::new(), all: AllHands::default(), unblocked: AllHands::default() });
+}
+
+/// How the deals of a showdown are counted. All ways give the same, but for rounding.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Counting {
+    /// All in one sweep. An opponent with at most `few_hands` is gone through within it (`FEW_HANDS`; the tests take others).
+    AtOnce { few_hands: usize },
+    /// Each opponent's likely hands one by one, a sweep for each, and the hands it blocks left out before; then all unlikely hands in one sweep.
+    /// Slower; but where the likely hands block each other, they do not have to be taken out of large sums again.
+    HandByHand,
 }
 
 impl Terminal<'_> {
@@ -251,105 +255,170 @@ impl Terminal<'_> {
             // He folded without a chip in the pot: nothing to win or lose.
             return (0..self.hands[self.trav].len()).for_each(|h| emit(h, 0.0));
         }
-        self.count_exactly(
-            &|t, values, left| t.count_by_class(u, FEW_HANDS, values, left),
-            FEW_STEPS,
-            emit,
-        );
+        let first = Counting::AtOnce {
+            few_hands: FEW_HANDS,
+        };
+        self.count_exactly(u, first, Payoff::ByClass, emit);
     }
 
-    /// Three players, `u[x][y]` the payoff by the classes of the two opponents' hands: what `sweep_u` and `two_way` count, by the
-    /// weights of pairs (`pairs.rs`). `out`: the value of each of the traverser's hands.
-    pub(super) fn sweep_pairs<T: Number>(
-        &self,
-        u: &[[f64; 3]; 3],
-        table: impl FnOnce(&mut PairTables) -> &mut Pairs<T>,
-        out: &mut [f32],
-    ) {
-        BUFFERS.with_borrow_mut(
-            |Buffers {
-                 pairs,
-                 all,
-                 values,
-                 left,
-                 ..
-             }| {
-                all.read(self);
-                let AllHands { mine, theirs, .. } = all;
-                let pairs = table(pairs);
-                // (Nobody is in the third opponent's seat.)
-                let (base, prizes) = prizes(|[x, y, _]| u[x][y], self.in_hand());
-                count(pairs, &prizes, mine, theirs, values, left);
-                let largest = u
-                    .iter()
-                    .flatten()
-                    .fold(0f64, |most, pay| most.max(pay.abs()));
-                let noise = pairs.noise(largest);
-                for (out, (value, left)) in out.iter_mut().zip(values.iter().zip(left)) {
-                    *out = snap(value + base * *left, noise) as f32;
-                }
-            },
-        );
-    }
-
-    /// The opponents who did not fold.
-    fn in_hand(&self) -> Set {
-        self.opponents()
-            .iter()
-            .enumerate()
-            .map(|(i, &p)| usize::from(!self.folded[p]) << i)
-            .sum()
-    }
-
-    /// By hand of the traverser: the value, and the weight of the deals beside it. `few_hands`: an opponent with at most so many is gone
-    /// through hand by hand (`FEW_HANDS`; the tests take each way for all).
+    /// By hand of the traverser: the value, and the weight of the deals beside it. Gives the weight of the triples of hands that the count started from,
+    /// those that cannot be dealt too: its rounding is a part of that.
     pub(super) fn count_by_class(
         &self,
         u: &ByClass,
-        few_hands: usize,
+        counting: Counting,
         values: &mut Vec<f64>,
         left: &mut Vec<f64>,
-    ) {
-        BUFFERS.with_borrow_mut(
-            |Buffers {
-                 deals, few, all, ..
-             }| {
-                all.read(self);
-                let AllHands { mine, theirs, .. } = all;
-                let pay = |[x, y, z]: [usize; OPPONENTS]| f64::from(u[9 * x + 3 * y + z]);
-                let (base, prizes) = prizes(pay, self.in_hand());
-                let fewest = (0..OPPONENTS)
-                    .min_by_key(|&i| theirs[i].len())
-                    .expect("three opponents");
-                if theirs[fewest].len() <= few_hands {
-                    few.go_through(fewest);
-                    count(few, &prizes, mine, theirs, values, left);
-                } else {
-                    count(deals, &prizes, mine, theirs, values, left);
-                }
-                // What he has in every deal, whoever wins.
-                values
-                    .iter_mut()
-                    .zip(left)
-                    .for_each(|(value, left)| *value += base * *left);
-            },
-        );
+    ) -> f64 {
+        BUFFERS.with_borrow_mut(|buffers| {
+            buffers.all.read(self);
+            for by_hand in [&mut *values, &mut *left] {
+                by_hand.clear();
+                by_hand.resize(buffers.all.mine.len(), 0.0);
+            }
+            let in_hand: Set = self
+                .opponents()
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| usize::from(!self.folded[p]) << i)
+                .sum();
+            let (base, prizes) = prizes(u, in_hand);
+            let started_from = match counting {
+                Counting::AtOnce { few_hands } => buffers.at_once(few_hands, &prizes, values, left),
+                Counting::HandByHand => buffers.hand_by_hand(&prizes, values, left),
+            };
+            // What he has in every deal, whoever wins.
+            values
+                .iter_mut()
+                .zip(left)
+                .for_each(|(value, left)| *value += base * *left);
+            started_from
+        })
     }
 }
 
-/// The value of each of the traverser's hands, and the weight of the deals beside it.
-fn count(
-    deals: &mut impl Count,
-    prizes: &[Prize],
-    mine: &[LiveHand],
-    theirs: &[Vec<LiveHand>; OPPONENTS],
-    values: &mut Vec<f64>,
-    left: &mut Vec<f64>,
-) {
-    for by_hand in [&mut *values, &mut *left] {
-        by_hand.clear();
-        by_hand.resize(mine.len(), 0.0);
+/// The hands of a range after the likely ones weigh at most this part of it. (A choice, not tuned: with 50 hands at 1e-5
+/// beside two kings only the kings are likely. Where it misses, later rounds and care mend the value.)
+const UNLIKELY: f64 = 1e-3;
+
+/// A sweep over all deals at once rounds this many times as much as one with a hand fixed, for what it starts from: about 1e-14 against 1e-16.
+const ROUGHER: f64 = 100.0;
+
+impl Buffers {
+    /// See `Counting::HandByHand`. The deals fall into parts: the first opponent has a likely hand, one part for each; he has none, but the second has,
+    /// one part for each; and so on; nobody has a likely hand.
+    fn hand_by_hand(&mut self, prizes: &[Prize], values: &mut [f64], left: &mut [f64]) -> f64 {
+        let mut started_from = 0.0;
+        for (opponent, likely) in likely_hands(&self.all.theirs) {
+            for his in &likely {
+                started_from += self.with_hand(opponent, his, prizes, values, left);
+            }
+            self.all.theirs[opponent].retain(|h| !likely.iter().any(|his| his.at == h.at));
+            if self.all.theirs[opponent].is_empty() {
+                return started_from;
+            }
+        }
+        started_from + ROUGHER * self.at_once(FEW_HANDS, prizes, values, left)
     }
+
+    /// The deals in which the opponent has this hand.
+    fn with_hand(
+        &mut self,
+        opponent: usize,
+        his: &LiveHand,
+        prizes: &[Prize],
+        values: &mut [f64],
+        left: &mut [f64],
+    ) -> f64 {
+        let keep = |hands: &[LiveHand], into: &mut Vec<LiveHand>| {
+            into.clear();
+            into.extend(hands.iter().filter(|h| !h.shares_a_card(his)));
+        };
+        keep(&self.all.mine, &mut self.unblocked.mine);
+        for (i, into) in self.unblocked.theirs.iter_mut().enumerate() {
+            if i == opponent {
+                into.clear();
+                into.push(*his);
+            } else {
+                keep(&self.all.theirs[i], into);
+            }
+        }
+        if self.unblocked.theirs.iter().any(Vec::is_empty) {
+            return 0.0;
+        }
+        self.one.of(opponent);
+        count_prizes(&mut self.one, prizes, &self.unblocked, values, left);
+        triples(&self.unblocked.theirs)
+    }
+
+    /// All deals in one sweep.
+    fn at_once(
+        &mut self,
+        few_hands: usize,
+        prizes: &[Prize],
+        values: &mut [f64],
+        left: &mut [f64],
+    ) -> f64 {
+        let fewest = fewest(&self.all.theirs);
+        if self.all.theirs[fewest].len() <= few_hands {
+            self.few.go_through(fewest);
+            count_prizes(&mut self.few, prizes, &self.all, values, left);
+        } else {
+            count_prizes(&mut self.deals, prizes, &self.all, values, left);
+        }
+        triples(&self.all.theirs)
+    }
+}
+
+/// The opponent with the fewest hands.
+fn fewest(theirs: &[Vec<LiveHand>; OPPONENTS]) -> usize {
+    (0..OPPONENTS)
+        .min_by_key(|&i| theirs[i].len())
+        .expect("three opponents")
+}
+
+/// The weight of all triples of hands, those that cannot be dealt too.
+fn triples(theirs: &[Vec<LiveHand>; OPPONENTS]) -> f64 {
+    theirs
+        .iter()
+        .map(|hands| hands.iter().map(|h| h.reach).sum::<f64>())
+        .product()
+}
+
+/// Each opponent's likely hands. Where they are more, all together, than the fewest hands of an opponent, then just all of his.
+fn likely_hands(theirs: &[Vec<LiveHand>; OPPONENTS]) -> Vec<(usize, Vec<LiveHand>)> {
+    let likely = |hands: &Vec<LiveHand>| {
+        let mut hands = hands.clone();
+        hands.sort_by(|x, y| y.reach.total_cmp(&x.reach));
+        let mut rest: f64 = hands.iter().map(|h| h.reach).sum();
+        let unlikely = UNLIKELY * rest;
+        let n = hands
+            .iter()
+            .take_while(|h| {
+                let more = rest > unlikely;
+                rest -= h.reach;
+                more
+            })
+            .count();
+        hands.truncate(n);
+        hands
+    };
+    let all: Vec<_> = theirs.iter().map(likely).enumerate().collect();
+    let fewest = fewest(theirs);
+    if all.iter().map(|(_, hands)| hands.len()).sum::<usize>() < theirs[fewest].len() {
+        all
+    } else {
+        vec![(fewest, theirs[fewest].clone())]
+    }
+}
+
+fn count_prizes(
+    deals: &mut impl DealCounter,
+    prizes: &[Prize],
+    AllHands { mine, theirs, .. }: &AllHands,
+    values: &mut [f64],
+    left: &mut [f64],
+) {
     for prize in prizes {
         add_prize(deals, mine, theirs, prize, values);
     }
@@ -363,7 +432,7 @@ fn count(
 /// Adds to each of the traverser's hands what it wins of a prize: the hands are met in order of strength, and the
 /// opponents' enter once they are weaker. Ends with every hand in.
 fn add_prize(
-    deals: &mut impl Count,
+    deals: &mut impl DealCounter,
     mine: &[LiveHand],
     theirs: &[Vec<LiveHand>; OPPONENTS],
     prize: &Prize,
@@ -403,10 +472,10 @@ fn add_prize(
         let tied = ties.who();
         let passes = prize.passes[tied].get_or_init(|| Passes::new(&prize.share, tied));
         for pass in passes.iter().filter(|p| p.weight != 0.0) {
-            ties.count(deals, pass.tie);
+            ties.take_part(deals, pass.tie);
             deals.add_deals(same_strength, pass.weight, values);
         }
-        ties.count(deals, [1.0; OPPONENTS]);
+        ties.take_part(deals, [1.0; OPPONENTS]);
     }
     for (i, stronger) in to_come.iter().enumerate() {
         stronger.iter().for_each(|h| deals.add(i, h, 1.0));
@@ -414,7 +483,7 @@ fn add_prize(
 }
 
 /// Only these hands are in, by opponent.
-fn start(deals: &mut impl Count, hands: [&[LiveHand]; OPPONENTS]) {
+fn start(deals: &mut impl DealCounter, hands: [&[LiveHand]; OPPONENTS]) {
     deals.clear();
     for (i, hands) in hands.into_iter().enumerate() {
         hands.iter().for_each(|h| deals.add(i, h, 1.0));
@@ -423,7 +492,7 @@ fn start(deals: &mut impl Count, hands: [&[LiveHand]; OPPONENTS]) {
 
 /// The weight of the three opponents' deals, kept while hands enter. Two ways: `deals.rs`, and `few_hands.rs` where an
 /// opponent has few.
-pub(super) trait Count {
+pub(super) trait DealCounter {
     fn clear(&mut self);
     /// An opponent's hand enters, with a part of its reach (tied hands come in parts).
     fn add(&mut self, opponent: usize, hand: &LiveHand, part: f64);
@@ -450,7 +519,7 @@ impl Ties<'_> {
     }
 
     /// Has the tied hands count this much.
-    fn count(&mut self, deals: &mut impl Count, part: [f64; OPPONENTS]) {
+    fn take_part(&mut self, deals: &mut impl DealCounter, part: [f64; OPPONENTS]) {
         for i in (0..OPPONENTS).filter(|&i| part[i] != self.part_in[i]) {
             self.hands[i]
                 .iter()
