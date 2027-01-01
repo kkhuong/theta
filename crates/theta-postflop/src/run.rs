@@ -20,7 +20,7 @@ use std::time::Instant;
 /// What is solved.
 pub trait Solve {
     /// How it fails. A loop's own errors are texts.
-    type Fault: From<String>;
+    type Fault: From<theta_runtime::error::Error>;
     /// Iterations done, in the count the limits are in.
     fn iterations(&self) -> u64;
     /// `n` more. `then_check`: a check follows, so a device brings back what it reads. (A check that a cancel or the clock
@@ -179,7 +179,7 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
         let planned = stop >= cap || (stop == next && (guard.extending() || plan.due(stop, stop.saturating_add(limits.grid.step(stop, &guard)))));
         s.iterate(stop - done, planned)?;
         if s.iterations() != stop {
-            return Err(format!("the solve broke down: at iteration {} where {stop} was asked for", s.iterations()).into());
+            return Err(theta_runtime::err!("the solve broke down: at iteration {} where {stop} was asked for", s.iterations()).into());
         }
         done = stop;
         let checked = if planned || s.cancelled() || out(clock) { Some(measured(s)?) } else { None };

@@ -1,5 +1,7 @@
 //! The multiway solver (mostly 3 players, some 2 and 4): random spots, the engine's options, the checks.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::super::checks::Rng;
 use super::super::multi::{Money3, Profile3, RNode3, RefGame3};
 use super::super::multi_solve::{gains, hand_values, Solver3};
@@ -29,7 +31,7 @@ pub struct Prizes {
 /// The engine's side of the money: theta-payout's ICM (what theta-api's valuations use).
 struct EngineMoney(Option<Prizes>);
 impl EndValue for EngineMoney {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         let chips: Vec<f64> = end.stacks.iter().map(|&s| s as f64).collect();
         let Some(m) = &self.0 else { return Ok(chips) };
         let mut v = theta_payout::equity::icm_with_busted(&chips, &m.payouts);
@@ -510,7 +512,7 @@ impl Spec3 {
         (g.ctx.add_back.clone(), g.ctx.add_back.clone())
     }
 
-    pub fn game(&self) -> Result<Game, String> {
+    pub fn game(&self) -> Result<Game, Error> {
         let ranges: Vec<Vec<f32>> = self.ranges.iter().map(|r| gen::weights(r)).collect();
         let payoff = PayoffModel {
             value: Arc::new(EngineMoney(self.prizes.clone())),
@@ -551,7 +553,7 @@ impl Spec3 {
         &self,
         g: &Game,
         folded: Option<Rc<Folded>>,
-    ) -> Result<(RefGame3, Profile3), String> {
+    ) -> Result<(RefGame3, Profile3), Error> {
         let money = self.prizes.clone().map(|m| Money3 {
             behind: self.behind(),
             seat: self.seat(),
@@ -1043,7 +1045,7 @@ pub(super) fn step_variant(a: Algorithm) -> Option<Variant> {
     }
 }
 
-fn same_bits(a: &Game, b: &Game) -> Result<(), String> {
+fn same_bits(a: &Game, b: &Game) -> Result<(), Error> {
     let read = |g: &Game| {
         let mut v: Vec<Vec<f32>> = vec![];
         crate::multiway::tree::walk(&g.root, g.ctx.cfg.chip, &mut vec![], &mut |_, n| {
@@ -1057,7 +1059,7 @@ fn same_bits(a: &Game, b: &Game) -> Result<(), String> {
     let (x, y) = (read(a), read(b));
     for (i, (p, q)) in x.iter().zip(&y).enumerate() {
         if p.len() != q.len() || p.iter().zip(q).any(|(m, n)| m.to_bits() != n.to_bits()) {
-            return Err(format!(
+            return Err(err!(
                 "decision {} differs ({})",
                 i / 3,
                 ["average", "regrets", "sums"][i % 3]
@@ -1066,7 +1068,7 @@ fn same_bits(a: &Game, b: &Game) -> Result<(), String> {
     }
     let (x, y) = (a.exploitability(), b.exploitability());
     if x != y {
-        return Err(format!("EVs and gains {x:?} and {y:?}"));
+        return Err(err!("EVs and gains {x:?} and {y:?}"));
     }
     Ok(())
 }
@@ -1083,7 +1085,7 @@ pub fn run(spec: &Spec3) -> Report {
     )
 }
 
-fn iterate(spec: &Spec3, g: &mut Game, rng: &mut u64) -> Result<(), String> {
+fn iterate(spec: &Spec3, g: &mut Game, rng: &mut u64) -> Result<(), Error> {
     if spec.algorithm == Algorithm::Mccfr {
         let done = g.iterations;
         g.mccfr(20, rng)?;
@@ -1101,7 +1103,7 @@ fn run_inner(spec: &Spec3) -> Report {
     let mut g = match spec.game() {
         Ok(g) => g,
         Err(e) => {
-            if deal && !e.contains("cannot all be dealt") && !e.contains("is empty") {
+            if deal && !e.to_string().contains("cannot all be dealt") && !e.to_string().contains("is empty") {
                 r.fail("3-way build", e);
             } else {
                 r.tally.count("spots refused (no deal)");
@@ -1194,7 +1196,7 @@ fn run_inner(spec: &Spec3) -> Report {
         if g.mccfr(1, &mut 1).is_ok() {
             r.fail(
                 "3-way refusal",
-                "MCCFR ran on a game it does not support".into(),
+                "MCCFR ran on a game it does not support".to_string(),
             );
         }
         r.tally

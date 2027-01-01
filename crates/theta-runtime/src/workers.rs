@@ -14,6 +14,8 @@
 //! The job runs with [`current`] set to its worker, so a callee that cannot be handed the device (theta-preflop's
 //! `FlopSolver`) can read it. One queue lock per job: no cost next to a solve.
 
+use crate::error::Error;
+use crate::err;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -59,10 +61,10 @@ pub fn as_worker<R>(w: Worker, f: impl FnOnce() -> R) -> R {
 pub enum Job<R> {
     Done(R),
     /// The GPU cannot take this job (only from the GPU worker; from a CPU worker it is a failure): back to the CPU.
-    Refused(String),
+    Refused(Error),
     /// Stop the batch, keep what is done (a cancelled solve).
     Stop,
-    Failed(String),
+    Failed(Error),
 }
 
 /// The workers of a batch.
@@ -79,7 +81,7 @@ pub struct Plan {
 pub struct Outcome<R> {
     /// (job, worker, result) in job order.
     pub results: Vec<(usize, Worker, R)>,
-    pub failure: Option<String>,
+    pub failure: Option<Error>,
     /// A job stopped the batch, or it was cancelled: `results` may miss jobs.
     pub stopped: bool,
     /// Why the GPU worker stopped (its refused job went to the CPU).
@@ -93,7 +95,7 @@ impl<R> Outcome<R> {
     }
 
     /// The results alone, in job order; the first failure as the error.
-    pub fn into_results(self) -> Result<Vec<R>, String> {
+    pub fn into_results(self) -> Result<Vec<R>, Error> {
         match self.failure {
             Some(e) => Err(e),
             None => Ok(self.results.into_iter().map(|r| r.2).collect()),
@@ -113,7 +115,7 @@ pub fn run<R: Send>(
     let cpu_workers = plan.cpu_workers.max(1);
     let queue = Mutex::new((0..n).collect::<std::collections::VecDeque<usize>>());
     let results: Mutex<Vec<(usize, Worker, R)>> = Mutex::new(Vec::with_capacity(n));
-    let failure: Mutex<Option<String>> = Mutex::new(None);
+    let failure: Mutex<Option<Error>> = Mutex::new(None);
     let stopped = AtomicBool::new(false);
     let gpu_refused: Mutex<Option<String>> = Mutex::new(None);
     // Seconds per job so far: (sum, count) per worker kind (0 CPU, 1 GPU).
@@ -152,7 +154,7 @@ pub fn run<R: Send>(
             }
             Job::Refused(why) if w == Worker::Gpu => {
                 queue.lock().unwrap().push_back(k);
-                *gpu_refused.lock().unwrap() = Some(why);
+                *gpu_refused.lock().unwrap() = Some(why.to_string());
                 return;
             }
             Job::Refused(e) | Job::Failed(e) => {
@@ -230,12 +232,12 @@ pub struct Budgets {
 /// The threads and memory of a CPU worker beside a GPU worker: the GPU worker's job gets `gpu_threads` (its host
 /// thread and the CPU's checks; at most all - 2), the CPU workers the rest; each worker's memory limit is `limit`
 /// less the other's need (bytes). Err: under 4 threads, or both needs over 90 % of the limit.
-pub fn split_budget(all_threads: usize, gpu_threads: usize, limit: f64, cpu_need: f64, gpu_need: f64) -> Result<Budgets, String> {
+pub fn split_budget(all_threads: usize, gpu_threads: usize, limit: f64, cpu_need: f64, gpu_need: f64) -> Result<Budgets, Error> {
     if all_threads < 4 {
-        return Err(format!("{all_threads} threads: too few to give the GPU worker its own"));
+        return Err(err!("{all_threads} threads: too few to give the GPU worker its own"));
     }
     if cpu_need + gpu_need > 0.9 * limit {
-        return Err(format!(
+        return Err(err!(
             "both trees at once need about {:.0} MB (CPU {:.0} + GPU {:.0}), over 90 % of the memory limit {:.0} MB",
             (cpu_need + gpu_need) / 1e6,
             cpu_need / 1e6,
@@ -338,7 +340,7 @@ mod tests {
             Worker::Gpu => {
                 gpu_jobs.fetch_add(1, Ordering::SeqCst);
                 asked.add();
-                Job::Refused(format!("job {k}: tiny ranges"))
+                Job::Refused(err!("job {k}: tiny ranges"))
             }
             Worker::Cpu => {
                 asked.reach(1);
@@ -375,7 +377,7 @@ mod tests {
     fn a_failure_or_a_cancel_stops_the_batch() {
         let never = AtomicBool::new(false);
         let out = run(100, plan(2, false), &never, |k, _| if k == 5 { Job::Failed("bad flop".into()) } else { Job::Done(k) }, |_| {});
-        assert_eq!(out.failure.as_deref(), Some("bad flop"));
+        assert_eq!(out.failure.unwrap().to_string(), "bad flop");
         assert!(out.stopped && out.results.len() < 100);
         // Cancelled mid-batch: the jobs done are kept, the rest never start.
         let cancel = AtomicBool::new(false);
@@ -390,7 +392,7 @@ mod tests {
         assert!(out.results.len() <= 11, "{} jobs after a cancel at the 10th", out.results.len());
         // A refusal from a CPU worker is a failure.
         let out = run(3, plan(1, false), &never, |_, _| Job::<()>::Refused("no".into()), |_| {});
-        assert_eq!(out.failure.as_deref(), Some("no"));
+        assert_eq!(out.failure.unwrap().to_string(), "no");
         // A stop keeps what is done.
         let out = run(10, plan(1, false), &never, |k, _| if k == 3 { Job::Stop } else { Job::Done(k) }, |_| {});
         assert!(out.stopped && out.failure.is_none());
@@ -415,7 +417,7 @@ mod tests {
         let b = split_budget(11, 2, 10e9, 2e9, 3e9).unwrap();
         assert_eq!((b.cpu_threads, b.gpu_threads, b.cpu_mb, b.gpu_mb), (9, 2, 7000.0, 8000.0));
         assert_eq!(split_budget(4, 9, 10e9, 1e9, 1e9).unwrap().gpu_threads, 2);
-        assert!(split_budget(3, 2, 10e9, 1e9, 1e9).unwrap_err().contains("3 threads"));
-        assert!(split_budget(11, 2, 10e9, 5e9, 4.5e9).unwrap_err().contains("over 90 %"));
+        assert!(split_budget(3, 2, 10e9, 1e9, 1e9).unwrap_err().to_string().contains("3 threads"));
+        assert!(split_budget(11, 2, 10e9, 5e9, 4.5e9).unwrap_err().to_string().contains("over 90 %"));
     }
 }

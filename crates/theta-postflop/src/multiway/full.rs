@@ -2,12 +2,14 @@
 //! 2-way solve, in the same form ([`FlopFull`]), so a record of three players is a record of two with a longer list. The games
 //! come built: nothing of a spot is set up here.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::solver::{values, values_both, Algorithm, Game, Mode};
 use super::tree::Node;
 use crate::realize::{FlopDevice, FlopFull, SolvedWith, StreetNode};
 
 /// A way to build a game.
-pub type Build<'a> = &'a dyn Fn() -> Result<Game, String>;
+pub type Build<'a> = &'a dyn Fn() -> Result<Game, Error>;
 
 pub struct ManyAsk<'a> {
     pub build: Build<'a>,
@@ -78,8 +80,8 @@ impl Game {
     }
 }
 
-pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
-    let build = |of: Build| -> Result<Game, String> {
+pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, Error> {
+    let build = |of: Build| -> Result<Game, Error> {
         let mut g = of()?;
         g.algorithm = a.algorithm;
         Ok(g)
@@ -89,7 +91,7 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
     let n = g.ctx.n;
     let pot = g.ctx.cfg.pot as f64 / g.ctx.cfg.chip as f64;
     let (lose, swing): (Vec<f64>, Vec<f64>) = match &a.worth {
-        Some(w) if w.len() != n => return Err(format!("what the pot is worth to {} players of {n}", w.len())),
+        Some(w) if w.len() != n => return Err(err!("what the pot is worth to {} players of {n}", w.len())),
         Some(w) => w.iter().map(|[lose, win]| (*lose, win - lose)).unzip(),
         None => (vec![0.0; n], vec![pot; n]),
     };
@@ -186,7 +188,7 @@ mod tests {
     /// Chips.
     struct Chips(f64);
     impl EndValue for Chips {
-        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
             Ok(end.stacks.iter().map(|&s| s as f64 / self.0).collect())
         }
         fn chip_ev(&self) -> bool {
@@ -197,7 +199,7 @@ mod tests {
     /// The prizes of a table by Malmuth-Harville.
     struct Prizes(Vec<f64>);
     impl EndValue for Prizes {
-        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
             Ok(theta_payout::equity::icm_with_busted(&end.stacks.iter().map(|&s| s as f64).collect::<Vec<_>>(), &self.0))
         }
         fn chip_ev(&self) -> bool {

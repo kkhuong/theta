@@ -11,6 +11,8 @@
 //! `NodeExtra` is taken apart field by field in the two functions below, without `..`: a new kind of attachment does
 //! not compile until it says how it behaves under a swap.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::rnr::Alt;
 use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
 use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
@@ -110,7 +112,7 @@ impl Game {
 
     /// Makes room for `extra` on the decision at `path` alone: the full tree is built first when the reduced one
     /// could not hold it (the module's comment).
-    pub(super) fn attach_at(&mut self, path: &str, extra: &NodeExtra) -> Result<(), String> {
+    pub(super) fn attach_at(&mut self, path: &str, extra: &NodeExtra) -> Result<(), Error> {
         if self.t.fast_iso {
             self.sync_isomorphic();
             self.t.fast_iso = false;
@@ -129,7 +131,7 @@ impl Game {
         }
         let at = self.walk_path(path)?;
         let Node::Action(a) = at.node else {
-            return Err(format!("{path} is not a decision"));
+            return Err(crate::tree::NoNode::NotADecision { path: path.into() }.into());
         };
         let stays = live_pairs(&at.board[self.t.root_cards..], &self.t.sym);
         let keeps = (0..6).filter(|&k| self.t.sym[k]).all(|k| stays[k] && self.t.suit_perm[a.player][k].as_ref().is_some_and(|q| same_under(extra, q)));
@@ -230,14 +232,14 @@ impl Game {
     /// Whether suit twins have one code in every 16-bit row of a flop or turn decision, as [`Game::tie_suit_twins`] leaves them: what a
     /// GPU solve of a reduced tree must give back. An error names the first decision where they part.
     #[cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
-    pub(crate) fn check_twin_codes(&self) -> Result<(), String> {
-        fn walk(twins: &TwinTable, n: &Node) -> Result<(), String> {
+    pub(crate) fn check_twin_codes(&self) -> Result<(), Error> {
+        fn walk(twins: &TwinTable, n: &Node) -> Result<(), Error> {
             match n {
                 Node::Action(a) => {
                     let Some(class) = twins.at(a.player, &a.board) else { return Ok(()) };
                     if a.packed.as_deref().is_some_and(|pk| !class.tied(&pk.regrets) || !class.tied(&pk.strat)) {
                         let on: String = a.board.iter().map(|&c| crate::cards::card_str(c)).collect();
-                        return Err(format!("suit twins came back with different 16-bit codes at a decision on {on}"));
+                        return Err(err!("suit twins came back with different 16-bit codes at a decision on {on}"));
                     }
                     a.children.iter().try_for_each(|c| walk(twins, c))
                 }
@@ -274,14 +276,14 @@ impl Game {
 
 impl Game {
     /// The game, or `check_deal`'s error.
-    pub(super) fn checked(self) -> Result<Game, String> {
+    pub(super) fn checked(self) -> Result<Game, Error> {
         self.check_deal().map(|()| self)
     }
 
     /// An error when every pair of hands shares a card: no deal exists and every value is 0 / 0 (as the multiway build
     /// refuses). `new` does not call it: theta-pio builds such trees as PioSOLVER does and answers "undefined".
     /// Stops at the first pair that can be dealt, so only ranges of a few combos are walked at length.
-    pub fn check_deal(&self) -> Result<(), String> {
+    pub fn check_deal(&self) -> Result<(), Error> {
         let [x, y] = &self.t.hands;
         if x.iter().any(|&(a, b)| y.iter().any(|&(c, d)| a != c && a != d && b != c && b != d)) {
             return Ok(());

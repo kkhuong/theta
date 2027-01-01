@@ -3,6 +3,8 @@
 //! next, when a street or the hand ends, and every terminal's investments and folds. Amounts in units (hundredths of
 //! a chip).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::super::multi::{RNode3, RefGame3};
 use crate::multiway::tree::{Act, TreeConfig};
 
@@ -128,7 +130,7 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     out
 }
 
-pub fn check(cfg: &TreeConfig, rg: &RefGame3) -> Result<(), String> {
+pub fn check(cfg: &TreeConfig, rg: &RefGame3) -> Result<(), Error> {
     let n = cfg.stacks.len();
     street(
         cfg,
@@ -149,27 +151,27 @@ pub fn check(cfg: &TreeConfig, rg: &RefGame3) -> Result<(), String> {
     )
 }
 
-fn terminal(rg: &RefGame3, ni: usize, s: &S, line: &str) -> Result<(), String> {
+fn terminal(rg: &RefGame3, ni: usize, s: &S, line: &str) -> Result<(), Error> {
     let inv: Vec<i64> = s.before.iter().zip(&s.street).map(|(a, b)| a + b).collect();
     match &rg.nodes[ni] {
         RNode3::Term { key } if key.invested == inv && key.folded == s.folded => Ok(()),
-        RNode3::Term { key } => Err(format!(
+        RNode3::Term { key } => Err(err!(
             "line '{line}': the hand ends with {:?} in, folds {:?}; expected {inv:?}, {:?}",
             key.invested, key.folded, s.folded
         )),
-        _ => Err(format!("line '{line}': the hand should end")),
+        _ => Err(err!("line '{line}': the hand should end")),
     }
 }
 
-fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<(), String> {
+fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<(), Error> {
     if s.cards == 5 {
         return terminal(rg, ni, &s, line);
     }
     let RNode3::Chance { cards } = &rg.nodes[ni] else {
-        return Err(format!("line '{line}': a card should come"));
+        return Err(err!("line '{line}': a card should come"));
     };
     if cards.len() != 52 - s.cards {
-        return Err(format!(
+        return Err(err!(
             "line '{line}': {} cards can come, expected {}",
             cards.len(),
             52 - s.cards
@@ -194,7 +196,7 @@ fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<
 }
 
 /// A street starts (nothing bet on it yet).
-fn street(cfg: &TreeConfig, rg: &RefGame3, ni: usize, mut s: S, line: &str) -> Result<(), String> {
+fn street(cfg: &TreeConfig, rg: &RefGame3, ni: usize, mut s: S, line: &str) -> Result<(), Error> {
     let n = cfg.stacks.len();
     let able: Vec<bool> = (0..n)
         .map(|p| !s.folded[p] && left(cfg, &s, p) > 0)
@@ -217,13 +219,13 @@ fn act(
     s: S,
     p: usize,
     line: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let n = cfg.stacks.len();
     let RNode3::Act { player, kids, .. } = &rg.nodes[ni] else {
-        return Err(format!("line '{line}': player {p} should act"));
+        return Err(err!("line '{line}': player {p} should act"));
     };
     if *player != p {
-        return Err(format!("line '{line}': player {player} acts, expected {p}"));
+        return Err(err!("line '{line}': player {player} acts, expected {p}"));
     }
     let high = *s.street.iter().max().unwrap();
     let mut want: Vec<Act> = vec![];
@@ -238,7 +240,7 @@ fn act(
         want.extend(totals(cfg, &s, p).into_iter().map(Act::Bet));
     }
     if rg.actions[ni] != want {
-        return Err(format!(
+        return Err(err!(
             "line '{line}': player {p} is offered {:?}, the documented rules give {want:?}",
             rg.actions[ni]
         ));

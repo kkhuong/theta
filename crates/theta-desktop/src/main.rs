@@ -141,7 +141,7 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
             Ok(dir) => reveal(&dir),
             Err(error) => bridge::send(
                 &window,
-                serde_json::json!({"type": "error", "message": error}),
+                serde_json::json!({"type": "error", "message": error.to_string()}),
             ),
         },
         // Quit asks the page as closing the window does.

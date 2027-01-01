@@ -8,6 +8,8 @@
 
 mod common;
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use common::{Money, Play, Referee, Rng};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
@@ -136,7 +138,7 @@ fn nodelock(g: &mut Game, seed: u64) -> bool {
     g.lock_strategy("r:0", &row, Some(&mask)).is_ok()
 }
 
-fn check(seed: u64) -> Result<(), String> {
+fn check(seed: u64) -> Result<(), Error> {
     let Case { mut text, game: mut g, money, storage } = case(seed);
     // Low memory: a nodelock before the first iteration panics (`audit_known_wrong.rs`).
     if !matches!(storage, Storage::Bits16 | Storage::LowMemory) && nodelock(&mut g, seed) {
@@ -161,13 +163,13 @@ fn check(seed: u64) -> Result<(), String> {
     let hand_tol = if storage == Storage::Compact { 1.5e-3 } else { 2e-4 };
     for p in 0..2 {
         if (ev[p] - ev_g[p]).abs() > tol * scale[p] {
-            return Err(format!("{text}\n  EV of {p}: engine {} referee {}", ev_g[p], ev[p]));
+            return Err(err!("{text}\n  EV of {p}: engine {} referee {}", ev_g[p], ev[p]));
         }
         if (gains[p] - gains_g[p]).abs() > tol * scale[p] {
-            return Err(format!("{text}\n  best-response gain of {p}: engine {} referee {}", gains_g[p], gains[p]));
+            return Err(err!("{text}\n  best-response gain of {p}: engine {} referee {}", gains_g[p], gains[p]));
         }
         if gains[p] < -tol * scale[p] {
-            return Err(format!("{text}\n  a best response that loses: {gains:?}"));
+            return Err(err!("{text}\n  a best response that loses: {gains:?}"));
         }
         // Per hand, not only the mean.
         let mine = g.hand_evs_fast(p);
@@ -175,18 +177,18 @@ fn check(seed: u64) -> Result<(), String> {
         for (h, &c) in referee.hands[p].iter().enumerate() {
             let m: f64 = referee.hands[1 - p].iter().zip(&referee.weights[1 - p]).filter(|(o, _)| o.0 != c.0 && o.0 != c.1 && o.1 != c.0 && o.1 != c.1).map(|(_, w)| w).sum();
             if m > 0.0 && (mine[h] - theirs[h] / m).abs() > hand_tol * scale[p] {
-                return Err(format!("{text}\n  hand {h} {c:?} of {p}: engine {} referee {}", mine[h], theirs[h] / m));
+                return Err(err!("{text}\n  hand {h} {c:?} of {p}: engine {} referee {}", mine[h], theirs[h] / m));
             }
         }
     }
     if money.icm.is_none() && money.rake.0 == 0.0 && (ev[0] + ev[1] - money.pot).abs() > 1e-4 * money.pot {
-        return Err(format!("{text}\n  EVs {ev:?} do not add to the pot"));
+        return Err(err!("{text}\n  EVs {ev:?} do not add to the pot"));
     }
     // Converging on the game the referee plays (a nodelocked or last-iterate game more slowly).
     let late: f64 = gains.iter().sum();
     let floor = 0.03 * (scale[0] + scale[1]);
     if late > floor && late > 0.5 * early {
-        return Err(format!("{text}\n  gains {early} after 4 iterations, still {late} after 120"));
+        return Err(err!("{text}\n  gains {early} after 4 iterations, still {late} after 120"));
     }
     Ok(())
 }
@@ -196,7 +198,7 @@ fn check(seed: u64) -> Result<(), String> {
 fn random_options_agree_with_the_referee() {
     let n: u64 = std::env::var("THETA_SOUP").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
     let from: u64 = std::env::var("THETA_SOUP_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-    let failures: Vec<String> = (from..from + n).filter_map(|s| std::panic::catch_unwind(|| check(s)).unwrap_or_else(|_| Err(format!("{}\n  panics", case(s).text))).err()).collect();
+    let failures: Vec<String> = (from..from + n).filter_map(|s| std::panic::catch_unwind(|| check(s)).unwrap_or_else(|_| Err(err!("{}\n  panics", case(s).text))).err().map(|e| e.to_string())).collect();
     assert!(failures.is_empty(), "{} of {n}:\n{}", failures.len(), failures.join("\n"));
 }
 

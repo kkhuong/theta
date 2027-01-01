@@ -8,6 +8,7 @@
 //! gpu_check::all_kernels("river-16bit", &|| game16("Ks 7d 2c 5h 9s"), 200, Bar::Reference(&|| other_rounding()), &[]);
 //! ```
 
+use theta_runtime::error::Error;
 use crate::tree::Node;
 use crate::Game;
 
@@ -35,7 +36,7 @@ pub(crate) enum Bar<'a> {
 }
 
 /// A kernel a check runs: (name, run `iters` iterations of the game on it and write back).
-pub(crate) type Kernel = (&'static str, fn(&mut Game, u32) -> Result<(), String>);
+pub(crate) type Kernel = (&'static str, fn(&mut Game, u32) -> Result<(), Error>);
 
 /// The GPU's gap to the CPU on one class and kernel.
 #[derive(Clone, Debug)]
@@ -153,7 +154,7 @@ pub(crate) fn all_kernels(class: &str, make: &dyn Fn() -> Game, iters: u32, bar:
     for k in kernels() {
         match gpu_vs_cpu(class, make, &mut cpu, reference.as_ref(), iters, k, bar) {
             Ok(gap) => out.push((k.0, gap)),
-            Err(e) if refused.iter().any(|&(name, why)| name == k.0 && e.contains(why)) => {
+            Err(e) if refused.iter().any(|&(name, why)| name == k.0 && e.to_string().contains(why)) => {
                 eprintln!("{class} on {}: refused as expected ({e})", k.0)
             }
             Err(e) => panic!("{class} on {}: {e}", k.0),
@@ -165,7 +166,7 @@ pub(crate) fn all_kernels(class: &str, make: &dyn Fn() -> Game, iters: u32, bar:
 /// One kernel against a CPU solve already run (`cpu`, `iters` iterations of `make()`; `reference`: the second CPU
 /// solve of `Bar::Reference`). Err: the kernel refused the game (its reason). Panics when the GPU is outside the bar
 /// or a locked / frozen row changed.
-pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, reference: Option<&Game>, iters: u32, k: Kernel, bar: Bar) -> Result<Gap, String> {
+pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, reference: Option<&Game>, iters: u32, k: Kernel, bar: Bar) -> Result<Gap, Error> {
     let (name, run) = k;
     let mut g = make();
     // As the CPU's `iterate` and every GPU's set-up: unparked, then the pending restart of the averages.
@@ -594,7 +595,7 @@ mod tests {
     }
 
     /// The CPU posing as a GPU kernel that solves with a wrong payoff table ([`ERROR`]).
-    fn wrong_table(g: &mut Game, iters: u32) -> Result<(), String> {
+    fn wrong_table(g: &mut Game, iters: u32) -> Result<(), Error> {
         use crate::payoff::TerminalKind::Showdown;
         let good = g.payoff.clone().unwrap();
         let (kind, x) = ERROR.with(|e| e.get());

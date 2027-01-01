@@ -17,6 +17,8 @@
 //! when the unit fits `ncap`, the prefetched rows `li < wrows`), private arrays (`codes`, `buf`, `sb` of `amax * hpt`
 //! entries, read for `a < na <= amax`), the sweep's chunks (`i < ns`, chunk `< tg`, group `< ng`).
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use super::{
     BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LEAVES, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT,
 };
@@ -61,8 +63,8 @@ pub(crate) struct Lens {
 
 /// Every index the kernel computes from `plan` (with `bun`, the shape `s`, the buffers `lens`) is in range: the
 /// condition of the unchecked launch. The error names the first violation.
-pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens: Lens) -> Result<(), String> {
-    let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
+pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens: Lens) -> Result<(), Error> {
+    let fail = |what: String| Err(err!("the subtree kernel's bounds: {what}"));
     let maxh = plan.maxh;
     let n = [plan.n[0] as usize, plan.n[1] as usize];
     let cl = 2 * maxh + 52;
@@ -143,7 +145,7 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
             match kind {
                 ACTION | CHANCE => {
                     if kind == ACTION {
-                        decision(plan, s, g, na, n, lens).map_err(|e| format!("the subtree kernel's bounds: {}: {e}", at()))?;
+                        decision(plan, s, g, na, n, lens).context(format_args!("the subtree kernel's bounds: {}", at()))?;
                     }
                     // `keep_of` reads a row's scale for the bit, whatever the node.
                     if kind == CHANCE && g.kp & R8 != 0 {
@@ -294,33 +296,33 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
 }
 
 /// A decision's rows as `keep_of`, `den_of` / `strat_of`, the update and the encoders read and write them.
-fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: Lens) -> Result<(), String> {
+fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: Lens) -> Result<(), Error> {
     let p = ((g.kp >> 8) & 15) as usize;
     if p > 1 || na == 0 || na > plan.amax {
-        return Err(format!("player {p}, {na} actions (amax {})", plan.amax));
+        return Err(err!("player {p}, {na} actions (amax {})", plan.amax));
     }
     let np = n[p];
     let (roff, aux) = (g.roff as usize, g.aux as usize);
     if g.kp & R8 != 0 {
         // An 8-bit row: byte `2 roff + a k + j` (j < k kept hands) of the word array, its scale and kept-hands table.
         if !s.r8 || aux >= plan.sc8.len() || aux >= plan.lo8.len() || aux >= lens.sc8 {
-            return Err(format!("8-bit row {aux} of {} scales (shape r8 {})", plan.sc8.len(), s.r8));
+            return Err(err!("8-bit row {aux} of {} scales (shape r8 {})", plan.sc8.len(), s.r8));
         }
         let lo = plan.lo8[aux];
         let k = if lo == u32::MAX {
             np
         } else {
             let lo = lo as usize;
-            let Some(&k) = plan.lt8.get(lo) else { return Err(format!("kept-hands table {lo} of {}", plan.lt8.len())) };
-            let idx = plan.lt8.get(lo + 1..lo + 1 + np).ok_or_else(|| format!("kept-hands table {lo} + {np} of {}", plan.lt8.len()))?;
+            let Some(&k) = plan.lt8.get(lo) else { return Err(err!("kept-hands table {lo} of {}", plan.lt8.len())) };
+            let idx = plan.lt8.get(lo + 1..lo + 1 + np).ok_or_else(|| err!("kept-hands table {lo} + {np} of {}", plan.lt8.len()))?;
             if k as usize > np || idx.iter().any(|&j| j != u32::MAX && j >= k) {
-                return Err(format!("kept-hands table {lo}: {k} kept of {np}, or an index >= {k}"));
+                return Err(err!("kept-hands table {lo}: {k} kept of {np}, or an index >= {k}"));
             }
             k as usize
         };
         let words16 = if s.metal_layout { lens.fp8 } else { 2 * lens.fp8 };
         if roff + (na * k).div_ceil(2) > words16 {
-            return Err(format!("8-bit row at word {roff}: {na} x {k} codes past {} words", lens.fp8));
+            return Err(err!("8-bit row at word {roff}: {na} x {k} codes past {} words", lens.fp8));
         }
         if g.kp & LOCK != 0 {
             return Err("a lock on an 8-bit row".into());
@@ -330,7 +332,7 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
     if s.r16 {
         // A 16-bit row: one word per entry, both scales at `2 aux`, `2 aux + 1`.
         if aux >= plan.sc16.len() || roff + na * np > lens.fp8.min(plan.fp16_len) {
-            return Err(format!("16-bit row {aux} of {} at {roff} + {na} x {np} of {} words", plan.sc16.len(), plan.fp16_len));
+            return Err(err!("16-bit row {aux} of {} at {roff} + {na} x {np} of {} words", plan.sc16.len(), plan.fp16_len));
         }
         if g.kp & LOCK != 0 {
             return Err("a lock on a 16-bit row".into());
@@ -338,10 +340,10 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
         return Ok(());
     }
     if roff + na * np > lens.regrets || (!plan.li && roff + na * np > lens.ssum) {
-        return Err(format!("row {roff} + {na} x {np} of {} entries ({} sums)", lens.regrets, lens.ssum));
+        return Err(err!("row {roff} + {na} x {np} of {} entries ({} sums)", lens.regrets, lens.ssum));
     }
     if g.kp & LOCK != 0 && (!s.locks || aux + np * (1 + na) > plan.lk.len()) {
-        return Err(format!("lock entry {aux} + {np} x {} of {} (shape locks {})", 1 + na, plan.lk.len(), s.locks));
+        return Err(err!("lock entry {aux} + {np} x {} of {} (shape locks {})", 1 + na, plan.lk.len(), s.locks));
     }
     Ok(())
 }
@@ -352,12 +354,12 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
 /// each entry's suit pair `(e >> 8) & 255` < `PERM_ROWS` (7: the six swaps and a dead-card river's identity) picks
 /// `perm[(ct * PERM_ROWS + pair) * maxh + h]`, each entry < maxh, and its card
 /// `e >> 16` < 52. A full tree (no `orb`, no `mir`) reads none of them.
-fn mirrors(plan: &Plan) -> Result<(), String> {
+fn mirrors(plan: &Plan) -> Result<(), Error> {
     if plan.orb.is_empty() && plan.mir.is_empty() {
         return Ok(());
     }
     let maxh = plan.maxh;
-    let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
+    let fail = |what: String| Err(err!("the subtree kernel's bounds: {what}"));
     let perm_ok =
         plan.perm.len() >= 2 * PERM_ROWS * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
     let twins = |(i, &x): (usize, &u32)| {

@@ -2,6 +2,7 @@
 //! loops it was made from do, and holds its rules. `app`, `many` and `play` below are those loops as they stood on 2026-12-28
 //! (theta-study's `run_solver_loop`, `multiway::run::run`, theta-play's `solve_settled`), without what is around them.
 
+use theta_runtime::error::Error;
 use std::time::{Duration, Instant};
 
 use theta_postflop::check_timing::{CheckPlan, CheckTiming};
@@ -62,16 +63,16 @@ impl Tape {
 }
 
 impl Solve for Tape {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.done
     }
-    fn iterate(&mut self, n: u64, then_check: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, then_check: bool) -> Result<(), Error> {
         assert!(n > 0);
         self.step(n - self.short as u64, then_check);
         if self.fails_at.is_some_and(|f| self.done >= f) { Err("the device is gone".into()) } else { Ok(()) }
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
         Ok(self.now())
     }
     fn frequencies(&mut self, settle: &Settle) -> Option<Vec<Vec<f64>>> {
@@ -80,7 +81,7 @@ impl Solve for Tape {
     fn next_change(&self, from: u64) -> Option<u64> {
         self.unlocks.iter().copied().filter(|&u| u >= from).min()
     }
-    fn change(&mut self) -> Result<(), String> {
+    fn change(&mut self) -> Result<(), Error> {
         self.lifts += 1;
         Ok(())
     }
@@ -343,7 +344,7 @@ fn flat(pct: f64) -> Tape {
     Tape { pct: vec![pct], lifted: vec![pct], freq: vec![0.5], ..Tape::default() }
 }
 
-fn run(t: &mut Tape, l: &Limits) -> Result<(u64, Why, f64), String> {
+fn run(t: &mut Tape, l: &Limits) -> Result<(u64, Why, f64), Error> {
     solve(t, l, &mut Settle::new(SettleConfig::OFF)).map(|e| (e.iterations, e.why, e.reached))
 }
 
@@ -444,7 +445,7 @@ fn a_number_that_is_none_is_an_error() {
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for (cap, target) in [(100, Some(1.0)), (100, None), (0, Some(1.0))] {
             let mut t = flat(bad);
-            assert!(run(&mut t, &Limits::new(cap, target, Grid::Multiples(10))).unwrap_err().contains("not a finite number"));
+            assert!(run(&mut t, &Limits::new(cap, target, Grid::Multiples(10))).unwrap_err().to_string().contains("not a finite number"));
             assert_eq!(t.measured.len(), 1, "at the first check");
         }
     }
@@ -458,6 +459,6 @@ fn a_fault_ends_the_run_at_once() {
     assert_eq!(run(&mut t, &l), Err("the device is gone".into()));
     assert_eq!((t.done, t.measured), (30, vec![10, 20]));
     let mut t = Tape { short: true, ..flat(0.5) };
-    assert!(run(&mut t, &l).unwrap_err().contains("at iteration 9 where 10 was asked for"));
+    assert!(run(&mut t, &l).unwrap_err().to_string().contains("at iteration 9 where 10 was asked for"));
     assert!(t.measured.is_empty());
 }

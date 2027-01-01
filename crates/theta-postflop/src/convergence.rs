@@ -51,6 +51,8 @@
 //! Safe code only. A classification sorts a few dozen numbers: nothing next to the exploitability walk of a check.
 
 // `ln` / `exp` pinned (jmath, fdlibm): the same stop decisions on every OS (2026-12-18).
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use theta_runtime::jmath::{exp, ln};
 
 /// One exploitability check of a solve.
@@ -356,14 +358,14 @@ impl GuardConfig {
     }
 
     /// `on` / `grace` as a call gives them (None: the mode's default).
-    pub fn with(last_iterate: bool, on: Option<bool>, grace: Option<f64>) -> Result<Self, String> {
+    pub fn with(last_iterate: bool, on: Option<bool>, grace: Option<f64>) -> Result<Self, Error> {
         let mut c = Self::for_last_iterate(last_iterate);
         if let Some(o) = on {
             c.on = o;
         }
         if let Some(g) = grace {
             if !(g.is_finite() && (0.0..=10.0).contains(&g)) {
-                return Err(format!("spike_grace {g}: a share of the limit from 0 to 10 (0.25: a quarter more)"));
+                return Err(err!("spike_grace {g}: a share of the limit from 0 to 10 (0.25: a quarter more)"));
             }
             c.grace = g;
         }

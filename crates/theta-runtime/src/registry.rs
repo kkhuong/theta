@@ -139,6 +139,11 @@ fn never<V>(_: &V) -> bool {
 }
 
 impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<K, V> {
+    /// The lock. A panic of whoever held it is that call's error, not every later one's.
+    fn held(&self) -> std::sync::MutexGuard<'_, Inner<K, V>> {
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// A dropping registry: entries over a limit are dropped.
     pub fn new(name: &'static str, limits: Limits) -> Self {
         Registry {
@@ -194,7 +199,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
         K: Borrow<Q>,
     {
         let (found, gone) = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.held();
             let gone = self.expire(&mut inner, None);
             inner.tick += 1;
             let tick = inner.tick;
@@ -214,21 +219,21 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     where
         K: Borrow<Q>,
     {
-        self.inner.lock().unwrap().map.get(k).map(|e| e.value.clone())
+        self.held().map.get(k).map(|e| e.value.clone())
     }
 
     pub fn contains<Q: ?Sized + Hash + Eq>(&self, k: &Q) -> bool
     where
         K: Borrow<Q>,
     {
-        self.inner.lock().unwrap().map.contains_key(k)
+        self.held().map.contains_key(k)
     }
 
     /// Puts `v` under `k` (holding `bytes` in memory), replacing and returning what was there; then the
     /// limits are enforced (never on `k` itself).
     pub fn insert(&self, k: K, v: V, bytes: u64) -> Option<V> {
         let (old, gone) = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.held();
             inner.tick += 1;
             let tick = inner.tick;
             let old = inner.map.insert(k.clone(), Entry { value: v, bytes, used: Instant::now(), tick }).map(|e| e.value);
@@ -243,7 +248,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     /// for cheap values (a lock, a small record).
     pub fn get_or_insert_with(&self, k: K, make: impl FnOnce() -> (V, u64)) -> V {
         let (v, gone) = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.held();
             inner.tick += 1;
             let tick = inner.tick;
             let v = match inner.map.get_mut(&k) {
@@ -270,7 +275,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     where
         K: Borrow<Q>,
     {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.held();
         if let Some(e) = inner.map.get_mut(k) {
             let spilled = self.spill && e.bytes > 0 && bytes == 0;
             e.bytes = bytes;
@@ -284,20 +289,20 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     where
         K: Borrow<Q>,
     {
-        let v = self.inner.lock().unwrap().map.remove(k).map(|e| e.value);
+        let v = self.held().map.remove(k).map(|e| e.value);
         v
     }
 
     /// Removes every entry; returns their keys.
     pub fn clear(&self) -> Vec<K> {
-        let all: Vec<(K, Entry<V>)> = self.inner.lock().unwrap().map.drain().collect();
+        let all: Vec<(K, Entry<V>)> = self.held().map.drain().collect();
         all.into_iter().map(|(k, _)| k).collect()
     }
 
     /// Keeps the entries for which `keep` is true.
     pub fn retain(&self, mut keep: impl FnMut(&K, &V) -> bool) {
         let gone: Vec<Entry<V>> = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.held();
             let keys: Vec<K> = inner.map.iter().filter(|(k, e)| !keep(k, &e.value)).map(|(k, _)| k.clone()).collect();
             keys.iter().filter_map(|k| inner.map.remove(k)).collect()
         };
@@ -305,11 +310,11 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     }
 
     pub fn keys(&self) -> Vec<K> {
-        self.inner.lock().unwrap().map.keys().cloned().collect()
+        self.held().map.keys().cloned().collect()
     }
 
     pub fn len(&self) -> usize {
-        self.inner.lock().unwrap().map.len()
+        self.held().map.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -318,7 +323,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
 
     /// Bytes held in memory by all entries.
     pub fn resident_bytes(&self) -> u64 {
-        self.inner.lock().unwrap().map.values().map(|e| e.bytes).sum()
+        self.held().map.values().map(|e| e.bytes).sum()
     }
 
     /// A spilling registry over its `max_bytes`: the entries to move out of memory, least recently used
@@ -332,7 +337,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
         if max == 0 {
             return vec![];
         }
-        let inner = self.inner.lock().unwrap();
+        let inner = self.held();
         let mut total: u64 = inner.map.values().map(|e| e.bytes).sum();
         if total <= max {
             return vec![];
@@ -358,7 +363,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     /// Expires idle entries and enforces the limits now.
     pub fn sweep_now(&self) {
         let gone = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.held();
             self.expire(&mut inner, None)
         };
         drop(gone);
@@ -398,7 +403,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
 
 impl<K: Eq + Hash + Clone + Send + Sync + 'static, V: Clone + Send + Sync + 'static> Managed for Registry<K, V> {
     fn stats(&self) -> Stats {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.held();
         Stats {
             name: self.name,
             entries: inner.map.len(),

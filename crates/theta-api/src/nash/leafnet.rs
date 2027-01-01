@@ -222,7 +222,7 @@ fn warnings(net: &str, fingerprint: Option<&str>, model: &EquityModel, players: 
 /// Names the net in an answer (`leaf_net`) and adds its warnings; `settings`: the hand's file's.
 pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, value: &mut Value, text: &mut String) {
     // A .theta file's own list; HRC's words where there is no list.
-    let valued = theta_save::inputs::Inputs::among(settings).and_then(|list| match list {
+    let valued = theta_save::inputs::Inputs::among(settings).map_err(String::from).and_then(|list| match list {
         Some(list) => Ok(list.flop_values().map(Valued::of_the_list)),
         None => Valued::by_hrcs_words(settings),
     });

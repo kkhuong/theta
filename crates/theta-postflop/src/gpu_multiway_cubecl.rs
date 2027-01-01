@@ -21,6 +21,8 @@
 //!   per-group table (`tab`) stays in device memory and is published to the cube with `sync_storage`.
 //! - No early `return`s: every unit reaches every barrier.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use cubecl::prelude::*;
 
 use crate::gpu_df_cube::{df_add, df_from, df_mul, df_mulf, df_value, Df};
@@ -1587,9 +1589,9 @@ type RankTable = (Vec<u32>, Vec<u32>, Vec<u32>);
 /// table's kind (segment entries plus y). Returns the table, each (context, player)'s base in it, and `gstr` with each
 /// group's row in the high half. The shared plan's `rank` (the Metal kernel's) has no card 52, whose positions pass its 8
 /// bits: Metal searches there, while here one load beats a search (measured on NVIDIA).
-fn rank_table(p: &Plan3) -> Result<RankTable, String> {
+fn rank_table(p: &Plan3) -> Result<RankTable, Error> {
     if p.tabg + 53 > 0xFFFF {
-        return Err(format!("the 3-way terminal table has {} entries a kind, above 16 bits", p.tabg));
+        return Err(err!("the 3-way terminal table has {} entries a kind, above 16 bits", p.tabg));
     }
     let mut gstr: Vec<u32> = p.gstr.iter().map(|&s| s as u32).collect();
     let (mut rank, mut base) = (vec![], Vec::with_capacity(p.ctxs.len()));
@@ -1603,7 +1605,7 @@ fn rank_table(p: &Plan3) -> Result<RankTable, String> {
                 *g |= (rows.partition_point(|r| r < g) as u32) << 16;
             }
             let b = rank.len();
-            base.push(u32::try_from(b).map_err(|_| "the 3-way rank table passes 2^32 entries".to_string())?);
+            base.push(u32::try_from(b).map_err(|_| "the 3-way rank table passes 2^32 entries")?);
             rank.resize(b + rows.len() * 53, 0);
             let first = p.sego[c.segoff as usize];
             for y in 0..53usize {
@@ -1707,7 +1709,7 @@ pub struct GpuMultiwayCubecl {
 
 impl GpuMultiwayCubecl {
     /// Flatten `game` onto `client`'s device from its current regrets, strategy sums and iteration count.
-    pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
+    pub fn new(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, Error> {
         // As the Metal solver reads it: a number, 0 off, anything else (or unset) on.
         let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::with_options(client, game, df)
@@ -1715,21 +1717,21 @@ impl GpuMultiwayCubecl {
 
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
-    pub fn with_options(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
+    pub fn with_options(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, Error> {
         if let Some(why) = df.then(|| crate::gpu_df_cube::df_refusal(&client)).flatten() {
-            return Err(why);
+            return Err(Error::new(why));
         }
         Self::build(client, game, df)
     }
 
     /// `new` on a client whose double-float the caller has already probed (`gpu_df_cube::df_refusal`; the router does
     /// once per process).
-    pub(crate) fn new_probed(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, String> {
+    pub(crate) fn new_probed(client: Client, game: &Game) -> Result<GpuMultiwayCubecl, Error> {
         let df = theta_runtime::environment::GPU3_DF.or(true);
         Self::build(client, game, df)
     }
 
-    fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
+    fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, Error> {
         Ok(cubecl_memory::once_more(&client, || Self::on(client.clone(), game, df, plan::build(game)?))?)
     }
 
@@ -1933,7 +1935,7 @@ impl GpuMultiwayCubecl {
             }
             sync(&self.client)?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
-                return Err(format!("CubeCL: {INJECTED}").into());
+                return Err(err!("CubeCL: {INJECTED}").into());
             }
             match root {
                 Some((at, n)) => {
@@ -1951,7 +1953,7 @@ impl GpuMultiwayCubecl {
 
     /// `count` iterations (each: three traverser passes, as the CPU's `Game::iterate`), then waits for them. After an
     /// error the state is not to be used.
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         if count == 0 {
             return Ok(());
         }
@@ -1966,7 +1968,7 @@ impl GpuMultiwayCubecl {
 
     /// Each player's EV under the average strategies and best-response gain against the others' (the CPU's
     /// `exploitability`, from the GPU's f32 values; `norm[p]` = `Game::norm(p)`).
-    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    pub fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
         let ev = self.mode_values(1)?;
         let br = self.mode_values(2)?;
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
@@ -1976,7 +1978,7 @@ impl GpuMultiwayCubecl {
     }
 
     /// The root value rows (net, `Ctx::add_back`) of every traverser under `mode` (1 average strategy, 2 best response).
-    pub fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
+    pub fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], Error> {
         let mut out: [Vec<f32>; 3] = Default::default();
         for trav in 0..3u32 {
             // `run` returns the root's row, checked written.
@@ -1988,7 +1990,7 @@ impl GpuMultiwayCubecl {
     /// One terminal's values for traverser `trav` under the given reaches (tests and kernel timing): the terminal at
     /// `list[at]` (an entry of a `term` range of the plan) gets the three rows, then the terminal kernel runs on it
     /// alone. Overwrites the reach rows the terminal shares with its ancestors (call `iterate` only on a new solver).
-    pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Result<Vec<f32>, String> {
+    pub fn eval_terminal(&mut self, at: u32, trav: u32, reach: [&[f32]; 3]) -> Result<Vec<f32>, Error> {
         let v = self.plan.list[at as usize] as usize;
         assert!(self.plan.kind[v] == plan::TERM, "list entry {at} is not a terminal");
         for (q, row) in reach.iter().enumerate() {
@@ -2013,7 +2015,7 @@ impl GpuMultiwayCubecl {
     }
 
     /// Take `game`'s nodelocks again (`plan::Solver3::relock`): the next iteration matches every decision.
-    pub fn relock(&mut self, game: &Game) -> Result<(), String> {
+    pub fn relock(&mut self, game: &Game) -> Result<(), Error> {
         self.plan.locks = plan::locks_again(game, &self.plan)?;
         if !self.plan.locks.is_empty() {
             self.b.locks = no_panic(|| Ok(up_f32(&self.client, &self.plan.locks.table)))?;
@@ -2023,7 +2025,7 @@ impl GpuMultiwayCubecl {
     }
 
     /// Copy the device's regrets, strategy sums and iteration count back into `game` (the game it was built from).
-    pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    pub fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         crate::gpu_fault::copy_back()?;
         let len = self.plan.state_len as usize;
         let (r, s) = no_panic(|| {
@@ -2054,7 +2056,7 @@ struct Enc<'a> {
     pmq0: u32,
     profile: Option<&'a mut Profile>,
     /// A profiling wait's error: `run` returns it.
-    failed: Option<String>,
+    failed: Option<Error>,
     /// The nodelocks' counter (with nodelocks), and what it must read (`locks::expected`).
     proof: Option<&'a Buf>,
     expected: u32,
@@ -2380,23 +2382,23 @@ impl plan::Solver3 for GpuMultiwayCubecl {
     fn most_per_call(&self) -> u32 {
         u32::MAX
     }
-    fn iterate(&mut self, count: u32) -> Result<(), String> {
+    fn iterate(&mut self, count: u32) -> Result<(), Error> {
         GpuMultiwayCubecl::iterate(self, count)
     }
-    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
         GpuMultiwayCubecl::exploitability(self, game, norm)
     }
-    fn relock(&mut self, game: &Game) -> Result<(), String> {
+    fn relock(&mut self, game: &Game) -> Result<(), Error> {
         GpuMultiwayCubecl::relock(self, game)
     }
-    fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         GpuMultiwayCubecl::write_back(self, game)
     }
 }
 
 /// Solve `game` on `client`'s device up to `iterations` in total (from its own count), then write the state back
 /// (the shared `gpu_multiway_plan::solve_to` on this backend). Refused games return the reason.
-pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), String> {
+pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), Error> {
     let mut g = GpuMultiwayCubecl::new(client, game)?;
     plan::solve_to(&mut g, game, iterations)
 }
@@ -2633,17 +2635,17 @@ mod tests {
                 s.iterate(2).unwrap();
                 inject(Some((0, fault)));
                 let e = s.iterate(1).unwrap_err();
-                assert!(e.contains("injected") || e.contains("never written"), "{name} {fault:?}: {e}");
+                assert!(e.to_string().contains("injected") || e.to_string().contains("never written"), "{name} {fault:?}: {e}");
                 inject(Some((1, fault)));
                 let e = s.exploitability(&g, &norm).unwrap_err();
-                assert!(e.contains("injected") || e.contains("never written"), "{name} {fault:?}: {e}");
+                assert!(e.to_string().contains("injected") || e.to_string().contains("never written"), "{name} {fault:?}: {e}");
                 assert_eq!(inject(None), None);
             }
             let mut s = GpuMultiwayCubecl::new(c.clone(), &g).unwrap();
             s.iterate(1).unwrap();
             let mut h = river_growing().game(false);
             inject(Some((0, CopyBack)));
-            assert!(s.write_back(&mut h).unwrap_err().contains("injected"), "{name}");
+            assert!(s.write_back(&mut h).unwrap_err().to_string().contains("injected"), "{name}");
             assert!(s.write_back(&mut h).is_ok());
             eprintln!("CubeCL {name}: failed steps are errors");
         }

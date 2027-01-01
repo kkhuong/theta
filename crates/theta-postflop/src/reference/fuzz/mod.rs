@@ -68,7 +68,7 @@ impl Report {
                 .push(format!("[{name}] {} (difference {diff:.3e}, bar {bar:.3e})", text()));
         }
     }
-    pub fn fail(&mut self, name: &str, text: String) {
+    pub fn fail(&mut self, name: &str, text: impl std::fmt::Display) {
         self.bad.push(format!("[{name}] {text}"));
     }
     /// The names of the checks that failed.
