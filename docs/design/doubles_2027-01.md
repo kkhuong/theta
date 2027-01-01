@@ -134,7 +134,7 @@ The crate answers as Pio does, command by command, and was checked against Pio a
 
 The checked variants that the unsafe gate asks for (postflop/arena_checked.rs, sweep.rs `showdown_into_checked`, the `*_ref` and `*_unguarded` of fp8.rs,
 simd.rs and tree.rs), the references and brute-force judges, `icm_by_place_classic`, the 1-player-at-a-time forms of lanes (lanes.rs beside sweep.rs, mtt_de
-`on_field_lanes` beside `on_field`), the Metal and CubeCL kernels themselves, the walks of the Monte Carlo solver with and without their index (`walk_one`, `walk_one_ix` in preflop/mc.rs), and the Java ports as long as HRC's mode is there. Each has a test that
+`on_field_lanes` beside `on_field`), the Metal and CubeCL kernels themselves, the walks of the Monte Carlo solver with and without their index (`walk_one`, `walk_one_ix` in preflop/mc.rs), and the Java ports of what HRC does right. Each has a test that
 compares it with its twin; they are in the counts (`copied` in `scripts/repeats_counts.txt`) and are not worked off.
 
 ## Order

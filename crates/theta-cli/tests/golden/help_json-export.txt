@@ -21,6 +21,6 @@ Options:
       --pretty                 Pretty-print the JSON
       --board <BOARD>          Board cards, for decisions after the flop
       --format <FORMAT>        json: the archive; text: HRC's plain-text list of the preflop ranges [default: json] [possible values: json, text]
-      --display <DISPLAY>      The unit of the EVs of a tournament hand (HRC mode: always table equity) [default: table_equity] [possible values: table_equity, regular_prizes]
+      --display <DISPLAY>      The unit of the EVs of a tournament hand [default: table_equity] [possible values: table_equity, regular_prizes]
   -h, --help                   Print help
 --- stderr

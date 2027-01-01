@@ -97,9 +97,9 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
 }
 
 /// The matchup table of each list of folded ranges.
-fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F], compat: Compat) -> Result<Vec<Arc<Vec<f64>>>, String> {
+fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F]) -> Result<Vec<Arc<Vec<f64>>>, String> {
     let board = bunch::BoardTable::get()?;
-    let results = two_way(compat);
+    let results = two_way();
     Ok(on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
@@ -148,7 +148,7 @@ impl Solver {
 
     /// Who folded on the way to each showdown, their tables still to be made ([`Self::refresh_bunching`]).
     pub(super) fn set_folders(&mut self) -> Result<(), String> {
-        let (bunching, compat) = (self.bunching, self.setup.compat);
+        let bunching = self.bunching;
         let folders: Vec<Option<Folders>> = (0..self.nodes.len())
             .map(|i| {
                 if bunching == Bunching::Folded {
@@ -177,7 +177,7 @@ impl Solver {
                         folders,
                         folds: Vec::new(),
                         table: Arc::new(Vec::new()),
-                        plain: two_way(compat),
+                        plain: two_way(),
                         weight: [vec![0.0; N], vec![0.0; N]],
                         total: 0.0,
                     };
@@ -187,7 +187,7 @@ impl Solver {
                     }
                     end.bunch = Some(Box::new(b));
                 }
-                _ if had => end.rebuild_two_way(compat)?,
+                _ if had => end.rebuild_two_way()?,
                 _ => {}
             }
         }
@@ -214,7 +214,7 @@ impl Solver {
         if jobs.is_empty() {
             return Ok(());
         }
-        let built = built_tables(&jobs, self.setup.compat)?;
+        let built = built_tables(&jobs)?;
         for (index, j) in ends {
             if let NodeKind::End(End { bunch: Some(b), .. }) = &mut self.nodes[index].kind {
                 b.table = Arc::clone(&built[j]);
@@ -299,7 +299,6 @@ impl Solver {
     /// the last refresh, on [`crate::resources::threads`] threads (each table on one thread, so the
     /// numbers do not depend on the thread count).
     fn refresh_tables(&mut self) -> Result<(), String> {
-        let compat = self.setup.compat;
         // Ends with the same folders (the same fold actions on the way) share one table: one job per folder
         // set, then every end of the set takes the result.
         let mut jobs: Vec<(Folders, Vec<Hands>)> = Vec::new();
@@ -336,7 +335,7 @@ impl Solver {
             return Ok(());
         }
         let folds: Vec<&Vec<Hands>> = jobs.iter().map(|j| &j.1).collect();
-        let built = built_tables(&folds, compat)?;
+        let built = built_tables(&folds)?;
         for (index, j) in ends {
             let NodeKind::End(end) = &mut self.nodes[index].kind else {
                 unreachable!()
@@ -344,7 +343,7 @@ impl Solver {
             let b = end.bunch.as_mut().expect("job for a bunched end");
             b.folds.clone_from(&jobs[j].1);
             b.table = Arc::clone(&built[j]);
-            end.rebuild_two_way(compat)?;
+            end.rebuild_two_way()?;
         }
         Ok(())
     }

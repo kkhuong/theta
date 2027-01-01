@@ -293,7 +293,6 @@ export interface Arguments {
       type: "leafnet";
     };
     rng_state?: Array<number>;
-    rules?: "fixed" | "hrc";
     runouts?: number;
     sampling?: "plain" | "explore" | "pruned";
     save?: string;
@@ -901,7 +900,6 @@ export interface Arguments {
     pot: number;
     prune?: boolean;
     rake?: { cap?: number; fraction: number; type?: "no_flop_no_drop" | "gg_network" | "full"; };
-    rules?: "fixed" | "hrc";
     runout_bets?: Array<Record<string, unknown>> | Record<string, unknown>;
     save?: string;
     save_precision?: "f32" | "strategy16";
@@ -1066,7 +1064,6 @@ export interface Arguments {
     pot: number;
     rake?: { cap?: number; fraction?: number; };
     round_to?: number;
-    rules?: "fixed" | "hrc";
     save?: string;
     save_precision?: "f32" | "strategy16";
     save_settings?: Record<string, unknown>;
@@ -3260,7 +3257,6 @@ export interface Answers {
       caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
       chip_unit: number;
       effective_stack: number;
-      mode: string;
       payoffs: { model: string; };
       players: number;
       pot: number;
@@ -3914,7 +3910,6 @@ export interface Answers {
       caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
       chip_unit: number;
       effective_stack: number;
-      mode: string;
       payoffs: { model: string; };
       players: number;
       pot: number;

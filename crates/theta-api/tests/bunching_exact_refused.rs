@@ -2,7 +2,6 @@
 //! method's answer, and everything kept of it, is the cheap method's. The tests take turns: they set the environment of their process.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 
 mod cfr_inside;
 
@@ -19,7 +18,6 @@ static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn why_explains_the_method_that_was_solved() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let td = theta_runtime::tempdir::TempDir::new("exact-refused-why");
-    compat::set(Compat::Fixed);
     let spot = |handle: &str, more: Value| {
         let mut a = json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 300, "oop_range": "AK,88,QJs", "ip_range": "KQ,66,JTs", "bets": {"river": {"bet": "75,a"}},
             "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}, "threads": 2, "device": "cpu", "cache": false, "handle": handle});
@@ -65,7 +63,6 @@ fn a_refused_exact_is_kept_as_what_was_solved() {
     let td = theta_runtime::tempdir::TempDir::new("exact-refused");
     std::env::set_var("THETA_CACHE", "on");
     std::env::set_var("THETA_CACHE_DIR", td.path().join("cache"));
-    compat::set(Compat::Fixed);
     let ev = |r: &Value| r["game_value"]["oop"].as_f64().unwrap_or_else(|| panic!("{r}"));
     for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
         let spot = |more: Value| {

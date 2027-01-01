@@ -174,7 +174,7 @@ fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dy
             if name.is_empty() || name.encode_utf16().count() > 100 {
                 return Err(if name.is_empty() { "Enter a name." } else { "Name is too long." }.into());
             }
-            let at = organize::new_folder(root, selected.as_ref(), name, structures)?;
+            let at = organize::new_folder(root, selected.as_ref(), name)?;
             done.extra.push(("created", json!(at.text())));
         }
         "add" => {
@@ -246,10 +246,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                         let count = organize::import_ranges(root, &read(from)?).map_err(|e| format!("Failed to import ranges from file:\n{from} ({e})"))?;
                         Done {
                             changed: true,
-                            // HRC names "Custom/Imported" whatever the folder is called.
-                            note: if theta_preflop::compat::hrc() {
-                                format!("{count} ranges were successfully imported into the Custom/Imported category.")
-                            } else {
+                            note: {
                                 let folder = root.folders.last().and_then(|f| f.name.clone()).unwrap_or_default();
                                 format!("{count} ranges were successfully imported into the Custom/{folder} category.")
                             },
@@ -257,8 +254,8 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                         }
                     }
                     // A range on the clipboard is pasted as "Copied Range" (`aE.e()` tries that first).
-                    "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t, theta_preflop::compat::mode()).is_some()) => {
-                        let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default(), theta_preflop::compat::mode()).expect("just parsed");
+                    "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t).is_some()) => {
+                        let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default()).expect("just parsed");
                         let selected = a.selected.as_deref().map(Address::parse).transpose()?;
                         let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_preflop::range::format_range(&range)) };
                         let at = organize::add_item(root, selected.as_ref(), item, false)?;
@@ -266,7 +263,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                     }
                     _ => act(root, &a, false, &|a| {
                         let text = a.range.as_deref().ok_or("add needs `range`")?;
-                        let range = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("not a valid range")?;
+                        let range = theta_preflop::range::parse_range(text).ok_or("not a valid range")?;
                         Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
                     })?,
                 };
@@ -304,7 +301,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                             s.set_name("New Structure");
                         }
                         // The editor files a copy (`StructureManagerEditor.b(StructureFolder, int, TournamentStructure)`).
-                        <StructureFolder as Folder>::copy_item(&s)
+                        s.filed()
                     })?,
                 };
                 Ok((done.changed, done))

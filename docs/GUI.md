@@ -552,7 +552,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Default / Fast, remembered on this device;
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),
-  About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
+  About (version, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`, model `app/js/playmodel.js`; redesigned 2026-12-18 from the approved design
   boards Play, PlaySetup and PhonePlay): Play vs theta, in the redesign's palette (navy `#00175A`, blue `#006FCF`,
   white panels on `#F4F4F4`; actions keep the action colours). Blinds are written one way everywhere: `100/200(200)`

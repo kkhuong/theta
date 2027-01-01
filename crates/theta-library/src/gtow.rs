@@ -52,10 +52,10 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
                 }
             }
         }
-        if let Some(part) = theta_preflop::range_warn::unread(hand, theta_preflop::compat::mode()) {
+        if let Some(part) = theta_preflop::range_warn::unread(hand) {
             return Err(theta_runtime::fault::said::range_part(&part).text(format!("not a hand or range: {hand:?}")));
         }
-        let classes = parse_range(hand, theta_preflop::compat::mode())
+        let classes = parse_range(hand)
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {

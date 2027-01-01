@@ -67,7 +67,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
     match &p.range {
         Value::String(t) => {
             let refused = |e: String| {
-                let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
+                let part = theta_preflop::range_warn::unread(t);
                 theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
             };
             Ok(Range::parse(t).map_err(refused)?.0)
@@ -82,7 +82,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
 
 /// How finely the chips of a call with these amounts are counted: as it says, or as a new hand's.
 pub(super) fn counted(call: &Call, given: &[(String, f64)]) -> Result<Grain, String> {
-    let new = || Ok(theta_study::equity::grain_of(given, call.blinds()?.big_if_named(), theta_preflop::compat::mode()));
+    let new = || Ok(theta_study::equity::grain_of(given, call.blinds()?.big_if_named()));
     call.parts_of_a_chip.map_or_else(new, Ok)
 }
 
@@ -238,7 +238,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_grain(grain);
     // (Who pays the ante is the list's to say, by `blinds`: the hand that is valued is made from it.)
     setup.moving_button = call.moving_button.unwrap_or(false);
     model.check_stacks(&setup, &|at| match seat.iter().position(|&s| s == at) {
@@ -301,11 +301,10 @@ pub(super) mod tests {
     /// Every amount says how finely the hand is counted; but a rake's cap of a million chips and more, which is no cap.
     #[test]
     fn every_amount_is_looked_at() {
-        // (In Theta's own mode: HRC's counts hundredths whatever the amounts.)
         let finer = |more: Value| {
             let c = typed(more);
             let looked_at = amounts(&c, &c.equity().unwrap()).unwrap();
-            theta_study::equity::grain_of(&looked_at, None, theta_preflop::compat::Compat::Fixed) != Grain::ONE
+            theta_study::equity::grain_of(&looked_at, None) != Grain::ONE
         };
         let capped = |cap: f64| json!({"fraction": 0.05, "cap": cap});
         let raised = |big: f64| json!({"equity": {"model": "fgs", "payouts": [5, 3], "next_level": {"at_depth": 1, "big_blind": big, "small_blind": 1, "ante": 1}}});

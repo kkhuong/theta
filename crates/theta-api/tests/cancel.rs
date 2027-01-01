@@ -337,7 +337,7 @@ fn a_sampling_that_is_watched_deals_what_a_plain_one_deals() {
     assert!(plain["nodes"] == watched["nodes"], "the strategies are others");
 }
 
-/// A best size that is stopped ranks only flops it has at every size, and says that it was stopped: a size nobody measured lost "0.000 a hand".
+/// A best size that is stopped ranks only flops it has at every size, and says that it was stopped.
 #[test]
 fn a_stopped_best_size_ranks_what_it_measured() {
     let spot = json!({"pot": 10, "stack": 10, "ante": 0, "oop_range": "AA,KK,AK", "ip_range": "QQ,JJ,AK", "accuracy": 5, "max_iterations": 25, "bets": {"turn": {"bet": ""}, "river": {"bet": ""}}});

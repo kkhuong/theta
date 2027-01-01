@@ -85,7 +85,7 @@ pub(super) fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
     }
     if !classes.is_empty() {
         let text = classes.join(", ");
-        let range = theta_preflop::range::parse_whole(&text, theta_preflop::compat::mode())?;
+        let range = theta_preflop::range::parse_whole(&text)?;
         let table = combos();
         for (combo, weight) in out.iter_mut().enumerate() {
             *weight += f64::from(range[table.class[combo] as usize]);
@@ -202,9 +202,9 @@ enum TypedAbstraction {
 }
 
 impl TryFrom<TypedAbstraction> for AbstractionArg {
-    type Error = String;
+    type Error = theta_runtime::error::Error;
 
-    fn try_from(typed: TypedAbstraction) -> Result<AbstractionArg, String> {
+    fn try_from(typed: TypedAbstraction) -> Result<AbstractionArg, Self::Error> {
         let text = match typed {
             TypedAbstraction::Size(n) => return Ok(AbstractionArg::Sizes([n; 3])),
             TypedAbstraction::Sizes(sizes) => return Ok(AbstractionArg::Sizes(sizes)),
@@ -226,7 +226,7 @@ impl TryFrom<TypedAbstraction> for AbstractionArg {
         }
         match parts.each_ref().map(|p| p.parse()) {
             [Ok(flop), Ok(turn), Ok(river)] => Ok(AbstractionArg::Sizes([flop, turn, river])),
-            _ => Err(format!("unknown abstraction \"{text}\": default, classes, a number of buckets, or with a subtree {}", KINDS.join(", "))),
+            _ => Err(theta_runtime::err!("unknown abstraction \"{text}\": default, classes, a number of buckets, or with a subtree {}", KINDS.join(", "))),
         }
     }
 }
@@ -319,10 +319,6 @@ pub struct NashArgs {
     pub(super) ante: Option<f64>,
     #[serde(default)]
     pub(super) ante_type: Option<AnteKind>,
-    /// This program's, or the call is refused (`theta_study::rules`).
-    #[serde(default, deserialize_with = "theta_study::rules::held_to")]
-    #[allow(dead_code)]
-    pub(super) rules: (),
     /// How finely the hand is counted, where the call says it.
     #[serde(default, deserialize_with = "theta_study::equity::parts_given")]
     pub(super) parts_of_a_chip: Option<theta_preflop::grain::Grain>,
@@ -369,7 +365,7 @@ pub struct NashArgs {
     #[serde(default)]
     pub(super) max_active: Option<usize>,
     /// Enumerated engine: the bunching effect (the folded players' hands leave the deck); default
-    /// `folded`, `none` in HRC mode (`theta_preflop::bunching`).
+    /// `folded` (`theta_preflop::bunching`).
     #[serde(default)]
     pub(super) bunching: Option<BunchingArg>,
     #[serde(default)]

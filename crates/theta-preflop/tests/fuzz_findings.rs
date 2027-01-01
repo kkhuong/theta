@@ -67,7 +67,7 @@ fn no_raise_below_the_bet() {
 /// blind instead of those that check. Two players left, so the values follow from the strategies alone.
 #[test]
 fn a_checked_pot_is_played_by_the_hands_that_check() {
-    use theta_preflop::{compat::Compat, preflop};
+    use theta_preflop::preflop;
     let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..Default::default() });
     let mut s = solver(hand(&[10.0, 10.0]), &rules, CheckNode::Plain);
     s.iterate(40).unwrap();
@@ -81,7 +81,7 @@ fn a_checked_pot_is_played_by_the_hands_that_check() {
     for h in [0usize, 30, 90, 168] {
         let (mut v, mut w) = (0.0, 0.0);
         for (o, share) in checks.iter().enumerate() {
-            let m = preflop::matchup(h, o, Compat::Fixed);
+            let m = preflop::matchup(h, o);
             for (k, f) in [m.tie, m.win, m.lose].into_iter().enumerate() {
                 v += f * share * end.equity[0][k];
                 w += f * share;

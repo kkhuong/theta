@@ -19,10 +19,6 @@ fn list(more: Value) -> Inputs {
     Inputs::of_call(&call(more.clone())).unwrap_or_else(|e| panic!("{more}: {e}"))
 }
 
-fn rules() -> &'static str {
-    if theta_preflop::compat::mode().is_hrc() { "hrc" } else { "fixed" }
-}
-
 /// Both lists by their fields, so that a difference is named; and a file gives it back, through its text.
 fn same(what: &str, ours: &Inputs, by_hand: &Value) {
     let v = json!(ours);
@@ -40,7 +36,7 @@ fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
     let none = json!({"bet": [], "raise": [], "reraise": [], "donk": null, "allin": false});
     let river = json!({"bet": [33.0, 75.0], "raise": [60.0], "reraise": [], "donk": null, "allin": false}); // (The streets of the board on.)
     same("nothing more", &list(json!({})), &json!({
-        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": rules(), "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
+        "version": 1, "poker_game": "holdem", "betting": "no_limit", "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
         "tree": {"board": "Kh9h5d2d3c", "pot": 100.0, "stacks": [200.0, 200.0], "bets": [[none, none, river], [none, none, river]], "bets_and_raises_per_street": 4, "allin_threshold": 0.0, "allin_commit": [0.0, 0.0, 0.0],
             "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "runout_rules": []},
         "hands": [[[1.0, "QdQc"]], [[0.5, "JdJc"]]], "rake": null, "payoffs": null, "bunching": null,
@@ -125,7 +121,7 @@ fn one_thing_wrong_is_enough() {
     let refused = |at: &str, x: Value| {
         let mut v = json!(icm)["payoffs"].clone();
         *v.pointer_mut(at).unwrap() = x;
-        hand_of(&serde_json::from_value::<Table>(v).unwrap(), icm.blinds().unwrap(), theta_preflop::compat::mode()).err()
+        hand_of(&serde_json::from_value::<Table>(v).unwrap(), icm.blinds().unwrap()).err()
     };
     assert_eq!(refused("/seats", json!([1, 0])), None);
     for (at, x) in [("/seats", json!([0, 0])), ("/seats", json!([0, 3])), ("/behind/2", json!(-1)), ("/stacks/2", json!(-1)), ("/behind", json!([200, 200]))] {
@@ -143,15 +139,13 @@ fn one_thing_wrong_is_enough() {
     }
 }
 
-/// A third of a chip has a list under prizes, whose table is counted in hundredths; the rules are asked where they change what is paid; and another game has
-/// another fingerprint. (A call that leaves the method of bunching to the solve: `tests/list_of_a_call_fixed.rs`.)
+/// A third of a chip has a list under prizes, whose table is counted in hundredths; and another game has another fingerprint. (A call that leaves the method of bunching to the solve: `tests/list_of_a_call.rs`.)
 #[test]
 fn the_list_of_a_call_alone() {
     let third = 100.0 / 3.0;
     let icm = list(json!({"stack": third, "pot": 20, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [third, third], "other_stacks": [70]}}));
     assert_eq!(json!(icm)["tree"]["stacks"], json!([third, third]));
     let chips = list(json!({}));
-    assert_eq!((icm.rules_of_payoffs(), chips.rules_of_payoffs()), (Some(rules()), None));
     let other = list(json!({"pot": 101}));
     let of = |l: &Inputs| l.fingerprint(&l.game(Default::default()).unwrap());
     assert!(of(&chips).len() == 64 && of(&chips) != of(&other) && of(&chips) == of(&chips), "{}", of(&chips));

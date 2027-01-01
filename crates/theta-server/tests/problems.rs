@@ -106,7 +106,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("oop_range", json!("KhKs:abc")),
             "range_text",
             "oop_range",
-            "has no hands",
+            "neither Pio nor HRC notation",
         ),
         (
             "postflop_solve",

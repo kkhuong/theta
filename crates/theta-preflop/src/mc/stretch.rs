@@ -33,7 +33,14 @@ struct Dealing {
 impl Stretch {
     /// `total` deals on `threads` threads from `seed`, or (`threads` None) on one from the hand's own generator.
     pub fn new(total: u64, threads: Option<usize>, seed: u64) -> Stretch {
-        Stretch { total, dealt: 0, threads, seed, gpu: None, cpu: None }
+        Stretch {
+            total,
+            dealt: 0,
+            threads,
+            seed,
+            gpu: None,
+            cpu: None,
+        }
     }
 
     /// The deals still to come.
@@ -67,17 +74,25 @@ impl McSolver {
     /// its own generator (`Rng::for_worker(seed, t)`, `seed` from [`Self::run_seed`]: a later
     /// run on the same hand draws new numbers, a first one keeps its seed).
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
-        self.deal_on_cpu(&mut Stretch::new(iterations, Some(threads), seed), iterations);
+        self.deal_on_cpu(
+            &mut Stretch::new(iterations, Some(threads), seed),
+            iterations,
+        );
     }
 
     /// The next `deals` deals of `stretch` (no more than are left of it) on the CPU.
     pub(super) fn deal_on_cpu(&mut self, stretch: &mut Stretch, deals: u64) {
         let deals = deals.min(stretch.left());
-        let (own, batch) = (stretch.threads.is_none(), deal_batch());
+        let (hands_own_generator, batch) = (stretch.threads.is_none(), deal_batch());
         self.prepare_runouts();
         if stretch.cpu.is_none() {
-            let threads = (stretch.threads.unwrap_or(1).max(1) as u64).min(stretch.left().div_ceil(batch).max(1));
-            stretch.cpu = Some(OnCpu { workers: (0..threads).map(|_| None).collect(), seed: self.run_seed(stretch.seed), ev_before: self.ev_sum.clone() });
+            let threads = (stretch.threads.unwrap_or(1).max(1) as u64)
+                .min(stretch.left().div_ceil(batch).max(1));
+            stretch.cpu = Some(OnCpu {
+                workers: (0..threads).map(|_| None).collect(),
+                seed: self.run_seed(stretch.seed),
+                ev_before: self.ev_sum.clone(),
+            });
         }
         let cpu = stretch.cpu.as_mut().expect("set above");
         let (this, seed, shared) = (&*self, cpu.seed, cpu.workers.len() > 1);
@@ -85,15 +100,22 @@ impl McSolver {
         let index = index.as_ref();
         let next = AtomicU64::new(0);
         // (A thread makes its own scratch space, so that no two write side by side in memory.)
-        let work = |t: usize, dealing: Option<Dealing>| {
-            let mut at = dealing.unwrap_or_else(|| this.dealing(if own { this.rng.clone() } else { Rng::for_worker(seed, t as u64) }, shared));
+        let work = |thread: usize, begun: Option<Dealing>| {
+            let mut dealing = begun.unwrap_or_else(|| {
+                let generator = if hands_own_generator {
+                    this.rng.clone()
+                } else {
+                    Rng::for_worker(seed, thread as u64)
+                };
+                this.dealing(generator, shared)
+            });
             loop {
                 let start = next.fetch_add(batch, Ordering::Relaxed);
                 if start >= deals {
-                    return at;
+                    return dealing;
                 }
                 for _ in start..(start + batch).min(deals) {
-                    this.iterate(index, &mut at.worker, &mut at.sums);
+                    this.iterate(index, &mut dealing.worker, &mut dealing.sums);
                 }
             }
         };
@@ -101,17 +123,30 @@ impl McSolver {
         let done: Vec<Dealing> = if shared {
             std::thread::scope(|scope| {
                 let work = &work;
-                let handles: Vec<_> = workers.into_iter().enumerate().map(|(t, w)| scope.spawn(move || work(t, w))).collect();
-                handles.into_iter().map(|h| h.join().expect("worker panicked")).collect()
+                let handles: Vec<_> = workers
+                    .into_iter()
+                    .enumerate()
+                    .map(|(thread, begun)| scope.spawn(move || work(thread, begun)))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| handle.join().expect("worker panicked"))
+                    .collect()
             })
         } else {
-            workers.into_iter().enumerate().map(|(t, w)| work(t, w)).collect()
+            workers
+                .into_iter()
+                .enumerate()
+                .map(|(thread, begun)| work(thread, begun))
+                .collect()
         };
         // From the sums since the stretch began: part by part they would be rounded at other places.
         for (player, total) in self.ev_sum.iter_mut().enumerate() {
-            *total = done.iter().fold(cpu.ev_before[player], |sum, d| sum + d.sums[player]);
+            *total = done.iter().fold(cpu.ev_before[player], |sum, dealing| {
+                sum + dealing.sums[player]
+            });
         }
-        if own {
+        if hands_own_generator {
             self.rng = done[0].worker.rng.clone();
         }
         cpu.workers = done.into_iter().map(Some).collect();
@@ -123,6 +158,16 @@ impl McSolver {
     fn dealing(&self, rng: Rng, shared: bool) -> Dealing {
         let n = self.setup.players();
         let runouts = self.runouts_for(&rng);
-        Dealing { worker: Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None }, sums: vec![0.0; n] }
+        Dealing {
+            worker: Worker {
+                rng,
+                shared,
+                buffer: vec![0.0; 1024],
+                hands: vec![0; n],
+                runouts,
+                spare: None,
+            },
+            sums: vec![0.0; n],
+        }
     }
 }

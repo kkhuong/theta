@@ -518,19 +518,7 @@ fn flop_roles(a: &Args, h: &Hand) -> Result<(&'static str, &'static str), String
 
 /// The folded players of a hand that saw the flop 2-way, as postflop_solve's `bunching`: theta's 8-max charts for the
 /// hand's preflop line, at the depth of the shorter of the two left. An error says why the charts know none of the folds.
-fn folded_charts(h: &Hand, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
-    if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
-}
-
-/// The spot's `bunching` where [`folded_charts`] has none: off, with the reason (an opened spot must not read as if the user
-/// had turned it off).
-fn none_said(why: &str) -> Value {
-    use crate::spots::bunching::{none_because, NOBODY};
-    if why == NOBODY { json!(NOBODY) } else { none_because(why) }
-}
-
-/// [`folded_charts`] in every mode.
-fn charts_of_line(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+fn folded_charts(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
     let n = pf.folded.len();
     if n == 2 {
         return Err("nobody folded");
@@ -563,6 +551,13 @@ fn charts_of_line(h: &Hand, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<V
         out["left_out"] = json!(left);
     }
     if crate::spots::bunching::charts_know(&out) { Ok(out) } else { Err(crate::spots::bunching::ONLY_UNKNOWN) }
+}
+
+/// The spot's `bunching` where [`folded_charts`] has none: off, with the reason (an opened spot must not read as if the user
+/// had turned it off).
+fn none_said(why: &str) -> Value {
+    use crate::spots::bunching::{none_because, NOBODY};
+    if why == NOBODY { json!(NOBODY) } else { none_because(why) }
 }
 
 
@@ -1430,7 +1425,7 @@ mod tests {
             let h = of_a_test(json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions}));
             let pf = preflop(&h);
             let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
-            charts_of_line(&h, &pf, (live[0], live[1]))
+            folded_charts(&h, &pf, (live[0], live[1]))
         };
         let (f, c, r) = ("fold", "call", "raise");
         let open = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, c, 120.0)]).unwrap();

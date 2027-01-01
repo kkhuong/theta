@@ -428,7 +428,7 @@ enum Command {
         /// json: the archive; text: HRC's plain-text list of the preflop ranges.
         #[arg(long, default_value = "json", value_parser = ["json", "text"])]
         format: String,
-        /// The unit of the EVs of a tournament hand (HRC mode: always table equity).
+        /// The unit of the EVs of a tournament hand.
         #[arg(long, default_value = "table_equity", value_parser = ["table_equity", "regular_prizes"])]
         display: String,
     },
@@ -1041,7 +1041,7 @@ struct NashArgs {
     /// main pot takes it, a walk included; raked with the pot). Not with the continuation model.
     #[arg(long)]
     splash: Option<f64>,
-    /// Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who
+    /// Enumerated engine: the bunching effect. folded (the default): the hands of the players who
     /// folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat.
     /// none: only the live hands leave the deck (HRC's model).
     #[arg(long, value_parser = ["none", "folded"])]
@@ -1956,10 +1956,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
-            let compat = theta_preflop::compat::name();
-            // The fixed behaviour is the default and goes unsaid in the text.
-            let text = if compat == "hrc" { format!("{version} (compatibility mode: hrc)") } else { version.to_string() };
-            Ok(theta_api::Output { json: json!({"version": version, "compat": compat}), text })
+            Ok(theta_api::Output { json: json!({"version": version}), text: version.to_string() })
         }
         Command::Update { action: UpdateAction::Check } => {
             let status = theta_update::updater()?.check()?;

@@ -130,8 +130,11 @@ fn a_file_says_who_can_win_which_pot() {
 }
 
 /// Final stacks of a call's end, `after` put in after the board by player, `hands` by player (the larger the better; 0: folded).
+/// (In hundredths of a chip.)
 fn end(call: &Value, after: &[f64], hands: &[u32]) -> theta_postflop::multiway::payoff::HandEnd {
-    let p = theta_api::postflop::multiway::parse(call).unwrap_or_else(|e| panic!("{e}: {call}"));
+    let mut call = call.clone();
+    call["parts_of_a_chip"] = json!(100);
+    let p = theta_api::postflop::multiway::parse(&call).unwrap_or_else(|e| panic!("{e}: {call}"));
     let units = |x: f64| (x * p.cfg.chip as f64).round() as i64;
     let key = theta_postflop::multiway::tree::EndKey { invested: after.iter().map(|&x| units(x)).collect(), folded: hands.iter().map(|&h| h == 0).collect() };
     let strength: Vec<Option<u32>> = hands.iter().map(|&h| (h > 0).then_some(h)).collect();
@@ -256,7 +259,7 @@ fn whole_hands_are_paid_as_the_preflop_engine_pays_them() {
         let start: Vec<i64> = (0..n).map(|_| if roll(2) == 0 { 5 + 5 * roll(60) as i64 } else { 500 + 5 * roll(2000) as i64 }).collect();
         let (kind, name) = [(AnteType::Regular, "regular"), (AnteType::BigBlindAnteFirst, "bb_ante_first"), (AnteType::BigBlindBlindFirst, "bb_blind_first")][roll(3)];
         let ante = [0, 15, 100][roll(3)];
-        let mut setup = HandSetup::new(start.clone(), 100, 50, ante).with_compat(theta_preflop::compat::Compat::Fixed);
+        let mut setup = HandSetup::new(start.clone(), 100, 50, ante);
         setup.ante_type = kind;
         let mut s = BettingState::new(&setup);
         // Up to four go on; all others fold what they posted.

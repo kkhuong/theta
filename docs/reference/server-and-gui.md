@@ -6,7 +6,6 @@
     target/release/theta-website http --addr 127.0.0.1:0    # any free port; the address is printed
     target/release/theta-website http --root ~/hands        # the one directory the server uses (default ~/theta)
     target/release/theta-website http --addr 0.0.0.0:8787 --allow-host solver.lan   # for other machines: read the warning it prints
-    target/release/theta-website http --compat hrc          # HRC mode: HRC's own bugs reproduced ("Known bugs and differences")
     target/release/theta-website mcp                        # MCP server on stdin/stdout (also confined to ~/theta, or --root DIR)
 
 **One directory.** The server reads and writes files in one directory only, its root: `~/theta`
@@ -239,8 +238,7 @@ elsewhere is answered 403):
 | `POST /api/fs/mkdir` `{"path"}` | creates the directory |
 | `POST /api/fs/remove` `{"path"}` | deletes a file inside `work`; 403 anywhere else |
 
-`GET /api/server` reports the server process: `version`, `compat` (`"fixed"` or `"hrc"`, the
-compatibility mode; the app's About shows it), `pid`, `cores`, `memory`
+`GET /api/server` reports the server process: `version`, `pid`, `cores`, `memory`
 (`process`, `total`, `available` in bytes, null where the system does not tell; Linux, macOS,
 FreeBSD and Windows do) and `live` (`count` and `bytes` of the live sessions, whose trees are part of
 `memory.process`, and the limits `max_sessions` and `idle_seconds`). The GUI's memory monitor

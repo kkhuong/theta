@@ -109,9 +109,6 @@ fn log_limit(batch: u64, decisions: u64, stride: u64) -> u64 {
 impl McSolver {
     /// Why this solver's deals cannot run on the GPU (`None`: they can, as far as the plan's own limits).
     pub fn gpu_refusal(&self) -> Option<String> {
-        if self.setup.compat.is_hrc() {
-            return Some("HRC's compatibility mode".into());
-        }
         if self.dealer.is_some() {
             return Some(
                 "a calculation that starts after the flop (ranges and a given board)".into(),
@@ -193,14 +190,14 @@ impl McSolver {
             class = class.with_extra(LOCKED);
         }
         let why = self.gpu_refusal().map(outside).or(call);
-        let mut d = g::decide(requested, &class, self.setup.compat, why)?;
+        let mut d = g::decide(requested, &class, why)?;
         if d.choice.uses_gpu() {
             match self.start_gpu(d.strict) {
                 Ok(()) => {
                     let path = self.gpu.as_mut().expect("started");
                     path.unlocked_only = d.auto && !class.extras.iter().any(|e| e == LOCKED);
                 }
-                Err(why) => d = g::decide(requested, &class, self.setup.compat, Some(why))?,
+                Err(why) => d = g::decide(requested, &class, Some(why))?,
             }
         }
         let run = theta_runtime::device::RunDevice::of(&d);
@@ -251,7 +248,7 @@ impl McSolver {
 
     /// The deals of this hand from now on on the GPU (the decision is the caller's: `mc_gpu::decide`). `strict`
     /// (`gpu_only`): a GPU failure is then an error; otherwise the run goes on on the CPU from the failed batch
-    /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no
+    /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (what [`Self::gpu_refusal`] says), no
     /// device, no kernel in this build.
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
         self.start_gpu(strict).map_err(|why| {
@@ -264,7 +261,7 @@ impl McSolver {
 
     /// [`Self::use_gpu`] with the bare reason as the error.
     fn start_gpu(&mut self, strict: bool) -> Result<(), String> {
-        if let Some(why) = g::refusal(self.setup.compat) {
+        if let Some(why) = g::refusal() {
             return Err(why);
         }
         let plan = std::sync::Arc::new(self.gpu_plan().map_err(outside)?);
@@ -319,7 +316,7 @@ impl McSolver {
         match self.gpu_plan() {
             Ok(new) if unlocked_only && new.has_given() => {
                 let class = self.gpu_class();
-                let d = g::decide(theta_runtime::device::Wanted::Auto, &class, self.setup.compat, None)?;
+                let d = g::decide(theta_runtime::device::Wanted::Auto, &class, None)?;
                 if !d.choice.uses_gpu() {
                     let why = format!("nodelocks came in: {}", d.note.unwrap_or_default());
                     return self.leave_gpu(why).map(|()| None);
@@ -468,7 +465,7 @@ impl McSolver {
     /// The strategy the kernel plays for `class` at a nodelocked decision (`out`: one weight per action), as the CPU engine
     /// plays it now ([`Decision::current`], [`Self::sample`]), and whether the class is explored.
     fn given_row(&self, d: &Decision, class: usize, out: &mut [f64]) -> bool {
-        d.current(class, out, self.setup.compat);
+        d.current(class, out);
         if d.locks.iter().all(Option::is_some) {
             // What the locks leave open is the first action's: the sampler ends there.
             out[0] += (1.0 - out.iter().sum::<f64>()).max(0.0);
@@ -568,7 +565,7 @@ impl McSolver {
                 }
                 let (class, kind) = ((e[2] & 0xFFFF) as usize, e[2] >> 16);
                 if held && (d.store.target.is_some() || d.holds(class)) {
-                    d.current(class, &mut buffer[..n], self.setup.compat);
+                    d.current(class, &mut buffer[..n]);
                 }
                 let reach = if kind == 0 { 1.0 } else { 0.0 };
                 d.store

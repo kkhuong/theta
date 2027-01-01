@@ -5,43 +5,30 @@
 //! give the same. Nothing here says the queries suit a real tracker database.
 
 use serde_json::{json, Value};
+use theta_runtime::recordings::Cases;
 
 #[test]
 fn tracker_import_matches_hrc() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/tracker.json");
-    let cases: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let (mut queries, mut hands) = (0, 0);
-    for case in cases.as_array().unwrap() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/tracker.json");
+    let answers = Cases::read(path).check(|case, want| {
         let out = theta_api::call("tracker_import", &case["args"]).unwrap().json;
-        if let Some(sql) = case.get("sql") {
-            queries += 1;
-            assert_eq!(&out["sql"], sql, "{}", case["args"]);
-            continue;
+        if want.get("sql").is_some() {
+            return json!({"sql": out["sql"]});
         }
-        let hrc = &case["hrc"];
-        assert!(hrc["throws"].is_null());
-        assert_eq!(out["log"], hrc["log"]);
-        let expected = hrc["hands"].as_array().unwrap();
-        let got = out["hands"].as_array().unwrap();
-        assert_eq!(expected.len(), got.len());
-        for (i, (want, have)) in expected.iter().zip(got).enumerate() {
-            hands += 1;
-            let dates = &out["dates"][i];
-            let stacks: Vec<i64> =
-                have["players"].as_array().unwrap().iter().map(|p| (p["stack"].as_f64().unwrap() * 100.0).round() as i64).collect();
-            let t = &want["tournament"];
+        let hand = |(hand, dates): (&Value, &Value)| {
+            let t = &hand["tournament"];
+            let stacks: Vec<i64> = hand["players"].as_array().unwrap().iter().map(|p| (p["stack"].as_f64().unwrap() * 100.0).round() as i64).collect();
             // (Winamax: table, hand of the table, time. HRC keeps the time, which hands of two tables can share.)
-            let id = have["id"].as_str().map(|id| if have["site"] == "winamax" { id.rsplit('-').next().unwrap_or(id) } else { id });
-            assert_eq!(
-                json!([want["id"], want["date"], t["id"], t["first"], t["last"], want["stacks"]]),
-                json!([id, dates["date"], have["tournament"]["id"], dates["first"], dates["last"], stacks]),
-                "hand {i}"
-            );
-            assert_eq!(t["buyIn"].as_f64(), have["tournament"]["buy_in"].as_f64(), "hand {i}");
-            assert_eq!(t["fee"].as_f64(), have["tournament"]["fee"].as_f64(), "hand {i}");
-            assert_eq!(t["runners"].as_i64(), have["tournament"]["entrants"].as_i64(), "hand {i}");
-            assert_eq!(want["hero"].as_i64().unwrap(), have["hero"].as_i64().unwrap_or(-1), "hand {i}");
-        }
-    }
+            let id = hand["id"].as_str().map(|id| if hand["site"] == "winamax" { id.rsplit('-').next().unwrap_or(id) } else { id });
+            json!({
+                "id": id, "date": dates["date"], "stacks": stacks, "hero": hand["hero"].as_i64().unwrap_or(-1),
+                "tournament": {"id": t["id"], "first": dates["first"], "last": dates["last"], "buyIn": t["buy_in"], "fee": t["fee"], "runners": t["entrants"]},
+            })
+        };
+        let hands: Vec<Value> = out["hands"].as_array().unwrap().iter().zip(out["dates"].as_array().unwrap()).map(hand).collect();
+        json!({"hands": hands, "log": out["log"], "throws": null})
+    });
+    let hands: usize = answers.iter().filter_map(|a| a["hands"].as_array()).map(Vec::len).sum();
+    let queries = answers.iter().filter(|a| a["sql"].is_string()).count();
     assert!(queries >= 14 && hands >= 12, "{queries} queries, {hands} hands");
 }

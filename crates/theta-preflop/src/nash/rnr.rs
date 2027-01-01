@@ -312,7 +312,7 @@ mod tests {
 
     fn solver(algorithm: AlgorithmKind) -> Solver {
         // Heads-up 6bb: the small blind can complete, so he decides twice on a line.
-        let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 1_000).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 1_000);
         let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..SimpleRules::default() });
         Solver::with_rules(setup, EquityModel::ChipEv { rake: None }, 3, algorithm, &rules, CheckRules::default()).unwrap()
     }
@@ -399,7 +399,7 @@ mod tests {
     /// player folds. (Until 2026-12-25 they were the mixture's.)
     #[test]
     fn the_readout_knows_what_each_type_folds() {
-        let setup = HandSetup::new(vec![120_000; 4], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Fixed);
+        let setup = HandSetup::new(vec![120_000; 4], 10_000, 5_000, 0);
         let mut s = Solver::with_rules(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay, &TreeRules::PushFold, CheckRules::default()).unwrap();
         s.set_bunching(crate::bunching::Bunching::Folded).unwrap();
         let read = reads(&s, 0);

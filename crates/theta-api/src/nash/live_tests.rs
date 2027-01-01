@@ -316,7 +316,7 @@ fn arguments_and_limits() {
     set_limits(before);
 }
 
-/// Amounts that no count of the chips holds (a seventh of a chip), HRC's mode included: both engines' sessions say so in every result, as `nash` does, and `nash`
+/// Amounts that no count of the chips holds (a seventh of a chip): both engines' sessions say so in every result, as `nash` does, and `nash`
 /// also about the next level of FGS.
 #[test]
 fn a_session_says_which_amounts_were_rounded() {

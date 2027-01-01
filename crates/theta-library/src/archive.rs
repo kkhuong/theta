@@ -4,8 +4,7 @@
 //!
 //! - `settings.json`: the hand's settings as the save file has them;
 //! - `equity.json` (not for chip EV): the unit of the EVs, which is percent
-//!   of the table's equity before the hand (in fixed mode, see
-//!   [`theta_preflop::compat`], percent of the regular prizes when that is the
+//!   of the table's equity before the hand (percent of the regular prizes when that is the
 //!   display asked for), the factors that turn it into prize money and
 //!   percent of the regular prizes, each player's equity before the hand
 //!   and the bubble factors ([`theta_preflop::bubble`]);
@@ -14,12 +13,10 @@
 //!   leads to) and per hand the weight with which the player gets here,
 //!   how often each action is played and the EV of each action.
 //!
-//! HRC's bugs, kept in HRC mode only: the EVs of a hand that never gets to a
-//! decision are written as 0 (`Math.round` of NaN; fixed: `null`); the EVs are
-//! in percent of the table's equity whatever HRC displays (fixed: the display
-//! asked for, named in `equityUnit`); a decision after the flop without the
-//! board cards of its street becomes a file containing `null` (fixed: an
-//! error that says so).
+//! Three things differ from HRC's archive (docs/reference/hrc-differences.md, "JSON
+//! export"): the EVs of a hand that never gets to a decision are `null`, the unit of the
+//! EVs is the display asked for (named in `equityUnit`), and a decision after the flop
+//! without the board cards of its street is an error.
 //!
 //! [`nodes`] is the dialog's choice of decisions, with its filter for
 //! lines played too rarely; [`files`] writes the archive's entries and
@@ -34,7 +31,6 @@ use crate::structure::stream_sum;
 use theta_preflop::positions::hrc_names;
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
 use theta_preflop::cards::{cards_to_string, CardSet};
-use theta_preflop::compat;
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
 use theta_preflop::mc::McSolver;
@@ -258,7 +254,7 @@ pub struct Hand<'a> {
     /// Whether the hand is a postflop calculation (which has a board of its own).
     pub subtree: bool,
     /// Whether the EVs are wanted in percent of the regular prizes rather than of the table's
-    /// equity (HRC's display). HRC's export ignores it, and so does HRC mode.
+    /// equity.
     pub regular_prizes: bool,
 }
 
@@ -431,7 +427,7 @@ fn unit_factor(hand: &Hand) -> (f64, bool) {
         EquityModel::Icm { payouts, .. }
         | EquityModel::MttIcm { payouts, .. }
         | EquityModel::Fgs { payouts, .. }
-            if regular_prizes(hand) =>
+            if hand.regular_prizes =>
         {
             (100.0 / stream_sum(payouts), false)
         }
@@ -440,11 +436,6 @@ fn unit_factor(hand: &Hand) -> (f64, bool) {
             false,
         ),
     }
-}
-
-/// Whether the EVs are written in percent of the regular prizes (fixed mode, when asked for).
-fn regular_prizes(hand: &Hand) -> bool {
-    hand.regular_prizes && !compat::hrc()
 }
 
 /// `Math.round(x * scale) / scale`.
@@ -473,22 +464,18 @@ fn board_text(boards: &[CardSet], street: usize) -> String {
 }
 
 /// The document of one decision (the lambda in `JsonExportDialog.m153_a`).
-/// `None` where HRC writes `null`: a decision after the flop without board
-/// cards for its street.
+/// A decision after the flop has the board cards of its street ([`files`] sees to it).
 fn node_document(
     hand: &Hand,
     node: usize,
     ids: &[(usize, usize)],
     factor: f64,
     buckets: &mut BucketsOf,
-) -> Result<Option<Gson>, String> {
+) -> Result<Gson, String> {
     let tree = hand.tree;
     let (actor, street, children) = tree
         .decision(node)
         .ok_or_else(|| format!("node {node} is not a decision"))?;
-    if street > 0 && hand.boards.len() <= street {
-        return Ok(None);
-    }
     let actions = children.len();
     let mut out = vec![
         member("player", Gson::Int(actor as i64)),
@@ -537,9 +524,9 @@ fn node_document(
                 .collect(),
         )
     };
-    // HRC writes an EV that is not a number (a hand that never gets here) as 0.
+    // No number: a hand that never gets here.
     let ev = |x: f64| {
-        if x.is_nan() && !compat::hrc() {
+        if x.is_nan() {
             Gson::Raw("null".into())
         } else {
             rounded(x * factor, 100000.0)
@@ -606,7 +593,7 @@ fn node_document(
         }
     }
     out.push(member("hands", Gson::Obj(hands)));
-    Ok(Some(Gson::Obj(out)))
+    Ok(Gson::Obj(out))
 }
 
 /// `equity.json`; `None` for a chip-EV hand.
@@ -634,7 +621,7 @@ fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
         member(
             "equityUnit",
             Gson::Str(
-                if regular_prizes(hand) {
+                if hand.regular_prizes {
                     "REGULAR_PRIZE_PERCENT"
                 } else {
                     "TABLE_EQUITY_PERCENT"
@@ -702,17 +689,14 @@ pub fn files(
         "settings.json".to_string(),
         write(&parse_gson(hand.settings)?),
     )];
-    if !compat::hrc() {
-        // HRC writes a decision after the flop without the board cards of its street as `null`.
-        for &(node, _) in &ids {
-            if let Some((_, street, _)) = hand.tree.decision(node) {
-                if street > 0 && hand.boards.len() <= street {
-                    return Err(format!(
-                        "decision {} is on the {} and needs board cards up to that street (board)",
-                        theta_preflop::betting::format_path(hand.tree.path(node)),
-                        ["preflop", "flop", "turn", "river"][street.min(3)]
-                    ));
-                }
+    for &(node, _) in &ids {
+        if let Some((_, street, _)) = hand.tree.decision(node) {
+            if street > 0 && hand.boards.len() <= street {
+                return Err(format!(
+                    "decision {} is on the {} and needs board cards up to that street (board)",
+                    theta_preflop::betting::format_path(hand.tree.path(node)),
+                    ["preflop", "flop", "turn", "river"][street.min(3)]
+                ));
             }
         }
     }
@@ -720,11 +704,8 @@ pub fn files(
         out.push(("equity.json".to_string(), write(&equity)));
     }
     for &(node, id) in &ids {
-        let text = match node_document(hand, node, &ids, factor, buckets)? {
-            Some(document) => write(&document),
-            None => "null".to_string(),
-        };
-        out.push((format!("nodes/{id}.json"), text));
+        let document = node_document(hand, node, &ids, factor, buckets)?;
+        out.push((format!("nodes/{id}.json"), write(&document)));
     }
     Ok(out)
 }

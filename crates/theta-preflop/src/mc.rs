@@ -26,7 +26,7 @@
 //! the strategy reported for a node is the weighted average of the
 //! strategies played there.
 
-use crate::betting::{end_state, format_path, Action, ActionKind, Compat, HandSetup, Position};
+use crate::betting::{end_state, format_path, Action, ActionKind, HandSetup, Position};
 use crate::eval::evaluate;
 use crate::hands::{combos, NUM_CLASSES};
 use crate::nash::{children, settle, EndSet, EquityModel, Valuation};
@@ -87,7 +87,7 @@ pub mod bunching {
             let child = line.get(i + 1).map_or(node, |&(next, _)| next);
             steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
         }
-        Ok(Bunching::from_line(solver.setup.players(), steps, solver.setup.compat))
+        Ok(Bunching::from_line(solver.setup.players(), steps))
     }
 }
 mod convergence;
@@ -959,11 +959,8 @@ impl Decision {
         if self.is_locked() {
             // HRC has this for nodes that keep strategy sums per bucket only (it fails on the
             // others); a node without them shares out what the locks leave by its regrets.
-            let n = self.children.len();
             let base = self.store.sums(bucket).unwrap_or(self.store.regrets(bucket));
-            let values: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-            let (locked, fixed, total) = self.locked_at(bucket);
-            return locked_strategy(&values, &locked, &fixed, total, false);
+            return self.beside_the_locks(bucket, base, false);
         }
         self.store.average(bucket)
     }
@@ -994,22 +991,22 @@ impl Decision {
         (locked, fixed, total)
     }
 
-    /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`), in the hand's mode `compat`.
-    fn current(&self, bucket: usize, out: &mut [f64], compat: Compat) {
+    /// A bucket's strategy where actions are locked: the rest by the values that the store has from `base` on ([`locked_strategy`]).
+    // (Always inlined: `current` is called at every decision of a deal.)
+    #[inline(always)]
+    fn beside_the_locks(&self, bucket: usize, base: usize, shift: bool) -> Vec<f64> {
+        let values: Vec<f64> = (0..self.children.len()).map(|a| self.store.data[base + a].get()).collect();
+        let (locked, fixed, total) = self.locked_at(bucket);
+        locked_strategy(&values, &locked, &fixed, total, shift)
+    }
+
+    /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`).
+    fn current(&self, bucket: usize, out: &mut [f64]) {
         if !self.is_locked() {
             return self.store.current(bucket, self.fold_despite_check, out);
         }
-        let n = self.children.len();
         let base = self.store.regrets(bucket);
-        let regrets: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-        let (locked, mut fixed, total) = self.locked_at(bucket);
-        if self.fold_despite_check && compat.is_hrc() {
-            // HRC drops a locked fold here unless that leaves nothing to choose
-            // (in HRC mode only: otherwise a locked fold is played as locked).
-            let count = locked.iter().filter(|&&l| l).count();
-            fixed[0] = if count + 1 >= n { f64::NAN } else { 0.0 };
-        }
-        out[..n].copy_from_slice(&locked_strategy(&regrets, &locked, &fixed, total, true));
+        out[..self.children.len()].copy_from_slice(&self.beside_the_locks(bucket, base, true));
     }
 
     /// Fixes how often each bucket takes `action` (`my.a(int, double[])`):
@@ -1070,8 +1067,7 @@ impl Decision {
     /// its strategy until new deals come in, others are cleared. Actions
     /// locked to ranges and a frequency lock exclude each other: setting
     /// one removes the other.
-    /// `compat`: the hand's mode ([`HandSetup::compat`]), as for [`Self::reset`].
-    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64], compat: Compat) -> Result<(), String> {
+    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64]) -> Result<(), String> {
         let n = self.children.len();
         if wanted.len() != n || edge.len() != n {
             return Err(format!("the node has {n} actions"));
@@ -1108,7 +1104,7 @@ impl Decision {
             let (wanted, edge): (Vec<f64>, Vec<f64>) = (wanted.iter().map(single).collect(), edge.iter().map(single).collect());
             store.target = Some(Target::new(&wanted, &edge, origin.code()));
             self.store = store;
-            self.reset(true, compat);
+            self.reset(true);
         } else {
             store.target = Some(Target::new(&wanted, edge, origin.code()));
             self.store = store;
@@ -1171,8 +1167,7 @@ impl Decision {
     /// "reset"): the strategy sums, and with `regrets` the regrets and the
     /// update count too. HRC scales them to almost nothing instead of
     /// clearing them, so the strategy shown stays the same until new deals come in.
-    /// `compat`: the hand's mode ([`HandSetup::compat`]).
-    pub fn reset(&mut self, regrets: bool, compat: Compat) {
+    pub fn reset(&mut self, regrets: bool) {
         let (n, kind) = (self.children.len(), self.store.kind);
         const TINY: f64 = 1.0e-20;
         let shrink = |range: std::ops::Range<usize>| {
@@ -1190,15 +1185,11 @@ impl Decision {
                 }
             }
         }
-        if kind.sums_apart() && !compat.is_hrc() {
-            // Outside HRC mode the store is first brought up to date, so that
-            // the exact counter (and the edges of a frequency lock) carry on
-            // from where they are rather than from the last write-out.
-            self.store.write_out();
-        }
         if kind.sums_apart() {
-            // `mD.a(double)`, `mz.b(double)`: the sums restart from what was
-            // last written out, and the exact counter from the one in the array.
+            // The store is first brought up to date, so that the exact counter
+            // (and the edges of a frequency lock) carry on from where they are.
+            // `mD.a(double)`, `mz.b(double)`: the sums restart from what is then written out.
+            self.store.write_out();
             for cell in &self.store.written {
                 cell.set(cell.get() * TINY);
             }
@@ -1577,7 +1568,7 @@ impl McSolver {
     /// ranges of the root node `mg`). The tree must start on the street the
     /// boards end with.
     pub fn set_subtree(&mut self, subtree: Subtree) -> Result<(), String> {
-        let dealer = RangeDealer::new(subtree, self.setup.players(), self.setup.compat)?;
+        let dealer = RangeDealer::new(subtree, self.setup.players())?;
         let street = self.nodes[0].decision().map(|d| d.street);
         if street != Some(dealer.subtree.street()) {
             return Err(format!(
@@ -1928,11 +1919,11 @@ impl McSolver {
         if worker.buffer.len() <= at + 2 * n {
             worker.buffer.resize(((at + 2 * n) << 1).next_power_of_two(), 0.0);
         }
-        d.current(bucket, &mut worker.buffer[at..at + n], self.setup.compat);
+        d.current(bucket, &mut worker.buffer[at..at + n]);
         // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
         // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
-        // against that). HRC explores it.
-        if !self.setup.compat.is_hrc() && d.holds(bucket) {
+        // against that).
+        if d.holds(bucket) {
             return self.sample(worker, at, n, f64::INFINITY);
         }
         self.sample(worker, at, n, d.store.data[0].get())
@@ -2539,7 +2530,7 @@ mod tests {
         for model in models {
             let solve = |inline: bool| {
                 INLINE_ENDS.with(|f| f.set(inline));
-                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000, 180_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000, 180_000], 10_000, 5_000, 10_000);
                 let rules = TreeRules::General(Default::default());
                 let solver = McSolver::new(setup, model.clone(), 6, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4]));
                 INLINE_ENDS.with(|f| f.set(false));
@@ -2561,7 +2552,7 @@ mod tests {
         use crate::tree::CheckNode;
         let solve = |old: bool| {
             OLD_WALK.with(|f| f.set(old));
-            let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+            let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000], 10_000, 5_000, 10_000);
             let mut mc = McSolver::with_postflop(
                 setup,
                 EquityModel::ChipEv { rake: None },
@@ -2590,7 +2581,7 @@ mod tests {
                 let n = d.children.len();
                 let mut wanted = vec![None; n];
                 wanted[0] = Some(0.4);
-                d.set_targets(&wanted, &vec![0.0; n], Compat::Hrc).unwrap();
+                d.set_targets(&wanted, &vec![0.0; n]).unwrap();
             }
             mc.run(15_000);
             mc.run(5_000);
@@ -2633,7 +2624,7 @@ mod tests {
         for model in models {
             let solve = |inline: bool| {
                 INLINE_ENDS.with(|f| f.set(inline));
-                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
+                let setup = HandSetup::new(vec![200_000, 140_000, 300_000, 90_000, 250_000], 10_000, 5_000, 10_000);
                 let rules = TreeRules::General(Default::default());
                 let check = CheckRules::app(false);
                 let solver = Solver::with_rules(setup, model.clone(), 3, AlgorithmKind::FictitiousPlay, &rules, check);
@@ -2687,7 +2678,7 @@ mod tests {
     #[test]
     fn heads_up_agrees_with_the_enumerated_solver() {
         use crate::nash::{AlgorithmKind, Solver};
-        let setup = || HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = || HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let model = || EquityModel::ChipEv { rake: None };
         let mut exact = Solver::new(setup(), model(), 3, AlgorithmKind::FictitiousPlay).unwrap();
         exact.iterate(300).unwrap();

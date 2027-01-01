@@ -353,7 +353,7 @@ Not scheduled yet:
        reach the GPU. The CPU's format and stochastic rounding, bit for bit where the runtime allows. Same branch.
     4. 3-player postflop on the GPU: the most expensive solves, and 3-way leaf-net data costs ~10 CPU-minutes a spot
        (results/leafnet3_2026-12-20), so a GPU version speeds that data run most. After 1-3.
-    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio / HRC compatibility modes (exact
+    Stays on the CPU by design: tiny spots (auto measures them faster on the CPU), Pio's algorithms (exact
     bits), non-DCFR algorithms, and preflop (Future work, below). Native CUDA: only if CubeCL is more than ~1.3x
     slower than GTOpen's CUDA on the same spot (Runpod check after 2026-12-21's merge).
     **Faster leaf-net data (decided 2026-12-21; target Tue 2026-12-22 EOD):**

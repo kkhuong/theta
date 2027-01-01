@@ -37,7 +37,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         assert_eq!(evs(&locked), evs(&fresh), "{bunching}");
         // The lock alone, as the engine leaves it: other numbers with folders, the same without.
         let mut bare = s.clone();
-        let target: Vec<f64> = crate::nash::session::parse("22+,A2s+,A2o+", &s.setup).unwrap().iter().map(|&x| f64::from(x)).collect();
+        let target: Vec<f64> = theta_preflop::range::parse_whole("22+,A2s+,A2o+").unwrap().iter().map(|&x| f64::from(x)).collect();
         bare.lock(0, 1, &target).unwrap();
         assert_eq!(evs(&bare) != evs(&locked), bunching == "folded");
         // A best response in the middle of the steps is that to the strategies as they are.
