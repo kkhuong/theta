@@ -10,7 +10,7 @@
 import { run, fs } from './api.js';
 import { h, field, num, button, dialog, store, toast, copyText, showProblem } from './ui.js';
 import { atEveryEdit } from './refusals.js';
-import { trackerSettings } from './settingsdialog.js';
+import { settings } from './settings.js';
 import { pickServerFile } from './filebrowser.js';
 
 const DEFAULTS = { since: '', until: '', minBuyin: '', maxBuyin: '', effectiveBb: '', minBb: '', maxBb: '', playersMin: '', playersMax: '', hero: '', range: '', limit: '5000', timeOffset: '0', marked: false };
@@ -28,6 +28,10 @@ export function parseTrackerJson(text) {
 
 /** Whether the pages offer it: no, until it has read a real tracker database once. Whoever tests it sets `theta.tracker.offered` to true in the browser's storage. */
 export const trackerOffered = () => store.get('tracker.offered', false) === true;
+
+const TRACKER = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
+/** The tracker's database as Settings has it: { type: 'PT4' | 'HM2', host, port, username, database }, no password. */
+export const trackerSettings = () => ({ ...TRACKER, ...(settings.get('tracker') || {}) });
 
 export async function trackerImportDialog() {
   const saved = { ...DEFAULTS, ...store.get('import.trackerFilter', {}) };

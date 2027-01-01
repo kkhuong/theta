@@ -5,7 +5,6 @@
 //
 //   openSettings(section?)  section: 'general' | 'tune' | 'fgs' | 'files' | 'tracker' (scrolls there)
 //   fgsSettings()           { rules, enabled, depth, depth3way } as fgs_depth and nash take them
-//   trackerSettings()       { type: 'PT4' | 'HM2', host, port, username, database } (no password)
 //   HRC_FGS_RULES           HRC's depth rules: '2,4,3;5,7,2;2,10,1' (min players, max players, depth)
 
 import { run } from './api.js';
@@ -16,10 +15,9 @@ import { atEveryEdit, numberOf, readable } from './refusals.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
 import { tuneSection } from './tunesection.js';
-import { trackerOffered } from './tracker.js';
+import { trackerOffered, trackerSettings } from './tracker.js';
 
 export const HRC_FGS_RULES = '2,4,3;5,7,2;2,10,1';
-const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
 
 /** The FGS depth settings as the operations take them; the rules are HRC's text "min,max,depth;…". */
 export function fgsSettings() {
@@ -30,8 +28,6 @@ export function fgsSettings() {
     depth3way: Number(settings.get('fgsDepth3way') ?? 1),
   };
 }
-
-export const trackerSettings = () => ({ ...TRACKER_DEFAULTS, ...(settings.get('tracker') || {}) });
 
 const readRules = (t) => String(t || '').split(';').map((r) => r.split(',').map(Number)).filter((r) => r.length === 3 && r.every(Number.isFinite)).map(([min, max, depth]) => ({ min, max, depth }));
 const isElse = (r) => r.min <= 2 && r.max >= 10;

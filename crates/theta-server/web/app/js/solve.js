@@ -661,7 +661,9 @@ export const lostSession = (e) => e?.status === 404;
 
 const KEY = 'preflop.current';
 /** This page load and its reloads: who began a session may close it. */
-const begun = new Set(/** @type {string[]} */ (JSON.parse(sessionStorage.getItem('theta.preflop.begun') || '[]')));
+const begun = new Set(begunBefore());
+/** @returns {string[]} none where the browser keeps nothing */
+function begunBefore() { try { return JSON.parse(sessionStorage.getItem('theta.preflop.begun') || '[]'); } catch { return []; } }
 
 /** Keeps the spot on screen and its session, from the moment it runs: a reload, or Continue in a new tab, finds it again. */
 function remember() {
