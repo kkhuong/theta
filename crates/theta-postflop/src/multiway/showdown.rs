@@ -37,6 +37,7 @@ mod few_hands;
 mod four;
 #[cfg(test)]
 mod four_tests;
+mod hardly_dealt;
 mod live;
 mod ordered;
 mod reference;
@@ -669,14 +670,6 @@ impl Terminal<'_> {
         let m = opponents.len() as u32;
         // The traverser at m + 1: room for m hands in any order on either side.
         let strengths = |class: usize| [1..=m, m + 1..=m + 1, m + 2..=2 * m + 1][class].clone();
-        let pays = |order: &[u32]| {
-            let mut s = [None; four::OPPONENTS + 1];
-            s[self.trav] = (!self.folded[self.trav]).then_some(m + 1);
-            for (&p, &x) in opponents.iter().zip(order) {
-                s[p] = (!self.folded[p]).then_some(x);
-            }
-            self.table[code_of(&s[..self.n()]) * self.n() + self.trav]
-        };
         let mut exact = true;
         let mut cells = [0.0; 27];
         for (cell, pay) in cells.iter_mut().enumerate().take(3usize.pow(m)) {
@@ -688,7 +681,7 @@ impl Terminal<'_> {
                 let class = cell / 3usize.pow(at) % 3;
                 orders = orders.iter().flat_map(|o: &Vec<u32>| strengths(class).map(move |x| [&o[..], &[x]].concat())).collect();
             }
-            let pays: Vec<f32> = orders.iter().map(|o| pays(o)).collect();
+            let pays: Vec<f32> = orders.iter().map(|o| self.pays(m + 1, o)).collect();
             exact &= pays.iter().all(|x| *x == pays[0]);
             *pay = *pays.iter().max_by_key(|x| pays.iter().filter(|y| y == x).count()).expect("every cell has an order");
         }
@@ -696,6 +689,16 @@ impl Terminal<'_> {
             cells = [cells[0]; 27];
         }
         (cells, exact)
+    }
+
+    /// What the traverser gets with a hand of this strength against the opponents' (`theirs`, in order; no matter for who folded).
+    fn pays(&self, mine: u32, theirs: &[u32]) -> f32 {
+        let mut strengths = [None; four::OPPONENTS + 1];
+        strengths[self.trav] = (!self.folded[self.trav]).then_some(mine);
+        for (&p, &x) in self.opponents().iter().zip(theirs) {
+            strengths[p] = (!self.folded[p]).then_some(x);
+        }
+        self.table[code_of(&strengths[..self.n()]) * self.n() + self.trav]
     }
 
     /// Weights `W[X][Y]` of `G(X, Y)` (2D difference of the payoff by comparison class).

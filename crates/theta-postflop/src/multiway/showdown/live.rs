@@ -1,6 +1,7 @@
-//! What the two four-player counts (`four.rs`, `ordered.rs`) read and write alike: the live hands, and the values.
+//! What the four-player counts read alike: the live hands.
 
-use super::{combo_cards_table, snap, Terminal, SNAP};
+use super::four::OPPONENTS;
+use super::{combo_cards_table, Terminal};
 
 pub(super) const CARDS: usize = 52;
 
@@ -32,6 +33,23 @@ impl LiveHand {
     }
 }
 
+/// Everybody's live hands (kept by a thread as buffers from one terminal to the next).
+#[derive(Default)]
+pub(super) struct AllHands {
+    order: Vec<u32>,
+    pub mine: Vec<LiveHand>,
+    pub theirs: [Vec<LiveHand>; OPPONENTS],
+}
+
+impl AllHands {
+    pub(super) fn read(&mut self, t: &Terminal) {
+        t.live_hands(t.trav, &mut self.order, &mut self.mine);
+        for (hands, &p) in self.theirs.iter_mut().zip(t.opponents().iter()) {
+            t.live_hands(p, &mut self.order, hands);
+        }
+    }
+}
+
 impl Terminal<'_> {
     /// Player `p`'s live hands from the weakest to the strongest (`order` is a buffer).
     pub(super) fn live_hands(&self, p: usize, order: &mut Vec<u32>, into: &mut Vec<LiveHand>) {
@@ -54,25 +72,5 @@ impl Terminal<'_> {
                 reach,
             }
         }));
-    }
-
-    /// The values by hand, those that are noise next to the terminal's scale as exactly 0 (`SNAP`).
-    pub(super) fn emit_snapped(&self, values: &[f64], mut emit: impl FnMut(usize, f64)) {
-        let noise = self.noise();
-        for (h, &v) in values.iter().enumerate() {
-            emit(h, snap(v, noise));
-        }
-    }
-
-    /// Below this a value is 0 but for the rounding of the sums it is the difference of.
-    pub(super) fn noise(&self) -> f64 {
-        let largest = self
-            .table
-            .iter()
-            .skip(self.trav)
-            .step_by(self.n())
-            .fold(0f64, |m, x| m.max(x.abs() as f64));
-        let reach = |p: &usize| self.reach[*p].iter().map(|&x| x as f64).sum::<f64>();
-        SNAP * largest * self.opponents().iter().map(reach).product::<f64>()
     }
 }

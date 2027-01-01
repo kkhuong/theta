@@ -65,6 +65,8 @@ The limit of 50, seconds by the most hands that are gone through (0: never):
 Tried and dropped: a table of the folded players' pairs beside each pairing of the last two hands, kept from end to end (it was made anew too often: 20 to 12 us an end, where going
 through few hands takes 7); everything that hangs on one opponent in one reading at the end (2 %).
 
+ICM with three hands a player (200 iterations of a river, one thread): 0.145 -> 0.082 s since few deals are gone through one by one.
+
 ## Cores
 
 A river uses them: 1 to 4 threads is 3.7x with wide ranges, 3.2x with narrow ones, 3.5x under ICM. The walk shares a street's bets since before; what it

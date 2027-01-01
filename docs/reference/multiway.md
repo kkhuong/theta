@@ -427,9 +427,14 @@ Two ways, three partners: $O(H^2)$ per terminal.
 
 With side pots and rake, or odd chips, rounding can make even a chip payoff hang on the whole order. Such ends go this way too.
 
-A value under $10^{-12}$ of the scale is exactly 0, as for three players. Checked deal by deal
-(`showdown/four_tests.rs`): within $10^{-10}$ of the scale asked, $8 \cdot 10^{-13}$ found. Measurements:
-`results/four_way_2027-01-01`.
+**Hands that can hardly be dealt** (`showdown/hardly_dealt.rs`). All these counts start from $T_0 T_1 T_2$, every triple of hands, and take out what is blocked. f64 does
+that to about $10^{-14}$ of the triples. Where the others nearly always hold a card of $h$, what is left may be that small itself: with As Qs against three ranges that are
+aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and the first version gave an EV of 0 for -11 (found in review). So each count also gives the
+weight of the deals left beside each hand. Under $10^{-6}$ of the triples the hand is counted again: the blocked hands are left out first and only positive numbers are added,
+$O(n^2)$ for a hand. The same count serves ICM where there are at most 3,000 ways to give everybody a hand.
+
+A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
+all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
 
 *Source.* That a pot with four players can be counted in one sweep over running masses, with ties as a weight between 0 and 1,
 and that cutting deals in the middle prices any order in $O(H^2)$, is from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,

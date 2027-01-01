@@ -19,7 +19,7 @@
 //! crates/solver/src/multiway4/ordered.rs).
 
 use super::few_hands::cards_of;
-use super::four::{ByClass, OPPONENTS};
+use super::four::{ByClass, FEW_HANDS, OPPONENTS};
 use super::live::{LiveHand, CARDS};
 use super::{combo_table, Terminal};
 use crate::simd::v::{add, mul, sub, V};
@@ -290,6 +290,10 @@ impl Pairs {
     }
 }
 
+/// With at most this many ways to give each player a hand, the deals are gone through (`count_with_care`): quicker than to prepare
+/// sweeps.
+const FEW_DEALS: usize = 3_000;
+
 /// How the traverser's hand and his partner's compare, for a hand at the sweep's group and one still to come.
 fn nearer(way: Way) -> usize {
     match way {
@@ -304,10 +308,11 @@ struct Buffers {
     order: Vec<u32>,
     ranges: [HandsByGroup; PLAYERS],
     values: Vec<f64>,
+    left: Vec<f64>,
 }
 
 thread_local! {
-    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: Pairs::new(), order: vec![], ranges: Default::default(), values: vec![] });
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { pairs: Pairs::new(), order: vec![], ranges: Default::default(), values: vec![], left: vec![] });
 }
 
 /// One way to cut the deals in the middle: the traverser and `partner` on one side, `others` gathered by the sweep.
@@ -322,17 +327,29 @@ struct Cut<'a> {
 impl Terminal<'_> {
     /// Any payoff: its part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that
     /// by pairs.
-    pub(super) fn any_four(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
+    pub(super) fn any_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
+        if self.deals_at_most(FEW_DEALS) {
+            let mut values = vec![0.0; self.hands[self.trav].len()];
+            self.count_with_care(|_| true, &mut values);
+            return values
+                .into_iter()
+                .enumerate()
+                .for_each(|(h, value)| emit(h, value));
+        }
+        self.any_four_by_pairs(u, emit);
+    }
+
+    /// `any_four` however few the deals.
+    pub(super) fn any_four_by_pairs(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
         BUFFERS.with_borrow_mut(
             |Buffers {
                  pairs,
                  order,
                  ranges,
                  values,
+                 left,
              }| {
-                values.clear();
-                values.resize(self.hands[self.trav].len(), 0.0);
-                self.sweep_four(u, |h, v| values[h] = v);
+                self.count_by_class(u, FEW_HANDS, values, left);
                 let ranks = self.ranges_by_group(order, ranges);
                 let opponents = self.opponents();
                 for at in 0..OPPONENTS {
@@ -354,7 +371,7 @@ impl Terminal<'_> {
                         }
                     }
                 }
-                self.emit_snapped(values, emit);
+                self.finish(values, left, emit);
             },
         );
     }

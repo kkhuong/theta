@@ -1025,3 +1025,42 @@ fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
     assert_eq!(sizes(serde_json::json!({"max_bet": 300})), ["50", "250"]);
     assert_eq!(sizes(serde_json::json!({"max_bet": 200})), ["50", "200"]);
 }
+
+/// Four players, hands that can hardly be dealt: nearly all of the others' weight lies on hands that block them. The quick count is a
+/// small difference of large numbers there; found in review (2027-01-01) as an EV of 0 for -11, and as a solve that broke down. Against
+/// the count of every deal.
+#[test]
+fn four_way_hands_that_can_hardly_be_dealt() {
+    let players = |ranges: [String; 4], stacks: [u32; 4]| -> Value {
+        ranges.iter().zip(stacks).map(|(range, stack)| json!({"range": range, "stack": stack})).collect()
+    };
+    let rare = |w: &str| {
+        // Everybody else nearly always has an ace with the As, the first player's own card.
+        ["AsQs,KhQh".into(), format!("AsAh,QhJh:{w},7c7d:{w},Tc9c:{w}"), format!("AsAd,JdTd:{w},5c5d:{w},Kc7c:{w}"), format!("AsAc,6c6d:{w},QcJc:{w},8h7h:{w}")]
+    };
+    let tiny = ["QhTd,8c6c", "Jd8s:0.001,8s7h", "ThTc:0.000001,Th8s", "7h6c:0.001,Td7h"].map(String::from);
+    let mut spots = vec![("AhKdQcJhTs", 4, players(tiny, [80, 80, 35, 50]))];
+    for w in ["0.0001", "0.00003", "0.000001"] {
+        spots.push(("Ks9d4c2h8d", 40, players(rare(w), [60, 60, 60, 60])));
+    }
+    for (board, pot, players) in spots {
+        for equity in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+            let solved = |evaluator: &str| {
+                theta_api::postflop::multiway::solve(json!({
+                    "board": board, "pot": pot, "ante": 0, "players": players, "equity": equity, "evaluator": evaluator,
+                    "bets": {"bet": [], "raise": [], "allin": true}, "cap": 1, "iterations": 40, "check_every": 40, "hand_evs": true,
+                }))
+                .unwrap()
+            };
+            let (quick, judge) = (solved("fast"), solved("brute"));
+            for (p, (q, j)) in quick["players"].as_array().unwrap().iter().zip(judge["players"].as_array().unwrap()).enumerate() {
+                let evs = |x: &Value| x["hand_evs"].as_object().unwrap_or_else(|| panic!("{x}")).clone();
+                for (hand, ev) in evs(j) {
+                    let (ev, got) = (ev.as_f64(), evs(q)[&hand].as_f64());
+                    let near = |a: f64, b: f64| (a - b).abs() < 1e-2;
+                    assert!(ev.is_none() && got.is_none() || ev.zip(got).is_some_and(|(a, b)| near(a, b)), "{board} {equity}, player {p}, {hand}: {got:?}, every deal counted {ev:?}");
+                }
+            }
+        }
+    }
+}

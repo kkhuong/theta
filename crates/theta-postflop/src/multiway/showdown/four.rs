@@ -11,7 +11,7 @@
 
 use super::deals::Deals;
 use super::few_hands::FewHands;
-use super::live::LiveHand;
+use super::live::{AllHands, LiveHand};
 use super::Terminal;
 use std::cell::{OnceCell, RefCell};
 
@@ -227,84 +227,82 @@ fn prizes(u: &ByClass, in_hand: Set) -> (f64, Vec<Prize>) {
 struct Buffers {
     deals: Deals,
     few: FewHands,
-    order: Vec<u32>,
-    mine: Vec<LiveHand>,
-    theirs: [Vec<LiveHand>; OPPONENTS],
-    values: Vec<f64>,
+    all: AllHands,
 }
 
 thread_local! {
-    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { deals: Deals::new(), few: FewHands::new(), order: vec![], mine: vec![], theirs: Default::default(), values: vec![] });
+    static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers { deals: Deals::new(), few: FewHands::new(), all: AllHands::default() });
 }
 
 impl Terminal<'_> {
     /// `u`'s value of every hand of the traverser (`emit(hand, value)`).
-    pub(super) fn sweep_four(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
-        self.sweep_four_with(u, FEW_HANDS, emit);
+    pub(super) fn sweep_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
+        if *u == [0.0; 27] {
+            // He folded without a chip in the pot: nothing to win or lose.
+            return (0..self.hands[self.trav].len()).for_each(|h| emit(h, 0.0));
+        }
+        let (mut values, mut left) = (vec![], vec![]);
+        self.count_by_class(u, FEW_HANDS, &mut values, &mut left);
+        self.finish(&mut values, &left, emit);
     }
 
-    /// `few_hands`: an opponent with at most so many is gone through hand by hand (`FEW_HANDS`; the tests take each way for all).
-    pub(super) fn sweep_four_with(
+    /// By hand of the traverser: the value, and the weight of the deals beside it. `few_hands`: an opponent with at most so many is gone
+    /// through hand by hand (`FEW_HANDS`; the tests take each way for all).
+    pub(super) fn count_by_class(
         &self,
         u: &ByClass,
         few_hands: usize,
-        emit: impl FnMut(usize, f64),
+        values: &mut Vec<f64>,
+        left: &mut Vec<f64>,
     ) {
-        BUFFERS.with_borrow_mut(
-            |Buffers {
-                 deals,
-                 few,
-                 order,
-                 mine,
-                 theirs,
-                 values,
-             }| {
-                self.live_hands(self.trav, order, mine);
-                for (hands, &p) in theirs.iter_mut().zip(self.opponents().iter()) {
-                    self.live_hands(p, order, hands);
-                }
-                values.clear();
-                values.resize(mine.len(), 0.0);
-                let in_hand: Set = self
-                    .opponents()
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &p)| usize::from(!self.folded[p]) << i)
-                    .sum();
-                let (base, prizes) = prizes(u, in_hand);
-                let fewest = (0..OPPONENTS)
-                    .min_by_key(|&i| theirs[i].len())
-                    .expect("three opponents");
-                if theirs[fewest].len() <= few_hands {
-                    few.go_through(fewest);
-                    count(few, base, &prizes, mine, theirs, values);
-                } else {
-                    count(deals, base, &prizes, mine, theirs, values);
-                }
-                self.emit_snapped(values, emit);
-            },
-        );
+        BUFFERS.with_borrow_mut(|Buffers { deals, few, all }| {
+            all.read(self);
+            let AllHands { mine, theirs, .. } = all;
+            for by_hand in [&mut *values, &mut *left] {
+                by_hand.clear();
+                by_hand.resize(mine.len(), 0.0);
+            }
+            let in_hand: Set = self
+                .opponents()
+                .iter()
+                .enumerate()
+                .map(|(i, &p)| usize::from(!self.folded[p]) << i)
+                .sum();
+            let (base, prizes) = prizes(u, in_hand);
+            let fewest = (0..OPPONENTS)
+                .min_by_key(|&i| theirs[i].len())
+                .expect("three opponents");
+            if theirs[fewest].len() <= few_hands {
+                few.go_through(fewest);
+                count(few, &prizes, mine, theirs, values, left);
+            } else {
+                count(deals, &prizes, mine, theirs, values, left);
+            }
+            // What he has in every deal, whoever wins.
+            values
+                .iter_mut()
+                .zip(left)
+                .for_each(|(value, left)| *value += base * *left);
+        });
     }
 }
 
 fn count(
     deals: &mut impl Count,
-    base: f64,
     prizes: &[Prize],
     mine: &[LiveHand],
     theirs: &[Vec<LiveHand>; OPPONENTS],
     values: &mut [f64],
+    left: &mut [f64],
 ) {
     for prize in prizes {
         add_prize(deals, mine, theirs, prize, values);
     }
-    if base != 0.0 {
-        // For every deal, whoever wins. After a prize all hands are in already.
-        if prizes.is_empty() {
-            start(deals, std::array::from_fn(|i| &theirs[i][..]));
-        }
-        deals.add_deals(mine, base, values);
+    // After a prize all hands are in already.
+    if prizes.is_empty() {
+        start(deals, std::array::from_fn(|i| &theirs[i][..]));
     }
+    deals.add_deals(mine, 1.0, left);
 }
 
 /// Adds to each of the traverser's hands what it wins of a prize: the hands are met in order of strength, and the
