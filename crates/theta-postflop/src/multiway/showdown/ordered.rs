@@ -91,7 +91,7 @@ impl Hand {
 
 /// A player's hands from the weakest on, and by strength group of the table where his start and end.
 #[derive(Default)]
-struct Range {
+struct HandsByGroup {
     hands: Vec<Hand>,
     ends: Vec<(usize, usize)>,
 }
@@ -103,7 +103,7 @@ enum Way {
     Down,
 }
 
-impl Range {
+impl HandsByGroup {
     /// The hands a sweep has passed, those of the group it is at, those to come.
     fn split(&self, group: usize, way: Way) -> [&[Hand]; 3] {
         let (from, to) = self.ends[group];
@@ -258,7 +258,7 @@ fn nearer(way: Way) -> usize {
 /// What a thread keeps from one terminal to the next (buffers only).
 struct Cut {
     pairs: Pairs,
-    ranges: [Range; PLAYERS],
+    ranges: [HandsByGroup; PLAYERS],
     total: Vec<f64>,
 }
 
@@ -340,7 +340,7 @@ impl Terminal<'_> {
     }
 
     /// Each player's hands that can be there (all of the traverser's), by the strengths there are at the table.
-    fn ranges_by_group(&self, ranges: &mut [Range; PLAYERS]) -> Vec<u32> {
+    fn ranges_by_group(&self, ranges: &mut [HandsByGroup; PLAYERS]) -> Vec<u32> {
         let cards = combo_cards_table();
         let combo = |p: usize, h: &Hand| self.hands[p][h.at as usize] as usize;
         for (p, range) in ranges.iter_mut().enumerate() {
