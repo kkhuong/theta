@@ -115,8 +115,6 @@ pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Questi
 /// Passes of draw 1 a spot is taken from: the first few ask about play nobody comes back to, and the last of these ask
 /// about all but the end.
 const ASKED_IN: std::ops::Range<u32> = 6..60;
-/// Of the spots after one draw 1, one in this many is a lesson.
-const ONE_IN: usize = 3;
 
 /// Solves draw 1 with a net and notes what the net is asked.
 pub struct Asker<'a> {
@@ -130,7 +128,7 @@ impl<'a> Asker<'a> {
         Ok(Asker { strategy, net })
     }
 
-    /// Some spots after draw 2 of one solve of draw 1, each as it was in a pass of its own. None when the line led to no
+    /// Every spot after draw 2 of one solve of draw 1, each as it was in a pass of its own. None when the line led to no
     /// draw 1 for two. Half the time both bring somewhat other ranges than the strategy's, as another solver would have it.
     pub fn questions(&self, rng: &mut Rng) -> Result<Vec<Question>, SolveError> {
         let Some(mut place) = played(self.strategy, Street::Draw1, rng)? else {
@@ -147,17 +145,14 @@ impl<'a> Asker<'a> {
             }
         }
         let mut one = DrawOne::new(self.strategy.spec(), &place)?;
-        // Each spot is of a pass of its own, rather late than early, and many are left out: others of another draw 1 teach more.
+        // Each spot is of a pass of its own, rather late than early.
         let some = f64::from(ASKED_IN.end - ASKED_IN.start);
-        let mut of = |_| {
-            let pass = ASKED_IN.start + (some * rng.unit().sqrt()) as u32;
-            (rng.below(ONE_IN) == 0).then_some(pass)
-        };
-        let when: Vec<Option<u32>> = one.arrivals().iter().map(&mut of).collect();
+        let of = |_| ASKED_IN.start + (some * rng.unit().sqrt()) as u32;
+        let when: Vec<u32> = one.arrivals().iter().map(of).collect();
         let mut met = Vec::new();
         for pass in 1..ASKED_IN.end {
             let now = one.arrivals().into_iter().zip(&when);
-            met.extend(now.filter(|x| *x.1 == Some(pass)).map(|x| x.0 .1));
+            met.extend(now.filter(|x| *x.1 == pass).map(|x| x.0 .1));
             one.pass(&self.net)?;
         }
         let all = met.into_iter().map(Question::of);
