@@ -562,13 +562,14 @@ mod tests {
         };
         let table = json!({"board": "Ks7d2c", "pot_bb": 7.85, "to_call_bb": 1.95, "behind_bb": 36.8, "at": 4,
                            "line": [{"street": 1, "player": 1, "name": "Check"}, {"street": 1, "player": 0, "name": "b33 (1.95bb)"}]});
+        let quality = Quality::of_gain(theta_runtime::quality::Limit::Flop, Some(0.05));
         json!({
             "decisions": [
                 {"hand": "h1", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "As4s", "class": "A4s",
-                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table,
+                 "action": "Fold", "best": "Call 1.95 bb", "verdict": "mistake", "loss_bb": 0.99, "mix": mix(0.0, 0.99, 0.95), "table": table, "quality": quality,
                  "odds": {"call": {"pot": 7.85, "call": 1.95, "pot_odds": 0.198980, "equity": 0.346, "eqr": 0.86}}},
                 {"hand": "h2", "date": "2026-12-14", "street": "flop", "spot": "facing a c-bet", "position": "OOP", "cards": "Jd8d", "class": "J8s",
-                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table},
+                 "action": "Call 1.95 bb", "best": "Call 1.95 bb", "verdict": "best", "loss_bb": 0.0, "mix": mix(0.0, 1.2, 1.1), "table": table, "quality": quality},
                 {"hand": "h3", "date": "2026-12-15", "street": "preflop", "spot": "push or fold", "position": "BTN", "cards": "KdJc", "class": "KJo",
                  "action": "fold", "best": "push", "verdict": "mistake", "loss_bb": 0.42, "edge_bb": -0.42, "table": {"board": "", "at": 2}},
             ],
@@ -586,7 +587,7 @@ mod tests {
     /// A review comes from outside: a decision without a name Practice needs, or with it misspelled, is refused with its place, not dealt with nothing there.
     #[test]
     fn a_missing_or_misspelled_name_is_refused() {
-        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
+        for (i, names) in [(0, vec!["street", "spot", "action", "best", "mix", "loss_bb", "verdict", "table", "cards", "quality"]), (2, vec!["street", "action", "best", "verdict", "table"])] {
             for name in names {
                 for misspelled in [false, true] {
                     let mut r = review();
