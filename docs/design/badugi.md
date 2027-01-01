@@ -547,6 +547,16 @@ A solve that used a net leaf says so, and reports the held-out gap against the t
 - Play review grades against the solver, including when the bot used a distilled policy.
 - Suit twins get the same net value on a suit-symmetric spot.
 
+#### Plan for the net (the owner asked for one, 2026-12-31)
+
+Its place is 3 to 6 players, where the hand cannot be walked to the end. It needs solves we trust to learn from, so it comes after the checks below pass.
+
+1. **Gate.** The range trainer (`vector.rs`) passes the exact last-round comparison and a trained opponent's attack heads-up.
+2. **What a record holds.** A public state at the start of a betting round: draws left, chips in, who acts, the latest draw counts, and every live player's range over the hand kinds. The answer: the value of every kind for every player, and how exact that solve was. About 1,145 numbers a player in and out.
+3. **Save while solving.** The trainer meets such states all the time. Write them with the solve's own settings and seed, so that a record can be solved again.
+4. **Two baselines to beat** on states it never saw: the check-down value of `draw_solver.rs`, and the same solve without a net given the same time.
+5. **First use:** a value at the end of a betting round for 3 players. Heads-up and the last round stay without a net.
+
 ### How to make a working solver
 
 This section is the build recipe. It uses Badugi's own structure. Ideas marked "measure" are untried here: they ship only after an A/B on this Mac, logged in `results/`. A faster form keeps a test against the form before it.

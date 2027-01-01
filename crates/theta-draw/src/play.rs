@@ -75,6 +75,8 @@ struct Taken {
 pub struct HuPlay {
     seed: u64,
     hand_no: u32,
+    /// Chips the human has won over the finished hands.
+    won: i64,
     hand: Hand,
     human: usize,
     bot: usize,
@@ -173,6 +175,7 @@ impl HuPlay {
         let mut s = Self {
             seed,
             hand_no: 1,
+            won: 0,
             hand: deal(seed, 1, [START, START], 0)?,
             human: 0,
             bot: 1,
@@ -244,14 +247,12 @@ impl HuPlay {
         if !matches!(self.hand.phase(), Phase::Over | Phase::Showdown) {
             return Err("finish this hand first".into());
         }
-        let mut stacks = [self.hand.stacks()[0], self.hand.stacks()[1]];
-        if stacks.iter().any(|&s| s < 10) {
-            stacks = [START, START];
-            self.log.push(format!("Stacks reset to {START}."));
-        }
+        // Every hand starts with the stacks the blueprint was solved for.
+        self.won += self.hand.stacks()[self.human] as i64 - START as i64;
+        self.log.push(format!("Total so far: {:+} chips. Stacks are {START} again.", self.won));
         self.hand_no += 1;
         let button = 1 - self.hand.button();
-        self.hand = deal(self.seed, self.hand_no, stacks, button)?;
+        self.hand = deal(self.seed, self.hand_no, [START, START], button)?;
         let ones = vec![1.0; combos().len()];
         self.range = [ones.clone(), ones];
         self.dead = [0; 2];
@@ -656,8 +657,8 @@ pub struct Reviewed {
     pub source: &'static str,
     /// Action, how often the solver takes it, its value.
     pub options: Vec<(String, f64, f64)>,
-    /// Value of the best option less the value of the one taken; 0 when the verdict is
-    /// good. None when not judged.
+    /// Value of the best option less the value of the one taken; 0 when too small to tell
+    /// apart. None when not judged.
     pub loss: Option<f64>,
     /// Sampling error of the values; 0 for exact ones.
     pub error: f64,
@@ -673,7 +674,8 @@ fn act_word(hole: [Card; 4], a: Act) -> String {
 }
 
 fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
-    let opp: Vec<f64> = t.opp.iter().map(|&x| x as f64).collect();
+    // The bot cannot hold a card the human threw.
+    let opp: Vec<f64> = t.opp.iter().zip(combos()).map(|(&x, c)| if c.mask & t.dead == 0 { x as f64 } else { 0.0 }).collect();
     let mut r = Reviewed { street: t.street, draw: matches!(t.act, Act::Draw(_)), cards: hand_text(t.hole), action: act_word(t.hole, t.act), source: "none", options: vec![], loss: None, error: 0.0, verdict: "not judged" };
     let judged = match &t.judge {
         Judge::None => None,
@@ -700,7 +702,8 @@ fn review_one(t: &Taken, samples: usize, seed: u64) -> Reviewed {
     let best = r.options.iter().map(|o| o.2).fold(f64::NEG_INFINITY, f64::max);
     let loss = best - mine.2;
     r.loss = Some(loss);
-    r.verdict = if mine.1 >= 0.1 || loss <= (2.0 * err).max(0.5) {
+    // By value alone: where a strategy was hardly trained, how often it takes an action says nothing.
+    r.verdict = if loss <= (2.0 * err).max(0.5) {
         r.loss = Some(0.0);
         "good"
     } else if loss < 5.0 {
@@ -783,6 +786,35 @@ pub struct LastRoundReport {
 
 #[cfg(test)]
 mod tests {
+    /// An action taken often is still a mistake when its value says so, and the bot cannot hold a thrown card.
+    #[test]
+    fn a_review_judges_by_value() {
+        let h = |s: &str| theta_cards::badugi::parse_hand(s).unwrap();
+        let mut setup = Setup::heads_up(1);
+        setup.stacks = vec![200; 2];
+        let mut hand = Hand::start(setup).unwrap();
+        crate::tree::skip_to(&mut hand, 0).unwrap();
+        hand.bet(BetAction::Bet).unwrap();
+        // Not trained at all: every action a third of the time.
+        let hole = h("As2h3d4c");
+        let taken = |act, dead, opp: Vec<f32>| {
+            let ones = vec![1.0; combos().len()];
+            let g = for_hand(&hand, Hands::all(), None, [ones.clone(), ones], Some(4)).unwrap();
+            Taken { street: "draw 3", hole, dead, act: Act::Bet(act), judge: Judge::Round(Arc::new(g), vec![]), opp }
+        };
+        let fold = review_one(&taken(BetAction::Fold, 0, vec![1.0; combos().len()]), 1, 1);
+        assert!(fold.options[0].1 > 0.1, "{fold:?}");
+        assert_eq!(fold.verdict, "mistake");
+        assert!(fold.loss.unwrap() > 15.0);
+        // The only hand that ties is ruled out by a thrown card, so a call wins the whole pot.
+        let mut opp = vec![0f32; combos().len()];
+        for s in ["Ah2s3c4d", "KsQhJdTc"] {
+            opp[crate::hands::combo_index(h(s))] = 1.0;
+        }
+        let call = |dead| review_one(&taken(BetAction::Call, dead, opp.clone()), 1, 1).options[1].2;
+        assert!(call(theta_cards::cards::mask_of(&[h("Ah2s3c4d")[0]])) > call(0) + 5.0);
+    }
+
     use super::*;
 
     const QUICK: Budget = Budget { last_iters: 4, street_iters: 4, max_bets: 3, review_samples: 200 };
@@ -913,7 +945,7 @@ mod tests {
     }
 
     #[test]
-    fn seat_and_stack_stay_with_the_human() {
+    fn the_human_keeps_the_seat_and_every_hand_starts_alike() {
         let mut g = HuPlay::with_budget(1, QUICK).unwrap();
         g.human_bet(BetAction::Fold).unwrap();
         assert_eq!(g.view().stacks, [195, 205]);
@@ -921,7 +953,8 @@ mod tests {
         g.deal_next().unwrap();
         let v = g.view();
         assert_eq!((v.human, v.button), (0, 1));
-        assert_eq!(g.hand.stacks()[0] + g.hand.contrib(0), 195);
+        assert_eq!(g.hand.stacks()[0] + g.hand.contrib(0), 200);
+        assert_eq!(g.won, -5);
         assert_eq!(v.hero.cards, hand_text(g.hand.hole(0)));
     }
 

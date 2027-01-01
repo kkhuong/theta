@@ -1,6 +1,6 @@
 //! Deck, deal, and WSOP draw reshuffle.
 //!
-//! Current-draw discards stay out. The last stub card is used if it can finish every remaining
+//! Current-draw discards stay out unless nothing else is left. The last stub card is used if it can finish every remaining
 //! draw of the round; otherwise it is shuffled with the muck and earlier discards.
 
 use theta_cards::cards::Card;
@@ -103,6 +103,11 @@ impl Deck {
         pile.append(&mut self.stub);
         pile.append(&mut self.muck);
         pile.append(&mut self.earlier);
+        if pile.is_empty() {
+            // Seven or eight players can need more cards than are left. Only then do this
+            // round's discards come back.
+            pile.append(&mut self.current);
+        }
         if pile.is_empty() {
             return Err("reshuffle found no cards".into());
         }

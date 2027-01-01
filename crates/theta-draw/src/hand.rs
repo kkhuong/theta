@@ -133,7 +133,8 @@ pub struct Hand {
     to_act: usize,
     bet_to: u32,
     raises: u8,
-    last_raise: u32,
+    /// The bet of this round in whole bets. An all-in of less than half a bet does not move it.
+    full_to: u32,
     small_bet: u32,
     big_bet: u32,
     cap: bool,
@@ -187,7 +188,7 @@ impl Hand {
             to_act: 0,
             bet_to: setup.big_blind,
             raises: 1,
-            last_raise: setup.big_blind,
+            full_to: setup.big_blind,
             small_bet: setup.small_bet,
             big_bet: setup.big_bet,
             cap: setup.players_left_in_event > 2,
@@ -399,11 +400,9 @@ impl Hand {
         if !covered {
             return false;
         }
-        // A player who already acted may raise only if a full raise reopened the betting.
-        if self.acted[seat] && self.street_put[seat] + self.stacks[seat] <= self.bet_to {
-            return false;
-        }
-        true
+        // A raise clears everyone else's `acted`; an all-in of less than half a bet does not, and
+        // leaves those who acted before it a fold or a call.
+        !self.acted[seat]
     }
 
     /// Apply a betting action.
@@ -427,17 +426,15 @@ impl Hand {
             }
             BetAction::Bet | BetAction::Raise => {
                 let size = self.bet_size();
-                let target = if action == BetAction::Bet && self.street_put[s] == 0 { size } else { self.bet_to + size };
-                let need = target.saturating_sub(self.street_put[s]).min(self.stacks[s]);
+                // After a short all-in this completes the bet, or raises from the whole bet it stands for.
+                let need = (self.full_to + size - self.street_put[s]).min(self.stacks[s]);
                 let new_to = self.street_put[s] + need;
-                let raise_by = new_to.saturating_sub(self.bet_to);
                 self.put(s, need);
-                if new_to > self.bet_to {
-                    self.bet_to = new_to;
-                    if raise_by >= self.last_raise || action == BetAction::Bet {
-                        self.last_raise = raise_by.max(size);
-                        self.acted = vec![false; self.n];
-                    }
+                self.bet_to = self.bet_to.max(new_to);
+                // Limit rule: half a bet or more counts as a bet.
+                if 2 * new_to.saturating_sub(self.full_to) >= size {
+                    self.full_to += size;
+                    self.acted = vec![false; self.n];
                     self.raises = self.raises.saturating_add(1);
                 }
             }
@@ -611,7 +608,7 @@ impl Hand {
         self.acted = vec![false; self.n];
         self.bet_to = 0;
         self.raises = 0;
-        self.last_raise = self.bet_size();
+        self.full_to = 0;
         if (0..self.n).filter(|&p| self.can_act(p)).count() < 2 && self.live_count() >= 2 {
             // Everyone left is all-in: keep drawing through the remaining streets with pat? They still choose.
             // Open betting; if no one can act, close immediately.
@@ -709,6 +706,71 @@ fn deal_fixed(hand: &mut Hand) -> Result<(), String> {
 mod tests {
     use super::*;
     use theta_cards::badugi::parse_hand;
+
+    /// Three players after the first draw; the big blind (seat 2) has `short` chips left and raises the small
+    /// blind's bet all-in, and the button calls.
+    fn short_raise(short: u32) -> Hand {
+        let mut setup = Setup::six_max(1);
+        setup.stacks = vec![200, 200, 10 + short];
+        let mut h = Hand::start(setup).unwrap();
+        for a in [BetAction::Call, BetAction::Call, BetAction::Check] {
+            h.bet(a).unwrap();
+        }
+        (0..3).for_each(|_| h.draw(0).unwrap());
+        for a in [BetAction::Bet, BetAction::Raise, BetAction::Call] {
+            h.bet(a).unwrap();
+        }
+        assert_eq!((h.actor(), h.bet_to()), (Some(1), short));
+        h
+    }
+
+    #[test]
+    fn an_all_in_of_less_than_half_a_bet_does_not_reopen_the_betting() {
+        assert_eq!(short_raise(13).legal_bets(), [BetAction::Fold, BetAction::Call]);
+        assert_eq!(short_raise(13).bets_made(), 1);
+        let mut h = short_raise(16);
+        assert_eq!(h.legal_bets(), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
+        assert_eq!(h.bets_made(), 2);
+        h.bet(BetAction::Raise).unwrap();
+        // It stood for the bet to 20, so the next one is to 30.
+        assert_eq!(h.bet_to(), 30);
+    }
+
+    /// A player who has not acted yet may complete a short all-in to the whole bet.
+    #[test]
+    fn a_short_opening_all_in_is_completed() {
+        let mut setup = Setup::six_max(1);
+        setup.stacks = vec![200, 13, 200];
+        let mut h = Hand::start(setup).unwrap();
+        for a in [BetAction::Call, BetAction::Call, BetAction::Check] {
+            h.bet(a).unwrap();
+        }
+        (0..3).for_each(|_| h.draw(0).unwrap());
+        h.bet(BetAction::Bet).unwrap();
+        assert_eq!(h.bet_to(), 3);
+        h.bet(BetAction::Raise).unwrap();
+        assert_eq!((h.bet_to(), h.bets_made()), (10, 1));
+    }
+
+    #[test]
+    fn eight_players_can_draw_the_deck_dry() {
+        for seed in 0..40 {
+            let mut setup = Setup::six_max(seed);
+            setup.stacks = vec![1000; 8];
+            setup.players_left_in_event = 8;
+            let mut h = Hand::start(setup).unwrap();
+            while let Some(s) = h.actor() {
+                if h.phase() == Phase::Drawing {
+                    h.draw([7, 3, 7, 15][(s + seed as usize) % 4]).unwrap();
+                    continue;
+                }
+                let free = h.legal_bets().contains(&BetAction::Check);
+                h.bet(if free { BetAction::Check } else { BetAction::Call }).unwrap();
+            }
+            let all = (0..8).flat_map(|s| h.hole(s)).fold(0u64, |m, c| m | 1 << c);
+            assert_eq!(all.count_ones(), 32);
+        }
+    }
 
     #[test]
     fn bet_words_round_trip() {

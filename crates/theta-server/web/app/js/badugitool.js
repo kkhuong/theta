@@ -261,7 +261,7 @@ export function badugiTool() {
   );
 
   const el = h('div', { class: 'tl-one bd-tool' },
-    h('p', { class: 'small muted' }, 'Heads-up Badugi against a bot, under WSOP rules. Stacks 200, blinds 5/10, limits 10/20, no raise cap. Both bots solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a sampled solve of the whole hand, which groups hands by strength and allows two draw choices each. It trains once in the background, for several minutes. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
+    h('p', { class: 'small muted' }, 'Heads-up Badugi against a bot, under WSOP rules. Stacks 200, blinds 5/10, limits 10/20, no raise cap. Both bots solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a sampled solve of the whole hand, which groups hands by strength and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
     h('div', { class: 'row tl-head' }, botPick, startBtn),
     errEl, botStatus, status, table, reviewEl, logEl,
     h('h3', null, 'Last-round solver'),

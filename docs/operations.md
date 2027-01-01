@@ -2610,7 +2610,7 @@ Start heads-up Badugi Play vs a bot. You keep seat 0 and have the button on the 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `seed` | integer | yes |  | Deal seed. |
-| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for several minutes and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
+| `bot` | "quick" \| "blueprint" |  | `"quick"` | quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing. |
 
 
 ## badugi_play_act

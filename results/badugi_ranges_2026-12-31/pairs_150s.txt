@@ -1,0 +1,12 @@
+X [Call, Check] [Check, Check] [1, 1] pot 20: blueprint 5.44% exact 0.02%
+X [Call, Check] [Check, Check] [0, 1] pot 20: blueprint 14.02% exact 0.01%
+X [Call, Check] [Check, Check] [1, 2] pot 20: blueprint 4.20% exact 0.02%
+X [Call, Check] [Check, Check] [2, 1] pot 20: blueprint 3.99% exact 0.02%
+X [Raise, Call] [Check, Check] [1, 1] pot 40: blueprint 4.88% exact 0.01%
+X [Raise, Call] [Check, Check] [0, 1] pot 40: blueprint 7.85% exact 0.01%
+X [Raise, Call] [Check, Check] [1, 2] pot 40: blueprint 2.87% exact 0.01%
+X [Raise, Call] [Check, Check] [2, 1] pot 40: blueprint 5.55% exact 0.02%
+X [Raise, Call] [Check, Bet, Call] [1, 1] pot 100: blueprint 2.97% exact 0.01%
+X [Raise, Call] [Check, Bet, Call] [0, 1] pot 100: blueprint 2.37% exact 0.01%
+X [Raise, Call] [Check, Bet, Call] [1, 2] pot 100: blueprint 1.11% exact 0.00%
+X [Raise, Call] [Check, Bet, Call] [2, 1] pot 100: blueprint 4.81% exact 0.01%

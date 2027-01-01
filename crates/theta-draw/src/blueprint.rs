@@ -19,7 +19,7 @@ pub const PLAY_ITERS: u64 = 8_000_000;
 
 /// A frozen strategy. Only bucketed, merged, full-deck games with the two-choice menu.
 pub struct Blueprint {
-    s: Sampler,
+    pub(super) s: Sampler,
     /// Lower bound on exploitability in chips per hand and its standard error, if measured.
     pub gain: Option<(f64, f64)>,
 }
@@ -364,7 +364,7 @@ fn shared_file(stack: u32) -> Option<PathBuf> {
 /// The shared Play blueprint for `stack`. The first call reads it from the cache or starts
 /// training it in the background.
 pub fn shared(stack: u32) -> Shared {
-    let mut st = SHARED.lock().unwrap();
+    let mut st = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     if matches!(*st, Shared::Missing) {
         let spec = SamplerSpec::full_hand(stack, 1);
         let file = shared_file(stack);
@@ -373,12 +373,15 @@ pub fn shared(stack: u32) -> Shared {
             Some(b) => Shared::Ready(Arc::new(b)),
             None => {
                 std::thread::spawn(move || {
-                    let set = |x| *SHARED.lock().unwrap() = x;
+                    let set = |x| *SHARED.lock().unwrap_or_else(|e| e.into_inner()) = x;
                     let threads = theta_runtime::resources::threads().saturating_sub(2).max(1);
-                    let made = Blueprint::train(spec, PLAY_ITERS, threads, |done| set(Shared::Training { done, of: PLAY_ITERS })).and_then(|mut b| {
+                    let train = || {
+                        let mut b = Blueprint::train(spec, PLAY_ITERS, threads, |done| set(Shared::Training { done, of: PLAY_ITERS }))?;
                         b.measure(2_000_000, 200_000, threads)?;
                         Ok(b)
-                    });
+                    };
+                    // A fault here would otherwise show "training" for ever.
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or_else(|_| Err("training stopped on a fault".to_string()));
                     match made {
                         Ok(b) => {
                             if let Some(f) = &file {
@@ -408,7 +411,7 @@ pub(crate) fn small() -> Arc<Blueprint> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use theta_cards::badugi::parse_hand;
 
@@ -498,9 +501,13 @@ mod tests {
     #[test]
     #[ignore]
     fn last_round_against_exact() {
+        let Shared::Ready(b) = shared(200) else { panic!("train the blueprint first") };
+        grade_last_rounds(&b);
+    }
+
+    pub(in crate::sampler) fn grade_last_rounds(b: &Blueprint) {
         use crate::last_round::{for_hand, Hands};
         use BetAction::*;
-        let Shared::Ready(b) = shared(200) else { panic!("train the blueprint first") };
         let cl = Classes::get();
         // One hand per class keeps the exact solve quick.
         let pick: Vec<usize> = cl.rep.iter().map(|&i| i as usize).collect();

@@ -6,7 +6,7 @@
 //! stored only for a hand that was seen there.
 //!
 //! [`Cuts`] trade accuracy for size so that three draws fit. With every cut off the solver
-//! is exact in the limit.
+//! is exact in the limit; sampled draw choices are not weighted back further down a line.
 //!
 //! Discards stay out of the deck. Games where the deck could run out are refused, so the
 //! reshuffle rule never applies. `bunching: none`.
@@ -69,6 +69,9 @@ pub struct Cuts {
     pub buckets: u32,
     /// Hands whose table draw takes a different number of cards never share a bucket.
     pub split: bool,
+    /// Group hands by their live cards and draw instead of by strength; `buckets` is then the
+    /// number of kinds ([`vector`]).
+    pub kinds: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -104,7 +107,7 @@ impl SamplerSpec {
             max_draw: 3,
             max_bets: 4,
             menu: Menu::Two,
-            cuts: Cuts { share_lines: true, sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, buckets: 200, split: true },
+            cuts: Cuts { share_lines: true, sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, buckets: 200, split: true, kinds: false },
             tie_twins: true,
             recall: Recall::Current,
             max_rows: 30_000_000,
@@ -447,7 +450,9 @@ impl Sampler {
             tree.merge_lines();
         }
         let rng = Rng::new(spec.seed);
-        let bucket = if spec.cuts.buckets > 0 { make_buckets(spec.cuts.buckets, spec.cuts.split) } else { vec![] };
+        let bucket = if spec.cuts.kinds {
+            vec![vector::kinds(spec.max_draw).of.clone(); 4]
+        } else if spec.cuts.buckets > 0 { make_buckets(spec.cuts.buckets, spec.cuts.split) } else { vec![] };
         let mut g = Game { spec, tree, deck, cum, cum1, bucket, two: vec![] };
         if g.spec.menu == Menu::Two && g.spec.deck.len() == 52 {
             g.two = (0..4u8)
@@ -1115,6 +1120,8 @@ pub(crate) fn normalise(src: &[f32], out: &mut [f32]) {
 
 #[path = "blueprint.rs"]
 pub mod blueprint;
+#[path = "vector.rs"]
+pub(crate) mod vector;
 
 #[cfg(test)]
 mod tests {

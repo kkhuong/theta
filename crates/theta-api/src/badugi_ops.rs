@@ -85,7 +85,7 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: object(
                 json!({
                     "seed": {"type": "integer", "description": "Deal seed."},
-                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for several minutes and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
+                    "bot": {"type": "string", "enum": ["quick", "blueprint"], "default": "quick", "description": "quick: one solve per betting round. blueprint: a sampled full-hand solve at 200 chips with 200 strength buckets and two draw choices per hand, then an exact last round. The first use trains it in the background for a few minutes to half an hour, depending on the computer, and caches it; until then the quick bot plays. bot_status in the answer says which is playing."},
                 }),
                 &["seed"],
             ),
@@ -356,7 +356,7 @@ fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
     };
     let id = badugi_next_session();
     let view = game.view();
-    let mut sessions = badugi_sessions().lock().map_err(|e| e.to_string())?;
+    let mut sessions = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
     // Each session holds a solved tree; keep only the newest few.
     while sessions.len() >= 4 {
         let oldest = *sessions.keys().min().unwrap();
@@ -378,7 +378,7 @@ fn parse_play_bet(s: &str) -> Result<theta_draw::BetAction, String> {
 }
 
 fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_draw::HuPlay) -> Result<T, String>) -> Result<T, String> {
-    let mut g = badugi_sessions().lock().map_err(|e| e.to_string())?;
+    let mut g = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
     let game = g.get_mut(&session).ok_or_else(|| format!("no Badugi Play session {session}"))?;
     f(game)
 }

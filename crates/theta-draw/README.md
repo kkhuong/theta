@@ -226,3 +226,25 @@ Timings: `cargo test --profile fast-test -p theta-draw -- --ignored --nocapture`
 4. **Must not change:** unsplit buckets when the switch is off; the cached unsplit file stays on disk under the old name.
 5. **Tests:** existing split test; a saved blueprint still round-trips; the old file is refused.
 6. **Small first:** head to head already measured on one and three draws.
+
+## Think-through, training every hand at once (2026-12-31)
+
+`vector.rs`: each walk carries both players' whole ranges over hand kinds (the live cards, and how many cards the hand would draw) instead of one dealt pair.
+
+1. **Who else uses this?** It fills the same [`Sampler`] table, so `versus`, `response_gain`, the blueprint file and Play read it unchanged. Nothing trains with it until it wins a match.
+2. **Same logic twice?** Tree, payoffs, menus and regret matching are the sampler's. New: the chance that two kinds can be held together, and what a kind becomes after a draw. Both are counted from the 270,725 hands, never typed.
+3. **Silent wrong:** card removal is averaged within a kind and applied once, at the end of the hand; a sampled line weighted wrongly; a kind written to another kind's row. Tests: pair chances and draw results against direct counting, zero-sum values, and a known spot. The judge is a match on real cards, where nothing is averaged.
+4. **Must not change:** the dealt-pair sampler, its bucket numbers, and the cached blueprint.
+5. **Tests first:** the counts, before the first training run.
+6. **Small first:** one draw left, then three draws, head to head at the same training time.
+
+## Think-through, fixes from the independent review (2026-12-31)
+
+A reader that did not write the code (commit cc49de312) found these; each has a test in `hand.rs`, `play.rs` or `deck.rs` unless noted.
+
+1. **Who else uses this?** `Hand` is read by Play, the trees and the 3-way solver. The review is read by `badugi_play_review` and the page.
+2. **Same logic twice?** Reopening lives only in `hand.rs`; `last_round.rs` has its own heads-up tree, where it cannot happen.
+3. **Silent wrong:** a large mistake called good because an untrained strategy takes it a third of the time; 200-chip values shown for a 15-chip stack; a raise allowed after an all-in of less than half a bet; a bot hand holding a card the human threw.
+4. **Must not change:** heads-up rules, cached blueprints.
+5. **Left open:** whether the 3% kept on hands the model rules out inflates review values after a rare action (not settled). Recovery after a fault while training is not tested.
+6. Every hand of Play now starts with 200 chips each, the only stacks the blueprint knows.

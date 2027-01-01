@@ -1,0 +1,13 @@
+G 5956 walks
+X [Call, Check] [Check, Check] [1, 1] pot 20: blueprint 6.13% exact 0.02%
+X [Call, Check] [Check, Check] [0, 1] pot 20: blueprint 22.73% exact 0.03%
+X [Call, Check] [Check, Check] [1, 2] pot 20: blueprint 6.86% exact 0.02%
+X [Call, Check] [Check, Check] [2, 1] pot 20: blueprint 4.56% exact 0.02%
+X [Raise, Call] [Check, Check] [1, 1] pot 40: blueprint 4.45% exact 0.01%
+X [Raise, Call] [Check, Check] [0, 1] pot 40: blueprint 14.06% exact 0.02%
+X [Raise, Call] [Check, Check] [1, 2] pot 40: blueprint 2.75% exact 0.01%
+X [Raise, Call] [Check, Check] [2, 1] pot 40: blueprint 4.13% exact 0.01%
+X [Raise, Call] [Check, Bet, Call] [1, 1] pot 100: blueprint 2.01% exact 0.01%
+X [Raise, Call] [Check, Bet, Call] [0, 1] pot 100: blueprint 3.00% exact 0.01%
+X [Raise, Call] [Check, Bet, Call] [1, 2] pot 100: blueprint 0.81% exact 0.00%
+X [Raise, Call] [Check, Bet, Call] [2, 1] pot 100: blueprint 7.43% exact 0.01%
