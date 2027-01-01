@@ -6,7 +6,7 @@
 // Run once per format change, with the program from BEFORE the change, into a folder named by the day (docs/reference/saves.md). The files are
 // not written again (`tests/saved_files.rs` opens every folder), but where the format changed on purpose, which is not frozen: the hands before the flop
 // on 2026-12-29 (the seed and the ends' streets; `before-2026-12-29` has one of the refused ones), and all of them on 2027-01-01, when a file stopped naming
-// its rules (`before-2027-01-01`).
+// its rules (`before-2027-01-01`), and the 3-way and 4-way ones later that day, when their bet sizes took the two-player form (`before-2027-01-01-menus`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -88,16 +88,16 @@ for (const [name, args] of [
 }
 rmSync(`${folder}/steps`, { recursive: true, force: true });
 // (No pio.cfr: no operation saves one, docs/reference/cfr-parked.md.)
-const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, ante: 0, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
+const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, ante: 0, bets: { bet: [50], raise: [] }, iterations: 40, threads: 1, ...more,
   players: [['A', 'KK,QQ'], ['B', 'AA,KJ'], ['C', 'TT,22'], ['D', '77,A5s']].slice(0, n).map(([name, range]) => ({ name, stack: 100, range })) });
-const uneven = river(4, { bets: { bet: [50], allin: true }, cap: 2 });
+const uneven = river(4, { bets: { bet: [50, 'a'], raise: [] }, cap: 2 });
 [12, 40, 65, 100].forEach((x, i) => { uneven.players[i].stack = x; });
 for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-16bit', river(3, { compress: true })], ['3way-low-memory', river(3, { low_memory: true })], ['4way-f32', river(4, { compress: false })],
   ['3way-bunching', river(3, { bunching: { folded, method: 'marginal' } })], ['3way-rake', river(3, { rake: { fraction: 0.05, cap: 3 } })], ['3way-strategy16', river(3, { save_precision: 'strategy16' })],
   // Four players: uneven stacks, so that two side pots are possible, under ICM; a nodelock; a turn.
   ['4way-icm', { ...uneven, equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15, 5, 5] } }, others: [50] }],
   ['4way-nodelock', { ...uneven, locks: [{ line: '', player: 'A', strategy: { x: 'KK,QQ' } }] }],
-  ['4way-turn', { ...river(4, {}), board: 'Kc Qd 7h 4s', bets: { turn: { bet: [50] }, river: { bet: [50] } }, cap: 1, iterations: 5 }],
+  ['4way-turn', { ...river(4, {}), board: 'Kc Qd 7h 4s', bets: { bet: [50], raise: [] }, cap: 1, iterations: 5 }],
   ['3way-mccfr', river(3, { algorithm: 'mccfr', compress: false, isomorphism: false, mccfr_samples: 100, iterations: 10 })],
   ['3way-icm', { ...river(3, {}), equity: { model: 'icm', payouts: [50, 30, 20] }, others: [50, 250] }]]) {
   if (is(name, `${name}.theta`)) continue;

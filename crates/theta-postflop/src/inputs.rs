@@ -104,6 +104,12 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Error> {
         return Err(theta_runtime::fault::said::file_version(Some(newer)).error(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
     theta_runtime::poker::solved(v)?;
+    // (3 and more players had a menu of their own until 2027-01-01. One of the two words missing is a damaged file, and named as that.)
+    let tree = &v["tree"];
+    if tree.is_object() && tree.get("allin_commit").is_none() && tree["bets"][0][0].as_object().is_some_and(|menu| !menu.contains_key("reraise")) {
+        let why = "It is from an earlier Theta, which wrote the bet sizes of 3 and more players in another form: solve it again";
+        return Err(theta_runtime::fault::said::file_version(Some(false)).error(why));
+    }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").error(format!("what the spot is built from: {e}")).caused_by(e))
 }
 

@@ -50,6 +50,15 @@ fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     }
 }
 
+/// Three and more players had bet sizes in a form of their own.
+#[test]
+fn files_with_the_old_sizes_of_three_players_are_refused_in_plain_words() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2027-01-01-menus/3way-f32.theta");
+    let e = call("postflop_load_multiway", &json!({"file": file})).unwrap_err();
+    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+    assert!(e.contains("bet sizes of 3 and more players in another form: solve it again") && plain.contains("older version"), "{e} / {plain}");
+}
+
 /// A hand before the flop without something that the files of earlier days lacked: refused, with the way out. (The other kinds are made in `exact_saves.rs`.)
 #[test]
 fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
