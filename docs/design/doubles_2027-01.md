@@ -8,7 +8,9 @@ Every job that main (`789074aee`) does in more than one place, found by reading 
   Short names: fixes = theta-fixes-app, better = better-practice, answer = answer-quality, exact = exact-spot, limits = game-limits, error = error-type,
   hrc = both drop-hrc, rare = rare-spots, size = size-models, 3way = threeway-study.
 - "Shown" was run on this commit; "read" was seen in the code and not run.
-- Not read: theta-pio (Pio's own behaviour, a compatibility crate) and the references and tests beyond what the detector says of them.
+- Read a second time for what the first reading had left out: every method of six lines and more, and theta-pio (from eight lines; A13, A14, B45 to B58, and the part Pio).
+  Not read: the references and the tests, beyond what the detector says of them.
+- **The name of what stays** is for a poker player who can code (coord's CLEANUP_PLAN.md): poker words, the unit in the name, no single letters.
 
 ## A. They differ today: a bug for somebody
 
@@ -26,6 +28,8 @@ Every job that main (`789074aee`) does in more than one place, found by reading 
 | A10 | Order of actions in a list | js actions.js `decorate`, study/practice.rs:224 `rank`, study/patterns.rs:134 `key_order`, postflop/why.rs `loudness` and myhands.rs:1184, js librarymodel.js:114 | Read: `postflop_patterns` lists check, fold, call, small bets, big bets, all-in; the owner's order is the reverse, and the other lists have it | `rank` on the action's kind and size, in spots/action.rs | 45 | better, hrc, limits, 3way |
 | A11 | A card in a path ("9d") | study/spots/ladder.rs:194, spots/lock.rs:228, postflop/line.rs:46, js simsmodel.js:174 | Read: ladder.rs took a lower-case rank, lock.rs does not | spots/lock.rs `is_card`, then theta-cards | 8 | ladder.rs done; error, answer, better |
 | A12 | "Played at all" and "rare" | postflop/why.rs:144 0.05, preflop/nash/three_way.rs:27 0.02 and :30 1e-5, preflop/rare.rs:20 0.001, tolerances.rs 0.005, js simspost.js:273 0.05, `0.0005` written out in rangeviewer, pftree, nodelock, preflop.js, simspre.js | Different on purpose in part, but under the same names (`PLAYED` is 5 % and 2 %, `RARE` 0.1 % and 0.001 %) and without a reason at the number | named by what each is for, one list in Rust and one in js/defaults.js | 10 | answer, exact, rare |
+| A13 | Memory that is free, for the commands of Pio | pio/os.rs `host_memory` (own reading of /proc/meminfo, of Windows and of sysctl) and runtime/sysinfo.rs `total_memory`, `available_memory`; `process_memory` there and runtime/os.rs | Read: in a container with a memory limit `rebuild_tree`, `estimate_rebuild_tree` and `add_all_flops` see the whole machine's memory, a solve sees the container's. On a Mac both are theta's since 2026-12-18 | runtime/sysinfo.rs; Pio's text around it stays | 200 | pio free; runtime/os.rs error |
+| A14 | A setting for the length of one call, put back after it | 18 functions: postflop/tree.rs:678, :697, :748, :769, multiway/solver.rs:1071 (these five without a guard); with a guard, each with its own `struct Restore`: runtime/resources.rs:92 and :106, workers.rs:46, tuning.rs:978, files.rs:333, device.rs:559, control.rs:48, study/spots/storage.rs:61, device.rs:203 and :229, preflop/fgs/gpu.rs:676, known.rs:42; tuning.rs:219 (the whole program's) | Read: when building a 3-way low-memory game panics, the thread keeps "no strategy sums", and a later 3-way game built on that thread (the next call of the same browser connection, which is kept open) has none though nobody asked for it. The 2-way builds are caught further in, so they put it back | runtime/scoped.rs: a `ThreadSetting` with `during(value, \|\| ..)`, beside `ScopedHook` | 130 | error; tree.rs also answer, exact, limits; solver.rs also better, size, 3way |
 
 ## B. The same answer today, in several places
 
@@ -89,11 +93,47 @@ The app's parts, and programs.
 | B43 | The tuning's classes | api/tune/preflop.rs:213, preflop_mc.rs:55, preflop_fgs.rs:126, flops.rs:239, device.rs:695 (the race of two devices and its record) | device.rs, over a closure | 150 | free, with a Mac to measure on |
 | B44 | Ready-made settings: `onOff`, `bool`, blank | js pagesettings.js, multiwaysettings.js, preflopsettings.js, postflopsettings.js | advancedmodel.js | 15 | limits, rare |
 
+Found by the second reading, of the methods.
+
+| # | Job | Places | Stays | Size | Whose |
+|---|---|---|---|---|---|
+| B45 | A 16-bit row: numbers packed with one scale, and unpacked | postflop/tree.rs `Packed` (store, store_regrets, store_strat, load_*) and multiway/tree.rs `Packed` (store_with, regrets, strat, *_buf); `NodeLock` and `Lock` with `play_locked` and `apply_lock` | one file `packed_rows.rs` for both solvers; the 8-bit river rows stay beside it. A hot loop: measured before | 120 | error, limits; answer, exact; agent-skill, better, size, 3way |
+| B46 | Does a river fit in the phased walk; the check of suit twins | `fits` in postflop/river.rs:33 and multiway/river.rs:32; `verify_twins` with its `deals` in measure.rs:31 and multiway/twins.rs:62 | river.rs `fits` over a small trait of both trees' nodes; twins.rs | 40 | `fits` free; twins error |
+| B47 | Visiting every decision of a tree by hand | about 45 inner functions `walk`, `go`, `rec`, `find` in postflop (11 in solver.rs, 5 in locks.rs, 5 in variants.rs, 4 in save.rs); pio has its own | tree.rs `each_decision`, `each_decision_mut` and `any_decision`; walks that carry a path or a board keep their own | 250 | locks.rs, variants.rs free; the rest error, answer, exact, size |
+| B48 | Double-float sums (two f32 for one number) | preflop/nash_gpu.rs `df`, postflop/gpu_df_cube.rs, preflop/fgs/gpu/cubecl_backend.rs `quick`, `add`, `mul`; in Metal gpu_df.metal and nash3.metal | the plain sum and product once per language (Rust, CubeCL, Metal). The adds are NOT the same (nash_gpu's is the accurate one): name them `add_accurate` and `add_fast` first, change no bits | 60 | gpu_df_* free; hrc, error |
+| B49 | The preflop engines' device: class, refusal, decision, `use_gpu`, the answer's `run` block | mc_gpu.rs:534 to :680 with mc/gpu.rs, nash_gpu.rs:464 to :620 with nash/gpu.rs, fgs/gpu.rs:288, :447 to :520, :600 | one `EngineDevice` in runtime/device.rs; each engine gives its path, its refusals and its counts | 150 | hrc, error |
+| B50 | A batch's buffers are long enough before it runs | `Admitted`, `Fits`, `Buffers` in fgs/gpu/bounds.rs:245 and mc_gpu/bounds.rs:266 | one `fits` over a list of (name, needed, have); what each proves stays its own (the unsafe gate reads it) | 30 | free |
+| B51 | Dealing hands from ranges, then the board | preflop/mc/ranges.rs `try_hands`, `deal` and mc/branch.rs `try_branch_hands`, `deal_branch_hands`; the board in mc.rs:1966 and branch.rs:217 `deal_board` | branch.rs (it stops when ranges never fit; ranges.rs tries for ever, its constructor has checked that they can). The order of the random numbers must not change | 60 | hrc; mc.rs also answer, exact, rare |
+| B52 | How often a range gets to a decision; the parents of a tree's nodes | `reach_classes` in mc/branch.rs:321 and nash/view.rs:11, `reach_by` in nash/rnr.rs:134 (multiplies from the end, so the last bit can differ); `parents` in library/archive.rs:265 and preflop/spot.rs:127 | nash/view.rs, over the decision's rows; spot.rs `parents` | 40 | view.rs free; hrc, rare, answer, exact |
+| B53 | The thread of a live session | nash/live.rs `Worker` and nash/live/mc.rs `Worker`: run, the broken session's status, the loop over commands, `settle`; and `Registry` (sweep, fit_memory, make_room), which runtime/registry.rs does for other things | one worker over a trait of the two hands; the registry of theta-runtime if "never one that calculates" fits it, else live.rs's | 120 | live.rs free; rare (mc.rs) |
+| B54 | What a panic said | the same five lines in api/control.rs:112, nash/live.rs:646, live/mc.rs:539, server/lib.rs:34, study/spots/engine.rs:114, runtime/cubecl_device.rs:490 and :518, pio/main.rs:28, a fuzz test | runtime/fault.rs `panic_text` (new) | 40 | error |
+| B55 | A call's settings: as an answer says them, as a file keeps them, and whether they can be read | `SolveArgs` (study/spots.rs:1454 `said`, `typed`, `check_words`) and `Call` (api/postflop/multiway/typed.rs:275, :293, :304); `Aim` with `Pace` and `Target` (saving.rs); `Contents` of both; "is below 0" written out in each | study/inputs.rs for the parts (nulls out, paths out, "not below 0"), each call its own list of fields | 90 | error, limits, hrc, size; spots.rs nearly all |
+| B56 | The node an engine describes in text | study/spots/engine.rs:188 `node` and :644 `game_node` read the same words (`OOP_DEC`, `CHANCE`) | one `node_of_text` | 15 | error, limits |
+| B57 | The words of an enum: to text and back | 52 `name`/`id`/`label` and about ten `from_id`/`parse` written by hand as two lists (library/sims/mod.rs four times, sims/line.rs, structure.rs, tracker/settings.rs, device.rs, ..); runtime/choice.rs `Choice` does both from one list | `Choice`; part of step 3 of the plan (text to enums) | 150 | sims free; error, hrc |
+| B58 | Small ones, word for word | `canonical` in runtime/tempdir.rs:22 and update/lib.rs:99; `key_of` in update/code.rs:76 and legacy.rs:15; the saved hand's node in api/bunching.rs:140 and :174; a board's buckets in api/selfplay.rs:162 and study/linestats.rs:341; the board of an export in api/archive.rs:383 and api/library.rs:526 | the first of each (theta-update depends on no crate of Theta: `canonical` stays two, with a test that both agree) | 90 | error; hrc, fixes, limits; answer, exact, rare |
+
+## Pio: theta-pio
+
+The crate answers as Pio does, command by command, and was checked against Pio at every step: what its commands print must stay the same to the byte
+(the goldens of theta-pio hold it). Its doubles are inside the crate. All files but session.rs are free; session.rs: error, limits.
+
+| # | Job | Places | Stays | Size |
+|---|---|---|---|---|
+| P1 | The walk of an algorithm | walk/original_pio.rs:917, pio_cfr.rs:636, v4_small.rs:670, v4_large.rs:517: folds, showdowns, deals and the own-player part are alike, the update of a decision is not | one walk that takes the update as an argument; speed measured before | 350 |
+| P2 | One player's range at a path | session.rs:9605 `path_range` is `path_reaches` (:9678) for one player, 70 lines; `partial_target` (:10162) is `node_reach` (:10201) with the indices of the path | `path_reaches`, `node_reach` | 110 |
+| P3 | From a path to a node | session.rs `walk_node`, `locate_node`, `locate_node_mut`, `save_path_node`, `card_probs_node`, `node_slots`, `dealt_indices`, `node_at`, `node_at_mut`; walk/mod.rs `node_steps`, `node_steps_mut` | path to indices once, indices to node once (and its `mut`); each command keeps its own error text | 120 |
+| P4 | The same questions at the start of a command: is there a tree, is it solving, which player, which path | the top of about 60 commands in session.rs (`calc_ev`, `calc_ev_pp`, `calc_mes`, `lock_node`, `lock_line`, `zstd_node`, ..) | `idle_game` (it exists, few use it) and a `player_and_path`; the ORDER of the refusals is Pio's and differs: only commands with the same order share | 300 |
+| P5 | Numbers from text as C reads them | session.rs `scan_f32` and `sscanf_f32` (the first is the second without NaN and infinity); `scan_lld`, `scan_i64`, `scan_combo_byte` (they differ at a space in front and at numbers that are too large) | `sscanf_f32`; the three for whole numbers stay, each named by what it does | 45 |
+| P6 | A combo's class in Pio's order | `pio_class` and its table in preflop.rs:449 and pf_tables.rs:37 | preflop.rs | 35 |
+| P7 | The strategy printed by class, per algorithm | `append_v4l_strats`, `append_v4_strats`, `append_fresh_strats`, `append_check_strats` (session.rs:7406 to :7682) | one, with the lanes as an argument | 90 |
+| P8 | Per algorithm: the quotient of a line, the count of differing lanes, loaded rows, equal strategies, the river mask, played rows | `*_line_quotient` (five), `*_diff_lane_count` (four), `*_loaded_rows`, `*_equal_action`, `*_set_equal_tree`, `*_river_mask`, `original_pio_probs` and `pio_cfr_played` | one of each over the two planes of an algorithm | 450 |
+| P9 | `rebuild_tree` and its estimate; `v4l_update` with its `_wide` and `_over`; `v4_small_run_at` and `v4_large_run_at` | session.rs:4680 and :4721; v4_large.rs:830, :991, :1284; walk/mod.rs:131 and :178 | the estimate is the first half of the rebuild; for the updates only the frame around the arithmetic, whose order of operations is Pio's | 130 |
+
 ## C. Two on purpose
 
 The checked variants that the unsafe gate asks for (postflop/arena_checked.rs, sweep.rs `showdown_into_checked`, the `*_ref` and `*_unguarded` of fp8.rs,
 simd.rs and tree.rs), the references and brute-force judges, `icm_by_place_classic`, the 1-player-at-a-time forms of lanes (lanes.rs beside sweep.rs, mtt_de
-`on_field_lanes` beside `on_field`), the Metal and CubeCL kernels themselves, and the Java ports as long as HRC's mode is there. Each has a test that
+`on_field_lanes` beside `on_field`), the Metal and CubeCL kernels themselves, the walks of the Monte Carlo solver with and without their index (`walk_one`, `walk_one_ix` in preflop/mc.rs), and the Java ports as long as HRC's mode is there. Each has a test that
 compares it with its twin; they are in the counts (`copied` in `scripts/repeats_counts.txt`) and are not worked off.
 
 ## Order
@@ -102,3 +142,4 @@ compares it with its twin; they are in the counts (`copied` in `scripts/repeats_
 2. B4 before the format is frozen.
 3. A2, A4, A7 and A8 with or right after theta-fixes-app; B3 inside theta-size-models, before it lands.
 4. B1 and B2 when both HRC branches have landed.
+5. A14 and A13 with or right after theta-error-type; until then P1, P6, P8, the walks of P9, B46's `fits` and B50 are free.
