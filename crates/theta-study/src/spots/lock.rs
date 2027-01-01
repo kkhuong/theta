@@ -224,11 +224,7 @@ fn board_cards(board: &str) -> usize {
     board.chars().filter(|c| matches!(c, 's' | 'h' | 'd' | 'c')).count()
 }
 
-/// Whether a path token is a dealt card ("Ah"), not an action ("c", "f", "b33").
-pub(super) fn is_card(tok: &str) -> bool {
-    let b = tok.as_bytes();
-    b.len() == 2 && b"23456789TJQKA".contains(&b[0]) && b"shdc".contains(&b[1])
-}
+pub(super) use theta_postflop::cards::is_card_name as is_card;
 
 /// Pio's lock_line walk: the decisions with `path`'s action line under every card dealt on the way (the path's own
 /// cards only say where the line goes). Every runout must reach a decision with as many actions as `path`'s, as Pio

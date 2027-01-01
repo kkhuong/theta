@@ -46,9 +46,7 @@ fn number(token: &str) -> Result<f64, Error> {
     token[1..].parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| err!("no bet: {token}"))
 }
 
-fn is_card(token: &str) -> bool {
-    token.len() == 2 && !token.starts_with(['b', 'c', 'f', 'x']) && crate::cards::parse_card(token).is_some()
-}
+use crate::cards::is_card_name as is_card;
 
 /// `x` to the last decimal a name has: the engine's name of a bet is of all streets' chips and the file's of this street's, and one has to follow from the
 /// other also where an amount has no end (a third of a blind).
