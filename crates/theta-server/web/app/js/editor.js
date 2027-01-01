@@ -111,6 +111,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
 
   // ---------- tools ----------
   const brushSeg = segmented([['1', '100%'], ['0.75', '75%'], ['0.5', '50%'], ['0.25', '25%']], '1', (v) => { brush = Number(v); custom.value = ''; setErase(false); }, { label: 'Brush weight' });
+  brushSeg.dataset.insteadOf = 'Custom brush weight in percent';
   const custom = num('', { min: 0, max: 100, step: 1, placeholder: 'custom %', width: '86px', label: 'Custom brush weight in percent' });
   custom.addEventListener('input', () => { const v = Number(custom.value); if (custom.value !== '' && v >= 0 && v <= 100) { brush = v / 100; brushSeg.setValue(''); setErase(false); } });
   const modeSeg = segmented([['paint', 'Brush'], ['erase', 'Eraser']], 'paint', (v) => setErase(v === 'erase'), { label: 'Mode' });

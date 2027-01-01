@@ -44,7 +44,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   if (f.model === 'satellite') {
     out.push(h('div', { class: 'grid3' }, nf('Seats', 'satSeats', 'equity.seats', { min: 1, step: 1 }), nf('A seat is worth', 'satValue', 'equity.seat_value', { min: 0, hint: 'EVs are in this' }),
-      target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
+      target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { above: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
     pf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
   } else out.push(pf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
 

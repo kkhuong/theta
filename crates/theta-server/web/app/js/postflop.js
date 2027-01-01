@@ -105,6 +105,11 @@ export function postflopPage() {
   // The rule typed since the spot on screen was opened or solved.
   let ruleTyped = null;
   const again = () => againArgs(f, accuracyOf(), maxItersOf(), ruleTyped);
+  /** What solves the spot, by a button or by a key. It goes by numbers of the form, so it fails while one cannot be read, as a job fails. @type {typeof runJob} */
+  const solveJob = (op, args, onProgress) => {
+    try { readable(formBody); } catch (why) { return { promise: Promise.reject(why), cancel() {} }; }
+    return runJob(op, args, onProgress);
+  };
   let accIn = null, itersIn = null;
   const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
@@ -355,7 +360,7 @@ export function postflopPage() {
     // keep the list of who shows what.)
     await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
     closing = null;
-    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job = solveJob('postflop_solve', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
       handle = r.handle;
@@ -515,7 +520,7 @@ export function postflopPage() {
     startPct = null;
     setBusy(true);
     pb.set(null, 'Solving to the Default accuracy…');
-    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job = solveJob('postflop_solve', args, (p) => progress(p, started));
     job.exact = true;
     try {
       const r = await job.promise;
@@ -1041,7 +1046,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');
-    job = runJob('postflop_ladder', args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
+    job = solveJob('postflop_ladder', args, (p) => { progress(p, started); if (p.ladder) setStatus(`Ladder step ${p.ladder.step} of ${p.ladder.steps} (+${p.ladder.points})`); });
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1130,7 +1135,7 @@ export function postflopPage() {
     pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = runJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
+    job = solveJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       const r = await job.promise;
       if (from_start) delete solveInfo.file_info;
@@ -1149,7 +1154,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
-    job = runJob(op, { ...again(), ...args }, (p) => progress(p, started));
+    job = solveJob(op, { ...again(), ...args }, (p) => progress(p, started));
     try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
   }
 
@@ -1161,7 +1166,7 @@ export function postflopPage() {
     const args = { handle, ...again() };
     if (level === 'sweep') args.sweep = true;
     else args.trust = level;
-    job = runJob('postflop_trust', args, (p) => progress(p, started));
+    job = solveJob('postflop_trust', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
       await solvedAgain(r);
@@ -1348,7 +1353,7 @@ export function postflopPage() {
     const started = Date.now();
     const lockedPath = path;
     const before = await responses(lockedPath).catch(() => []);
-    job = runJob('postflop_lock', { handle, line: path, ...again(), ...extra }, (p) => progress(p, started));
+    job = solveJob('postflop_lock', { handle, line: path, ...again(), ...extra }, (p) => progress(p, started));
     stopBtn.hidden = false;
     try {
       const r = await job.promise;
@@ -1378,7 +1383,7 @@ export function postflopPage() {
         pb.set(null, 'Nodelocking and solving again…');
         solveBtn.disabled = true;
         const started = Date.now();
-        job = runJob('postflop_lock', { ...again(), ...args }, (p) => progress(p, started));
+        job = solveJob('postflop_lock', { ...again(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
         try { const r = await job.promise; if (r.fit?.met === false) toast(r.warnings[0]); if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),

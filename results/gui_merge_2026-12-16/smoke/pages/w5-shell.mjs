@@ -43,7 +43,7 @@ export default async function (t) {
   check('⌘, opens settings', await until(() => /Settings/.test(text(dialog()?.querySelector('h2'))), 5000));
   input(dialog().querySelector('input[aria-label="Threads"]'), -2);
   click(/^Save$/, dialog().querySelector('footer'));
-  check('validation error shown', await until(() => /Threads/.test(text(dialog()?.querySelector('.err'))), 5000), text(dialog()?.querySelector('.err')));
+  check('validation error shown', await until(() => /Threads/.test(text(dialog()?.querySelector('.dlg-err:not([hidden])'))), 5000), text(dialog()?.querySelector('.dlg-err')));
   closeDialogs();
   await sleep(200);
 

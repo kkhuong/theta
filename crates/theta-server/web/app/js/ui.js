@@ -56,14 +56,14 @@ export function clear(el, ...children) {
   const refused = refusedIn(el);
   el.replaceChildren();
   append(el, children);
-  if (refused.length) putBack(el, refused);
+  putBack(el, refused);
   return el;
 }
 /** Puts `next` where `old` stands. @template {HTMLElement} El @param {HTMLElement} old @param {El} next @returns {El} */
 export function replace(old, next) {
-  const refused = refusedIn(old);
+  const refused = [...(waiting.get(old) ?? []), ...refusedIn(old)];
   old.replaceWith(next);
-  if (refused.length) putBack(next, refused);
+  putBack(next, refused);
   return next;
 }
 
@@ -213,30 +213,39 @@ export function checked(el, why) {
 
 /** What a field is called on the form, in either unit. @param {HTMLElement} el */
 const nameOf = (el) => (el.getAttribute('aria-label') || el.closest('.fld')?.querySelector('.fld-l')?.textContent || '').replace(/ \((bb|chips)\)$/, '');
-/** @param {HTMLElement} el */
-const argOf = (el) => { const x = el.closest('[data-arg]'); return x instanceof HTMLElement ? x.dataset.arg : undefined; };
-/** The number of `el` among the fields of `scope` that `same` takes. @param {ParentNode} scope @param {(x: HTMLElement) => boolean} same */
-const alike = (scope, same) => [...scope.querySelectorAll(/** @type {'input'} */ ('input, textarea'))].filter(same);
-/** A refused text and where it stood. @typedef {{ text: string, name: string, arg: string | undefined, nth: number, ofArg: number, active: boolean }} Refused */
+/** What a field is, whatever its label says now: its own `key`, or its name. @param {HTMLElement} el */
+const keyOf = (el) => el.dataset.key || nameOf(el);
+/** The fields of `scope` with this key. @param {ParentNode} scope @param {string} key */
+const alike = (scope, key) => [...scope.querySelectorAll(/** @type {'input'} */ ('input, textarea'))].filter((x) => keyOf(x) === key);
+/** A refused text and where it stood: in the `nth` field with that key. @typedef {{ text: string, key: string, nth: number, active: boolean }} Refused */
 /** @param {Element} scope @returns {Refused[]} */
 const refusedIn = (scope) => marked(scope, 'unread').map((el) => {
-  const [name, arg] = [nameOf(el), argOf(el)];
-  return { text: typedIn(/** @type {HTMLInputElement} */ (el)), name, arg, nth: alike(scope, (x) => nameOf(x) === name).indexOf(/** @type {HTMLInputElement} */ (el)), ofArg: alike(scope, (x) => argOf(x) === arg).indexOf(/** @type {HTMLInputElement} */ (el)), active: el === document.activeElement };
+  const key = keyOf(el);
+  return { text: typedIn(/** @type {HTMLInputElement} */ (el)), key, nth: alike(scope, key).indexOf(/** @type {HTMLInputElement} */ (el)), active: el === document.activeElement };
 });
-/** The refused texts into the same fields of a form that was drawn again; what is drawn a moment later is waited for. @param {Element} scope @param {Refused[]} refused */
-function putBack(scope, refused, again = true) {
-  const left = refused.filter((r) => {
-    const el = (r.name && alike(scope, (x) => nameOf(x) === r.name)[r.nth]) || (r.arg && alike(scope, (x) => argOf(x) === r.arg)[r.ofArg]);
+/** What was refused in a part of a page whose field is not drawn again yet (a section that asks the server first). @type {WeakMap<Element, Refused[]>} */
+let waiting = new WeakMap();
+/** The refused texts into the same fields of a form that was drawn again, and those that wait for the part `scope` belongs to. @param {Element} scope @param {Refused[]} refused */
+function putBack(scope, refused) {
+  if (refused.length) waiting.set(scope, [...(waiting.get(scope) ?? []).filter((r) => !refused.some((x) => x.key === r.key && x.nth === r.nth)), ...refused]);
+  for (let p = /** @type {Element | null} */ (scope); p; p = p.parentElement) {
+    const left = waiting.get(p) && intoFields(p, waiting.get(p) ?? []);
+    if (left?.length) waiting.set(p, left); else waiting.delete(p);
+  }
+}
+/** Writes the refused texts into their fields under `scope`; those without a field there are returned. @param {Element} scope @param {Refused[]} refused */
+function intoFields(scope, refused) {
+  return refused.filter((r) => {
+    const el = alike(scope, r.key)[r.nth];
     const look = el && looks.get(el);
     if (!el || !look) return true;
     if (el.dataset.unread === undefined) { writeText(el, r.text); look(); }
     if (r.active) el.focus({ preventScroll: true });
     return false;
   });
-  if (left.length && again) queueMicrotask(() => putBack(scope, left, false));
 }
 /** The form of `scope` begins anew (a preset, another spot): what was refused in it goes. @param {ParentNode} [scope] */
-export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; };
+export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; waiting = new WeakMap(); };
 /** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
 export function listField(el) {
   const note = h('small', { class: 'fld-h list-read', role: 'status' });
@@ -315,9 +324,9 @@ globalThis.document?.addEventListener?.('keydown', (e) => {
  * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it, as is what is under `min`, not over `above`, over `max`
  * or, with `int`, no whole number. `onInput` gets null for an empty one and hears nothing of a refused one; `needs`: an empty one is refused too. `value` is the number as text ("" for none, and what was typed where it is not read). The arrow keys go by `step`.
  * @param {number | string | null | undefined} value
- * @param {{ min?: number, max?: number, above?: number, int?: boolean, needs?: boolean, limits?: boolean, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string }} [options]
+ * @param {{ min?: number, max?: number, above?: number, int?: boolean, needs?: boolean, limits?: boolean, step?: number | string, width?: string, onInput?: (v: number | null) => unknown, label?: string, placeholder?: string | number, title?: string, disabled?: boolean, class?: string, id?: string, key?: string }} [options] `key`: what the field is, where its label changes (a player who takes another position)
  */
-export function num(value, { min, max, above, int = false, needs = false, limits = true, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id } = {}) {
+export function num(value, { min, max, above, int = false, needs = false, limits = true, step = 'any', width, onInput, label, placeholder, title, disabled, class: also = '', id, key } = {}) {
   const el = h('input', { type: 'text', class: `num-in ${also}`.trim(), id: id || null, value: plain(value), inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
   const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
   const typed = () => (own?.get ? own.get.call(el) : el.value);
@@ -343,6 +352,7 @@ export function num(value, { min, max, above, int = false, needs = false, limits
   });
   looks.set(el, ((look) => () => { touched = true; look?.(); })(looks.get(el)));
   if (needs) el.dataset.needs = '';
+  if (key) el.dataset.key = key;
   for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) e.stopImmediatePropagation(); });
   if (onInput) el.addEventListener('input', () => onInput(amountIn(typed())));
   el.addEventListener('keydown', (e) => {

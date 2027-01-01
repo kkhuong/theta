@@ -20,7 +20,7 @@
 import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, readable, showProblem } from './ui.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
@@ -134,7 +134,7 @@ export function myHandsPage() {
     if (!textValue.trim()) { toast('Drop or paste hand histories first.'); return; }
     err.hidden = true;
     let payouts;
-    try { readable(left); payouts = prizesIn(pref.payouts, 'Payouts', 'payouts'); } catch (e) { showProblem(err, e, left); return; }
+    try { payouts = prizesIn(pref.payouts, 'Payouts', 'payouts'); } catch (e) { showProblem(err, e, left); return; }
     const args = { text: textValue, max_push_bb: Number(pref.maxPush) || SOLVER.review.pushBb, postflop: !!pref.postflop, max_postflop: Math.round(pref.maxPost) || 0 };
     if (payouts.length > 1) {
       args.payouts = payouts;

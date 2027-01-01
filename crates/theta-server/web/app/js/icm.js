@@ -9,7 +9,7 @@
 import { run } from './api.js';
 import { CHIPS, isMilestone, postChips, typedOthers, typicalPayouts } from './spot.js';
 import { seatLabels } from './positions.js';
-import { h, clear, fmt, field, listField, num, select, segmented, button, toast, named, store, readable, showProblem } from './ui.js';
+import { h, clear, fmt, field, listField, num, select, segmented, button, toast, named, store, showProblem } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 import { seatValueOf } from './payouts.js';
 import { listText, othersIn, prizesIn } from './typed.js';
@@ -141,7 +141,6 @@ export function icmTool() {
     errEl.hidden = true;
     calcBtn.disabled = true;
     try {
-      readable(form);
       const table = f.stacks.map(postChips);
       if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
       const others = othersIn(f.others, 'Other players').map(postChips);

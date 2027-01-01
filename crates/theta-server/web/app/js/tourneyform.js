@@ -18,7 +18,7 @@ import { SOLVER } from './defaults.js';
 import { Problem } from './problem.js';
 import { othersIn, readLobby } from './typed.js';
 import { run } from './api.js';
-import { h, fmt, field, listField, num, text, select, segmented, button, toast, named, readable, startOver } from './ui.js';
+import { h, fmt, field, listField, num, text, select, segmented, button, toast, named, startOver } from './ui.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
@@ -241,8 +241,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Load a GTOW ICM spot file (fixtures/gtow/icm/*.json) or nash arguments (.json) into the form' });
   const fullBtn = button('Full form…', async () => {
-    try { readable(fullBtn.closest('.ts-page, .qt') ?? document); toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
-  }, { kind: 'ghost sm', title: 'Open this spot in the Tournament form (raise trees, bounties, FGS, more settings)' });
+    try { toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
+  }, { kind: 'ghost sm', starts: true, title: 'Open this spot in the Tournament form (raise trees, bounties, FGS, more settings)' });
 
   live = {
     form: f,

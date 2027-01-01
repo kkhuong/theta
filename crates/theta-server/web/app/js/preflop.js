@@ -29,7 +29,7 @@ import { showUsedRows, warningLines } from './usedsettings.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
-import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv, clearProblem, readable, showProblem, problemEl } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv, clearProblem, showProblem, problemEl } from './ui.js';
 import { setStatus, setCrumbs } from './main.js';
 import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
@@ -109,7 +109,7 @@ export function preflopPage() {
     } catch { return null; }
   }
   // Exact after a Fast answer: the same spot solved again in Default mode (settings.js studyMode).
-  const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'default' }); }, { kind: 'sm', title: 'Solve this hand again in Default mode (the full iterations or samples)' });
+  const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'default' }); }, { kind: 'sm', starts: true, title: 'Solve this hand again in Default mode (the full iterations or samples)' });
   exactBtn.hidden = true;
   const usedBtn = button('Solved with', () => { const x = solver.solvedWith(last?.result); if (x) showUsedRows(usedPreflop(x)); }, { kind: 'ghost sm', title: 'Engine, accuracy, payouts, bunching, device and the changed settings of the hand on screen' });
   usedBtn.hidden = true;
@@ -134,7 +134,6 @@ export function preflopPage() {
     if (solver.busy()) return;
     clearProblem(formErr, scope());
     try {
-      readable(scope());
       const spot = await form.spot();
       const models = modelsArg(seatModels);
       if (models) {

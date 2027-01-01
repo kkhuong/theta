@@ -2,6 +2,7 @@
 // theta-website and gives a page script the tools to drive it and record checks.
 //
 //   SMOKE_SERVER  the server's address (default http://127.0.0.1:8799/)
+//   SMOKE_REQUESTS  a file that gets every question with its body, one a line: two versions of the app are compared by it (requests.mjs)
 //   SMOKE_WEB     the web folder whose modules are loaded (default: this checkout's
 //                 crates/theta-server/web/); start the server with THETA_WEB_DIR set to the same
 //                 folder so the files it serves are the ones loaded here.
@@ -23,6 +24,7 @@
 //                        "not solving" is also true before it starts: wait for its toast, not for idle)
 //   w                    the jsdom window; root the repository's theta/ folder
 import { JSDOM } from 'jsdom';
+import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -83,6 +85,7 @@ export async function setup() {
     else if (u.startsWith('/')) u = SERVER + u.slice(1);
     else if (!/^https?:/.test(u)) u = new URL(u, SERVER + 'app/').href;
     requests.push(`${init?.method || 'GET'} ${u.slice(SERVER.length - 1)}`);
+    if (process.env.SMOKE_REQUESTS && init?.method === 'POST' && typeof init.body === 'string') appendFileSync(process.env.SMOKE_REQUESTS, `${JSON.stringify([u.slice(SERVER.length - 1), init.body])}\n`);
     return realFetch(u, init);
   };
   w.fetch = globalThis.fetch;

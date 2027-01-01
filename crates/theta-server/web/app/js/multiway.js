@@ -72,6 +72,10 @@ export function multiwayPage() {
   const simHost = h('div', { class: 'sm-host', hidden: true });
   const el = h('div', { class: 'pf-page' }, setup, simHost);
 
+  /** A player whatever the position: a refused text stays with them. @type {WeakMap<object, number>} */
+  const ids = new WeakMap();
+  let players = 0;
+  const idOf = (p) => { if (!ids.has(p)) ids.set(p, players++); return ids.get(p); };
   const formError = (e) => showProblem(formErr, e, formBody);
   const save = () => { store.set('multiway.form', f); estimate(); advanced.refresh(); stale(); };
   const redraw = () => { M.settle(f); store.set('multiway.form', f); drawForm(); estimate(); stale(); };
@@ -85,8 +89,8 @@ export function multiwayPage() {
     const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': `players players.${i}` },
       h('div', { class: 'row' },
         field(`${['Acts first', 'Second', 'Third', 'Fourth'][i]}${p.name ? `: ${p.name}` : ''}`, select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
-        tournament ? null : amountField(f, 'Stack behind', p.stack, (v) => { change(() => { p.stack = v; }); }, { needs: true, min: 0, step: 0.5, label: `Stack of the ${p.pos}` }),
-        tournament || M.allInBefore(f) ? amountField(f, 'Put in before', p.put, (v) => { p.put = v ?? ''; save(); }, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: Number(f.pot) / f.players.length, title: tournament ? 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot' : 'A player who is all-in wins of each other player at most what he put in himself: the rest is a side pot of the others' }) : null),
+        tournament ? null : amountField(f, 'Stack behind', p.stack, (v) => { change(() => { p.stack = v; }); }, { needs: true, min: 0, step: 0.5, key: `stack ${idOf(p)}`, label: `Stack of the ${p.pos}` }),
+        tournament || M.allInBefore(f) ? amountField(f, 'Put in before', p.put, (v) => { p.put = v ?? ''; save(); }, { min: 0, step: 0.5, key: `put in ${idOf(p)}`, label: `Put in before the flop by the ${p.pos}`, placeholder: Number(f.pot) / f.players.length, title: tournament ? 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot' : 'A player who is all-in wins of each other player at most what he put in himself: the rest is a side pot of the others' }) : null),
       rangeInput(p, 'range', M.nameOf(p), save, (src) => { M.moving(f, () => takeRange(f, p, src)); redraw(); }, `players.${i}.range`)));
     const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {

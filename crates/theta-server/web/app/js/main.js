@@ -4,7 +4,7 @@
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
 // fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
 
-import { h, clear, icon, ICONS, dialog, dismissDialog, store, toast, problemEl } from './ui.js';
+import { h, clear, icon, ICONS, dialog, dismissDialog, startOver, store, toast, problemEl } from './ui.js';
 import { menuButton } from './menu.js';
 import { settings } from './settings.js';
 import * as solver from './solve.js';
@@ -179,6 +179,7 @@ async function route() {
   for (const [k, a] of Object.entries(links)) { if (k === PAGES[page].section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   drawCrumbs();
   document.title = page ? `${PAGES[page].title} - theta` : 'theta';
+  startOver(main); // (Another page is no redraw of this one: a refused text stays out of its field of the same name.)
   clear(main, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'Loading…')));
   try {
     const p = await PAGES[page].load();
