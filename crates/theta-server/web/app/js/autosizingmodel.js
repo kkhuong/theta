@@ -15,6 +15,7 @@
 //
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
+import { betsArg } from './betsizes.js';
 import { APP } from './defaults.js';
 import { blindOf, sayBlinds, stepOf } from './amounts.js';
 import { boardCards } from './boardtext.js';
@@ -114,9 +115,7 @@ export function requestOf(form, state, limits = {}) {
   if (n < 3 || n > 5) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick them on the Postflop page.' });
   if (!(Number(form.pot) > 0) || !(Number(form.stack) > 0)) throw new Problem('The pot and the effective stack have to be above 0.', { fix: 'Enter them on the Postflop page.' });
   if (form.model && form.model !== 'chip') throw new Problem('Auto sizes measures chip EV.', { fix: 'Set the payout model to Chip EV on the Postflop page.' });
-  const bets = {};
-  for (const st of STREETS.slice(n - 3)) bets[st] = { bet: String(form.bets?.[st]?.[0] || ''), raise: String(form.bets?.[st]?.[1] || '') };
-  const spot = { board: cards.join(''), pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || APP.blankCap, ...limits };
+  const spot = { board: cards.join(''), pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets: betsArg(form.bets, n), cap: Math.round(form.cap) || APP.blankCap, ...limits };
   delete spot.equity;
   delete spot.table;
   // Blank fields leave the operation's own defaults.

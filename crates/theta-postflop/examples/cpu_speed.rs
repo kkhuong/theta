@@ -228,10 +228,11 @@ fn three(
         None if icm => [21.0, 16.0, 31.0],
         None => [97.5; 3],
     };
-    let m = mt::StreetMenu {
+    let m = StreetSizes {
         bet: vec![50.0],
         raise: vec![],
         allin: !flop,
+        ..Default::default()
     };
     let cfg = mt::TreeConfig {
         board,
@@ -240,6 +241,7 @@ fn three(
         menus: vec![[m.clone(), m.clone(), m]; 3],
         cap: if flop { 1 } else { 2 },
         allin_threshold: 0.0,
+        allin_commit: [0.0; 3],
         caps: mt::Caps::default(),
         round_to: u(0.1),
         chip: mt::UNIT,

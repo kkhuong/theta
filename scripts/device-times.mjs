@@ -55,7 +55,7 @@ const model = { name: 'bettor', postflop: { any: { stab: 0.6, cbet: 0.6, lead: 0
 const R3 = ['QQ-22,AQs-A2s,K9s+,Q9s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,AJo-A9o,KTo+,QTo+,JTo', 'AA-55,A9s+,A5s-A3s,KTs+,QTs+,JTs,T9s,98s,87s,AJo+,KQo', 'JJ-22,AJs-A6s,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AQo-ATo,KJo+,QJo', 'TT-22,ATs-A2s,KTs+,QTs+,JTs,T9s,98s,AJo,KQo'];
 const multi = (board, more = {}, n = 3) => ({ board, pot: 12, cap: 2, iterations: tiny ? 2 : board.length === 6 ? 20 : 100, check_every: 100000, target_exploitability: 0,
   players: R3.slice(0, n).map((range, i) => ({ name: ['BB', 'CO', 'BTN', 'HJ'][i], stack: 60, range })),
-  bets: board.length === 10 ? { bet: [50], raise: [100], allin: true } : { flop: { bet: [66], raise: [], allin: false }, turn: { bet: board.length === 6 ? [] : [66], raise: [], allin: false }, river: { bet: [75], raise: [], allin: false } }, ...more });
+  bets: board.length === 10 ? { bet: '50,a', raise: '100' } : { flop: { bet: '66', raise: '' }, turn: { bet: board.length === 6 ? '' : '66', raise: '' }, river: { bet: '75', raise: '' } }, ...more });
 const others = { others: [80, 45] };
 const seats3 = (a) => { a.table_stacks = [80, 60, 60, 45, 60]; [4, 1, 2].forEach((s, i) => { a.players[i].seat = s; }); Object.assign(a, { big_blind: 2, small_blind: 1, ante: 2, ante_type: 'bb_ante_first' }); return a; };
 

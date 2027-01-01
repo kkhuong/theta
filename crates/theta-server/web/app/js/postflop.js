@@ -22,9 +22,8 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, listField, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named, replace } from './ui.js';
 import { argumentsOf, startOver } from './refusals.js';
-import { POT_RAISES, POT_SIZES, readSizes } from './typed.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
@@ -55,8 +54,10 @@ import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardCards } from './boardtext.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { asksAnte, isTournament } from './payouts.js';
-import { askFolds, bunchingSection } from './bunchingform.js';
+import { askFolds, bunchingSection, playersField } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
+import { betsArg } from './betsizes.js';
+import { betSizeFields, SIZES_HELP } from './betsizeform.js';
 import { sendSettings } from './advancedmodel.js';
 import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
@@ -152,18 +153,13 @@ export function postflopPage() {
       type: 'button', class: 'preset', 'aria-pressed': String(f.preset === id), title: p.text,
       onclick: () => { f.preset = id; f.bets = structuredClone(p.bets); f.cap = p.cap; save(); drawForm(); },
     }, p.title)));
-    const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
-    for (const st of ['flop', 'turn', 'river']) {
-      rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(h('div', { class: 'fld' }, named(`bets.${st}.${i ? 'raise' : 'bet'}`, listField(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, disabled: !!f.treePreset, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } }), (typed) => readSizes(typed, i ? POT_RAISES : POT_SIZES)))));
-    }
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, h('div', { class: 'sizes' }, rows),
+    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, betSizeFields(f.bets, { disabled: !!f.treePreset, onChange: () => { f.preset = null; save(); } }),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
         amountField(f, 'Max bet', f.maxBet, (v) => { f.maxBet = v ?? ''; save(); }, { min: 0, hint: 'live cap; blank: none', step: 1 }),
         amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
         hasMinBet(f) ? amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: the game\'s own', step: 1 }) : null,
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
-      h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in (among the raises too: the first bet may then be all-in). Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
+      h('p', { class: 'small faint' }, `${SIZES_HELP} Every size multiplies the tree.`));
   }
 
   /** A range taken from a preflop solve: its seat and the line's folds come along (postflopform.js). */
@@ -215,7 +211,7 @@ export function postflopPage() {
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
         h('div', { class: 'grid2' },
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
-          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
+          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' }))), playersField({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
         h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { needs: true, above: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { needs: true, above: 0, step: 0.5, label: 'Effective stack' })))),
         sprEl),
@@ -245,9 +241,7 @@ export function postflopPage() {
     if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
     if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
-    const bets = {};
-    for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board: cards.join(''), pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
+    const args = { board: cards.join(''), pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets: betsArg(f.bets, n), cap: capOf(f.cap, APP.blankCap), accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(f.accuracyOf ? { accuracy_of: f.accuracyOf } : {}), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).

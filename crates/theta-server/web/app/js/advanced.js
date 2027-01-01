@@ -10,7 +10,7 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, num, select, button } from './ui.js';
+import { h, num, select, button, listField } from './ui.js';
 import { marked, startOver } from './refusals.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
@@ -121,13 +121,13 @@ function settingField(s, form, set) {
     const cell = (r, c, rl, cl) => {
       const i = h('input', { type: 'text', class: 'mono', 'aria-label': `${rl}, ${cl}`, 'data-row': r, 'data-col': c, value: value()?.[r]?.[c] ?? '' });
       i.addEventListener('input', () => { const v = structuredClone(value() || {}); (v[r] ??= {})[c] = i.value; set(v); });
-      return i;
+      return s.look ? listField(i, s.look(r)) : i;
     };
     const rows = s.rows.map(([r, rl]) => h('tr', null, h('th', { scope: 'row' }, rl), s.cols.map(([c, cl]) => h('td', null, cell(r, c, rl, cl)))));
     control = h('div', { class: 'adv-grid' }, h('table', null, h('thead', null, h('tr', null, h('td'), s.cols.map(([, cl]) => h('th', { scope: 'col' }, cl)))), h('tbody', null, rows)));
     inputs = [...control.querySelectorAll('input')];
   } else if (s.kind === 'json') {
-    const box = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
+    const box = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': s.label, value: value() ?? '' });
     box.addEventListener('input', () => put(box.value));
     control = box;
     inputs = [box];
@@ -166,6 +166,7 @@ function settingField(s, form, set) {
       const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
       if (document.activeElement !== i && i.dataset.unread === undefined && String(i.value) !== String(now)) i.value = now;
       if (col) i.title = cellOff;
+      if (s.kind === 'json' && 'placeholder' in i) i.placeholder = s.placeholder?.(f) ?? '';
       if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
     }
     let choice = '';

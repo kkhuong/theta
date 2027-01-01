@@ -16,6 +16,7 @@
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
 import { SOLVER } from './defaults.js';
+import { CLASS_NAMES } from './range.js';
 import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 import { chipTwin, notSampledOn } from './preflopsettings.js';
@@ -30,11 +31,15 @@ async function fastDeals() {
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
 const autosave = () => Math.max(0, Math.round(Number(settings.get('autosaveMinutes')) * 60)) || 300;
 
+/** A spot's arguments for a session that is only built: nothing is solved yet, so no rare spots either (finishRareSpots). */
+const toBuild = ({ rare_spots: _, ...args }) => args;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listeners = new Set();
 export const on = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (what) => { for (const fn of [...listeners]) { try { fn(what); } catch (e) { console.error(e); } } };
 
+/** @type {Record<string, any> | null} (any: this file is not under the type checker yet) */
 export let current = null;
 
 /**
@@ -90,20 +95,25 @@ function perClass(node) {
     }
     return out;
   };
+  // Combos without a strategy (the server's `unsolved`) are left out; a class of nothing else has none.
+  const missing = new Set(String(node.unsolved?.hands || '').split(',').map((c) => at.get(c.trim().split(':')[0])));
+  const all = new Float64Array(169);
   const sum = new Float64Array(169);
-  for (let h = 0; h < n; h++) sum[cls[h]] += reach[h];
+  for (let h = 0; h < n; h++) { all[cls[h]] += reach[h]; if (!missing.has(h)) sum[cls[h]] += reach[h]; }
+  const unsolved = node.unsolved ? { ...node.unsolved, hands: CLASS_NAMES.filter((_, k) => all[k] > 0 && !(sum[k] > 0)).join(', ') } : undefined;
   const avg = (values) => {
     if (!Array.isArray(values) || values.length !== n) return values;
     const out = new Array(169).fill(null);
     const acc = new Float64Array(169);
-    for (let h = 0; h < n; h++) if (values[h] != null && Number.isFinite(values[h])) acc[cls[h]] += reach[h] * values[h];
+    for (let h = 0; h < n; h++) if (!missing.has(h) && values[h] != null && Number.isFinite(values[h])) acc[cls[h]] += reach[h] * values[h];
     for (let k = 0; k < 169; k++) if (sum[k] > 0) out[k] = acc[k] / sum[k];
     return out;
   };
   return {
     ...node,
     perHand: { hands, reach },
-    reach: Array.from(sum, (x, k) => Math.min(1, x / combos(k))),
+    ...(unsolved ? { unsolved } : {}),
+    reach: Array.from(all, (x, k) => Math.min(1, x / combos(k))),
     actions: node.actions.map((a) => ({ ...a, strategy: avg(strategyOf(a)).map((x) => x ?? 0), ev: avg(a.ev), ev_vs_best: avg(a.ev_vs_best), played: avg(a.played) })),
   };
 }
@@ -132,6 +142,7 @@ async function waitIdle(id, run, { onTick } = {}) {
     if (status.state === 'failed') throw problemOf(status);
     if (status.state === 'idle') return status;
     run.progress = status.progress || null;
+    run.saveWaits = !!status.save_waits;
     run.state = status.state;
     onTick?.(status);
     await sleep(wait);
@@ -275,7 +286,7 @@ async function solveMc(run) {
   if (!spot.open && notSampledOn(spot.args)) { await solveValued(run, work); return; }
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
-    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
+    : { ...toBuild(spot.args), engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
   run.deals = (await begin(run, create)).deals;
   if (spot.open) {
     // An opened file: show it as it is; the user samples more with Continue.
@@ -316,11 +327,32 @@ async function solveValued(run, work) {
   run.saved = false;
 }
 
+/** The answer of a request on the run's session; until then its progress, told as `event` and to `each`. `run`: the hand on screen, or its chip EV twin. */
+async function follow(run, request, { event = 'progress', each } = {}) {
+  const shown = () => run === current || run === current?.compare;
+  let finished = false;
+  request.then(() => { finished = true; }, () => { finished = true; });
+  let wait = 200;
+  while (!finished) {
+    await Promise.race([request.catch(() => {}), sleep(wait)]);
+    wait = Math.min(wait + 150, 700);
+    if (finished || !shown()) break;
+    const status = await live.status(run.session).catch(() => null);
+    if (status && !finished) {
+      run.progress = status.progress;
+      run.saveWaits = !!status.save_waits;
+      each?.(status.progress || {});
+      emit(event);
+    }
+  }
+  return request;
+}
+
 async function sample(run, iterations, targetCi, { reset = null, sampling = null, threads = 0, branch = null } = {}) {
+  forgetSpots(run);
   run.state = 'running';
   run.cancelled = false;
   emit('state');
-  let finished = false;
   const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
   if (reset && reset !== 'none') body.reset = reset;
   // The hand's own Advanced settings, unless this run says otherwise: the server keeps none of them between runs.
@@ -339,37 +371,41 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.trimmed = false;
   const started = Date.now();
   if (run.sampledFrom == null) run.sampledFrom = started;
-  const request = live.run(run.session, body);
-  request.then(() => { finished = true; }, () => { finished = true; });
-  let wait = 200;
-  while (!finished) {
-    await Promise.race([request.catch(() => {}), sleep(wait)]);
-    wait = Math.min(wait + 150, 700);
-    if (finished || run !== current) break;
-    const status = await live.status(run.session).catch(() => null);
-    if (status && !finished) {
-      run.progress = status.progress;
-      const p = status.progress || {};
-      // Fewer samples than asked for: stop once they are done.
-      if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
-        run.trimmed = true;
-        live.cancel(run.session).catch(() => {});
-      }
-      // A few seconds of sampling tell how long the rest takes.
-      if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
-        run.planned = true;
-        try {
-          planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
-        } catch (e) { console.error(e); }
-      }
-      emit('progress');
+  const answer = await follow(run, live.run(run.session, body), { each: (p) => {
+    // Fewer samples than asked for: stop once they are done.
+    if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
+      run.trimmed = true;
+      live.cancel(run.session).catch(() => {});
     }
-  }
-  const answer = await request;
+    // A few seconds of sampling tell how long the rest takes.
+    if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
+      run.planned = true;
+      try {
+        planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
+      } catch (e) { console.error(e); }
+    }
+  } });
   run.revision = answer.revision;
   run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
   run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
   run.deals = answer.deals ?? answer.result?.iterations;
+  if (!branch && !run.cancelled) await finishRareSpots(run, body);
+}
+
+/** Deals aimed at rare spots, `rare_spots` as the server takes it: the answer. */
+const dealToSpots = (run, rare_spots, { seed, threads }) => follow(run, live.run(run.session, { iterations: 0, rare_spots, seed, threads, wait: true, nodes: { open: [], depth: 0 } }));
+
+/** The pass over the rare spots, when the spot's settings have it: a run of its own, so it also follows a solve that was told to stop at fewer samples. */
+async function finishRareSpots(run, how) {
+  const { rare_spots } = run.spot.args || {};
+  if (!rare_spots || run !== current) return;
+  run.progress = null;
+  const answer = await dealToSpots(run, rare_spots, how);
+  run.revision = answer.revision;
+  // (The solve itself was done: what a stop left is said with the pass.)
+  run.cancelled = false;
+  const pass = answer.result?.rare_spots;
+  if (pass) { run.passed = { ...pass, refused: pass.refused.length }; emit('passed'); }
 }
 
 /**
@@ -396,6 +432,66 @@ async function ensureSession(run) {
   }
 }
 
+/** Stopped while the hand was being read: shown from the file again. */
+function backToFile(run) {
+  if (run.session) live.close(run.session);
+  run.session = null;
+  run.state = 'idle';
+  run.cancelled = false;
+  emit('state');
+}
+
+// ---------- rare spots: solved when they are opened ----------
+
+/** Whether deals can be aimed at a spot of the hand on screen now. (run.small: its file has the strategies only, nothing to deal on from.) */
+export const canAim = (run = current) => run?.state === 'idle' && !run.aiming && !run.small && !!(run.session || run.file)
+  && (run.spot.engine || run.engine) === 'monte_carlo' && !notSampledOn(run.spot.args);
+
+/** The hand goes on or is changed: what was done for its spots before says nothing of it any more. */
+function forgetSpots(run) { run.aimed = null; }
+
+/**
+ * Solves the rare spot at `path` with deals of its own, and first the unsolved ones on the way to it (load's rare_spots: the server knows
+ * which and how many deals). What became of it stays in run.aimed (by path): the server's rare_spots, { stopped }, or { error }.
+ */
+export async function solveRareSpot(path) {
+  const run = current;
+  if (!canAim(run)) return;
+  const wasStopped = run.cancelled;
+  run.aimed ??= new Map();
+  run.aiming = path;
+  run.cancelled = false;
+  try {
+    await ensureSession(run);
+    if (run !== current) return;
+    if (run.cancelled) { backToFile(run); return; }
+    run.state = 'running';
+    run.progress = null;
+    emit('state');
+    const answer = await dealToSpots(run, { node: path }, { seed: run.spot.args?.seed, threads: Number(settings.get('threads')) || 0 });
+    run.revision = answer.revision;
+    // (Stopped before it began: the answer says nothing of them.)
+    run.aimed.set(path, { deals_each: 0, learned: 0, finished: 0, refused: [], left: 0, ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
+    run.saved = false;
+    remember();
+  } catch (e) {
+    run.aimed.set(path, { error: asProblem(e).message });
+  } finally {
+    run.aiming = null;
+    run.cancelled = wasStopped;
+    if (run.state !== 'failed') run.state = 'idle';
+  }
+  emit('state');
+  emit('result');
+  await autosaveRun(run);
+}
+
+/** A decision came on screen: one that is not solved yet is solved, once. A hand shown from its file has to be read whole before that, which can
+ * take a while and much memory: there the note's button asks for it. */
+export function opened(node) {
+  if (node?.solvable && node.mark === 'not_solved_yet' && current?.session && canAim(current) && !current.aimed?.has(node.path)) solveRareSpot(node.path);
+}
+
 /**
  * Monte Carlo: more samples on the hand on screen. opts: { reset: 'none' | 'sums' | 'all',
  * sampling: 'pruned' | 'explore' | 'plain', threads, branch: a decision path (selected subtree) }.
@@ -408,15 +504,7 @@ export async function cont(iterations, targetCi, opts = {}) {
     run.cancelled = false; // (Said of the run before, by its Stop.)
     await ensureSession(run);
     if (run !== current) return;
-    if (run.cancelled) {
-      // Stopped while the hand was being read: shown from the file again.
-      if (run.session) live.close(run.session);
-      run.session = null;
-      run.state = 'idle';
-      run.cancelled = false;
-      emit('state');
-      return;
-    }
+    if (run.cancelled) { backToFile(run); return; }
     await sample(run, iterations, targetCi, { threads: Number(settings.get('threads')) || 0, ...opts });
     run.state = 'idle';
     run.saved = false;
@@ -464,6 +552,7 @@ export async function view(path, which = 'main', { fresh = false } = {}) {
     const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
     if (answer.iterations != null && which === 'main') current.iterations = answer.iterations;
     if (which === 'main' && result.ci != null) current.ci = result.ci;
+    if (which === 'main') run.small = result.file_info?.contents === 'strategy';
     return { result, nodes, root: result.selection?.root || '[]' };
   })();
   cache.set(key, promise);
@@ -497,22 +586,15 @@ export async function startCompare() {
       const work = joinPath(info.work, `preflop-cmp-${unique()}.theta`, info.separator);
       const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || SOLVER.deals, 50_000_000));
       const whole = !!notSampledOn(args);
-      cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
+      cmp.session = await live.create({ ...(whole ? args : toBuild(args)), engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
       const built = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
       cmp.revision = built.revision;
       if (!whole) {
         cmp.state = 'running';
         emit('compare');
         const own = Object.fromEntries(['sampling', 'runouts', 'seed'].filter((k) => args[k] != null).map((k) => [k, args[k]]));
-        const request = live.run(cmp.session, { iterations: samples, ...own, wait: true, nodes: { open: [], depth: 0 } });
-        let finished = false;
-        request.then(() => { finished = true; }, () => { finished = true; });
-        while (!finished) {
-          await Promise.race([request.catch(() => {}), sleep(500)]);
-          const status = await live.status(cmp.session).catch(() => null);
-          if (status) { cmp.progress = status.progress; emit('compare'); }
-        }
-        cmp.revision = (await request).revision;
+        const answer = await follow(cmp, live.run(cmp.session, { iterations: samples, ...own, wait: true, nodes: { open: [], depth: 0 } }), { event: 'compare' });
+        cmp.revision = answer.revision;
       }
     } else {
       cmp.session = await live.create({ ...args, iterations: spot.iterations || SOLVER.iterations });
@@ -592,7 +674,7 @@ function remember() {
 }
 
 /** Shows a session of the server that another tab began, or that no page shows any more. `spot`: what it solves. @param {string} session @param {object} spot */
-export function follow(session, spot) {
+export function showSession(session, spot) {
   current = null;
   store.set(KEY, { spot, session, ci: null, cancelled: false });
 }
@@ -695,6 +777,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
       await ensureSession(run);
       if (!run.session) throw new Error('The hand could not be loaded for changes.');
       run.state = 'running';
+      forgetSpots(run);
       emit('state');
       const answer = await live.run(run.session, { steps, wait: true, nodes: { open: [], depth: 0 } });
       run.revision = answer.revision;

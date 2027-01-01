@@ -15,7 +15,7 @@
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
-use theta_postflop::tree::{find, Action, Node, StreetCaps, StreetSizes, TreeConfig};
+use theta_postflop::tree::{find, Action, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
 fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetSizes {
@@ -197,19 +197,15 @@ fn gto_wizard_allin_commit_looks_at_the_chips_behind() {
 }
 
 #[test]
-fn min_raise_with_caps_min_bet() {
+fn a_raise_is_at_least_the_last_one() {
     // OOP overbets 2x pot (200 into 100). IP's r33 = 200 + 0.33 x 500 = 365 raises by 165, less than the 200 bet;
-    // no-limit's minimum raise is to 400. `caps.min_bet` (no-limit's min-raise) lifts it to 400.
-    let mut cfg = river(
+    // no-limit's smallest raise is to 400.
+    let cfg = river(
         100.0,
         1000.0,
         menu(&[200.0], &[], false),
         menu(&[], &[33.0, 100.0], false),
     );
-    cfg.caps = StreetCaps {
-        min_bet: Some(1.0),
-        ..Default::default()
-    };
     // r100 = 200 + 500 = 700.
     assert_eq!(bets(&game(cfg), "r:0:b200"), vec![400.0, 700.0]);
 }

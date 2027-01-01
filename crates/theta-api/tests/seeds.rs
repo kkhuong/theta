@@ -19,7 +19,7 @@ fn with(mut a: Value, more: Value) -> Value {
 fn many_ways(players: usize, board: &str) -> Value {
     let all = [("SB", 100, "KK,QQ,65s,AK"), ("BB", 100, "QQ,AK,KQ,JTs"), ("CO", 60, "AA,T9s,77,AQ"), ("BTN", 100, "77,KJs,22,A5s")];
     let players: Vec<Value> = all[..players].iter().map(|(name, stack, range)| json!({"name": name, "stack": stack, "range": range})).collect();
-    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [], "allin": true}, "algorithm": "mccfr", "compress": false,
+    json!({"board": board, "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": []}, "algorithm": "mccfr", "compress": false,
         "isomorphism": false, "mccfr_samples": 150, "check_every": 5, "threads": 1})
 }
 

@@ -1,8 +1,9 @@
 //! The betting rules of a street after the flop, written once: who acts next, who may raise, to how much, what a live game's caps leave of it and what an
-//! action does. The 2-way builder, its counter (`crate::tree`) and the builder for more players (`crate::multiway::tree`) ask here; side pots, runouts,
-//! menus per runout and donk bets are theirs. Any number of players. An amount is a whole number of the tree's own units ([`Chips`]): millionths of a
+//! action does, and which of a menu's sizes ([`StreetSizes`]) are offered. The 2-way builder, its counter (`crate::tree`) and the builder for more players
+//! (`crate::multiway::tree`) ask here; side pots, runouts and menus per runout are theirs. Any number of players. An amount is a whole number of the tree's own units ([`Chips`]): millionths of a
 //! chip there, hundredths or finer here. `reference/fuzz` has the rules written apart on purpose, as the referee: nothing of this file belongs there.
 
+use crate::street_sizes::StreetSizes;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use std::ops::{Add, Sub};
@@ -18,6 +19,8 @@ pub trait Chips<T: Money> {
     fn share(&self, base: T, percent: f64, of: T) -> T;
     /// Whether a bet that leaves `behind` in a pot of `pot` with it becomes the all-in.
     fn near_all_in(&self, behind: T, pot: T) -> bool;
+    /// `share` of `of`, to the nearest unit.
+    fn part(&self, of: T, share: f64) -> T;
     /// The largest whole number of the tree's steps (`chip_unit`, `round_to`) that is not above `x`.
     fn whole(&self, x: T) -> T;
     /// The largest multiple of the caps' increment that is not above `x`, and the smallest not below it.
@@ -78,10 +81,6 @@ pub struct Limits<T> {
     pub max_total: Option<T>,
     /// Whether any live-game cap is set.
     pub capped: bool,
-    /// Pio's trees: a raise may be smaller than the last, and counts as a full one. Otherwise no-limit's smallest raise.
-    pub any_raise: bool,
-    /// A size that comes to no more than a call is left out (2-way), in this step; `None`: it is the smallest raise.
-    pub no_call: Option<T>,
 }
 
 /// The wagers a street may have by the tree's `cap` and `max_raises` after the opening bet.
@@ -116,7 +115,7 @@ pub fn next_to_act<T>(seats: &[Seat<T>], p: usize) -> Option<usize> {
 
 /// Player `p` does `play`. A call puts in what is left where that is less. After a bet or raise everyone with chips must answer; an all-in for less than a
 /// full raise leaves the size of a full one as it was.
-pub fn act<T: Money>(seats: &mut [Seat<T>], p: usize, play: Play<T>, wagers: &mut Wagers<T>, limits: &Limits<T>) {
+pub fn act<T: Money>(seats: &mut [Seat<T>], p: usize, play: Play<T>, wagers: &mut Wagers<T>) {
     let top = largest(seats);
     let me = &mut seats[p];
     (me.pending, me.acted) = (false, true);
@@ -129,7 +128,7 @@ pub fn act<T: Money>(seats: &mut [Seat<T>], p: usize, play: Play<T>, wagers: &mu
     (me.bet, me.behind) = (me.bet + add, me.behind - add);
     if let Play::Bet(total) = play {
         let up = total - top;
-        *wagers = Wagers { count: wagers.count + 1, last: if limits.any_raise { up } else { wagers.last.max(up) } };
+        *wagers = Wagers { count: wagers.count + 1, last: wagers.last.max(up) };
         for (_, s) in seats.iter_mut().enumerate().filter(|&(q, _)| q != p) {
             s.pending |= s.can_act();
         }
@@ -139,6 +138,15 @@ pub fn act<T: Money>(seats: &mut [Seat<T>], p: usize, play: Play<T>, wagers: &mu
 /// The largest bet of the street.
 fn largest<T: Money>(seats: &[Seat<T>]) -> T {
     seats.iter().fold(T::default(), |m, s| m.max(s.bet))
+}
+
+/// What a player has to choose from on a street, beside what the rules allow.
+pub struct Offer<'a> {
+    pub sizes: &'a StreetSizes,
+    /// Who bet or raised last on the street before (None: nobody, or the tree starts on this street).
+    pub last_aggressor: Option<usize>,
+    /// A bet or raise that puts in at least this share of the chips behind (of those an opponent still in can call) is all-in; 0: off.
+    pub allin_commit: f64,
 }
 
 /// A player's turn: what the rules ask about.
@@ -205,20 +213,7 @@ impl<'a, T: Money> Turn<'a, T> {
         };
         let nearly = |t: T| t < self.top && allowed && chips.near_all_in(self.top - t, self.pot + t - own);
         for &percent in percents {
-            let mut t = chips.share(self.faced, percent, self.pot + self.faced - own);
-            if let Some(step) = self.limits.no_call {
-                t = t.max(own + step);
-                if t <= self.faced {
-                    // (Unless a call would leave so little that it is all-in.)
-                    if !nearly(t) {
-                        continue;
-                    }
-                    t = self.top;
-                }
-            }
-            if !self.limits.any_raise {
-                t = t.max(least);
-            }
+            let t = chips.share(self.faced, percent, self.pot + self.faced - own).max(least);
             if let Some(t) = self.capped(chips, t.min(self.top), least) {
                 add(if nearly(t) { self.top } else { t });
             }
@@ -249,35 +244,59 @@ impl<'a, T: Money> Turn<'a, T> {
         (low <= high).then(|| nearest.max(low).min(high))
     }
 
-    /// Every action: fold and call, or check, then `bets` or `raises`.
-    pub fn plays(&self, chips: &impl Chips<T>, bets: &[f64], raises: &[f64], all_in: bool) -> Vec<Play<T>> {
+    /// Whether a bet here is a donk bet: nobody has bet on this street, and `last_aggressor`, who bet or raised last on the street before, still has to act.
+    /// (Of two players: the one out of position bets into the one in position. An aggressor who is all-in has nothing left to act with.)
+    pub fn leads_into(&self, last_aggressor: Option<usize>) -> bool {
+        self.wagers.count == 0 && last_aggressor.is_some_and(|q| q != self.player && self.seats[q].pending)
+    }
+
+    /// Every action: fold and call, or check, then the bets or raises of `offer`.
+    pub fn plays(&self, chips: &impl Chips<T>, offer: &Offer) -> Vec<Play<T>> {
+        let menu = offer.sizes;
         let open = self.faced <= self.me.bet;
-        let percents = if open { bets } else { raises };
+        // (Raise level: the street's opening bet and every raise so far.)
+        let percents = if open { menu.bet_sizes(self.leads_into(offer.last_aggressor)) } else { menu.raise_sizes(self.wagers.count) };
         let mut out = Vec::with_capacity(percents.len() + 3);
         out.extend_from_slice(if open { &[Play::Check] } else { &[Play::Fold, Play::Call] });
         if self.may_raise() {
-            out.extend(self.sizes(chips, percents, all_in).into_iter().map(Play::Bet));
+            let totals = self.sizes(chips, percents, menu.allin);
+            out.extend(self.committed(chips, totals, offer.allin_commit).into_iter().map(Play::Bet));
         }
         out
     }
+
+    /// `totals` with those that put in at least `share` of what can be called made all-in (kept once, last). Where the caps keep the all-in out of the menu
+    /// nothing is.
+    fn committed(&self, chips: &impl Chips<T>, mut totals: Vec<T>, share: f64) -> Vec<T> {
+        if share > 0.0 && self.all_in_allowed(chips) {
+            let own = self.me.bet;
+            let least = chips.part(self.top - own, share);
+            let before = totals.len();
+            totals.retain(|&t| t < self.top && t - own < least);
+            if totals.len() < before {
+                totals.push(self.top);
+            }
+        }
+        totals
+    }
 }
 
-/// Whether a street that starts with `pot` and nobody's bet has other actions under the first limits than under the second. `menu`: a player's sizes after so many
-/// bets and raises (0: of a bet), and whether all-in is one. Walked in step, so that it ends at the first difference.
-pub fn plays_differ<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], stacks: &[T], pot: T, menu: &impl Fn(usize, u32) -> (&'m [f64], bool)) -> bool {
+/// Whether a street that starts with `pot` and nobody's bet has other actions under the first limits than under the second. `menu`: a player's sizes. (Donk bets and
+/// `allin_commit` are left out.) Walked in step, so that it ends at the first difference.
+pub fn plays_differ<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], stacks: &[T], pot: T, menu: &impl Fn(usize) -> &'m StreetSizes) -> bool {
     let (mut seats, mut wagers): (Vec<_>, _) = (stacks.iter().map(|&x| Seat::new(x)).collect(), Wagers::default());
     new_street(&mut seats, &mut wagers).is_some_and(|p| differ_from(chips, limits, &seats, p, wagers, pot, menu))
 }
 
-fn differ_from<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], seats: &[Seat<T>], p: usize, wagers: Wagers<T>, pot: T, menu: &impl Fn(usize, u32) -> (&'m [f64], bool)) -> bool {
-    let (sizes, all_in) = menu(p, wagers.count);
-    let [ours, theirs] = limits.map(|l| Turn::new(seats, p, wagers, l, pot).plays(chips, sizes, sizes, all_in));
+fn differ_from<'m, T: Money>(chips: &impl Chips<T>, limits: [&Limits<T>; 2], seats: &[Seat<T>], p: usize, wagers: Wagers<T>, pot: T, menu: &impl Fn(usize) -> &'m StreetSizes) -> bool {
+    let offer = Offer { sizes: menu(p), last_aggressor: None, allin_commit: 0.0 };
+    let [ours, theirs] = limits.map(|l| Turn::new(seats, p, wagers, l, pot).plays(chips, &offer));
     if ours.len() != theirs.len() || ours.iter().any(|x| !theirs.contains(x)) {
         return true;
     }
     ours.into_iter().any(|play| {
         let (mut next, mut now) = (seats.to_vec(), wagers);
-        act(&mut next, p, play, &mut now, limits[0]);
+        act(&mut next, p, play, &mut now);
         let pot = pot + (next[p].bet - seats[p].bet);
         next_to_act(&next, p).is_some_and(|q| differ_from(chips, limits, &next, q, now, pot, menu))
     })
@@ -296,6 +315,9 @@ mod tests {
         fn near_all_in(&self, behind: i64, pot: i64) -> bool {
             10 * behind < pot
         }
+        fn part(&self, of: i64, share: f64) -> i64 {
+            (of as f64 * share).round() as i64
+        }
         fn whole(&self, x: i64) -> i64 {
             x
         }
@@ -307,22 +329,22 @@ mod tests {
         }
     }
 
-    const NO_LIMIT: Limits<i64> = Limits { wagers: 9, least: 1, min_bet: 0, max_bet: None, max_total: None, capped: false, any_raise: false, no_call: None };
+    const NO_LIMIT: Limits<i64> = Limits { wagers: 9, least: 1, min_bet: 0, max_bet: None, max_total: None, capped: false };
 
     /// A street with 100 in the pot played so far; the player to act, if any.
-    fn street(stacks: &[i64], limits: &Limits<i64>, plays: &[Play<i64>]) -> (Vec<Seat<i64>>, Wagers<i64>, Option<usize>) {
+    fn street(stacks: &[i64], plays: &[Play<i64>]) -> (Vec<Seat<i64>>, Wagers<i64>, Option<usize>) {
         let (mut seats, mut wagers): (Vec<_>, _) = (stacks.iter().map(|&x| Seat::new(x)).collect(), Wagers::default());
         let mut to_act = new_street(&mut seats, &mut wagers);
         for &play in plays {
             let p = to_act.unwrap();
-            act(&mut seats, p, play, &mut wagers, limits);
+            act(&mut seats, p, play, &mut wagers);
             to_act = next_to_act(&seats, p);
         }
         (seats, wagers, to_act)
     }
 
     fn turn<R>(stacks: &[i64], limits: &Limits<i64>, plays: &[Play<i64>], ask: impl FnOnce(Turn<i64>) -> R) -> R {
-        let (seats, wagers, to_act) = street(stacks, limits, plays);
+        let (seats, wagers, to_act) = street(stacks, plays);
         ask(Turn::new(&seats, to_act.unwrap(), wagers, limits, 100 + seats.iter().map(|s| s.bet).sum::<i64>()))
     }
 
@@ -330,7 +352,7 @@ mod tests {
 
     #[test]
     fn who_acts_next() {
-        let next = |stacks: &[i64], plays: &[Play<i64>]| street(stacks, &NO_LIMIT, plays).2;
+        let next = |stacks: &[i64], plays: &[Play<i64>]| street(stacks, plays).2;
         // Who is all-in is passed over; a bet comes back to who checked; the street ends with the last answer.
         assert_eq!(next(&[0, 50, 50], &[]), Some(1));
         assert_eq!(next(&[50, 0, 50], &[Check]), Some(2));
@@ -367,9 +389,8 @@ mod tests {
         let sizes = |stacks: &[i64], limits: &Limits<i64>, plays: &[Play<i64>], percents: &[f64], all_in| turn(stacks, limits, plays, |t| t.sizes(&Whole, percents, all_in));
         // Of 100; 230 leaves 20 of 250, less than a tenth of 330. Each once.
         assert_eq!(sizes(&[250; 2], &NO_LIMIT, &[], &[75.0, 50.0, 230.0, 75.0], true), [75, 50, 250]);
-        // A bet of 50 called: 200. 50 + 100 % of 200; 10 % is lifted to the smallest raise, or stays where any raise may be made.
+        // A bet of 50 called: 200. 50 + 100 % of 200; 10 % is lifted to the smallest raise.
         assert_eq!(sizes(&[1000; 2], &NO_LIMIT, &[Bet(50)], &[10.0, 100.0], false), [100, 250]);
-        assert_eq!(sizes(&[1000; 2], &Limits { any_raise: true, no_call: Some(1), ..NO_LIMIT }, &[Bet(50)], &[0.0, 10.0, 100.0], false), [70, 250]);
         // All-in for less than a raise, and no more than the deepest opponent can call.
         assert_eq!(sizes(&[1000, 80], &NO_LIMIT, &[Bet(50)], &[10.0], false), [80]);
         assert_eq!(sizes(&[1000, 300, 200], &NO_LIMIT, &[], &[400.0], true), [300]);
@@ -392,22 +413,43 @@ mod tests {
 
     #[test]
     fn where_a_smallest_bet_changes_a_street() {
-        let differ = |stack: i64, sizes: &[f64], min_bet: i64| plays_differ(&Whole, [&Limits { min_bet, ..NO_LIMIT }, &Limits { any_raise: true, ..NO_LIMIT }], &[stack; 3], 100, &|_, _| (sizes, true));
+        let differ = |stack: i64, sizes: &[f64], min_bet: i64| {
+            let menu = StreetSizes { bet: sizes.to_vec(), raise: sizes.to_vec(), allin: true, ..Default::default() };
+            plays_differ(&Whole, [&Limits { min_bet, ..NO_LIMIT }, &NO_LIMIT], &[stack; 3], 100, &|_| &menu)
+        };
         assert!(!differ(1000, &[33.0, 75.0], 30), "every bet and raise is legal by itself");
         assert!(differ(1000, &[33.0, 75.0], 40), "33");
-        // A raise by 10 % of 100 + 2 x 80 over a bet of 80: no more than 26.
-        assert!(differ(1000, &[10.0, 80.0], 5));
+        // (A raise by 10 % of 100 + 2 x 80 over a bet of 80 is by 80 in both.)
+        assert!(!differ(1000, &[10.0, 80.0], 5));
         assert!(!differ(20, &[33.0], 40), "all-in for less either way");
     }
 
     #[test]
     fn an_action_moves_the_chips() {
-        let (seats, wagers, _) = street(&[500, 120, 60], &NO_LIMIT, &[Bet(50), Bet(120), Call]);
+        let (seats, wagers, _) = street(&[500, 120, 60], &[Bet(50), Bet(120), Call]);
         assert_eq!(seats.iter().map(|s| (s.bet, s.behind, s.pending)).collect::<Vec<_>>(), [(50, 450, true), (120, 0, false), (60, 0, false)]);
         assert_eq!((wagers.count, wagers.last), (2, 70));
         // An all-in for less: 30 more, the full raise is still 50.
-        assert_eq!(street(&[500, 80, 500], &NO_LIMIT, &[Bet(50), Bet(80)]).1.last, 50);
-        assert_eq!(turn(&[500; 2], &NO_LIMIT, &[Bet(50)], |t| t.plays(&Whole, &[], &[100.0], false)), [Fold, Call, Bet(250)]);
-        assert_eq!(turn(&[500; 2], &NO_LIMIT, &[], |t| t.plays(&Whole, &[50.0], &[], false)), [Check, Bet(50)]);
+        assert_eq!(street(&[500, 80, 500], &[Bet(50), Bet(80)]).1.last, 50);
+        let menu = StreetSizes { bet: vec![50.0], raise: vec![100.0], ..Default::default() };
+        let offer = Offer { sizes: &menu, last_aggressor: None, allin_commit: 0.0 };
+        assert_eq!(turn(&[500; 2], &NO_LIMIT, &[Bet(50)], |t| t.plays(&Whole, &offer)), [Fold, Call, Bet(250)]);
+        assert_eq!(turn(&[500; 2], &NO_LIMIT, &[], |t| t.plays(&Whole, &offer)), [Check, Bet(50)]);
+        // 250 is half of what is behind: all-in from half on.
+        assert_eq!(turn(&[500; 2], &NO_LIMIT, &[Bet(50)], |t| t.plays(&Whole, &Offer { allin_commit: 0.5, ..offer })), [Fold, Call, Bet(500)]);
+    }
+
+    /// Three players; the third, the second or the first bet last on the street before.
+    #[test]
+    fn a_donk_bet_is_one_before_the_last_aggressor_has_acted() {
+        let menu = StreetSizes { bet: vec![50.0], donk: Some(vec![20.0]), ..Default::default() };
+        let first_bet = |stacks: [i64; 3], plays: &[Play<i64>], last_aggressor: Option<usize>| {
+            turn(&stacks, &NO_LIMIT, plays, |t| t.plays(&Whole, &Offer { sizes: &menu, last_aggressor, allin_commit: 0.0 })[1])
+        };
+        let (donk, bet, deep) = (Bet(20), Bet(50), [500; 3]);
+        assert_eq!([first_bet(deep, &[], Some(2)), first_bet(deep, &[Check], Some(2)), first_bet(deep, &[Check, Check], Some(2))], [donk, donk, bet]);
+        assert_eq!([first_bet(deep, &[], Some(1)), first_bet(deep, &[Check], Some(1)), first_bet(deep, &[Check, Check], Some(1))], [donk, bet, bet]);
+        assert_eq!([first_bet(deep, &[], Some(0)), first_bet(deep, &[], None)], [bet, bet]);
+        assert_eq!(first_bet([500, 500, 0], &[], Some(2)), bet, "the aggressor is all-in");
     }
 }

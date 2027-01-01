@@ -90,10 +90,16 @@
         "actions?": {
           "[]": {
             "action": "string",
-            "frequency": "number",
+            "frequency": [
+              "null",
+              "number"
+            ],
             "range": "string",
             "strategy": {
-              "[]": "number"
+              "[]": [
+                "null",
+                "number"
+              ]
             }
           }
         },
@@ -112,6 +118,11 @@
         "seat?": "string",
         "street?": "number",
         "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number",
+          "why": "string"
+        },
         "visits?": "number"
       }
     },

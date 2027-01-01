@@ -349,7 +349,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
   suits most tables). *Advanced*
   is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
-  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
+  boards per showdown; the seed; rare spots: solved when they are opened, or all after the solve; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
   settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
   computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
   form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is
@@ -364,8 +364,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
   on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
-  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
-  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
+  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot and the
+  stacks before the flop are read from the spot and can be set. *Players at the table* stands beside the positions, bunching on or off: heads-up (2) the big blind acts first. The positions are
+  always sent, and a pair that cannot be is refused with what to change. Else the *Preflop line* the spot or a range came from ("From preflop…"
   puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
   impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
   itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names

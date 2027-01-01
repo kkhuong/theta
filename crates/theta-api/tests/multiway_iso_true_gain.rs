@@ -234,7 +234,7 @@ fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];
     let mut args = small_spot(TWO_PAIRS, DEEP, equity);
     args["players"] = (0..players).map(|q| json!({"name": format!("P{q}"), "stack": 35 + 10 * q, "range": (ranges[q])})).collect();
-    args["bets"] = json!({"bet": [], "raise": [], "allin": true});
+    args["bets"] = json!({"bet": ["a"], "raise": []});
     for packed in [false, true] {
         let mut g = game(&args, true, packed, std::env::var("WHOLE").is_ok());
         assert!(g.is_reduced());

@@ -10,7 +10,8 @@
 
 import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
-import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { actionsOf, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
+import { rareNote } from './rarenote.js';
 import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
@@ -69,11 +70,17 @@ export function preflopSims({ edit, save, classic, flop }) {
       return { token: a.token, kind, amount, frequency: a.frequency, strategy: a.strategy, ev: a.ev, evAvg: a.evAvg, locked: !!node.actions[i].locked };
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
-    return preflopNode({
-      path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
+    const bbPerEv = evScale(args.stacks.map((s) => s / chip), view.result?.start_equity);
+    const made = preflopNode({
+      unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
+      scale: bbPerEv, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
+    made.shown = node;
+    made.named = view.result?.seats || seats;
+    made.evUnit = { each: bbPerEv, name: 'bb' };
+    made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
+    return made;
   }
   async function nodeAt(path) {
     const w = which();
@@ -158,7 +165,11 @@ export function preflopSims({ edit, save, classic, flop }) {
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', stop: noFlops, tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
     save,
-    onNode: (nd) => store.set('preflop.simPath', nd.path),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, { seats: nd.seats, named: nd.named, labelAt: nd.labelAt, unit: nd.evUnit }) : null),
+    onNode: (nd) => {
+      store.set('preflop.simPath', nd.path);
+      if (which() === 'main') solver.opened(nd.shown);
+    },
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
       { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
@@ -246,7 +257,7 @@ export function preflopSims({ edit, save, classic, flop }) {
           h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, h('span', { class: 'sm-tag sm-tag-s' }, 'ICM')), h('th', null, h('span', { class: 'sm-tag sm-tag-s' }, 'cEV')), h('th', null, 'Δ'))),
           h('tbody', null, nd.actions.map((a) => {
             const b = of(other, a);
-            const d = b ? a.freq - b.freq : null;
+            const d = b && a.freq != null && b.freq != null ? a.freq - b.freq : null;
             return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(a.freq)), h('td', null, b ? pct(b.freq) : '–'),
               h('td', null, d == null ? '–' : `${d >= 0 ? '+' : '−'}${pct(Math.abs(d))}`));
           }))),
@@ -255,7 +266,7 @@ export function preflopSims({ edit, save, classic, flop }) {
           h('tbody', null, nd.actions.map((a) => {
             const b = of(other, a);
             return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label),
-              h('td', null, cellA ? pct(cellA.strategy[a.index] || 0) : '–'), h('td', null, cellB && b ? pct(cellB.strategy[b.index] || 0) : '–'));
+              h('td', null, cellA ? pct(cellA.unsolved ? null : cellA.strategy[a.index] || 0) : '–'), h('td', null, cellB && b ? pct(cellB.unsolved ? null : cellB.strategy[b.index] || 0) : '–'));
           }))) : null);
     }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
@@ -265,6 +276,8 @@ export function preflopSims({ edit, save, classic, flop }) {
   screen.el.classList.add('sp-pre');
   // The chip EV solve finishing (or moving on): show it where it was asked for.
   const off = solver.on((what) => {
+    if (which() === 'main' && what === 'state' && solver.current?.aiming) screen.refresh();
+    if (which() === 'main' && what === 'result') reopen();
     if (what !== 'compare' || mode === 'icm') return;
     if (compareReady() && mode === 'cev' && evLabel() === 'EV') reopen();
     else screen.refresh();

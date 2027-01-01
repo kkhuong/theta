@@ -364,6 +364,7 @@ pub(super) fn nash_schema() -> Value {
                     "iterations": {"type": "integer", "description": "Deals to sample below it."}
                 }
             },
+            "rare_spots": super::rarespots::schema(),
             "target_ci": {
                 "type": "number",
                 "description": "Monte Carlo: HRC's \"Until CI value is reached\". Stop sampling when its convergence \
@@ -454,6 +455,7 @@ pub(super) fn saved_schema() -> Value {
                     "iterations": {"type": "integer", "description": "Deals to sample below it."}
                 }
             },
+            "rare_spots": super::rarespots::schema(),
             "target_ci": {
                 "type": "number",
                 "description": "HRC's \"Until CI value is reached\". Stop sampling when its convergence \

@@ -21,7 +21,10 @@ import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './positions.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
-import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
+import { cellsOf } from './gridpng.js';
+import { rareNote } from './rarenote.js';
+import { passText } from './rarespots.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -40,7 +43,6 @@ import { settingsStrip, resolveSpot } from './simslibrary.js';
 import * as desktop from './desktop.js';
 import { run as call } from './api.js';
 import { seatModelsSection, seatModelsNote, modelsArg, preflopModelsPanel } from './models.js';
-import { isPaused } from './paused.js';
 import { menuButton, popupMenu } from './menu.js';
 import { handMenuItems, nodeMenuItems as toolItems, handToolKey } from './handtools.js';
 import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
@@ -295,8 +297,10 @@ export function preflopPage() {
   }
   function resetHand() { board = ''; boardData = null; lockBefore = null; lockReplies = null; planEl.hidden = true; }
 
+  /** What stands in place of the line until there is an answer. */
+  const nothingYet = (busy) => clear(lineEl, h('span', { class: 'muted' }, busy ? 'Solving…' : 'No solve yet'));
   function emptyState() {
-    clear(lineEl, h('span', { class: 'muted' }, 'No solve yet'));
+    nothingYet(solver.busy());
     clear(centerBody, h('div', { class: 'empty' },
       h('h2', null, 'Set up a spot, then solve it'),
       h('ol', null,
@@ -316,7 +320,9 @@ export function preflopPage() {
       const s = (Date.now() - (run.started || Date.now())) / 1000;
       return { f: p?.fraction ?? null, t: s < 2 ? what : `${what} ${fmt.time(s)}` };
     }
+    if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
+    if (p.phase === 'rare_spots') return { f: p.fraction, t: `${p.status}${run.saveWaits ? '. The file is saved once the spots being solved now are done.' : ''}` };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
@@ -342,6 +348,7 @@ export function preflopPage() {
       if (deals != null) parts.push(`${fmt.num(deals / 1e6, deals < 1e6 ? 2 : 1)} million samples`);
       if (ci != null && Number.isFinite(ci)) parts.push(`CI ${fmt.num(ci, 2)}`);
       if (run.cancelled) parts.push('stopped early');
+      if (r.rare_pass) parts.push(passText(r.rare_pass));
       if (run.file && !run.session) parts.push('shown from its file');
       return parts.join(', ');
     }
@@ -374,7 +381,9 @@ export function preflopPage() {
     pb.el.hidden = !busy;
     optsBtn.hidden = busy || !run || (!run.session && !run.file);
     usedBtn.hidden = optsBtn.hidden || !last;
-    if (!busy) planEl.hidden = true;
+    // (The plan is for the deals of the whole hand: it has nothing to say of those aimed at rare spots.)
+    if (!busy || run.progress?.phase === 'rare_spots') planEl.hidden = true;
+    if (!last) nothingYet(busy);
     if (busy) {
       const { f, t } = progressText(run);
       pb.set(f, t);
@@ -440,6 +449,7 @@ export function preflopPage() {
   offs.push(() => window.removeEventListener('theta:player-model', onModelHook));
   offs.push(solver.on((what) => {
     onSolverState(what);
+    if (what === 'state' && last && path && solver.current?.aiming === path) draw();
     if (what === 'result' && solver.current?.state === 'idle') {
       show(path || null, { fresh: true });
       if (tab === 'tree') tree.refresh();
@@ -461,6 +471,7 @@ export function preflopPage() {
       last = view;
       draw();
       ensureBoard();
+      solver.opened(last.nodes.get(path));
     } catch (e) {
       if (solver.lostSession(e)) { emptyState(); return; }
       toast(e, 'error');
@@ -484,28 +495,6 @@ export function preflopPage() {
     return { spot, node, tree, acts, deco, seats };
   }
   function decisionData() { return decisionOf(path); }
-
-  // Lines the solution never plays (GTOpen's idea): reached under 0.1 %, the ranges here are not a strategy.
-  function rareNote(node) {
-    if (!node.not_a_strategy) return null;
-    const l = node.led_off || {};
-    const study = () => dialog({
-      title: 'How to study this line',
-      body: [h('p', null, node.study?.note || ''), h('ol', null, (node.study?.steps || []).map((x) => h('li', null, x)))],
-      buttons: [['Close', null], ['Open player models', 'model', 'primary']],
-    }).then((v) => {
-      if (v !== 'model') return;
-      // The player-model flow picks the seat, action and decision up from this event (stream W27).
-      const ev = new CustomEvent('theta:player-model', { detail: { ...node.study?.hook }, cancelable: true });
-      if (window.dispatchEvent(ev)) toast(`Player models: give ${l.seat || 'that seat'} a model that takes ${l.action || 'the action'}, then solve again`);
-    });
-    return h('div', { class: 'pf-rare small', role: 'note' },
-      h('b', null, `Not a strategy: reached ${node.reached_text}. `),
-      l.seat ? `The solution leaves this line when ${l.seat} takes ${l.action} (${fmt.pct1(l.frequency)} of the hands that get there). ` : '',
-      'Two solves can disagree completely here. ',
-      // (The way to study it is a player model.)
-      isPaused('playerModels') ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
-  }
 
   const mc = () => (solver.current?.spot?.engine || solver.current?.engine) === 'monte_carlo';
   const isPostflop = (node) => (node?.street ?? 0) > 0;
@@ -592,6 +581,7 @@ export function preflopPage() {
     }
     // the grid (postflop decisions of a full tree: on the board chosen)
     const bdata = boardData && boardData.path === path ? boardData : null;
+    const missing = bdata ? bdata.avg.unsolved : unsolvedOf(node);
     const cells = Array.from({ length: 169 }, (_, k) => {
       const w = bdata ? bdata.avg.reach[k] : Array.isArray(node.reach) ? node.reach[k] : 1;
       if (!(w > 0)) return null;
@@ -604,7 +594,7 @@ export function preflopPage() {
       // GTO Wizard has no preflop EQR: theta's own is shown only with Settings > Advanced > preflop EQR.
       const eq = bdata ? null : node.eq?.eq?.[k] ?? null;
       const eqr = bdata || !preflopEqrShown() ? null : node.eq?.eqr?.[k] ?? null;
-      return { w, s, aev, ev, aevBest, eq, eqr };
+      return { w, s, aev, ev, aevBest, eq, eqr, unsolved: !!missing?.[k] };
     });
     const fixed = !!nodelockText(node) || !!spot?.args?.models?.seats?.[seats[node.player]]; // (the mix is typed in: the quiz grades by EV)
     quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
@@ -634,7 +624,7 @@ export function preflopPage() {
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, { seats, named: last.result.seats, labelAt: (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token, unit: { each: 1, name: unit } }), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
     if (mc() && isPostflop(node) && warnedAverages !== solver.current) {
       warnedAverages = solver.current;
@@ -904,13 +894,12 @@ export function preflopPage() {
       const cacts = actionsOf(d.spot, handTree(fakeHand(d.spot, v, `${path}|cmp`)), node, v.nodes);
       const mine = createRangeViewer({ title: 'This model', compact: true, showDetail: false });
       const theirs = createRangeViewer({ title: 'Chip EV', compact: true, showDetail: false });
-      const cellsOf = (n, acts) => Array.from({ length: 169 }, (_, k) => { const w = Array.isArray(n.reach) ? n.reach[k] : 1; return w > 0 ? { w, s: acts.map((a) => a.strategy?.[k] ?? 0) } : null; });
-      mine.set({ actions: d.deco, cells: cellsOf(d.node, d.acts) });
-      theirs.set({ actions: d.deco, cells: cellsOf(node, cacts) });
+      mine.set({ actions: d.deco, cells: cellsOf(d) });
+      theirs.set({ actions: d.deco, cells: cellsOf({ node, acts: cacts }) });
       clear(compareSec, head,
         h('div', { class: 'ranges-row' }, mine.el, theirs.el),
         h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Here'), h('th', { class: 'num' }, 'Chip EV'), h('th', { class: 'num' }, 'Difference'))),
-          h('tbody', null, d.deco.map((a) => { const x = d.acts[a.index].frequency; const y = cacts[a.index]?.frequency; return h('tr', null, h('td', null, h('span', { class: 'sw', style: { background: a.color } }), ' ', a.label), h('td', { class: 'num' }, fmt.pct1(x)), h('td', { class: 'num' }, fmt.pct1(y)), h('td', { class: 'num' }, y == null ? '–' : fmt.signed((x - y) * 100, 1))); }))));
+          h('tbody', null, d.deco.map((a) => { const x = d.acts[a.index].frequency; const y = cacts[a.index]?.frequency; return h('tr', null, h('td', null, h('span', { class: 'sw', style: { background: a.color } }), ' ', a.label), h('td', { class: 'num' }, fmt.pct1(x)), h('td', { class: 'num' }, fmt.pct1(y)), h('td', { class: 'num' }, x == null || y == null ? '–' : fmt.signed((x - y) * 100, 1))); }))));
     } catch (e) {
       clear(compareSec, head, problemEl(e, { small: true }));
     }
@@ -1330,7 +1319,7 @@ export function preflopPage() {
 const preflopEqrShown = () => settings.get('preflopEqr') === true;
 
 /** The range's EQ (and, with the advanced setting, theta's EQR) at a preflop decision (detail "eq";
- *  theta_preflop::eqr), for the node header. */
+ *  theta_study::eqr), for the node header. */
 function eqSummary(node) {
   const e = node?.eq;
   if (!e || e.range?.eq == null) return e?.note ? h('span', { class: 'faint', title: e.note }, 'EQ –') : null;

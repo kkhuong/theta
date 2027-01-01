@@ -198,7 +198,7 @@ fn three_way(iterations: u64) -> Value {
     json!({
         "board": "Kc7d4h2s", "pot": 60, "iterations": iterations, "target_exploitability": 0, "device": "cpu", "ante": 0,
         "players": [{"name": "SB", "stack": 120, "range": "KQ,77"}, {"name": "BB", "stack": 120, "range": "KJ,44"}, {"name": "BTN", "stack": 120, "range": "AK,QJs"}],
-        "bets": {"bet": [50], "raise": [100], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": [100]},
     })
 }
 
@@ -300,7 +300,7 @@ fn the_first_iteration_of_three_players_can_be_given_up() {
 fn give_up_a_wide_flop(soon: bool) {
     let wide = "55+,A8s+,KTs+,QJs,AJo+";
     let flop = json!({
-        "board": "Ks7d2c", "pot": 60, "ante": 0, "iterations": 1000, "bets": {"bet": [50], "raise": [], "allin": true},
+        "board": "Ks7d2c", "pot": 60, "ante": 0, "iterations": 1000, "bets": {"bet": [50, "a"], "raise": []},
         "players": [{"name": "SB", "stack": 400, "range": wide}, {"name": "BB", "stack": 400, "range": wide}, {"name": "BTN", "stack": 400, "range": wide}],
     });
     let control = Control::default();

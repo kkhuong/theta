@@ -215,7 +215,7 @@ fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
             let blinds =
                 json!({"big_blind": 100, "small_blind": 50, "ante": 12.0, "ante_type": "regular"});
             let p = parse(&json!({"board": "Kc Qd 7h 4s 2c", "pot": POT, "players": players, "table_stacks": behind, "big_blind": blinds["big_blind"], "small_blind": blinds["small_blind"], "ante": blinds["ante"], "ante_type": blinds["ante_type"], "moving_button": moving,
-                "bets": {"bet": [50], "raise": [], "allin": true}, "equity": {"model": "fgs", "payouts": PAYOUTS, "depth": 1}}))
+                "bets": {"bet": [50, "a"], "raise": []}, "equity": {"model": "fgs", "payouts": PAYOUTS, "depth": 1}}))
             .unwrap();
             for winner in 0..3 {
                 let key = EndKey {

@@ -28,8 +28,7 @@
   "bet": [
    50
   ],
-  "raise": [],
-  "allin": false
+  "raise": []
  },
  "cap": 1,
  "isomorphism": false,

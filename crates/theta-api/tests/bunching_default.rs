@@ -354,7 +354,7 @@ fn three_players_know_who_folded() {
         "CO open": node("", "CO", "R2", 50), "BTN open": node("F", "BTN", "R2", 80), "SB vs BTN": node("F-R2", "SB", "C", 40), "BB vs BTN SB": node("F-R2-C", "BB", "C", 100),
     }});
     let file = tempfile_like::File::new("three.json", &tree.to_string());
-    let args = |range: &dyn Fn(&str) -> Value| json!({"board": "Kh7d2c5s9h", "pot": 700, "ante": 0, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2,
+    let args = |range: &dyn Fn(&str) -> Value| json!({"board": "Kh7d2c5s9h", "pot": 700, "ante": 0, "bets": {"bet": [75, "a"], "raise": []}, "iterations": 5, "threads": 2,
         "players": (["SB", "BB", "BTN"].map(|s| json!({"name": s, "stack": 1800, "range": range(s)})))});
     let from_line = |line: &str| args(&|s| json!({"gtow": {"file": file.path, "line": line, "actor": s}}));
     let on = call("postflop_solve_multiway", from_line("F-R2-C-C"));
@@ -565,7 +565,7 @@ fn narrow_folds_are_warned_of() {
         assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{depth}bb: {b}");
     }
     let three = |ranges: [&str; 3], b: Value| {
-        call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 750, "ante": 0, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2, "bunching": b,
+        call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 750, "ante": 0, "bets": {"bet": [75, "a"], "raise": []}, "iterations": 5, "threads": 2, "bunching": b,
             "players": (["SB", "BB", "BTN"].iter().zip(ranges).map(|(s, r)| json!({"name": s, "stack": 1800, "range": r})).collect::<Vec<_>>())}))["bunching"].clone()
     };
     let b = three(["AK,88", "KQ,66", "JJ,TT"], json!({"folded": [{"seat": "CO", "range": "KK"}]}));

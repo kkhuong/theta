@@ -26,19 +26,18 @@
  ],
  "bets": {
   "flop": {
-   "bet": [],
-   "raise": [],
-   "allin": true
+   "bet": [
+    "a"
+   ],
+   "raise": []
   },
   "turn": {
    "bet": [],
-   "raise": [],
-   "allin": false
+   "raise": []
   },
   "river": {
    "bet": [],
-   "raise": [],
-   "allin": false
+   "raise": []
   }
  },
  "cap": 1,

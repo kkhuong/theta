@@ -29,6 +29,7 @@ pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
         && a.node.is_none()
         && a.add_branch.is_none()
         && a.solve_branch.is_none()
+        && a.rare_spots.is_none()
         && a.target_ci.is_none()
         && a.save_viewer.is_none();
     if !showing_only {
@@ -201,7 +202,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         let path = file.label(id);
         let seat = &seats[usize::from(*player)];
         text.push_str(&format!("\n{path} {seat} to act\n"));
-        let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.average(c)).collect();
+        let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c)).collect();
         // The buckets are hand classes before the flop, and after it without an abstraction.
         let classes = *street == 0 || !configured;
         let actions: Vec<Value> = children
@@ -220,10 +221,17 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
             "path": path, "type": "decision", "player": player, "seat": seat,
             "street": street, "visits": d.visits(), "actions": actions,
         });
+        let range = || tree.class_reach(at, usize::from(*player)).unwrap_or_else(|_| vec![1.0; NUM_CLASSES]);
+        let unsolved = match classes {
+            true => unsolved::Unsolved::of_classes(&per_class, range),
+            false => unsolved::Unsolved::of_buckets(&per_class),
+        };
+        unsolved::Unsolved::say(unsolved, &mut value, &mut text);
         stored_node(&tree, at, &detail, true, Shown::Editor, &mut value)?;
         if *street == 0 {
             let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
-            super::detail::mark_rare_saved(&save, at, &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
+            let gain = || super::detail::gain_shown(d, &range(), &detail, start.iter().sum());
+            super::detail::mark_rare_saved(&save, at, super::detail::Sampled::new(d, &gain), &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
         }
         nodes.push(value);
     }
@@ -236,6 +244,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     detail.describe(&setup, &mut value);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut value, &mut text);
     super::session::say_stale(save.stale(), &mut value, &mut text);
+    super::rarespots::say(None, theta_save::inputs::rare_pass(&save.settings)?, &mut value, &mut text);
     if let Some(export) = &a.export {
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.before()))?;
         value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;
