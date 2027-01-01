@@ -14,9 +14,6 @@ pub(super) fn of_call(a: &NashArgs) -> Vec<(String, f64)> {
     // A cap above the chips in play is no cap, whatever its size.
     let in_play = a.stacks.iter().sum::<f64>() + a.splash;
     out.extend(a.equity.amounts().into_iter().filter(|(name, x)| name != "rake.cap" || *x < in_play));
-    if theta_preflop::compat::hrc() {
-        return out;
-    }
     out.extend(caps::amounts(&a.tree, &a.postflop));
     out.extend(a.postflop.flop_min_bet().and_then(MinBet::chips).map(|x| ("postflop.caps.min_bet".into(), x)));
     let add = a.add_branch.as_ref();
@@ -57,7 +54,7 @@ pub(crate) fn grain_of_call(args: &Value) -> Grain {
 }
 
 fn counted(a: &NashArgs) -> Grain {
-    a.parts_of_a_chip.unwrap_or_else(|| grain_of(&of_call(a), Some(a.big_blind), theta_preflop::compat::mode()))
+    a.parts_of_a_chip.unwrap_or_else(|| grain_of(&of_call(a), Some(a.big_blind)))
 }
 
 /// Why no path of `paths` is `label`: `what` names it; with the path that is the same but for an amount written with fewer

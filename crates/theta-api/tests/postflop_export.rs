@@ -95,8 +95,8 @@ fn check(path: &str, decision: usize, board: Option<&str>) -> (usize, usize) {
                     assert!(close(ev, evs[action].as_f64().unwrap()), "EV of {}: {ev} and {}", row.hand, evs[action]);
                     with_ev += 1;
                 }
-                // HRC's JSON export writes 0 for a bucket never dealt at the node; this one says there is none.
-                (None, Some(evs)) => assert_eq!(evs[action].as_f64().unwrap(), 0.0, "EV of {}", row.hand),
+                // (A bucket never dealt at the node.)
+                (None, Some(evs)) => assert!(evs[action].is_null(), "EV of {}", row.hand),
                 (None, None) => {}
                 (Some(_), None) => panic!("{} has an EV the node does not keep", row.hand),
             }

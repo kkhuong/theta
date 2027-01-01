@@ -25,7 +25,6 @@ fn nightly_datagen_ci_solves_and_resolves_a_flop() {
 
 fn solves_one_and_resolves_another(mix: u32) {
     std::env::set_var("THETA_DATAGEN_MIXES", concat!(env!("CARGO_MANIFEST_DIR"), "/../../datagen/fixtures/kinds.json"));
-    fixed_rules();
     use theta_api::datagen::cli::{ci_cmd, Target};
     let (work, hub) = (TempDir::new("datagen-ciw"), TempDir::new("datagen-cih"));
     // Nothing open: nothing solved, nothing to re-solve, no failure.

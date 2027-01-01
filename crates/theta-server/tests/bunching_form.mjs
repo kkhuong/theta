@@ -80,7 +80,7 @@ const h = backForm(hand);
 eq('back: a hand', [h.oopPos, h.ipPos, P.foldsFrom(h), h.folded], ['BB', 'BTN', 'line', hand]);
 eq('back: a hand, the blinds first', [backForm({ ...hand, in_pot: ['HJ', 'SB'] }).oopPos, backForm({ ...hand, in_pot: ['HJ', 'BTN'] }).oopPos], ['SB', 'HJ']);
 
-eq('badge: none', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'HRC mode' } } }), { label: 'No bunching', tip: 'Folded cards random: HRC mode' });
+eq('badge: none', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'nobody folded' } } }), { label: 'No bunching', tip: 'Folded cards random: nobody folded' });
 eq('badge: marginal', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['CO', 'SB'], line: 'F-F' } } }), { label: 'Bunching', tip: 'Folded CO SB\nF-F' });
 eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
 { const b = P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['HJ'], warning: 'the cheap method can be off' } } }); eq('badge: narrow folds', [b.label, b.warning, b.tip.split('\n')[0]], ['Bunching, unsure', 'the cheap method can be off', 'the cheap method can be off']); }

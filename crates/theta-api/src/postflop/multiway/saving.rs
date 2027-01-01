@@ -145,7 +145,7 @@ impl Contents {
         spot
     }
 
-    /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, HRC's mode, its part of
+    /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, its part of
     /// the summary. `gain`: every player's, and the pot (None: nothing solved).
     pub(super) fn for_the_writer(&self, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
         // Every file says what a chip is worth, named by the call or not.
@@ -156,7 +156,7 @@ impl Contents {
             let largest = self.results.largest_gain;
             summary.accuracy = Some(json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then_some(100.0 * largest / pot)}));
         }
-        let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, parsed.inputs.rules(), summary);
+        let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, summary);
         Ok(v)
     }
 }

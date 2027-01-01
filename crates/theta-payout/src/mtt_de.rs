@@ -5,8 +5,7 @@
 //! exact up to 99 players at other tables and switches to a skewed normal approximation from
 //! 100; this one is accurate to about 1e-13 of the equity at any size. It does not reproduce
 //! HRC's numbers to the last digit. By default ([`MttMethod::Auto`]) it is used with more than
-//! [`DE_ICM_ABOVE`] players left in the tournament, HRC's exact integral up to that; in HRC mode
-//! ([`crate::compat`]) HRC's computation is used throughout.
+//! [`DE_ICM_ABOVE`] players left in the tournament, HRC's exact integral up to that.
 //!
 //! ICM is the Plackett-Luce model with the stacks as weights. Give player `j` an exponential
 //! clock with rate `s_j`; players finish in the reverse order of their clocks, and conditional
@@ -36,7 +35,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MttMethod {
     /// [`Self::De`] with more than [`DE_ICM_ABOVE`] players left in all (this table and the others),
-    /// [`Self::Hrc`] otherwise; [`Self::Hrc`] throughout in HRC mode ([`crate::Compat`]).
+    /// [`Self::Hrc`] otherwise.
     #[default]
     Auto,
     /// HRC's: exact integral up to 99 other players, skewed normal approximation from 100.
@@ -58,11 +57,11 @@ pub const HRC_APPROXIMATES_FROM: usize = 100;
 pub const DE_ICM_ABOVE: usize = 20;
 
 impl MttMethod {
-    /// The method used for a hand that starts with `at_table` players with chips and `elsewhere` more at the other tables,
-    /// in mode `compat`. Asked once per hand, of its start: a player who busts in it does not change the method.
-    pub fn resolve(self, at_table: usize, elsewhere: usize, compat: crate::Compat) -> MttMethod {
+    /// The method used for a hand that starts with `at_table` players with chips and `elsewhere` more at the other tables.
+    /// Asked once per hand, of its start: a player who busts in it does not change the method.
+    pub fn resolve(self, at_table: usize, elsewhere: usize) -> MttMethod {
         match self {
-            MttMethod::Auto if at_table + elsewhere > DE_ICM_ABOVE && !compat.is_hrc() => MttMethod::AutoDe,
+            MttMethod::Auto if at_table + elsewhere > DE_ICM_ABOVE => MttMethod::AutoDe,
             MttMethod::Auto => MttMethod::AutoHrc,
             decided => decided,
         }
@@ -1150,20 +1149,15 @@ mod tests {
 
     #[test]
     fn auto_uses_de_above_20_players_left() {
-        use crate::Compat::{Fixed, Hrc};
-        // HRC mode: Auto keeps HRC's computation.
         for elsewhere in [12, 90, 100, 500] {
-            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Hrc), MttMethod::AutoHrc);
-            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Fixed), MttMethod::AutoDe);
+            assert_eq!(MttMethod::Auto.resolve(9, elsewhere), MttMethod::AutoDe);
         }
         for at_table in 2..=10 {
-            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table, Fixed), MttMethod::AutoHrc);
-            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table, Fixed), MttMethod::AutoDe);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table), MttMethod::AutoHrc);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table), MttMethod::AutoDe);
         }
-        for compat in [Fixed, Hrc] {
-            assert_eq!(MttMethod::Hrc.resolve(9, 500, compat), MttMethod::Hrc);
-            assert_eq!(MttMethod::De.resolve(2, 3, compat), MttMethod::De);
-        }
+        assert_eq!(MttMethod::Hrc.resolve(9, 500), MttMethod::Hrc);
+        assert_eq!(MttMethod::De.resolve(2, 3), MttMethod::De);
     }
 
     /// From 21 to 60 players left the default was HRC's integral until 2026-12-26: how far a player's equity is from it, as a

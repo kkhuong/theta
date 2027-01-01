@@ -1,14 +1,12 @@
 //! FGS in 2-way and 3-way postflop spots against a second calculation that shares no code with it: the players sit on chairs, the
 //! button and the blinds move by the rules of play, and the next hand is solved by `nash` (push or fold under ICM, whole
-//! ranges) instead of by FGS's own thresholds. Depth 1, so that one hand is all that is played. In theta's own mode, as users
-//! get it (`cargo test` sets HRC mode, .cargo/config.toml).
+//! ranges) instead of by FGS's own thresholds. Depth 1, so that one hand is all that is played.
 //! Blinds 100/50, ante as said, payouts 50/30/20.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::tree::{EndKey, UNIT};
-use theta_preflop::compat::{self, Compat};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{Payoffs, TableArgs};
 
@@ -100,7 +98,6 @@ fn by_hand(
 
 #[test]
 fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
-    compat::set(Compat::Fixed);
     let mut solved = HashMap::new();
     // Behind, by chair, the big blind last: short, middle and deep, unequal; the button the shortest and the longest of three;
     // a big blind of the next hand who cannot pay it and the ante (what the two kinds of big blind ante are about).
@@ -204,7 +201,6 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
 /// The same for 3-way pots: everybody all-in, each of the three the winner, so up to two players bust at once.
 #[test]
 fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
-    compat::set(Compat::Fixed);
     let mut solved = HashMap::new();
     let tables: [(&[f64], [usize; 3]); 4] = [
         (&[500.0, 1600.0, 900.0], [1, 2, 0]),
@@ -265,7 +261,6 @@ fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
 /// it took before 2026-12-24, OOP, IP and then the others, the ends are further off.
 #[test]
 fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
-    compat::set(Compat::Fixed);
     let tables: [(&[f64], usize); 5] = [
         (&[900.0, 300.0], 40),
         (&[300.0, 900.0], 40),
@@ -365,7 +360,6 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
 /// (until 2026-12-24: as one in which somebody posted). `nash` solves it with `skip_sb`, its ends paid by the same model.
 #[test]
 fn the_continuation_model_plays_a_dead_small_blind() {
-    compat::set(Compat::Fixed);
     // [CO, BTN, SB, BB]: the BB, out of position and the shorter stack, loses all-in to the BTN or the CO.
     let behind = [900.0, 1400.0, 1100.0, 500.0];
     let equity = json!({"model": "continuation", "payouts": PAYOUTS, "steps": 45});

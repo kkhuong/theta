@@ -108,6 +108,38 @@
      9,
      7
     ],
+    "table": {
+     "pot": 30,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 0,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {
+       "to": 12,
+       "all_in": true,
+       "pct_pot": 40
+      }
+     ]
+    },
     "ev": [
      30.0087,
      -0.0051,
@@ -194,7 +226,44 @@
      18,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 30,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 0,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {
+       "to": 15,
+       "all_in": false,
+       "pct_pot": 50
+      },
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 133.33333333333331
+      }
+     ]
+    }
    },
    {
     "path": "x-x",
@@ -215,7 +284,44 @@
      17.996,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 30,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 0,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {
+       "to": 15,
+       "all_in": false,
+       "pct_pot": 50
+      },
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 216.66666666666666
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x",
@@ -236,7 +342,44 @@
      17.996,
      8.999,
      7
-    ]
+    ],
+    "table": {
+     "pot": 30,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 0,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {
+       "to": 15,
+       "all_in": false,
+       "pct_pot": 50
+      },
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 216.66666666666666
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15",
@@ -255,7 +398,35 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f",
@@ -276,7 +447,40 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 41.66666666666667
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-f",
@@ -297,7 +501,40 @@
      5.999,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      15
+     ],
+     "folded": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 83.33333333333334
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-f-b65",
@@ -316,7 +553,35 @@
      5.999,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      15
+     ],
+     "folded": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-c",
@@ -337,7 +602,40 @@
      5.999,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 66.66666666666666
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-c-b65",
@@ -356,7 +654,35 @@
      5.999,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      85
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-c-b65-f",
@@ -375,7 +701,35 @@
      5.999,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      85
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-c-b65-c",
@@ -394,7 +748,35 @@
      5.999,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 175,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-b40",
@@ -413,7 +795,35 @@
      5.999,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 85,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-b40-f",
@@ -432,7 +842,35 @@
      5.999,
      4.499,
      0
-    ]
+    ],
+    "table": {
+     "pot": 85,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-f-b40-c",
@@ -451,7 +889,35 @@
      5.999,
      4.499,
      0
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c",
@@ -472,7 +938,40 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 57,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      85
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 34.72222222222222
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-f",
@@ -493,7 +992,40 @@
      17.995,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 57,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      85
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 69.44444444444444
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-f-b65",
@@ -512,7 +1044,35 @@
      17.995,
      0,
      0
-    ]
+    ],
+    "table": {
+     "pot": 122,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      0,
+      85
+     ],
+     "put": [
+      12,
+      0,
+      65,
+      15
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-c",
@@ -533,7 +1093,40 @@
      0,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 72,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      65,
+      85
+     ],
+     "put": [
+      12,
+      15,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 57.47126436781609
+      }
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-c-b65",
@@ -552,7 +1145,35 @@
      0,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      0,
+      85
+     ],
+     "put": [
+      12,
+      15,
+      65,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-c-b65-f",
@@ -571,7 +1192,35 @@
      0,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      0,
+      85
+     ],
+     "put": [
+      12,
+      15,
+      65,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-c-b65-c",
@@ -590,7 +1239,35 @@
      0,
      3,
      0
-    ]
+    ],
+    "table": {
+     "pot": 187,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      0,
+      35
+     ],
+     "put": [
+      12,
+      15,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-b40",
@@ -609,7 +1286,35 @@
      0,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 97,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      65,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-b40-f",
@@ -628,7 +1333,35 @@
      0,
      4.499,
      0
-    ]
+    ],
+    "table": {
+     "pot": 97,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      65,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b15-c-b40-c",
@@ -647,7 +1380,35 @@
      0,
      4.499,
      0
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      25,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      40,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65",
@@ -666,7 +1427,35 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-f",
@@ -685,7 +1474,35 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-f-f",
@@ -704,7 +1521,35 @@
      8.998,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      65,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      0,
+      65
+     ],
+     "folded": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-f-c",
@@ -723,7 +1568,35 @@
      8.998,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 135,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-c",
@@ -742,7 +1615,35 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 107,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-c-f",
@@ -761,7 +1662,35 @@
      17.996,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 107,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      65
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-x-b65-c-c",
@@ -780,7 +1709,35 @@
      0.001,
      8.999,
      0
-    ]
+    ],
+    "table": {
+     "pot": 147,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      65,
+      35
+     ],
+     "put": [
+      12,
+      40,
+      0,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15",
@@ -801,7 +1758,40 @@
      17.996,
      0.001,
      7
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 83.33333333333334
+      }
+     ]
+    }
    },
    {
     "path": "x-x-b15-f",
@@ -820,7 +1810,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-f-f",
@@ -841,7 +1859,40 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      0
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 41.66666666666667
+      }
+     ]
+    }
    },
    {
     "path": "x-x-b15-f-f-b40",
@@ -860,7 +1911,35 @@
      5.999,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 85,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      15,
+      0
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-f-c",
@@ -881,7 +1960,40 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 57,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      50,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 34.72222222222222
+      }
+     ]
+    }
    },
    {
     "path": "x-x-b15-f-c-b40",
@@ -900,7 +2012,35 @@
      0,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 97,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      50,
+      100
+     ],
+     "put": [
+      12,
+      40,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c",
@@ -919,7 +2059,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-f",
@@ -940,7 +2108,40 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      85
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 33.33333333333333
+      }
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-f-b40",
@@ -959,7 +2160,35 @@
      5.999,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 100,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      50,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      15,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-f-b40-f",
@@ -978,7 +2207,35 @@
      5.999,
      0,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 100,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      50,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      15,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-f-b40-c",
@@ -997,7 +2254,35 @@
      5.999,
      0,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      85
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      15
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-c",
@@ -1018,7 +2303,40 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 72,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      50,
+      85
+     ],
+     "put": [
+      12,
+      0,
+      15,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 28.735632183908045
+      }
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-c-b40",
@@ -1037,7 +2355,35 @@
      0.734,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 112,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      50,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      15,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-c-b40-f",
@@ -1056,7 +2402,35 @@
      0.734,
      0,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 112,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      50,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      15,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-c-c-b40-c",
@@ -1075,7 +2449,35 @@
      0.734,
      0,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      25,
+      85
+     ],
+     "put": [
+      12,
+      40,
+      40,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65",
@@ -1094,7 +2496,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-f",
@@ -1113,7 +2543,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-f-f",
@@ -1132,7 +2590,35 @@
      8.998,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-f-c",
@@ -1151,7 +2637,35 @@
      8.998,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 150,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-c",
@@ -1170,7 +2684,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 122,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-c-f",
@@ -1189,7 +2731,35 @@
      17.996,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 122,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b15-b65-c-c",
@@ -1208,7 +2778,35 @@
      0.001,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 162,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      40,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65",
@@ -1227,7 +2825,35 @@
      17.996,
      0.001,
      7
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-f",
@@ -1246,7 +2872,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-f-f",
@@ -1265,7 +2919,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 95,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      0
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-f-c",
@@ -1284,7 +2966,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 107,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      0,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-c",
@@ -1303,7 +3013,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 160,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-c-f",
@@ -1322,7 +3060,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 160,
+     "pot_start": 30,
+     "behind": [
+      12,
+      40,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      0,
+      65,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-x-b65-c-c",
@@ -1341,7 +3107,35 @@
      17.996,
      0.001,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 172,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      0,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15",
@@ -1362,7 +3156,40 @@
      0.001,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 83.33333333333334
+      }
+     ]
+    }
    },
    {
     "path": "x-b15-f",
@@ -1383,7 +3210,40 @@
      0.001,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 15,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": false,
+       "pct_pot": 41.66666666666667
+      }
+     ]
+    }
    },
    {
     "path": "x-b15-f-f",
@@ -1402,7 +3262,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 45,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-f-c",
@@ -1421,7 +3309,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      85
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-f-b40",
@@ -1440,7 +3356,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 85,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      60
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      40
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-f-b40-f",
@@ -1459,7 +3403,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 85,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      65,
+      60
+     ],
+     "put": [
+      0,
+      15,
+      0,
+      40
+     ],
+     "folded": [
+      true,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-f-b40-c",
@@ -1478,7 +3450,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 97,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      65,
+      60
+     ],
+     "put": [
+      12,
+      15,
+      0,
+      40
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c",
@@ -1499,7 +3499,40 @@
      0.001,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 15,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 66.66666666666666
+      }
+     ]
+    }
    },
    {
     "path": "x-b15-c-f",
@@ -1518,7 +3551,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 60,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-c",
@@ -1537,7 +3598,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 75,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      85
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      15
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65",
@@ -1556,7 +3645,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-f",
@@ -1575,7 +3692,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-f-f",
@@ -1594,7 +3739,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 125,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-f-c",
@@ -1613,7 +3786,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 150,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      50,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      15,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-c",
@@ -1632,7 +3833,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      15,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-c-f",
@@ -1651,7 +3880,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 137,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      15,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-c-b65-c-c",
@@ -1670,7 +3927,35 @@
      0.001,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 162,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      50,
+      35
+     ],
+     "put": [
+      12,
+      40,
+      15,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 50,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65",
@@ -1689,7 +3974,35 @@
      0.001,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-f",
@@ -1708,7 +4021,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-f-f",
@@ -1727,7 +4068,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      0
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-f-c",
@@ -1746,7 +4115,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 122,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      0,
+      100
+     ],
+     "put": [
+      12,
+      15,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-c",
@@ -1765,7 +4162,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 175,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-c-f",
@@ -1784,7 +4209,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 175,
+     "pot_start": 30,
+     "behind": [
+      12,
+      25,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      15,
+      65,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b15-b65-c-c",
@@ -1803,7 +4256,35 @@
      0.001,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 187,
+     "pot_start": 30,
+     "behind": [
+      0,
+      25,
+      0,
+      35
+     ],
+     "put": [
+      12,
+      15,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40",
@@ -1824,7 +4305,40 @@
      0.003,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 70,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 22.727272727272727
+      }
+     ]
+    }
    },
    {
     "path": "x-b40-f",
@@ -1843,7 +4357,35 @@
      0.003,
      5.999,
      7
-    ]
+    ],
+    "table": {
+     "pot": 70,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-f-f",
@@ -1862,7 +4404,35 @@
      0.003,
      5.999,
      4
-    ]
+    ],
+    "table": {
+     "pot": 70,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-f-c",
@@ -1881,7 +4451,35 @@
      0.003,
      5.999,
      3
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      65,
+      60
+     ],
+     "put": [
+      0,
+      40,
+      0,
+      40
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-c",
@@ -1902,7 +4500,40 @@
      0.003,
      0.001,
      7
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 16.666666666666664
+      }
+     ]
+    }
    },
    {
     "path": "x-b40-c-f",
@@ -1921,7 +4552,35 @@
      0.003,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 110,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-c-c",
@@ -1940,7 +4599,35 @@
      0.003,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 150,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      60
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      40
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-c-b65",
@@ -1959,7 +4646,35 @@
      0.003,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 175,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-c-b65-f",
@@ -1978,7 +4693,35 @@
      0.003,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 175,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      25,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      40,
+      65
+     ],
+     "folded": [
+      true,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-c-b65-c",
@@ -1997,7 +4740,35 @@
      0.003,
      0.001,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 187,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      25,
+      35
+     ],
+     "put": [
+      12,
+      40,
+      40,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 25,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-b65",
@@ -2016,7 +4787,35 @@
      0.003,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 135,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-b65-f",
@@ -2035,7 +4834,35 @@
      0.003,
      3,
      4
-    ]
+    ],
+    "table": {
+     "pot": 135,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      0,
+      100
+     ],
+     "put": [
+      0,
+      40,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "x-b40-b65-c",
@@ -2054,7 +4881,35 @@
      0.003,
      3,
      3
-    ]
+    ],
+    "table": {
+     "pot": 200,
+     "pot_start": 30,
+     "behind": [
+      12,
+      0,
+      0,
+      35
+     ],
+     "put": [
+      0,
+      40,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12",
@@ -2075,7 +4930,40 @@
      18,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 42,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": true,
+       "pct_pot": 51.85185185185185
+      }
+     ]
+    }
    },
    {
     "path": "b12-f",
@@ -2096,7 +4984,40 @@
      6,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 42,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 98.14814814814815
+      }
+     ]
+    }
    },
    {
     "path": "b12-f-f",
@@ -2115,7 +5036,35 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 42,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      true,
+      true,
+      false
+     ],
+     "to_call": 12,
+     "spr": 0.4,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-f-c",
@@ -2136,7 +5085,40 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 54,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      53,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      12,
+      0
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 80.3030303030303
+      }
+     ]
+    }
    },
    {
     "path": "b12-f-c-b65",
@@ -2155,7 +5137,35 @@
      6,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 119,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      53,
+      35
+     ],
+     "put": [
+      12,
+      0,
+      12,
+      65
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 53,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-f-b65",
@@ -2174,7 +5184,35 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 107,
+     "pot_start": 30,
+     "behind": [
+      0,
+      40,
+      0,
+      100
+     ],
+     "put": [
+      12,
+      0,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c",
@@ -2195,7 +5233,40 @@
      6,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 54,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      12,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": true,
+       "pct_pot": 80.3030303030303
+      }
+     ]
+    }
    },
    {
     "path": "b12-c-f",
@@ -2216,7 +5287,40 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 54,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      12,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 12,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 40,
+       "all_in": false,
+       "pct_pot": 42.42424242424242
+      }
+     ]
+    }
    },
    {
     "path": "b12-c-f-b40",
@@ -2235,7 +5339,35 @@
      6,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 94,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      65,
+      60
+     ],
+     "put": [
+      12,
+      12,
+      0,
+      40
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 28,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-c",
@@ -2256,7 +5388,40 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 66,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      53,
+      100
+     ],
+     "put": [
+      12,
+      12,
+      12,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 12,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {},
+      {
+       "to": 65,
+       "all_in": false,
+       "pct_pot": 67.94871794871796
+      }
+     ]
+    }
    },
    {
     "path": "b12-c-c-b65",
@@ -2275,7 +5440,35 @@
      6,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 131,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      53,
+      35
+     ],
+     "put": [
+      12,
+      12,
+      12,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 28,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-c-b65-f",
@@ -2294,7 +5487,35 @@
      3,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 131,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      53,
+      35
+     ],
+     "put": [
+      12,
+      12,
+      12,
+      65
+     ],
+     "folded": [
+      false,
+      true,
+      false,
+      false
+     ],
+     "to_call": 53,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-c-b65-c",
@@ -2313,7 +5534,35 @@
      3,
      3,
      2.333
-    ]
+    ],
+    "table": {
+     "pot": 159,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      53,
+      35
+     ],
+     "put": [
+      12,
+      40,
+      12,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 53,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-b65",
@@ -2332,7 +5581,35 @@
      6,
      3,
      7
-    ]
+    ],
+    "table": {
+     "pot": 119,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      0,
+      100
+     ],
+     "put": [
+      12,
+      12,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 65,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-b65-f",
@@ -2351,7 +5628,35 @@
      6,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 119,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      0,
+      100
+     ],
+     "put": [
+      12,
+      12,
+      65,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      true
+     ],
+     "to_call": 28,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-c-b65-c",
@@ -2370,7 +5675,35 @@
      6,
      3,
      3.5
-    ]
+    ],
+    "table": {
+     "pot": 184,
+     "pot_start": 30,
+     "behind": [
+      0,
+      28,
+      0,
+      35
+     ],
+     "put": [
+      12,
+      12,
+      65,
+      65
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 28,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-b40",
@@ -2389,7 +5722,35 @@
      6,
      9,
      7
-    ]
+    ],
+    "table": {
+     "pot": 82,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      40,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-b40-f",
@@ -2408,7 +5769,35 @@
      6,
      4.5,
      7
-    ]
+    ],
+    "table": {
+     "pot": 82,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      65,
+      100
+     ],
+     "put": [
+      12,
+      40,
+      0,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      true,
+      false
+     ],
+     "to_call": 40,
+     "spr": 1.3333333333333333,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    },
    {
     "path": "b12-b40-c",
@@ -2427,7 +5816,35 @@
      6,
      4.5,
      7
-    ]
+    ],
+    "table": {
+     "pot": 122,
+     "pot_start": 30,
+     "behind": [
+      0,
+      0,
+      25,
+      100
+     ],
+     "put": [
+      12,
+      40,
+      40,
+      0
+     ],
+     "folded": [
+      false,
+      false,
+      false,
+      false
+     ],
+     "to_call": 40,
+     "spr": 2.1666666666666665,
+     "actions": [
+      {},
+      {}
+     ]
+    }
    }
   ],
   "iterations": 25

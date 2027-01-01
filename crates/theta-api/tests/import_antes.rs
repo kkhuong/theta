@@ -1,11 +1,7 @@
 //! Preflop audit 2026-12-21: hand histories in which only the big blind posts the ante (a BB ante, as theta's own
 //! hand histories and Theta Play write them) must import as a BB ante, not as an ante from every player.
-//!
-//! The antes are read from the posts in the fixed mode only (HRC mode keeps what the parser read, and `cargo test`
-//! runs in HRC mode: .cargo/config.toml), so every test here sets `Compat::Fixed` first.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 
 fn hand(antes: &[&str]) -> String {
     let posts: String = antes.iter().map(|p| format!("{p}: posts the ante 200\n")).collect();
@@ -26,7 +22,6 @@ Seat 5: Eve (small blind) collected (600)\nSeat 6: Fay (big blind) folded before
 }
 
 fn nash_args(text: &str) -> Value {
-    compat::set(Compat::Fixed);
     let r = theta_api::call("import_hands", &json!({"text": text})).unwrap().json;
     r["hands"][0]["nash"].clone()
 }
@@ -70,7 +65,6 @@ fn a_big_blind_ante_imports_as_one() {
 /// blind's 100 + one ante of 200 = 1300 in the pot; the BB has 8000 - 200 - 500 = 7300 behind.
 #[test]
 fn my_hands_flop_pot_with_a_big_blind_ante() {
-    compat::set(Compat::Fixed);
     let all = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/my_hands.txt")).unwrap();
     let first = all.split("\n\n\n").next().unwrap();
     let text: String = first
@@ -88,7 +82,6 @@ fn my_hands_flop_pot_with_a_big_blind_ante() {
 /// A tournament before its antes start: the hand has none, says 0 and asks nothing, for every site's reader. (No reader takes a cash hand: HRC's do not.)
 #[test]
 fn a_hand_without_an_ante_says_none() {
-    compat::set(Compat::Fixed);
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../theta-history/tests/data/history/samples");
     let mut sites = std::collections::BTreeSet::new();
     for file in std::fs::read_dir(folder).unwrap() {

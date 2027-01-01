@@ -119,7 +119,6 @@ fn divided(x: &Value, y: &Value, over: f64, at: &str, out: &mut Vec<String>) {
 }
 
 fn call(op: &str, args: &Value) -> Result<Value, String> {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut args = args.clone();
     if op == "nash" {
         args["cache"] = json!(false);
@@ -483,7 +482,6 @@ fn a_new_size_must_fit_the_saved_hand() {
 #[test]
 fn the_cache_tells_exact_answers_from_rounded_ones() {
     use theta_api::cache::Cache;
-    std::env::set_var("THETA_COMPAT", "fixed");
     let dir = TempDir::new("fine-cache");
     let cache = Cache { dir: dir.path().to_path_buf(), limit_bytes: 1 << 24, version: "1".into(), build: "b".into() };
     let args = |ante: f64| json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": "regular", "iterations": 5});

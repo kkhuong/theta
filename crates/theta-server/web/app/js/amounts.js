@@ -6,15 +6,14 @@ import { numbersIn } from './payouts.js';
 
 /** What a field of a form holds: a number, or what somebody typed. @typedef {number | string | null | undefined} Typed */
 /** A form of the 2-way or 3-way page. @typedef {import('#types/settings').Form} Form */
-/** The blinds and the ante of a question. @typedef {{ big_blind?: number | null, small_blind?: number | null, ante?: number | null, ante_type?: string | null, rules?: string | null, parts_of_a_chip?: number | null,
+/** The blinds and the ante of a question. @typedef {{ big_blind?: number | null, small_blind?: number | null, ante?: number | null, ante_type?: string | null, parts_of_a_chip?: number | null,
  *  equity?: { model?: string, next_level?: { ante?: number | null } | null } | null }} Asked */
 
-// `rules`: of a file that was solved by other rules than this Theta's; a solve that names them is refused here, with the reason.
 // `parts_of_a_chip`: of a file whose hand was counted finer or coarser than a new one is; it is solved again as it was.
-export const AMOUNTS = { amounts: 'bb', bigBlind: 1, chipsTyped: false, rules: '', parts_of_a_chip: '' };
+export const AMOUNTS = { amounts: 'bb', bigBlind: 1, chipsTyped: false, parts_of_a_chip: '' };
 /** What a form keeps of the file its hand came from, for the next solve: of a form or of a question.
  *  @param {any} x (any: a form, or a question of any operation) */
-export const ofTheFile = (x) => Object.fromEntries(['rules', 'parts_of_a_chip'].filter((k) => x?.[k]).map((k) => [k, x[k]]));
+export const ofTheFile = (x) => (x?.parts_of_a_chip ? { parts_of_a_chip: x.parts_of_a_chip } : {});
 /** @param {Form | null | undefined} f */
 export const blindOf = (f) => { const x = Number(f?.bigBlind); return x > 0 ? x : 1; };
 /** @param {Form | null | undefined} f */
@@ -152,7 +151,7 @@ export function keptAnte(form) {
 /** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb).
  *  @param {Asked} args */
 export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1 ? 'bb' : 'chips') {
-  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', rules: args.rules ?? '', parts_of_a_chip: args.parts_of_a_chip ?? '', ...anteFields(args) };
+  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', parts_of_a_chip: args.parts_of_a_chip ?? '', ...anteFields(args) };
 }
 
 /** A cash game's blinds and step into the form: its dollars are the form's from now on. `step`: the page's "Round bets to".

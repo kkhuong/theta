@@ -24,7 +24,8 @@ computer: a desktop app, a web app, the command line, or AI agents.
 
 - **Postflop is exact** (CFR to a set accuracy, typically 0.3 % of the pot). On GTO Wizard's own library spots (40bb
   BTN vs BB, six rivers with the same ranges) EVs agree to 0.01–0.03bb and EQ exactly.
-- **Preflop** reproduces HRC's results exactly in HRC mode (`THETA_COMPAT=hrc`); otherwise a few HRC quirks are fixed.
+- **Preflop**, asked for HRC's model (`bunching: "none"`, `runouts: 1`), gives HRC's results where HRC is right: the same equilibrium, often
+  the same numbers but for the last digits (HRC's equity tables are off there, [measured](results/drop_hrc_mode_2027-01-01)). Its bugs are fixed ([the list](docs/reference/hrc-differences.md)).
 - **Speed:** faster than postflop-solver on its K72r flop benchmark (113 s vs 164 s on the same Mac).
 
 Good to know:
@@ -157,7 +158,6 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Other CFR variants, pruning | every street | **not built yet** | **not built yet** | **not built yet** | yes, not measured | not measured | CPU only |
 | Push/fold and raise trees | preflop | – | – | – | yes | not measured against each other | Monte Carlo: raise trees favour the CPU more (NVIDIA L4 0.69x to 0.40x of the CPU) |
 | Equity realization | preflop with flops | yes | **not built yet** | – | yes | minutes instead of seconds: whole flops are solved | its 2-way flops: the GPU 19 to 28 % less time (M3 Pro) |
-| HRC mode | preflop | – | – | – | **on purpose not**: it reproduces HRC's numbers to the last bit | 6 players push/fold: 0.54 s; Theta's own mode 1.97 s, 0.62 s without bunching (M3 Pro) | CPU only |
 | A hand that blocks nearly all of the other range (under 0.1 % left) | flop, turn, river | **on purpose not**: the GPU's 32-bit sums lose what is left | – | – | – | not measured | CPU only |
 <!-- end of device tables -->
 

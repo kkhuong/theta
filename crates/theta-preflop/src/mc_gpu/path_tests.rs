@@ -200,11 +200,8 @@ impl Drop for Device {
     }
 }
 
-/// theta's own mode (`cargo test` sets HRC's).
 fn hand(spot: usize) -> McSolver {
-    let mut s = accuracy::spots(true)[spot].solver(1, 8);
-    s.setup.compat = theta_runtime::compat::Compat::Fixed;
-    s
+    accuracy::spots(true)[spot].solver(1, 8)
 }
 
 /// One thread's sampling.
@@ -509,14 +506,13 @@ fn a_hand_that_goes_on_deals_new_hands() {
 fn a_reset_and_a_file_do_not_bring_a_launchs_key_back() {
     let device = Device::new(None);
     let mut s = hand(0);
-    let compat = s.setup.compat;
     for step in 0..3 {
         s.choose_device(theta_runtime::device::Wanted::GpuOnly, None).unwrap();
         sample(&mut s, 3000).unwrap();
         if step == 0 {
             for node in &mut s.nodes {
                 if let crate::mc::NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(true, compat);
+                    d.reset(true);
                 }
             }
         } else {
