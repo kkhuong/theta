@@ -205,7 +205,7 @@ operations only and never re-implements solver rules; every API call it makes is
   read a value by text, compare a choice by text, or write out a list of positions may only get fewer (`scripts/repeats_counts.txt`). New code
   reads a field, matches an enum, asks the one list. After a clean-up run `--lower`; a number that goes up needs its reason in the commit message.
 - **No code twice** (the owner, 2027-01-01; check-arch group 15, `scripts/check-copies.mjs`): copied code in the crates and the app's js, renamed copies too. A
-  copy that is new since origin/main fails, with every place named; yesterday's may only get fewer (`scripts/copies_counts.txt`, `--lower` after a clean-up;
+  copy that is new since origin/main fails, with every place named; what main has may only get less (`copied` in `scripts/repeats_counts.txt`, group 14;
   `--list` shows them). Before a merge, `--against BRANCH...` compares the waiting branches with main and with each other. Two places that have to stay two
   are on `scripts/copies_kept.txt` with the reason. The same job written differently is not seen: look for it before writing a helper.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and

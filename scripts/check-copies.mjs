@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // No code twice (the owner, 2027-01-01: "definitely no duplicate code"). Finds copied code in the crates' src and the app's js, renamed copies too.
 //
-//   node scripts/check-copies.mjs [--base REF]        the check: no crate has more doubled lines than scripts/copies_counts.txt says, and nothing that
-//                                                     came after REF is a copy (default: where this branch left origin/main), and every place that
-//                                                     docs/ONE_PLACE.md names is there. Exit 1 with a line a fault
+//   node scripts/check-copies.mjs [--base REF]        the check: nothing that came after REF is a copy or makes an old one longer (default: where this
+//                                                     branch left origin/main), and every place that docs/ONE_PLACE.md names is there. Exit 1 with a
+//                                                     line a fault; a line that begins with "note:" is none
 //   node scripts/check-copies.mjs --against REF...    the branches that wait for a merge, this one with them: what each brings that main has already, and
 //                                                     what two of them bring. Exit 1 when there is any
 //   node scripts/check-copies.mjs --list [WORD]       today's copies, longest first (with WORD in a path or a name)
-//   node scripts/check-copies.mjs --lower             write the smaller counts into the list (after a clean-up, in the same commit)
+//   node scripts/check-copies.mjs --counts            the lines that stand in a copy, crate by crate: scripts/check-repeats.sh holds them to its list
 //   node scripts/check-copies.mjs --self-test
 //
 // How. A file is cut into units (a function, a constant; in js a top-level statement) and each unit into tokens: no comments, attributes, imports or
@@ -16,18 +16,18 @@
 //   shape   every name is one and the same: finds a copy with other fields, functions or types. Takes a long run
 // A pattern that follows itself directly (match arms, tables, lists of fields) counts once, and of a json!(..) only the values that are code count, so
 // lists of like things and schemas are not copies. A small unit that is the same as another from end to end is a copy from WHOLE tokens on.
-// A copy is new when its two places were no copy of each other before, and the code stands there more often than before: moving code, renaming it or
-// mending both of two old copies is not new.
+// What main has is counted by these runs. For what is new the runs are short and are joined (JOINED), so that a copy with a line added, left out or moved is
+// found too. It is new when the code stands there more often than before and its two places were no copy of each other, or a shorter one (GROWN): moving
+// code, renaming it or mending both of two old copies is not new.
 //
-// Not seen: the same job written differently (docs/ONE_PLACE.md is for that), a copy with a change every few tokens, kernels (text in Rust). Not read:
+// Not seen: the same job written differently (docs/ONE_PLACE.md is for that), most copies with every name and some lines changed, kernels (text in Rust). Not read:
 // tests, the references (they judge the real code, so they share nothing with it; theta-api's reference.rs is another thing and is read). Two places that have to stay two: scripts/copies_kept.txt, with the reason.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const COUNTS = 'scripts/copies_counts.txt';
 const KEPT = 'scripts/copies_kept.txt';
 const MAIN = 'origin/main';
 const INDEX = 'docs/ONE_PLACE.md';
@@ -36,12 +36,18 @@ const INDEX_LINES = 120;
 
 /** The two views: how many tokens in a row make a copy, and what a name is in it. */
 const VIEWS = [{ name: 'calls', run: 50, named: true }, { name: 'shape', run: 100, named: false }];
+/** New copies, by view: short runs (`run` tokens) that follow each other in both places. `tokens` of them in all where nothing stands between them, `loose`
+ *  with at most GAP tokens between two, and then at least DENSE of the stretch. A run that stands in more than COMMON places says nothing. */
+const JOINED = [{ run: 10, tokens: 50, loose: 70 }, { run: 14, tokens: 90, loose: 90 }];
+const GAP = 24, DENSE = 0.6, COMMON = 40;
 /** A whole unit that is the same as another, in the view `calls`. */
 const WHOLE = 24;
 /** A unit with fewer tokens is the same as another only when its texts and numbers are too: small code differs in little else. */
 const SMALL = 36;
-/** How far a crate's doubled lines may pass its number: mending both of two old copies moves it a little. What is new is told by name. */
-const SLACK = 25;
+/** An old copy that gets this many tokens longer in both places is told as a new one; fewer are a mend of both. */
+const GROWN = 40;
+/** A reason in scripts/copies_kept.txt has at least so many words. */
+const REASON_WORDS = 5;
 /** The longest pattern that is looked for directly behind itself, in tokens. */
 const PATTERN = 60;
 
@@ -150,7 +156,7 @@ function withoutJson(list) {
   return out;
 }
 
-/** Rust: each function, constant and macro with its tokens; code of tests left out. */
+/** Rust: each function, constant, macro, struct and enum with its tokens; code of tests left out. */
 function rustUnits(list) {
   const units = [], kept = [];
   for (let i = 0; i < list.length;) {
@@ -169,6 +175,14 @@ function rustUnits(list) {
   }
   for (let i = 0; i < kept.length;) {
     const t = kept[i], macro = is(t, 'macro_rules');
+    if ((is(t, 'struct') || is(t, 'enum')) && kept[i + 1]?.kind === 'word') {
+      const from = i;
+      while (i < kept.length && !is(kept[i], '{') && !is(kept[i], ';')) i = is(kept[i], '(') ? behind(kept, i) : i + 1;
+      const fields = is(kept[i], '{');
+      i = fields ? behind(kept, i) : i + 1;
+      if (fields) units.push({ name: kept[from + 1].text, fields, tokens: kept.slice(from + 2, i) });
+      continue;
+    }
     if (!macro && !(['fn', 'const', 'static'].includes(t.text) && t.kind === 'word' && kept[i + 1]?.kind === 'word' && kept[i + 1].text !== 'fn')) { i++; continue; }
     const from = i, name = kept[macro ? i + 2 : is(kept[i + 1], 'mut') ? i + 2 : i + 1].text, isFn = is(t, 'fn');
     while (i < kept.length && !is(kept[i], ';') && !((isFn || macro) && is(kept[i], '{'))) i = step(kept[i]) === 1 ? behind(kept, i) : step(kept[i]) === -1 ? kept.length : i + 1;
@@ -245,7 +259,11 @@ function withoutPlainFields(list) {
 /** A file's units: { path, name, lines, views: [ids, ids], says }. */
 export function unitsOf(path, source) {
   const js = path.endsWith('.js');
-  return (js ? jsUnits : rustUnits)(tokens(source, js)).flatMap(({ name, tokens: all }) => {
+  return (js ? jsUnits : rustUnits)(tokens(source, js)).flatMap(({ name, fields, tokens: all }) => {
+    if (fields) { // (A struct is its fields: their names say what it is, and a list of them is no pattern.)
+      const view = Int32Array.from(all, (t) => idOf(`f ${t.text}`));
+      return all.length < WHOLE ? [] : [{ path, name, runs: [], lines: all.map((t) => t.line), views: [view, new Int32Array(0)], says: new Int32Array(0) }];
+    }
     const list = withoutPlainFields(js ? all : withoutJson(all)), shape = ids(list, false), kept = once(shape), named = ids(list, true);
     if (list.length < WHOLE) return [];
     return [{ path, name, runs: [], lines: kept.map((k) => list[k].line), views: [Int32Array.from(kept, (k) => named[k]), Int32Array.from(kept, (k) => shape[k])],
@@ -298,12 +316,12 @@ function doubled(units, v) {
   return places;
 }
 
-/** Every two of the places (a list for each run, in the view `v`) that are a copy of each other, each as long as it goes: { a, b, i, j, length (runs), v }.
- *  With `mine`: one of the two is among those units (which stand first in each list). */
-function pairs(places, v, mine) {
+/** Every two of the places (a list for each run, in the view `v`) that are a copy of each other, each as long as it goes: a find
+ *  { a, b, v (view), i, iEnd, j, jEnd (the tokens of each), tokens (how many are alike) }. */
+function pairs(places, v) {
   const found = [], seen = new Set();
   for (const list of places.values()) {
-    for (let x = 0; x < list.length && (!mine || mine.has(list[x].u)); x++) {
+    for (let x = 0; x < list.length; x++) {
       // (Code that stands in many places: each with the next one is enough to name them all.)
       const last = list.length > 12 ? Math.min(x + 2, list.length) : list.length;
       for (let y = x + 1; y < last; y++) {
@@ -318,7 +336,8 @@ function pairs(places, v, mine) {
         if (seen.has(key)) continue;
         seen.add(key);
         while (i + length < ra.length && j + length < rb.length && ra[i + length] === rb[j + length] && !(a === b && i + length >= j)) length++;
-        found.push({ a, b, i, j, length, v });
+        const size = Math.min(length + VIEWS[v].run - 1, a.views[v].length);
+        found.push({ a, b, v, i, iEnd: i + size, j, jEnd: j + size, tokens: size });
       }
     }
   }
@@ -330,12 +349,11 @@ const number = (u) => (u.number ??= ++unitCount);
 /** Every copy among the units. */
 export const copies = (units) => VIEWS.flatMap((_, v) => pairs(doubled(units, v), v));
 
-const tokensOf = (c) => Math.min(c.length + VIEWS[c.v].run - 1, c.a.views[c.v].length);
-const linesOf = (u, i, c) => [u.lines[i], u.lines[Math.min(i + tokensOf(c), u.lines.length) - 1]];
+const linesOf = (u, from, end) => [u.lines[from], u.lines[Math.min(end, u.lines.length) - 1]];
 const unitKey = (u) => `${u.path}:${u.name}`;
 const pairKey = (a, b) => [unitKey(a), unitKey(b)].sort().join(' ');
-const place = (u, i, c, named) => { const [from, to] = linesOf(u, i, c); return `${u.branch && named ? `${u.branch} ` : ''}${u.path}:${from}-${to} (${u.name})`; };
-const sentence = (c, more = []) => `${tokensOf(c)} tokens twice: ${place(c.a, c.i, c)} and ${[c, ...more].map((x) => place(x.b, x.j, x)).join(', ')}`;
+const place = (u, i, end, named) => { const [from, to] = linesOf(u, i, end); return `${u.branch && named ? `${u.branch} ` : ''}${u.path}:${from}-${to} (${u.name})`; };
+const sentence = (c, more = []) => `${c.tokens} tokens twice: ${place(c.a, c.i, c.iEnd)} and ${[c, ...more].map((x) => place(x.b, x.j, x.jEnd)).join(', ')}`;
 /** A line for each place `a`, with every other place of it. */
 function sentences(list) {
   const byPlace = new Map();
@@ -348,50 +366,115 @@ function longest(list) {
   const best = new Map();
   for (const c of list) {
     const key = `${c.a.branch ?? ''} ${c.b.branch ?? ''} ${pairKey(c.a, c.b)}`, old = best.get(key);
-    if (!old || tokensOf(c) > tokensOf(old)) best.set(key, c);
+    if (!old || c.tokens > old.tokens) best.set(key, c);
   }
-  return [...best.values()].sort((x, y) => tokensOf(y) - tokensOf(x));
+  return [...best.values()].sort((x, y) => y.tokens - x.tokens);
 }
 
-/** The runs of `now` that stand there more often than in `before`, a set for each view. */
-const broughtRuns = (before, now) => VIEWS.map((_, v) => {
-  const was = counted(before, v);
-  return new Set([...counted(now, v)].filter(([h, n]) => n > (was.get(h) ?? 0)).map(([h]) => h));
-});
+/** The short runs of a unit that is no shorter than a copy; else the one of the whole. */
+function shortRuns(u, v) {
+  u.short ??= [];
+  return (u.short[v] ??= u.views[v].length >= JOINED[v].tokens ? runs(u.views[v], JOINED[v].run) : VIEWS[v].named && u.views[v].length < VIEWS[v].run ? runsOf(u, v) : new Float64Array(0));
+}
+
+/** The short runs of `now` that stand there more often than in `before`, a set for each view. */
+function brought(before, now) {
+  return JOINED.map((_, v) => {
+    const count = (units) => { const all = new Map(); for (const u of units) for (const h of shortRuns(u, v)) all.set(h, (all.get(h) ?? 0) + 1); return all; };
+    const was = count(before);
+    return new Set([...count(now)].filter(([h, n]) => n > (was.get(h) ?? 0)).map(([h]) => h));
+  });
+}
+
+/** The largest stretch in which the places `seeds` ([i, j] of a run that two units share, by i) follow each other: [i, iEnd, j, jEnd, tokens]; or null. */
+function joined(seeds, run) {
+  const stretches = [];
+  for (const [i, j] of seeds) {
+    const s = stretches.findLast((x) => i - x.iEnd <= GAP && Math.abs(j - i - x.shift) <= GAP);
+    if (!s) { stretches.push({ i, iEnd: i + run, j, jEnd: j + run, shift: j - i, tokens: run }); continue; }
+    if (i + run > s.iEnd) { s.tokens += Math.min(run, i + run - s.iEnd); s.iEnd = i + run; }
+    s.j = Math.min(s.j, j); s.jEnd = Math.max(s.jEnd, j + run); s.shift = j - i;
+  }
+  return stretches.filter((x) => x.tokens >= DENSE * Math.max(x.iEnd - x.i, x.jEnd - x.j)).sort((x, y) => y.tokens - x.tokens)[0] ?? null;
+}
+
+/** How many tokens of two units are alike, in the view `v`. */
+function alike(a, b, v) {
+  const at = new Map(), rb = shortRuns(b, v), seeds = [];
+  rb.forEach((h, j) => at.set(h, [...(at.get(h) ?? []), j]));
+  shortRuns(a, v).forEach((h, i) => { for (const j of at.get(h) ?? []) seeds.push([i, j]); });
+  return joined(seeds, JOINED[v].run)?.tokens ?? 0;
+}
+
+const isCopy = (s, v) => s.tokens >= (s.tokens === s.iEnd - s.i && s.tokens === s.jEnd - s.j ? JOINED[v].tokens : JOINED[v].loose);
+
+/** The copies of units `mine` in `others` and among themselves, by the runs that `counts(unit, v, run)` says are new. */
+function finds(mine, others, counts) {
+  const found = [];
+  for (let v = 0; v < JOINED.length; v++) {
+    const { run, tokens } = JOINED[v], places = new Map();
+    for (const u of mine) for (const h of shortRuns(u, v)) if (counts(u, v, h)) places.set(h, []);
+    for (const u of [...mine, ...others]) { const r = shortRuns(u, v); for (let j = 0; j < r.length; j++) places.get(r[j])?.push({ u, j }); }
+    const order = new Map([...mine, ...others].map((u, n) => [u, n]));
+    for (const a of mine) {
+      const seeds = new Map(), r = shortRuns(a, v);
+      for (let i = 0; i < r.length; i++) {
+        const list = places.get(r[i]);
+        if (!list || list.length > COMMON || !counts(a, v, r[i])) continue;
+        for (const { u: b, j } of list) {
+          // (Each two units once; within one, two places that do not overlap.)
+          if (order.get(b) < order.get(a) || (a === b && j - i < tokens)) continue;
+          if (!seeds.has(b)) seeds.set(b, []);
+          seeds.get(b).push([i, j]);
+        }
+      }
+      for (const [b, list] of seeds) {
+        const small = a.views[v].length < VIEWS[v].run && VIEWS[v].named && a.views[v].length < tokens;
+        const s = small ? { i: 0, iEnd: a.views[v].length, j: 0, jEnd: b.views[v].length, tokens: a.views[v].length } : joined(list, run);
+        if (s && (small || isCopy(s, v))) found.push({ a, b, v, i: s.i, iEnd: s.iEnd, j: s.j, jEnd: s.jEnd, tokens: s.tokens });
+      }
+    }
+  }
+  return found;
+}
 
 const byKey = (units) => { const map = new Map(); for (const u of units) map.set(unitKey(u), [...(map.get(unitKey(u)) ?? []), u]); return map; };
-/** Whether two lists of units have a run in common. */
-const share = (a, b) => VIEWS.some((_, v) => { const had = new Set(a.flatMap((u) => [...runsOf(u, v)])); return b.some((u) => runsOf(u, v).some((h) => had.has(h))); });
+/** How many tokens of a unit's stretch stood in none of its old forms. */
+function added(u, v, from, end, old) {
+  const had = new Set(old.flatMap((x) => [...shortRuns(x, v)])), r = shortRuns(u, v), { run } = JOINED[v];
+  let n = 0, known = from;
+  for (let i = from; i < end; i++) { if (i < r.length && had.has(r[i])) known = i + run; if (i >= known) n++; }
+  return n;
+}
 
-/** The copies that a change brings: `before` and `now` are the units of the files it touches, `rest` those of all others. */
+/** The copies that a change brings, and the old ones that it makes longer: `before` and `now` are the units of the files it touches, `rest` those of all others. */
 export function newCopies(rest, before, now) {
-  const fresh = broughtRuns(before, now), mine = new Set(now), found = [], old = byKey(before);
+  const fresh = brought(before, now), mine = new Set(now), old = byKey(before);
   const asItWas = (u) => (mine.has(u) ? old.get(unitKey(u)) ?? [] : [u]);
-  for (let v = 0; v < VIEWS.length; v++) {
-    const places = new Map([...fresh[v]].map((h) => [h, []]));
-    for (const u of [...now, ...rest]) { const r = runsOf(u, v); for (let i = 0; i < r.length; i++) places.get(r[i])?.push({ u, i }); }
-    for (const c of pairs(places, v, mine)) found.push(c);
-  }
-  return longest(found.filter((c) => !share(asItWas(c.a), asItWas(c.b))));
+  const touched = new Set(now.filter((u) => JOINED.some((_, v) => shortRuns(u, v).some((h) => fresh[v].has(h)))));
+  const others = [...now.filter((u) => !touched.has(u)), ...rest];
+  const wasCopy = ({ a, b, v, tokens }) => asItWas(a).some((x) => asItWas(b).some((y) => alike(x, y, v) >= Math.min(tokens, JOINED[v].tokens) / 2));
+  const gotLonger = (c) => Math.min(added(c.a, c.v, c.i, c.iEnd, asItWas(c.a)), added(c.b, c.v, c.j, c.jEnd, asItWas(c.b))) >= GROWN;
+  return longest(finds([...touched], others, (u, v, h) => fresh[v].has(h) || (touched.has(u) && old.has(unitKey(u))))
+    .filter((c) => (wasCopy(c) ? gotLonger(c) : shortRuns(c.a, c.v).subarray(c.i, c.iEnd).filter((h) => fresh[c.v].has(h)).length * 2 >= Math.min(c.tokens, JOINED[c.v].tokens) - JOINED[c.v].run)));
 }
 
 /** The copies between what several changes bring: each { branch, before, now } (the units of the files it touches). */
 export function sharedCopies(changes) {
-  const fresh = new Map(), here = new Map(), brought = [];
-  const old = byKey(changes.flatMap((c) => c.before));
+  const fresh = new Map(), here = new Map(), old = byKey(changes.flatMap((c) => c.before)), all = [];
   for (const { branch, before, now } of changes) {
-    fresh.set(branch, broughtRuns(before, now));
+    fresh.set(branch, brought(before, now));
     here.set(branch, byKey(now));
-    for (const u of now) if (VIEWS.some((_, v) => runsOf(u, v).some((h) => fresh.get(branch)[v].has(h)))) brought.push(u);
+    for (const u of now) if (JOINED.some((_, v) => shortRuns(u, v).some((h) => fresh.get(branch)[v].has(h)))) all.push(u);
   }
-  return longest(copies(brought).filter(({ a, b, i, length, v }) => {
+  const same = (c, x, y) => y.some((u) => alike(x, u, c.v) >= Math.min(c.tokens, JOINED[c.v].tokens) / 2);
+  return longest(finds(all, [], (u, v, h) => fresh.get(u.branch)[v].has(h)).filter((c) => {
+    const { a, b } = c;
     // (The same function of the same file is one change that both have, or a conflict that git shows.)
     if (a.branch === b.branch || unitKey(a) === unitKey(b)) return false;
-    if (!runsOf(a, v).subarray(i, i + length).some((h) => fresh.get(a.branch)[v].has(h) && fresh.get(b.branch)[v].has(h))) return false;
     // (Two places that were a copy before, one old place that both changed, or two that one of the branches has both: newCopies tells those.)
-    const was = (x, y) => share(old.get(unitKey(x)) ?? [], [y, ...(old.get(unitKey(y)) ?? [])]);
-    const has = (branch, x, y) => share([x], here.get(branch).get(unitKey(y)) ?? []);
-    return !was(a, b) && !was(b, a) && !has(a.branch, a, b) && !has(b.branch, b, a);
+    const was = (x, y) => (old.get(unitKey(x)) ?? []).some((u) => same(c, u, [y, ...(old.get(unitKey(y)) ?? [])]));
+    return !was(a, b) && !was(b, a) && !same(c, a, here.get(a.branch).get(unitKey(b)) ?? []) && !same(c, b, here.get(b.branch).get(unitKey(a)) ?? []);
   }));
 }
 
@@ -399,10 +482,10 @@ export function sharedCopies(changes) {
 function counts(list) {
   const lines = new Map();
   for (const c of list) {
-    for (const [u, i] of [[c.a, c.i], [c.b, c.j]]) {
+    for (const [u, i, end] of [[c.a, c.i, c.iEnd], [c.b, c.j, c.jEnd]]) {
       const crate = u.path.startsWith(APP) ? 'app' : u.path.split('/')[1];
       if (!lines.has(crate)) lines.set(crate, new Set());
-      const [from, to] = linesOf(u, i, c);
+      const [from, to] = linesOf(u, i, end);
       for (let n = from; n <= to; n++) lines.get(crate).add(`${u.path}:${n}`);
     }
   }
@@ -411,7 +494,7 @@ function counts(list) {
 
 // ---------- files ----------
 
-const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (...args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'ignore'] });
 const tryGit = (...args) => { try { return git(...args).trim(); } catch { return ''; } };
 const rows = (text) => text.split('\n').filter(Boolean);
 /** The path of theta/ in the repository it is checked out from (the public one is theta/ itself). */
@@ -459,13 +542,7 @@ const fields = (file, n) => rows(readFileSync(join(ROOT, file), 'utf8')).filter(
 const keptPairs = () => new Set(fields(KEPT, 2).map(([a, b]) => [a, b].sort().join(' ')));
 function keptFaults(units) {
   const there = new Set(units.map(unitKey));
-  return fields(KEPT, 2).flatMap(([a, b, why]) => [...[a, b].filter((k) => !there.has(k)).map((k) => `${KEPT}: no ${k} any more: take the line out`), ...(why ? [] : [`${KEPT}: ${a} ${b} gives no reason`])]);
-}
-
-function countFaults(now) {
-  const allowed = new Map(fields(COUNTS, 1).map(([crate, n]) => [crate, Number(n)]));
-  return [...now].filter(([crate, n]) => n > (allowed.get(crate) ?? 0) + SLACK)
-    .map(([crate, n]) => `${crate}: ${n} doubled lines, ${allowed.get(crate) ?? 0} and ${SLACK} allowed (${COUNTS}): node scripts/check-copies.mjs --list ${crate === 'app' ? 'web/app' : crate}`);
+  return fields(KEPT, 2).flatMap(([a, b, why]) => [...[a, b].filter((k) => !there.has(k)).map((k) => `${KEPT}: no ${k} any more: take the line out`), ...(why.split(' ').length >= REASON_WORDS ? [] : [`${KEPT}: ${a} ${b}: say in a sentence why one function for both would be wrong`])]);
 }
 
 /** What docs/ONE_PLACE.md names and is not there: `file: names` in backquotes, a file of crates/ or of the app's js/. */
@@ -487,23 +564,21 @@ export function indexFaults(text, sourceOf) {
   return faults;
 }
 
-/** The commit this branch is compared with; '' where there is none (a clone with one commit). */
-function baseOf(ref) {
-  const named = tryGit('rev-parse', '--verify', '-q', `${ref}^{commit}`);
-  if (!named) return '';
-  return tryGit('merge-base', named, 'HEAD') || named; // (two clones of one commit each: the trees themselves)
-}
+/** The commit this branch is compared with: where it left `ref`. None in a clone that is cut off before it: two whole trees compared would blame a branch
+ *  for what the other side has cleaned up since. */
+const baseOf = (ref) => tryGit('merge-base', ref, 'HEAD');
 
 function check(ref) {
   const units = working(workingPaths()), kept = keptPairs();
-  const open = copies(units).filter((c) => !kept.has(pairKey(c.a, c.b)));
   const sourceOf = (path) => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), 'utf8') : undefined);
-  const faults = [...keptFaults(units), ...countFaults(counts(open)), ...indexFaults(readFileSync(join(ROOT, INDEX), 'utf8'), sourceOf)];
+  const faults = [...keptFaults(units), ...indexFaults(readFileSync(join(ROOT, INDEX), 'utf8'), sourceOf)];
   const base = baseOf(ref ?? MAIN);
   if (!base) {
-    if (ref) faults.push(`no commit ${ref} to compare with`);
-    else console.error(`check-copies: no ${MAIN} here, so new copies were not looked for`);
+    if (ref) faults.push(`no common commit of ${ref} and this branch: the clone is cut off before it (git fetch --unshallow)`);
+    else faults.push(`note: no common commit with ${MAIN} here, so new copies were not looked for`);
   } else {
+    const before = tryGit('show', `${base}:${PREFIX}${KEPT}`).split('\n');
+    faults.push(...rows(readFileSync(join(ROOT, KEPT), 'utf8')).filter((l) => !l.startsWith('#') && !before.includes(l)).map((l) => `note: a new pair that stays two: ${l}`));
     const changed = new Set([...changedPaths(base), ...read(rows(git('ls-files', '--others', '--exclude-standard', 'crates')))]);
     const rest = units.filter((u) => !changed.has(u.path)), now = units.filter((u) => changed.has(u.path));
     const found = newCopies(rest, inCommit(base, [...changed]), now).filter((c) => !kept.has(pairKey(c.a, c.b)));
@@ -521,7 +596,7 @@ function against(refs) {
     const paths = changedPaths(base, ref);
     return paths.length === 0 ? [] : { branch: ref.replace(/^origin\//, ''), paths: new Set(paths), before: inCommit(base, paths), now: inCommit(ref, paths, ref.replace(/^origin\//, '')) };
   });
-  const both = sharedCopies(changes).filter((c) => !kept.has(pairKey(c.a, c.b))).map((c) => `two branches bring the same, ${tokensOf(c)} tokens: ${place(c.a, c.i, c, true)} and ${place(c.b, c.j, c, true)}`);
+  const both = sharedCopies(changes).filter((c) => !kept.has(pairKey(c.a, c.b))).map((c) => `two branches bring the same, ${c.tokens} tokens: ${place(c.a, c.i, c.iEnd, true)} and ${place(c.b, c.j, c.jEnd, true)}`);
   const again = new Map(); // what is brought, with the branches that bring it (several may have one commit)
   for (const { branch, paths, before, now } of changes) {
     for (const c of newCopies(main.filter((u) => !paths.has(u.path)), before, now).filter((x) => !kept.has(pairKey(x.a, x.b)))) {
@@ -535,15 +610,6 @@ function against(refs) {
 }
 
 // ---------- the program ----------
-
-function lower() {
-  const kept = keptPairs(), now = counts(copies(working(workingPaths())).filter((c) => !kept.has(pairKey(c.a, c.b))));
-  const text = readFileSync(join(ROOT, COUNTS), 'utf8').split('\n').map((l) => {
-    const [crate, n] = l.split(/\s+/);
-    return l.startsWith('#') || !crate ? l : `${crate} ${Math.min(Number(n), now.get(crate) ?? 0)}`;
-  });
-  writeFileSync(join(ROOT, COUNTS), text.join('\n'));
-}
 
 function selfTest() {
   const wrong = [];
@@ -568,6 +634,9 @@ function selfTest() {
   expect('a small function with other texts is no copy', copies([...rs(escape('f', 'a')), ...rs(escape('g', 'd'), 'b.rs')]).length === 0);
   expect('a small function with the same texts is', copies([...rs(escape('f', 'a')), ...rs(escape('g', 'a'), 'b.rs')]).length === 1);
   expect('modules of tests', testModules('crates/a/src/lib.rs', '#[cfg(all(test, unix))]\n#[path = "x.rs"]\npub(crate) mod check;\n#[cfg(unix)]\nmod real;\n').join() === 'crates/a/src/check');
+  const record = (name, more = '') => `#[derive(Debug)]\npub struct ${name} { pub pot: f64, pub stacks: Vec<f64>, board: String, seats: Option<Vec<usize>>, ante: f64,${more} }`;
+  expect('a copied struct', copies([...rs(record('One')), ...rs(record('Two'), 'b.rs')]).length === 1);
+  expect('a struct with another field', copies([...rs(record('One')), ...rs(record('Two', ' rake: u8,'), 'b.rs')]).length === 0);
   expect('code of tests is not read', rs(`#[cfg(test)]\nmod tests {\n${sum('f', 'seats')}}\n`).length === 0);
   const words = tokens("let a = 'x'; let b: &'a str = r#\"fn \" {\"#; /* { */ c('\\'', \"\\\"{\");", false).map((t) => t.text).join(' ');
   expect('texts and comments of Rust', words === 'let a = \' ; let b : & str = " ; c ( \' , " ) ;');
@@ -581,6 +650,10 @@ function selfTest() {
   const change = (branch, before, now) => ({ branch, before, now: now.map((u) => ({ ...u, branch })) });
   const index = (line) => indexFaults(line, (path) => (path === 'crates/theta-x/src/a.rs' ? 'pub fn one() {}\nconst TWO: u8 = 2;' : undefined)).length;
   expect('the index', index('- a job: `theta-x/src/a.rs: one, TWO`') === 0 && index('- a job: `theta-x/src/a.rs: three`') === 1 && index('- a job: `js/b.js`') === 1 && index('- a job') === 1);
+  const longer = (units, more) => units.map((u) => rs(sum(u.name, 'x').replace('    total\n}', `    ${more}\n    total\n}`), u.path)).flat();
+  const seven = 'let mut odd = 0; for (i, seat) in x.iter().enumerate() { if i % 2 == 1 && seat.pot > 2.0 { odd += seat.count(); } else if seat.folded { odd -= seat.left(i) * 3; } } assert!(odd > 0);';
+  expect('two old copies that get longer are told', newCopies([], [...f, ...g], [...longer(f, seven), ...longer(g, seven)]).length === 1);
+  expect('a line more in both is a mend', newCopies([], [...f, ...g], [...longer(f, 'total = total.max(0.0);'), ...longer(g, 'total = total.max(0.0);')]).length === 0);
   const a = change('a', [], f), b = change('b', [], g);
   expect('two branches that bring the same', sharedCopies([a, b]).length === 1);
   expect('one change that two branches have', sharedCopies([a, change('b', [], f)]).length === 0);
@@ -597,9 +670,12 @@ if (flag === '--self-test') { faults = selfTest(); if (!faults.length) console.l
 else if (flag === '--list') {
   const kept = keptPairs();
   for (const c of longest(copies(working(workingPaths())).filter((x) => !kept.has(pairKey(x.a, x.b))))) { const s = sentence(c); if (!rest[0] || s.includes(rest[0])) console.log(s); }
-} else if (flag === '--lower') lower();
+} else if (flag === '--counts') {
+  const kept = keptPairs();
+  for (const [crate, n] of counts(copies(working(workingPaths())).filter((c) => !kept.has(pairKey(c.a, c.b))))) console.log(crate, 'copied', n);
+}
 else if (flag === '--against' && rest.length) faults = against(rest);
 else if (!flag || (flag === '--base' && rest.length === 1)) faults = check(rest[0]);
-else { console.error('usage: node scripts/check-copies.mjs [--base REF | --against REF... | --list [WORD] | --lower | --self-test]'); process.exit(2); }
+else { console.error('usage: node scripts/check-copies.mjs [--base REF | --against REF... | --list [WORD] | --counts | --self-test]'); process.exit(2); }
 for (const f of faults) console.log(f);
-process.exitCode = faults.length ? 1 : 0;
+process.exitCode = faults.some((f) => !f.startsWith('note:')) ? 1 : 0;

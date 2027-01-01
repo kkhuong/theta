@@ -49,3 +49,25 @@ theta-tracker lookup 1
 theta-tracker word 11
 theta-update lookup 2
 theta-update word 8
+# Lines that stand in a copy (docs/design/doubles_2027-01.md has them with who mends which; app: the app's js).
+app copied 802
+theta-api copied 1350
+theta-cards copied 78
+theta-check copied 201
+theta-cli copied 143
+theta-data copied 66
+theta-desktop copied 76
+theta-history copied 2305
+theta-hrc copied 25
+theta-library copied 281
+theta-payout copied 57
+theta-pio copied 4065
+theta-play copied 110
+theta-postflop copied 5185
+theta-preflop copied 1586
+theta-runtime copied 103
+theta-save copied 139
+theta-script copied 19
+theta-server copied 81
+theta-study copied 589
+theta-update copied 54

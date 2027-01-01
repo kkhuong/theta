@@ -29,8 +29,8 @@
 #                 scripts/file_words_places.txt: the places that may, with the reason)
 #  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
-#  15 copies      copied code, renamed copies too: more doubled lines than a crate had (scripts/copies_counts.txt: they may only
-#                 fall), or a copy that is new since origin/main (scripts/check-copies.mjs)
+#  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
+#                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -53,6 +53,20 @@ cd "$ROOT" || exit 2
 REPORT=$(mktemp "${TMPDIR:-/tmp}/check_arch.XXXXXX")
 trap 'rm -f "$REPORT"' EXIT
 say() { printf '%s\n' "$*" >> "$REPORT"; }
+
+# What a check says, as items of the report ("note:" lines as they are). One that failed without a word has crashed: that is an item too.
+ran() {
+  local out rc
+  out=$("$@" 2>&1); rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out" | sed -e '/^note:/s/^/  /' -e t -e 's/^/  [ ] /'
+  if [ "$rc" != 0 ] && ! printf '%s\n' "$out" | grep -qv '^note:'; then echo "  [ ] $* did not run (exit $rc)"; fi
+}
+# The same of a self-test that says ": ok" COUNT times.
+self_test() {
+  local want=$1 out; shift
+  out=$("$@" 2>&1)
+  [ "$(printf '%s\n' "$out" | grep -c ': ok$')" = "$want" ] || printf '%s\n' "$out" | grep -v ': ok$' | sed 's/^/  [ ] /' | grep . || echo "  [ ] $*: not every case was run"
+}
 
 # Source files of the crates (no tests, examples, benches or build output).
 rs_files() {
@@ -432,17 +446,16 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ bash scripts/check-repeats.sh --self-test | grep -v ': ok$'; bash scripts/check-repeats.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_REPEATS=$(wc -l < "$TMPL" | tr -d ' ')
+{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+N_REPEATS=$(grep -c '^  \[ \]' "$TMPL")
 cat "$TMPL" >> "$REPORT"
 say "  count: $N_REPEATS"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 15 copies: copied code may only get less, and none is new (scripts/check-copies.mjs, scripts/copies_counts.txt, scripts/copies_kept.txt) =="
-{ node scripts/check-copies.mjs --self-test | grep -v ': ok$'; node scripts/check-copies.mjs
-  [ $? -le 1 ] || echo "scripts/check-copies.mjs did not run (it needs node)"; } | sed 's/^/  [ ] /' > "$TMPL"
-N_COPIES=$(wc -l < "$TMPL" | tr -d ' ')
+say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (scripts/check-copies.mjs, scripts/copies_kept.txt) =="
+{ self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
+N_COPIES=$(grep -c '^  \[ \]' "$TMPL")
 cat "$TMPL" >> "$REPORT"
 say "  count: $N_COPIES"
 say ""
