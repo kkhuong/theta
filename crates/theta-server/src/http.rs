@@ -650,18 +650,21 @@ fn send(mut stream: &TcpStream, reply: &Reply, keep_alive: bool, head_only: bool
     stream.flush()
 }
 
+/// To a caller that closed its side of the connection and reads on: from here it looks as one that has gone.
+const HUNG_UP: &str = "stopped: your side of the connection was closed before the answer was there; keep it open until it is, or run it in the background (POST /api/jobs/<operation>)";
+
 /// How often it is looked whether a caller is still there.
 const STILL_THERE: Duration = Duration::from_millis(250);
 
 /// Does `work` while its caller waits at the other end of `caller`, and sets its flag when nobody is there any more: a program that gave up (its own
-/// time limit, a closed page) would else leave a solve on every core that nobody reads.
-fn while_connected<R>(caller: &TcpStream, work: impl FnOnce(&Arc<AtomicBool>) -> R) -> R {
+/// time limit, a closed page) would else leave a solve on every core that nobody reads. Returns what came of it, and whether the caller had left.
+fn while_connected<R>(caller: &TcpStream, work: impl FnOnce(&Arc<AtomicBool>) -> R) -> (R, bool) {
     let gone = Arc::<AtomicBool>::default();
-    let Ok(()) = caller.set_nonblocking(true) else { return work(&gone) };
+    let Ok(()) = caller.set_nonblocking(true) else { return (work(&gone), false) };
     let (over, ended) = std::sync::mpsc::channel::<()>();
-    let out = std::thread::scope(|scope| {
+    let (out, left) = std::thread::scope(|scope| {
         let gone = &gone;
-        scope.spawn(move || {
+        let watch = scope.spawn(move || {
             // (The next request of the same connection, sent early, is no end.)
             let left = || match caller.peek(&mut [0]) {
                 Ok(read) => read == 0,
@@ -669,16 +672,18 @@ fn while_connected<R>(caller: &TcpStream, work: impl FnOnce(&Arc<AtomicBool>) ->
             };
             while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = ended.recv_timeout(STILL_THERE) {
                 if left() {
-                    return gone.store(true, Ordering::Relaxed);
+                    gone.store(true, Ordering::Relaxed);
+                    return true;
                 }
             }
+            false
         });
         let out = work(gone);
         drop(over);
-        out
+        (out, watch.join().unwrap_or(false))
     });
     let _ = caller.set_nonblocking(false);
-    out
+    (out, left)
 }
 
 fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
@@ -775,7 +780,10 @@ fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
                 Err(e) => return Reply::error(400, Error::from(e).context("the request body is not valid JSON")),
             }
         };
-        return match while_connected(caller, |gone| run_operation(name, &args, gone)) {
+        let (done, left) = while_connected(caller, |gone| run_operation(name, &args, gone));
+        return match done {
+            // (Who closed only its sending side still reads: it asked for a whole answer, and this is none.)
+            Ok(output) if left && output.json["cancelled"] == true => Reply::error(400, err!("{HUNG_UP}")),
             Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
             Err(Failure::Rejected(message)) => Reply::error(400, message),
             Err(Failure::Internal(message)) => Reply::error(500, message),

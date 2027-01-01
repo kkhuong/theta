@@ -320,3 +320,53 @@ fn give_up_a_wide_flop(soon: bool) {
     let took = asked.lock().unwrap().expect("the solve said that it begins").elapsed();
     assert!(took.as_secs() < 20, "{took:?}");
 }
+
+/// One seed on one thread is one answer, whoever asks: a job, a request over HTTP that can be stopped, or a plain call.
+#[test]
+fn a_sampling_that_is_watched_deals_what_a_plain_one_deals() {
+    let args = json!({
+        "stacks": [2500, 2500, 2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 10, "ante_type": "regular", "engine": "monte_carlo", "threads": 1, "seed": 7,
+        "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]}, "iterations": 60_000,
+        "solve_branch": {"node": 1, "iterations": 60_000},
+    });
+    let plain = theta_api::call("nash", &args).unwrap().json;
+    let (watched, _) = run("nash", &args, None);
+    let watched = watched.unwrap();
+    assert_eq!(plain["iterations"], 60_000);
+    assert_eq!(plain["ev"], watched["ev"]);
+    assert!(plain["nodes"] == watched["nodes"], "the strategies are others");
+}
+
+/// A best size that is stopped ranks only flops it has at every size, and says that it was stopped: a size nobody measured lost "0.000 a hand".
+#[test]
+fn a_stopped_best_size_ranks_what_it_measured() {
+    let spot = json!({"pot": 10, "stack": 10, "ante": 0, "oop_range": "AA,KK,AK", "ip_range": "QQ,JJ,AK", "accuracy": 5, "max_iterations": 25, "bets": {"turn": {"bet": ""}, "river": {"bet": ""}}});
+    let args = json!({"spot": spot, "flops": ["As8s3d", "Kd7h2c", "QsJs4h"], "sizes": [33, 100], "threads": 1});
+    for stop_at in ["(1 of 2)", "(2 of 2)"] {
+        let control = Control::default();
+        let cancel = control.cancel.clone();
+        let (seen, looks) = (Arc::new(Mutex::new(0)), 2);
+        let progress = Arc::new(move |p: &Value| {
+            let mut seen = seen.lock().unwrap();
+            *seen += i32::from(p["status"].as_str().is_some_and(|s| s.contains(stop_at)));
+            if *seen >= looks {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        });
+        match call_with("postflop_best_size", &args, Control { progress: Some(progress), ..control }) {
+            Ok(out) => {
+                let flops = out.json["flops"].as_array().unwrap();
+                assert!(out.json["cancelled"] == true && !flops.is_empty() && flops.iter().all(|f| f["sizes"].as_array().unwrap().len() == 2), "{stop_at}: {}", out.json);
+            }
+            Err(e) => assert_eq!(e, STOPPED, "{stop_at}"),
+        }
+    }
+}
+
+/// A trusted read of a hand that is not to be solved is the hand as it is, not one that was stopped.
+#[test]
+fn a_trusted_read_without_iterations_is_an_answer() {
+    let hand = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 0, "models": {"seats": {"BB": "station"}, "hero": "SB"}});
+    let out = theta_api::call("preflop_trust", &json!({"hand": hand, "trust": 0.5})).unwrap().json;
+    assert_eq!((&out["cancelled"], &out["trust"], &out["result"]["iterations"]), (&json!(false), &json!(0.5), &json!(0)));
+}

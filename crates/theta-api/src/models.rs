@@ -197,7 +197,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
                           "elapsed_ms": started.elapsed().as_millis() as u64, "points": points.clone()}));
             }
         }
-        if done == 0 {
+        if done == 0 && cancelled {
             // Stopped before this level began: the answer is that of the levels before it.
             break;
         }

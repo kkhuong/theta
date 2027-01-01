@@ -483,6 +483,15 @@ fn a_plain_call_is_listed_and_ends_with_its_caller() {
     let took = wait_for("the solve goes on without its caller", &|| mine().is_none());
     assert!(took < Duration::from_secs(20), "{took:?}");
 
+    // One that closed only its sending side reads on: a part is no answer to it.
+    let mut half = connect(addr);
+    write!(half, "POST /api/postflop_solve HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    wait_for("the call is not on the list", &|| mine().is_some_and(|j| j["progress"]["fraction"].is_number()));
+    half.shutdown(std::net::Shutdown::Write).unwrap();
+    let reply = read_reply(half);
+    assert_eq!(reply.status, 400);
+    assert!(reply.text().contains("your side of the connection was closed"), "{}", reply.text());
+
     // A job is on it too, and stays when it is over.
     let id = post(addr, "/api/jobs/range", &json!({"range": "AA"})).json()["job"].clone();
     let listed = || get(addr, "/api/jobs").json()["jobs"].as_array().unwrap().iter().find(|j| j["kind"] == "job" && j["id"] == id).cloned().expect("the job is listed");
