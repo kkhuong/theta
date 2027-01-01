@@ -1462,6 +1462,16 @@ struct Worker {
     spare: Option<Deal>,
 }
 
+/// Numbers in a walk's scratch space at the start; it grows with the tree.
+const WALK_BUFFER: usize = 1024;
+
+impl Worker {
+    /// For a walk over the tree of a hand of `players`, one board a showdown.
+    fn new(rng: Rng, shared: bool, players: usize) -> Worker {
+        Worker { rng, shared, buffer: vec![0.0; WALK_BUFFER], hands: vec![0; players], runouts: None, spare: None }
+    }
+}
+
 pub struct McSolver {
     /// Of the call that made the hand; its file has it, and a later call that names none deals with it ([`Self::run_seed`]).
     pub seed: u64,

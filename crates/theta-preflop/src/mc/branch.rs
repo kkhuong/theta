@@ -513,14 +513,13 @@ impl McSolver {
     /// last run over the whole tree. Returns the number of deals: fewer than
     /// `iterations` when it was stopped ([`Branch::stop_when`]).
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
-        let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+        let mut worker = Worker::new(self.rng.clone(), false, self.setup.players());
         let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
         done
     }
 
-    /// The seed [`Self::run_branch_parallel`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
+    /// The seed [`Self::branch_generators`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
     /// node's updates, apart from the counts of the runs over the whole tree ([`Self::run_seed`]).
     pub fn branch_seed(&self, node: usize, seed: u64) -> u64 {
         match self.nodes[node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed)) {
@@ -529,32 +528,23 @@ impl McSolver {
         }
     }
 
-    /// As [`Self::run_branch`], on `threads` threads sharing the regrets. A later call on the same node (another
-    /// `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
-    /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
-    /// solve_branch with the same seed dealt the branch's hands of the first one again. A node never updated keeps
-    /// the seed.
-    pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) -> Result<u64, String> {
-        let mut generators = self.branch_generators(branch, threads, seed);
-        Ok(self.run_branch_on(branch, iterations, &mut generators)?)
-    }
-
-    /// The generators of a sampling below `branch` on `threads` threads.
+    /// The generators of a sampling below `branch` on `threads` threads ([`Self::run_branch_on`]). A later sampling of the same node
+    /// with the same seed draws new numbers ([`Self::branch_seed`]).
     pub fn branch_generators(&self, branch: &Branch, threads: usize, seed: u64) -> Vec<Rng> {
         let seed = self.branch_seed(branch.node, seed);
         (0..threads.max(1) as u64).map(|t| Rng::for_worker(seed, t)).collect()
     }
 
-    /// A part of [`Self::run_branch_parallel`], one thread for each of the `generators`, which the next part goes on with.
+    /// As [`Self::run_branch`], on a thread for each of the `generators`, sharing the regrets; the next part of the same sampling goes on with them.
     pub fn run_branch_on(&mut self, branch: &Branch, iterations: u64, generators: &mut [Rng]) -> Result<u64, theta_runtime::error::Error> {
-        let (n, threads) = (self.setup.players(), generators.len() as u64);
+        let (players, threads) = (self.setup.players(), generators.len() as u64);
         let this = &*self;
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..threads)
                 .zip(generators)
                 .map(|(t, rng)| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: rng.clone(), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+                    let mut worker = Worker::new(rng.clone(), true, players);
                     let done = this.iterate_branch_times(branch, &mut worker, share);
                     *rng = worker.rng;
                     Ok(done?)
@@ -917,9 +907,7 @@ mod seed_tests {
     }
 
     /// Two runs below a node with the same seed deal different hands: the second starts from the node's update count.
-    /// Until 2026-12-22 `run_branch_parallel` seeded its threads from `(seed, thread)` only, so every call (each
-    /// solve_branch with the request's seed, each chunk's seed again in the next request) dealt the same hands: here
-    /// every one-deal run updated the same hand classes at the node.
+    /// Each sampling of a node with the same seed deals new hands.
     #[test]
     fn branch_runs_with_one_seed_deal_new_hands() {
         let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0);
@@ -945,7 +933,10 @@ mod seed_tests {
             })
             .expect("the big blind facing a raise");
         let branch = mc.branch(node).unwrap();
-        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| mc.run_branch_parallel(&branch, 1, 1, 77).map(drop).unwrap())).collect();
+        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| {
+            let mut generators = mc.branch_generators(&branch, 1, 77);
+            mc.run_branch_on(&branch, 1, &mut generators).map(drop).unwrap()
+        })).collect();
         assert!(runs.iter().all(|r| !r.is_empty()), "every deal updates the node: {runs:?}");
         assert!(runs.windows(2).any(|w| w[0] != w[1]), "six one-deal runs with seed 77 dealt the same hands: {runs:?}");
     }

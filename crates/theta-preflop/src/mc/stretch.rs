@@ -160,12 +160,8 @@ impl McSolver {
         let runouts = self.runouts_for(&rng);
         Dealing {
             worker: Worker {
-                rng,
-                shared,
-                buffer: vec![0.0; 1024],
-                hands: vec![0; n],
                 runouts,
-                spare: None,
+                ..Worker::new(rng, shared, n)
             },
             sums: vec![0.0; n],
         }
