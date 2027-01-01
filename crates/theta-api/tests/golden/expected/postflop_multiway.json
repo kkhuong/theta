@@ -13521,10 +13521,10 @@
           ],
           "bets": {
             "bet": [
-              50
+              50,
+              "a"
             ],
-            "raise": [],
-            "allin": true
+            "raise": []
           },
           "small_blind": 1.0,
           "big_blind": 3.0,
@@ -16384,10 +16384,10 @@
             ],
             "bets": {
               "bet": [
-                50
+                50,
+                "a"
               ],
-              "raise": [],
-              "allin": true
+              "raise": []
             },
             "small_blind": 1.0,
             "big_blind": 3.0,
@@ -19262,10 +19262,10 @@
           ],
           "bets": {
             "bet": [
-              50
+              50,
+              "a"
             ],
-            "raise": [],
-            "allin": true
+            "raise": []
           },
           "small_blind": 1.0,
           "big_blind": 3.0,
@@ -22137,10 +22137,10 @@
             ],
             "bets": {
               "bet": [
-                50
+                50,
+                "a"
               ],
-              "raise": [],
-              "allin": true
+              "raise": []
             },
             "small_blind": 1.0,
             "big_blind": 3.0,
