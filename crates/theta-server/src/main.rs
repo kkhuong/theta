@@ -37,7 +37,7 @@ HTTP API:
                                    its last use, their trees in THETA_LIVE_MEMORY_PERCENT (50) of the machine's memory; a
                                    Monte Carlo hand with changes is written every THETA_LIVE_AUTOSAVE_SECONDS (300)
   GET  /api/fs/list?path=DIR       files for the GUI (also info, stat, download, upload, mkdir, remove)
-  GET  /api/server                 memory of the server process and of the machine, the compatibility mode
+  GET  /api/server                 memory of the server process and of the machine
   GET  /api/update                 whether a newer version of the program was released; POST /api/update/check asks
                                    now, POST /api/update/apply installs it (git pull --ff-only, cargo build --release)
                                    and restarts the server. The public version file is read after the start and every

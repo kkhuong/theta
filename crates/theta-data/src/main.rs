@@ -16,7 +16,7 @@
 //!     theta-data native in out.tdat [hrc.dat] [level]
 //!                                          theta's table file (counts + HRC's corrections): `in` is HRC's
 //!                                          .dat or a .npy of counts; with a .npy, `hrc.dat` gives the corrections
-//!     theta-data verify file.tdat hrc.dat  every entry bit for bit, both modes
+//!     theta-data verify file.tdat hrc.dat  every entry bit for bit: HRC's doubles and theta's
 //!     theta-data native-abs in.dat.br out_dir [level]
 //!                                          an HRC abstraction as a theta file (same name, .tdat)
 //!     theta-data verify-abs a.tdat b.dat.br every bucket equal

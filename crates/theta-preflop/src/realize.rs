@@ -29,7 +29,7 @@
 pub mod leafnet;
 pub mod leafnet3;
 
-use crate::betting::{Position};
+use crate::betting::Position;
 use crate::hands::{class_name, combos, NUM_CLASSES};
 use crate::mc::realization::{EndRealization, Realization};
 use crate::mc::{McSolver, NodeKind};

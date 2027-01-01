@@ -23,8 +23,7 @@
 //! written again in Rust, operation for operation (the checked twin: the Metal results must match it bit for bit), and
 //! runs on any machine, so the CI checks the arithmetic against the f64 CPU path on Linux too.
 //!
-//! **Refused**: HRC's compatibility mode (it promises HRC's own bits; the owner's decision 2026-12-22: Pio's and HRC's
-//! modes stay on the CPU); no Metal device; a build without the kernel. Device both: no split form.
+//! **Refused**: no Metal device; a build without the kernel. Device both: no split form.
 
 use crate::preflop3;
 use theta_runtime::device::{Class, Context, Decision, Refusals};

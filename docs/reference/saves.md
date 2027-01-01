@@ -53,7 +53,6 @@ Theta does not know is refused by its name.
 
 | Field | What |
 |---|---|
-| `rules` | "fixed", or "hrc": HRC's own bugs reproduced. The file decides, not the program that opens it. Its settings solved as a new call would not: where this Theta has other rules they come back with `rules`, and a call that names other rules than the program's is refused (`theta-study/src/rules.rs`; after the flop with tournament payoffs only, as chip EV has no such rules) |
 | `tree` | board, pot, `stacks` (what each player can still put in, chips; between two the smaller one for both); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
 | `hands` | OOP, IP: each weight with the hands that have it, by name. What is not there has none |
 | `rake` | null, or fraction, cap (chips, null: none), whether a pot won by a fold is raked |
@@ -87,7 +86,6 @@ their names' bytes, each the name, a 0 and the value, then `}`; a field that is 
 | `blinds_given`, `method_chosen` | words |
 | `accuracy_of` of `flop_values` | how exact the flop solves are, no part of the hand (a postflop file's `target` is outside the list) |
 | nodelocks, bonuses for actions, a trusted read, iterations | not in the list: they are of the solve, and the file names them (`settings.locked`, `incentives`, `trusted_read`). Two files of one game may differ in them, and their answers do |
-| `rules` | under chip EV after the flop, where they change nothing |
 | `small_blind`, `big_blind`, `ante`, `ante_type`, `payoffs.moving_button` | after the flop, but for FGS and the continuation model, which play the next hands; `ante_type` also there, and before the flop, where no ante is above 0 |
 
 ## A line of play

@@ -34,7 +34,6 @@ pub struct Inputs {
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
     poker_game: String,
     betting: String,
-    /// "fixed", or "hrc" (HRC's own bugs reproduced).
     /// Chips, as a two-player list's: what a chip is worth.
     small_blind: f64,
     big_blind: f64,

@@ -10,7 +10,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 1. **One implementation per concept.** Cards, card sets, ranges, the hand evaluator, suit symmetry, equity, card
    removal (bunching) and payout maths (ICM, bounties, satellites) exist once, in the foundation crates.
 2. **theta's own internals; compatibility at the edges.** Engines use theta's own data layout. Pio (UPI, `.cfr`)
-   and HRC (`.hrcz`, HRC-exact behaviour) are separate crates that translate at input and output. Engines never
+   and HRC (`.hrcz`) are separate crates that translate at input and output. Engines never
    depend on them.
 3. **Algorithms live in engines; the API only orchestrates.** Anything that solves, searches, samples or computes
    a strategy or EV is in an engine or service crate, callable without the API. `theta-api` holds operation
@@ -25,7 +25,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
    machine-dependent knobs come from the tuner (`theta-runtime`), not constants.
 7. **Measured.** Engine changes keep or improve the benchmark suite (`scripts/bench.sh`); results are logged in
    `results/`.
-8. **Accurate, not bit-identical (decided 2026-12-16).** Outside the compatibility modes, a speed change may change
+8. **Accurate, not bit-identical (decided 2026-12-16).** A speed change may change
    the last bits of an answer: summation order, fused multiply-add, per-CPU SIMD, a faster `exp`, f32 or 16-bit
    storage where precision allows. It is judged by this contract instead of "same bits as before":
    - **Deterministic:** the same inputs, build, machine and thread count give the same bits (tests and

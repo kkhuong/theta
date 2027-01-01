@@ -1,5 +1,5 @@
-// theta app: the About dialog (⋯ menu): the version and what the last update check found, the
-// compatibility mode, the server (address, process, cores, uptime), its memory and the machine's,
+// theta app: the About dialog (⋯ menu): the version and what the last update check found,
+// the server (address, process, cores, uptime), its memory and the machine's,
 // the live solves it keeps, the number of API operations, the theta folder.
 
 import { getOperations, fs } from './api.js';

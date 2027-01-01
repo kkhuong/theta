@@ -51,7 +51,6 @@ pub fn table(setup: &HandSetup, model: &EquityModel) -> Value {
         },
         "dead_small_blind": setup.skip_sb, "moving_button": setup.moving_button, "splash_pot": c(setup.splash),
         "bet_caps": if setup.caps.is_off() { json!("none") } else { json!(format!("{:?}", setup.caps)) },
-        "mode": "fixed",
         "smallest_amount": setup.grain.smallest(),
     })
 }

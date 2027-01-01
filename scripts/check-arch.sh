@@ -74,7 +74,7 @@ rs_files() {
 #                                             beside the preflop engine, as theta-postflop's own save is in it
 #   theta-hrc       theta-hrc          2      HRC's .hrcz / .hrcv saves and settings, conversion to and from
 #                                             theta-save, HRC's data files, the port's side of the HRC comparisons
-#   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
+#   theta-script    theta-hrc          2      HRC's tree-building scripts
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
 #   theta-library   theta-study        3      range library, structures, units, exports
 #   theta-study     theta-study        3      study services (phase 4)

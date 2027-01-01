@@ -113,7 +113,7 @@ What to know about the tools:
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
-| `GET /api/server` | version, compatibility mode, memory |
+| `GET /api/server` | version, memory |
 
 ```sh
 curl -s http://127.0.0.1:8787/api/icm -d '{"stacks":[5000,3000,2000],"payouts":[50,30,20]}'

@@ -606,7 +606,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn titles_are_escaped_outside_hrc_mode() {
+    fn titles_are_escaped() {
         assert_eq!(escape_html("<20bb & 3-bet>"), "&lt;20bb &amp; 3-bet&gt;");
     }
 

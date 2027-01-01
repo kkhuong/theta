@@ -338,7 +338,7 @@ zstd (level 19, long window) beat brotli on the counts once they are in columns 
 
     theta-data native crates/theta-data/tables/2wh.npy 2wh.tdat crates/theta-preflop/data/2wh.dat
     theta-data native crates/theta-preflop/data/3wh.dat 3wh.tdat         # level 19: about a minute
-    theta-data verify 3wh.tdat crates/theta-preflop/data/3wh.dat           # every entry, both modes
+    theta-data verify 3wh.tdat crates/theta-preflop/data/3wh.dat           # every entry: HRC's doubles and theta's
     theta-data native-abs abstractions/<file>.dat.br abstractions/      # same name, .tdat
     theta-data verify-abs <file>.tdat <file>.dat.br
 
@@ -357,8 +357,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
   size, the count, a 64-bit key, the CRC-32 of the values and the table's name, padded to 4096 bytes;
   then the doubles in the machine's byte order, aligned for `f64` in the mapping.
 - **Key:** what the numbers were made from: for the three-way table the source (a data-directory file
-  by path, size and time; the data built into the program by its CRC-32) and the mode (HRC's or
-  theta's numbers); for FGS's table that key, the ranking (`necombined.range`) and the version of its
+  by path, size and time; the data built into the program by its CRC-32); for FGS's table that key, the ranking (`necombined.range`) and the version of its
   construction. A file whose magic, format, byte order, size, key or checksum does not match is
   rebuilt; the checksum is verified on every open (about 10 ms for both tables).
 - **Writing:** a temporary file in the same directory, renamed over the old one, so no process
@@ -367,7 +366,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
   failure to write or map (read-only or full disk, no cache directory) keeps the decoded numbers in
   the heap.
 - **Same numbers:** the file holds the bits the decoder produced; tests
-  `preflop3::tests::mapped_tables_are_bit_identical` (both modes) and
+  `preflop3::tests::mapped_tables_are_bit_identical` and
   `fgs::tests::cached_triple_table_is_bit_identical`, and the preflop benchmarks' outputs are identical.
 - **Effect** (M3 Pro, 4 processes at once): FGS depth 2 on a 9-handed final table 276 -> 32 MB private
   memory per process (one 177 MB copy of the tables shared by all), 9 % less wall time; enumerated
@@ -416,7 +415,7 @@ Rao-Blackwellised estimate of the showdown value with `k` samples instead of one
 variance divided by `k`. The extra boards come from a generator of their own, once per deal and street, and are
 shared by every showdown of that deal; a strength is evaluated only for the players of a showdown that needs it.
 The main generator deals what it dealt before, so `threads: 1` with a seed stays repeatable, and one thread of the
-parallel run is the sequential run (`crates/theta-preflop/tests/fixed_mc_runouts.rs`). Postflop
+parallel run is the sequential run (`crates/theta-preflop/tests/mc_runouts.rs`). Postflop
 calculations (a given board, ranges) always play one runout, HRC's sampler. Default 8 (`nash` `runouts`, CLI `--runouts`). Measured
 (`results/mc_cache_2026-12-14.md`): 6-max 10bb push/fold against the exact enumerated answer, 8 runouts at 3M deals
 are as close as 1 runout at 10M (about 3x fewer deals, 2x less time); 6-max 20bb with Octopi's tree and postflop

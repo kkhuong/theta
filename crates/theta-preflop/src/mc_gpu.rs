@@ -28,7 +28,7 @@
 //! for every batch, and per class how often it is explored. The kernels play a given row as they play regrets (its values are
 //! weights already); that they did is proven by the log before anything of it is applied ([`check_out`]).
 //!
-//! **Refusals**: HRC's compatibility mode (it promises HRC's own bits), trees with decisions after the flop, postflop
+//! **Refusals**: trees with decisions after the flop, postflop
 //! (subtree) calculations, equity realization, abstractions other than the 169 hand classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel; of a
 //! call: a CPU generator's state (`rng_state`), the deals of a `solve_branch`. The hand is checked before every sampling,
 //! not once ([`crate::mc::McSolver::sample_deals`]).

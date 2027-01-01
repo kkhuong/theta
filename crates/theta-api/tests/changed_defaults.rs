@@ -203,7 +203,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
         list.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/") + end
     };
     let (mut silent, mut tried) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
-    const NAMES: [[&str; 2]; 7] = [["fixed", "hrc"], ["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
+    const NAMES: [[&str; 2]; 6] = [["hrc", "de"], ["every_player", "big_blind_blind_first"], ["big_blind_ante_first", "big_blind_blind_first"], ["turn", "river"], ["marginal", "separable"], ["auto", "by_hand"]];
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
     for (i, (what, more)) in spots.into_iter().enumerate() {
         let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));

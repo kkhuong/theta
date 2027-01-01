@@ -257,7 +257,6 @@ three.game.caps.max_bet_total
 three.game.caps.max_raises
 three.game.caps.min_bet
 three.game.chip_unit
-three.game.mode
 three.game.payoffs
 three.game.payoffs.bounty
 three.game.payoffs.bounty.by_seat
@@ -350,7 +349,6 @@ two.game.caps.max_raises
 two.game.caps.min_bet
 two.game.chip_unit
 two.game.effective_stack
-two.game.mode
 two.game.payoffs
 two.game.payoffs.bounty
 two.game.payoffs.bounty.by_seat

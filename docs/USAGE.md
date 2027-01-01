@@ -220,8 +220,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   split a near tie the other way once the last bits differ and then follows its own path (EVs about 1e-4 apart after
   100 iterations; `results/preflop_gpu_2026-12-22`), so `auto` never takes the GPU there, whatever a tuning file says.
   Flushes with little work (fewer than `nash_gpu::GPU_MIN_WORK` changed × present class pairs) stay on the CPU, where
-  a launch would cost more than the work. Refused: HRC's mode (exact
-  bits), a machine without Metal, and with the bunching effect a hand with a two-way showdown after a third player put
+  a launch would cost more than the work. Refused: a machine without Metal, and with the bunching effect a hand with a two-way showdown after a third player put
   chips in and folded (such ends come with a flat allowed on a raise tree; until the kernel's agreement with the CPU is
   checked there). `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
   goes on on the CPU from that iteration (nothing of the failed step is used) and `run.gpu_failure` says so. The
@@ -236,7 +235,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
   `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
   more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason in `run.device_note`):
-  HRC's mode, betting after the flop, a subtree calculation, equity realization, an
+  betting after the flop, a subtree calculation, equity realization, an
   abstraction other than the hand classes, more than 16 runouts, a call with `rng_state` (it repeats a CPU run), no device.
   Nodelocks and frequency locks run on the GPU (since 2026-12-25; results/nodelock_gpu_2026-12-25), those of a call
   (`lock_after` deals before them) and those of a step (`lock`, `set_strategy`, `frequency_lock`, `best_response`): a locked
@@ -268,7 +267,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   to depth 2, `--thorough` also 5 and 7 players to depth 2, 6 to depth 3 and 9 to depth 2); no file or a class not measured: the CPU. Bounties,
   blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they
   change a hand's end states, which the CPU works out. Node locks do not reach the simulated hands on any device. Refused (the
-  CPU, with the reason in `run.fgs.device_note`): HRC's mode, `THETA_FGS=classic`, no device, a build without a kernel; `both`.
+  CPU, with the reason in `run.fgs.device_note`): `THETA_FGS=classic`, no device, a build without a kernel; `both`.
   A device that fails, or gives results it did not write, leaves the rest of the hands to the CPU (`run.fgs.gpu_failure`);
   under `gpu_only` that is an error. `gpu_only` asks for the GPU for the whole call, the engine's own part included. The
   answer's `run.fgs` has `device`, `device_note`, `device_warning`, `gpu_kernel` (the device), `gpu_failure`, `gpu_hands` and
@@ -2253,7 +2252,7 @@ console** (any operation with JSON arguments, `⌘/Ctrl+Enter`).
 ask before leaving while a solve runs, FGS depth rules (HRC's by default), the saved-ranges and structures library
 files, and the tracker database. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
 bubbles, bounties, engines, Monte Carlo, exploits, abstraction, Pio, EVs, rake, caps, review) and lists the keys.
-**About** shows the version, the compatibility mode, the server and its memory. The update line says when a newer
+**About** shows the version, the server and its memory. The update line says when a newer
 theta is released (Check for updates, Update now, Build and restart). In the desktop app, closing the window while a
 solve runs (or with results not saved) asks first, other downloads (CSV, PNG) go to the Downloads folder, and Settings
 shows the Sims folder.
