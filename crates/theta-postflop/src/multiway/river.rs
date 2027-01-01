@@ -14,7 +14,7 @@ use rayon::prelude::*;
 
 use super::lanes;
 use super::scratch::Buf;
-use super::showdown::Route;
+use super::showdown::{Purpose, Route, Terminal};
 use super::solver::{
     both_own, both_theirs, cfr_node, learn, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
 };
@@ -185,8 +185,8 @@ struct Walk<'a> {
     ctx: &'a Ctx,
     trav: usize,
     board: u64,
-    /// `values_both`: left-out cards are valued on their own where suit twins part (`Ctx::left_out`).
-    measure: bool,
+    /// (To measure, left-out cards are also valued on their own where suit twins part: `Ctx::left_out`.)
+    purpose: Purpose,
 }
 
 /// The thread's scratch with the root's reaches in it: their offsets, the root's values (offset 0) and what is used.
@@ -215,7 +215,7 @@ pub(super) fn values_both(
     board: u64,
 ) {
     let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| &reach[p][..]));
-    let w = Walk { ctx, trav, board, measure: true };
+    let w = Walk { ctx, trav, board, purpose: Purpose::Measure };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
     w.values_down(node, &mut s, &mut ra, &mut va, at, 0, &mut deals);
@@ -268,7 +268,7 @@ pub(super) fn cfr(
     board: u64,
 ) {
     let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach[p]));
-    let w = Walk { ctx, trav, board, measure: false };
+    let w = Walk { ctx, trav, board, purpose: Purpose::Learn };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
     w.down(node, d, &mut s, &mut ra, &mut va, at, 0, &mut deals);
@@ -398,7 +398,7 @@ impl Walk<'_> {
                     ctx,
                     trav: self.trav,
                     board: self.board | 1 << card,
-                    measure: false, // (no card comes after this one)
+                    purpose: self.purpose,
                 };
                 let mut s = SCRATCH.with_borrow_mut(|s| s.pop()).unwrap_or_default();
                 s.jobs.clear();
@@ -446,7 +446,7 @@ impl Walk<'_> {
                     row.copy_from_slice(&river[k * nt..(k + 1) * nt]);
                 }
                 let out = &mut vals[d.out..d.out + nt];
-                let own = if self.measure { self.left_out(d, reach) } else { Own::NONE };
+                let own = if self.purpose == Purpose::Measure { self.left_out(d, reach) } else { Own::NONE };
                 chance_sum_rows(ctx, d.node, self.trav, &rows, |k| own.row(k).map(|r| &r[..]), out);
                 out.iter_mut().for_each(|o| *o *= f);
             }
@@ -491,7 +491,8 @@ impl Walk<'_> {
                 1..=3 => v::widest(),
                 _ => 4,
             };
-            v::batches(g, most)
+            // (One by one where that is quicker than a sweep they do not fill.)
+            v::batches(g, most).flat_map(|ends| ends.chunks(if self.goes_by_pairs(ends) { 1 } else { ends.len() }))
         });
         let nt = self.hands(self.trav);
         let mut put = |batch: &[Job], v: &[f32]| {
@@ -513,6 +514,12 @@ impl Walk<'_> {
         } else {
             batches.for_each(|b| self.batch(b, reach, |v| put(b, v)));
         }
+    }
+
+    /// Whether these ends, which could share a sweep, are counted one by one by the weights of pairs.
+    fn goes_by_pairs(&self, ends: &[Job]) -> bool {
+        let opponents_hands = (0..N).filter(|&p| p != self.trav).map(|p| self.hands(p)).sum();
+        crate::kernel::pairs() && ends.len() <= Terminal::ends_by_pairs(&ends[0].route, opponents_hands)
     }
 
     /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
@@ -554,14 +561,13 @@ impl Walk<'_> {
                 river: j.river,
                 active: 0,
             };
-            terminal_refs(
-                ctx,
-                &t,
-                self.trav,
-                &self.refs(reach, j.reach),
-                &mut one,
-                self.board,
-            );
+            let reach = &self.refs(reach, j.reach);
+            if self.goes_by_pairs(batch) {
+                let end = ctx.terminal(&t, self.trav, reach, self.board);
+                end.eval_by_pairs(&j.route, self.purpose, &mut one);
+            } else {
+                terminal_refs(ctx, &t, self.trav, reach, &mut one, self.board);
+            }
             out.iter_mut().zip(one.iter()).for_each(|(o, &v)| o[0] = v);
         } else {
             let job = |k: usize| &batch[k.min(batch.len() - 1)];
@@ -810,6 +816,7 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
     fn river_phases_give_the_recursive_bits() {
+        crate::kernel::set_pairs(false);
         // Whatever the target's default or the environment: else both exploitability walks go node by node.
         crate::kernel::set_phases(true);
         fn rows(n: &Node, out: &mut Vec<u32>) {

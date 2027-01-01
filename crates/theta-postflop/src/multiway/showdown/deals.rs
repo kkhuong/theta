@@ -19,14 +19,9 @@
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
 
 use super::four::{Count, OPPONENTS as N};
-use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
+use super::holdings::{at, bump, grid, splat, Grid, Holdings, Row, LANES, ZERO};
 use super::live::{cards_of, LiveHand, CARDS};
 use crate::simd::v::{add, mul, sub, V};
-
-#[inline(always)]
-fn splat(x: f64) -> V<LANES> {
-    [x; LANES]
-}
 
 #[inline(always)]
 fn sum(x: V<LANES>) -> f64 {

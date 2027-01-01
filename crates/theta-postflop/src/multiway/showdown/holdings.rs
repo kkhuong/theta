@@ -1,4 +1,4 @@
-//! One opponent's hands as far as they are in, by their cards: what both counts of four players (`deals.rs`, `few_hands.rs`) keep.
+//! One opponent's hands as far as they are in, by their cards: what the counts of pairs and deals (`pairs.rs`, `deals.rs`, `few_hands.rs`) keep.
 
 use super::live::{cards_of, CARDS};
 use crate::simd::v::V;
@@ -14,6 +14,12 @@ pub(super) struct Row(pub [V<LANES>; CARDS / LANES]);
 pub(super) type Grid = Box<[Row; CARDS]>;
 
 pub(super) const ZERO: Row = Row([[0.0; LANES]; CARDS / LANES]);
+
+/// The same number for four cards.
+#[inline(always)]
+pub(super) fn splat(x: f64) -> V<LANES> {
+    [x; LANES]
+}
 
 pub(super) fn grid() -> Grid {
     Box::new([ZERO; CARDS])

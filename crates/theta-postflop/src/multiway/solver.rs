@@ -86,7 +86,7 @@ impl Ctx {
     }
 
     /// Terminal `t` for `trav` with these reaches.
-    fn terminal<'a>(&'a self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &'a [&'a [f32]], board: u64) -> Terminal<'a> {
+    pub(super) fn terminal<'a>(&'a self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &'a [&'a [f32]], board: u64) -> Terminal<'a> {
         let (strength, n_strength, order) = if t.river == u32::MAX {
             (&self.zero_strength[..], 1, Some(&self.natural[..]))
         } else {

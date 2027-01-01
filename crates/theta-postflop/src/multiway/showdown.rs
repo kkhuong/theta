@@ -18,7 +18,8 @@
 //!   of it but the opponents' hands that touch h comes from per-card masses kept up to date in one sweep
 //!   in strength order (`sweep_u`), so a hand costs O(1) plus its ~4 (n_j + n_k) / 47 touching hands.
 //!   When only one opponent's comparison matters (the other folded; the traverser folded), `two_way`:
-//!   O(1) plus ~4 n_d / 47 per hand. (`reference.rs`: a simpler kernel, for the tests.)
+//!   O(1) plus ~4 n_d / 47 per hand. (`reference.rs`: a simpler kernel, for the tests.) With many hands, where ends of a hand
+//!   cannot fill a sweep of `lanes.rs`: `pairs.rs`, O(1) per hand (`Terminal::ends_by_pairs`).
 //! - four players: the table below.
 //! - `semi` (3 players in, any payoff: ICM, bounties, FGS): the `sweep_u` value for the payoff with
 //!   b < c, plus the masses of ordered pairs (b > c, b = c) that correct it, from one merged sweep of
@@ -42,6 +43,7 @@
 use crate::multiway::payoff::code_of;
 pub use four::FEW_HANDS;
 pub use ordered::FEW_DEALS;
+pub use pairs::Purpose;
 
 mod deals;
 mod few_hands;
@@ -53,6 +55,7 @@ mod holdings;
 mod likely_hands;
 mod live;
 mod ordered;
+mod pairs;
 mod reference;
 
 /// Everything a terminal evaluation needs.
@@ -1558,38 +1561,45 @@ mod tests {
         assert!(seen[0] && seen[1], "the ICM kernels were not used: {seen:?}");
     }
 
-    /// `sweep_u` (row entries carry the other opponent's reach and the combo's strength) gives the same bits as
-    /// the plain loops it replaced, on random rivers, ranges (zeros included), reaches and payoffs.
-    #[test]
-    fn sweep_u_embedded_rows_same_bits() {
-        let cc = combo_cards_table();
-        let mut s = 0x9e3779b97f4a7c15u64;
-        for case in 0..200 {
+    /// A river of three players with random ranges and reaches.
+    pub(super) struct RandomRiver {
+        pub board: u64,
+        pub strength: Vec<u16>,
+        pub n_strength: usize,
+        pub hands: Vec<Vec<u16>>,
+        pub reach: Vec<Vec<f32>>,
+        /// Each player's hands sorted by strength.
+        pub order: Vec<Vec<u32>>,
+    }
+
+    impl RandomRiver {
+        pub fn new(s: &mut u64) -> RandomRiver {
+            let cc = combo_cards_table();
             // A random river.
             let mut board = 0u64;
             let mut cards = vec![];
             while cards.len() < 5 {
-                let c = (rng(&mut s) % 52) as u8;
+                let c = (rng(s) % 52) as u8;
                 if board >> c & 1 == 0 {
                     board |= 1 << c;
                     cards.push(c);
                 }
             }
-            let (strength, ns) = crate::multiway::solver::river_strengths(&cards);
+            let (strength, n_strength) = crate::multiway::solver::river_strengths(&cards);
             // Ranges of 20 to 100 % of the combos off the board; reaches with zeros and repeated values (ties of mass).
             let mut hands = vec![];
             let mut reach = vec![];
             for _ in 0..3 {
-                let keep = 20 + rng(&mut s) % 81;
+                let keep = 20 + rng(s) % 81;
                 let mut h = vec![];
                 let mut r = vec![];
                 for c in 0..1326u16 {
                     let (a, b) = cc[c as usize];
-                    if board >> a & 1 != 0 || board >> b & 1 != 0 || rng(&mut s) % 100 >= keep {
+                    if board >> a & 1 != 0 || board >> b & 1 != 0 || rng(s) % 100 >= keep {
                         continue;
                     }
                     h.push(c);
-                    let x = rng(&mut s);
+                    let x = rng(s);
                     r.push(match x % 5 {
                         0 => 0.0,
                         1 => 0.5,
@@ -1599,18 +1609,7 @@ mod tests {
                 hands.push(h);
                 reach.push(r);
             }
-            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-            let u: [[f64; 3]; 3] = std::array::from_fn(|_| std::array::from_fn(|_| ((rng(&mut s) >> 40) as f32 / 1e5 - 50.0) as f64));
-            let table = vec![0f32; crate::multiway::payoff::codes(3) * 3];
-            let folded = [false; 3];
-            let trav = case % 3;
-            let (j, k) = match trav {
-                0 => (1, 2),
-                1 => (0, 2),
-                _ => (0, 1),
-            };
-            let order = case % 2 == 0;
-            let sorted: Vec<Vec<u32>> = hands
+            let order = hands
                 .iter()
                 .map(|h| {
                     let mut v: Vec<u32> = (0..h.len() as u32).collect();
@@ -1618,24 +1617,50 @@ mod tests {
                     v
                 })
                 .collect();
-            let t = Terminal {
+            RandomRiver { board, strength, n_strength, hands, reach, order }
+        }
+
+        /// `check` on the end of a hand where the player `trav` is asked for.
+        pub fn end(&self, trav: usize, folded: &[bool], sorted: bool, check: impl FnOnce(&Terminal)) {
+            let reach: Vec<&[f32]> = self.reach.iter().map(|v| v.as_slice()).collect();
+            check(&Terminal {
                 trav,
-                hands: &hands,
-                strength: &strength,
-                n_strength: ns,
-                reach: &refs,
-                table: &table,
-                folded: &folded,
-                board,
-                order: order.then_some(&sorted[..]),
-            };
-            let n = hands[trav].len();
-            let (mut a, mut b) = (vec![f64::NAN; n], vec![f64::NAN; n]);
-            t.sweep_u(j, k, &u, |h, v| a[h] = v);
-            t.sweep_u_plain(j, k, &u, |h, v| b[h] = v);
-            for h in 0..n {
-                assert_eq!(a[h].to_bits(), b[h].to_bits(), "case {case} hand {h}: {} vs {}", a[h], b[h]);
-            }
+                hands: &self.hands,
+                strength: &self.strength,
+                n_strength: self.n_strength,
+                reach: &reach,
+                table: &[],
+                folded,
+                board: self.board,
+                order: sorted.then_some(&self.order[..]),
+            });
+        }
+    }
+
+    /// Any payoff by the classes of two opponents' hands.
+    pub(super) fn random_pays(s: &mut u64) -> [[f64; 3]; 3] {
+        std::array::from_fn(|_| std::array::from_fn(|_| ((rng(s) >> 40) as f32 / 1e5 - 50.0) as f64))
+    }
+
+    /// `sweep_u` (row entries carry the other opponent's reach and the combo's strength) gives the same bits as
+    /// the plain loops it replaced, on random rivers, ranges (zeros included), reaches and payoffs.
+    #[test]
+    fn sweep_u_embedded_rows_same_bits() {
+        let mut s = 0x9e3779b97f4a7c15u64;
+        for case in 0..200 {
+            let river = RandomRiver::new(&mut s);
+            let u = random_pays(&mut s);
+            let trav = case % 3;
+            let (j, k) = [(1, 2), (0, 2), (0, 1)][trav];
+            river.end(trav, &[false; 3], case % 2 == 0, |t| {
+                let n = river.hands[trav].len();
+                let (mut a, mut b) = (vec![f64::NAN; n], vec![f64::NAN; n]);
+                t.sweep_u(j, k, &u, |h, v| a[h] = v);
+                t.sweep_u_plain(j, k, &u, |h, v| b[h] = v);
+                for h in 0..n {
+                    assert_eq!(a[h].to_bits(), b[h].to_bits(), "case {case} hand {h}: {} vs {}", a[h], b[h]);
+                }
+            });
         }
     }
 }

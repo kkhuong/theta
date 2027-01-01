@@ -304,6 +304,33 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
 - *4 players*: a payoff by class (chip EV) in one sweep per pot, any other (ICM, bounties) with a sum over pairs of
   hands on top: "Four players" below.
 
+### Three players, many hands
+
+`sweep_u` and `two_way` go, for each of the traverser's hands, through every opponent's hand that shares a card with it. With twice the
+hands that is four times the work. `showdown/pairs.rs` reads a hand in a fixed number of steps instead. The traverser holds $a$ and $b$; of the two
+opponents $x$ and $y$, $A_x[c,d]$ is the weight of the hand $\{c,d\}$, $s_x[c]$ that of the hands with $c$, $T_x$ that of all. With primes for what is
+left without $a$ and $b$, the weight of the pairs that share no card is
+
+$$ T'_x T'_y - \sum_{c \ne a,b} s'_x[c]\, s'_y[c] + \sum_{\{c,d\}} A'_x[c,d]\, A'_y[c,d], \qquad s'_x[c] = s_x[c] - A_x[a,c] - A_x[b,c]. $$
+
+Multiplied out, each sum over $c$ hangs on none, one or both of the traverser's cards:
+
+| In `pairs.rs` | | What it holds |
+|---|---|---|
+| `touching` | $\sum_{\{c,d\}} A_x A_y - \sum_c s_x[c] s_y[c]$ | what pairs that share a card take from $T_x T_y$ |
+| `through`, `through_own` | $\sum_c s_x[c] A_y[a,c] + s_y[c] A_x[a,c] - 2 A_x[a,c] A_y[a,c]$ | what of that goes through $a$ |
+| `crossed[a][b] + crossed[b][a]` | $\sum_c A_x[a,c] A_y[b,c] + A_x[b,c] A_y[a,c]$ | counted for $a$ and for $b$ |
+
+A hand that enters changes three rows of 52 numbers. The walk through the strengths, side pots and ties are the four-player count's (`four.rs`): two opponents are three of whom
+the last has no hands.
+
+- **Which way.** `lanes.rs` counts four ends of a hand in one sweep, and takes as long if only two are there to count. `Terminal::ends_by_pairs` says up to how many ends are
+  quicker by pairs, from the opponents' hands: with all three in nearly always from 40 hands each, with one folded where one or two ends are alone.
+- **Numbers.** To learn in f32: about 1e-7 of the pot times what the opponents hold, far below the 16 bits the regrets are kept in, and 0 where a hand
+  is blocked. To measure (EVs, gains) in f64: today's values but for the last digit of an f32. So a solve with wide ranges is no longer the same to the
+  last bit as before 2027-01-01, nor between phases on and off.
+- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* that a hand can be read in a fixed number of steps is GTOpen's method (`crates/solver/src/multiway/pairs.rs`, read; written anew).
+
 ### Four players
 
 The traverser holds $h = \{a, b\}$, the opponents $i = 0, 1, 2$ hold hands with weights $x_i$ (their reaches). Every value is

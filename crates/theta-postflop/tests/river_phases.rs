@@ -7,7 +7,7 @@
 mod phase_bits;
 
 use theta_postflop::kernel::{
-    set_phase_rows, set_phases, PHASES_DEFAULT, PHASE_ROWS,
+    set_pairs, set_phase_rows, set_phases, PHASES_DEFAULT, PHASE_ROWS,
 };
 
 /// Short spots (`phase_bits`' text says what each is): 2-way rivers and turns with each of the 12 variants, the four
@@ -23,6 +23,8 @@ const SEEDS: [u64; 30] = [
 fn phases_on_and_off_give_the_same_bits() {
     // On by default on every target.
     const { assert!(PHASES_DEFAULT) };
+    // (What is counted by pairs differs in the last digits: `set_pairs`.)
+    set_pairs(false);
     for seed in SEEDS {
         set_phases(false);
         let off = phase_bits::fingerprint(seed);
