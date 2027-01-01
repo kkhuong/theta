@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicU64;
 use super::problem::{attach_below, same_tree, LeftOut};
 use super::{average, fast, Discount, Frame, Game, PathNode};
 use crate::cards::{parse_card, Card};
-use crate::tree::{path_tokens, ActionNode, Inside, Node};
+use crate::tree::{path_tokens, ActionNode, Inside, Node, Packed, TreeConfig};
 
 /// Who may come to the decision a cut-out begins at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +111,11 @@ impl GainsAt {
     }
 }
 
+/// The numbers of a part of a hand ([`Game::numbers_from`]): per decision its regrets, its strategy sums and, in a smaller storage, its own rows.
+pub struct Numbers {
+    rows: Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>,
+}
+
 fn decision<'a>(v: &PathNode<'a>, path: &str) -> Result<&'a ActionNode, String> {
     match v.node {
         Node::Action(a) => Ok(a),
@@ -159,6 +164,15 @@ impl Game {
         Ok(GainsAt { gain, comes, pot: a.pot + a.invested[0] + a.invested[1] })
     }
 
+    /// Makes the decision at `path` and all below it nodes of their own, where the storage shares them (`crate::rivers`): before its numbers are
+    /// copied or written.
+    pub fn open_from(&mut self, path: &str) -> Result<(), String> {
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+        }
+        self.unshare_from(path)
+    }
+
     /// The path in this tree of what `path` names: below a card the tree left out, its twin's. What is solved there is solved for both.
     pub fn own_path(&self, path: &str) -> Result<String, String> {
         let (mut asked, mut own) = (String::from("r:0"), String::from("r:0"));
@@ -202,10 +216,7 @@ impl Game {
             }
             ranges[p] = here.iter().map(|r| r / largest[p]).collect();
         }
-        let first_cards = self.cfg.first_cards();
-        let mut cfg = self.cfg.clone();
-        cfg.board = v.board.clone();
-        cfg.inside = Some(Inside { first_cards, path: path_tokens(path)?, more_sizes: more_sizes.to_vec() });
+        let cfg = self.config_from(&v, path, more_sizes)?;
         // Attachments can tell suit twins apart, and folded players' cards rivers that are alike without them.
         let (reduced, dead) = (!attachments, self.t.bunching.is_none());
         let mut game = Game::of_hands(cfg, self.t.hands.clone(), ranges, false, reduced, Some(reduced && dead && crate::dead_rivers::on_cpu()))?;
@@ -238,16 +249,68 @@ impl Game {
         Ok(CutOut { game, held, largest, guard })
     }
 
+    /// The bytes a cut-out at `path` takes: its numbers and its nodes (every card built, where twins may be told apart).
+    pub fn cut_out_bytes(&self, path: &str, more_sizes: &[f64]) -> Result<u64, String> {
+        let cfg = self.config_from(&self.walk_path(path)?, path, more_sizes)?;
+        let builder = crate::tree::Builder::new(&cfg, &self.t.hands);
+        builder.begins()?;
+        let count = builder.count();
+        // (Regrets and strategy sums, f32.)
+        Ok(count.entries * 8 + count.meta_bytes)
+    }
+
+    /// The settings of the tree that begins at `path`.
+    fn config_from(&self, v: &PathNode<'_>, path: &str, more_sizes: &[f64]) -> Result<TreeConfig, String> {
+        let inside = Inside { first_cards: self.cfg.first_cards(), path: path_tokens(path)?, more_sizes: more_sizes.to_vec() };
+        Ok(TreeConfig { board: v.board.clone(), inside: Some(inside), ..self.cfg.clone() })
+    }
+
+    /// The numbers from the decision at `path` ([`Self::own_path`]) on as they are now, to go back to ([`Self::go_back`]).
+    pub fn numbers_from(&self, path: &str) -> Result<Numbers, String> {
+        fn take(n: &Node, out: &mut Vec<(Vec<f32>, Vec<f32>, Option<Packed>)>) {
+            match n {
+                Node::Action(a) => {
+                    out.push((a.regrets.to_vec(), a.strat_sum.to_vec(), a.packed.as_deref().cloned()));
+                    a.children.iter().for_each(|c| take(c, out));
+                }
+                Node::Chance(c) => c.built_children().iter().for_each(|c| take(c, out)),
+                _ => {}
+            }
+        }
+        let mut rows = vec![];
+        take(self.walk_path(path)?.node, &mut rows);
+        Ok(Numbers { rows })
+    }
+
+    /// The numbers from `path` on as [`Self::numbers_from`] found them, whatever was put there since.
+    pub fn go_back(&mut self, path: &str, to: Numbers) -> Result<(), String> {
+        fn give(n: &mut Node, from: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>, Option<Packed>)>) {
+            match n {
+                Node::Action(a) => {
+                    let (regrets, sums, packed) = from.next().expect("the same decisions");
+                    a.regrets.copy_from_slice(&regrets);
+                    a.strat_sum.copy_from_slice(&sums);
+                    if let (Some(now), Some(was)) = (a.packed.as_deref_mut(), packed) {
+                        *now = was;
+                    }
+                    a.children.iter_mut().for_each(|c| give(c, from));
+                }
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, from)),
+                _ => {}
+            }
+        }
+        give(crate::tree::find_mut(&mut self.root, path)?, &mut to.rows.into_iter());
+        self.restarts += 1;
+        Ok(())
+    }
+
     /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it, for the players `of`; the rest of the hand
     /// stays as it is. Solving the whole hand on goes on from them.
     pub fn put_back(&mut self, path: &str, piece: &CutOut, of: [bool; 2]) -> Result<(), String> {
         if self.walk_path(path)?.perm.is_some() {
             return Err(format!("{path} is read from its twin in this tree"));
         }
-        if self.t.fast_iso {
-            self.sync_isomorphic();
-        }
-        self.unshare_from(path)?;
+        self.open_from(path)?;
         let parked = self.parked;
         self.unpark_last_iterate();
         // As much as the hand's own iterations would have left for a hand that always comes.
