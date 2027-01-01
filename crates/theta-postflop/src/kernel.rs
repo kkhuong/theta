@@ -49,11 +49,7 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
-use theta_runtime::err;
-use theta_runtime::error::Error;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::borrow::Cow;
-use theta_runtime::choice::{self, Choice};
+pub use crate::method::CfrVariant;
 
 /// Where the fast kernel splits work across threads: an action node is split across rayon
 /// threads while its board has fewer cards than this (4: flop nodes only, 5: flop and turn, the
@@ -133,31 +129,6 @@ pub fn set_phase_rows(rows: usize) {
     PHASE_ROWS_NOW.store(rows, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The page that names the methods nothing offers.
-pub const RESEARCH_METHODS: &str = "docs/reference/research-methods.md";
-
-/// The regret / averaging rule of the fast kernel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum CfrVariant {
-    #[default]
-    Dcfr,
-    /// `Dcfr` with averaging weights `t^3` / `t^4` in place of `t^2` (results/averaging_weight_2026-12-23; the idea of
-    /// raising it on 2-way flops and turns: GTOpen 1.66.1, re-implemented).
-    DcfrG3,
-    DcfrG4,
-    DcfrPf,
-    Linear,
-    DcfrPlus,
-    PcfrPlus,
-    PdcfrPlus,
-    SapcfrPlus,
-    ApcfrPlus,
-    ApdcfrPlus,
-    SapdcfrPlus,
-    IroPrmPlus,
-    IregPrmPlus,
-}
-
 /// How a scale-invariant variant predicts (`CfrVariant::IroPrmPlus`, `IregPrmPlus`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Si {
@@ -167,142 +138,7 @@ pub(crate) enum Si {
     Ireg,
 }
 
-/// (Written by its name; `_plus` for `+`, `_` for `-`, capitals and `lcfr` are taken too.)
-impl Choice for CfrVariant {
-    const ALL: &'static [CfrVariant] = &CfrVariant::ALL;
-    const ALSO: &'static [(&'static str, CfrVariant)] = &[("lcfr", CfrVariant::Linear)];
-
-    fn name(self) -> &'static str {
-        CfrVariant::name(self)
-    }
-
-    fn unknown(word: &str) -> Error {
-        let names: Vec<&str> = CfrVariant::SHOWN.iter().map(|v| v.name()).collect();
-        err!("unknown cfr variant '{word}' ({}; research methods: {RESEARCH_METHODS})", names.join(", "))
-    }
-
-    fn tidy(word: &str) -> Cow<'_, str> {
-        word.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-").into()
-    }
-}
-
-impl Serialize for CfrVariant {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        choice::write(self, s)
-    }
-}
-
-impl<'de> Deserialize<'de> for CfrVariant {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<CfrVariant, D::Error> {
-        choice::take(d)
-    }
-}
-
 impl CfrVariant {
-    pub const ALL: [CfrVariant; 14] = [
-        CfrVariant::Dcfr,
-        CfrVariant::DcfrG3,
-        CfrVariant::DcfrG4,
-        CfrVariant::DcfrPf,
-        CfrVariant::Linear,
-        CfrVariant::DcfrPlus,
-        CfrVariant::PcfrPlus,
-        CfrVariant::PdcfrPlus,
-        CfrVariant::SapcfrPlus,
-        CfrVariant::ApcfrPlus,
-        CfrVariant::ApdcfrPlus,
-        CfrVariant::SapdcfrPlus,
-        CfrVariant::IroPrmPlus,
-        CfrVariant::IregPrmPlus,
-    ];
-
-    /// Those menus, schemas and errors name. The others are research methods (docs/reference/research-methods.md): taken by name, solved and
-    /// saved like these, and never offered.
-    pub const SHOWN: [CfrVariant; 4] = [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4, CfrVariant::DcfrPlus];
-
-    /// Name as the API and CLI spell it.
-    pub fn name(self) -> &'static str {
-        match self {
-            CfrVariant::Dcfr => "dcfr",
-            CfrVariant::DcfrG3 => "dcfr-g3",
-            CfrVariant::DcfrG4 => "dcfr-g4",
-            CfrVariant::DcfrPf => "dcfr-pf",
-            CfrVariant::Linear => "linear",
-            CfrVariant::DcfrPlus => "dcfr+",
-            CfrVariant::PcfrPlus => "pcfr+",
-            CfrVariant::PdcfrPlus => "pdcfr+",
-            CfrVariant::SapcfrPlus => "sapcfr+",
-            CfrVariant::ApcfrPlus => "apcfr+",
-            CfrVariant::ApdcfrPlus => "apdcfr+",
-            CfrVariant::SapdcfrPlus => "sapdcfr+",
-            CfrVariant::IroPrmPlus => "iro-prm+",
-            CfrVariant::IregPrmPlus => "ireg-prm+",
-        }
-    }
-
-    pub fn parse(s: &str) -> Result<CfrVariant, Error> {
-        Choice::read(s)
-    }
-
-    /// Whether the variant stores a prediction (one more f32 per regret entry).
-    pub fn predictive(self) -> bool {
-        matches!(
-            self,
-            CfrVariant::PcfrPlus
-                | CfrVariant::PdcfrPlus
-                | CfrVariant::SapcfrPlus
-                | CfrVariant::ApcfrPlus
-                | CfrVariant::ApdcfrPlus
-                | CfrVariant::SapdcfrPlus
-                | CfrVariant::IroPrmPlus
-                | CfrVariant::IregPrmPlus
-        )
-    }
-
-    /// What a 2-way solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river)
-    /// and, on a flop, the pots behind: `stack` (the effective stack, the shorter one) over `pot`, both at the root and in
-    /// the same unit. The one place that decides it.
-    ///
-    /// - **Turns**: t^4 (551 turns: about 9 % less time, 1.6 % of them over 10 % slower;
-    ///   results/averaging_weight_fast_2026-12-24).
-    /// - **Flops with one pot or more behind**: t^4 (156 fresh flops: 9 to 10 % less time, none over 10 % slower at 0.3 % of
-    ///   the pot and two at 0.1 %; results/averaging_flop_check_2026-12-24). Exactly one pot counts as one; a stack short of the
-    ///   pot by less than a millionth of it is a rounded sum (5.5 - 2.2 behind a pot of 1.1 + 2.2), not a shorter stack.
-    /// - **Flops with less behind**: t^2 (at half a pot 4 of 36 were over 10 % slower with t^4). So are **rivers** (polar ones
-    ///   have a slow tail with t^4).
-    pub fn automatic(board_cards: usize, pot: f64, stack: f64) -> CfrVariant {
-        match board_cards {
-            4 => CfrVariant::DcfrG4,
-            3 if stack >= pot * (1.0 - 1e-6) => CfrVariant::DcfrG4,
-            _ => CfrVariant::Dcfr,
-        }
-    }
-
-    /// The variant whose averages are weighted by `t^g` (the inverse of [`CfrVariant::averaging`]).
-    pub fn of_averaging(g: u8) -> Option<CfrVariant> {
-        CfrVariant::ALL.into_iter().find(|v| v.averaging() == Some(g))
-    }
-
-    /// The exponent of the averaging weight, for plain DCFR and its two other weights (`crate::solver`'s `averaging.rs`).
-    pub fn averaging(self) -> Option<u8> {
-        match self {
-            CfrVariant::Dcfr => Some(2),
-            CfrVariant::DcfrG3 => Some(3),
-            CfrVariant::DcfrG4 => Some(4),
-            _ => None,
-        }
-    }
-
-    /// Whether the variant keeps every regret at or above 0 (what a last-iterate solve needs: `low_memory`, compact).
-    pub fn clips_regrets(self) -> bool {
-        self.step(2).clip
-    }
-
-    /// Whether the variant has only a last iterate (no strategy sums: `IregPrmPlus`).
-    pub fn last_iterate_only(self) -> bool {
-        self == CfrVariant::IregPrmPlus
-    }
-
     /// The scale-invariant update, if any.
     pub(crate) fn si(self) -> Option<Si> {
         match self {
@@ -312,9 +148,9 @@ impl CfrVariant {
         }
     }
 
-    /// Whether the prediction step is adaptive (APCFR+, APDCFR+: two f32 per decision hand).
-    pub fn adaptive(self) -> bool {
-        matches!(self, CfrVariant::ApcfrPlus | CfrVariant::ApdcfrPlus)
+    /// Whether the variant keeps every regret at or above 0 (what a last-iterate solve needs: `low_memory`, compact).
+    pub fn clips_regrets(self) -> bool {
+        self.step(2).clip
     }
 
     /// Discounts of 1-based iteration `t`.
@@ -350,6 +186,9 @@ impl CfrVariant {
                 let l = alpha(1.0);
                 Step { pos: l, neg: l, strat: gamma(1), ..base }
             }
+            CfrVariant::CfrPlus => Step { strat: gamma(1), clip: true, ..base },
+            // (Sampled deals are no walk of this kernel: `support.rs` refuses them, as the two rules above it that no test has solved here.)
+            CfrVariant::Vanilla | CfrVariant::Mccfr => Step { neg: 1.0, ..base },
             CfrVariant::DcfrPlus => Step { pos: alpha(1.5), strat: gamma(4), clip: true, ..base },
             CfrVariant::PcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, ..base },
             CfrVariant::PdcfrPlus => {
@@ -503,21 +342,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_round_trip() {
-        for v in CfrVariant::ALL {
-            assert_eq!(CfrVariant::parse(v.name()).unwrap(), v);
-        }
-        assert_eq!(CfrVariant::parse("PCFR_PLUS").unwrap(), CfrVariant::PcfrPlus);
-        assert_eq!(CfrVariant::parse("dcfr_pf").unwrap(), CfrVariant::DcfrPf);
-        assert!(CfrVariant::parse("vanilla").is_err());
-        let spelled = CfrVariant::ALL.map(|v| (v.name().replace('+', "_plus").replace('-', "_").to_uppercase(), v));
-        choice::check_words::<CfrVariant>(&spelled.each_ref().map(|(w, v)| (w.as_str(), *v)));
-    }
-
-    #[test]
-    fn only_the_dcfr_family_and_linear_keep_negative_regrets() {
+    fn who_keeps_negative_regrets() {
         let negative: Vec<&str> = CfrVariant::ALL.iter().filter(|v| !v.clips_regrets()).map(|v| v.name()).collect();
-        assert_eq!(negative, ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear"]);
+        assert_eq!(negative, ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "vanilla", "mccfr"]);
     }
 
     /// The averaging exponent changes the strategy sums' discount and nothing else.

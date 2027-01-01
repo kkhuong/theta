@@ -1,0 +1,36 @@
+{
+ "board": "Qh 9c 5d 2s 7h",
+ "pot": 30,
+ "players": [
+  {
+   "name": "A",
+   "stack": 60,
+   "range": "AA,KQs"
+  },
+  {
+   "name": "B",
+   "stack": 15,
+   "range": "99,AQs"
+  },
+  {
+   "name": "C",
+   "stack": 35,
+   "range": "55,QJs"
+  },
+  {
+   "name": "D",
+   "stack": 20,
+   "range": "88,ATs"
+  }
+ ],
+ "bets": {
+  "bet": [
+   50
+  ],
+  "raise": [],
+  "allin": true
+ },
+ "cap": 2,
+ "round_to": 0.01,
+ "bunching": "none"
+}

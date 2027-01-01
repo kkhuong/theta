@@ -8,8 +8,8 @@
 
 mod common;
 
-use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
-use theta_preflop::betting::{format_path, HandSetup};
+use common::{check_rules, close, fixture, floats, hand_for, ints, is_named, tree_rules};
+use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{AlgorithmKind, EndKind, EquityModel, NodeKind, Solver};
 use theta_preflop::preflop3;
 use serde_json::Value;
@@ -56,14 +56,16 @@ fn check(name: &str) {
     assert_eq!(solver.nodes.len(), nodes.len(), "{name}: node count");
     for (node, want) in solver.nodes.iter().zip(nodes) {
         let path = node.path_string();
-        assert_eq!(path, want["path"].as_str().unwrap(), "{name}: path");
+        is_named(&solver.setup, &[], &node.path, want["path"].as_str().unwrap(), &format!("{name}: path"));
         match &node.kind {
             NodeKind::Decision(d) => {
                 assert_eq!(want["type"], "NashDecisionNode", "{name} {path}");
                 assert_eq!(d.actor as i64, want["player"].as_i64().unwrap(), "{name} {path}: actor");
-                let actions: Vec<String> = d.children.iter().map(|&c| format_path(&solver.nodes[c].edge)).collect();
-                let wanted: Vec<&str> = want["actions"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-                assert_eq!(actions, wanted, "{name} {path}: actions");
+                let wanted = want["actions"].as_array().unwrap();
+                assert_eq!(d.children.len(), wanted.len(), "{name} {path}: actions");
+                for (&child, action) in d.children.iter().zip(wanted) {
+                    is_named(&solver.setup, &node.path, &solver.nodes[child].edge, action.as_str().unwrap(), &format!("{name} {path}: actions"));
+                }
                 for (i, row) in want["strategy"].as_array().unwrap().iter().enumerate() {
                     for (class, w) in floats(row).into_iter().enumerate() {
                         assert!(close(d.strategy[i][class], w), "{name} {path}: action {i} class {class}: {} vs {w}", d.strategy[i][class]);

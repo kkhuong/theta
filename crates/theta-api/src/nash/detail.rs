@@ -50,7 +50,8 @@ pub(crate) fn detail_schema() -> Value {
             before the next street is dealt; and \"all_in\": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in \
             on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), bet (the largest), \
             then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; \
-            null where nobody acts), still_to_act (the seats after him if nobody raises)}, in the hand's chips, seats in the order \
+            null where nobody acts), still_to_act (the seats after him if nobody raises), raise (null where he cannot; else {least, all_in}: the least total he can raise to, and \
+            his all-in, the whole stack or as much as anybody left can call)}, in the hand's chips, seats in the order \
             of \"seats\"; null where a file has a line that cannot be played. Adds \"order_after_flop\", the seats in the order they act after the flop. \
             Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks \
             2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, \

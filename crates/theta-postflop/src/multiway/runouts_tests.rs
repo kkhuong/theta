@@ -464,14 +464,14 @@ fn the_plan_knows_the_size_of_its_tables() {
             bytes(&g)
         );
         assert_eq!(
-            said.needed_bytes(),
+            said.needed_bytes,
             g.memory_bytes,
             "{board}, {players} players"
         );
         g.set_bunching(2, &|_| 1.0).unwrap();
         assert_eq!(
             (bytes(&g), g.memory_bytes),
-            (0, without.needed_bytes()),
+            (0, without.needed_bytes),
             "{board}, {players} players: with bunching"
         );
         assert!(

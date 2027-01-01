@@ -343,7 +343,7 @@ impl Index {
     }
 
     /// The algorithm, and whether the last iterate is the answer.
-    pub fn method(&self) -> (super::solver::Algorithm, bool) {
+    pub fn method(&self) -> (crate::method::CfrVariant, bool) {
         (self.words.method.algorithm, self.words.method.answer == Answer::LastIterate)
     }
 
