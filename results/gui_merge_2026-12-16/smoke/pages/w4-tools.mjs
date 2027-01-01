@@ -99,7 +99,7 @@ export default async function (t) {
   three.checked = false; three.dispatchEvent(new w.Event('change'));
   const ta = $$('.tl-rp textarea')[1];
   input(ta, 'AA, KK, AAA');
-  check('range warnings', await until(() => $$('.tl-rp .rwarn:not([hidden]) li').length > 0, 5000));
+  check('a range with something unread is refused by name', await until(() => $$('.tl-rp .err').some((x) => /AAA/.test(text(x))), 5000), $$('.tl-rp').map((x) => text(x).slice(0, 200)).join(' | '));
   click('Edit…', $$('.tl-rp')[0]);
   check('edit opens the range editor', await until(() => dialog() && /Hero/.test(text(dialog().querySelector('h2'))), 5000));
   closeDialogs();

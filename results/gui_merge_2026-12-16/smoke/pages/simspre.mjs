@@ -46,7 +46,7 @@ export default async function (t) {
   check('blinds field: everyone antes', form().ante === 100 && form().anteKind === 'all', `${form().ante} ${form().anteKind}`);
   input($('.ts-blinds'), '600 to 1200');
   await sleep(100);
-  check('blinds field: a typo is shown, the form kept', /100\/200\(200\)/.test(text('.ts-err')) && form().ante === 100 && form().bb === 1200 && $('.ts-blinds').classList.contains('bad'), text('.ts-err'));
+  check('blinds field: a typo is shown, the form kept', /100\/200\(200\)/.test(text('.ts-err')) && form().ante === 100 && form().bb === 1200 && $('.ts-blinds').getAttribute('aria-invalid') === 'true', text('.ts-err'));
   input($('.ts-blinds'), '500/1000(1000)');
   await sleep(100);
   input($$('.ts-stack input')[1], '90000');

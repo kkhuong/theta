@@ -84,19 +84,23 @@ export default async function (t) {
   check('open resolves to the path', /rows\.json$/.test(await opened || ''));
 
   // ---------- Save dialog ----------
-  const saving = files.saveDialog({ kind: 'preflop', name: 'hands/final' });
+  const info = await fetch(`${t.SERVER}api/fs/info`).then((r) => r.json());
+  await fetch(`${t.SERVER}api/fs/upload?path=${encodeURIComponent(`${info.workspace}${info.separator}there.theta`)}&overwrite=true`, { method: 'POST', body: 'x' });
+  const written = [];
+  const saving = files.saveDialog({ kind: 'preflop', name: 'hands/final', write: async (to) => { written.push(to.path); } });
   check('save dialog', await until(() => dialog()?.querySelector('.fb'), 8000));
   d = dialog();
   const nameIn = d.querySelector('input[aria-label="File name"]');
-  input(nameIn, 'my_hands.txt');
+  input(nameIn, `${info.workspace}${info.separator}there`);
   const dl = [...d.querySelectorAll('label.chk')].find((l) => /download/.test(l.textContent))?.querySelector('input');
   check('also download box', dl);
   click(/^Save$/, d.querySelector('footer'));
   const replace = await until(() => [...document.querySelectorAll('dialog')].find((x) => x.open && /Replace the file/.test(text(x.querySelector('h2')))), 5000);
   check('overwrite question', replace);
   click('Choose another name', replace);
-  d = await until(() => [...document.querySelectorAll('dialog')].find((x) => x.open && x.querySelector('.fb')), 5000);
-  input(d.querySelector('input[aria-label="File name"]'), `new-${stamp}`);
+  await until(() => !document.querySelector('dialog .dlg-err').hidden, 5000);
+  check('another name is asked for, and nothing was written', nameIn.isConnected && !written.length && /already in this folder/.test(text(d.querySelector('.dlg-err'))), text(d.querySelector('.dlg-err')));
+  input(nameIn, `new-${stamp}`);
   click(/^Save$/, d.querySelector('footer'));
   const target = await saving;
   check('save target', target && new RegExp(`new-${stamp}\\.theta$`).test(target.path) && target.format === 'theta' && target.precision, JSON.stringify(target));

@@ -335,6 +335,8 @@ export function postflopPage() {
       }
     } catch { /* the solve itself says what is wrong */ }
     if (job || closing) return;
+    const nodelocks = handle ? await locks.keep(solveInfo?.board).catch(() => null) : null;
+    if (job || closing) return;
     closing = letGo();
     handle = null;
     node = null;
@@ -375,7 +377,8 @@ export function postflopPage() {
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }
-      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
+      const kept = nodelocks && !r.run?.cancelled ? await nodelockAgain(nodelocks, started) : '';
+      toast(kept || stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
       await go('r:0');
       if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
     } catch (e) {
@@ -384,6 +387,20 @@ export function postflopPage() {
       job = null;
       setBusy(false);
     }
+  }
+
+  /** The nodelocks of the spot solved before, in this one: put back, and solved with. Resolves to what to say of it. `kept`: exploit.js keep. */
+  async function nodelockAgain(kept, started) {
+    const back = await locks.putBack(kept, solveInfo?.board);
+    if (back.put) {
+      pb.set(null, 'Solving again with the nodelocks…');
+      job = runJob('postflop_resolve', { handle, ...again() }, (p) => progress(p, started));
+      const r = await job.promise;
+      await solvedAgain(r);
+      locks.solved();
+      await locks.refresh();
+    }
+    return back.text;
   }
 
   /** What the page knows of the open spot's solve beside its nodes, kept for the page opened again: without its numbers by hand
@@ -1469,15 +1486,14 @@ export function postflopPage() {
 
   async function saveTree() {
     if (!handle) { toast('Solve or open a spot first.'); return; }
-    const target = await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree' });
-    if (!target) return;
-    try {
+    const write = async (target) => {
       const r = await run('postflop_save', { handle, save: target.path, ...(target.precision ? { precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
       toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}${(r.warnings || []).map((w) => `. Not in the file: ${w}`).join('')}`);
-    } catch (e) { toast(e, 'error'); }
+    };
+    await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree', write }).catch((e) => toast(e, 'error'));
   }
   async function openSaved() {
     const path = await openDialog({ kind: 'postflop' });

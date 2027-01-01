@@ -6,7 +6,7 @@
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, readable } from './ui.js';
+import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem, named, readable } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import { boardPicker, rangeInput } from './spotparts.js';
@@ -14,6 +14,7 @@ import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament } from './payouts.js';
+import { Problem, asProblem } from './problem.js';
 import { numbersIn } from './typed.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
@@ -395,9 +396,22 @@ export function multiwayPage() {
         const w = await openRangeEditor({ title: `${n.actor}: ${a.label}`, initial: p.combos });
         if (w) input.value = comboRangeText(w, 'pio');
       }, { kind: 'sm' });
-      return { a, input, el: h('div', { class: 'row', style: { alignItems: 'end' } }, field(a.label, input), edit) };
+      return { a, input, el: named(`strategy.${a.token}`, h('div', { class: 'row', style: { alignItems: 'end' } }, field(a.label, input), edit)) };
     });
+    const strategy = {};
+    /** Every range as it is typed is read before the dialog closes. */
+    const readAll = async (what) => {
+      if (what !== 'on') return;
+      for (const { a, input } of inputs) {
+        const t = input.value.trim();
+        if (!t) { delete strategy[a.token]; continue; }
+        try { await readRange(t); } catch (e) { throw new Problem(`${a.label}: ${asProblem(e).plain}`, { ...asProblem(e), field: `strategy.${a.token}` }); }
+        strategy[a.token] = t;
+      }
+      if (!Object.keys(strategy).length) throw new Problem('No hands are given for any action.', { fix: 'Enter a range for one, or cancel.' });
+    };
     const go = await dialog({
+      accept: readAll,
       title: `Nodelock ${n.actor}`, width: 620, dirty: () => inputs.some((x) => x.input.value !== (played?.[x.a.token] ?? start[x.a.token])),
       body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'),
         solved.asked !== now() ? h('p', { class: 'small warn-text' }, 'The form was changed since this solve. A nodelock belongs to the spot that was solved: the form goes back to it, without your changes.') : null, inputs.map((x) => x.el)],
@@ -407,7 +421,7 @@ export function multiwayPage() {
     // The form is the solved spot's: a nodelock belongs to its tree.
     if (solved.asked !== now()) f = M.spotForm(f, { ...M.requestFields(solved.args).fields, amounts: f.amounts });
     f.locks = f.locks.filter((l) => l.line !== here);
-    if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy: Object.fromEntries(inputs.map((x) => [x.a.token, x.input.value.trim()]).filter((x) => x[1])) });
+    if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy });
     redraw();
     showSetup();
     await solve();
@@ -427,13 +441,12 @@ export function multiwayPage() {
   // ---------- files ----------
   async function saveAs() {
     if (!solved) { toast('Solve or open a spot first.'); return; }
-    const target = await saveDialog({ kind: 'multiway', name: `postflop/3way-${String(solved.args.board).replace(/\s+/g, '')}`, title: 'Save the 3-way spot' });
-    if (!target) return;
-    try {
+    const write = async (target) => {
       const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, ...(target.precision ? { save_precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'multiway', format: 'theta' });
       toast(`Saved ${r.saved?.file || target.path}${r.saved?.bytes ? ` (${(r.saved.bytes / 1e6).toFixed(1)} MB)` : ''}`);
-    } catch (e) { toast(e, 'error'); }
+    };
+    await saveDialog({ kind: 'multiway', name: `postflop/3way-${String(solved.args.board).replace(/\s+/g, '')}`, title: 'Save the 3-way spot', write }).catch((e) => toast(e, 'error'));
   }
   async function openSaved() {
     const path = await openDialog({ kind: 'multiway' });

@@ -1105,17 +1105,21 @@ export function preflopPage() {
     const run = solver.current;
     if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? 'Wait for the solve to finish (or stop it).' : 'Solve or open a hand first.'); return; }
     const spot = run.spot;
-    const stem = `hands/${(spot.name || 'hand').replace(/[\\/:*?"<>|]/g, '')}`;
     const exact = spot.engine !== 'monte_carlo';
-    const target = await saveDialog({ kind: exact ? 'preflop_exact' : 'preflop', name: stem, title: 'Save the solved hand' });
-    if (!target) return;
-    setStatus(`Saving ${target.path}…`);
-    try {
+    await saveTo({ kind: exact ? 'preflop_exact' : 'preflop', name: `hands/${(spot.name || 'hand').replaceAll('/', ' ')}`, title: 'Save the solved hand' }, async (target) => {
       if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path });
       else await solver.saveHand(target.path, { precision: target.precision });
       recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: target.precision ? `theta ${target.precision}` : target.format });
+    });
+  }
+  /** Asks where (files.js saveDialog) and writes the file there. */
+  async function saveTo({ name, ...ask }, write) {
+    const told = async (target) => {
+      setStatus(`Saving ${target.path}…`);
+      try { await write(target); } finally { setStatus(); }
       toast(`Saved ${target.path}`);
-    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+    };
+    await saveDialog({ ...ask, name: name.replace(/[\\:*?"<>|]/g, ''), write: told }).catch((e) => toast(e, 'error'));
   }
   async function openSaved() {
     const p = await openDialog({ kind: 'preflop' });
@@ -1258,17 +1262,15 @@ export function preflopPage() {
   async function saveSetup() {
     let spot;
     try { spot = solver.current?.spot || await form.spot(); } catch (e) { toast(e, 'error'); return; }
-    const target = await saveDialog({ kind: 'setup', name: (spot.name || 'spot').replace(/[\\/:*?"<>|]/g, ''), title: 'Save Setup Only', format: 'json' });
-    if (!target) return;
-    try { await call('hand_config', { nash: spot.args, save: target.path }); recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
+    await saveTo({ kind: 'setup', name: (spot.name || 'spot').replaceAll('/', ' '), title: 'Save Setup Only', format: 'json' }, async (target) => {
+      await call('hand_config', { nash: spot.args, save: target.path });
+      recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' });
+    });
   }
   async function exportAs(format) {
     const r = solver.current;
     if (format !== 'hrcz' || !mcHand() || solver.busy()) { toast('Solve or open a full tree first.'); return; }
-    const target = await saveDialog({ kind: 'preflop', name: (r.spot.name || 'hand').replace(/[\\/:*?"<>|]/g, ''), title: 'Export to HRC', format: 'hrcz' });
-    if (!target) return;
-    setStatus(`Saving ${target.path}…`);
-    try { await solver.saveHand(target.path); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+    await saveTo({ kind: 'preflop', name: (r.spot.name || 'hand').replaceAll('/', ' '), title: 'Export to HRC', format: 'hrcz' }, (target) => solver.saveHand(target.path));
   }
   const fileActions = {
     save: saveInPlace, saveAs: saveSolved, saveSetup, exportAs,

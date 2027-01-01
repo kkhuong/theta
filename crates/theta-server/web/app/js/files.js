@@ -15,7 +15,7 @@
 
 import { APP, SOLVER } from './defaults.js';
 import { run, fs, joinPath, splitPath } from './api.js';
-import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
+import { h, clear, field, named, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
 import { gameKind } from './spot.js';
 import { seatLabels } from './positions.js';
@@ -138,22 +138,30 @@ export async function fileOut(name) {
 }
 
 const extOf = (path) => splitPath(path).ext.toLowerCase();
+/** The endings of files Theta writes. In "BTN vs BB 12.5bb" nothing is one: ".5bb" is part of the name. */
+const ENDINGS = [...new Set(Object.values(FORMATS).flat().map(([id]) => id))];
+/** A file's name without such an ending. */
+const bare = (name) => (ENDINGS.includes(extOf(name)) ? name.slice(0, name.lastIndexOf('.')) : name);
 
 /**
  * The Save dialog of a page (`kind` "preflop" or "postflop"): format (.theta by default), the
  * folder (a browser of the theta folder: New folder, Upload), the file name and, for .theta, the
  * precision; asks before replacing a file; "Also download a copy" sends the file to this computer
- * once the page has written it. Resolves to { path, format, precision, download } or null.
+ * once the page has written it. `write({ path, format, precision, download })` writes the file; refused, the dialog stays with what was typed. Resolves to the same or null.
  */
-export async function saveDialog({ kind, name, title = 'Save', note = null, format: fixed = null }) {
-  if (desktop.isDesktop()) return desktopSave({ kind, name, title, format: fixed });
+export async function saveDialog({ kind, name, title = 'Save', note = null, format: fixed = null, write }) {
+  if (desktop.isDesktop()) {
+    const target = await desktopSave({ kind, name, title, format: fixed });
+    if (target) await write(target);
+    return target;
+  }
   const formats = fixed ? FORMATS[kind].filter(([id]) => id === fixed) : FORMATS[kind];
   let format = store.get(`app.saveFormat.${kind}`, formats[0][0]);
   if (!formats.some(([id]) => id === format)) format = formats[0][0];
   let precision = store.get('app.savePrecision', 'f32');
   const info = await fs.info();
   // The default name may carry a folder ("hands/x"): start the browser there when it exists.
-  let base = name.replace(/\.[A-Za-z0-9]+$/, '');
+  let base = bare(name);
   let start = store.get('app.lastDir', null);
   const sub = splitPath(base);
   if (sub.dir && !/^(\/|[A-Za-z]:)/.test(base)) {
@@ -168,7 +176,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
   precRow.append(field('Precision', precSeg), precHint);
   const fmtSeg = segmented(formats.map(([id, label]) => [id, label]), format, (v) => {
     format = v;
-    input.value = input.value.replace(/\.[A-Za-z0-9]+$/, '') + `.${v}`;
+    input.value = `${bare(input.value)}.${v}`;
     sync();
   }, { label: 'Format' });
   const fb = fileBrowser({ start, exts: formats.map(([id]) => id), onFile: (e) => { input.value = e.name; } });
@@ -179,39 +187,42 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     clear(precHint, precision === 'f32' ? 'Exact: continue solving after opening it.' : 'For viewing: strategies within 1/65535, about a third of the size; solving on starts from them.');
   }
   sync();
-  for (;;) {
-    const ok = await dialog({
-      title,
-      width: 640,
-      dirty: true, // the name typed: a click outside asks first
-      body: [field('Format', fmtSeg), hint, h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Folder'), fb.el), field('File name (in the folder above, or a full path)', input), precRow,
-        h('label', { class: 'chk small' }, dl, ' Also download a copy to this computer'),
-        note ? h('p', { class: 'small muted' }, note) : null],
-      buttons: [['Cancel', null], ['Save', true, 'primary']],
-    });
-    if (!ok || !input.value.trim()) return null;
+  let target = null;
+  /** Writes the file named in the dialog; throws why not, for the dialog to say. */
+  async function save() {
     const typed = input.value.trim();
-    let path = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
-    if (!extOf(path)) path += `.${format}`;
+    if (!typed) throw new Problem('The file has no name.', { fix: 'Enter one.', field: 'file' });
+    const full = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
+    const path = formats.some(([id]) => id === extOf(full)) ? full : `${full}.${format}`;
     // The pages' own solves are cleared from here (the server refuses it too, for the desktop's own Save panel and other programs).
-    if (info.open && `${path}${info.separator}`.startsWith(`${info.open}${info.separator}`)) {
-      await dialog({ title: 'Choose another folder', body: h('p', null, `${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`), buttons: [['OK', true, 'primary']] });
-      continue;
-    }
+    if (info.open && path.startsWith(`${info.open}${info.separator}`)) throw new Problem(`${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`, { fix: 'Choose another folder.', field: 'file' });
     let exists = false;
     try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
-    if (exists) {
-      const replace = await dialog({ title: 'Replace the file?', body: h('p', null, `${splitPath(path).name} is already in this folder. Replace it?`), buttons: [['Choose another name', null], ['Replace', true, 'danger']] });
-      if (!replace) continue;
+    if (exists && !await dialog({ title: 'Replace the file?', body: h('p', null, `${splitPath(path).name} is already in this folder. Replace it?`), buttons: [['Choose another name', null], ['Replace', true, 'danger']] })) {
+      throw new Problem(`${splitPath(path).name} is already in this folder.`, { fix: 'Choose another name.', field: 'file' });
     }
-    store.set(`app.saveFormat.${kind}`, format);
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
+    const to = { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
+    if (!exists) await fileOut(path);
+    const asked = Date.now() / 1000 - 1;
+    await write(to);
+    store.set(`app.saveFormat.${kind}`, format);
     if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
-    if (!exists) await fileOut(path);
-    if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
-    return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
+    if (dl.checked) downloadWhenWritten(path, asked);
+    target = to;
   }
+  await dialog({
+    title,
+    width: 640,
+    dirty: true, // the name typed: a click outside asks first
+    body: [field('Format', fmtSeg), hint, h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Folder'), fb.el), named('file', field('File name (in the folder above, or a full path)', input)), precRow,
+      h('label', { class: 'chk small' }, dl, ' Also download a copy to this computer'),
+      note ? h('p', { class: 'small muted' }, note) : null],
+    buttons: [['Cancel', null], ['Save', true, 'primary']],
+    accept: save,
+  });
+  return target;
 }
 
 /** A recent file as a row: pick it, or × to take it off the list. */
