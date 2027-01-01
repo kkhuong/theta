@@ -1,5 +1,6 @@
 # Makes lessons (`draw_two_lessons`) on an NVIDIA card from the trained tables of SIZES (such as "3 6"), HOURS in all, and
-# uploads each size when it is done to lessons/NAME. Makes none unless the card answers as the processor does.
+# uploads each size when it is done to lessons/NAME. Makes none unless the card answers as the processor does. With NET, a file
+# of the dataset, the spots are those the net is asked about while draw 1 is solved with it.
 set -u; export DEBIAN_FRONTEND=noninteractive THETA_CUBECL_RUNTIME=cuda
 PROGRAM=bin/draw_two_lessons_cuda
 until pip3 install -q --root-user-action=ignore huggingface_hub nvidia-cuda-nvrtc-cu12; do sleep 10; done
@@ -9,7 +10,7 @@ until python3 -c "
 import os
 from huggingface_hub import snapshot_download
 sizes=os.environ['SIZES'].split()
-snapshot_download('kkhuong/theta-badugi',repo_type='dataset',allow_patterns=['$PROGRAM']+[f'training/{s}max-deep/strategy.bin' for s in sizes],local_dir='/w')"; do echo "download failed, again"; sleep 20; done
+snapshot_download('kkhuong/theta-badugi',repo_type='dataset',allow_patterns=['$PROGRAM']+[x for x in ['${NET:-}'] if x]+[f'training/{s}max-deep/strategy.bin' for s in sizes],local_dir='/w')"; do echo "download failed, again"; sleep 20; done
 upload() { until python3 -c "
 import os
 from huggingface_hub import HfApi
@@ -23,7 +24,7 @@ done
 set -- $SIZES; each=$(python3 -c "print($HOURS / $#)"); failed=0
 for s in $SIZES; do
   echo "lessons of $s-max for $each hours"
-  ./$PROGRAM training/${s}max-deep/strategy.bin $s lessons/${s}max-$SEED.bin $each "$(nproc)" $SEED card || { echo "THE SOLVER FAILED"; failed=1; }
+  ./$PROGRAM training/${s}max-deep/strategy.bin $s lessons/${s}max-$SEED.bin $each "$(nproc)" $SEED card ${NET:-} || { echo "THE SOLVER FAILED"; failed=1; }
   upload
 done
 [ $failed = 0 ] && echo JOB DONE

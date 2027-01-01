@@ -2,12 +2,13 @@
 //!
 //! With that, draw 1 can be solved without playing out what follows it. While it is solved, both ranges change from pass
 //! to pass, so the lessons need ranges of all sorts and not only those of good play: a line of the trained strategy
-//! leads to draw 1, and from there on both players act by rules made up for each lesson.
+//! leads to draw 1, and from there on both players act by rules made up for each lesson ([`question`]). Once there is a net,
+//! it is best taught what it is really asked: the spots met while draw 1 is solved with it ([`Asker`]).
 
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
-use super::net;
-use super::table::{after, bets, worth, Place, TableStrategy};
+use super::net::{self, Net};
+use super::table::{after, bets, worth, DrawOne, Place, TableStrategy};
 #[cfg(feature = "gpu-cubecl")]
 use super::table::{card_grades, card_steps, worth_all, CardGrade};
 use super::tree::Act;
@@ -15,8 +16,8 @@ use crate::hands::combos;
 use crate::hands::draw_value::Rng;
 use crate::rules::{BetAction, Street};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::Path;
 use theta_cards::badugi::evaluate;
-#[cfg(feature = "gpu-cubecl")]
 use theta_runtime::error::Error;
 
 /// A spot at the start of the betting after draw 2, the first to act first.
@@ -107,14 +108,74 @@ pub fn question(strategy: &TableStrategy, rng: &mut Rng) -> Result<Option<Questi
     if place.hand.street() != Street::Draw2 || place.hand.actor().is_none() {
         return Ok(None);
     }
-    let asked = place.asked()?;
-    // The table of who meets whom is a close fit, and fails against a range of hardly more than one bucket.
-    let met = asked.ranges.iter().flat_map(|r| place.buckets.clear(r));
-    let enough = met.fold(f32::INFINITY, f32::min) >= LEAST_MET;
-    Ok(enough.then_some(Question { place, asked }))
+    Question::of(place)
+}
+
+/// Passes of draw 1 a spot is taken from: the first few ask about play nobody comes back to, and the last of these ask
+/// about all but the end.
+const ASKED_IN: std::ops::Range<u32> = 6..60;
+
+/// Solves draw 1 with a net and notes what the net is asked.
+pub struct Asker<'a> {
+    strategy: &'a TableStrategy,
+    net: Net,
+}
+
+impl<'a> Asker<'a> {
+    pub fn new(strategy: &'a TableStrategy, net: &Path) -> Result<Self, Error> {
+        let net = Net::open(net, buckets_with(&strategy.labels))?;
+        Ok(Asker { strategy, net })
+    }
+
+    /// Every spot after draw 2 of one solve of draw 1, each as it was in a pass of its own. None when the line led to no
+    /// draw 1 for two. Half the time both bring somewhat other ranges than the strategy's, as another solver would have it.
+    pub fn questions(&self, rng: &mut Rng) -> Result<Vec<Question>, SolveError> {
+        let Some(mut place) = played(self.strategy, Street::Draw1, rng)? else {
+            return Ok(Vec::new());
+        };
+        if rng.below(2) == 0 {
+            for seat in place.two()? {
+                let some = taste(&place.buckets, rng);
+                let range = place.ranges[seat].iter().zip(&some).map(|(r, s)| r * s);
+                let range: Vec<f32> = range.collect();
+                let all: f32 = range.iter().sum();
+                if all > 1e-6 {
+                    place.ranges[seat] = range.iter().map(|x| x / all).collect();
+                }
+            }
+        }
+        let (mut when, mut met) = (Vec::new(), Vec::new());
+        let passes = ASKED_IN.end - 1;
+        DrawOne::watched(
+            self.strategy.spec(),
+            &place,
+            &self.net,
+            passes,
+            |pass, spots| {
+                if when.is_empty() {
+                    // Rather late than early.
+                    let some = f64::from(ASKED_IN.end - ASKED_IN.start);
+                    let of = |_| ASKED_IN.start + (some * rng.unit().sqrt()) as u32;
+                    when = (0..spots.len()).map(of).collect();
+                }
+                let now = spots.iter().zip(&when).filter(|x| *x.1 == pass);
+                met.extend(now.map(|x| x.0 .1.clone()));
+            },
+        )?;
+        let all = met.into_iter().map(Question::of);
+        all.filter_map(Result::transpose).collect()
+    }
 }
 
 impl Question {
+    fn of(place: Place) -> Result<Option<Question>, SolveError> {
+        let asked = place.asked()?;
+        // The table of who meets whom is a close fit, and fails against a range of hardly more than one bucket.
+        let met = asked.ranges.iter().flat_map(|r| place.buckets.clear(r));
+        let enough = met.fold(f32::INFINITY, f32::min) >= LEAST_MET;
+        Ok(enough.then_some(Question { place, asked }))
+    }
+
     /// The same number for the same spot: common lines are made up again and again, and one of each is enough.
     pub fn print(&self) -> u64 {
         let mut hash = DefaultHasher::new();

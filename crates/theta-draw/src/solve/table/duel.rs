@@ -483,16 +483,11 @@ impl Duel {
         })
     }
 
-    /// The spot at every leaf, with the ranges the two bring there, each 1 in all: by what they play now, or on `average`.
-    /// Nobody else has a range. And how often the two come there, card clashes left aside.
-    pub fn arrivals(&self, average: bool) -> Vec<(f32, Place)> {
-        let walk = if average {
-            Walk::Average
-        } else {
-            Walk::Learn([1.0; 3])
-        };
+    /// The spot at every leaf, with the ranges the two bring there on average, each 1 in all. Nobody else has a range. And how
+    /// often the two come there, card clashes left aside.
+    pub fn arrivals(&self) -> Vec<(f32, Place)> {
         let mut brought = vec![[Vec::new(), Vec::new()]; self.leaves.len()];
-        self.bring(0, self.ranges.clone(), walk, &mut brought);
+        self.bring(0, self.ranges.clone(), &mut brought);
         let spot = |(leaf, mut two): (&Leaf, [Vec<f32>; 2])| {
             let mut ranges = vec![vec![0.0; self.buckets.len()]; leaf.hand.n()];
             let mut often = 1.0;
@@ -513,9 +508,9 @@ impl Duel {
         self.leaves.iter().zip(brought).map(spot).collect()
     }
 
-    fn bring(&self, at: usize, ranges: [Vec<f32>; 2], walk: Walk, out: &mut [[Vec<f32>; 2]]) {
+    fn bring(&self, at: usize, ranges: [Vec<f32>; 2], out: &mut [[Vec<f32>; 2]]) {
         let (node, buckets, k) = (&self.nodes[at], &*self.buckets, self.buckets.len());
-        let mut took = self.policy(node, walk);
+        let mut took = self.policy(node, Walk::Average);
         for part in took.chunks_mut(k) {
             part.iter_mut()
                 .zip(&ranges[node.actor])
@@ -530,7 +525,7 @@ impl Duel {
                 took[c * k..(c + 1) * k].to_vec()
             };
             match way {
-                Way::On(to) => self.bring(*to, next, walk, out),
+                Way::On(to) => self.bring(*to, next, out),
                 Way::Leaf(leaf) => out[*leaf] = next,
                 Way::Over(_) => {}
             }

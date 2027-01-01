@@ -1,10 +1,13 @@
 //! Makes lessons for a net that values spots from draw 2 on (`solve::lessons`).
 //!
-//!     cargo run --release -p theta-draw --example draw_two_lessons -- FILE PLAYERS OUT HOURS [THREADS] [SEED] [HOW]
+//!     cargo run --release -p theta-draw --example draw_two_lessons -- FILE PLAYERS OUT HOURS [THREADS] [SEED] [HOW] [NET]
 //!
 //! HOW: `processor` solves each to 0.2% of the pot, `card` (feature `gpu-cubecl`) 200 passes of 128 side by side, `open`
 //! leaves them to `scripts/badugi/draw_two_gpu.py`. `check` makes none: it holds the card to the processor on spots like
 //! those it is to solve, and fails where they differ. Run it on every sort of card before `card`.
+//!
+//! With NET, a net already trained, the spots are not made up: they are those the net is asked about while draw 1 is
+//! solved with it.
 //!
 //! OUT grows by one record a lesson, all little-endian `f32`: the pot in big bets, what a perfect opponent still wins,
 //! and then the two ranges and the two rows of values, each of BUCKETS numbers, the first to act first. OUT.json says what
@@ -20,7 +23,7 @@ use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use theta_draw::hands::draw_value::Rng;
-use theta_draw::solve::lessons::{question, tables, Lesson, Question};
+use theta_draw::solve::lessons::{question, tables, Asker, Lesson, Question};
 #[cfg(feature = "gpu-cubecl")]
 use theta_draw::solve::table::CardGrade;
 use theta_draw::solve::table::{TableSpec, TableStrategy};
@@ -54,6 +57,7 @@ fn bytes(x: &Lesson) -> Vec<u8> {
 /// Spots, none of them twice, until `end` or until nobody takes them.
 fn ask(
     s: &TableStrategy,
+    asker: Option<&Asker>,
     seed: u64,
     next: &AtomicU64,
     seen: &Mutex<HashSet<u64>>,
@@ -63,13 +67,22 @@ fn ask(
     while Instant::now() < end {
         let n = next.fetch_add(1, Ordering::Relaxed);
         let mut rng = Rng::new(seed.wrapping_mul(1 << 40) + n);
-        let x = match question(s, &mut rng) {
-            Ok(Some(x)) if seen.lock().expect("the spots so far").insert(x.print()) => Ok(x),
-            Ok(_) => continue,
-            Err(e) => Err(format!("spot {n}: {e}")),
+        let some = match asker {
+            Some(asker) => asker.questions(&mut rng),
+            None => question(s, &mut rng).map(|x| x.into_iter().collect()),
         };
-        if to.send(x).is_err() {
-            return;
+        let some: Vec<Result<Question, String>> = match some {
+            Ok(some) => some.into_iter().map(Ok).collect(),
+            Err(e) => vec![Err(format!("spot {n}: {e}"))],
+        };
+        for x in some {
+            let new = |x: &Question| seen.lock().expect("the spots so far").insert(x.print());
+            if x.as_ref().is_ok_and(|x| !new(x)) {
+                continue;
+            }
+            if to.send(x).is_err() {
+                return;
+            }
         }
     }
 }
@@ -136,7 +149,7 @@ fn main() -> Result<(), Failure> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, out, hours, rest @ ..] = &args[..] else {
         eprintln!(
-            "draw_two_lessons FILE PLAYERS OUT HOURS [THREADS] [SEED] [processor | card | open | check]"
+            "draw_two_lessons FILE PLAYERS OUT HOURS [THREADS] [SEED] [processor | card | open | check] [NET]"
         );
         std::process::exit(2);
     };
@@ -153,13 +166,15 @@ fn main() -> Result<(), Failure> {
         "open" => How::Open,
         _ => return Err(format!("{word}: processor, card, open or check").into()),
     };
+    let asker = rest.get(3).map(|net| Asker::new(&s, Path::new(net)));
+    let asker = asker.transpose()?;
     let end = Instant::now() + Duration::from_secs_f64(3600.0 * hours.parse::<f64>()?);
     let mut to = std::io::BufWriter::new(std::fs::File::create_new(out)?);
     let t = tables(&s);
     let about = format!(
         concat!(
             r#"{{"buckets":{},"factors":{},"buckets_print":"{:016x}","made_by":"draw_two_lessons","solved":"{}","#,
-            r#""processor_target":{},"card_passes":{},"from_passes":{},"seed":{},"description":{}}}"#,
+            r#""processor_target":{},"card_passes":{},"asked_by_a_net":{},"from_passes":{},"seed":{},"description":{}}}"#,
             "\n"
         ),
         s.hand_groups(),
@@ -168,6 +183,7 @@ fn main() -> Result<(), Failure> {
         word,
         TARGET,
         ON_CARD.0,
+        asker.is_some(),
         s.passes(),
         seed,
         s.spec().describe()
@@ -228,7 +244,9 @@ fn main() -> Result<(), Failure> {
     std::thread::scope(|sc| -> Result<(), Failure> {
         for _ in 0..askers {
             let asks = asks.clone();
-            sc.spawn(|| ask(&s, seed, &next, &seen, end, asks));
+            sc.spawn(|| {
+                resources::as_worker(|| ask(&s, asker.as_ref(), seed, &next, &seen, end, asks))
+            });
         }
         drop(asks);
         for _ in 0..solvers {

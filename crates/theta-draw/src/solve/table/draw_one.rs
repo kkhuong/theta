@@ -1,5 +1,6 @@
 //! Solves draw 1 between two players who are never all in, its betting and its draw. What follows is not played: a net
-//! says what each spot after draw 2 is worth, for the ranges that come there in this pass.
+//! says what each spot after draw 2 is worth, for the ranges that come there by the average play so far. Asked for the
+//! play of each pass instead, the answers jump about and the solve stops far from the end (README.md, draw 1 with a net).
 //!
 //! How good that is, only solving those spots shows ([`super::super::draw_one`]).
 
@@ -23,18 +24,32 @@ impl DrawOne {
         net: &Net,
         passes: u32,
     ) -> Result<DrawOne, SolveError> {
+        Self::watched(spec, at, net, passes, |_, _| ())
+    }
+
+    /// The same, and `see` is shown the spots after draw 2 as the net is first asked about them in each pass.
+    pub fn watched(
+        spec: &TableSpec,
+        at: &Place,
+        net: &Net,
+        passes: u32,
+        mut see: impl FnMut(u32, &[(f32, Place)]),
+    ) -> Result<DrawOne, SolveError> {
         if !spec.never_all_in() {
             return Err(SolveError::StacksCount);
         }
         let mut duel = Duel::laid_until(spec, at, Street::Draw1)?;
         // Who acts first here does so after the draw too, unless this is not the start of the round.
         let first = |x: &(f32, Place)| x.1.hand.actor() == at.hand.actor();
-        if at.hand.street() != Street::Draw1 || !duel.arrivals(true).iter().all(first) {
+        if at.hand.street() != Street::Draw1 || !duel.arrivals().iter().all(first) {
             return Err(SolveError::NotADecision);
         }
         for pass in 1..=passes {
             for p in 0..2 {
-                let spots = duel.arrivals(false);
+                let spots = duel.arrivals();
+                if p == 0 {
+                    see(pass, &spots);
+                }
                 let asked: Result<Vec<_>, _> = spots.iter().map(|x| x.1.asked()).collect();
                 duel.know(net.answers(&asked?));
                 duel.learn(p, pass);
@@ -45,7 +60,7 @@ impl DrawOne {
 
     /// The spots after draw 2 this strategy leads to, and how often.
     pub fn arrivals(&self) -> Vec<(f32, Place)> {
-        self.duel.arrivals(true)
+        self.duel.arrivals()
     }
 
     /// What a perfect opponent wins on average by leaving this strategy in draw 1, in chips, when the spots after draw 2
