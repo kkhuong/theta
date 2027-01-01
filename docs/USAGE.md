@@ -2727,7 +2727,8 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   `(iteration limit reached before the target 0.5 % for each player)`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
-  average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
+  average value of a chip: an approximation that says the size); of a sampled hand it is an estimate from
+  new deals (docs/reference/quality.md).
 - **Exact:** the same call in Default mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
   the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;

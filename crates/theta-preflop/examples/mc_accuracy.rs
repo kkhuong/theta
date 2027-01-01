@@ -36,14 +36,14 @@ fn main() {
         return by_deals(&a[1], number(2, 1_000_000));
     }
     let (solve, measure, seed) = (number(1, 1_000_000), number(2, 30_000), number(3, 1));
-    let Spot { setup, model, rules, pot } = spot(&a[0]);
-    let n = setup.players();
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
+    let of = spot(&a[0]);
+    let threads = threads();
     let started = std::time::Instant::now();
-    mc.run_parallel(solve, threads, seed);
+    let mc = of.solved(solve, seed, MAX_ACTIVE);
     let solved = started.elapsed().as_secs_f64();
-    let mut exact = Solver::with_rules(setup, model, 3, AlgorithmKind::FictitiousPlay, &rules, CheckRules::app(false)).unwrap();
+    let Spot { setup, model, rules, pot } = of;
+    let n = setup.players();
+    let mut exact = Solver::with_rules(setup, model, MAX_ACTIVE, AlgorithmKind::FictitiousPlay, &rules, CheckRules::app(false)).unwrap();
     let places = rare::exact_decisions(&exact);
     for node in &mc.nodes {
         let NodeKind::Decision(d) = &node.kind else { continue };
@@ -67,6 +67,21 @@ struct Spot {
     rules: TreeRules,
     /// The blinds and the ante, in the unit of the EVs (chips; amounts are hundredths of them).
     pot: f64,
+}
+
+/// Players in a pot at most, where nothing else is measured.
+const MAX_ACTIVE: usize = 3;
+
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}
+
+impl Spot {
+    fn solved(&self, deals: u64, seed: u64, max_active: usize) -> McSolver {
+        let mut mc = McSolver::new(self.setup.clone(), self.model.clone(), max_active, &self.rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
+        mc.run_parallel(deals, threads(), seed);
+        mc
+    }
 }
 
 fn spot(name: &str) -> Spot {
@@ -149,13 +164,9 @@ fn apart(now: &Seen, best: &Seen) -> [f64; 6] {
 
 /// One line for each hand at each common decision: how many of the deals were its own, and what the action it takes most costs it in truth.
 fn hands(name: &str, reference: u64) {
-    let Spot { setup, model, rules, pot } = spot(name);
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let solved = |deals: u64, seed: u64| {
-        let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
-        mc.run_parallel(deals, threads, seed);
-        mc
-    };
+    let of = spot(name);
+    let (pot, threads) = (of.pot, threads());
+    let solved = |deals: u64, seed: u64| of.solved(deals, seed, MAX_ACTIVE);
     let best = seen(&solved(reference, 99), pot);
     for deals in [300_000, 1_000_000, 3_000_000, 10_000_000] {
         let mc = solved(deals, 1);
@@ -183,11 +194,9 @@ fn hands(name: &str, reference: u64) {
 }
 
 fn by_deals(name: &str, solve: u64) {
-    let Spot { setup, model, rules, pot } = spot(name);
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let players = setup.players();
-    let mut mc = McSolver::new(setup, model, players, &rules, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap();
-    mc.run_parallel(solve, threads, 1);
+    let of = spot(name);
+    let (pot, threads, players) = (of.pot, threads(), of.setup.players());
+    let mc = of.solved(solve, 1, players);
     println!("spot\tsolve_deals\tmeasure_deals\tseconds\tplayer\tat_least\terror\tat_most");
     for deals in [2_000, 5_000, 20_000, 100_000, 500_000] {
         let started = std::time::Instant::now();
@@ -201,13 +210,11 @@ fn by_deals(name: &str, solve: u64) {
 }
 
 fn moves(name: &str, reference: u64) {
-    let Spot { setup, model, rules, pot } = spot(name);
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let of = spot(name);
+    let (pot, threads) = (of.pot, threads());
     let solved = |deals: u64, seed: u64| {
-        let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
         let started = std::time::Instant::now();
-        mc.run_parallel(deals, threads, seed);
-        (mc, started.elapsed().as_secs_f64())
+        (of.solved(deals, seed, MAX_ACTIVE), started.elapsed().as_secs_f64())
     };
     let best = seen(&solved(reference, 99).0, pot);
     println!("spot\tdecisions\tlooked_at\tdeals\tseconds\tmeasure_s\tgain_pct\terror\tat_most\trange_freq_pp\thand_freq_pp\thand_freq_p95\tgap_p50\tgap_p95\tmain_action_wrong_pct\tmoved_pp\tmoved_gap_p95\tunder_visited");

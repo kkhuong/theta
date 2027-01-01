@@ -238,9 +238,7 @@ pub fn accuracy_text(pct: f64) -> String {
 /// `accuracy` = `{exploitability_pct (the average), worst_gain, target_pct, accuracy_of (what the target is held against), reached, stopped_by, text, exact_available, default_from_cache}`
 /// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
-/// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
-/// first action, in the result's unit (chips, bb or the tournament unit of `start_equity`); Monte Carlo has no
-/// exploitability and says so.
+/// worth); `nash` from its `quality` (docs/reference/quality.md), with the largest exploitability of a player in the result's unit where the engine counts it.
 pub fn describe(operation: &str, mode: Mode, source: Source, json: &mut Value, text: &mut String) -> Result<(), String> {
     if !json.is_object() {
         return Ok(());
