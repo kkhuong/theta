@@ -104,14 +104,15 @@ pub mod realization;
 mod ranges;
 mod runouts;
 mod saved;
+pub mod settled;
 mod view;
 
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
-pub use accuracy::{Accuracy, Gain};
+pub use accuracy::{Accuracy, Care, Gain};
 pub use moved::{Learnt, Moved, COMMON};
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
-pub use progress::{Progress, RunControl, TimeLeft};
+pub use progress::{Progress, RunControl, TimeLeft, Until};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
 pub use view::{mean_of_the_solved, or_nothing, saved_updated, NOT_SOLVED};
@@ -1769,10 +1770,12 @@ impl McSolver {
         let mut sums = vec![0.0; n];
         {
             let (index, before) = (WalkIndex::new(&self.nodes), self.learnt_from());
-            for i in before..before + iterations {
+            let mut remember_at = moved::Halves::next_after(before);
+            for dealt in before + 1..=before + iterations {
                 self.iterate(index.as_ref(), &mut worker, &mut sums);
-                if moved::Halves::due(i, i + 1) {
-                    self.remember(i + 1);
+                if dealt == remember_at {
+                    self.remember(dealt);
+                    remember_at = moved::Halves::next_after(dealt);
                 }
             }
         }

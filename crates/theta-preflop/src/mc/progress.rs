@@ -22,10 +22,13 @@
 //! flag there. HRC's progress monitors and thread pools are not ported.
 
 use super::memory::java_fixed;
+use super::settled::{next_look, Look, MIN_DEALS};
 use super::{Convergence, McSolver};
 use crate::jmath;
 use std::collections::VecDeque;
+use crate::interrupt::{self, Watch};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// One estimate of the indicator (`mr`).
@@ -213,13 +216,47 @@ impl TimeLeft {
     }
 }
 
+/// When a sampling run ends, unless it is stopped.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Until {
+    /// After exactly this many deals.
+    Deals(u64),
+    /// When HRC's indicator ([`Convergence`]) is under `target`, or after `most` deals. A new estimate every `interval` deals; with 0, HRC's way: when 15
+    /// seconds have passed since the last one, or 50 times what that one took if that is more.
+    Indicator { target: f64, interval: u64, most: u64 },
+    /// When the hand has settled ([`super::settled`]). Only for the whole tree.
+    Settled,
+}
+
+impl Until {
+    /// Whether it deals a hand at all. (A settled hand that is asked to settle deals none; that is seen when it looks.)
+    pub fn deals(self) -> bool {
+        self.least() > 0
+    }
+
+    /// The deals it is sure to take, or may take under a target: what an estimate of its time goes by.
+    pub fn least(self) -> u64 {
+        match self {
+            Until::Deals(n) | Until::Indicator { most: n, .. } => n,
+            Until::Settled => MIN_DEALS,
+        }
+    }
+
+    fn target(self) -> Option<f64> {
+        match self {
+            Until::Indicator { target, .. } => Some(target),
+            Until::Deals(_) | Until::Settled => None,
+        }
+    }
+}
+
 /// Where a sampling run stands; given to [`RunControl::progress`] between
 /// chunks of deals and once at the end.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
     /// Deals sampled by this run so far.
     pub deals: u64,
-    /// The most this run samples.
+    /// The most this run samples; for one that goes on until the hand has settled, those up to its next look.
     pub total: u64,
     pub elapsed_ms: u64,
     /// The convergence indicator, once there is an estimate (runs with a target).
@@ -238,6 +275,8 @@ pub struct Progress {
     pub deals_per_second: f64,
     /// HRC's status line for a run with a target; empty otherwise.
     pub status: String,
+    /// What the last look found, for a run that goes on until the hand has settled; None before the first.
+    pub look: Option<Look>,
     /// The run has ended: target reached, all deals sampled, or stopped.
     pub done: bool,
     /// It was stopped by the cancel flag.
@@ -249,11 +288,13 @@ pub struct Progress {
 pub struct RunControl<'a> {
     /// Looked at between chunks of deals: once set, the run ends and the
     /// solver keeps everything sampled so far.
-    pub cancel: Option<&'a AtomicBool>,
+    pub cancel: Option<Arc<AtomicBool>>,
     /// Called between chunks and once at the end, on the calling thread.
     pub progress: Option<&'a mut dyn FnMut(&Progress)>,
     /// Deals per chunk of a run that has no estimate interval; 0 for the default, 25000.
     pub chunk: u64,
+    /// CPU threads a look may take; 0 counts as 1.
+    pub threads: usize,
 }
 
 impl RunControl<'_> {
@@ -263,16 +304,18 @@ impl RunControl<'_> {
     }
 
     fn cancelled(&self) -> bool {
-        self.cancel.is_some_and(|c| c.load(Ordering::Relaxed))
+        self.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed))
     }
 }
 
 /// How a run ended.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunReport {
     pub deals: u64,
     /// The indicator; not a number without a target or an estimate.
     pub ci: f64,
+    /// What the last look found, for a run that went on until the hand had settled.
+    pub look: Option<Look>,
     pub cancelled: bool,
 }
 
@@ -280,123 +323,163 @@ fn clock_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_millis() as i64).max(1)
 }
 
+/// The clock of a run and what it has found, for its reports.
+struct Run {
+    until: Until,
+    /// The deals the hand had before.
+    learnt_before: u64,
+    started: Instant,
+    start_ms: i64,
+    /// Deals so far, and up to where they go as far as is known.
+    dealt: u64,
+    total: u64,
+    /// HRC's bookkeeping, for a run with a target.
+    time_left: TimeLeft,
+    look: Option<Look>,
+}
+
 impl McSolver {
-    /// Samples up to `total` deals in chunks, until the convergence
-    /// indicator of the tree below `root` is under `target` if there is
-    /// one (HRC: "MC-CFR [Target CI < x]"), or `control` says stop.
-    /// `step(solver, deals, chunk)` does the sampling of one chunk; its error
-    /// ends the run (the chunks before it stay).
+    /// Samples in chunks until `until` says it is enough or `control` says stop. The tree below `root` is the one HRC's indicator watches.
+    /// `step(solver, deals, chunk)` does the sampling of one chunk; its error ends the run (the chunks before it stay).
     ///
-    /// With a target a new estimate of the indicator is made every
-    /// `interval` deals; with 0, HRC's way: when 15 seconds have passed
-    /// since the last one, or 50 times what that one took if that is more.
-    /// Without a target and with nobody watching, all deals are one chunk.
+    /// With a number of deals and nobody watching, all deals are one chunk. Until the hand has settled the chunks end where it looks.
     pub fn sample_until(
         &mut self,
         root: usize,
-        total: u64,
-        target: Option<f64>,
-        interval: u64,
+        until: Until,
         step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
         control: &mut RunControl,
     ) -> Result<RunReport, String> {
+        if until == Until::Settled && (root != 0 || self.nodes[0].decision().is_none_or(|d| d.street > 0)) {
+            return Err("only a whole hand that begins before the flop is dealt until it has settled: give a number of deals".into());
+        }
         // HRC takes its first snapshot when the run is set up.
-        let mut convergence = target.map(|_| Convergence::new(self, root));
-        let reached = |c: &Option<Convergence>| matches!((c, target), (Some(c), Some(t)) if c.reached(t));
-        let chunk = match (interval, control.chunk) {
-            (i, _) if i > 0 && target.is_some() => i,
-            (_, 0) => 25_000,
-            (_, c) => c,
-        };
-        let started = Instant::now();
+        let mut convergence = until.target().map(|_| Convergence::new(self, root));
+        let reached = |c: &Option<Convergence>| matches!((c, until.target()), (Some(c), Some(t)) if c.reached(t));
         let start_ms = clock_ms();
-        let mut time_left = TimeLeft::new(start_ms);
-        let (mut done, mut chunks) = (0u64, 0u64);
-        let mut since = Instant::now();
-        let mut gap_ms = 15_000u128;
+        let mut run = Run { until, learnt_before: self.learnt_from(), started: Instant::now(), start_ms, dealt: 0, total: 0, time_left: TimeLeft::new(start_ms), look: None };
         let mut cancelled = false;
-        while done < total && !reached(&convergence) {
+        match until {
+            Until::Deals(n) | Until::Indicator { most: n, .. } => run.total = n,
+            // (A hand may have settled before: in its file, or in the run before.)
+            Until::Settled => cancelled = !self.look_in(&mut run, control)?,
+        }
+        let chunk = match until {
+            Until::Indicator { interval, .. } if interval > 0 => interval,
+            Until::Deals(n) if !control.active() => n,
+            _ if control.chunk == 0 => 25_000,
+            _ => control.chunk,
+        };
+        let (mut chunks, mut since, mut gap_ms) = (0u64, Instant::now(), 15_000u128);
+        while !cancelled && run.dealt < run.total && !reached(&convergence) {
             if control.cancelled() {
                 cancelled = true;
                 break;
             }
-            let deals = if target.is_some() || control.active() { chunk.min(total - done) } else { total - done };
+            let deals = chunk.min(run.total - run.dealt);
             step(self, deals, chunks)?;
-            done += deals;
+            run.dealt += deals;
             chunks += 1;
-            if let (Some(c), Some(t)) = (&mut convergence, target) {
+            if let (Some(c), Until::Indicator { target, interval, .. }) = (&mut convergence, until) {
                 if interval > 0 || since.elapsed().as_millis() >= gap_ms {
                     let begun = Instant::now();
                     let before = c.estimates();
                     c.update(self);
-                    let now = clock_ms();
-                    time_left.update(t, now, done as i64, (c.estimates() > before).then_some(c.ci));
+                    run.time_left.update(target, clock_ms(), run.dealt as i64, (c.estimates() > before).then_some(c.ci));
                     gap_ms = 15_000.max(begun.elapsed().as_millis() * 50);
                     since = Instant::now();
                 }
             }
-            if done < total && !reached(&convergence) {
-                report(control, &time_left, target, done, total, started, start_ms, false, false);
+            if until == Until::Settled && run.dealt == run.total {
+                cancelled = !self.look_in(&mut run, control)?;
+            }
+            if !cancelled && run.dealt < run.total && !reached(&convergence) {
+                run.report(control, None);
             }
         }
         if let Some(c) = &mut convergence {
             if c.ci.is_nan() {
                 c.update(self);
-                time_left.ci = c.ci;
+                run.time_left.ci = c.ci;
             }
         }
-        report(control, &time_left, target, done, total, started, start_ms, true, cancelled);
-        Ok(RunReport { deals: done, ci: convergence.map_or(f64::NAN, |c| c.ci), cancelled })
+        run.report(control, Some(cancelled));
+        Ok(RunReport { deals: run.dealt, ci: convergence.map_or(f64::NAN, |c| c.ci), look: run.look, cancelled })
+    }
+
+    /// Looks whether the hand has settled; if not, the run goes on to the next look. False: it was stopped meanwhile.
+    fn look_in(&mut self, run: &mut Run, control: &RunControl) -> Result<bool, String> {
+        let learnt = self.learnt_from();
+        // (Too few hands: whatever a look would find, the run goes on.)
+        if learnt >= MIN_DEALS {
+            // (A look takes seconds on a large table: it must see a stop too.)
+            let before = interrupt::set(control.cancel.clone().map(|stop| Watch { stop, phase: None }));
+            let look = self.look(control.threads.max(1));
+            interrupt::set(before);
+            run.look = match look {
+                Ok(look) => look,
+                Err(_) if control.cancelled() => return Ok(false),
+                Err(e) => return Err(e),
+            };
+            // (A hand that cannot be measured never settles: it ends here and says that nothing is measured.)
+            if run.look.as_ref().is_none_or(Look::settled) {
+                return Ok(true);
+            }
+        }
+        run.total = run.dealt + next_look(learnt) - learnt;
+        Ok(true)
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn report(
-    control: &mut RunControl,
-    time_left: &TimeLeft,
-    target: Option<f64>,
-    deals: u64,
-    total: u64,
-    started: Instant,
-    start_ms: i64,
-    done: bool,
-    cancelled: bool,
-) {
-    let Some(progress) = control.progress.as_mut() else { return };
-    let now = clock_ms();
-    let elapsed_ms = started.elapsed().as_millis() as u64;
-    let overall = if elapsed_ms > 0 { deals as f64 * 1000.0 / elapsed_ms as f64 } else { 0.0 };
-    let state = match target {
-        Some(_) => Progress {
-            deals,
-            total,
-            elapsed_ms,
-            ci: (!time_left.ci.is_nan()).then_some(time_left.ci),
-            target_ci: target,
-            fraction: time_left.fraction(),
-            time_left_ms: time_left.time_left_ms(now).map(|ms| ms.max(0) as u64),
-            eta: time_left.eta_text(now),
-            deals_per_second: if time_left.rate * 1000.0 > 0.0 { time_left.rate * 1000.0 } else { overall },
-            status: time_left.status(now, deals as i64, start_ms),
-            done,
-            cancelled,
-        },
-        None => Progress {
-            deals,
-            total,
+impl Run {
+    /// Tells who watches where the run stands. `ended`: it is over, and whether it was stopped.
+    fn report(&self, control: &mut RunControl, ended: Option<bool>) {
+        let Some(progress) = control.progress.as_mut() else { return };
+        let now = clock_ms();
+        let elapsed_ms = self.started.elapsed().as_millis() as u64;
+        let overall = if elapsed_ms > 0 { self.dealt as f64 * 1000.0 / elapsed_ms as f64 } else { 0.0 };
+        let share = |of: u64| if of > 0 { self.dealt as f64 / of as f64 } else { 1.0 };
+        let state = Progress {
+            deals: self.dealt,
+            total: self.total,
             elapsed_ms,
             ci: None,
             target_ci: None,
-            fraction: if total > 0 { deals as f64 / total as f64 } else { 1.0 },
+            fraction: share(self.total),
             time_left_ms: None,
             eta: String::new(),
             deals_per_second: overall,
             status: String::new(),
-            done,
-            cancelled,
-        },
-    };
-    progress(&state);
+            look: self.look.clone(),
+            done: ended.is_some(),
+            cancelled: ended == Some(true),
+        };
+        let t = &self.time_left;
+        progress(&match self.until {
+            Until::Deals(_) => state,
+            Until::Indicator { target, .. } => Progress {
+                ci: (!t.ci.is_nan()).then_some(t.ci),
+                target_ci: Some(target),
+                fraction: t.fraction(),
+                time_left_ms: t.time_left_ms(now).map(|ms| ms.max(0) as u64),
+                eta: t.eta_text(now),
+                deals_per_second: if t.rate * 1000.0 > 0.0 { t.rate * 1000.0 } else { overall },
+                status: t.status(now, self.dealt as i64, self.start_ms),
+                ..state
+            },
+            Until::Settled => {
+                // (Where it should have settled by what is known; before the first look that is the first look, the earliest there is.)
+                let learnt = self.learnt_before + self.dealt;
+                let expected = self.look.as_ref().map_or_else(|| next_look(learnt), |l| l.expected_deals().max(next_look(learnt)));
+                let more = if ended == Some(false) { 0 } else { expected - learnt };
+                Progress {
+                    fraction: share(self.dealt + more),
+                    time_left_ms: (overall > 0.0 && ended.is_none()).then(|| (more as f64 / overall * 1000.0) as u64),
+                    ..state
+                }
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -419,6 +502,46 @@ mod tests {
         t.update(2.0, 61_000, 400_000, Some(50.0));
         assert_eq!(t.eta_ms, -1);
         assert_eq!(t.eta_text(61_000), "");
+    }
+
+    /// A hand of two players whose first decision counts the deals it is told of, without dealing them: nobody learns anything, so it never settles.
+    fn counted_only(until_stopped_at: u64) -> (RunReport, Vec<(u64, u64, bool)>) {
+        let setup = crate::betting::HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0);
+        let model = crate::nash::EquityModel::ChipEv { rake: None };
+        let mut mc = McSolver::new(setup, model, 2, &crate::tree::TreeRules::PushFold, super::super::Sampling::Pruned, super::super::Rng::for_worker(1, 0)).unwrap();
+        let stop = Arc::new(AtomicBool::new(until_stopped_at == 0));
+        let mut told = vec![];
+        let mut tell = |p: &Progress| {
+            told.push((p.deals, p.total, p.look.is_some()));
+            stop.store(p.deals >= until_stopped_at, Ordering::Relaxed);
+        };
+        let step = |mc: &mut McSolver, deals: u64, _: u64| {
+            mc.nodes[0].decision().unwrap().store.visits.fetch_add(deals, Ordering::Relaxed);
+            mc.accuracy = None;
+            Ok(())
+        };
+        if until_stopped_at == 0 {
+            step(&mut mc, MIN_DEALS, 0).unwrap();
+        }
+        let mut control = RunControl { cancel: Some(stop.clone()), progress: Some(&mut tell), chunk: MIN_DEALS / 2, threads: 1 };
+        let report = mc.sample_until(0, Until::Settled, &step, &mut control).unwrap();
+        (report, told)
+    }
+
+    #[test]
+    fn a_hand_that_does_not_settle_goes_on_to_the_next_doubling_until_it_is_stopped() {
+        let (report, told) = counted_only(3 * MIN_DEALS);
+        assert_eq!((report.deals, report.cancelled), (3 * MIN_DEALS, true));
+        assert!(!report.look.unwrap().settled());
+        let ends: Vec<u64> = told.iter().map(|t| t.1 / MIN_DEALS).collect();
+        assert_eq!(ends, [1, 2, 2, 4, 4, 4, 4], "{told:?}");
+        assert_eq!(told.iter().map(|t| t.2).collect::<Vec<_>>(), [false, true, true, true, true, true, true]);
+    }
+
+    #[test]
+    fn a_stop_is_seen_while_it_looks() {
+        let (report, _) = counted_only(0);
+        assert_eq!((report.deals, report.cancelled, report.look), (0, true, None));
     }
 
     #[test]

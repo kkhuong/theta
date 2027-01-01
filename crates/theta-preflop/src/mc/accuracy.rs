@@ -18,6 +18,7 @@
 //! What it does not see: play after the flop of a hand with betting there. Only the decisions of the street the hand begins on are played otherwise; later
 //! ones are as the solve has them. Nor whether the values at the ends (check-down, flop values, a leaf net, ICM) are right.
 
+use super::settled::{AllSeats, MIN_DEALS};
 use super::*;
 use crate::hands::class_weight;
 use serde::{Deserialize, Serialize};
@@ -57,9 +58,22 @@ pub struct Accuracy {
 
 /// One new deal for each player measures this many the solve learnt from: a few % of its time.
 const SOLVED_PER_DEAL: u64 = 1000;
+/// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]): then about a quarter of its time.
+const SOLVED_PER_DEAL_TO_DECIDE: u64 = 100;
+/// So many times the new deals at each further try.
+const MORE_TO_DECIDE: u64 = 4;
 /// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
 const FEWEST: u64 = 5_000;
 const MOST: u64 = 20_000;
+
+/// How much time a measure may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Care {
+    /// A few % of the solve's time.
+    Quick,
+    /// More new deals where they may tell whether the hand has settled.
+    UntilDecided,
+}
 
 /// What one part of the deals gave: the values summed by place, and the weight they came with.
 type Part = (Vec<f64>, f64);
@@ -112,13 +126,20 @@ struct Walk<'a> {
 
 impl McSolver {
     /// Measures the strategies as they are ([`Self::accuracy`]); none where nothing is learnt yet or a number is none. An error when it was stopped.
-    pub fn measure(&mut self, threads: usize) -> Result<(), String> {
+    pub fn measure(&mut self, threads: usize, care: Care) -> Result<(), String> {
         let learnt = self.learnt_from();
         self.accuracy = None;
         if learnt > 0 {
             // (With betting after the flop a deal shows fewer hands, and the solve itself takes longer.)
-            let deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
-            let gains = self.gains(deals_each, threads, Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure))?;
+            let mut deals_each = if self.plays_on() { MOST } else { (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST) };
+            let seed = Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure);
+            let mut gains = self.gains(deals_each, threads, seed)?;
+            let most = if care == Care::UntilDecided && learnt >= MIN_DEALS { learnt / SOLVED_PER_DEAL_TO_DECIDE } else { deals_each };
+            let big_blind = self.big_blind_value()?;
+            while deals_each < most && AllSeats::of(&gains, big_blind).undecided() {
+                deals_each = (deals_each * MORE_TO_DECIDE).min(most);
+                gains = self.gains(deals_each, threads, seed)?;
+            }
             let whole = gains.iter().all(|g| [g.at_least, g.error, g.at_most].iter().all(|x| x.is_finite()));
             self.accuracy = whole.then(|| Accuracy { learnt_from: learnt, deals_each, gains, decisions: self.learnt() });
         }
@@ -491,7 +512,7 @@ mod tests {
         let (mut mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, 20_000, None);
         let before: Vec<Vec<f64>> = mc.nodes.iter().filter_map(Node::decision).map(Decision::values).collect();
         assert_eq!(mc.gains(4_000, 1, 1).unwrap(), mc.gains(4_000, 4, 1).unwrap());
-        mc.measure(2).unwrap();
+        mc.measure(2, Care::UntilDecided).unwrap();
         assert!(before == mc.nodes.iter().filter_map(Node::decision).map(Decision::values).collect::<Vec<_>>());
         // It is of these strategies: more deals, and it is gone.
         assert_eq!(mc.accuracy.as_ref().unwrap().gains.len(), 2);

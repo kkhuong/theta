@@ -4,17 +4,19 @@
 //! still far from where it ends. Measured against solves of many more deals (results/answer_quality_2027-01-01): the EVs of a hand's two best actions moved
 //! about as far as they were off; how often a range takes an action was off by up to 1.6 times as much.
 //!
-//! The solver remembers its strategies at every power of two of its deals ([`Halves`]), the last two of them. The newest from before the last half is then
-//! from half to a quarter of the deals, so what moved since is given for each doubling: what the last half alone would have moved, whatever the count.
+//! The solver remembers its strategies at [`MIN_DEALS`], its doublings and its halvings ([`Halves`]), the last two of them: where a solve looks whether it
+//! has settled ([`super::settled`]), they are those of half the deals. In between the newest from before the last half is from half to a quarter of the
+//! deals, so what moved since is given for each doubling: what the last half alone would have moved, whatever the count.
 //! Nothing of the deals or of what they teach changes by it.
 
+use super::settled::MIN_DEALS;
 use super::*;
 use crate::hands::class_weight;
 use crate::rare::{line_reach, McLines, RARE};
 use serde::{Deserialize, Serialize};
 
-/// The first time the strategies are remembered, deals.
-const FIRST: u64 = 1 << 12;
+/// The strategies are remembered at [`MIN_DEALS`], at twice and at half of it, and so on, down to this many halvings.
+const HALVINGS: u32 = 12;
 /// A stretch tells how far the strategies move when it began at this share of the deals or before.
 const SHORTEST: f64 = 0.8;
 /// A decision the hand comes to at least this often is a common one.
@@ -29,7 +31,7 @@ struct Was {
     values: Vec<f32>,
 }
 
-/// The strategies at the last two powers of two of the deals.
+/// The strategies at the last two of the times they are remembered ([`Halves::next_after`]).
 #[derive(Default)]
 pub(super) struct Halves {
     kept: Vec<(u64, Vec<Option<Was>>)>,
@@ -40,9 +42,14 @@ impl Halves {
         self.kept.is_empty()
     }
 
+    /// The strategies are remembered next once this many deals are dealt.
+    pub(super) fn next_after(dealt: u64) -> u64 {
+        (0..u64::BITS - MIN_DEALS.ilog2()).map(|doublings| (MIN_DEALS << doublings) >> HALVINGS).find(|&at| at > dealt).unwrap_or(u64::MAX)
+    }
+
     /// Whether the strategies are to be remembered somewhere in the deals after `from`, up to `to`.
     pub(super) fn due(from: u64, to: u64) -> bool {
-        to >= FIRST && from < 1 << to.ilog2()
+        Self::next_after(from) <= to
     }
 
     fn keep(&mut self, dealt: u64, was: Vec<Option<Was>>) {
@@ -89,6 +96,19 @@ pub struct Learnt {
     pub moved: Option<Moved>,
 }
 
+impl super::Accuracy {
+    /// The decisions the hand comes to often ([`COMMON`]).
+    pub fn common(&self) -> impl Iterator<Item = &Learnt> {
+        self.decisions.iter().filter(|d| d.reached >= COMMON)
+    }
+
+    /// The common decision that moved the most, and how far, points. None: of some nobody knows how far it moved.
+    pub fn farthest(&self) -> Option<(&Learnt, f64)> {
+        let moved: Vec<(&Learnt, f64)> = self.common().map(|d| Some((d, d.moved?.points))).collect::<Option<_>>()?;
+        moved.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+}
+
 impl McSolver {
     /// The deals the strategies were learnt from, those before the hand came out of its file too: the first decision counts every one.
     pub(super) fn learnt_from(&self) -> u64 {
@@ -98,7 +118,7 @@ impl McSolver {
     /// Before a run: a hand that has learnt and remembers nothing (out of its file, after a lock) begins here.
     pub(super) fn remember_the_start(&self) {
         let learnt = self.learnt_from();
-        if learnt >= FIRST && self.halves.lock().expect("no panic while it is held").is_empty() {
+        if learnt >= Halves::next_after(0) && self.halves.lock().expect("no panic while it is held").is_empty() {
             self.remember(learnt);
         }
     }
