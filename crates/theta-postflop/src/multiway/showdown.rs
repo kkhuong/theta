@@ -36,11 +36,12 @@
 //! | by class | everybody has more | `four.rs` with `deals.rs` |
 //! | any other (ICM, bounties) | at most `FEW_DEALS` = 1,000 ways to give everybody a hand | `hardly_dealt.rs`, every hand with care |
 //! | any other | more | `four.rs` for the part by class as above, `ordered.rs` for the rest |
-//! | all | then, a hand beside which less than `HARDLY` = 1e-6 of the deals is left | this hand again with `hardly_dealt.rs` |
+//! | all | then, hands beside which less than `HARDLY` = 1e-6 of all triples of hands is left | these again with `hardly_dealt.rs`; many of them: first `likely_hands.rs` |
 //! | all | the tests | `brute`: every deal, the judge |
 
 use crate::multiway::payoff::code_of;
 pub use four::FEW_HANDS;
+pub use ordered::FEW_DEALS;
 
 mod deals;
 mod few_hands;
@@ -49,6 +50,7 @@ mod four;
 mod four_tests;
 mod hardly_dealt;
 mod holdings;
+mod likely_hands;
 mod live;
 mod ordered;
 mod reference;

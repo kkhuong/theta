@@ -10,7 +10,7 @@ use theta_runtime::err;
 use theta_runtime::choice::{self, Choice};
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
-use crate::multiway::showdown::{FEW_HANDS, combo_cards_table, Kind, Route, Terminal};
+use crate::multiway::showdown::{FEW_DEALS, FEW_HANDS, combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
@@ -151,10 +151,13 @@ const SEMI_SCALE: f64 = 0.5;
 const FOUR_SHOWDOWN: f64 = 47.0;
 const FOUR_FLAT: f64 = 15.0;
 /// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): per pair of a hand of the
-/// traverser and an opponent's, and per terminal.
+/// traverser and an opponent's, and per opponents' hand up to `FOUR_GATHERING` of them (the table of gathered pairs: few hands touch little of it).
 const FOUR_PAIR: f64 = 1.3;
-const FOUR_PAIRS_FIXED: f64 = 8_000.0;
-/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it. The estimate is then 0.9 to 2.1 times
+const FOUR_GATHER: f64 = 80.0;
+const FOUR_GATHERING: f64 = 100.0;
+/// Gone through deal by deal instead, where there are few (`showdown::FEW_DEALS`): per deal.
+const FOUR_DEAL: f64 = 1.0;
+/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it. The estimate is then 0.6 to 2.6 times
 /// the measured time (results/four_way_2027-01-01, "The estimate").
 const FOUR_FEW: f64 = 0.35;
 
@@ -264,9 +267,14 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
                 } else if n >= 4 {
                     let showdown = t.active >= 2;
                     let order = !chip && showdown && (t.active >= 3 || folded[trav]);
-                    let few = (0..n).any(|p| p != trav && hands[p].len() <= FEW_HANDS);
-                    total * if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT } * if few { FOUR_FEW } else { 1.0 }
-                        + if order { FOUR_PAIR * nh[trav] * opp + FOUR_PAIRS_FIXED } else { 0.0 }
+                    if order && nh.iter().product::<f64>() <= FEW_DEALS as f64 {
+                        total * FOUR_FLAT + nh.iter().product::<f64>() * FOUR_DEAL
+                    } else {
+                        let few = (0..n).any(|p| p != trav && hands[p].len() <= FEW_HANDS);
+                        let sweep = if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT };
+                        let by_pairs = FOUR_PAIR * nh[trav] * opp + FOUR_GATHER * opp.min(FOUR_GATHERING);
+                        total * sweep * if few { FOUR_FEW } else { 1.0 } + if order { by_pairs } else { 0.0 }
+                    }
                 } else {
                     // `showdown::fast` (chip EV, 2 or 3 players). 0.38 x the 2026-12-14 morning model since
                     // the sparse card rows and the allocation-free walk (measured on turn_srp3 and the

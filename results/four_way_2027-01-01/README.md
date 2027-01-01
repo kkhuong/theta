@@ -47,7 +47,7 @@ last column as about so much.
 | River, wide | 124-175 | 50 | 7.8 s | 0.50 s | 0.40 s | 0.21 s | 1.9x |
 | River, middle | 27-44 | 100 | 0.57 s | 0.25 s | 0.113 s | 0.066 s | 1.7x |
 | River, thin | 6-10 | 200 | 0.15 s | 0.10 s | 0.063 s | 0.054 s | 1.2x |
-| Turn, middle | 30-44 | 20 | 10.7 s | 4.30 s | 1.47 s | 0.79 s | 1.9x |
+| Turn, middle | 30-44 | 20 | 10.7 s | 4.30 s | 1.49 s | 0.79 s | 1.9x |
 | Turn, thin | 6-10 | 50 | 1.4 s | 1.15 s | 0.46 s | 0.25 s | 1.8x |
 | River, middle, ICM | 27-44 | 20 | 6.8 s | 0.139 s | 0.092 s | 0.060 s | 1.5x |
 
@@ -78,6 +78,25 @@ Under ICM and bounties, ends with few ways to give everybody a hand are gone thr
 | 10 | 0.328 | 0.262 | 0.257 | 0.279 | 0.292 | 0.324 | 0.324 |
 | 14 | 0.649 | 0.553 | 0.503 | 0.513 | 0.532 | 0.646 | 0.705 |
 
+### Likely hands that block each other
+
+River Ks 9d 4c 2h 8d, chips, `spots/kings_*.json`: each player two combos of KK with the weight 1 (KhKc and KhKd, KhKc and KcKd, KhKd and KdKc, KhKc and KdKc), all other hands hardly ever. Seconds for
+the iterations, 4 threads; "one by one": every such hand counted with care.
+
+| Hands | Weight of the others | Iterations | Main | One by one | With the likely hands apart |
+|---|---|---|---|---|---|
+| 86-104 | 1e-7 | 2 | 0.128 | 3.80 | 0.065 |
+| 46-64 | 1e-5 | 5 | 0.063 | 0.64 | 0.042 |
+| 352-558 | 1e-7 | 1 | 3.65 | over 60 | 0.128 |
+
+How many steps with care are allowed before the likely hands are taken apart, seconds:
+
+| Hands | 300 | 1,000 | 3,000 | 10,000 |
+|---|---|---|---|---|
+| 86-104 | 0.073 | 0.069 | 0.060 | 0.081 |
+| 46-64 | 0.042 | 0.043 | 0.040 | 0.071 |
+| 352-558 | 0.134 | 0.122 | 0.124 | 0.121 |
+
 ### The estimate
 
 CPU seconds an iteration, estimated before the solve and measured (10 iterations, one thread). Later iterations are quicker than the first, as hands drop out; turns gain most.
@@ -92,6 +111,14 @@ CPU seconds an iteration, estimated before the solve and measured (10 iterations
 | Turn, thin | 0.101 | 0.048 | 2.1x |
 | Turn, middle | 0.446 | 0.272 | 1.6x |
 | Turn, narrow | 0.489 | 0.353 | 1.4x |
+| ICM, flop, 3 hands each | 0.197 | 0.219 | 0.9x |
+| ICM, river, 3 / 7 / 14 hands each | 0.0006 / 0.0044 / 0.0095 | 0.0010 / 0.0039 / 0.0089 | 0.6x / 1.1x / 1.1x |
+| ICM, river, middle | 0.016 | 0.015 | 1.1x |
+| ICM, river, wide (124-175) | 0.157 | 0.211 | 0.7x |
+| ICM, turn, thin | 0.50 | 0.195 | 2.6x |
+| ICM, turn, middle | 2.81 | 1.41 | 2.0x |
+
+(ICM: 4 iterations.)
 
 ## Cores
 

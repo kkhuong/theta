@@ -2,6 +2,7 @@
 //! that `route` picks. Random ends of a hand (who folded, who is all-in for less), pots down to a few units so that odd
 //! chips weigh, rake, boards that tie many hands, ranges that block each other, folded players' cards.
 
+use super::hardly_dealt::{Extra, FEW_STEPS};
 use super::tests::rng;
 use super::*;
 use crate::multiway::payoff::{Before, EndValue, HandEnd, PayoffModel, RakeRule};
@@ -131,9 +132,7 @@ fn judge(
             .iter()
             .map(|h| {
                 h.iter()
-                    .map(|_| {
-                        pick(&mut s, &small[..]) * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32)
-                    })
+                    .map(|_| pick(&mut s, small) * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32))
                     .collect()
             })
             .collect();
@@ -170,29 +169,31 @@ fn judge(
                 ..t
             }
             .brute_values(|h, v| scale[h] = v * size);
-            let by_class = match t.route(Kind::Fast) {
+            match t.route(Kind::Fast) {
                 Route::Four { u } => {
-                    // Both ways, whatever the number of hands.
-                    let mut many = got.clone();
-                    for (few_hands, out) in [(usize::MAX, &mut got), (0, &mut many)] {
-                        let (mut values, mut left) = (vec![], vec![]);
-                        t.count_by_class(&u, few_hands, &mut values, &mut left);
-                        t.finish(&mut values, &left, |h, v| out[h] = v);
+                    // Both ways, whatever the number of hands; each with the likely hands taken out even where few steps would do.
+                    for few_hands in [usize::MAX, 0] {
+                        for few_steps in [0, FEW_STEPS] {
+                            t.count_exactly(
+                                &|t, values, left| t.count_by_class(&u, few_hands, values, left),
+                                few_steps,
+                                |h, v| got[h] = v,
+                            );
+                            check(&t, true, &got, &want, &scale);
+                        }
                     }
-                    check(&t, true, &many, &want, &scale);
-                    true
                 }
                 Route::Ordered { u } => {
                     // As the solver does it, and by pairs however few the deals.
-                    let mut by_pairs = got.clone();
-                    t.any_four_by_pairs(&u, |h, v| by_pairs[h] = v);
-                    check(&t, false, &by_pairs, &want, &scale);
+                    for few_steps in [0, FEW_STEPS] {
+                        t.any_four_by_pairs(&u, few_steps, |h, v| got[h] = v);
+                        check(&t, false, &got, &want, &scale);
+                    }
                     t.any_four(&u, |h, v| got[h] = v);
-                    false
+                    check(&t, false, &got, &want, &scale);
                 }
                 other => panic!("four players went to {other:?}"),
-            };
-            check(&t, by_class, &got, &want, &scale);
+            }
         }
     }
 }
@@ -293,5 +294,118 @@ fn four_players_with_bunching_weights() {
                 }
             },
         );
+    }
+}
+
+/// Kings nearly always, and no two opponents can have them at once: every hand of the traverser is hardly dealt. Then not every hand may
+/// be counted with care, which takes the third power of the ranges: a few quick counts must do.
+#[test]
+fn likely_hands_that_block_each_other_take_a_few_quick_counts() {
+    let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
+    let combo = |a: &str, b: &str| combo_table()[card(a) as usize][card(b) as usize];
+    let board = crate::cards::parse_board("Ks9d4c2h8d").unwrap();
+    let mask = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let (strength, n_strength) = crate::multiway::solver::river_strengths(&board);
+    let cards = combo_cards_table();
+    let kings = [
+        ["KhKc", "KhKd"],
+        ["KhKc", "KcKd"],
+        ["KdKc", "KhKd"],
+        ["KdKc", "KhKc"],
+    ]
+    .map(|two| two.map(|hand| combo(&hand[..2], &hand[2..])));
+    let mut s = 0x4b4b_u64;
+    for (rare_hands, weight) in [
+        (24, 1e-7),
+        (95, 1e-7),
+        (55, 1e-5),
+        (if cfg!(miri) { 24 } else { 450 }, 1e-7),
+    ] {
+        let others: Vec<u16> = (0..1326u16)
+            .filter(|&c| {
+                let (low, high) = cards[c as usize];
+                mask & (1 << low | 1 << high) == 0 && !kings.iter().flatten().any(|k| *k == c)
+            })
+            .collect();
+        let hands: Vec<Vec<u16>> = kings
+            .iter()
+            .map(|two| {
+                let rare = (0..rare_hands).map(|_| pick(&mut s, &others));
+                let mut hands: Vec<u16> = two.iter().copied().chain(rare).collect();
+                hands.sort_unstable();
+                hands.dedup();
+                hands
+            })
+            .collect();
+        let reach: Vec<Vec<f32>> = hands
+            .iter()
+            .zip(&kings)
+            .map(|(hands, two)| {
+                hands
+                    .iter()
+                    .map(|c| if two.contains(c) { 1.0 } else { weight })
+                    .collect()
+            })
+            .collect();
+        let reach: Vec<&[f32]> = reach.iter().map(|r| &r[..]).collect();
+        for value in [Arc::new(Chips) as Arc<dyn EndValue>, Arc::new(Prizes)] {
+            let model = PayoffModel::new(
+                value,
+                (0..PLAYERS).collect(),
+                vec![60; PLAYERS],
+                40,
+                Before::default(),
+                None,
+                1,
+            )
+            .unwrap();
+            let folded = vec![false; PLAYERS];
+            let end = EndKey {
+                invested: vec![20; PLAYERS],
+                folded: folded.clone(),
+            };
+            let table = model.table(&end, &mut Default::default()).unwrap();
+            for trav in 0..PLAYERS {
+                let t = Terminal {
+                    trav,
+                    hands: &hands,
+                    strength: &strength,
+                    n_strength,
+                    reach: &reach,
+                    table: &table,
+                    folded: &folded,
+                    board: mask,
+                    order: None,
+                };
+                let mut got = vec![0.0; hands[trav].len()];
+                // At most two of his hands are left to count with care.
+                let most_hands = hands.iter().map(Vec::len).max().unwrap();
+                let two_hands = 2 * most_hands * most_hands;
+                let extra: Extra = match t.route(Kind::Fast) {
+                    Route::Four { u } => t.count_exactly(
+                        &|t, values, left| t.count_by_class(&u, four::FEW_HANDS, values, left),
+                        FEW_STEPS,
+                        |h, v| got[h] = v,
+                    ),
+                    Route::Ordered { u } => t.any_four_by_pairs(&u, FEW_STEPS, |h, v| got[h] = v),
+                    other => panic!("four players went to {other:?}"),
+                };
+                assert!(
+                    extra.steps <= two_hands && extra.quick_counts <= 16,
+                    "{rare_hands} rare hands: {extra:?}"
+                );
+                // (Every hand with care: 450 hands a player would take minutes.)
+                if rare_hands < 100 {
+                    let (mut want, mut left) = (vec![0.0; got.len()], vec![0.0; got.len()]);
+                    t.count_with_care(|_| true, &mut want);
+                    let ones = vec![1.0; table.len()];
+                    Terminal { table: &ones, ..t }.count_with_care(|_| true, &mut left);
+                    let largest = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
+                    for ((g, w), left) in got.iter().zip(&want).zip(&left) {
+                        assert!((g - w).abs() <= WITHIN * largest * left, "{g} against {w}");
+                    }
+                }
+            }
+        }
     }
 }

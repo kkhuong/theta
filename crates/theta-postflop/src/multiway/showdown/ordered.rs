@@ -19,7 +19,7 @@
 //! crates/solver/src/multiway4/ordered.rs).
 
 use super::four::{ByClass, FEW_HANDS, OPPONENTS};
-use super::hardly_dealt::with_sums;
+use super::hardly_dealt::{with_sums, Extra, FEW_STEPS};
 use super::live::{cards_held, cards_of, LiveHand, CARDS};
 use super::{combo_table, compare, Terminal, SAME, STRONGER, WEAKER};
 use crate::simd::v::{add, mul, sub, V};
@@ -283,7 +283,7 @@ impl GatheredPairs {
 
 /// With at most this many ways to give each player a hand, the deals are gone through (`count_with_care`): quicker than to prepare
 /// sweeps (measured: results/four_way_2027-01-01, "Few deals").
-const FEW_DEALS: usize = 1_000;
+pub const FEW_DEALS: usize = 1_000;
 
 /// How the traverser's hand and his partner's compare, for a hand at the sweep's group and one still to come.
 fn nearer(way: Way) -> usize {
@@ -317,7 +317,8 @@ impl Terminal<'_> {
     /// Any payoff: by pairs, or deal by deal where there are few.
     pub(super) fn any_four(&self, u: &ByClass, mut emit: impl FnMut(usize, f64)) {
         if !self.deals_at_most(FEW_DEALS) {
-            return self.any_four_by_pairs(u, emit);
+            self.any_four_by_pairs(u, FEW_STEPS, emit);
+            return;
         }
         with_sums(|values, _| {
             values.clear();
@@ -340,12 +341,20 @@ impl Terminal<'_> {
     }
 
     /// The payoff's part by class `u` in one sweep a prize (`four.rs`), and what the payoff is more or less than that by pairs.
-    pub(super) fn any_four_by_pairs(&self, u: &ByClass, emit: impl FnMut(usize, f64)) {
-        with_sums(|values, left| {
-            self.count_by_class(u, FEW_HANDS, values, left);
-            self.add_beyond_class(u, values);
-            self.finish(values, left, emit);
-        });
+    pub(super) fn any_four_by_pairs(
+        &self,
+        u: &ByClass,
+        few_steps: usize,
+        emit: impl FnMut(usize, f64),
+    ) -> Extra {
+        self.count_exactly(
+            &|t, values, left| {
+                t.count_by_class(u, FEW_HANDS, values, left);
+                t.add_beyond_class(u, values);
+            },
+            few_steps,
+            emit,
+        )
     }
 
     /// Adds what the payoff is more or less than `u`, by pairs.

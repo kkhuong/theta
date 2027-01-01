@@ -11,7 +11,7 @@
 
 use super::deals::Deals;
 use super::few_hands::FewHands;
-use super::hardly_dealt::with_sums;
+use super::hardly_dealt::FEW_STEPS;
 use super::live::{AllHands, LiveHand};
 use super::Terminal;
 use std::cell::{OnceCell, RefCell};
@@ -242,10 +242,11 @@ impl Terminal<'_> {
             // He folded without a chip in the pot: nothing to win or lose.
             return (0..self.hands[self.trav].len()).for_each(|h| emit(h, 0.0));
         }
-        with_sums(|values, left| {
-            self.count_by_class(u, FEW_HANDS, values, left);
-            self.finish(values, left, emit);
-        });
+        self.count_exactly(
+            &|t, values, left| t.count_by_class(u, FEW_HANDS, values, left),
+            FEW_STEPS,
+            emit,
+        );
     }
 
     /// By hand of the traverser: the value, and the weight of the deals beside it. `few_hands`: an opponent with at most so many is gone
