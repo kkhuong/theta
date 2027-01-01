@@ -3,21 +3,20 @@
 //! rules of play give (written out here by hand); nobody posts the big blind twice in a row; and players the blinds or
 //! the ante put all-in. Blinds 100/50, ante as each test says (from every stack), payouts 50/30/20.
 
-use theta_preflop::betting::{all_in_state, end_states_of, AnteType, Compat, EndState, HandSetup};
+use theta_preflop::betting::{all_in_state, end_states_of, AnteType, EndState, HandSetup};
 use theta_preflop::equity::bustout_payouts;
 use theta_preflop::fgs::Calculator;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
 const PAYOUTS: [f64; 3] = [50.0, 30.0, 20.0];
 
-fn setup(stacks: &[i64], ante: i64, moving: bool, compat: Compat) -> HandSetup {
+fn setup(stacks: &[i64], ante: i64, moving: bool) -> HandSetup {
     let mut s = HandSetup::new(
         stacks.iter().map(|s| s * 100).collect(),
         10_000,
         5_000,
         ante * 100,
-    )
-    .with_compat(compat);
+    );
     s.moving_button = moving;
     s
 }
@@ -170,7 +169,7 @@ fn the_next_hand_is_seated_by_the_rules() {
                     }),
                 ] {
                     let at = format!("{what}, moving button {moves}, depth {depth}, {bounty:?}");
-                    let setup = setup(start, 10, moves, Compat::Fixed);
+                    let setup = setup(start, 10, moves);
                     let end = ended(end, winner);
                     let got = Valuation::new(fgs(depth, bounty.clone()), &setup)
                         .unwrap()
@@ -219,7 +218,7 @@ fn the_next_hand_is_seated_by_the_rules() {
 /// The test above can fail: any other seating of the same players is worth something else to somebody.
 #[test]
 fn other_seats_are_other_values() {
-    let setup = setup(&[500, 600, 700, 800], 10, false, Compat::Fixed);
+    let setup = setup(&[500, 600, 700, 800], 10, false);
     let calculator = Calculator::new(&setup, PAYOUTS.to_vec(), 1, 1, None).unwrap();
     let value = |seats: [usize; 3], skip: bool| {
         let stacks = [130_000, 60_000, 70_000];
@@ -238,39 +237,24 @@ fn other_seats_are_other_values() {
     }
 }
 
-/// HRC seats two players left by a moving button from the two blinds as they were: the big blind posts again. HRC mode
-/// keeps that, the default does not (docs/reference/hrc-differences.md).
+/// HRC seats two players left by a moving button from the two blinds as they were: the big blind posts again. Here
+/// the two change places (docs/reference/hrc-differences.md).
 #[test]
-fn hrc_mode_keeps_hrcs_heads_up_seats() {
+fn two_players_left_change_places() {
     let end = ended(&[0, 600, 1200], 2);
-    let value = |compat: Compat, moving: bool| {
-        let setup = setup(&[500, 600, 700], 0, moving, compat);
+    for moving in [true, false] {
+        let setup = setup(&[500, 600, 700], 0, moving);
         let next = Calculator::new(&setup, PAYOUTS.to_vec(), 1, 1, None).unwrap();
         let v = Valuation::new(fgs(1, None), &setup)
             .unwrap()
             .end(&setup, &end)
             .unwrap();
-        (
-            v,
-            next.value(&[60_000, 120_000], false, 1, None).unwrap(),
-            next.value(&[120_000, 60_000], false, 1, None).unwrap(),
-        )
-    };
-    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
-    let (hrc, again, _) = value(Compat::Hrc, true);
-    assert!(
-        near(hrc[1], again[0]) && near(hrc[2], again[1]),
-        "{hrc:?} {again:?}"
-    );
-    for (compat, moving) in [
-        (Compat::Fixed, true),
-        (Compat::Fixed, false),
-        (Compat::Hrc, false),
-    ] {
-        let (v, again, swapped) = value(compat, moving);
+        let again = next.value(&[60_000, 120_000], false, 1, None).unwrap();
+        let swapped = next.value(&[120_000, 60_000], false, 1, None).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
         assert!(
             near(v[1], swapped[1]) && near(v[2], swapped[0]),
-            "{compat:?} {moving}: {v:?} {swapped:?}"
+            "{moving}: {v:?} {swapped:?}"
         );
         assert!(
             (v[2] - again[1]).abs() > 0.05,
@@ -308,7 +292,7 @@ fn short_stacks_share_out_the_prizes() {
         ] {
             for moving in [false, true] {
                 for skip in [false, true] {
-                    let mut setup = setup(stacks, ante, moving, Compat::Fixed);
+                    let mut setup = setup(stacks, ante, moving);
                     setup.ante_type = kind;
                     let depth = if stacks.len() < 5 { 2 } else { 1 };
                     let calculator =
@@ -331,7 +315,7 @@ fn short_stacks_share_out_the_prizes() {
 #[test]
 fn ends_made_by_the_engine_add_up() {
     for moving in [false, true] {
-        let setup = setup(&[1500, 400, 60, 90], 10, moving, Compat::Fixed);
+        let setup = setup(&[1500, 400, 60, 90], 10, moving);
         let valuation = Valuation::new(fgs(2, None), &setup).unwrap();
         let mut busts = std::collections::BTreeSet::new();
         for set in [

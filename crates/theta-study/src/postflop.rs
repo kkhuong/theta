@@ -100,7 +100,7 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
     if explicit {
         if let Some(w) = theta_preflop::range::parse_combo_range_checked(text)? {
             // A mix of combos and classes: the class parts on top.
-            if let Some(r) = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()) {
+            if let Some(r) = theta_preflop::range::parse_range(text) {
                 let t = theta_preflop::hands::combos();
                 let mut w = w;
                 for i in 0..N {
@@ -113,7 +113,7 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
             return Ok(w);
         }
     }
-    let r = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or_else(|| format!("not a range: \"{text}\""))?;
+    let r = theta_preflop::range::parse_range(text).ok_or_else(|| format!("not a range: \"{text}\""))?;
     let t = theta_preflop::hands::combos();
     Ok((0..N).map(|i| r[t.class[i] as usize] as f64).collect())
 }
@@ -541,10 +541,14 @@ pub fn study(args: &Value) -> Result<Output, String> {
             sentences.push(format!("Neither player has a nut advantage ({:.1}% and {:.1}% of the ranges at {:.0}%+ equity).", nut_share[0] * 100.0, nut_share[1] * 100.0, nut * 100.0));
         }
     }
-    if let Some(p) = actor {
-        let s = &sides[p];
-        let total: f64 = (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i]).sum();
-        let freq = |k: usize| -> f64 { (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i] * d.strategy[k][i]).sum::<f64>() / total.max(1e-12) };
+    let taken = actor.map(|p| {
+        let range: Vec<f64> = (0..N).map(|i| if cats[i].is_some() { sides[p].range[i] } else { 0.0 }).collect();
+        theta_postflop::settle::range_frequencies_by_row(&d.strategy, &range)
+    });
+    if let (Some(p), Some([])) = (actor, taken.as_deref()) {
+        sentences.push(format!("No hand of {} gets here.", names[p]));
+    } else if let (Some(p), Some(taken)) = (actor, &taken) {
+        let freq = |k: usize| -> f64 { taken[k] };
         let parts: Vec<String> = n.actions.iter().enumerate().filter(|(k, _)| freq(*k) >= crate::tolerances::WORTH_SAYING).map(|(k, x)| format!("{} {:.0}%", x.action.label, freq(k) * 100.0)).collect();
         sentences.push(format!("{} plays: {}.", names[p], parts.join(", ")));
         let pl = &players[p];
@@ -772,11 +776,8 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
     if let Some(v) = &a.action {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
-        let mut evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
-        // An action the solve never plays has no EV of its own: a mistake was graded "close", at no loss (until 2026-12-26).
-        if evs.iter().any(|x| x.is_nan()) {
-            evs = crate::spots::best_values(&d.handle, &n.path, &combo_name(i))?;
-        }
+        let own: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        let evs = crate::spots::values_of_hand(&d.handle, &n.path, &combo_name(i), &own, &n.actions)?;
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
         let fixed = n.locked || crate::spots::as_model::player(&d.handle) == Some(p);
@@ -930,7 +931,7 @@ pub fn report_schema() -> Value {
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
-                                             "trust": {"type": "number", "minimum": 0, "maximum": 1},
+                                             "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "How far the model is believed: 0 not at all, 1 fully."},
                                              "fit": {"type": "string", "enum": ["folds", "ev", "scale"], "default": "folds", "description": "As postflop_play_as_model's."},
                                              "dir": {"type": "string"}}},
             "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
@@ -1027,6 +1028,14 @@ pub fn report_plan(args: &Value) -> Result<(Value, usize), String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_spot(&a)?;
     Ok((json!({"spot": spot, "why": a.why}), flop_list(&a)?.len()))
+}
+
+/// The first flop of a report as `postflop_solve` is asked for it.
+pub fn first_spot(args: &Value) -> Result<Value, theta_runtime::error::Error> {
+    let a: ReportArgs = crate::parse(args)?;
+    let mut spot = report_spot(&a)?;
+    spot["board"] = json!(flop_list(&a)?[0].0);
+    Ok(spot)
 }
 
 /// Puts a named bet menu ("standard", "gtow"; "spot" leaves the spot as it is) into a report's spot: its bets, cap and
@@ -1280,7 +1289,8 @@ fn make(args: &Value) -> Result<Made, String> {
             Ok(d) => d,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
-                return Err(theta_runtime::fault::within(flop, &e));
+                // Stopped before this flop had a strategy: the report is of the flops before it.
+                return if cancel.load(Ordering::Relaxed) { Ok(None) } else { Err(theta_runtime::fault::within(flop, &e)) };
             }
         };
         if done.run.cancelled || cancel.load(Ordering::Relaxed) {
@@ -1551,6 +1561,17 @@ fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String>
     refusal(&Ask { rows, sums, method, locks: true, trust: vm.partly_trusted().is_some(), ..Ask::PLAIN }, Solver::Cpu).map(|why| format!("villain_model: {}", why.text))
 }
 
+thread_local! {
+    static SHARE_ON_FEW_CORES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with a report on `device` both shared by the threads it asks for, however few cores the machine has (tests of
+/// shared reports: a hosted Mac has three). Otherwise such a machine solves it on the CPU worker alone.
+#[doc(hidden)]
+pub fn with_sharing_on_few_cores<R>(f: impl FnOnce() -> R) -> R {
+    theta_runtime::scoped::switched_on(&SHARE_ON_FEW_CORES, f)
+}
+
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
@@ -1624,7 +1645,7 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
     if flops.len() < 2 {
         return refuse("one flop: nothing to share".into());
     }
-    if all < 4 || cores < 4 {
+    if all < 4 || cores < 4 && !SHARE_ON_FEW_CORES.get() {
         return refuse(format!("{all} threads: too few to give the GPU worker its own"));
     }
     let gpu_threads = theta_runtime::environment::BATCH_GPU_THREADS.count().unwrap_or(2);
@@ -1693,6 +1714,20 @@ fn batch_plan(a: &ReportArgs, model: Option<&VillainModel>, flops: &[(String, f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A decision no hand gets to is explained as that, not as actions played 0 % of the time.
+    #[test]
+    fn no_hands_are_explained_as_none() {
+        let handle = "explained_without_hands";
+        crate::spots::solve(&json!({"handle": handle, "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ",
+            "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+        crate::spots::lock(&json!({"handle": handle, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+        let said = |line: &str| study(&json!({"handle": handle, "line": line})).unwrap().text;
+        let (without, with) = (said("bet 50, raise 60"), said("check"));
+        assert!(without.contains("No hand of OOP gets here.") && !without.contains("OOP plays"), "{without}");
+        assert!(with.contains("IP plays: ") && !with.contains("No hand of"), "{with}");
+        crate::spots::close(&json!({"handle": handle})).unwrap();
+    }
 
     /// A report says what its flops stopped by, also where the call says null: as each flop's own solve says it.
     #[test]

@@ -43,7 +43,7 @@ pub mod plots;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
-mod progress;
+pub mod progress;
 pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
@@ -54,7 +54,6 @@ pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
 pub mod settle;
 pub mod review;
-pub mod rules;
 pub mod turn_cards;
 pub mod why;
 pub mod worst_gain;
@@ -69,6 +68,11 @@ pub struct Output {
 }
 
 pub(crate) use theta_runtime::objects::call as parse;
+
+/// The example of the page on the solver and its features, compiled and run.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/reference/solver-and-features.md")]
+mod solver_and_features {}
 
 #[cfg(test)]
 mod tests {

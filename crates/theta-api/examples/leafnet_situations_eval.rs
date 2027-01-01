@@ -26,7 +26,6 @@ fn mean(x: &[f64], w: &[f64]) -> f64 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mode = theta_preflop::compat::mode();
     let nets: Vec<(String, Option<LeafNet>)> = args[1..]
         .iter()
         .map(|a| match a.split_once('=') {
@@ -56,13 +55,13 @@ fn main() {
                 .iter()
                 .map(|(_, net)| match net {
                     None => vec![vec![0.0; NUM_CLASSES]; 2],
-                    Some(n) if n.inputs() == INPUTS => n.predict(&spot, mode).delta,
+                    Some(n) if n.inputs() == INPUTS => n.predict(&spot).delta,
                     Some(n) if n.inputs() == INPUTS_ICM => {
                         assert!(l.get("tour").is_none(), "the ICM net has no inputs for FGS lines");
                         let f = f64s(&l["icm"]["features"]);
-                        n.predict_icm(&spot, [f[0], f[1]], mode).delta
+                        n.predict_icm(&spot, [f[0], f[1]]).delta
                     }
-                    Some(n) => n.predict_tour(&spot, features, mode).delta,
+                    Some(n) => n.predict_tour(&spot, features).delta,
                 })
                 .collect();
             for p in 0..2 {

@@ -101,8 +101,6 @@ a pot is made of what each put in over the whole hand.
  With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
 the pot with the busted player's last chips.
 
-`rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).
-
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts or the big blind it names need it
 (USAGE.md, Conventions; a pot of 7.375 is 7.375). `parts_of_a_chip` (100, 10000, 1000000) says it
 instead; the settings of a file name it where its spot was counted otherwise than a new one is. An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
@@ -116,11 +114,12 @@ next hands do not depend on it otherwise.
 ## Alike suits
 
 With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
-cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for all but `suits_apart`:
 
 - `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
 - `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
 - `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+- `all_ins_not_kept`: the memory limit left no room for what speeds up the all-ins before the river. The answer is as exact, the solve took longer.
 
 The app's 3-way page shows every warning, and what an opened file has to say (`storage_note`, `file_info.notes`), under the accuracy and in "Solved with"; one that asks to solve again stands out.
 
@@ -151,9 +150,9 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
 0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
-n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 47 x all players' hands at a showdown
-the traverser is in, 15 x elsewhere, both x 0.35 where an opponent has at most
-50 hands, and under ICM / bounties 1.3 x n_i x the opponents' hands + 8,000 more where their order matters),
+n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 40 x all players' hands at a showdown
+the traverser is in, 10 x elsewhere, both x (0.16 + 0.0095 x the fewest hands of an opponent) where that is at most
+50, and under ICM / bounties 1.8 x n_i x the opponents' hands + at most 1,200 more where their order matters),
 plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
 by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
 against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
@@ -189,7 +188,7 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
   dealt cards removed), `range_combos` (each player's range size there), `table` (the chips there, lists in the order of `players`: `pot`, `pot_start` when the
   street began, `behind`, `put` on this street, `folded`; at a decision also `to_call`, `spr` of the street and per action `to`, `all_in`,
   `pct_pot`; a card or an end of the hand has a `table` too), and for nodes at depth <
-  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player,
+  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player (null: the others' hands leave it no deal, or weigh so little beside it, under 1e-32, that no EV can be worked out),
   `classes` per hand class (`{"AKs": {"combos": 3.2, "strategy": [...], "ev": 4.1}}`, weighted the same way) and
   `ev`: each player's expected value from this node on, over its range there, in the units of `players[].ev`
   (chip EV: final stack minus stack at the flop). Each EV costs a traversal of the subtree, so only full
@@ -440,16 +439,20 @@ $$ \sum_{x \in L_0} \{x\} \times (L_1 \cup R_1) \times (L_2 \cup R_2) \;+\; \sum
 In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Are the likely hands more than the shortest range has hands, then all hands of that range are
 fixed one after the other and nothing else. So it is never more than $n$ short sweeps, $O(n^2)$ in all, whatever the ranges.
 
-Is a hand hardly dealt even then, because its own cards block nearly everything, then the same again for the hands with the one card, or with both, without the opponents' hands that hold them. At most six rounds; what is left is counted
-with care, the worst first, for as long as one round takes. (Under ICM each round counts its part by pairs again too.)
+Is a hand hardly dealt even then, because its own cards block nearly everything, then the same again for the hands with the one card, or with both, without the opponents' hands that hold them. After at most six rounds every hand that is still hardly dealt is counted
+with care: no value that is shown or learnt from stays wrong. (Under ICM each round counts its part by pairs again too.) With nearly all weight on a few hands and one in a hundred thousand millions on all others that can take up to 30 times
+as long as the count by every third hand did; in ordinary spots it takes nothing.
 
-A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
-all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
+Where the others' hands weigh less than $10^{-32}$ beside a hand it has no EV (null): f32 holds no such values. At a node each opponent's reach is doubled until his likeliest hand counts about 1 before the values are worked out, so how rare the line is does not matter.
 
-*Source.* That a pot with four players can be counted in one sweep over running masses, with ties as a weight between 0 and 1,
-and that cutting deals in the middle prices any order in $O(H^2)$, is from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-`crates/solver/src/multiway4`), whose code was read. The passes from the payoff table, the masses read by card, the part by class
-taken off first, and the code are Theta's own.
+A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), random ends within $10^{-7}$ of what is left beside the hand asked ($3 \cdot 10^{-8}$ found), and likely hands that block
+all others, the rest at weights down to $10^{-11}$: EVs within $10^{-6}$ of the largest payoff ($1.6 \cdot 10^{-7}$ found). Measurements: `results/four_way_2027-01-01`.
+
+*Source.* GTOpen (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, `crates/solver/src/multiway4`, at 9d951cc), whose code was read before this was written. From it are: a pot in one sweep over running
+masses, with ties as a weight between 0 and 1; the three sums for two opponents' pairs, how an entering hand changes them, and four hands asked side by side (`pairs.rs`); going through a short range hand by hand
+(`few_hands.rs`); a running weight of all deals, to which each hand adds the pairs beside it (`deals.rs`); adding up directly what survives where nearly all cancels (`hardly_dealt.rs`); deals cut in the
+middle for any payoff in $O(H^2)$ (`ordered.rs`). Theta's own: the passes from the payoff table, the blocked deals read by card with products of tables, the part by class taken off first, the
+parts and the bound for likely hands that block each other (`exact.rs`). All code was written anew, none copied.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned
@@ -475,10 +478,23 @@ the same bits as before:
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
   evaluated once. `Game::gains` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
-- River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
+- An all-in before the river is priced once per board (`multiway/runouts.rs`): a turn and a river card make the same board in either order, so a flop all-in
+  has 1,176 boards and not 2,352, and boards that are suit twins are priced once over both cards together (344 on a flop of one suit with ranges that do not
+  tell the other suits apart). Three and four players, any payoffs, with bunching too. Where an opponent plays suit twins apart, a check prices each
+  twin board by itself. The tree keeps every card in its order, for the readers.
+- With few hands, what those all-ins come to is kept between rounds (`multiway/kept.rs`): how often each hand wins does not depend on how anybody plays, so
+  it is counted once, when the game is built, for every set of hands (one of each player), and a round only adds it up. Two players in: three tables of
+  how many boards the one wins, they tie, the other wins, for every pot they play; more in: one table a payoff. Kept while there are at most 1,000 sets
+  of hands for each board a table stands for (a turn with about 36 hands each, three players; a flop with about 105) and the tables take at most 64 MB, the
+  starting board's first. They are part of the memory the estimate and the answer name; a solve that is short of memory goes without, and `warnings` says so
+  (`all_ins_not_kept`). Bunching and the evaluators `general` and `brute` go without too.
+- A walk for a player stops where that player has folded, if what the fold costs is settled there (`Ctx::end_for`). The payoff tables say so when a game is
+  built (`payoff::folds_are_settled`): with chips it is, raked or not; with prizes and bounties it is not, and the walk goes on. Nor does it stop with
+  bunching, where each board has its own weight.
+- The subtrees of a street are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
   on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
   kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,
-  `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
+  `sweep_u`, `semi`, `folded_showdown`); before the river, the all-ins of all lines share the sweeps of each board. Each
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
   by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV

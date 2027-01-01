@@ -27,6 +27,7 @@ use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
 use theta_postflop::tree::{Action, ActionNode, Node};
+use theta_postflop::settle::range_frequencies;
 use theta_postflop::Game;
 use theta_runtime::control;
 
@@ -723,18 +724,13 @@ fn shares(seen: &[Seen]) -> BTreeMap<Slot, Shares> {
     }
     let mut by: BTreeMap<Slot, Sums> = BTreeMap::new();
     for s in seen {
-        let nh = s.reach.len();
-        let mass: f64 = s.reach.iter().map(|&x| x as f64).sum();
-        if mass <= 0.0 {
+        let taken = range_frequencies(&s.avg, &s.reach);
+        if taken.is_empty() {
             continue;
         }
         let sums = by.entry(s.slot).or_default();
         sums.total += s.weight;
         for (a, size) in s.sizes.iter().enumerate() {
-            let f: f64 = (0..nh)
-                .map(|h| s.reach[h] as f64 * s.avg[a * nh + h] as f64)
-                .sum::<f64>()
-                / mass;
             let sum = match (size, s.actions[a]) {
                 (Some(size), _) => {
                     &mut sums
@@ -747,7 +743,7 @@ fn shares(seen: &[Seen]) -> BTreeMap<Slot, Shares> {
                 (None, Action::Call) => sums.rest.entry("call").or_default(),
                 (None, _) => sums.rest.entry("fold").or_default(),
             };
-            *sum += f * s.weight;
+            *sum += taken[a] * s.weight;
         }
     }
     by.into_iter()
@@ -935,12 +931,10 @@ struct Solved {
 
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
 fn check_cancel() -> Result<(), String> {
-    match control::current() {
-        Some(c) if c.cancel.load(std::sync::atomic::Ordering::Relaxed) => {
-            Err(theta_runtime::interrupt::STOPPED.into())
-        }
-        _ => Ok(()),
+    if control::cancelled() {
+        return Err(theta_runtime::interrupt::STOPPED.into());
     }
+    Ok(())
 }
 
 /// Which solve of the run this is, for its progress reports.

@@ -15,8 +15,8 @@ use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
-use theta_postflop::multiway::tree::{EndKey, TreeConfig};
+use theta_postflop::multiway::solver::{Algorithm, Build, Game};
+use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{EquityModel, Valuation};
@@ -24,7 +24,7 @@ use theta_study::spots::blinds::Blinds;
 use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, PotWorth, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
-pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=4;
+pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=MAX_PLAYERS;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -34,8 +34,6 @@ pub struct Inputs {
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
     poker_game: String,
     betting: String,
-    /// "fixed", or "hrc" (HRC's own bugs reproduced).
-    rules: String,
     /// Chips, as a two-player list's: what a chip is worth.
     small_blind: f64,
     big_blind: f64,
@@ -83,7 +81,6 @@ impl Inputs {
             version: resolved::VERSION,
             poker_game: theta_runtime::poker::GAME.into(),
             betting: theta_runtime::poker::BETTING.into(),
-            rules: if r.setup.compat.is_hrc() { "hrc" } else { "fixed" }.into(),
             small_blind: r.blinds.small,
             big_blind: r.blinds.big,
             blinds_given: r.blinds.named,
@@ -120,7 +117,7 @@ impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = resolved::read(v)?;
         theta_study::spots::blinds::of_a_file(list.ante)?;
-        resolved::board_and_rules(&list.tree.board, &list.rules)?;
+        resolved::board_of_a_file(&list.tree.board)?;
         resolved::some_hands(&list.hands, list.bunching.as_ref()).map_err(|(k, e)| format!("settings.inputs.{k}: {e}"))?;
         Ok(list)
     }
@@ -147,8 +144,9 @@ impl Inputs {
         let folded = self.folded()?;
         parsed.check_deals(folded.as_deref())?;
         let ask = parsed.asks(Kind::Fast, algorithm, compress, false, folded.is_some());
-        super::suits::written_out(&mut parsed, &ask, compress, max_memory)?;
-        let mut game = parsed.new_game(Kind::Fast, max_memory, compress)?;
+        let how = Build { evaluator: Kind::Fast, bunching: folded.is_some(), max_memory, compress };
+        super::suits::written_out(&mut parsed, &ask, &how)?;
+        let mut game = parsed.new_game(&how)?;
         game.algorithm = algorithm;
         super::count_folded(&mut game, folded.as_deref())?;
         Ok(game)
@@ -191,18 +189,9 @@ impl Inputs {
         (&self.tree.board, self.tree.pot)
     }
 
-    pub fn rules(&self) -> &str {
-        &self.rules
-    }
-
     /// How finely the chips are counted (without the parts a bet's step cuts a unit into).
     pub fn grain(&self) -> Option<Grain> {
         grain_and_parts(self.tree.parts_of_a_chip).map(|(grain, _)| grain)
-    }
-
-    /// As a two-player list's.
-    pub fn rules_of_payoffs(&self) -> Option<&str> {
-        self.payoffs.as_ref().map(|_| self.rules.as_str())
     }
 
     /// The game. `depth_ruled`: for the words of the tournament alone (whether the call named FGS's depth).
@@ -226,7 +215,6 @@ impl Inputs {
         if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
             return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
         }
-        let rules = resolved::rules_of(&self.rules)?;
         let cfg = t.config(&amount, isomorphism).map_err(of("tree (pot, stacks, bet, raise, chip_unit)"))?;
         let ranges = self.ranges().map_err(of("hands"))?;
         let rake = match &self.rake {
@@ -239,10 +227,10 @@ impl Inputs {
         };
         let blinds = self.blinds().map_err(of("small_blind, big_blind, ante, ante_type"))?;
         let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, blinds, rules).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
+            Some(t) => resolved::hand_of(t, blinds).map_err(of("payoffs (stacks, behind, seats, parts_of_a_chip)"))?,
             // Chips: the table is the pot's players, and its values need no blinds.
             None => Hand {
-                setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_compat(rules).with_grain(grain),
+                setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_grain(grain),
                 model: EquityModel::ChipEv { rake: None },
                 behind: cfg.stacks.clone(),
                 seats: (0..n).collect(),

@@ -66,7 +66,7 @@ pub fn schema() -> Value {
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
             "reason": {"type": "string", "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."},
-            "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays). From a calling program also: off in HRC mode (which promises HRC's numbers)."},
+            "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays)."},
             "read_from": {"type": "object", "description": "In a save's settings: what kind of source the folded ranges were read from, and its line (theta fills it in; the ranges themselves are kept, never a path)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
                        ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
@@ -169,8 +169,8 @@ pub fn method_name(m: BunchingMethod) -> String {
 
 /// The `bunching` a spot without one is solved with, from its unresolved arguments: both ranges read from one saved GTO
 /// Wizard tree at one line, which ends the preflop betting with only these two left, so the line's folds are the folded
-/// players ([`NOBODY`]: a 2-way line). None: who folded is not known. HRC mode and the Pio algorithms promise other
-/// programs' numbers: never.
+/// players ([`NOBODY`]: a 2-way line). None: who folded is not known. The Pio algorithms promise Pio's
+/// numbers: never.
 pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
     let spot = Around::deserialize(spot).ok().filter(may_default)?;
     let source = |r: Option<Value>| -> Option<[String; 3]> {
@@ -220,13 +220,12 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> String {
         Some(Some(why)) => return why,
         Some(None) => "off (asked for)",
         None if !theta_kernel => "Pio's algorithms do not model it",
-        None if theta_preflop::compat::hrc() => "HRC mode",
         None => "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
     }
     .into()
 }
 
-/// A saved spot was solved with its bunching: HRC mode, where a caller's default is off, does not take that back.
+/// A saved spot opens with the bunching it was solved with, without the names no solve read.
 pub fn keep_solved(spot: &mut Value) {
     // (Until 2026-12-27 a call's unknown names were passed over, and kept in its file: it opens as it was solved.)
     if let Some(b) = spot.get_mut("bunching") {
@@ -237,9 +236,6 @@ pub fn keep_solved(spot: &mut Value) {
         };
         drop_from(b, &all);
         b.get_mut("folded").and_then(Value::as_array_mut).into_iter().flatten().for_each(|f| drop_from(f, &all["properties"]["folded"]["items"]));
-    }
-    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut).filter(|_| theta_preflop::compat::hrc()) {
-        b.shift_remove("by_default");
     }
 }
 
@@ -326,10 +322,6 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
     if let Some(o) = v.as_object_mut() {
         o.shift_remove("by_default");
     }
-    if how.by_default && theta_preflop::compat::hrc() {
-        *v = none_because("HRC mode");
-        return Ok(());
-    }
     let who = Who::read(v)?;
     // A line on which the charts know no folded seat: off, and the spot says why.
     if who.default.is_some() {
@@ -340,8 +332,7 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
         }
     }
     v["method"] = json!(method_name(m));
-    // Not in HRC mode, where the mark turns bunching off when these settings are read again (a save opened).
-    if own && !theta_preflop::compat::hrc() {
+    if own {
         v["by_default"] = json!(true);
     }
     let map = v.as_object_mut().ok_or("bunching: an object")?;
@@ -656,10 +647,9 @@ fn at_the_table(n: usize, places: &[usize]) -> Option<Seats> {
 const LIMPED_EACH_BB: f64 = 2.0;
 const THREE_BET_EACH_BB: f64 = 5.0;
 
-/// Whether a spot may take bunching nobody asked for: not in HRC mode nor with Pio's algorithms, which promise other
-/// programs' numbers.
+/// Whether a spot may take bunching nobody asked for: not with Pio's algorithms, which promise another program's numbers.
 fn may_default(spot: &Around) -> bool {
-    !theta_preflop::compat::hrc() && is_theta(spot.algorithm.as_deref())
+    is_theta(spot.algorithm.as_deref())
 }
 
 fn is_theta(algorithm: Option<&str>) -> bool {

@@ -46,13 +46,7 @@ pub fn current() -> Option<Worker> {
 
 /// Runs `f` as `w`'s job ([`current`]); the previous value is put back after.
 pub fn as_worker<R>(w: Worker, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Worker>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            CURRENT.with(|c| c.set(self.0));
-        }
-    }
-    let _r = Restore(CURRENT.with(|c| c.replace(Some(w))));
+    let _for_now = crate::scoped::for_now(&CURRENT, Some(w));
     f()
 }
 
@@ -178,14 +172,14 @@ pub fn run<R: Send>(
     std::thread::scope(|sc| {
         let gpu = plan.gpu_worker.then(|| {
             sc.spawn(|| {
-                crate::gpu_fault::inject(fault);
+                crate::gpu_fault::inject_when(fault);
                 worker(Worker::Gpu);
                 crate::gpu_fault::inject(None)
             })
         });
         cpu_round();
         if let Some(left) = gpu.and_then(|g| g.join().unwrap_or_else(|e| std::panic::resume_unwind(e))) {
-            crate::gpu_fault::inject(Some(left));
+            crate::gpu_fault::inject_when(Some(left));
         }
     });
     // A job the GPU handed back after the CPU workers had finished.

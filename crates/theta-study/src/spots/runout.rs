@@ -53,8 +53,9 @@ pub(super) fn as_saved(v: &Option<Value>) -> Option<Value> {
     }
 }
 
-/// Sizes (% of the pot) of a size list, and whether it offers the all-in.
-fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
+/// The sizes (% of the pot) of a list as it is typed ("33,75,a", 75 or [33, "a"]), and whether it offers the all-in: of every bet menu, for any number of
+/// players.
+pub fn sizes_of(v: &Value, what: &str) -> Result<(Vec<f64>, bool), String> {
     let toks = size_tokens(v, what)?;
     let allin = toks.iter().any(|t| t == "a");
     let sizes = toks.iter().filter(|t| *t != "a").map(|t| t.parse::<f64>().map_err(|e| format!("{what}: {e}"))).collect::<Result<_, _>>()?;
@@ -200,7 +201,7 @@ pub(super) fn apply(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     let Some(v) = a.runout_bets.as_ref().filter(|v| !v.is_null()) else {
         return Ok(());
     };
-    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let cards = crate::mode::board_cards(&a.board);
     let base = e.sizes();
     let r = parse(v, cards, &base)?;
     e.set_runout(r);

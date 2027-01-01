@@ -124,7 +124,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     });
     let range = match &a.range {
         None => None,
-        Some(text) => Some(theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("range: not a valid range")?),
+        Some(text) => Some(theta_preflop::range::parse_range(text).ok_or("range: not a valid range")?),
     };
     let filter = Filter {
         since: a.since.as_deref().map(|s| day(s, "since")).transpose()?,
@@ -152,7 +152,7 @@ pub fn run(a: Args) -> Result<Output, String> {
                         .iter()
                         .map(|r| Ok(Hem2Row { handhistory: text(r, "handhistory")?, pokersite_id: int(r, "pokersite_id")? as i32 }))
                         .collect::<Result<Vec<_>, String>>()?;
-                    Some(tracker::convert_hem2(&rows, offset)?)
+                    Some(tracker::convert_hem2(&rows, offset))
                 }
             };
             (tracker::hem2_query(&filter, now), converted)
@@ -177,7 +177,7 @@ pub fn run(a: Args) -> Result<Output, String> {
                             })
                         })
                         .collect::<Result<Vec<_>, String>>()?;
-                    Some(tracker::convert_pt4(&rows, offset)?)
+                    Some(tracker::convert_pt4(&rows, offset))
                 }
             };
             (tracker::pt4_query(&filter, now), converted)

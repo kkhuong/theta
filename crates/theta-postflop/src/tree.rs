@@ -680,10 +680,8 @@ thread_local! {
 /// peak memory is half the solver state from the start. Call `Game::set_kernel_options` with
 /// `last_iterate` on the game before iterating.
 pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
-    let before = NO_SUMS.with(|x| x.replace(true));
-    let r = f();
-    NO_SUMS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&NO_SUMS, true);
+    f()
 }
 
 thread_local! {
@@ -699,10 +697,8 @@ thread_local! {
 /// `postflop_solve`'s `storage: "compact"`); exploitability is measured on the stored answer, so the accuracy a
 /// solve reports is that of what it holds.
 pub fn build_compact<R>(f: impl FnOnce() -> R) -> R {
-    let before = COMPACT.with(|x| x.replace(true));
-    let r = f();
-    COMPACT.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&COMPACT, true);
+    f()
 }
 
 /// The compact storage's two memory levers (results/compact_river_2026-12-19): `trim`, river rows without the hands
@@ -750,10 +746,8 @@ thread_local! {
 
 /// [`build_compact`] with the memory levers `levers` (`CompactLevers`; `build_compact` alone: off).
 pub fn build_compact_with<R>(levers: CompactLevers, f: impl FnOnce() -> R) -> R {
-    let before = LEVERS.with(|x| x.replace(levers));
-    let r = build_compact(f);
-    LEVERS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&LEVERS, levers);
+    build_compact(f)
 }
 
 /// The levers a compact build on this thread gets (`build_compact_with`).
@@ -771,10 +765,8 @@ thread_local! {
 /// the f32 state, DCFR's average strategy kept): `postflop_solve`'s `storage: "16bit"`, and "auto" when f32 does not
 /// fit the memory limit. The compact storage (`build_compact`) wins over it.
 pub fn build_16bit<R>(f: impl FnOnce() -> R) -> R {
-    let before = SIXTEEN.with(|x| x.replace(true));
-    let r = f();
-    SIXTEEN.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&SIXTEEN, true);
+    f()
 }
 
 /// The hands of one player that a compact river decision's row leaves out (2026-12-19,
@@ -2674,7 +2666,7 @@ pub fn effective_stack_word(n: &Node) -> u32 {
     }
 }
 
-fn child_invested(n: &Node) -> [f64; 2] {
+pub(crate) fn child_invested(n: &Node) -> [f64; 2] {
     match n {
         Node::Action(a) => a.invested,
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
@@ -2765,6 +2757,23 @@ pub fn describe(n: &Node) -> String {
             if *folder == OOP { "OOP" } else { "IP" }
         ),
         Node::Showdown { .. } => "END_NODE showdown".into(),
+    }
+}
+
+#[cfg(test)]
+mod build_settings {
+    use super::*;
+
+    /// A build that panics leaves the settings of the thread as they were.
+    #[test]
+    fn a_build_that_panics_leaves_no_setting_behind() {
+        let fails = |build: fn(fn())| assert!(std::panic::catch_unwind(|| build(|| panic!("the build fails"))).is_err());
+        fails(build_without_sums);
+        fails(build_compact);
+        fails(|f| build_compact_with(CompactLevers::ON, f));
+        fails(build_16bit);
+        let left = (NO_SUMS.get(), COMPACT.get(), compact_levers(), SIXTEEN.get());
+        assert_eq!(left, (false, false, CompactLevers::OFF, false));
     }
 }
 

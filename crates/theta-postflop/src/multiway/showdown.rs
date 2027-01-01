@@ -53,6 +53,7 @@ mod hardly_dealt;
 mod holdings;
 mod live;
 mod ordered;
+mod pairs;
 mod reference;
 
 /// Everything a terminal evaluation needs.

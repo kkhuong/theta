@@ -134,10 +134,14 @@ fn attempt(name: &str, what: String, args: &Value) -> Seen {
     Seen { what, took: started.elapsed(), result }
 }
 
+/// A call that takes longer is taken for one that does not end. (Three sound ones took up to 36 s on a busy Intel Mac of GitHub's; on four Linux cores this whole program takes 8 s.
+/// So a call that only became slow is not seen here: this finds the endless ones.)
+const LONGEST: Duration = Duration::from_secs(90);
+
 /// What is wrong with an answer, if anything.
 fn wrong(seen: &Seen, args: &Value) -> Option<String> {
     let Some(result) = &seen.result else { return Some("panicked".into()) };
-    if seen.took > Duration::from_secs(20) {
+    if seen.took > LONGEST {
         return Some(format!("took {:?}", seen.took));
     }
     let Ok(value) = result else { return result.as_ref().err().filter(|e| e.trim().is_empty()).map(|_| "an error without a message".into()) };
@@ -162,7 +166,6 @@ fn wrong(seen: &Seen, args: &Value) -> Option<String> {
 
 /// Runs every call with every leaf spoilt, on every core; `each` sees every answer.
 fn spoil(each: &(dyn Fn(&str, &Seen, &Value) + Sync)) {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut jobs: Vec<(&str, String, Value)> = Vec::new();
     for (name, args) in calls() {
         assert!(theta_api::call(name, &args).is_ok(), "{name} {args}: {:?}", theta_api::call(name, &args).err());
@@ -240,14 +243,13 @@ fn a_list_is_no_object_anywhere() {
     let locked = hand(json!({"locks": [["[]", 0, "22+"]]}));
     for (name, args) in [("nash", locked.clone()), ("tree_preview", json!({"nash": locked}))] {
         let refused = theta_api::call(name, &args).map(|o| o.json).unwrap_err();
-        assert!(refused.contains(r#"arguments: locks[0]: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
+        assert!(refused.contains(r#"locks.0 is no object: an object with names is needed, not ["[]",0,"22+"]"#), "{name}: {refused}");
     }
 }
 
 /// The bad calls that were answered (or panicked, or ran for minutes) before 2026-12-24.
 #[test]
 fn refused_with_a_reason() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let hand = |more: Value| {
         let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1, "cache": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -262,13 +264,13 @@ fn refused_with_a_reason() {
         ("nash", hand(json!({"small_blind": 2})), "larger than big_blind"),
         // Played without an ante.
         ("nash", hand(json!({"ante": 4e-7, "ante_type": "regular"})), "the smallest amount"),
-        ("nash", icm(json!({"type": "knockout", "amount": -5})), "non-negative"),
-        ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "non-negative"),
-        ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "non-negative"),
+        ("nash", icm(json!({"type": "knockout", "amount": -5})), "must be at least 0"),
+        ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "must be at least 0"),
+        ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "must be at least 0"),
         ("nash", hand(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 1, "small_blind": 5, "ante": 0}}})), "next_level"),
         // Panics.
         ("bubble_factors", json!({"stacks": [4e-7, 10], "equity": {"model": "icm", "payouts": [1]}}), "the smallest amount"),
-        ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "two to ten"),
+        ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "at most 10 entries"),
         (
             "nash",
             json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "postflop": {"type": "basic"}, "abstraction": "strict",
@@ -292,7 +294,6 @@ fn refused_with_a_reason() {
 /// is exact (`fine_amounts.rs`; it was played as 0.13 until 2026-12-24).
 #[test]
 fn a_rounded_ante_is_said() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let solve = |bb: f64, ante: f64| {
         theta_api::call("nash", &json!({"stacks": [10.0 * bb, 10.0 * bb], "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "ante_type": "regular", "iterations": 1, "cache": false})).unwrap().json
     };

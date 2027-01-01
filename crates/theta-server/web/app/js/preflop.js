@@ -38,7 +38,8 @@ import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile, spotF
 import { settingsStrip, resolveSpot } from './simslibrary.js';
 import * as desktop from './desktop.js';
 import { run as call } from './api.js';
-import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
+import { seatModelsSection, seatModelsNote, modelsArg, preflopModelsPanel } from './models.js';
+import { isPaused } from './paused.js';
 import { menuButton, popupMenu } from './menu.js';
 import { handMenuItems, nodeMenuItems as toolItems, handToolKey } from './handtools.js';
 import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
@@ -51,7 +52,6 @@ import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
 import { seatValueOf } from './payouts.js';
 
-const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 const DISPLAYS = [['table_equity', 'Table equity', 'Percent of the players\' equity before the hand'], ['regular_prizes', 'Regular prizes', 'Percent of the prizes'], ['base', 'Prizes ($)', 'The prizes\' own unit']];
@@ -248,9 +248,9 @@ export function preflopPage() {
     const leftS = (samples - deals) / rate;
     if (leftS < 20) return;
     const done = new Date(Date.now() + leftS * 1000);
-    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${secs((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
+    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${fmt.time((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
     const sel = select(options, 0, (v) => { run.stopAt = Number(v) || null; planEl.querySelector('.pf-plan-t').textContent = planText(run.stopAt || samples); }, { label: 'Stop at' });
-    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${secs((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
+    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${fmt.time((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
     clear(planEl, h('span', { class: 'pf-plan-t' }, planText(samples)), h('label', { class: 'row', style: { gap: '4px', alignItems: 'center' } }, h('span', null, 'Stop at'), sel));
     void done;
     planEl.hidden = false;
@@ -315,9 +315,9 @@ export function preflopPage() {
     let t = p.status || `${fmt.pct(f)}`;
     const ci = p.ci ?? null;
     if (ci != null && Number.isFinite(ci)) t += `, CI ${fmt.num(ci, 2)}${run.userTarget && run.spot.targetCi ? ` (target ${fmt.num(run.spot.targetCi, 1)})` : ''}`;
-    t += `, ${secs(elapsed)}`;
-    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${secs((total - p.deals) / p.deals_per_second)} left`;
-    else if (f > 0.02 && f < 1) t += `, ~${secs(elapsed * (1 - f) / f)} left`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${fmt.time((total - p.deals) / p.deals_per_second)} left`;
+    else if (f > 0.02 && f < 1) t += `, ~${fmt.time(elapsed * (1 - f) / f)} left`;
     return { f, t };
   }
 
@@ -395,6 +395,16 @@ export function preflopPage() {
       draw();
     } catch (e) { toast(e, 'error'); } finally { pb.el.hidden = true; }
   }
+  /** Solves the spot on screen again without the player models it was solved with. */
+  async function takeModelsOff() {
+    if (solver.busy() || !(await keepUnsaved())) return;
+    const { spot } = solver.current;
+    const { models, ...args } = spot.args;
+    const summary = `${args.stacks.length} players, without the player models`;
+    toSims = !simHost.hidden;
+    store.set('preflop.lastSpot', { name: spot.name, summary, at: Date.now() });
+    solver.solve({ ...spot, args, summary, open: null, file: null, work: null });
+  }
   // "How to study this line" asks for a player model: point at the seats' models in the setup.
   const onModelHook = (e) => {
     e.preventDefault();
@@ -470,7 +480,8 @@ export function preflopPage() {
       h('b', null, `Not a strategy: reached ${node.reached_text}. `),
       l.seat ? `The solution leaves this line when ${l.seat} takes ${l.action} (${fmt.pct1(l.frequency)} of the hands that get there). ` : '',
       'Two solves can disagree completely here. ',
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
+      // (The way to study it is a player model.)
+      isPaused('playerModels') ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
   }
 
   const mc = () => (solver.current?.spot?.engine || solver.current?.engine) === 'monte_carlo';
@@ -761,7 +772,7 @@ export function preflopPage() {
     const lockedHere = !!nodelockText(node);
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
-      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv) }),
+      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv), takeOff: takeModelsOff }),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'nodelocked') : null),
         lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
@@ -1107,8 +1118,8 @@ export function preflopPage() {
     if (!target) return;
     setStatus(`Saving ${target.path}…`);
     try {
-      if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path });
-      else await solver.saveHand(target.path, { precision: target.precision });
+      if (target.format === 'json') await call('hand_config', { nash: spot.args, save: target.path, overwrite: target.overwrite });
+      else await solver.saveHand(target.path, { precision: target.precision, overwrite: target.overwrite });
       recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: target.precision ? `theta ${target.precision}` : target.format });
       toast(`Saved ${target.path}`);
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
@@ -1166,6 +1177,8 @@ export function preflopPage() {
         sims.below = () => settingsStrip(lib, { resolve: () => resolveSpot(lib) });
         sims.back = { href: '#/library', label: 'Library', title: 'Back to the Library' };
       }
+      const strip = sims.below;
+      sims.below = () => [seatModelsNote(last?.result, takeModelsOff), strip?.()];
       clear(simHost, sims.el);
     }
     el.hidden = true;
@@ -1248,7 +1261,7 @@ export function preflopPage() {
     if (!file || !/\.(theta|hrcz)$/i.test(file)) { await saveSolved(); return; }
     if (!solver.unsaved()) { toast(`Saved ${file.split(/[\\/]/).pop()}`); return; }
     setStatus(`Saving ${file}…`);
-    try { await solver.saveHand(file); recent.add({ path: file, kind: 'preflop', name: r.spot.name, format: file.split('.').pop() }); toast(`Saved ${file}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+    try { await solver.saveHand(file, { overwrite: true }); recent.add({ path: file, kind: 'preflop', name: r.spot.name, format: file.split('.').pop() }); toast(`Saved ${file}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
   /** Save Setup Only: the spot's settings (HRC's hand config, .json), without the solved tree. */
   async function saveSetup() {
@@ -1256,7 +1269,7 @@ export function preflopPage() {
     try { spot = solver.current?.spot || await form.spot(); } catch (e) { toast(e, 'error'); return; }
     const target = await saveDialog({ kind: 'setup', name: (spot.name || 'spot').replace(/[\\/:*?"<>|]/g, ''), title: 'Save Setup Only', format: 'json' });
     if (!target) return;
-    try { await call('hand_config', { nash: spot.args, save: target.path }); recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
+    try { await call('hand_config', { nash: spot.args, save: target.path, overwrite: target.overwrite }); recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
   }
   async function exportAs(format) {
     const r = solver.current;
@@ -1264,7 +1277,7 @@ export function preflopPage() {
     const target = await saveDialog({ kind: 'preflop', name: (r.spot.name || 'hand').replace(/[\\/:*?"<>|]/g, ''), title: 'Export to HRC', format: 'hrcz' });
     if (!target) return;
     setStatus(`Saving ${target.path}…`);
-    try { await solver.saveHand(target.path); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+    try { await solver.saveHand(target.path, { overwrite: target.overwrite }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
   const fileActions = {
     save: saveInPlace, saveAs: saveSolved, saveSetup, exportAs,

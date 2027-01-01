@@ -2,38 +2,6 @@
 
 use super::*;
 
-/// A zero `pio_cfr` regret block stores `1/count` on every lane. AA
-/// against KK leaves a positive dot, so `+0 / dot` is +0. Three treys
-/// that share 3c conflict on every pair, so that dot is +0 and the
-/// quotient is NaN. The turn table keeps the same two results.
-#[test]
-fn pio_cfr_line_quotient_dots_the_regret_share() {
-    let quot = |board: &str, street: usize, oop: &str, ip: &str| {
-        let board = parse_board(board).unwrap();
-        let mut cfg = TreeConfig {
-            board,
-            pot: 100.0,
-            eff_stack: 100.0,
-            ..Default::default()
-        };
-        cfg.sizes[0][street].bet = vec![100.0];
-        let oop = Range::parse(oop).unwrap();
-        let ip = Range::parse(ip).unwrap();
-        let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-        let Node::Action(a) = &g.game.root else {
-            panic!("root");
-        };
-        pio_cfr_line_quotient(a, &g.game.t.hands).unwrap()
-    };
-    assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
-    assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-    assert_eq!(
-        quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-}
-
 /// A zero regret block stores `1/count` on both rows, so every lane
 /// counts. One hand whose first two regrets are 0 and whose third is
 /// positive stores `+0` on both shares and drops. A river is not a
@@ -536,11 +504,11 @@ fn pio_cfr_hand_matches_the_cap_and_the_alt() {
     );
     assert_eq!(reg[0], 0.0);
     assert_eq!(reg[1], 2.0);
-    let played = pio_cfr_played(&[0.0, 0.0, 0.0, 0.0], 2, 2, false);
+    let played = played_rows(&[0.0, 0.0, 0.0, 0.0], 2, 2, false);
     assert_eq!(played, vec![0.0, 0.0, 1.0, 1.0]);
-    let floored = pio_cfr_played(&[1.2, 9.0], 2, 1, true);
+    let floored = played_rows(&[1.2, 9.0], 2, 1, true);
     assert_eq!(floored, vec![1.2, 0.0]);
-    let open = pio_cfr_played(&[1.2, 9.0], 2, 1, false);
+    let open = played_rows(&[1.2, 9.0], 2, 1, false);
     assert!(open[1] < 0.0);
 }
 

@@ -40,7 +40,7 @@ pub(super) fn tree_schema() -> Value {
                         "description": "Sizings for opens, 3-bets, 4-bets and 5-bets; null or missing means all-in."
                     },
                     "preflop_allin_threshold": {"type": "number", "default": 40, "minimum": 0, "maximum": 100, "title": "All-in Threshold %", "description": "A raise of at least this percentage of the effective stack becomes all-in. 100 disables it."},
-                    "allowed_flats_per_raise": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 9}, "default": [0, 0, 0, 0, 0], "title": "Flats", "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."},
+                    "allowed_flats_per_raise": {"type": "array", "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 9}, "default": [0, 0, 0, 0, 0], "title": "Flats", "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."},
                     "allow_sb_complete": {"type": "boolean", "default": false, "title": "Add SB complete", "description": "Always allow the SB to complete, even if the limp limit has been reached."}
                 }
             },
@@ -65,14 +65,14 @@ pub(super) fn tree_schema() -> Value {
                     "sizes_5bet_oop": {"type": ["string", "null"], "default": "120.0%, all-in"},
                     "preflop_allin_threshold": {"type": "number", "default": 40, "minimum": 0, "maximum": 100, "title": "All-in Threshold %", "description": "A raise of at least this percentage of the effective stack becomes all-in. 100 disables it."},
                     "preflop_add_allin_spr": {"type": "number", "default": 7, "title": "Add all-in SPR", "description": "All-in is added as a size when the stack-to-pot ratio is below this. 0 disables it, a negative value always adds all-in."},
-                    "allowed_flats_per_raise": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 9}, "default": [0, 1, 1, 1, 0], "title": "Allowed Flats", "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."},
+                    "allowed_flats_per_raise": {"type": "array", "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 9}, "default": [0, 1, 1, 1, 0], "title": "Allowed Flats", "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."},
                     "allow_cold_calls": {"type": "boolean", "default": false, "title": "Cold calls", "description": "A cold call is a call of a 3-bet or more by a player who has not entered the pot before."},
                     "allow_flats_closing_action": {"type": "boolean", "default": true, "title": "Closing flats", "description": "Flat calls are always allowed if they close the action."},
                     "allow_sb_complete": {"type": "boolean", "default": true, "title": "Add SB complete", "description": "Always allow the SB to complete, even if the limp limit has been reached."},
                     "caller_extra": {"type": "number", "default": 0, "minimum": 0, "title": "Re-raises add the callers' money", "description": "Not in HRC (GTOpen's caller_extra). A 3-bet or later raise adds this share of what the callers of the raise it faces have put in: 3x an open of 3 is 9, over two callers and 1 here 15. A call all-in for less counts for what it put in; limpers who did not call the raise are not callers. Unlike \"3x + 1x\" (a whole raise per caller) it counts what each caller really put in. 0: HRC's tree."},
                     "seat_sizes": {"type": "array", "default": [], "title": "Sizes by seat", "description": "Not in HRC. A seat's own sizes, which win over the settings above in and out of position (null or missing: the defaults). seat 0 acts first before the flop; the big blind is the last seat.",
                         "items": {"type": "object", "additionalProperties": false, "required": ["seat"], "properties": {
-                            "seat": {"type": "integer", "minimum": 0},
+                            "seat": {"type": "integer", "minimum": 0, "description": "Seat (0 = first to act)."},
                             "open": {"type": ["string", "null"], "description": "Opens (sizing notation)."},
                             "threebet": {"type": ["string", "null"], "description": "3-bets."},
                             "fourbet": {"type": ["string", "null"], "description": "4-bets and 5-bets."}}}}
@@ -106,7 +106,7 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Stacks in chips before posting, in action order, ending with the blinds: \
                                 [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]."
             },
-            "big_blind": {"type": "number"},
+            "big_blind": {"type": "number", "exclusiveMinimum": 0},
             "small_blind": {"type": "number"},
             "ante": {"type": "number", "minimum": 0, "description": "In chips; 0: none. It is never assumed."},
             "ante_type": {
@@ -128,7 +128,6 @@ pub(super) fn nash_schema() -> Value {
                                 pays it; whoever wins the main pot takes it (a walk included), it is raked with the \
                                 pot and the flop pot includes it. Not with the continuation model."
             },
-            "rules": theta_study::rules::schema(),
             "parts_of_a_chip": theta_study::equity::parts_schema(),
             "skip_sb": {"type": "boolean", "default": false, "description": "Dead small blind."},
             "moving_button": {
@@ -222,7 +221,7 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Monte Carlo: boards each showdown is valued over. A showdown after the last decision's street \
                                 (an all-in before the flop, a pot checked down) is averaged over the dealt board and runouts - 1 \
                                 more drawn from the cards nobody holds: the same expectation, less noise. 1 is HRC's sampler; \
-                                HRC mode and postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md)."
+                                postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md)."
             },
             "rng_state": {
                 "type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4,
@@ -231,17 +230,17 @@ pub(super) fn nash_schema() -> Value {
             "algorithm": {"enum": ["fictitious_play", "cfr_plus"], "default": "fictitious_play"},
             "seed": {"type": "integer", "default": 1, "description": "For the random partial updates of cfr_plus."},
             "device": {
-                "enum": ["auto", "cpu", "gpu", "gpu_only"], "default": "auto",
+                "enum": ["auto", "cpu", "gpu", "both", "gpu_only"], "default": "auto",
                 "description": "Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU \
                                 is Metal, build feature gpu). auto follows the tuning file's measured pick per class (theta tune) and is \
                                 the CPU without one, and always for fictitious play on raise trees (it can split a near tie differently \
-                                once the last bits differ); refused in HRC's mode and, with bunching folded, for hands with a two-way \
+                                once the last bits differ); refused, with bunching folded, for hands with a two-way \
                                 showdown after a third player put chips in and folded; \
                                 gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The \
                                 monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, \
                                 or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's \
                                 measured pick per class and is the CPU without one; nodelocks and frequency locks run there too (auto keeps a \
-                                nodelocked hand on the CPU until its class, +locked, is measured); HRC's mode, postflop trees, equity \
+                                nodelocked hand on the CPU until its class, +locked, is measured); postflop trees, equity \
                                 realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). \
                                 Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU \
                                 in batches (CUDA, Vulkan: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 \
@@ -253,7 +252,7 @@ pub(super) fn nash_schema() -> Value {
             },
             "bunching": {
                 "enum": ["none", "folded"],
-                "description": "Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of \
+                "description": "Enumerated engine: the bunching effect. folded (the default): the hands of \
                                 the players who folded on the way to a showdown leave the deck, drawn from their fold \
                                 ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every \
                                 seat. none: only the live hands leave the deck (HRC's model). The folders change how often each \
@@ -267,7 +266,7 @@ pub(super) fn nash_schema() -> Value {
                                 it arises (fold). auto is HRC's choice: check_down, or fold_tree with bounties."
             },
             "abstraction": {
-                "type": "string", "default": "default",
+                "type": ["string", "integer", "array"], "items": {"type": "integer"}, "minimum": 1, "default": "default",
                 "description": "With betting after the flop: which hands share a strategy there. A number (\"512\") \
                                 picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of \
                                 two) on every street, three (\"1024,256,256\") pick flop, turn and river; default \

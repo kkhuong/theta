@@ -522,11 +522,7 @@ pub fn label(t: &Table, m: Move) -> String {
 }
 
 pub fn fmt_bb(x: f64) -> String {
-    if theta_runtime::amount::is_whole(x) {
-        format!("{}bb", x.round())
-    } else {
-        format!("{:.1}bb", x)
-    }
+    format!("{}bb", theta_runtime::amount::big_blinds_text(x))
 }
 
 fn line_text(t: &Table) -> String {
@@ -1140,7 +1136,7 @@ impl Session {
             [&reach[0], &reach[1]],
             tr,
             other(r_new.button),
-            theta_preflop::play_matrix::GadgetKind::Resolve,
+            crate::matrix::GadgetKind::Resolve,
             HUMAN,
             &alt,
             tremble,

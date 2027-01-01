@@ -24,7 +24,7 @@
 //! built in (feature `embedded-data`).
 
 use super::iso;
-use super::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use super::{AbstractionSet, StreetAbstraction};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_COMBOS};
@@ -527,7 +527,7 @@ mod embedded_tests {
         }
     }
 
-    /// The three-way table built into the program gives HRC's `3wh.dat` bit for bit in HRC mode.
+    /// The three-way table built into the program gives HRC's `3wh.dat` bit for bit with its corrections.
     #[test]
     fn embedded_three_way_table_is_the_file() {
         let (Some(native), Ok(file)) = (crate::embedded::THREE_WAY, std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/3wh.dat"))) else {

@@ -68,6 +68,11 @@ pub fn parse_card_hrc(s: &str) -> Option<u8> {
     Some(rank_index(r)? * 4 + suit_index(su)?)
 }
 
+/// Whether a step of a line is a dealt card ("Ah", as Theta and Pio write it) and no action ("c", "f", "b33").
+pub fn is_card_name(step: &str) -> bool {
+    !step.starts_with(|c: char| c.is_ascii_lowercase()) && parse_card_hrc(step).is_some()
+}
+
 /// Card index for a two-character card such as `"As"`, `"AS"` or `"as"` (hiros-rs's reading).
 pub fn parse_card(s: &str) -> Option<Card> {
     let mut it = s.chars();
@@ -124,20 +129,24 @@ impl Board {
         Board { streets: vec![0] }
     }
 
-    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"`. An empty string is
+    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"`, no commas. An empty string is
     /// a preflop board. Fewer than three cards is rejected, as in HRC.
     pub fn parse(s: &str) -> Option<Self> {
-        let chars: Vec<char> = s.chars().filter(|c| *c != ' ' && *c != ',').collect();
-        if chars.is_empty() {
+        let chars: Vec<char> = s.chars().filter(|c| *c != ' ').collect();
+        let cards: Option<Vec<Card>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
+        Self::of(&cards?)
+    }
+
+    /// The board of cards in the order they were dealt: none, or three to five.
+    pub fn of(cards: &[Card]) -> Option<Self> {
+        if cards.is_empty() {
             return Some(Self::preflop());
         }
-        if chars.len() < 6 || chars.len() % 2 != 0 || chars.len() > 10 {
+        if !(3..=5).contains(&cards.len()) {
             return None;
         }
-        let n = chars.len() / 2;
-        let mut streets = vec![0u64; n - 1];
-        for (i, pair) in chars.chunks(2).enumerate() {
-            let card = rank_index(pair[0])? * 4 + suit_index(pair[1])?;
+        let mut streets = vec![0u64; cards.len() - 1];
+        for (i, card) in cards.iter().enumerate() {
             // The first three cards all belong to the flop.
             streets[i.saturating_sub(1).max(1)] |= 1u64 << card;
         }
@@ -290,10 +299,13 @@ impl From<NoBoard> for String {
     }
 }
 
-/// Parse a board such as `Ks7h2d`, `Ks 7h 2d` or `Ks,7h,2d` (hiros-rs; any number of cards, no repeats).
+/// A board is written `Ks7h2d` or `Ks 7h 2d`, and no other way (any number of cards, no repeats). Who wants to know how many cards it has reads it too.
 pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
-    let bad = || NoBoard::Unread(format!("bad board '{s}'"));
-    let compact: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let bad = || NoBoard::Unread("Write the board like Kh7d2c.".into());
+    let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.contains(',') {
+        return Err(bad());
+    }
     if compact.len() % 2 != 0 {
         return Err(bad());
     }
@@ -310,12 +322,35 @@ pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
     Ok(out)
 }
 
+/// A board as Theta writes it, in a file and everywhere else: `Kh7d2c`, however it was typed. (What is no board stays as it is.)
+pub fn board_as_written(typed: &str) -> String {
+    parse_board(typed).map_or_else(|_| typed.into(), |cards| board_str(&cards))
+}
+
 pub fn board_str(b: &[Card]) -> String {
     b.iter().map(|&c| card_str(c)).collect()
 }
 
 pub fn mask_of(cards: &[Card]) -> u64 {
     cards.iter().fold(0u64, |m, &c| m | (1u64 << c))
+}
+
+/// Two cards as bits (`mask_of` for the inner loops).
+#[inline(always)]
+pub fn mask_of_two(a: usize, b: usize) -> u64 {
+    1 << a | 1 << b
+}
+
+/// The cards of a mask, lowest first.
+#[inline(always)]
+pub fn cards_in(mut mask: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = mask.trailing_zeros() as usize;
+        (mask != 0).then(|| {
+            mask &= mask - 1;
+            card
+        })
+    })
 }
 
 /// Index of the combo made of two distinct cards.
@@ -355,6 +390,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_step_is_a_card_or_an_action() {
+        assert!(["Ah", "Td", "2c"].iter().all(|t| is_card_name(t)));
+        assert!(!["c", "f", "x", "b3", "b33", "r5", "ah", "AH", "10h", "", "1c"].iter().any(|t| is_card_name(t)));
+    }
+
+    #[test]
     fn card_indices_match_hrc_layout() {
         assert_eq!(parse_card_hrc("2c"), Some(0));
         assert_eq!(parse_card_hrc("2s"), Some(3));
@@ -371,7 +412,7 @@ mod tests {
 
     #[test]
     fn board_streets_are_cumulative() {
-        let b = Board::parse("As Kd 2c, 7h 9s").unwrap();
+        let b = Board::parse("As Kd 2c 7h 9s").unwrap();
         assert_eq!(b.streets.len(), 4);
         assert_eq!(b.streets[0], 0);
         assert_eq!(b.streets[1].count_ones(), 3);
@@ -400,7 +441,7 @@ mod tests {
 
     #[test]
     fn board() {
-        assert_eq!(board_str(&parse_board("Ks 7h,2d").unwrap()), "Ks7h2d");
-        assert!(parse_board("KsKs").is_err());
+        assert_eq!(board_str(&parse_board("Ks 7h 2d").unwrap()), "Ks7h2d");
+        assert!(parse_board("KsKs").is_err() && parse_board("Ks,7h,2d").is_err());
     }
 }

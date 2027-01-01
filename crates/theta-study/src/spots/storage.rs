@@ -13,7 +13,7 @@
 //!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
 use theta_runtime::error::Error;
-use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
+use theta_postflop::estimate::{self, memory, Estimate, decision_lock_bytes, trusted_read_bytes};
 use theta_postflop::method::KeptIn;
 use theta_postflop::support::{self, refusal, Method, Rows, Solver};
 use theta_postflop::tree::{CompactLevers, TreeCount};
@@ -25,7 +25,7 @@ use theta_runtime::choice::{self, Choice};
 pub enum After {
     /// Nothing that depends on the storage.
     Any,
-    /// Nodelocks a player model on this player, 0 OOP or 1 IP (`Game::lock_player_with` refuses 16-bit): f32, else
+    /// Nodelocks a player model on this player, 0 OOP or 1 IP (`Game::lock_decisions` refuses 16-bit): f32, else
     /// compact_avg, else compact, each with room for the locks ([`with_locks`]).
     Nodelocks(usize),
     /// Nodelocks and a partly trusted read of this player (`Game::set_trust` walks f32 rows with sums): f32, with room for
@@ -47,8 +47,8 @@ impl After {
     pub fn bytes(self, count: &TreeCount, hands: [usize; 2]) -> u64 {
         match self {
             After::Any => 0,
-            After::Nodelocks(p) => model_lock_bytes(count, hands, p).game,
-            After::TrustedRead(p) => model_lock_bytes(count, hands, p).game + trusted_read_bytes(count, hands, p),
+            After::Nodelocks(p) => decision_lock_bytes(count, hands, p).game,
+            After::TrustedRead(p) => decision_lock_bytes(count, hands, p).game + trusted_read_bytes(count, hands, p),
         }
     }
 }
@@ -60,13 +60,7 @@ thread_local! {
 /// Runs `f` with its solves' automatic storage one that allows `after` (a report's `villain_model`: else the refusal comes
 /// after the solve). A storage asked for by name is kept.
 pub fn with_storage_for<R>(after: After, f: impl FnOnce() -> R) -> R {
-    struct Restore(After);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            AFTER.with(|a| a.set(self.0));
-        }
-    }
-    let _restore = Restore(AFTER.with(|a| a.replace(after)));
+    let _for_now = theta_runtime::scoped::for_now(&AFTER, after);
     f()
 }
 

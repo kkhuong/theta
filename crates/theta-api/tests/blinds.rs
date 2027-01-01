@@ -2,7 +2,6 @@
 
 use serde_json::{json, Value};
 use theta_api::cache::canonical;
-use theta_runtime::compat::{set, Compat};
 use theta_runtime::tempdir::TempDir;
 
 mod alone;
@@ -121,15 +120,6 @@ fn a_cash_game_has_its_blinds() {
 /// The payout models that play the next hands take them, and say so where nobody named them; the same table in larger chips is worth the same.
 #[test]
 fn the_next_hands_are_played_at_them() {
-    if alone("the_next_hands_are_played_at_them", |_| ()) {
-        for rules in [Compat::Fixed, Compat::Hrc] {
-            set(rules);
-            next_hands();
-        }
-    }
-}
-
-fn next_hands() {
     let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
     let two = |x: f64, more: Value| {
         let bets = json!({"river": {"bet": "50"}});
@@ -282,16 +272,16 @@ fn one_name_each() {
         ("postflop_solve", with(&two(), json!({"seats": {"oop": "BB", "ip": "BTN", "big_blind": 1}})), "big_blind"),
         ("postflop_solve_multiway", with(&three(), json!({"blinds": {"big_blind": 1}})), "beside pot"),
         ("postflop_solve", with(&two(), json!({"table": {"ante": 1}, "equity": {"model": "icm", "payouts": [1, 0]}})), "ante"),
-        ("postflop_solve", with(&two(), json!({"ante": -1})), "an ante of -1"),
-        ("postflop_solve_multiway", with(&three(), json!({"ante": -1})), "an ante of -1"),
+        ("postflop_solve", with(&two(), json!({"ante": -1})), "ante must be at least 0, not -1"),
+        ("postflop_solve_multiway", with(&three(), json!({"ante": -1})), "ante must be at least 0, not -1"),
         ("postflop_solve", with(&two(), json!({"ante_type": "bb_blind_first"})), "without ante"),
         ("postflop_solve_multiway", with(&three(), json!({"ante": 1, "ante_type": "half"})), "ante_type"),
         ("postflop_solve", with(&two(), json!({"small_blind": 1})), "give both"),
         ("postflop_solve_multiway", with(&three(), json!({"small_blind": 1})), "give both"),
-        ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big blind above 0"),
+        ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big_blind must be above 0, not 0"),
         ("postflop_solve", with(&two(), json!({"small_blind": 3, "big_blind": 1})), "from 0 to the big one"),
         ("postflop_solve_multiway", with(&three(), json!({"small_blind": 3, "big_blind": 1})), "from 0 to the big one"),
-        ("postflop_solve_multiway", with(&three(), json!({"small_blind": -1, "big_blind": 2})), "big blind above 0"),
+        ("postflop_solve_multiway", with(&three(), json!({"small_blind": -1, "big_blind": 2})), "small_blind must be at least 0, not -1"),
     ] {
         let e = call(op, &a).unwrap_err();
         assert!(e.contains(says), "{op}: {e}");
@@ -427,10 +417,6 @@ fn every_file_says_the_ante() {
 /// the opened spot named the blinds the program had filled in, and a new solve of it took the charts of a table 100 big blinds deep.)
 #[test]
 fn a_filled_in_blind_is_no_word_of_the_call() {
-    if !alone("a_filled_in_blind_is_no_word_of_the_call", |_| ()) {
-        return;
-    }
-    set(Compat::Fixed); // (HRC's rules have no bunching by themselves.)
     let d = TempDir::new("filled-in");
     let icm = json!({"model": "icm", "payouts": [50, 30, 20]});
     let two = with(&two(), json!({"pot": 600, "stack": 2000, "equity": icm, "table": {"table_stacks": [1500, 2000, 1800, 2200, 1200, 2000], "seats": [5, 3]}}));
@@ -543,10 +529,6 @@ fn a_list_that_plays_the_next_hands_says_its_ante() {
 /// A hand's arguments, taken from its file, say who posts an ante only where somebody did: with the ante raised there, the call is refused until it is said.
 #[test]
 fn a_hands_arguments_name_no_payer_of_nothing() {
-    if !alone("a_hands_arguments_name_no_payer_of_nothing", |_| ()) {
-        return;
-    }
-    set(Compat::Fixed);
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("no-payer");
     for format in ["theta", "hrcz"] {

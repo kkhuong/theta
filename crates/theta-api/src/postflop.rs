@@ -49,43 +49,6 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
 
 // ---------------------------------------------------------------- multiway
 
-pub(crate) fn multiway_schema() -> Value {
-    let mut s = json!({
-        "type": "object", "required": ["board", "pot", "players"],
-        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
-        "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
-        "properties": {
-            "board": {"type": "string", "description": "3 to 5 cards."},
-            "pot": {"type": "number", "description": "Chips in the pot at the start."},
-            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}. invested: chips put into the pot before the board; with a player all-in already (stack 0) it says who can win which pot. range: text, or {\"gtow\": {file, line, actor}} as postflop_solve's."},
-            "folded_invested": {"type": "array", "items": {"type": "number"}, "description": "What players who folded put into the pot before the board, chips, a number each: the whole of it, an ante everybody posts too. Not the blinds, where small_blind, big_blind and who sits where (seats.in_pot, or table_stacks with seat) are said: those are known. It counts with a player all-in already (stack 0), who can win of each at most what they put in themselves; chips of the pot nobody is named for are main pot, and the answer warns (pot_not_explained)."},
-            "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
-            "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
-            "round_to": {"type": "number", "default": 1, "description": "Bet totals rounded to this many chips."},
-            "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
-            "rake": {"type": "object", "description": "{fraction, cap}"},
-            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},
-            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
-            "seats": theta_study::spots::bunching::seats_schema(),
-            "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
-            "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
-            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
-            "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
-            "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
-            "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
-            "lines": multiway::lines_schema(),
-            "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
-            "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
-            "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so."},
-            "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
-            "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
-        }
-    });
-    theta_study::spots::blinds::schema(&mut s["properties"]);
-    s
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MultiwayLoadArgs {
@@ -143,7 +106,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         call.bunching = Some(json!("none"));
     }
     let mut settings = call.said();
-    theta_study::rules::put_back(&mut settings, read.rules_of_payoffs(), read.grain(), multiway::grain_of_call);
+    theta_study::equity::put_parts_back(&mut settings, read.grain(), multiway::grain_of_call);
     let (board, pot) = read.board_and_pot();
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {

@@ -13,7 +13,6 @@ use theta_postflop::cards::{card_str, combo_index, Card};
 use theta_postflop::range::Range;
 
 fn main() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let boards: usize = args[0].parse().unwrap();
     println!("tree,kind,line,often,combos_oop,combos_ip,folds,board,share");

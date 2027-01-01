@@ -3,7 +3,7 @@
 //!
 //! - the **whole decision** is locked: the leak moves `points` of the player's range from one kind of action to
 //!   another, in the order the leak gives (an over-folder folds his lowest call EV first), and every other hand keeps
-//!   its solved mix (theta-postflop's `ladder::step`);
+//!   its solved mix (`leak::step`);
 //! - the player's **earlier decisions** on the line are locked at their solved strategy (GTO Wizard's "lock this
 //!   player's previous nodes"), so he cannot dodge the leak by playing differently before it;
 //! - each step is solved again, warm-started from the step before, on one private copy of the spot (the spot itself is
@@ -16,9 +16,11 @@
 
 use super::aim::Goal;
 use super::aside::Aside;
-use super::lock::is_card;
+use super::lock::is_card_name;
+use theta_postflop::settle::range_frequencies_by_row;
 use super::ladder_record::{num, HandClass, Grid, Ladder, Line, Played, Reply, Row, Run, Side, Theory, Units};
-use super::action::{Action, Kind as Does};
+use super::action::{Action, Kind};
+use super::leak::{self, ActionGroup, Leak};
 use super::{get, grid_classes, mean, read_node, resolve, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
@@ -26,7 +28,6 @@ use theta_runtime::gains::Rule;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use theta_postflop::ladder::{self as pl, Kind, Leak};
 
 pub fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
     Some(match name {
@@ -108,19 +109,19 @@ pub fn ladders_schema() -> Value {
 /// The short name of an action: f, x, c, bNN / rNN (% of the pot), allin.
 fn short(a: &Action) -> String {
     match a.action {
-        Does::Fold => "f".into(),
-        Does::Check => "x".into(),
-        Does::Call => "c".into(),
+        Kind::Fold => "f".into(),
+        Kind::Check => "x".into(),
+        Kind::Call => "c".into(),
         _ if a.is_allin() => "allin".into(),
-        k => format!("{}{:.0}", if k == Does::Raise { "r" } else { "b" }, a.pct_pot.unwrap_or(0.0)),
+        k => format!("{}{:.0}", if k == Kind::Raise { "r" } else { "b" }, a.pct_pot.unwrap_or(0.0)),
     }
 }
 
-fn kind_of(a: &Action) -> Kind {
+fn kind_of(a: &Action) -> ActionGroup {
     match a.action {
-        Does::Fold => Kind::Fold,
-        Does::Check | Does::Call => Kind::Passive,
-        Does::Bet | Does::Raise => Kind::Aggressive,
+        Kind::Fold => ActionGroup::Fold,
+        Kind::Check | Kind::Call => ActionGroup::Passive,
+        Kind::Bet | Kind::Raise => ActionGroup::Aggressive,
     }
 }
 
@@ -149,8 +150,8 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
     let actions = spot.actions(path)?;
     let strat = spot.strategy(path)?;
     let range = spot.range(player, path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-    let all: Vec<usize> = (0..NUM_COMBOS).collect();
-    let freq: Vec<f64> = (0..actions.len()).map(|k| strat.get(k).and_then(|r| mean(r, &range, &all)).unwrap_or(0.0)).collect();
+    // (No hand gets there: no frequencies, which is not 0 %.)
+    let freq = Some(range_frequencies_by_row(&strat, &range)).filter(|f| !f.is_empty()).unwrap_or_else(|| vec![f64::NAN; actions.len()]);
     let mut grid = Grid::new();
     if classes {
         for c in grid_classes() {
@@ -195,7 +196,7 @@ fn street_walk(spot: &mut Spot, start: &str, limit: usize) -> Result<Vec<(String
 /// The start of `path`'s street: the path up to its last card (or the root).
 fn street_start(path: &str) -> String {
     let tokens: Vec<&str> = path.split(':').collect();
-    match tokens.iter().rposition(|t| is_card(t)) {
+    match tokens.iter().rposition(|t| is_card_name(t)) {
         Some(i) => tokens[..=i].join(":"),
         None => tokens[..2.min(tokens.len())].join(":"),
     }
@@ -229,16 +230,14 @@ fn reply_paths(spot: &mut Spot, path: &str, player: usize) -> Result<Vec<(String
 
 fn line_text(spot: &mut Spot, path: &str) -> String {
     // A path in words, short: "OOP x, IP b33".
-    let tokens: Vec<&str> = path.split(':').collect();
     let mut words = Vec::new();
-    for end in 2..tokens.len() {
-        let p = tokens[..end].join(":");
-        match spot.node(&p) {
+    for (at, token) in super::steps(path) {
+        match spot.node(&at) {
             Ok(NodeKind::Decision { player, pot, invested, .. }) => {
-                let d = spot.action(&p, tokens[end], player, pot, invested);
+                let d = spot.action(&at, token, player, pot, invested);
                 words.push(format!("{} {}", who(player), short(&d)));
             }
-            _ => words.push(tokens[end].to_string()),
+            _ => words.push(token.to_string()),
         }
     }
     if words.is_empty() {
@@ -282,12 +281,14 @@ fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], ba
         if spot_locked.contains(path) || mass0[*player] <= 0.0 || b.0 / mass0[*player] < 0.01 {
             continue;
         }
-        for (a, (x, y)) in b.1.iter().zip(&n.1).enumerate() {
+        // (The most aggressive first, as everywhere: a decision lists its fold first and its biggest size last.)
+        for (a, (x, y)) in b.1.iter().zip(&n.1).enumerate().rev() {
             let d = y - x;
             if d.abs() >= 0.005 {
                 let act = &labels[k][a];
                 let line = if words.is_empty() { "root".to_string() } else { words.join(", ") };
-                all.push((d.abs(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
+                // (To a millionth: the two actions of a decision change alike, and stay in that order.)
+                all.push(((d.abs() * 1e6).round(), Line { path: path.clone(), line, player: Side::of(*player), action: act.short.clone(), label: act.label.clone(), before: num(*x), after: num(*y), change: num(d) }));
             }
         }
     }
@@ -382,7 +383,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     };
     // The leak on the solved strategy: which actions, and the order hands leak in.
     let node = read_node(&mut spot, &path, vec![], true)?;
-    let kinds: Vec<Kind> = node.actions.iter().map(|a| kind_of(&a.action)).collect();
+    let kinds: Vec<ActionGroup> = node.actions.iter().map(|a| kind_of(&a.action)).collect();
     let (from, to) = leak.moves(&kinds)?;
     let strat = spot.strategy(&path)?;
     let weight = spot.range(player, &path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
@@ -399,7 +400,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     }
     // A hand that nothing in the other's range beats on the river leaks into no fold (`theta_postflop::unbeaten`).
     let mut kept = 0.0;
-    if kinds[to] == Kind::Fold {
+    if kinds[to] == ActionGroup::Fold {
         for (i, never) in super::lock::unbeaten_at(&mut spot, &path, player)?.into_iter().enumerate() {
             if never && key[i].is_finite() {
                 key[i] = f64::NAN;
@@ -407,13 +408,11 @@ fn ladder(args: &Value) -> Result<Output, String> {
             }
         }
     }
-    let planned: Vec<pl::Step> = steps.iter().map(|&p| pl::step(&strat, &weight, &key, &from, to, p)).collect::<Result<_, _>>()?;
+    let planned: Vec<leak::Step> = steps.iter().map(|&p| leak::step(&strat, &weight, &key, &from, to, p)).collect::<Result<_, _>>()?;
     // The player's earlier decisions on the line, at their solved strategy.
     let mut earlier = Vec::new();
     if a.earlier_at_theory {
-        let tokens: Vec<&str> = path.split(':').collect();
-        for end in 2..tokens.len() {
-            let p = tokens[..end].join(":");
+        for p in super::decisions_before(&mut spot, &path)? {
             if spot.kept.locked.contains(&p) {
                 continue;
             }
@@ -479,7 +478,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
 
 #[allow(clippy::too_many_arguments)]
 fn run_steps(
-    copy: &mut Spot, path: &str, earlier: &[(String, Vec<Vec<f64>>)], steps: &[f64], planned: &[pl::Step], accuracy: f64, max: u64,
+    copy: &mut Spot, path: &str, earlier: &[(String, Vec<Vec<f64>>)], steps: &[f64], planned: &[leak::Step], accuracy: f64, max: u64,
     replies: &[(String, String)], street: &[(String, Vec<String>, usize)], labels: &[Vec<Played>], theory: &Reading, top: usize, dir: &Path,
     keep: bool, strategy16: bool,
 ) -> Result<(Vec<Row>, bool), String> {
@@ -597,7 +596,7 @@ fn ladders(args: &Value) -> Result<Output, String> {
         Some(o) => return Err(format!("format {o:?}: json or csv")),
     };
     if let Some(f) = &a.file {
-        std::fs::write(f, &text).map_err(|e| format!("{f}: {e}"))?;
+        theta_runtime::files::write_over(f.as_ref(), &text).map_err(|e| format!("{f}: {e}"))?;
     }
     Ok(Output { text, json: json!({"handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
 }
@@ -605,6 +604,36 @@ fn ladders(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A decision no hand gets to has no frequencies: that is not 0 % of each action.
+    #[test]
+    fn no_hands_have_no_frequencies() {
+        super::super::solve(&json!({"handle": "ladder_without_hands", "board": "Kh7d2c9s4h", "pot": 10, "stack": 30, "oop_range": "AA,QQ", "ip_range": "KK,JJ",
+            "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 20, "accuracy": 0.0})).unwrap();
+        super::super::lock::lock(&json!({"handle": "ladder_without_hands", "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 0})).unwrap();
+        let spot = get("ladder_without_hands").unwrap();
+        let mut spot = spot.lock().unwrap();
+        for (line, hands) in [("bet 50, raise 60", false), ("check", true)] {
+            let path = resolve(&mut spot, line).unwrap().0;
+            assert!(played(&freqs(&mut spot, &path, false).unwrap()).iter().all(|p| p.frequency.is_some() == hands), "{line}");
+        }
+        drop(spot);
+        super::super::spots().remove("ladder_without_hands");
+    }
+
+    /// Two actions that change alike: the more aggressive one first.
+    #[test]
+    fn equal_changes_go_from_the_most_aggressive_action_on() {
+        let act = |short: &str| Played { label: short.into(), short: short.into(), token: short.into(), frequency: None };
+        let street = [("r:0:b5".to_string(), vec!["bet 50".to_string()], 0)];
+        let line = |names: &[&str], before: Vec<f64>, now: Vec<f64>| -> Vec<String> {
+            let labels = [names.iter().map(|n| act(n)).collect::<Vec<_>>()];
+            top_lines(&[], &street, &[(1.0, before)], &[(1.0, now)], &labels, 9).into_iter().map(|l| l.action).collect()
+        };
+        assert_eq!(line(&["fold", "call"], vec![0.4, 0.6], vec![0.5, 0.5]), ["call", "fold"]);
+        assert_eq!(line(&["fold", "call", "r60", "r100"], vec![0.25; 4], vec![0.3, 0.2, 0.3, 0.2]), ["r100", "r60", "call", "fold"]);
+        assert_eq!(line(&["fold", "call", "r60"], vec![0.5, 0.3, 0.2], vec![0.2, 0.5, 0.3]), ["fold", "call", "r60"]);
+    }
 
     #[test]
     fn two_ladders_in_one_second_have_a_folder_each() {

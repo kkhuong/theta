@@ -23,11 +23,11 @@ fn noise(iterations: usize) -> f64 {
 /// How far a range may move, as a share of itself (of a folder: of what they do not fold), before the shift is measured again. The shift is a
 /// hundredth of equity or so and follows the ranges in proportion: 5 % of it is below the noise of measuring it.
 const MOVED: f64 = 0.05;
-/// A folder who plays fewer hands than this is taken to play this many: next to nothing of the shift is theirs.
-const PLAYED: f64 = 0.02;
+/// A folder who plays a smaller share of their hands than this is taken to play this much: next to nothing of the shift is theirs.
+const SMALLEST_SHARE_PLAYED: f64 = 0.02;
 /// The other two players' ranges together (the product of their shares of all hands) below which a player's side is not measured and keeps the plain
 /// table: one deal in 100,000.
-const RARE: f64 = 1e-5;
+const TOO_SELDOM: f64 = 1e-5;
 
 /// A three-way showdown's folders and what they shift.
 #[derive(Debug, Clone)]
@@ -62,7 +62,7 @@ impl EndShift {
         }
         self.ranges.iter().zip(now).enumerate().any(|(i, (was, is))| {
             let apart: f64 = was.iter().zip(is).zip(prior()).map(|((a, b), p)| (a - b).abs() * p).sum();
-            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(PLAYED) } else { mass(was) };
+            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(SMALLEST_SHARE_PLAYED) } else { mass(was) };
             apart > MOVED * whole
         })
     }
@@ -137,21 +137,21 @@ impl End {
 }
 
 /// The shift of each end's three sides for the ranges it is given.
-fn measured(jobs: &[&EndShift]) -> Vec<[Option<Arc<Shift>>; 3]> {
+fn measured(jobs: &[&EndShift]) -> Result<Vec<[Option<Arc<Shift>>; 3]>, theta_runtime::error::Error> {
     let models: Vec<Vec<FolderModel>> = jobs.iter().map(|e| e.ranges[..e.folders.len()].iter().map(|f| FolderModel::new(f)).collect()).collect();
     let sides: Vec<(usize, usize)> = (0..jobs.len()).flat_map(|j| (0..3).map(move |local| (j, local))).collect();
     let mut done = on_threads(&sides, |&(j, local)| {
         let ranges = &jobs[j].ranges[jobs[j].folders.len()..];
         let others: f64 = (0..3).filter(|&l| l != local).map(|l| mass(&ranges[l])).product();
-        (others >= RARE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
-    })
+        (others >= TOO_SELDOM).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
+    })?
     .into_iter();
-    jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect()
+    Ok(jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect())
 }
 
 impl Solver {
     /// Measures again where a range moved ([`MOVED`]) since the last time, or it was measured coarser than now, but not before [`WAIT`].
-    pub(super) fn refresh_shifts(&mut self) {
+    pub(super) fn refresh_shifts(&mut self) -> Result<(), theta_runtime::error::Error> {
         let iterations = self.iterations;
         let mut jobs: Vec<(usize, EndShift)> = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
@@ -167,13 +167,14 @@ impl Solver {
                 jobs.push((index, EndShift { ranges: now, at: iterations, noise, ..EndShift::new(s.folders.clone()) }));
             }
         }
-        let shifts = measured(&jobs.iter().map(|j| &j.1).collect::<Vec<_>>());
+        let shifts = measured(&jobs.iter().map(|j| &j.1).collect::<Vec<_>>())?;
         for ((index, mut new), shift) in jobs.into_iter().zip(shifts) {
             new.shift = shift;
             if let NodeKind::End(end) = &mut self.nodes[index].kind {
                 end.shift = Some(Box::new(new));
             }
         }
+        Ok(())
     }
 
     /// A strategy was set by hand: every shift is looked at again.
@@ -186,15 +187,16 @@ impl Solver {
     }
 
     /// The shifts of the ranges a file has.
-    pub(super) fn shifts_of_the_folded(&mut self) {
+    pub(super) fn shifts_of_the_folded(&mut self) -> Result<(), theta_runtime::error::Error> {
         let of = |n: &Node| n.end().and_then(|e| e.shift.as_deref()).is_some_and(|s| !s.ranges.is_empty());
         let ends: Vec<usize> = (0..self.nodes.len()).filter(|&i| of(&self.nodes[i])).collect();
-        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>());
+        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>())?;
         for (i, shift) in ends.into_iter().zip(shifts) {
             if let NodeKind::End(End { shift: Some(s), .. }) = &mut self.nodes[i].kind {
                 s.shift = shift;
                 s.total.take();
             }
         }
+        Ok(())
     }
 }

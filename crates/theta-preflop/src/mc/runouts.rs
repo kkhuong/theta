@@ -13,7 +13,7 @@
 //!
 //! The extra boards are drawn from a generator of their own, once per deal and street, and
 //! shared by every showdown of the deal; the main generator deals the same cards as without
-//! them. HRC mode always plays one runout (HRC's sampler, to the bit).
+//! them.
 //!
 //! [`McSolver::set_runouts`]: super::McSolver::set_runouts
 
@@ -122,14 +122,14 @@ pub(super) fn end_streets(nodes: &[super::Node]) -> Vec<u8> {
 
 impl McSolver {
     /// Showdowns are valued over `runouts` boards (1, HRC's sampler, by default). See
-    /// [`runouts`](self). Ignored in HRC mode and in calculations that start after the flop.
+    /// [`runouts`](self). Ignored in calculations that start after the flop.
     pub fn set_runouts(&mut self, runouts: u32) {
         self.runouts = runouts.max(1);
     }
 
-    /// The runouts the sampling plays: 1 in HRC mode or a calculation from a given board.
+    /// The runouts the sampling plays: 1 in a calculation from a given board.
     pub fn runouts(&self) -> u32 {
-        if self.setup.compat.is_hrc() || self.dealer.is_some() {
+        if self.dealer.is_some() {
             1
         } else {
             self.runouts

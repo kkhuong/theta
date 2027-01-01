@@ -182,12 +182,12 @@ Scripts (all in `scripts/`):
   and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
 - CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
   with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets,
-  each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 100 minutes each, because
-  the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
-  doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
-  `windows-first` (the tests that meet Windows itself, before the shards get to them; two parts that build only their programs),
+  each in 2 to 4 parts, 14 for a merge train on Linux x86_64: `scripts/ci-part.mjs`, each part builds only the test programs it runs;
+  part 1 adds every program and example, the doctests, check-docs, check-arch, the smoke test and the saves; every part fails when its
+  tests leave a file in the checkout),
+  `windows-first` (trains only, which run nothing else on Windows: the tests that meet Windows itself, in two parts),
   `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
-  x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
+  x86-64-v3 build's answers against the baseline's with `THETA_X86_LEVEL=auto` under `strace`; nightly, weekly and on demand also the solver crates' tests on that build),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
   `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
   schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (the proof harnesses spread over up to
@@ -354,7 +354,7 @@ dispatch.
   HRC's MTT method (`nash_mtt_hrc`, fdlibm `exp` in `jmath`) agrees.
 - Logs and probes: `results/xplat_phase1_2026-12-18/`.
 - In CI (the public repository's `x86-v3` job, ubuntu-24.04 and windows-2025, whose AMD / Intel processors have
-  AVX2): the same build and comparison natively, the solver crates' tests on the v3 build, and on Linux an `strace`
+  AVX2): the same build and comparison natively in every run, the solver crates' tests on the v3 build in the nightly, and on Linux an `strace`
   check that the baseline starts `x86-64-v3/theta` (unset or `auto`) and does not with `THETA_X86_LEVEL=baseline`.
 
 **Phase 2 (real x86 hardware): `scripts/x86-ab.sh OUT_DIR [--reps 5] [--skip-long]`** checks the processor, builds
@@ -572,6 +572,11 @@ section 9):
   the `Game`, whose readers then check it. Other terminal kernels, kept as options: the CPU's sequential sweep in 8
   threads per terminal (`set_threadgroup_terminals(false)`, ~20 % slower) and a per-hand n^2 loop
   (`set_direct_terminals(true)`, ~3x slower).
+- **Commands of about half a second** (`gpu_commands.rs`, 2027-01-01): macOS ends a command that takes too long ("GPU Timeout"), and the
+  spot is then solved on the CPU. The first command has one iteration, each later one as many as take half a second by the time of the
+  one before, 50 at most; no cut changes a bit of the answer. On an M3 Pro a turn (4.1 ms an iteration) keeps its 50 iterations in a
+  command, a small flop (about 100 ms) gets 5. Where one iteration alone takes too long there is nothing to cut: the CPU solves, with the reason in
+  the answer. CubeCL's kernel takes the same steps.
 - **theta-check** against postflop-solver with theta solved on the GPU: river_polar, river_srp, turn_srp all PASS
   (turn: 120 iterations in 0.9-1.0 s, value diff 0.012 % pot, per-hand EV diff 0.57 / 0.16 % pot;
   `results/engine2_2026-12-14/check_gpu*.txt`).

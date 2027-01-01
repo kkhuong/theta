@@ -8,7 +8,6 @@
 //! None is filled in where
 //! - nobody names the big blind (the program's own is a guess: `Blinds::named`),
 //! - one of Pio's algorithms solves the spot: its trees have no smallest bet, and have to stay Pio's,
-//! - HRC's rules are followed (`theta_preflop::compat`), as before,
 //! - the call says `"none"`: Theta's kernel on a tree that is to be Pio's.
 
 use super::{blinds::Blinds, Algorithm};
@@ -62,7 +61,7 @@ enum Solver {
 pub fn fill(args: &mut Value) -> Result<(), String> {
     // (Arguments and blinds that cannot be are refused by who reads them.)
     let (Ok(asked), Ok(blinds)) = (Asked::deserialize(&*args), Blinds::of(args)) else { return Ok(()) };
-    if !blinds.named || theta_preflop::compat::hrc() || matches!(asked.algorithm, Some(Solver::Two(Algorithm::Pio(_)))) {
+    if !blinds.named || matches!(asked.algorithm, Some(Solver::Two(Algorithm::Pio(_)))) {
         return Ok(());
     }
     let big = blinds.big;
@@ -94,7 +93,7 @@ pub fn fill(args: &mut Value) -> Result<(), String> {
 
 /// `caps.min_bet`, for the operations' schemas.
 pub fn schema() -> Value {
-    json!({"type": ["number", "string"], "description": "The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm or HRC's rules, there is no smallest bet. Less than the big blind is refused. \"none\": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's."})
+    json!({"type": ["number", "string"], "description": "The smallest bet, and the least a raise goes up by, in chips; a raise also goes up by at least the last bet or raise (all-in for less stays allowed). Left out: one big blind where big_blind (or a cash game) is given, the game's own where that is larger; without a big blind, and with a pio_* algorithm, there is no smallest bet. Less than the big blind is refused. \"none\": no smallest bet and no smallest raise, for a tree that has to equal PioSolver's."})
 }
 
 /// What a new solve says where the smallest bet made its tree another one than its sizes alone give (theta-postflop `smallest_bet_matters`).
@@ -113,18 +112,8 @@ pub fn in_words(chips: f64) -> String {
 mod tests {
     use super::*;
 
-    fn filled(mut v: Value) -> Value {
-        fill(&mut v).unwrap();
-        v.pointer("/caps/min_bet").cloned().unwrap_or_default()
-    }
-
-    /// HRC's rules, which the tests of this crate run by, fill in nothing (tests/min_bet.rs of theta-api has the program's own).
     #[test]
-    fn hrcs_rules_and_a_word_fill_in_nothing() {
-        if theta_preflop::compat::hrc() {
-            assert_eq!(filled(json!({"big_blind": 2})), Value::Null);
-            assert_eq!(filled(json!({"big_blind": 2, "caps": {"min_bet": 1}})), json!(1));
-        }
+    fn a_smallest_bet_is_chips_or_none() {
         let read = |v: Value| serde_json::from_value::<MinBet>(v).map(MinBet::chips).ok();
         assert_eq!([read(json!(2)), read(json!("none")), read(json!("off"))], [Some(Some(2.0)), Some(None), None]);
         assert_eq!(json!(MinBet::By(Unbound::None)), json!("none"));

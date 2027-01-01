@@ -214,7 +214,7 @@ fn snapshots_and_cancel() {
                       "equity": {"model": "icm", "payouts": [50, 30, 20]}, "detail": ["evs", "locks"]});
     let id = create(&merged(&hand, json!({"iterations": 1_000_000}))).unwrap();
     // Steps have to wait for the run.
-    assert!(apply(&id, &json!([{"iterate": [5]}])).unwrap_err().to_string().contains("[0].iterate: an object with names is needed, not [5]"));
+    assert!(apply(&id, &json!([{"iterate": [5]}])).unwrap_err().to_string().contains("steps.0.iterate is no object: an object with names is needed, not [5]"));
     assert_eq!(apply(&id, &json!([{"unlock": {"node": 0, "action": 1}}])), Err(Error::Busy));
     let mut seen = Vec::new();
     while seen.len() < 3 {
@@ -316,7 +316,7 @@ fn arguments_and_limits() {
     set_limits(before);
 }
 
-/// Amounts that no count of the chips holds (a seventh of a chip), HRC's mode included: both engines' sessions say so in every result, as `nash` does, and `nash`
+/// Amounts that no count of the chips holds (a seventh of a chip): both engines' sessions say so in every result, as `nash` does, and `nash`
 /// also about the next level of FGS.
 #[test]
 fn a_session_says_which_amounts_were_rounded() {

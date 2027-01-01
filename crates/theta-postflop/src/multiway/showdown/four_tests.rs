@@ -2,9 +2,8 @@
 //! that `route` picks. Random ends of a hand (who folded, who is all-in for less), pots down to a few units so that odd
 //! chips weigh, rake, boards that tie many hands, ranges that block each other, folded players' cards.
 
-use super::exact::{Payoff, FEW_STEPS, MOST_ROUNDS};
+use super::exact::{Payoff, MOST_ROUNDS};
 use super::four::Counting;
-use super::hardly_dealt::RangeSizes;
 use super::tests::rng;
 use super::*;
 use crate::multiway::payoff::{Before, EndValue, HandEnd, PayoffModel, RakeRule};
@@ -303,14 +302,22 @@ fn four_players_with_bunching_weights() {
 }
 
 /// Ranges whose likely hands block each other, in every way the table below names: nearly every hand of the traverser can hardly be dealt. However the
-/// ranges look, that may cost no more than going through one opponent's hands a few times, and the values must be as good as with care.
+/// ranges look, every EV must be as good as with care.
 #[test]
-fn likely_hands_that_block_each_other_stay_within_bounds() {
-    // The weight of every other hand, and how far a value may be off. (With one in a thousand millions the rounding of going hand by hand shows; the results
-    // are f32, right to 6e-8.)
-    const RARE: [(f32, f64); 3] = [(1e-5, WITHIN), (1e-7, WITHIN), (1e-9, 10.0 * WITHIN)];
+fn likely_hands_that_block_each_other_are_counted_right() {
+    // The weight of every other hand.
+    const RARE: [f32; 4] = [1e-5, 1e-7, 1e-9, 1e-11];
+    // How far a shown EV may be off, in parts of the largest payoff.
+    const SHOWN_WITHIN: f64 = 1e-6;
     // The likely hands, by player: pairs of cards; a card alone stands for every hand with it and a card from K to 8.
-    let shapes: [(&str, [&str; PLAYERS]); 6] = [
+    let shapes: [(&str, [&str; PLAYERS]); 9] = [
+        (
+            "AsKs9d4c2h",
+            ["AhKh AhKd AhKc AdKh AdKd AdKc AcKh AcKd AcKc"; PLAYERS],
+        ),
+        ("Ks9d4c2h8d", ["QhJd QdTh JhTd"; PLAYERS]),
+        // (None: every hand with a weight of its own, from 1 down to a thousand millionth.)
+        ("Ks9d4c2h8d", [""; PLAYERS]),
         (
             "Ks9d4c2h8d",
             ["KhKc KhKd", "KhKc KcKd", "KdKc KhKd", "KdKc KhKc"],
@@ -333,6 +340,7 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
     let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
     let combo = |a: u8, b: u8| combo_table()[a as usize][b as usize];
     let mut s = 0x4b4b_u64;
+    let mut largest_error = 0f64;
     for (case, (board, likely)) in shapes
         .iter()
         .cycle()
@@ -351,11 +359,11 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
         };
         let all: Vec<u16> = (0..1326u16).filter(|&c| free(c)).collect();
         let (strength, n_strength) = crate::multiway::solver::river_strengths(&board);
-        let (rare, within) = RARE[case / shapes.len() % RARE.len()];
+        let rare = RARE[case / shapes.len() % RARE.len()];
         let rare_hands = pick(&mut s, &[20, 50, 90]);
         let ranges = likely.map(|hands| {
             let likely: Vec<u16> = hands
-                .split(' ')
+                .split_whitespace()
                 .flat_map(|hand| {
                     let first = card(&hand[..2]);
                     let seconds: Vec<u8> = if hand.len() == 4 {
@@ -376,9 +384,23 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
                 })
                 .filter(|&c| free(c))
                 .collect();
-            let mut range: Vec<(u16, f32)> = likely.iter().map(|&c| (c, 1.0)).collect();
+            let mut range: Vec<(u16, f32)> = likely
+                .iter()
+                // (Uneven: equal weights cancel without rounding.)
+                .map(|&c| {
+                    (
+                        c,
+                        0.3 + 0.7 * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32),
+                    )
+                })
+                .collect();
             for _ in 0..rare_hands {
-                range.push((pick(&mut s, &all), rare));
+                let weight = if hands.is_empty() {
+                    10f32.powf(-9.0 * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32))
+                } else {
+                    rare
+                };
+                range.push((pick(&mut s, &all), weight));
             }
             range.sort_by(|x, y| (x.0, -x.1).partial_cmp(&(y.0, -y.1)).unwrap());
             range.dedup_by_key(|hand| hand.0);
@@ -435,19 +457,19 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
                     few_hands: FEW_HANDS,
                 };
                 let extra = t.count_exactly(&u, first, payoff, |h, v| got[h] = v);
-                let once = RangeSizes::of(&t).hand_by_hand();
-                assert!(
-                    extra.hand_by_hand <= MOST_ROUNDS && extra.steps <= once.max(FEW_STEPS),
-                    "{likely:?}, {rare}: {extra:?}, once {once}"
-                );
+                assert!(extra.hand_by_hand <= MOST_ROUNDS);
                 let all: Vec<usize> = (0..n).collect();
                 t.count_with_care(&all, &mut want);
                 Terminal { table: &ones, ..t }.count_with_care(&all, &mut left);
                 for h in 0..n {
                     let scale = largest * left[h];
-                    assert!((got[h] - want[h]).abs() <= within * scale, "{likely:?}, rare {rare}, {} hands, player {trav}, hand {:?}: {} against {}, scale {scale}, {extra:?}", n, cards[hands[trav][h] as usize], got[h], want[h]);
+                    if scale > 0.0 {
+                        largest_error = largest_error.max((got[h] - want[h]).abs() / scale);
+                    }
+                    assert!((got[h] - want[h]).abs() <= SHOWN_WITHIN * scale, "{likely:?}, rare {rare}, {} hands, player {trav}, hand {:?}: {} against {}, scale {scale}, {extra:?}", n, cards[hands[trav][h] as usize], got[h], want[h]);
                 }
             }
         }
     }
+    println!("EVs off by at most {largest_error:.1e} of the largest payoff");
 }

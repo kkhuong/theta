@@ -37,10 +37,11 @@ same pieces).
 
 **How it is checked.** `re/harness/history.sh` runs HRC's own import (`C_kk`, the wizard's
 worker, with its parsers) headlessly and prints everything it extracts as JSON.
-`crates/theta-preflop/tests/data/history/samples/` holds one file per format (hand-written:
+`crates/theta-history/tests/data/history/samples/` holds one file per format (hand-written:
 antes, all-ins, side pots, heads-up, dead small blind, bounties, other currencies, rejected
 hands) plus 40 damaged copies; `tests/history_fixtures.rs` compares every field of every hand,
-which parser took each piece of text and which hands were rejected, and 246 date strings
+which parser took each piece of text and which hands were rejected, with HRC's own result (`hrc/`) or, for a
+sample HRC gets wrong, with Theta's (`theta/`, which names the difference), and 246 date strings
 against the JDK, plus 397 dates with a zone name (`re/harness/compare_zones.py --save`).
 `re/harness/history_fixtures.sh` regenerates HRC's side.
 `re/harness/history_fuzz.py [count] [seed]` damages the samples at random (cut off, lines
@@ -48,42 +49,8 @@ dropped or swapped, digits and punctuation changed, hands of other sites spliced
 compares the port with HRC on each: 1,800 damaged files, 5,167 hands accepted by both with
 identical contents, 2,812 rejected by both, no difference.
 
-HRC's own bugs, fixed by default and reproduced in HRC mode (`THETA_COMPAT=hrc`, which the
-fixtures are compared in; see "HRC bugs fixed"):
-
-- Action amounts of the two XML formats are 100 times too large (HRC converts them twice).
-- Full Tilt antes are read as their last digit, and its all-in flag is set on every action with
-  an amount; iPoker text times of 12:xx become 00:xx.
-- PokerStars-format hands never have `skip_sb` set, and with a dead small blind the players
-  are ordered as if the last occupied seat before the button's were the button. Fixed: when a
-  big blind is posted and no small blind (three players or more), `skip_sb` is set and the big
-  blind acts last.
-- A hand is rejected when any line looks like an action of an unknown player (chat does).
-  Fixed: such a line is skipped.
-- An iPoker XML hand that is well-formed but unexpected (an unknown player, say) aborts the
-  import of the whole file; `import_hands` then returns an error. Fixed: that hand is rejected
-  with the reason (`unexpected hand, skipped: ..`) and the rest of the file is read.
-- 888 ("raises [x]") and PartyPoker's "Trny:" format ("raises [x]", "is all-In  [x]") print the
-  chips a player adds, but a raise's amount is a street total everywhere else. Fixed: those
-  raises are street totals (blind posts included), and an all-in for no more than the bet faced
-  is a call.
-- PartyPoker's "Trny:" format is always ordered from the button. Fixed: with a big blind posted
-  and no small blind (three players or more), `skip_sb` is set and the big blind acts last.
-- The all-in words of GGPoker ("and is all-in"), CoinPoker ("and is all-in") and iPoker text
-  ("Call Allin", "Raise (NF) Allin") are never read, so no action of those sites is all-in.
-  Fixed: the flag is read.
-- An all-in line that does not say whether it calls or raises is taken for one of them:
-  Bovada's "All-in X" (chips added) is always a call, the older Winning text's "allin (X)" and
-  Cake's "is all in X" (street totals) always a raise. Fixed: an all-in above the largest street
-  total so far is a raise to that total, and one to no more is a call of the difference (also
-  for CoinPoker and iPoker text).
-- In PokerStars format the last "Dealt to" line names the hero; Theta's own Play histories deal
-  "Hero" then "theta", so theta became the hero. Fixed: the first "Dealt to" line is the hero.
-- CoinPoker gives an action of a name nobody at the table has (a chat line) to the first player.
-  Fixed: the line is skipped.
-
-`crates/theta-preflop/tests/history_fixed.rs` checks the fixed readers on the samples, with
-expectations read off the hand histories' text, next to HRC mode's output.
+HRC misreads some hands; Theta reads what the text says. The list is in [HRC differences](hrc-differences.md), "Hand
+histories", and `crates/theta-history/tests/sites.rs` checks each with expectations read off the hand histories' text.
 
 Where the port differs from HRC:
 
@@ -172,9 +139,8 @@ halves that need no database (`theta_history::tracker`, operation `tracker_impor
 stand-in JDBC connection (`run_tracker.sh`, `TrackerHarness.java`) that records the SQL and
 answers with given rows: for 14 filters the port's query text equals HRC's, and for rows built
 from the parser samples (right and wrong site numbers, damaged texts, three time offsets) the
-hands, their dates, the tournament records and the log are equal in HRC mode
-(`crates/theta-api/tests/tracker.rs` replays this; by default PT4 tournament dates are shifted
-once and a HEM2 hand is logged once, see "HRC bugs fixed"). **No tracker database was available**, so nothing is known about whether the
+hands, their dates, the tournament records and the log are equal except where HRC's import fails or counts twice
+([HRC differences](hrc-differences.md), "Tracker import"). **No tracker database was available**, so nothing is known about whether the
 queries match the schemas of current HEM2 and PT4 versions, what PostgreSQL returns for them, or
 whether `theta-tracker import` works at all: that code compiles and has never run.
 
@@ -207,12 +173,12 @@ shows for his cards, and the hands are written in PokerStars format (`nX`; `nY` 
   is HRC's: cash for a raked chip-EV hand.
 - Pots, side pots, rake, uncalled bets, the showdown and bounty payments ("wins $7.50 for the
   elimination of ..") are worked out as HRC does (`history/writer.rs`); sampling is
-  `mc/playout.rs`. HRC's slips in the text are fixed by default and kept in HRC mode (see
-  "HRC bugs fixed"): the pots are named as PokerStars names them, the odd chips of a split pot
+  `mc/playout.rs`. Where HRC's text contradicts the hand, Theta's follows the hand ([HRC differences](hrc-differences.md),
+  "Written hand histories"): the pots are named as PokerStars names them, the odd chips of a split pot
   are shown where the stacks put them (one each, from the worst position on), a short ante is all the player posts (his empty "calls 0"
   is not written), bounty lines follow any elimination, and an all-in raise is the whole stack
   going in, the part nobody can call coming back as an uncalled bet. Hands with a straddle, and
-  hands in which a seat never acts, are refused in both modes.
+  hands in which a seat never acts, are refused.
 - HRC numbers hands from the clock and stamps them with the current time; `--first-hand`,
   `--tournament` and `--date` fix those, and `--rng-state a,b,c,d` the generator of the first
   file, which makes a run repeatable.
@@ -249,8 +215,8 @@ a random eligible decision, a random board or none): 165 calculations, 33,000 ha
 in 10 more both sides refuse (a board too short for the decision, a seat that never acts).
 The same for hands with HRC's precomputed abstractions, with frequency-locked decisions and
 with 8 and 9 players. `crates/theta-api/tests/selfplay.rs` replays six samples, two from files
-HRC saved. `crates/theta-preflop/tests/writer_fixed.rs` writes one made-up hand per fixed slip in both
-modes, and `crates/theta-api/tests/selfplay_fixed.rs` reads 900 fixed-mode hands back with the
+HRC saved. `crates/theta-history/tests/writer.rs` writes one made-up hand per slip of HRC's text, and
+`crates/theta-api/tests/selfplay_writer.rs` reads 900 hands back with the
 port's PokerStars reader (stacks and actions) and checks their books: what each player puts in
 adds up to the pot, the pots of the showdown are those of the summary, and what is collected is
 the pot less the rake.
@@ -282,7 +248,7 @@ lines played.
   players without a decision count), and went to showdown when he never folded and at least two
   players were left at the end. Every action, the sampled decision's too, is drawn by the running
   sum of the strategy. These are the usual definitions; HRC's own (it labels the statistics
-  experimental) are kept in HRC mode, see "HRC bugs fixed". AF is raises over calls after the
+  experimental) differ, see "HRC bugs fixed". AF is raises over calls after the
   flop and AFq the share of streets seen with a raise. CBet, Fold CBet, Check-Raise, Donk and Probe are counted per street by the rules in
   `mc/linestats.rs` (`LineStatsCollector`, `PlayerLineStats`, `FrequencyCounter`). Mean and
   deviation follow Commons Math's `SummaryStatistics` step for step.
@@ -305,7 +271,7 @@ set-up, worker loop and text on HRC's own counters, range sampler, `ReachRanges`
 thread from a fixed generator state, and the text must be equal for every player and every scope.
 60 random cases (`--fuzz`: whole hands with 2 to 4 players and postflop calculations from flop, turn and river, chip EV with and without rake, ICM and knockouts, a random decision anywhere in the tree, with and without board cards, both display units), 1500 hands each, 569 texts: all equal. So are hands with HRC's precomputed abstractions and with frequency-locked decisions.
 `crates/theta-api/tests/linestats.rs` replays two samples, one on a file HRC saved;
-`crates/theta-preflop/tests/linestats_fixed.rs` checks the fixed definitions on made-up lines.
+`crates/theta-preflop/tests/line_stats.rs` checks the fixed definitions on made-up lines.
 
 ## Bunching
 
@@ -323,7 +289,7 @@ unknown cards are counted by rank. The unknown cards are the deck left after eve
 dealt a hand (`52 - 2 x players` at every row; the hands of players who have not acted yet are
 random), as the real deck is dealt. HRC deals a player's hand only when he first acts, so its
 unknown cards are those not held by a player who has acted, which includes the cards of the
-players still to act; HRC mode does the same ("HRC bugs fixed").
+players still to act ("HRC bugs fixed").
 
     theta bunching hand.hrcz --node 3 --action 1 --samples 1000000 [--seed 1]
 
@@ -335,8 +301,8 @@ players still to act; HRC mode does the same ("HRC bugs fixed").
   `baseline_density`). The text is the panel's table, and the ranks after the last action.
 - HRC's button draws 9,999,999 samples per press on the calling thread; the port draws
   `--samples`, with `--threads N` (0 = all cores, default 1) on N threads as `line-stats` does:
-  a random stream per thread, sample `i` to stream `i mod N`, the counters summed. HRC's sample counter ("Samples Passed" of the first row) ends one above the
-  samples drawn, and so does the port's in HRC mode; fixed, it is the number of samples drawn.
+  a random stream per thread, sample `i` to stream `i mod N`, the counters summed. "Samples Passed" of the first row counts the
+  samples drawn (HRC's ends one above).
 
 Checked with `re/harness/compare_bunching.py`: `BunchingHarness.java` repeats the panel's set-up
 and loop on HRC's dealer, counters (`BunchingCounters`) and label provider (`BunchingLabelProvider`) from a fixed generator
@@ -345,7 +311,7 @@ random hands (2 to 6 players, all equity models and tree kinds of `compare_selfp
 nodes each, 1 to 20,000 samples: 252 panels identical, 24 refused by both (the root, or a node
 below a decision after the flop). The reference for a deck without bunching uses logarithms that
 HRC takes from Commons Math's `FastMath` and the port from Java's `Math.log`; no difference was
-seen. `crates/theta-api/tests/bunching.rs` replays six panels; `bunching_fixed.rs` checks the fixed
+seen. `crates/theta-api/tests/bunching.rs` replays six panels; `bunching_counts.rs` checks the fixed
 deal and counter.
 
 ## Several threads

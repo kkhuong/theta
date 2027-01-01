@@ -254,12 +254,12 @@ fn reduced_trees_match_the_cpu_and_the_full_tree() {
                 let cpu = |g: &mut Game, n: u32| (0..n).for_each(|_| g.iterate());
                 let (cb, cl) = crate::li_best(&mut cpu_red, cpu);
                 let (gb, gl) = crate::li_best(&mut gpu_red, |g, n| {
-                    s.iterate(n).unwrap();
+                    crate::gpu_commands::in_commands(n, |n| s.iterate(n)).unwrap();
                     s.sync_strategy_sums(g);
                     g.park_last_iterate();
                 });
                 let (fb, _) = crate::li_best(&mut gpu_full, |g, n| {
-                    t.iterate(n).unwrap();
+                    crate::gpu_commands::in_commands(n, |n| t.iterate(n)).unwrap();
                     t.sync_strategy_sums(g);
                     g.park_last_iterate();
                 });
@@ -318,7 +318,7 @@ fn li_reduced_first_difference() {
             let (mut c, mut g) = (make(), make());
             for _ in 0..iters { c.iterate(); }
             let mut s = GpuSolver::new(&mut g).unwrap();
-            s.iterate(iters).unwrap();
+            crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
             s.finish(&mut g).unwrap();
             c.unpark_last_iterate();
             g.unpark_last_iterate();
@@ -371,7 +371,7 @@ fn li_reduced_symmetry() {
         let (mut c, mut g) = (make(), make());
         for _ in 0..iters { c.iterate(); }
         let mut s = GpuSolver::new(&mut g).unwrap();
-        s.iterate(iters).unwrap();
+        crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
         s.finish(&mut g).unwrap();
         c.unpark_last_iterate();
         g.unpark_last_iterate();
@@ -420,12 +420,13 @@ fn li_reduced_turn_over_time() {
     let mut sf = GpuSolver::new(&mut full).unwrap();
     let mut done = 0;
     for step in [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800] {
+        let before = done;
         while done < step {
             cpu.iterate();
             done += 1;
         }
-        sr.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] }).unwrap();
-        sf.iterate(if step == 1 { 1 } else { step - [1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800][[1u32, 2, 5, 10, 25, 50, 100, 200, 300, 400, 600, 800].iter().position(|&x| x == step).unwrap() - 1] }).unwrap();
+        crate::gpu_commands::in_commands(step - before, |n| sr.iterate(n)).unwrap();
+        crate::gpu_commands::in_commands(step - before, |n| sf.iterate(n)).unwrap();
         sr.sync_strategy_sums(&mut red);
         sf.sync_strategy_sums(&mut full);
         red.park_last_iterate();
@@ -555,11 +556,11 @@ fn gpu_matches_the_cpu_kernel_under_icm() {
         }
         // As theta-api runs it: the strategy sums read between chunks, `finish` at the end.
         let mut gpu = GpuSolver::new(&mut g).unwrap();
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.sync_strategy_sums(&mut g);
         let mid = g.exploitability_per_player();
         assert!(mid[0].is_finite() && mid[1].is_finite());
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.finish(&mut g).unwrap();
         let (gc, gg) = (cpu.exploitability_per_player(), g.exploitability_per_player());
         let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -611,7 +612,7 @@ fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
             cpu.iterate();
         }
         let mut gpu = GpuSolver::new(&mut g).unwrap();
-        gpu.iterate(80).unwrap();
+        crate::gpu_commands::in_commands(80, |n| gpu.iterate(n)).unwrap();
         gpu.write_back(&mut g);
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
         let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -642,7 +643,7 @@ fn gpu_matches_the_cpu_kernel_with_marginal_bunching() {
     let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| s.storage != "16bit").collect();
     crate::bunching_spots::agrees_with_the_cpu(&list, &mut |g, iters| {
         let mut s = GpuSolver::new(g)?;
-        s.iterate(iters)?;
+        crate::gpu_commands::in_commands(iters, |n| s.iterate(n))?;
         s.finish(g)
     });
 }
@@ -697,7 +698,7 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
         let run = |g: &mut Game, n: u32| {
             let mut gpu = GpuSolver::new(g).unwrap();
             assert!(gpu.is_last_iterate(), "{board}");
-            gpu.iterate(n).unwrap();
+            crate::gpu_commands::in_commands(n, |n| gpu.iterate(n)).unwrap();
             gpu.finish(g).unwrap();
         };
         let at = [0, 1, 2, 4, 9, 39];
@@ -718,7 +719,7 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
         }
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         assert!(gpu.is_last_iterate(), "{board}");
-        gpu.iterate(iters).unwrap();
+        crate::gpu_commands::in_commands(iters, |n| gpu.iterate(n)).unwrap();
         gpu.finish(&mut g).unwrap();
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
         let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -1000,10 +1001,10 @@ fn gpu_low_memory_matches_the_cpu_kernel() {
         let ref_gap = strategy_gap(&cpu, &compact);
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         assert!(gpu.is_last_iterate() && gpu.is_shared(), "{board}: the f32 regret arena is shared");
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.sync_strategy_sums(&mut g);
         assert!(g.exploitability_fast().0.is_finite());
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.finish(&mut g).unwrap();
         assert_eq!(g.iteration, ITERS);
         let (rg, _) = regrets_of(&g);
@@ -1049,10 +1050,10 @@ fn gpu_compact_matches_the_cpu_kernel() {
         let mut gpu = GpuSolver::new(&mut g).unwrap();
         // The river's 8-bit arena is under a page (16 KB): copied; the turn's are shared.
         assert!(gpu.is_last_iterate() && (gpu.is_shared() || board.len() > 11), "{board}: the arenas are shared");
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.sync_strategy_sums(&mut g);
         assert!(g.exploitability_fast().0.is_finite());
-        gpu.iterate(ITERS / 2).unwrap();
+        crate::gpu_commands::in_commands(ITERS / 2, |n| gpu.iterate(n)).unwrap();
         gpu.finish(&mut g).unwrap();
         assert_eq!(g.iteration, ITERS);
         let (rg, rows8) = regrets_of(&g);

@@ -3,10 +3,22 @@
 
 use std::path::PathBuf;
 
-/// The person's home folder, from `HOME`; none where it is not set or empty (a service, a container): a path made from an empty one would be a
+/// The person's home folder, from `HOME` (Windows, which seldom has it: `USERPROFILE`); none where it is not set or empty (a service, a container): a path made from an empty one would be a
 /// folder of wherever the program was started.
 pub fn home() -> Option<PathBuf> {
-    home_of(std::env::var_os("HOME"))
+    let windows = || if cfg!(windows) { home_of(std::env::var_os("USERPROFILE")) } else { None };
+    home_of(std::env::var_os("HOME")).or_else(windows)
+}
+
+/// Where Theta keeps what is the person's own (the tuning file, player models): `~/Library/Application Support/theta` (macOS),
+/// `%APPDATA%\theta` (Windows), `$XDG_CONFIG_HOME/theta` or `~/.config/theta` (Linux and others).
+pub fn config_dir() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return home().map(|h| h.join("Library/Application Support/theta"));
+    }
+    let named = home_of(std::env::var_os(if cfg!(windows) { "APPDATA" } else { "XDG_CONFIG_HOME" }));
+    let base = if cfg!(windows) { named } else { named.or_else(|| home().map(|h| h.join(".config"))) };
+    base.map(|b| b.join("theta"))
 }
 
 fn home_of(variable: Option<std::ffi::OsString>) -> Option<PathBuf> {
@@ -24,7 +36,7 @@ pub fn cache_dir() -> Option<PathBuf> {
         return home().map(|h| h.join("Library/Caches/theta"));
     }
     if cfg!(windows) {
-        return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("theta").join("cache"));
+        return std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("theta").join("cache"));
     }
     if let Some(x) = std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(x).join("theta"));

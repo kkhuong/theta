@@ -5,9 +5,9 @@
 //! counted 3/4, and one with them in full, counted 1/4. No tie: 3/4 + 1/4 = 1. One: 1/4 + 1/4 = 1/2. Two: 1/12 + 1/4 = 1/3.
 //! `Passes` finds such numbers for any way to split a pot, odd chips too.
 //!
-//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind,
-//! a tie as a weight between 0 and 1, is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4); the weights from the payoff table and the masses (`deals.rs`) are ours.
+//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind, a tie as a weight between 0 and 1, is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/eval.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt); the weights from the payoff table are Theta's.
 
 use super::deals::Deals;
 use super::exact::Payoff;
@@ -297,10 +297,11 @@ impl Terminal<'_> {
     }
 }
 
-/// The hands of a range after the likely ones weigh at most this part of it.
+/// The hands of a range after the likely ones weigh at most this part of it. (A choice, not tuned: with 50 hands at 1e-5
+/// beside two kings only the kings are likely. Where it misses, later rounds and care mend the value.)
 const UNLIKELY: f64 = 1e-3;
 
-/// A sweep over all deals at once rounds this many times as much as one with a hand fixed, for what it starts from.
+/// A sweep over all deals at once rounds this many times as much as one with a hand fixed, for what it starts from: about 1e-14 against 1e-16.
 const ROUGHER: f64 = 100.0;
 
 impl Buffers {
@@ -346,7 +347,7 @@ impl Buffers {
             return 0.0;
         }
         self.one.of(opponent);
-        count(&mut self.one, prizes, &self.unblocked, values, left);
+        count_prizes(&mut self.one, prizes, &self.unblocked, values, left);
         triples(&self.unblocked.theirs)
     }
 
@@ -361,9 +362,9 @@ impl Buffers {
         let fewest = fewest(&self.all.theirs);
         if self.all.theirs[fewest].len() <= few_hands {
             self.few.go_through(fewest);
-            count(&mut self.few, prizes, &self.all, values, left);
+            count_prizes(&mut self.few, prizes, &self.all, values, left);
         } else {
-            count(&mut self.deals, prizes, &self.all, values, left);
+            count_prizes(&mut self.deals, prizes, &self.all, values, left);
         }
         triples(&self.all.theirs)
     }
@@ -411,8 +412,8 @@ fn likely_hands(theirs: &[Vec<LiveHand>; OPPONENTS]) -> Vec<(usize, Vec<LiveHand
     }
 }
 
-fn count(
-    deals: &mut impl Count,
+fn count_prizes(
+    deals: &mut impl DealCounter,
     prizes: &[Prize],
     AllHands { mine, theirs, .. }: &AllHands,
     values: &mut [f64],
@@ -431,7 +432,7 @@ fn count(
 /// Adds to each of the traverser's hands what it wins of a prize: the hands are met in order of strength, and the
 /// opponents' enter once they are weaker. Ends with every hand in.
 fn add_prize(
-    deals: &mut impl Count,
+    deals: &mut impl DealCounter,
     mine: &[LiveHand],
     theirs: &[Vec<LiveHand>; OPPONENTS],
     prize: &Prize,
@@ -471,10 +472,10 @@ fn add_prize(
         let tied = ties.who();
         let passes = prize.passes[tied].get_or_init(|| Passes::new(&prize.share, tied));
         for pass in passes.iter().filter(|p| p.weight != 0.0) {
-            ties.count(deals, pass.tie);
+            ties.take_part(deals, pass.tie);
             deals.add_deals(same_strength, pass.weight, values);
         }
-        ties.count(deals, [1.0; OPPONENTS]);
+        ties.take_part(deals, [1.0; OPPONENTS]);
     }
     for (i, stronger) in to_come.iter().enumerate() {
         stronger.iter().for_each(|h| deals.add(i, h, 1.0));
@@ -482,7 +483,7 @@ fn add_prize(
 }
 
 /// Only these hands are in, by opponent.
-fn start(deals: &mut impl Count, hands: [&[LiveHand]; OPPONENTS]) {
+fn start(deals: &mut impl DealCounter, hands: [&[LiveHand]; OPPONENTS]) {
     deals.clear();
     for (i, hands) in hands.into_iter().enumerate() {
         hands.iter().for_each(|h| deals.add(i, h, 1.0));
@@ -491,7 +492,7 @@ fn start(deals: &mut impl Count, hands: [&[LiveHand]; OPPONENTS]) {
 
 /// The weight of the three opponents' deals, kept while hands enter. Two ways: `deals.rs`, and `few_hands.rs` where an
 /// opponent has few.
-pub(super) trait Count {
+pub(super) trait DealCounter {
     fn clear(&mut self);
     /// An opponent's hand enters, with a part of its reach (tied hands come in parts).
     fn add(&mut self, opponent: usize, hand: &LiveHand, part: f64);
@@ -518,7 +519,7 @@ impl Ties<'_> {
     }
 
     /// Has the tied hands count this much.
-    fn count(&mut self, deals: &mut impl Count, part: [f64; OPPONENTS]) {
+    fn take_part(&mut self, deals: &mut impl DealCounter, part: [f64; OPPONENTS]) {
         for i in (0..OPPONENTS).filter(|&i| part[i] != self.part_in[i]) {
             self.hands[i]
                 .iter()

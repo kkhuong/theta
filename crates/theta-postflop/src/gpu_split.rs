@@ -761,7 +761,7 @@ mod tests {
                 }
                 let mut g = turn_in(storage);
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
-                s.iterate(iters).unwrap();
+                crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
                 s.finish(&mut g);
                 let (mut rc, mut rg) = (vec![], vec![]);
                 rows(&cpu.root, &mut rc);

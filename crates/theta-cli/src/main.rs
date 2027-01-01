@@ -32,6 +32,9 @@ struct Cli {
     /// defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file.
     #[arg(long, global = true)]
     no_tune: bool,
+    /// Replace the files the command writes where there are some; without it an export asks first.
+    #[arg(long, global = true)]
+    replace: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -425,7 +428,7 @@ enum Command {
         /// json: the archive; text: HRC's plain-text list of the preflop ranges.
         #[arg(long, default_value = "json", value_parser = ["json", "text"])]
         format: String,
-        /// The unit of the EVs of a tournament hand (HRC mode: always table equity).
+        /// The unit of the EVs of a tournament hand.
         #[arg(long, default_value = "table_equity", value_parser = ["table_equity", "regular_prizes"])]
         display: String,
     },
@@ -1038,7 +1041,7 @@ struct NashArgs {
     /// main pot takes it, a walk included; raked with the pot). Not with the continuation model.
     #[arg(long)]
     splash: Option<f64>,
-    /// Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who
+    /// Enumerated engine: the bunching effect. folded (the default): the hands of the players who
     /// folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat.
     /// none: only the live hands leave the deck (HRC's model).
     #[arg(long, value_parser = ["none", "folded"])]
@@ -1953,10 +1956,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
-            let compat = theta_preflop::compat::name();
-            // The fixed behaviour is the default and goes unsaid in the text.
-            let text = if compat == "hrc" { format!("{version} (compatibility mode: hrc)") } else { version.to_string() };
-            Ok(theta_api::Output { json: json!({"version": version, "compat": compat}), text })
+            Ok(theta_api::Output { json: json!({"version": version}), text: version.to_string() })
         }
         Command::Update { action: UpdateAction::Check } => {
             let status = theta_update::updater()?.check()?;
@@ -2042,7 +2042,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
             }
             if b.as_object().is_some_and(|m| m.keys().all(|k| ["flop", "turn", "river"].contains(&k.as_str()))) {
                 // Streets before the board's street are not wanted by the operation: drop them.
-                let cards = board.split_whitespace().collect::<String>().len() / 2;
+                let cards = theta_preflop::cards::parse_board(board).map_or(0, |cards| cards.len());
                 for street in &["flop", "turn", "river"][..cards.saturating_sub(3).min(3)] {
                     b.as_object_mut().unwrap().remove(*street);
                 }
@@ -2361,6 +2361,10 @@ fn main() {
     let cli = Cli::parse();
     if cli.no_tune {
         theta_api::tune::set_auto(false);
+    }
+    theta_runtime::files::refusals_name(theta_runtime::files::WayToReplace::Flag);
+    if cli.replace {
+        theta_api::replace_files();
     }
     match run(&cli) {
         Ok(out) => {

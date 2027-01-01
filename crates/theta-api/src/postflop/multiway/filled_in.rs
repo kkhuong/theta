@@ -67,7 +67,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
     match &p.range {
         Value::String(t) => {
             let refused = |e: String| {
-                let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
+                let part = theta_preflop::range_warn::unread(t);
                 theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
             };
             Ok(Range::parse(t).map_err(refused)?.0)
@@ -82,7 +82,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
 
 /// How finely the chips of a call with these amounts are counted: as it says, or as a new hand's.
 pub(super) fn counted(call: &Call, given: &[(String, f64)]) -> Result<Grain, String> {
-    let new = || Ok(theta_study::equity::grain_of(given, call.blinds()?.big_if_named(), theta_preflop::compat::mode()));
+    let new = || Ok(theta_study::equity::grain_of(given, call.blinds()?.big_if_named()));
     call.parts_of_a_chip.map_or_else(new, Ok)
 }
 
@@ -92,9 +92,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let equity = call.equity()?;
     let pot = call.pot;
-    if pot < 0.0 {
-        return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
-    }
     let players = &call.players;
     let given = amounts(call, &equity)?;
     let grain = counted(call, &given)?;
@@ -104,9 +101,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         }
     }
     theta_study::spots::resolved::countable(given.iter().map(|x| x.1.abs()), grain)?;
-    if let Some(x) = call.round_to.filter(|x| *x <= 0.0) {
-        return Err(format!("round_to {x}: a number of chips above 0"));
-    }
     let next_hands = equity.plays_next_hands();
     let tournament = !matches!(equity, EquityArgs::ChipEv { .. });
     let steps = [call.round_to, call.caps.as_ref().and_then(|c| c.bet_increment)];
@@ -118,7 +112,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let mut warnings = theta_study::equity::rounding_warnings(&unheld, grain);
     let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();
-    if !(2..=4).contains(&n) {
+    if !(2..=theta_postflop::multiway::tree::MAX_PLAYERS).contains(&n) {
         return Err("2 to 4 players".into());
     }
     let default_menus = menus(call.bets.as_ref(), &Default::default())?;
@@ -132,9 +126,6 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     let all_in = players.iter().any(|p| p.stack == 0.0);
     let counts = tournament || all_in;
     let of_folded = call.folded_invested.as_deref().unwrap_or(&[]);
-    if of_folded.iter().any(|x| *x < 0.0) {
-        return Err("'folded_invested' can't be negative".into());
-    }
     if all_in && !of_folded.is_empty() && players.iter().all(|p| p.invested.is_none()) {
         return Err("folded_invested without invested: say what each player in the pot put in too".into());
     }
@@ -150,16 +141,10 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         _ => None,
     };
     for (i, p) in call.players.iter().enumerate() {
-        if p.stack < 0.0 {
-            return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
-        }
         stacks.push(units(p.stack));
         ranges.push(range_of(&players[i], i)?);
         player_menus.push(menus(p.bets.as_ref(), &default_menus)?);
         sit_out.push(p.sit_out.unwrap_or(false));
-        if p.invested.is_some_and(|x| x < 0.0) {
-            return Err("'invested' can't be negative".into());
-        }
         invested.push(match share {
             Some(x) => units(p.stack + x) - units(p.stack),
             None => units(p.invested.unwrap_or(0.0)),
@@ -240,20 +225,10 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     }
     let raised = equity.raised_ante();
     let (model, eq_rake) = equity_model(equity, start.len(), grain)?;
-    let rake = call.rake.as_ref().map(|r| (r.fraction, r.cap.unwrap_or(f64::INFINITY)));
-    if let (Some(a), Some(b)) = (rake, eq_rake) {
-        theta_study::spots::resolved::two_rakes((a.0, Some(a.1)), (b.0, Some(b.1)))?;
-    }
-    let rake = rake.or(eq_rake);
-    let rake = match rake {
-        Some((f, c)) => {
-            if !(0.0..=1.0).contains(&f) || c < 0.0 {
-                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
-            }
-            Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
-        }
-        None => None,
-    };
+    let prizes = !matches!(model, EquityModel::ChipEv { .. });
+    let typed = call.rake.as_ref().map(|r| (r.fraction, Some(r.cap.unwrap_or(f64::INFINITY))));
+    let rake = theta_study::spots::resolved::rake_of(typed, eq_rake.map(|(fraction, cap)| (fraction, Some(cap))), prizes)?
+        .map(|(fraction, cap)| RakeRule { fraction, cap: cap.filter(|c| c.is_finite()).map_or(i64::MAX / 4, units) });
     let blinds = call.blinds()?;
     if next_hands && !blinds.named {
         warnings.push(Warning { code: "blinds_not_given", message: blinds::not_named() });
@@ -263,7 +238,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_grain(grain);
     // (Who pays the ante is the list's to say, by `blinds`: the hand that is valued is made from it.)
     setup.moving_button = call.moving_button.unwrap_or(false);
     model.check_stacks(&setup, &|at| match seat.iter().position(|&s| s == at) {
@@ -326,11 +301,10 @@ pub(super) mod tests {
     /// Every amount says how finely the hand is counted; but a rake's cap of a million chips and more, which is no cap.
     #[test]
     fn every_amount_is_looked_at() {
-        // (In Theta's own mode: HRC's counts hundredths whatever the amounts.)
         let finer = |more: Value| {
             let c = typed(more);
             let looked_at = amounts(&c, &c.equity().unwrap()).unwrap();
-            theta_study::equity::grain_of(&looked_at, None, theta_preflop::compat::Compat::Fixed) != Grain::ONE
+            theta_study::equity::grain_of(&looked_at, None) != Grain::ONE
         };
         let capped = |cap: f64| json!({"fraction": 0.05, "cap": cap});
         let raised = |big: f64| json!({"equity": {"model": "fgs", "payouts": [5, 3], "next_level": {"at_depth": 1, "big_blind": big, "small_blind": 1, "ante": 1}}});

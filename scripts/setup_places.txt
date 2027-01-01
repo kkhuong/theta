@@ -18,13 +18,13 @@ crates/theta-postflop/src/gpu_multiway_check.rs | payoffs | 1 | check | spots of
 crates/theta-preflop/src/nash.rs | values | 1 | engine | the FGS payoffs of a hand's setup (Valuation::new), what every setup's hand is paid by
 crates/theta-preflop/src/fgs.rs | hand | 1 | engine | the hands that follow, solved for their value
 crates/theta-preflop/src/fgs/review.rs | hand | 1 | engine | review_hands: a played hand's push/fold thresholds, searched seat by seat as HRC does; no Nash solve of a spot, no file
-crates/theta-preflop/src/fgs/review.rs | table | 1 | engine | review_hands with a bounty in HRC mode: HRC's own rebuilt table (the button always moves), else the history's table as it is
 crates/theta-preflop/src/fgs/review.rs | values | 1 | engine | review_hands: the prizes at the hand's end (depth 0: plain ICM), as HRC's review takes them
 crates/theta-preflop/src/fgs/gpu.rs | hand | 2 | check | hands made up to measure and test the GPU's kernel
 crates/theta-preflop/src/fgs/gpu.rs | hand | 1 | engine | the hands that follow, solved on the GPU
 crates/theta-preflop/src/fgs/gpu.rs | values | 2 | check | the same
 crates/theta-preflop/src/fgs/gpu/reference.rs | values | 1 | check | the GPU's reference
 crates/theta-api/src/postflop/multiway/inputs.rs | table | 1 | setup | 3+ way: chip EV, whose values need no blinds
+crates/theta-library/src/bubble.rs | table | 1 | engine | bubble factors: the same stacks without blinds or antes, for who busts in an all-in; no hand is solved on it
 crates/theta-postflop/src/inputs.rs | game | 2 | setup | the game of a spot
 crates/theta-postflop/src/inputs.rs | rake | 4 | setup | the rake of the list
 crates/theta-postflop/src/inputs.rs | tree | 2 | setup | the tree of the list, and one with bet sizes only
@@ -33,7 +33,7 @@ crates/theta-postflop/src/multiway/inputs.rs | tree | 2 | setup | 3+ way: the tr
 crates/theta-postflop/src/realize.rs | payoffs | 2 | setup | leaf net: prizes and value curves, in the units of its labels; the spot is of inputs.rs
 crates/theta-study/src/spots/faults.rs | game | 1 | setup | an empty engine, asked which flops of a report can be dealt
 crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
-crates/theta-study/src/spots.rs | game | 6 | setup | the build of every spot, its estimate
+crates/theta-study/src/spots.rs | game | 7 | setup | the build of every spot, its estimate, the check of a call that is put off
 crates/theta-study/src/spots.rs | payoffs | 5 | setup | from the list
 crates/theta-study/src/spots.rs | rake | 5 | setup | from the list; put_on, of the prizes too
 crates/theta-study/src/spots.rs | tree | 7 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
@@ -79,7 +79,7 @@ crates/theta-postflop/src/gpu_subtree.rs | game | 1 | check | spots of the GPU a
 crates/theta-postflop/src/gpu_subtree.rs | tree | 1 | check | spots of the GPU and bunching checks
 crates/theta-play/src/flop.rs | game | 1 | matrix | Play: the flop
 crates/theta-play/src/preflop.rs | game | 1 | matrix | Play: before the flop
-crates/theta-preflop/src/play_matrix.rs | game | 2 | matrix | the matrix game itself
+crates/theta-play/src/matrix.rs | game | 2 | matrix | the matrix game itself
 crates/theta-study/src/spots.rs | bunching | 1 | own | .cfr: parked, its weights put back
 crates/theta-study/src/spots.rs | game | 1 | own | .cfr: parked, a tree of its own
 crates/theta-study/src/spots.rs | payoffs | 3 | own | .cfr: parked
@@ -117,7 +117,7 @@ crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted 
 crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
 crates/theta-preflop/examples | bunching | 8 | check | the same (examples, counted together)
-crates/theta-preflop/examples | hand | 15 | check | the same (examples, counted together)
+crates/theta-preflop/examples | hand | 14 | check | the same (examples, counted together)
 crates/theta-script/examples | table | 1 | check | the same (examples, counted together)
 crates/theta-study/examples | game | 2 | check | benchmarks and checks of the engine (examples, counted together)
 crates/theta-study/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)

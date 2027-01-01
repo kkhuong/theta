@@ -118,9 +118,34 @@ Kings: two combos of KK each on Ks 9d 4c 2h 8d (`spots/kings_*`). Four likely: t
 | Aces | 77-95 | 5 | 0.601 / 0.220 | 10.7 / 7.1 | 0.528 / 0.244 |
 | Aces | 352-558 | 1 | 4.89 / 11.1 | | 1.81 / 3.30 |
 
-The check of the two short ace spots takes 10 to 15 % longer than on main; all else is quicker.
+Measured before the last change (below), which on these spots costs at most 1.7 times what main takes (Aces, 77-95) and little elsewhere.
 
-A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed, seconds for the iterations:
+**No hand left over.** With a bound on the time, some hands kept values that were wrong. River As Ks 9d 4c 2h, chips, pot 30, stacks 60 / 15 / 35 / 20, 50 hands a player: the nine AK at uneven weights 0.3 to 1, all
+others at the weight below. What the worst hand of a player that the AK hands block could still gain, in chips, after learning with the bound and without:
+
+| Weight of the others | Iterations | With the bound | Without |
+|---|---|---|---|
+| 1e-8 | 1,000 | 0.006 | 0.000 |
+| 1e-9 | 200 | 0.745 | 0.057 |
+| 1e-9 | 1,000 | 1.355 | 0.006 |
+| 1e-10 | 1,000 | 8.396 | 0.149 |
+
+It took between 16 % less and 38 % more time there. On seven ordinary spots (rivers and turns, chips and ICM) both give the same bits in the same time. Seconds for the iterations with the other hands at still smaller weights, main and now (one run each, a loaded
+machine: only the comparison counts):
+
+| | 1e-7 | 1e-9 | 1e-11 |
+|---|---|---|---|
+| Kings, 86-104 | 0.25 / 0.08 | 0.26 / 0.07 | 0.25 / 0.50 |
+| Four, 87-105 | 0.37 / 0.18 | 0.34 / 0.15 | 0.34 / 1.5 |
+| Aces, 77-95 | 1.2 / 2.1 | 1.3 / 2.3 | 1.2 / 19 |
+| Aces, 104-128 | 0.84 / 0.85 | 0.79 / 1.5 | 0.81 / 24 |
+| Aces, 352-558 | 10.5 / 4.0 | 10.0 / 4.6 | |
+
+Ranges like the last column are made up; main's values are wrong there. Another reader's spots of this kind, on a quiet machine: up to 2.2 times as long as main at 1e-7, 2.9 times at 1e-9 (the check 3.7 times), 25 times at 1e-12. The longest found: AK nearly always, 324-542
+hands a player, all others at 1e-11: 56 seconds an iteration. A normal range with rare hands at 1 to 0.01 % never comes here. Stop gives the first iteration up at the next end of a hand; a later one is waited for, as its solve
+would be lost.
+
+A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed before the hands are gone through, seconds for the iterations:
 
 | | 300 | 1,000 | 3,000 |
 |---|---|---|---|
@@ -131,26 +156,34 @@ A step with care (a hand of one opponent with one of the second) takes about 0.1
 
 ### The estimate
 
-CPU seconds an iteration, estimated before the solve and measured (10 iterations, one thread). Later iterations are quicker than the first, as hands drop out; turns gain most.
+Seconds of processor time an iteration, one thread: measured, the mean of 20 to 200 iterations as they come in a solve (4 to 10 for the slowest), and said,
+times 0.55, this computer's own speed (`theta tune` finds it; here the mean of eight spots of three players in `../multiway_walk_2027-01-01/spots`).
+Measured anew after that work came in: our own fold is counted once, and all-ins with few hands are kept between rounds.
 
-| Spot | Estimate | Measured | |
+| Spot | Measured | Said | Said / measured |
 |---|---|---|---|
-| River, thin (6-10 hands) | 0.0006 | 0.0004 | 1.5x |
-| River, middle (27-44) | 0.0026 | 0.0029 | 0.9x |
-| River, narrow (46-62) | 0.0050 | 0.0046 | 1.1x |
-| River, wide (124-175) | 0.036 | 0.031 | 1.2x |
-| River, widest (350-590) | 0.124 | 0.088 | 1.4x |
-| Turn, thin | 0.101 | 0.048 | 2.1x |
-| Turn, middle | 0.446 | 0.272 | 1.6x |
-| Turn, narrow | 0.489 | 0.353 | 1.4x |
-| ICM, flop, 3 hands each | 0.197 | 0.219 | 0.9x |
-| ICM, river, 3 / 7 / 14 hands each | 0.0006 / 0.0044 / 0.0095 | 0.0010 / 0.0039 / 0.0089 | 0.6x / 1.1x / 1.1x |
-| ICM, river, middle | 0.016 | 0.015 | 1.1x |
-| ICM, river, wide (124-175) | 0.157 | 0.211 | 0.7x |
-| ICM, turn, thin | 0.50 | 0.195 | 2.6x |
-| ICM, turn, middle | 2.81 | 1.41 | 2.0x |
+| River, thin (6-10 hands) | 0.00022 | 0.00017 | 0.78 |
+| River, middle (27-44) | 0.0021 | 0.0013 | 0.63 |
+| River, narrow (46-62) | 0.0026 | 0.0035 | 1.33 |
+| River, wide (124-175) | 0.0144 | 0.0153 | 1.06 |
+| River, widest (350-590) | 0.060 | 0.051 | 0.85 |
+| Turn, thin | 0.0195 | 0.0212 | 1.09 |
+| Turn, middle | 0.273 | 0.237 | 0.87 |
+| Turn, narrow | 0.305 | 0.330 | 1.08 |
+| Turn, widest | 4.37 | 4.86 | 1.11 |
+| Flop, thin | 0.91 | 1.10 | 1.21 |
+| Flop, narrow, check or all-in | 0.82 | 0.82 | 0.99 |
+| ICM, river, 3 / 7 / 14 hands each | 0.00027 / 0.00098 / 0.0037 | 0.00035 / 0.00080 / 0.0023 | 1.28 / 0.82 / 0.61 |
+| ICM, river, middle | 0.0071 | 0.0056 | 0.80 |
+| ICM, river, narrow | 0.018 | 0.020 | 1.11 |
+| ICM, river, wide (124-175) | 0.135 | 0.102 | 0.75 |
+| ICM, river, widest | 1.09 | 1.16 | 1.06 |
+| ICM, turn, thin | 0.045 | 0.072 | 1.62 |
+| ICM, turn, middle | 0.89 | 1.04 | 1.18 |
+| ICM, turn, narrow | 1.12 | 1.42 | 1.27 |
+| ICM, flop, 3 hands each | 0.041 | 0.033 | 0.81 |
 
-(ICM: 4 iterations.)
+The thin flop took 2.26 s and the middle turn 1.54 s an iteration on main before this merge (`../multiway_walk_2027-01-01`, the same spots).
 
 ## Cores
 

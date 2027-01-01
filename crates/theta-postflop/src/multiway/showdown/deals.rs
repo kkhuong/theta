@@ -17,10 +17,16 @@
 //! does not simply take a fourth. The formulas, with the names used here: docs/reference/multiway.md, "Four players".
 //!
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
+//!
+//! A running weight of all deals, to which each entering hand adds the pairs of the two others beside it, is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt). It takes the blocked deals out hand by
+//! hand; the sums by card and the products of tables that do it here are Theta's.
 
-use super::four::{Count, OPPONENTS as N};
+use super::four::{DealCounter, OPPONENTS as N};
 use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
-use super::live::{cards_of, LiveHand, CARDS};
+use super::live::{LiveHand, CARDS};
+use crate::cards::cards_in;
 use crate::simd::v::{add, mul, sub, V};
 
 #[inline(always)]
@@ -146,7 +152,7 @@ impl Deals {
             .iter_mut()
             .fold(0, |held, range| held | range.clear());
         self.beside_cards_of = [[ZERO; N]; N];
-        for c in cards_of(held) {
+        for c in cards_in(held) {
             self.products.iter_mut().for_each(|table| table[c] = ZERO);
             self.couple
                 .iter_mut()
@@ -184,7 +190,7 @@ impl Deals {
         if y.all != 0.0 {
             let before_him = &mut self.products[prev(i)];
             for (card, other) in [(p, q), (q, p)] {
-                for c in cards_of(y.partners[card]) {
+                for c in cards_in(y.partners[card]) {
                     bump(&mut before_him[c], other, w * at(&y.weight[card], c));
                 }
             }
@@ -459,7 +465,7 @@ struct OfCard {
     through: [Row; N],
 }
 
-impl Count for Deals {
+impl DealCounter for Deals {
     fn clear(&mut self) {
         self.clear_all();
     }

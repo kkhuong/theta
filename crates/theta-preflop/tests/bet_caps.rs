@@ -17,7 +17,7 @@ fn caps(max_bet: Option<i64>, max_bet_total: Option<i64>, max_raises: Option<u32
 
 /// $1-$3, `players` seats with `big_blinds` each.
 fn setup(players: usize, big_blinds: i64, caps: BetCaps) -> HandSetup {
-    let mut setup = HandSetup::new(vec![big_blinds * 300; players], 300, 100, 0).with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(vec![big_blinds * 300; players], 300, 100, 0);
     setup.caps = caps;
     setup
 }
@@ -152,8 +152,6 @@ fn capped_monte_carlo_settles() {
 /// the flop, the cap per hand.
 #[test]
 fn no_flop_no_drop_with_a_dollar_cap() {
-    // The port's rake (README "HRC bugs fixed"): no rake on a bet nobody called.
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let setup = setup(2, 100, BetCaps::default());
     let rake = Rake { fraction: 0.10, cap: 500, kind: RakeType::NoFlopNoDrop };
     // Raise to $9, fold: no flop, no rake (the uncalled $6 goes back).
@@ -193,7 +191,7 @@ fn preset_games_bet_in_steps() {
             bet_increment: Some(step),
             min_bet: Some(minimum),
         };
-        let mut setup = HandSetup::new(vec![200 * big_blind; 3], big_blind, small_blind, 0).with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(vec![200 * big_blind; 3], big_blind, small_blind, 0);
         setup.straddle = straddle;
         setup.caps = BetCaps { preflop: street, postflop: street };
         let solver = solver(setup.clone());

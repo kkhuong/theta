@@ -20,7 +20,8 @@
 //!
 //! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
-use crate::betting::{all_in_state, end_states_of, BettingState, Compat, EndState, HandSetup};
+use theta_runtime::scoped::{for_now, ForNow};
+use crate::betting::{all_in_state, end_states_of, BettingState, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::nash::{add_bounty_pool, icm_value, settle_finish, settle_hand, settle_start, Bounty};
 use crate::{jmath, preflop, preflop3};
@@ -76,7 +77,7 @@ impl PairTable {
         4 * (a * (a + 1) / 2 + b)
     }
 
-    fn build(compat: Compat) -> Self {
+    fn build() -> Self {
         let order = ranking();
         let mut data = vec![0.0; Self::index(N, 0)];
         let mut cumulative = vec![0.0; N];
@@ -88,7 +89,7 @@ impl PairTable {
             cumulative[a] = (class_weight(class) / 1326.0f32) as f64 + if a > 0 { cumulative[a - 1] } else { 0.0 };
             let mut run = [0.0f64; 3];
             for b in 0..N {
-                let m = preflop::matchup(class, order[b], compat);
+                let m = preflop::matchup(class, order[b]);
                 for (k, r) in [m.tie, m.win, m.lose].into_iter().enumerate() {
                     run[k] += r;
                 }
@@ -255,20 +256,18 @@ impl TripleTable {
         TripleTable { data: crate::native::mapped::Doubles::heap(data) }
     }
 
-    /// The table for the three-way table of mode `compat`: mapped from theta's table cache, built
+    /// The table made from the three-way table: mapped from theta's table cache, built
     /// (and cached) on a miss.
-    fn load(compat: Compat) -> Result<Self, String> {
-        let hrc = compat.is_hrc();
-        let source = preflop3::key(hrc)?;
+    fn load() -> Result<Self, String> {
+        let source = preflop3::key()?;
         let key = crate::native::mapped::key(&[
             b"fgs3",
             &source.to_le_bytes(),
             include_str!("../data/necombined.range").as_bytes(),
             &TRIPLE_TABLE_VERSION.to_le_bytes(),
         ]);
-        let name = if hrc { "fgs3-hrc" } else { "fgs3-theta" };
-        let data = crate::native::mapped::cached(name, key, Self::index(N, 0, 0), || {
-            let results = preflop3::table(compat)?;
+        let data = crate::native::mapped::cached("fgs3-theta", key, Self::index(N, 0, 0), || {
+            let results = preflop3::table()?;
             match TripleTable::build(results).data.into_heap() {
                 Some(v) => Ok(v),
                 None => Err("the range table was not built in the heap".into()),
@@ -296,48 +295,37 @@ impl TripleTable {
 struct Tables {
     pair: PairTable,
     triple: TripleTable,
-    /// The mode they were built for (also the mode of the review's HRC slips, [`review`]).
-    compat: Compat,
 }
 
-/// The tables of mode `compat` (built from that mode's two- and three-way tables).
-fn tables(compat: Compat) -> Result<&'static Tables, String> {
-    let slot = &TABLES[usize::from(compat.is_hrc())];
-    if let Some(t) = slot.get() {
+/// The tables, made on first use from the two- and three-way tables.
+fn tables() -> Result<&'static Tables, String> {
+    if let Some(t) = TABLES.get() {
         return Ok(t);
     }
     // One thread loads them (a cache miss builds the range table); the others wait for it.
     let _one = TABLES_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = slot.get() {
+    if let Some(t) = TABLES.get() {
         return Ok(t);
     }
-    let triple = TripleTable::load(compat)?;
-    Ok(slot.get_or_init(|| Tables { pair: PairTable::build(compat), triple, compat }))
+    let triple = TripleTable::load()?;
+    Ok(TABLES.get_or_init(|| Tables { pair: PairTable::build(), triple }))
 }
 
-/// Fixed mode's tables, then HRC mode's.
-static TABLES: [OnceLock<Tables>; 2] = [OnceLock::new(), OnceLock::new()];
+static TABLES: OnceLock<Tables> = OnceLock::new();
 static TABLES_INIT: Mutex<()> = Mutex::new(());
 
 /// Bytes of the tables of results between top ranges that Future Game
-/// Simulation works with (of both modes), 0 while they are not made. `load` makes those of that
-/// mode, as creating a [`Calculator`] does.
-pub fn tables_bytes(load: Option<Compat>) -> Result<usize, String> {
-    if let Some(compat) = load {
-        tables(compat)?;
-    }
+/// Simulation works with, made for it as creating a [`Calculator`] does.
+pub fn tables_bytes() -> Result<usize, String> {
+    let t = tables()?;
     let double = std::mem::size_of::<f64>();
-    Ok(TABLES
-        .iter()
-        .filter_map(OnceLock::get)
-        .map(|t| (t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes())
-        .sum())
+    Ok((t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes())
 }
 
 /// Bytes of FGS's range table mapped from theta's table cache (shared with other processes), 0
 /// when it is in the heap or not made.
 pub fn mapped_bytes() -> usize {
-    TABLES.iter().filter_map(OnceLock::get).map(|t| t.triple.data.mapped_bytes()).sum()
+    TABLES.get().map_or(0, |t| t.triple.data.mapped_bytes())
 }
 
 /// Equities of the end states of a hand in which up to three players are
@@ -601,16 +589,14 @@ impl<'a> ThresholdSolver<'a> {
                 }
             }
         }
-        if !setup.compat.is_hrc() {
-            s.never_fold_all_in(&state);
-        }
+        s.never_fold_all_in(&state);
         s
     }
 
-    /// A player whose whole stack went into the ante or a blind has no choice left: he is in with every hand. HRC
-    /// (above) says so for an all-in blind facing a push; an all-in small blind who is first in and players the ante
-    /// put all-in have a searched threshold there, which finds "everything" only as closely as the search does, and not
-    /// at all where folding costs nothing (HRC mode keeps that; docs/reference/hrc-differences.md).
+    /// A player whose whole stack went into the ante or a blind has no choice left: he is in with every hand. The
+    /// all-in blinds facing a push are (above); here an all-in small blind who is first in and players the ante put
+    /// all-in, for whom a searched threshold would find "everything" only as closely as the search does, and not at all
+    /// where folding costs nothing (docs/reference/hrc-differences.md).
     ///
     /// At most three players are in a pot here. The all-in blinds keep their places (as above); a player the ante put
     /// all-in takes one that is left when it is his turn. With none left, the fourth all-in player is left out and
@@ -1344,10 +1330,10 @@ impl<'a> ThresholdSolver<'a> {
 type CacheKey = (Vec<i64>, bool, Vec<u64>);
 
 thread_local! {
-    static STOP: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = const { std::cell::RefCell::new(None) };
+    static STOP: std::cell::RefCell<StopFlag> = const { std::cell::RefCell::new(None) };
 }
 
-/// The error of a calculation that was stopped through [`set_stop`].
+/// The error of a calculation that was stopped through [`stop_for_now`].
 pub const STOPPED: &str = "the equity calculation was stopped";
 
 thread_local! {
@@ -1356,17 +1342,20 @@ thread_local! {
     static NESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Says whether this thread is one of many valuing hands side by side; returns the setting before.
-pub(crate) fn set_nested(nested: bool) -> bool {
-    NESTED.with(|n| n.replace(nested))
+/// Says whether this thread is one of many valuing hands side by side, until the answer is dropped.
+pub(crate) fn nested_for_now(nested: bool) -> ForNow<std::cell::Cell<bool>> {
+    for_now(&NESTED, nested)
 }
 
+/// Set it to end a calculation (None: nobody can).
+pub type StopFlag = Option<std::sync::Arc<std::sync::atomic::AtomicBool>>;
+
 /// Gives the calculators made on this thread from now on a flag that ends their work: once
-/// it is set, valuing a future hand fails with [`STOPPED`] instead of simulating it. Returns
-/// the flag installed before, to be put back afterwards. Deep simulations with many players
+/// it is set, valuing a future hand fails with [`STOPPED`] instead of simulating it. Until the
+/// answer is dropped: then the flag from before is back. Deep simulations with many players
 /// take long, and without this nothing could end one that is no longer wanted.
-pub fn set_stop(flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
-    STOP.with(|stop| stop.replace(flag))
+pub fn stop_for_now(flag: StopFlag) -> ForNow<std::cell::RefCell<StopFlag>> {
+    for_now(&STOP, flag)
 }
 
 /// Values hands by simulating the following ones (`kX`).
@@ -1381,7 +1370,7 @@ pub struct Calculator {
     template: HandSetup,
     /// Values of future hands by depth.
     cache: Vec<Mutex<HashMap<CacheKey, Vec<f64>>>>,
-    /// Set from outside to end the calculation ([`set_stop`], else the flag of the thread's
+    /// Set from outside to end the calculation ([`stop_for_now`], else the flag of the thread's
     /// [`crate::interrupt`] watch), and the error it ends with.
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     stopped: &'static str,
@@ -1401,7 +1390,7 @@ impl Calculator {
         depth_3way: usize,
         next_level: Option<NextLevel>,
     ) -> Result<Self, String> {
-        tables(template.compat)?;
+        tables()?;
         let made = Calculator {
             payouts,
             depth,
@@ -1616,7 +1605,7 @@ impl Calculator {
         } else {
             self.end_equities(&setup, depth, bounty, parallel)?
         };
-        let mut solver = ThresholdSolver::new(&setup, end, tables(self.template.compat)?);
+        let mut solver = ThresholdSolver::new(&setup, end, tables()?);
         if self.mode == FgsMode::Batched {
             solver = solver.with_memo();
         }
@@ -1706,7 +1695,7 @@ impl Calculator {
         if depth == 0 || depth > self.depth || roots.is_empty() {
             return;
         }
-        let before = IN_BATCH.with(|b| b.replace(true));
+        let _for_now = for_now(&IN_BATCH, true);
         let threads = crate::resources::threads_for(crate::tuning::Workload::Fgs);
         // levels[l]: the hands at depth `depth + l` not valued yet.
         let mut levels: Vec<Vec<Item>> = Vec::new();
@@ -1765,7 +1754,6 @@ impl Calculator {
                 parallel_map(items, threads, |item| solve(item, false));
             }
         }
-        IN_BATCH.with(|b| b.set(before));
     }
 
     /// `items` once each, without those already valued at `depth`.
@@ -1818,7 +1806,7 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
             .map(|_| {
                 scope.spawn(|| {
                     crate::resources::as_worker(|| {
-                        let before = IN_BATCH.with(|b| b.replace(true));
+                        let _for_now = for_now(&IN_BATCH, true);
                         let mut done = Vec::new();
                         loop {
                             let first = next.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
@@ -1829,7 +1817,6 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
                                 done.push((i, f(&items[i])));
                             }
                         }
-                        IN_BATCH.with(|b| b.set(before));
                         done
                     })
                 })
@@ -1859,10 +1846,9 @@ thread_local! {
     static IN_BATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Sets the mode of the calculators made on this thread from now on (None: `THETA_FGS`); returns
-/// the setting before. For tests and comparisons.
-pub fn set_mode(mode: Option<FgsMode>) -> Option<FgsMode> {
-    MODE.with(|m| m.replace(mode))
+/// Sets the mode of the calculators made on this thread until the guard is dropped (None: `THETA_FGS`). For tests and comparisons.
+pub fn mode_for_now(mode: Option<FgsMode>) -> theta_runtime::scoped::ForNow<std::cell::Cell<Option<FgsMode>>> {
+    theta_runtime::scoped::for_now(&MODE, mode)
 }
 
 /// The mode a calculator made now on this thread gets.
@@ -1879,7 +1865,7 @@ mod tests {
 
     #[test]
     fn ranking_tables() {
-        let Ok(t) = tables(Compat::Hrc) else {
+        let Ok(t) = tables() else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };
@@ -1947,55 +1933,51 @@ mod tests {
     }
 
     /// The range table from theta's table cache (mapped; built and written on a miss) is the one
-    /// built here, bit for bit, in either mode.
+    /// built here, bit for bit.
     #[test]
     fn cached_triple_table_is_bit_identical() {
-        for compat in [Compat::Hrc, Compat::Fixed] {
-            let Ok(results) = preflop3::table(compat) else {
-                eprintln!("3wh.dat not available; skipping");
-                return;
-            };
-            let built = TripleTable::build(results);
-            for _ in 0..2 {
-                let cached = TripleTable::load(compat).unwrap();
-                assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some() && !cfg!(feature = "checked-kernels"));
-                assert_eq!(cached.data.len(), built.data.len());
-                assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
-            }
+        let Ok(results) = preflop3::table() else {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        };
+        let built = TripleTable::build(results);
+        for _ in 0..2 {
+            let cached = TripleTable::load().unwrap();
+            assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some() && !cfg!(feature = "checked-kernels"));
+            assert_eq!(cached.data.len(), built.data.len());
+            assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
         }
     }
 
     /// The triple table built in two steps, on any number of threads, is the one-pass table, bit
-    /// for bit, from HRC's numbers and from theta's own (every entry of both).
+    /// for bit.
     #[test]
     fn triple_table_matches_one_pass() {
-        for hrc in [true, false] {
-            let Ok(results) = preflop3::load(hrc) else {
-                eprintln!("3wh.dat not available; skipping");
-                return;
-            };
-            let reference = triple_reference(&results);
-            for threads in [1, 3, 11] {
-                let built = TripleTable::build_on(&results, threads);
-                assert_eq!(built.data.len(), reference.len());
-                let same = built.data.iter().zip(&reference).all(|(a, b)| a.to_bits() == b.to_bits());
-                assert!(same, "hrc {hrc}, {threads} threads");
-            }
+        let Ok(results) = preflop3::load() else {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        };
+        let reference = triple_reference(&results);
+        for threads in [1, 3, 11] {
+            let built = TripleTable::build_on(&results, threads);
+            assert_eq!(built.data.len(), reference.len());
+            let same = built.data.iter().zip(&reference).all(|(a, b)| a.to_bits() == b.to_bits());
+            assert!(same, "{threads} threads");
         }
     }
 
     /// A stopped calculator gives up instead of simulating the next hands.
     #[test]
     fn a_stopped_calculation_ends() {
-        if tables(Compat::Hrc).is_err() {
+        if tables().is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }
-        let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0).with_compat(crate::betting::Compat::Hrc);
+        let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0);
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let before = set_stop(Some(flag.clone()));
+        let stop = stop_for_now(Some(flag.clone()));
         let calculator = Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap();
-        set_stop(before);
+        drop(stop);
         let value = calculator.value(&setup.stacks, false, 1, None).unwrap();
         assert!((value.iter().sum::<f64>() - 100.0).abs() < 1e-6, "{value:?}");
         flag.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -2012,7 +1994,7 @@ mod tests {
     /// first solvers left must be forgotten), have the values a new calculator gives on a new thread, to the last bit.
     #[test]
     fn memo_arrays_keep_nothing_of_earlier_calculators() {
-        if tables(Compat::Fixed).is_err() {
+        if tables().is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }
@@ -2027,10 +2009,8 @@ mod tests {
             (vec![30_000, 250_000], vec![65.0, 35.0], 3),
         ];
         let calculator = |(stacks, payouts, depth): &(Vec<i64>, Vec<f64>, usize)| {
-            let before = set_mode(Some(FgsMode::Batched));
-            let c = Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed), payouts.clone(), *depth, 1, None).unwrap();
-            set_mode(before);
-            c
+            let _for_now = mode_for_now(Some(FgsMode::Batched));
+            Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000), payouts.clone(), *depth, 1, None).unwrap()
         };
         let bits = |v: Vec<f64>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         // `turn` moves chips between the first two seats: another hand of the same calculator.
@@ -2044,7 +2024,7 @@ mod tests {
             let of = |h: usize, turn: i64| {
                 let (hand, calculator, stacks, bits) = (&hands[h], &calculator, &stacks, &bits);
                 scope.spawn(move || {
-                    set_nested(true);
+                    let _nested = nested_for_now(true);
                     bits(calculator(hand).value(&stacks(&hand.0, turn), false, 1, None).unwrap())
                 })
             };
@@ -2055,7 +2035,7 @@ mod tests {
                 let (hands, fresh, calculator, stacks, bits) = (&hands, &fresh, &calculator, &stacks, &bits);
                 scope.spawn(move || {
                     // Every hand on this thread itself, so that it goes through this thread's arrays.
-                    set_nested(true);
+                    let _nested = nested_for_now(true);
                     let last = 1u64 << (64 - GENERATION_SHIFT);
                     // Generations 1, 2, ... first; then the end of the counter, which starts them again; twice.
                     for (round, start) in [0, last - 2 - thread as u64, last - 20].into_iter().enumerate() {
@@ -2076,11 +2056,11 @@ mod tests {
         });
     }
 
-    fn solved(stacks: &[i64], ante: i64, compat: Compat, payouts: &[f64]) -> (ThresholdSolver<'static>, Vec<f64>) {
-        let setup = HandSetup::new(stacks.to_vec(), 100, 50, ante).with_compat(compat);
+    fn solved(stacks: &[i64], ante: i64, payouts: &[f64]) -> (ThresholdSolver<'static>, Vec<f64>) {
+        let setup = HandSetup::new(stacks.to_vec(), 100, 50, ante);
         let calculator = Calculator::new(&setup, payouts.to_vec(), 1, 1, None).unwrap();
         let end = calculator.end_equities(&setup, 1, None, false).unwrap();
-        let mut solver = ThresholdSolver::new(&setup, end, tables(compat).unwrap());
+        let mut solver = ThresholdSolver::new(&setup, end, tables().unwrap());
         for _ in 0..200 {
             solver.iterate();
         }
@@ -2106,7 +2086,7 @@ mod tests {
                 (&[900, 700, 8, 600, 800], 10), // no blind all-in: he has the third place after two others
                 (&[900, 8, 9, 7, 60], 10),
             ] {
-                let (s, values) = solved(stacks, ante, Compat::Fixed, payouts);
+                let (s, values) = solved(stacks, ante, payouts);
                 let n = stacks.len();
                 let setup = HandSetup::new(stacks.to_vec(), 100, 50, ante);
                 let state = BettingState::new(&setup);
@@ -2130,17 +2110,13 @@ mod tests {
         }
     }
 
-    /// Where nobody but the big blind is all-in, both modes set up the same solver, and HRC mode never sets the new rule.
+    /// Where nobody but the big blind is all-in nobody is in with every hand.
     #[test]
     fn only_all_in_players_are_forced() {
         for (stacks, ante) in [(&[900, 700, 500, 800][..], 10), (&[900, 700, 500, 60], 10), (&[900, 300], 0)] {
-            for compat in [Compat::Fixed, Compat::Hrc] {
-                let (s, _) = solved(stacks, ante, compat, &[50.0, 30.0, 20.0]);
-                assert!(!s.push_fixed.contains(&true), "{stacks:?} {compat:?}");
-            }
+            let (s, _) = solved(stacks, ante, &[50.0, 30.0, 20.0]);
+            assert!(!s.push_fixed.contains(&true), "{stacks:?}");
         }
-        let (s, _) = solved(&[900, 700, 40, 800], 0, Compat::Hrc, &[50.0, 30.0, 20.0]);
-        assert!(!s.push_fixed.contains(&true));
     }
 
     #[test]

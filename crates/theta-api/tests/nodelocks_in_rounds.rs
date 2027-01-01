@@ -3,7 +3,6 @@
 //! round files' key names the nodelocks exactly when the rounds had them.
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 use theta_hrc::HrcSave;
 use theta_runtime::tempdir::TempDir;
 
@@ -23,7 +22,6 @@ fn solve(args: &Value) -> Value {
     // The mode belongs to the process: one solve at a time.
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     theta_api::call("nash", args).unwrap().json
 }
 

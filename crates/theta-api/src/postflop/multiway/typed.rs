@@ -40,9 +40,6 @@ pub struct Call {
     pub table_stacks: Value,
     #[serde(default)]
     pub moving_button: Option<bool>,
-    /// This program's, or the call is refused.
-    #[serde(default, deserialize_with = "theta_study::rules::held_to", skip_serializing)]
-    pub rules: (),
     /// How finely the chips are counted, where the call says it (a file's list has it).
     #[serde(default, deserialize_with = "theta_study::equity::parts_given", skip_serializing)]
     pub parts_of_a_chip: Option<theta_preflop::grain::Grain>,
@@ -294,6 +291,7 @@ impl Call {
     pub fn kept(&self) -> Call {
         let mut call = Call {
             equity: theta_study::equity::with_fgs_depth(&self.equity, ("table_stacks", json!(self.table_stacks))),
+            board: theta_postflop::cards::board_as_written(&self.board),
             ..self.clone()
         };
         let values = call.players.iter_mut().map(|p| &mut p.range).chain([&mut call.bunching, &mut call.equity].into_iter().flatten());
@@ -350,7 +348,9 @@ fn nums(v: &Value, name: &str) -> Result<Vec<f64>, String> {
 }
 
 fn menu(bet: &Value, raise: &Value, allin: Option<bool>) -> Result<StreetMenu, String> {
-    Ok(StreetMenu { bet: nums(bet, "bet")?, raise: nums(raise, "raise")?, allin: allin.unwrap_or(false) })
+    let (bet, allin_bet) = theta_study::spots::sizes_of(bet, "bets.bet")?;
+    let (raise, allin_raise) = theta_study::spots::sizes_of(raise, "bets.raise")?;
+    Ok(StreetMenu { bet, raise, allin: allin.unwrap_or(false) || allin_bet || allin_raise })
 }
 
 /// The menus of the flop, the turn and the river; a street not given: `default`'s.

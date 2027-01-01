@@ -34,7 +34,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::betting::{AnteType, Compat, HandSetup};
+use crate::betting::{AnteType, HandSetup};
 use crate::equity;
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
 
@@ -65,8 +65,6 @@ pub struct Spec {
     /// Most players in a pot in the solved hands (3; 2 is about 10x faster: a third player
     /// folds after a jam and a call).
     pub max_active: usize,
-    /// The mode of the solved hands (the hand's [`HandSetup::compat`]).
-    pub compat: Compat,
 }
 
 impl Spec {
@@ -89,7 +87,6 @@ impl Spec {
             hand_iters: 3000,
             eval_sweeps: 50,
             max_active: 3,
-            compat: setup.compat,
         }
     }
 }
@@ -364,7 +361,7 @@ pub fn setup_of(spec: &Spec, s: &[u16], unit: f64) -> HandSetup {
     // Keep the total exact.
     let diff = spec.total - stacks.iter().sum::<i64>();
     stacks[k - 1] += diff;
-    let mut setup = HandSetup::new(stacks, spec.big_blind, spec.small_blind, spec.ante).with_compat(spec.compat);
+    let mut setup = HandSetup::new(stacks, spec.big_blind, spec.small_blind, spec.ante);
     setup.ante_type = spec.ante_type;
     setup
 }
@@ -526,7 +523,7 @@ mod tests {
     /// state of the grid. The button, who would have paid the next small blind in it, and everybody else share the prizes.
     #[test]
     fn a_dead_small_blind_is_a_hand_of_its_own() {
-        let setup = HandSetup::new(vec![300_000; 4], 60_000, 30_000, 6_000).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![300_000; 4], 60_000, 30_000, 6_000);
         let spec = Options { players: 4, steps: 8, max_active: 2 }.spec(&[50.0, 30.0, 20.0], 1_200_000, &setup).unwrap();
         let table = Arc::new(Table::build(spec.clone(), 4, &mut |_, _, _| {}).unwrap());
         assert!(table.dead[1].get().is_some(), "four players lead to three with a dead small blind");
@@ -559,7 +556,7 @@ mod tests {
     fn only_a_busted_big_blind_leaves_a_dead_small_blind() {
         use crate::nash::Valuation;
         for (ante, ante_type) in [(6_000, AnteType::Regular), (60_000, AnteType::BigBlindBlindFirst)] {
-            let mut setup = HandSetup::new(vec![240_000; 5], 60_000, 30_000, ante).with_compat(Compat::Fixed);
+            let mut setup = HandSetup::new(vec![240_000; 5], 60_000, 30_000, ante);
             setup.ante_type = ante_type;
             let spec = Options { players: 4, steps: 8, max_active: 2 }.spec(&[50.0, 30.0, 20.0], 1_200_000, &setup).unwrap();
             let table = Arc::new(Table::build(spec.clone(), 4, &mut |_, _, _| {}).unwrap());

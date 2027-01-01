@@ -26,18 +26,11 @@ pub fn built() -> Built {
     Built { version: "0.1.0".into(), git: GIT.into(), clean: true, solver: listed_solver(), target: "test".into(), cpu: "".into(), features: "".into(), compiler: "rustc".into() }
 }
 
-/// Tests run in HRC mode (.cargo/config.toml); records are made with the fixed rules.
-pub fn fixed_rules() {
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
-}
-
 pub fn blocks() -> &'static Blocks {
-    fixed_rules();
     Blocks::builtin()
 }
 
 pub fn mix(id: u32) -> &'static Mix {
-    fixed_rules();
     mixes::find(mixes::builtin(), id).unwrap()
 }
 
@@ -84,7 +77,6 @@ pub fn fake_outputs(i: &Spot, value: f64, converged: bool) -> Outputs {
         players,
         decisions,
         solved_with: SolvedWith {
-            rules: i.inputs.rules().into(),
             algorithm: s.algorithm.clone(),
             averaging: s.averaging,
             storage: s.storage.clone(),

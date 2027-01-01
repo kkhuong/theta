@@ -14,6 +14,7 @@ Options:
       --batch <BATCH>            Hands per text file of the archive [default: 5000]
       --no-tune                  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --format <FORMAT>          Default: cash for a raked chip-EV hand, else tournament [possible values: tournament, cash]
+      --replace                  Replace the files the command writes where there are some; without it an export asks first
       --prefix <PREFIX>          Put before every position name to make the player names [default: HRC|]
       --postfix <POSTFIX>        Put after every position name [default: ""]
       --out <OUT>                Write a zip archive (1.txt, 2.txt, ..) here instead of printing the hands

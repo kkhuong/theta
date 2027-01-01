@@ -885,7 +885,6 @@
             "model": "chip_ev"
           },
           "bunching": "none",
-          "mode": "fixed",
           "algorithm": "dcfr-g4",
           "pruning": false,
           "answer": "average"

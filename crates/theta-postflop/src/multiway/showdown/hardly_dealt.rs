@@ -8,13 +8,18 @@
 //! Here the blocked hands are left out first, and what is left is only added up: for each hand of one opponent and each of the
 //! second, the weight of the third one's hands beside them, by where they stand in strength among the other three. The
 //! order of all four hands is known then, so it takes any payoff.
+//!
+//! To add up what survives where nearly all cancels is also what GTOpen does
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs, `remaining`,
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
-use super::live::{cards_of, AllHands, LiveHand, CARDS};
+use super::live::{AllHands, LiveHand, CARDS};
 use super::{compare, doubled, standings, Terminal};
+use crate::cards::cards_in;
 use std::cell::RefCell;
 
 /// Going through one opponent's hands (`Counting::HandByHand`): so many of the two others' hands, each beside each of his, take as long as one step with care.
-/// (Measured with `FEW_STEPS`, exact.rs: results/four_way_2027-01-01, "Likely hands that block each other".)
+/// (A step takes about 0.1 us; a sweep with one hand fixed about 4 us for 190 hands of the two others. Measured with `FEW_STEPS`, exact.rs: results/four_way_2027-01-01, "Likely hands that block each other".)
 const HANDS_A_STEP: usize = 5;
 
 /// The third opponent's hands beside two others are added up one by one where less than this part of his weight is left: what the two
@@ -180,7 +185,7 @@ impl RangeSizes {
     pub(super) fn with_care(&self, cards: u64) -> usize {
         let mut beside = [0, 1, 2].map(|i| {
             let (all, by_card) = &self.0[i];
-            let blocked: usize = cards_of(cards).map(|card| usize::from(by_card[card])).sum();
+            let blocked: usize = cards_in(cards).map(|card| usize::from(by_card[card])).sum();
             (all + 1).saturating_sub(blocked)
         });
         beside.sort_unstable();

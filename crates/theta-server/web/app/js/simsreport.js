@@ -18,13 +18,14 @@
 //   r.flop(report?, request?); r.turn(path); r.river(path); r.file(doc); r.setFlop(report, request); r.close(); r.dispose()
 
 import { run } from './api.js';
-import { h, clear, toast } from './ui.js';
+import { h, clear, fmt, toast } from './ui.js';
 import { unitSwitch } from './amountswitch.js';
 import { labelOf, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, unitSuffix, isCard, boardCards } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { isPaused } from './paused.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
 const RANKS = 'AKQJT98765432';
@@ -392,7 +393,7 @@ export function createReports(o) {
       const n = SETS.find(([id]) => id === set)?.[2];
       const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
       out.push(runBtn);
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, player model, device, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: `Accuracy, sizes, ${isPaused('playerModels') ? '' : 'player model, '}device, Insights, best size, compare, CSV`, onclick: () => o.settings?.() }, 'Settings…'));
       out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);
@@ -400,7 +401,7 @@ export function createReports(o) {
       const p = running.progress || {};
       return [bar, h('div', { class: 'sr-prog' },
         h('span', { class: 'sr-prog-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((p.fraction || 0) * 100)}%` } })),
-        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${secs(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
+        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${fmt.time(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
         h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => stop() }, 'Stop'))];
     }
     return bar;
@@ -528,4 +529,3 @@ export function createReports(o) {
   };
 }
 
-function secs(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)}s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
