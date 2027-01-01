@@ -52,8 +52,10 @@ pub enum Pots {
 pub enum Crowd {
     /// Every seat by its place, chips and cards drawn.
     Exact,
-    /// For larger tables. After the first draw seats count in the order they act, whoever folded between them. With
-    /// three or more players in, drawing two cards or more is one thing, and a player owes chips or does not.
+    /// For larger tables. With two players in, as [`Crowd::Exact`]. With more, seats count after the first draw in the
+    /// order they act, whoever folded between them, drawing two cards or more is one thing, and a player owes chips
+    /// or does not. With more than
+    /// three, the others count after the first draw only by how many of them drew and owe what.
     Grouped,
 }
 
@@ -92,7 +94,7 @@ impl TableSpec {
 }
 
 /// A seat as the others see it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Seen {
     /// No such seat, or folded.
     Gone,
@@ -123,7 +125,8 @@ pub struct View {
 fn places(h: &Hand, spec: &TableSpec) -> [u8; MAX_PLAYERS] {
     let n = h.n();
     let mut out = [NOTHING; MAX_PLAYERS];
-    let by_order = spec.crowd == Crowd::Grouped && h.street() != Street::PreDraw;
+    let crowded = (0..n).filter(|&s| !h.folded(s)).count() > 2;
+    let by_order = crowded && spec.crowd == Crowd::Grouped && h.street() != Street::PreDraw;
     let mut order = 0;
     // From the first to act after a draw round to the button.
     for s in (1..=n).map(|i| (h.button() + i) % n).filter(|&s| !h.folded(s)) {
@@ -159,6 +162,15 @@ impl View {
             let drew = if crowded && drew != NOTHING { drew.min(2) } else { drew };
             let put = if crowded && !draw { u32::from(put < h.bet_to()) } else { put };
             seats[places[s] as usize] = Seen::In { put, acted: h.has_acted(s), drew, all_in: h.stacks()[s] == 0 };
+        }
+        if crowded && live > 3 && h.street() != Street::PreDraw {
+            // The player to act stays in place; the others line up by what they did.
+            let me = places[actor] as usize;
+            let mut others: Vec<Seen> = (0..live).filter(|&s| s != me).map(|s| seats[s]).collect();
+            others.sort_unstable();
+            for (to, seen) in (0..live).filter(|&s| s != me).zip(others) {
+                seats[to] = seen;
+            }
         }
         let past = if draw { Some(round) } else { round.checked_sub(1) };
         let bettor = past.filter(|_| spec.bettor).and_then(|r| h.bettor(Street::ALL[r])).filter(|&s| !h.folded(s));
@@ -846,6 +858,32 @@ mod tests {
             rows
         };
         assert!(run(1) == run(3));
+    }
+
+    /// A grouped table keeps two-way pots apart by who is in them, and three-way pots by nobody's seat.
+    #[test]
+    fn a_grouped_table_knows_who_is_in_a_pot_for_two() {
+        let spec = TableSpec::deep(6);
+        // Everyone folds but these, who call or check and draw one card each.
+        let view = |stay: &[usize]| {
+            let mut h = Hand::start(spec.setup.clone()).unwrap();
+            while h.street() == Street::PreDraw {
+                let s = h.actor().unwrap();
+                let l = h.legal_bets();
+                let a = match h.phase() {
+                    Phase::Drawing => Act::Draw(1),
+                    _ if l.contains(&BetAction::Check) => Act::Bet(BetAction::Check),
+                    _ => Act::Bet(if stay.contains(&s) { BetAction::Call } else { BetAction::Fold }),
+                };
+                h = after(&h, a);
+            }
+            View::of(&h, &spec).unwrap()
+        };
+        let (button, cutoff) = (view(&[0, 2]), view(&[5, 2]));
+        assert_eq!(button.pot, cutoff.pot);
+        assert_ne!(button, cutoff);
+        assert_eq!(view(&[0, 3, 2]), view(&[5, 3, 2]));
+        assert_eq!(button, View::from_bytes(&button.to_bytes()));
     }
 
     /// Two players: against the heads-up trainer after as many passes.
