@@ -38,6 +38,7 @@ hand he was dealt, up to the weight `GUARD_WEIGHT`, or keep what that hand was w
 **Measured** with `cargo run --release -p theta-postflop --example solve_on_bench`. Every n-th card behind one line was solved on and put back, all
 at once, so that an effect on the whole hand shows. "Whole" is what OOP and IP can each still win, % of the starting pot. "More" is the most any one hand
 can win more by coming there than before, % of the pot there. 4 cores, CPU, ranges of 20 to 50 % of hands, target 0.05 % of the pot there.
+**These rows are without the operation's check** (below): what is worse after than before would have been put back, or not solved at all.
 
 | Spot | Whole before | as they come: whole after / more | guarded: whole after / more |
 |---|---|---|---|
@@ -60,6 +61,19 @@ or, where a line is rare, 0.9 % there, because closing the rest would let anothe
 So `postflop_solve_on` measures the whole hand before and after. Where either player can win more against it than before, or the decision is no more exact, the
 old numbers go back and the answer says so. The measure is each player's best response against the whole hand, not his gain: a gain also moves with what he
 has.
+
+The operation itself on the spot of the last row, all 48 rivers behind "bet 66, call" one after another, each on top of the last (chips; the mean of both
+players' gains, % of the pot):
+
+| The hand | accuracy asked | put in / went back / exact already | whole hand |
+|---|---|---|---|
+| 300 iterations | 0.1 (the default) | 0 / 0 / 48 | 0.0111, unchanged |
+| 300 iterations | 0.0005 | 36 / 2 / 10 | 0.0111 to 0.0068 |
+| 20 iterations | 0.1 | 37 / 9 / 2 | 3.32 to 2.16 |
+
+With rake and ICM as well, no call let a best response rise by more than 0.0009 % of the pot; 0.001 % counts as rounding. Two limits: that allowance is per
+call, and with payouts the shown number of the whole hand can rise a little though the check passes, as both players' own EVs can fall together (seen once: 0.0291 to
+0.0298 over 48 rivers, asked to 0.05 %).
 
 ## Other sizes at a decision (B)
 
