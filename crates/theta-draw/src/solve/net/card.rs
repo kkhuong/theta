@@ -9,7 +9,7 @@
 
 #![allow(clippy::too_many_arguments, clippy::assign_op_pattern)]
 
-use super::{answer, Answer, Linear, Net, Norm, Question, NORM_EPS, TOLD};
+use super::{answer, Answer, Linear, Net, Norm, Question, NORM_EPS};
 use crate::solve::card_groups::{group, groups};
 use crate::solve::side_by_side::numbered;
 use cubecl::prelude::*;
@@ -24,7 +24,7 @@ const WIDE: usize = 128;
 /// Spots side by side: a buffer of all their buckets stays below the 128 MB some cards allow.
 const AT_ONCE: usize = 72;
 
-/// `out` = `x` times the matrix, whose rows are the outputs, and `shift`; what is below 0 cut off with `cut`; added to what was
+/// `out` = `x` times the matrix, whose rows are the outputs, and a row of `shift`, which has `shifts` and begins again; what is below 0 cut off with `cut`; added to what was
 /// in `out` with `more`.
 #[cube(launch)]
 fn product(
@@ -35,13 +35,14 @@ fn product(
     rows: u32,
     inputs: u32,
     outputs: u32,
+    shifts: u32,
     cut: u32,
     more: u32,
 ) {
     if ABSOLUTE_POS < rows as usize * outputs as usize {
         let row = ABSOLUTE_POS / outputs as usize;
         let output = ABSOLUTE_POS % outputs as usize;
-        let mut sum = shift[output];
+        let mut sum = shift[row % shifts as usize * outputs as usize + output];
         for i in 0..inputs as usize {
             sum += x[row * inputs as usize + i] * matrix[output * inputs as usize + i];
         }
@@ -146,31 +147,6 @@ fn together(y: &[f32], ranges: &[f32], all: &mut [f32], players: u32, buckets: u
     }
 }
 
-/// The start of every bucket of every player: what is the same in each spot, and what it is told of this one.
-#[cube(launch)]
-fn start(
-    begin: &[f32],
-    told: &[f32],
-    matrix: &[f32],
-    y: &mut [f32],
-    players: u32,
-    buckets: u32,
-    width: u32,
-    inputs: u32,
-) {
-    if ABSOLUTE_POS < players as usize * buckets as usize {
-        let d = width as usize;
-        let bucket = ABSOLUTE_POS % buckets as usize;
-        for o in 0..d {
-            let mut sum = begin[bucket * d + o];
-            for i in 0..inputs as usize {
-                sum += told[ABSOLUTE_POS * inputs as usize + i] * matrix[o * inputs as usize + i];
-            }
-            y[ABSOLUTE_POS * d + o] = sum;
-        }
-    }
-}
-
 /// The answer of every bucket, `said` added first.
 #[cube(launch)]
 fn finish(
@@ -198,6 +174,7 @@ fn finish(
 struct Matrix {
     /// Output by output.
     by_output: CubeBuf,
+    /// Of every row alike, or of as many rows in turn as there are.
     shift: CubeBuf,
     inputs: u32,
     outputs: u32,
@@ -234,6 +211,7 @@ impl Matrix {
             rows as u32,
             self.inputs,
             self.outputs,
+            self.shift.len() as u32 / self.outputs,
             u32::from(cut),
             u32::from(more),
         );
@@ -260,7 +238,7 @@ pub(super) struct Card {
     width: u32,
     first: Matrix,
     middle: Vec<(Level, Matrix, Matrix)>,
-    begin: CubeBuf,
+    /// Told of the spot, a bucket starts from here: its shift is what is the same in every spot.
     told: Matrix,
     /// The knobs, the norm, the product and what is made of all buckets together.
     layers: Vec<(Matrix, Level, Matrix, Matrix)>,
@@ -285,8 +263,10 @@ impl Card {
             middle: middle
                 .map(|s| (norm(&s.norm), matrix(&s.up), matrix(&s.down)))
                 .collect(),
-            begin: CubeBuf::of_floats(c, &net.begin),
-            told: matrix(&net.told),
+            told: Matrix {
+                shift: CubeBuf::of_floats(c, &net.begin),
+                ..matrix(&net.told)
+            },
             layers: layers
                 .map(|l| {
                     let (product, all) = (matrix(&l.product), matrix(&l.together));
@@ -308,7 +288,7 @@ impl Card {
             });
             let n = net.buckets.len();
             // On the stream of the weights, whichever thread asks.
-            let said = self.begin.on_its_stream(|| {
+            let said = self.told.shift.on_its_stream(|| {
                 no_panic(|| {
                     let told = stands.iter().map(|x| &x.1[..]).collect::<Vec<_>>();
                     let seen = stands.iter().map(|x| &x.0[..]).collect::<Vec<_>>();
@@ -347,20 +327,7 @@ impl Card {
             );
             down.launch(c, &up.of(c, &x, spots, true), &now, spots, false, true);
         }
-        let y = CubeBuf::empty(c, cells * d);
-        start::launch(
-            c,
-            groups(cells),
-            group(),
-            self.begin.arg(),
-            CubeBuf::of_floats(c, told).arg(),
-            self.told.by_output.arg(),
-            y.arg(),
-            players as u32,
-            buckets as u32,
-            self.width,
-            TOLD as u32 + 1,
-        );
+        let y = self.told.of(c, &CubeBuf::of_floats(c, told), cells, false);
         let ranges = CubeBuf::of_floats(c, ranges);
         let mut said = CubeBuf::from_words(c, players * d, |_| 0);
         for (knobs, norm, step, all) in &self.layers {
