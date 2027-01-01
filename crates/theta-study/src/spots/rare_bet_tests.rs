@@ -86,7 +86,7 @@ fn call_value(handle: &str, line: &str) -> Option<[f64; 2]> {
         "an open spot keeps no threads between calls"
     );
     Some(["QsQh", "AhTc"].map(|hand| {
-        call.of(spot.hands.iter().position(|h| h == hand).unwrap())
+        call.over_the_fold(spot.hands.iter().position(|h| h == hand).unwrap())
             .unwrap()
     }))
 }
@@ -169,14 +169,14 @@ fn a_bet_locked_up_from_nearly_nothing_is_said() {
     close(&json!({"handle": handle})).unwrap();
 }
 
-/// The call of such a bet, where he could also raise: said too. Not its fold, which has a rule, and not the call of a bet the solve makes.
+/// Any frequency against such a bet, where he could also raise: said too. Not against a bet the solve makes.
 #[test]
 fn a_call_of_a_bet_hardly_ever_made_is_said() {
     let handle = "rare-bet-call";
     solved(handle, "dcfr");
     for (line, action, warned) in [
         (TWICE_THE_POT, "call", true),
-        (TWICE_THE_POT, "fold", false),
+        (TWICE_THE_POT, "fold", true),
         ("bet 75", "call", false),
     ] {
         let answer = locked(
@@ -184,10 +184,10 @@ fn a_call_of_a_bet_hardly_ever_made_is_said() {
             line,
             json!({"frequency": {"action": action, "frequency": 0.55}}),
         );
-        let said = answer.text.contains("better set the fold")
+        let said = answer.text.contains("which hands call and which raise")
             && answer.json["warnings"]
                 .to_string()
-                .contains("better set the fold");
+                .contains("which hands call and which raise");
         assert_eq!(
             said, warned,
             "{line}, {action}: {}",

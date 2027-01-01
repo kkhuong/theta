@@ -395,7 +395,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     };
     for (i, _, ev) in super::lock::action_values(&mut spot, &path, player, &node)? {
         let at = |k: usize| ev.get(k).copied().unwrap_or(f64::NAN);
-        let call_over_fold = |called: usize, fold: usize| call.as_ref().map_or(at(called) - at(fold), |call| call.of(i).unwrap_or(f64::NAN));
+        let call_over_fold = |called: usize, fold: usize| call.as_ref().map_or(at(called) - at(fold), |call| call.over_the_fold(i).unwrap_or(f64::NAN));
         key[i] = match leak {
             Leak::Overfold => call_over_fold(from[0], to),
             Leak::Overcall => -call_over_fold(to, from[0]),

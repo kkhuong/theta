@@ -861,16 +861,17 @@ at the node, before and after):
   hands with the highest EV of that action over their best alternative take it first; a hand that never took an
   action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
   actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
-  `frequencies`: every action's share at once, in `postflop_node`'s order, adding up to 1. `preview: true` only answers the `strategy` a
-  nodelock would set, per hand (the app's Nodelock panel shows it).
-  **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go first,
-  against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to leave there
-  say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it; a nodelocked bet is never filled up. With
-  `frequencies` the folds are given out first, and the rest go by the EVs of the solve. The exploit ladder's overfold and overcall go by it too.
-  A **bet or raise** the solve makes under 3 % of the time has no such rule: `warnings` says how rarely it is made, and that which hands make it
-  and the EV against it depend on the solve; nodelock its range by hand. A **call** set where the player could also raise goes by the EVs of the
-  solve: against a bet made under 1 % of the time `warnings` says so; set the fold instead. Three players or more have no frequency nodelock:
-  `locks` of `postflop_solve_multiway` takes the strategies as written.
+  `frequencies`: several actions' shares at once, in `postflop_node`'s order; `null` leaves one to the others, which share what is left of each
+  hand as in the solve. The folds are given out first, to the hands that lose least by them; then the other actions, so that the range gives up
+  as little EV as it can. One action set alone takes the same hands. `preview: true` only answers the `strategy` a nodelock would set, per
+  hand (the app's Nodelock panel shows it).
+  **Folds** to a bet the solve makes under 1 % of the time go by the call alone: the hands whose call is worth least over the fold go
+  first, against a range filled up to 1 % (every hand bets more often, by as much as is missing), for the few hands the solve happened to
+  leave there say little (results/lock_folds_2027-01-01). Only the bet faced counts, not the play before it; a nodelocked bet is never
+  filled up. The exploit ladder's overfold and overcall go by it too. A **bet or raise** the solve makes under 3 % of the time has no such
+  rule: `warnings` says how rarely it is made, and that which hands make it and the EV against it depend on the solve; nodelock its range
+  by hand. Which hands call and which raise a bet made under 1 % of the time goes by the EVs of the solve, and `warnings` says that they
+  depend on it. Three players or more have no frequency nodelock: `locks` of `postflop_solve_multiway` takes the strategies as written.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's

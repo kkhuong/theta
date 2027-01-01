@@ -926,7 +926,7 @@ export interface Arguments {
     earlier?: "none" | "line" | "player" | "streets";
     fit?: "ev" | "scale" | "exploit";
     freeze_line?: boolean;
-    frequencies?: Array<number>;
+    frequencies?: Array<number | null>;
     frequency?: { action: string; frequency: number; };
     handle: string;
     hands?: boolean;

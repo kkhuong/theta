@@ -2777,3 +2777,5 @@ mod words_tests;
 mod pio_lock_tests;
 #[cfg(test)]
 mod rare_bet_tests;
+#[cfg(test)]
+mod several_frequencies_tests;

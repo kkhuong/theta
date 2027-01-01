@@ -35,14 +35,8 @@ use theta_runtime::error::Error;
 /// worst): it put hands that lose the same by a fold in another order.
 const BETS_AT_LEAST: f32 = 0.01;
 
-/// What the call is worth over the fold, per hand (1326) that faces a bet, in the payoff's units.
-pub(super) struct CallValue {
-    fold: usize,
-    call: usize,
-    actions: usize,
-    /// NaN: not in the range, or it meets no hand.
-    over_the_fold: Vec<f64>,
-}
+/// What the call is worth over the fold, per hand (1326) that faces a bet, in the payoff's units. NaN: not in the range, or it meets no hand.
+pub(super) struct CallValue(Vec<f64>);
 
 impl CallValue {
     /// At the decision `path` of `player`, whose actions are `actions`. None: he faces no bet there, or one that the solve makes often enough for its
@@ -63,49 +57,17 @@ impl CallValue {
         else {
             return Ok(None);
         };
-        let over_the_fold = worth[call]
-            .iter()
-            .zip(&worth[fold])
-            .map(|(call, fold)| call - fold)
-            .collect();
-        Ok(Some(CallValue {
-            fold,
-            call,
-            actions: actions.len(),
-            over_the_fold,
-        }))
-    }
-
-    #[cfg(test)]
-    pub(super) fn given(
-        fold: usize,
-        call: usize,
-        actions: usize,
-        over_the_fold: Vec<f64>,
-    ) -> CallValue {
-        CallValue {
-            fold,
-            call,
-            actions,
-            over_the_fold,
-        }
+        Ok(Some(CallValue(
+            worth[call]
+                .iter()
+                .zip(&worth[fold])
+                .map(|(call, fold)| call - fold)
+                .collect(),
+        )))
     }
 
     /// None: nothing is known of the hand.
-    pub(super) fn of(&self, hand: usize) -> Option<f64> {
-        self.over_the_fold
-            .get(hand)
-            .copied()
-            .filter(|worth| worth.is_finite())
-    }
-
-    /// As the worth of each action: the fold 0, the call what it is worth, and no word of the raises.
-    pub(super) fn per_action(&self, hand: usize) -> Vec<Option<f64>> {
-        let mut worth = vec![None; self.actions];
-        if let Some(over_the_fold) = self.of(hand) {
-            worth[self.fold] = Some(0.0);
-            worth[self.call] = Some(over_the_fold);
-        }
-        worth
+    pub(super) fn over_the_fold(&self, hand: usize) -> Option<f64> {
+        self.0.get(hand).copied().filter(|worth| worth.is_finite())
     }
 }

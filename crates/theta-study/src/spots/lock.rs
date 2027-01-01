@@ -6,10 +6,10 @@ use super::*;
 use super::action::{Kind, Node, Taken};
 use super::aim::Again;
 use super::run::StoppedBy;
-use super::by_frequency::{all_actions, one_action, Hand};
+use super::by_frequency::{give_out, Hand};
 use super::call_value::CallValue;
 use super::exploit::Fit;
-use super::rarely_played::{call_of_a_rare_bet, RarelyPlayed};
+use super::rarely_played::{RarelyPlayed, FACING_A_RARE_BET};
 use theta_runtime::error::Error;
 
 #[derive(Deserialize)]
@@ -52,9 +52,9 @@ pub(super) struct LockArgs {
     /// How a frequency lock picks the hands that change: "ev" (default) or "scale".
     #[serde(default)]
     pub(super) fit: Option<String>,
-    /// Every action's share of the range, in the order of `postflop_node`.
+    /// Per action its share of the range, in the order of `postflop_node`; none: left to the others.
     #[serde(default)]
-    pub(super) frequencies: Option<Vec<f64>>,
+    pub(super) frequencies: Option<Vec<Option<f64>>>,
     /// Only say what the strategy would be: nothing is nodelocked or solved.
     #[serde(default)]
     pub(super) preview: bool,
@@ -301,7 +301,7 @@ pub fn lock_schema() -> Value {
             "undo": {"type": "boolean", "default": false, "description": "Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit)."},
             "undo_all": {"type": "boolean", "default": false, "description": "Undo every nodelock edit since the solve (Pio's undo_all_edits)."},
             "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion, or, where it hardly took any of them (under 0.1 % together), its best other one; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). On the river a hand that nothing in the other player's range beats (the nuts, a tie for them) never folds, with any fit: where the number is then out of reach, fit in the answer says what was asked, what was reached and why."},
-            "frequencies": {"type": "array", "items": {"type": "number"}, "description": "Every action's share of the range (0..1, adding up to 1), in postflop_node's order: the hands that gain most by an action over their best other one take it first. Folds to a bet the solve makes under 1 % of the time are given out before the rest, as with frequency. A hand that never folds (fit) does not here either."},
+            "frequencies": {"type": "array", "items": {"type": ["number", "null"]}, "description": "Several actions' shares of the range at once (0..1), in postflop_node's order; null: left to the others, which share what remains of each hand as in the solve. With none null they add up to 1. Folds are given out first, as with frequency; then the other actions, so that the range gives up as little EV as it can. A hand that never folds (fit) does not here either."},
             "preview": {"type": "boolean", "default": false, "description": "Only answer the strategy this would set: strategy {hand: [share per action]}. Nothing is nodelocked or solved."},
         }
     })
@@ -484,29 +484,36 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             }
         }
     }
-    if let Some(shares) = &a.frequencies {
-        if shares.len() != n || shares.iter().any(|share| !(0.0..=1.0).contains(share)) || (shares.iter().sum::<f64>() - 1.0).abs() > 0.01 {
-            return Err(theta_runtime::fault::said::lock_frequency().text(format!("frequencies: {n} shares between 0 and 1, one per action, that add up to 1")));
-        }
+    let scaled = a.fit.as_deref() == Some("scale");
+    if let (true, false) = (a.frequencies.is_some() || a.frequency.is_some(), scaled) {
+        let asked = a.shares_asked(&actions)?;
+        let hands = hands_to_set(spot, path, player, labels, &actions)?;
         let fold = fold_of(&actions);
-        let hands = hands_to_set(spot, path, player, labels, None, &actions)?;
-        let call = CallValue::at(spot, path, player, &actions)?;
-        for (hand, mix) in all_actions(&hands, shares, fold, call.as_ref()) {
-            mix.iter().enumerate().for_each(|(k, share)| strat[k][hand] = *share);
-            named[hand] = true;
+        let rare_bet = hands.iter().any(|hand| hand.call_over_fold.is_some());
+        for given in give_out(&hands, &asked, fold, rare_bet) {
+            let hand = &hands[given.hand];
+            // (What is left of a hand that folds goes by what said that it does: the call, or the best there is.)
+            let by_the_call = fold.filter(|&fold| rare_bet && asked[fold].is_some());
+            let worth: Vec<Option<f64>> = (0..n).map(|k| hand.worth[k].filter(|_| by_the_call.is_none() || actions[k].action == Kind::Call)).collect();
+            *blind += share_rest(&mut strat, hand.at, &given.taken, &worth) as usize;
+            named[hand.at] = true;
         }
-        if let Some(fold) = fold {
-            *short = Fit::short_of(spot, path, player, &strat, fold, shares[fold], &actions)?.or(short.take());
+        let set: Vec<usize> = (0..n).filter(|&k| asked[k].is_some()).collect();
+        if let Some(fold) = fold.filter(|_| hands.iter().any(|hand| hand.never_folds)) {
+            // (Where the fold is not set, a hand keeps its own of it in what is left.)
+            keep_from_folding(spot, path, player, labels, &mut strat, fold, &set)?;
+            for &k in &set {
+                *short = short.take().or(Fit::short_of(spot, path, player, &strat, k, asked[k].unwrap_or(0.0), &actions)?);
+            }
         }
     }
-    if let Some(fl) = &a.frequency {
+    if let Some(fl) = a.frequency.as_ref().filter(|_| scaled) {
         if !(0.0..=1.0).contains(&fl.frequency) {
             return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
         let k = action_index(&actions, &fl.action)?;
         let fold = fold_of(&actions);
-        let scaled = a.fit.as_deref() == Some("scale");
-        let hands = hands_to_set(spot, path, player, labels, (!scaled).then_some(k), &actions)?;
+        let hands = hands_to_set(spot, path, player, labels, &actions)?;
         // Hands that never fold (`theta_postflop::unbeaten`): out of the count, with what the target leaves them. A fold 0 %; where
         // the action is the only other one, always.
         let mut never = vec![false; NUM_COMBOS];
@@ -516,6 +523,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             Some(_) if never[i] && n == 2 => Some(1.0),
             _ => None,
         };
+        let only = |k: usize, share: f64| (0..n).map(|j| (j == k).then_some(share)).collect::<Vec<_>>();
         let evs: std::collections::HashMap<usize, &[Option<f64>]> = hands.iter().map(|hand| (hand.at, hand.worth.as_slice())).collect();
         let range = row(&spot.range(player, path), 0).unwrap_or_default();
         let weight = |i: usize| range.get(i).copied().unwrap_or(0.0).max(0.0);
@@ -526,11 +534,11 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         let target = if free < all && free > 0.0 { ((fl.frequency * all - given) / free).clamp(0.0, 1.0) } else { fl.frequency };
         for i in (0..NUM_COMBOS).filter(|&i| weight(i) > 0.0) {
             if let Some(x) = forced(i) {
-                share_rest(&mut strat, i, k, x, evs.get(&i).copied().unwrap_or(&[]));
+                share_rest(&mut strat, i, &only(k, x), evs.get(&i).copied().unwrap_or(&[]));
                 named[i] = true;
             }
         }
-        if scaled {
+        {
             // One factor for every hand: the action's share scaled toward the target from below,
             // the rest's share from above; the other actions keep their proportions.
             let now: f64 = (0..NUM_COMBOS).filter(|&i| forced(i).is_none()).map(|i| weight(i) * strat[k][i].max(0.0)).sum::<f64>() / free.max(1e-12);
@@ -540,19 +548,13 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
                 }
                 let old = strat[k][i].clamp(0.0, 1.0);
                 let new = if target <= now { if now > 0.0 { old * target / now } else { 0.0 } } else { 1.0 - (1.0 - old) * (1.0 - target) / (1.0 - now).max(1e-12) };
-                *blind += share_rest(&mut strat, i, k, new, evs.get(&i).copied().unwrap_or(&[])) as usize;
+                *blind += share_rest(&mut strat, i, &only(k, new), evs.get(&i).copied().unwrap_or(&[])) as usize;
                 named[i] = true;
-            }
-        } else {
-            let (_, free): (Vec<Hand>, Vec<Hand>) = hands.into_iter().partition(|hand| forced(hand.at).is_some());
-            for (i, share) in one_action(&free, k, target) {
-                *blind += share_rest(&mut strat, free[i].at, k, share, &free[i].worth) as usize;
-                named[free[i].at] = true;
             }
         }
         if let (Some(fold), true) = (fold, free < all || never.iter().any(|x| *x)) {
             // (Another action's target leaves the rest as it was shared, a fold among it.)
-            keep_from_folding(spot, path, player, labels, &mut strat, fold, Some(k))?;
+            keep_from_folding(spot, path, player, labels, &mut strat, fold, &[k])?;
             if free < all {
                 *short = Fit::short_of(spot, path, player, &strat, k, fl.frequency, &actions)?.or(short.take());
             }
@@ -561,18 +563,19 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
     Ok((strat, named))
 }
 
-/// The hands of the decision `path` and what every action is worth to each, for a nodelock of `set` (None: of all the actions) to a share of the
-/// range. Who folds to a bet that is hardly ever made goes by what the call is worth; also where the call is the one set and the fold is all there
-/// is beside it.
-fn hands_to_set(spot: &mut Spot, path: &str, player: usize, labels: &[String], set: Option<usize>, actions: &[Action]) -> Result<Vec<Hand>, Error> {
+/// The hands of the decision `path` and what every action is worth to each, for a nodelock to shares of the range.
+fn hands_to_set(spot: &mut Spot, path: &str, player: usize, labels: &[String], actions: &[Action]) -> Result<Vec<Hand>, Error> {
     let node = read_node(spot, path, labels.to_vec(), true)?;
     let values = action_values(spot, path, player, &node)?;
-    let fold = fold_of(actions);
-    let sets_the_fold = set.is_some_and(|set| fold == Some(set) || actions.len() == 2);
-    let call = if sets_the_fold { CallValue::at(spot, path, player, actions)? } else { None };
-    let never = if fold.is_some() { unbeaten_at(spot, path, player)? } else { vec![false; NUM_COMBOS] };
-    let known = |evs: Vec<f64>| evs.into_iter().map(|ev| (!ev.is_nan()).then_some(ev)).collect();
-    let hand = |(at, weight, evs)| Hand { at, weight, worth: call.as_ref().map_or_else(|| known(evs), |call| call.per_action(at)), never_folds: never[at] };
+    let call = CallValue::at(spot, path, player, actions)?;
+    let never = if fold_of(actions).is_some() { unbeaten_at(spot, path, player)? } else { vec![false; NUM_COMBOS] };
+    let hand = |(at, weight, evs): (usize, f64, Vec<f64>)| Hand {
+        at,
+        weight,
+        worth: evs.into_iter().map(|ev| ev.is_finite().then_some(ev)).collect(),
+        call_over_fold: call.as_ref().and_then(|call| call.over_the_fold(at)),
+        never_folds: never[at],
+    };
     Ok(values.into_iter().map(hand).collect())
 }
 
@@ -608,8 +611,8 @@ pub(super) fn unbeaten_at(spot: &mut Spot, path: &str, player: usize) -> Result<
 }
 
 /// Takes the fold of the hands that never fold away and gives it to their other actions, as they share them (a hand that hardly took any:
-/// the best by EV); `target` keeps its share while there is another.
-pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, target: Option<usize>) -> Result<(), String> {
+/// the best by EV); the actions that are `set` keep their share while there is another.
+pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labels: &[String], strat: &mut [Vec<f64>], fold: usize, set: &[usize]) -> Result<(), String> {
     let folds: Vec<usize> = unbeaten_at(spot, path, player)?.iter().enumerate().filter(|(i, never)| **never && strat[fold][*i] > 0.0).map(|x| x.0).collect();
     if folds.is_empty() {
         return Ok(());
@@ -618,9 +621,9 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
     let values: std::collections::HashMap<usize, Vec<f64>> = action_values(spot, path, player, &node)?.into_iter().map(|(i, _, ev)| (i, ev)).collect();
     for i in folds {
         let extra = std::mem::replace(&mut strat[fold][i], 0.0);
-        let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && Some(j) != target).collect();
+        let mut to: Vec<usize> = (0..strat.len()).filter(|&j| j != fold && !set.contains(&j)).collect();
         if to.is_empty() {
-            to.extend(target);
+            to.extend(set.iter().filter(|&&j| j != fold));
         }
         let had: f64 = to.iter().map(|&j| strat[j][i].max(0.0)).sum();
         if had > HARDLY {
@@ -638,27 +641,30 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
 /// tried and is never exactly 0, and in what proportions they tried it says nothing of the hand.
 const HARDLY: f64 = 1e-3;
 
-/// Hand `i` takes action `k` `share` of the time, and the others the rest: as they shared it in the solve; a hand that hardly took any of
-/// them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
+/// Typed shares may add up to this much more or less than 1 (rounded percentages); they are made to fit.
+const SUM_MAY_BE_OFF: f64 = 0.01;
+
+/// Hand `i` takes each action that is `set` as often as it says, and the others the rest: as they shared it in the solve; a hand that hardly took any
+/// of them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
 /// equal shares: true then, for the answer to say.
-fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Option<f64>]) -> bool {
-    let n = strat.len();
-    let rest = 1.0 - share;
-    let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
+fn share_rest(strat: &mut [Vec<f64>], i: usize, set: &[Option<f64>], evs: &[Option<f64>]) -> bool {
+    let rest = (1.0 - set.iter().flatten().sum::<f64>()).max(0.0);
+    let open: Vec<usize> = (0..strat.len()).filter(|&j| set[j].is_none()).collect();
+    let others: f64 = open.iter().map(|&j| strat[j][i].max(0.0)).sum();
     let ev = |j: usize| evs.get(j).copied().flatten().filter(|x| x.is_finite());
-    let best = (0..n).filter(|&j| j != k && ev(j).is_some()).max_by(|&x, &y| ev(x).partial_cmp(&ev(y)).unwrap_or(std::cmp::Ordering::Equal).then(y.cmp(&x)));
-    for j in 0..n {
-        strat[j][i] = if j == k {
-            share
+    let best = open.iter().copied().filter(|&j| ev(j).is_some()).max_by(|&x, &y| ev(x).partial_cmp(&ev(y)).unwrap_or(std::cmp::Ordering::Equal).then(y.cmp(&x)));
+    for (j, share) in set.iter().enumerate() {
+        strat[j][i] = if let Some(share) = share {
+            *share
         } else if let (true, Some(best)) = (others <= HARDLY, best) {
             if j == best { rest } else { 0.0 }
         } else if others > 0.0 {
             rest * strat[j][i].max(0.0) / others
         } else {
-            rest / (n - 1).max(1) as f64
+            rest / open.len() as f64
         };
     }
-    others <= 0.0 && best.is_none() && n > 2 && rest > 0.0
+    others <= 0.0 && best.is_none() && open.len() > 1 && rest > 0.0
 }
 
 /// The strategy a nodelock would set at `path`, per hand of the range; the spot stays as it is.
@@ -675,22 +681,34 @@ fn preview(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Resu
 }
 
 impl LockArgs {
-    /// Per action of a decision, the share of the range that this nodelock asks for. None: it asks for none (a range set by hand).
-    fn shares_asked(&self, actions: &[Action]) -> Vec<Option<f64>> {
-        let typed = |k: usize| self.frequencies.as_ref().and_then(|shares| shares.get(k).copied());
-        let one = self.frequency.as_ref().and_then(|asked| Some((action_index(actions, &asked.action).ok()?, asked.frequency)));
-        (0..actions.len()).map(|k| typed(k).or(one.filter(|(at, _)| *at == k).map(|(_, share)| share))).collect()
+    /// Per action of a decision, the share of the range that this nodelock asks for. None: it asks for none (left to the others, or a range set by
+    /// hand).
+    fn shares_asked(&self, actions: &[Action]) -> Result<Vec<Option<f64>>, Error> {
+        let refused = |why: String| Error::from(theta_runtime::fault::said::lock_frequency().text(why));
+        if let Some(asked) = &self.frequency {
+            if !(0.0..=1.0).contains(&asked.frequency) {
+                return Err(refused("frequency: between 0 and 1".into()));
+            }
+            let at = action_index(actions, &asked.action)?;
+            return Ok((0..actions.len()).map(|k| (k == at).then_some(asked.frequency)).collect());
+        }
+        let Some(asked) = &self.frequencies else { return Ok(vec![None; actions.len()]) };
+        let (sum, all_set) = (asked.iter().flatten().sum::<f64>(), asked.iter().all(Option::is_some));
+        if asked.len() != actions.len() || asked.iter().flatten().any(|share| !(0.0..=1.0).contains(share)) || sum > 1.0 + SUM_MAY_BE_OFF || (all_set && sum < 1.0 - SUM_MAY_BE_OFF) {
+            return Err(refused(format!("frequencies: one for each of the {} actions, between 0 and 1, adding up to 1; null for one left to the others", actions.len())));
+        }
+        let scale = if all_set || sum > 1.0 { sum } else { 1.0 };
+        Ok(asked.iter().map(|share| share.map(|share| share / scale)).collect())
     }
 
-    /// The call, where this nodelock sets it to a frequency, the player could also raise, and the solve hardly ever makes the bet he faces.
-    fn call_of_a_rare_bet(&self, spot: &mut Spot, path: &str) -> Result<Option<Action>, Error> {
-        let Some(asked) = &self.frequency else { return Ok(None) };
+    /// Whether this nodelock sets a frequency against a bet the solve hardly ever makes, where the player could also raise: which hands call and
+    /// which raise then depends on the solve, also beside a fold.
+    fn faces_a_rare_bet(&self, spot: &mut Spot, path: &str) -> Result<bool, Error> {
         let actions = spot.actions(path)?;
-        let set = &actions[action_index(&actions, &asked.action)?];
-        let NodeKind::Decision { player, .. } = spot.node(path)? else { return Ok(None) };
+        let NodeKind::Decision { player, .. } = spot.node(path)? else { return Ok(false) };
+        let sets = self.frequency.is_some() || self.frequencies.is_some();
         let could_raise = actions.iter().any(|action| action.action == Kind::Raise);
-        let warned = set.action == Kind::Call && could_raise && CallValue::at(spot, path, player, &actions)?.is_some();
-        Ok(warned.then(|| set.clone()))
+        Ok(sets && could_raise && CallValue::at(spot, path, player, &actions)?.is_some())
     }
 }
 
@@ -744,7 +762,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut fit = None;
     let mut short = None;
     let mut rare: Option<RarelyPlayed> = None;
-    let mut rare_call = None;
+    let mut faces_a_rare_bet = false;
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
@@ -757,14 +775,12 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 continue;
             }
             if !a.unlock {
-                let asked = a.shares_asked(&spot.actions(t)?);
+                let asked = a.shares_asked(&spot.actions(t)?)?;
                 let played = played_by_the_solve(&mut spot, t)?.unwrap_or_default();
                 if let Some(found) = RarelyPlayed::of(&played, &asked) {
                     rare = Some(found.rarer(rare.take()));
                 }
-                if rare_call.is_none() {
-                    rare_call = a.call_of_a_rare_bet(&mut spot, t)?;
-                }
+                faces_a_rare_bet = faces_a_rare_bet || a.faces_a_rare_bet(&mut spot, t)?;
             }
             edit.remember(&spot, t)?;
             if a.unlock {
@@ -862,8 +878,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Some(rare) = rare {
         warn(&mut out, &mut text, rare.sentence());
     }
-    if let Some(call) = rare_call {
-        warn(&mut out, &mut text, call_of_a_rare_bet(&call));
+    if faces_a_rare_bet {
+        warn(&mut out, &mut text, FACING_A_RARE_BET.into());
     }
     Ok(Output { json: out, text })
 }
@@ -1236,7 +1252,7 @@ mod rest_tests {
     /// Three actions, one hand; the first is nodelocked at `share`.
     fn rest(before: [f64; 3], share: f64, evs: &[Option<f64>]) -> (Vec<f64>, bool) {
         let mut strat: Vec<Vec<f64>> = before.iter().map(|&x| vec![x]).collect();
-        let blind = share_rest(&mut strat, 0, 0, share, evs);
+        let blind = share_rest(&mut strat, 0, &[Some(share), None, None], evs);
         (strat.iter().map(|r| (r[0] * 1e9).round() / 1e9).collect(), blind)
     }
 
