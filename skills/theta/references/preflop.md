@@ -23,16 +23,23 @@ theta call load '{"path": "jam.theta", "nodes": {"open": ["F, F, F"], "depth": 1
 - `nodes.open` names a decision by the actions before it: `"F, F, F"` is the fourth player after three folds. The names hold the chips (`R240000`),
   so read them from the answer first: `"open": [""], "depth": 1` shows the first decision and the ones after it. The first decision is always shown too: read the last.
 - Solve once with `save`, then read other decisions with `load`; it takes no time.
-- **One hand.** `ev` has 169 numbers, each hand's gain over the first action, which is the fold. Its place with ranks 2 = 0 to A = 12:
-  a pair 14 × rank, suited 13 × high + low, offsuit 13 × low + high. A5o is 13 × 3 + 12 = 51:
+- **Say why**: the answer to "jam?" lies in who calls. Read the callers too: `"open": ["F, F, F, R240000"]`, with `depth` 1 for the player after.
+- **One hand.** `ev` has 169 numbers, each hand's gain over the first action, which is the fold, and no names. This finds a hand's place by its name:
 
 ```sh
-jq -c '.nodes[-1].actions[] | {action, all_hands: .frequency, A5o: .ev[51]}' jam-answer.json
+cat > hand.jq <<'JQ'
+"23456789TJQKA" as $ranks | ($ranks | index($hand[0:1])) as $a | ($ranks | index($hand[1:2])) as $b
+| (if $hand[2:3] == "s" then 13 * ([$a, $b] | max) + ([$a, $b] | min) else 13 * ([$a, $b] | min) + ([$a, $b] | max) end) as $place
+| .nodes[-1] | {path, seat, hand: $hand, actions: [.actions[] | {action, all_hands: .frequency, ev: .ev[$place]}]}
+JQ
+jq -c --arg hand A5o -f hand.jq jam-answer.json
 ```
 
 - Run it again with `"equity": {"model": "chip_ev"}` to show what ICM changes.
+- At 10 to 15bb a small raise may be better than the jam; this way does not compare them. Say so.
 - "I'm in the big blind, he jammed": open the line that leads there, `"F, R240000, F, F"`. Answer with the calling range and the hand's EV over folding.
-  Theta gives the jammer a balanced range. If he jams tighter or wider, fix it:
+  Theta gives the jammer a balanced range. Solve a tighter one too, and say from which
+  jamming range on the call is right; where the answer hangs on it, ask the player how he jams:
 
 ```sh
 theta call nash '{"stacks": [1500, 1200, 4900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
@@ -43,7 +50,8 @@ theta call nash '{"stacks": [1500, 1200, 4900], "big_blind": 100, "small_blind":
 
 - All the players left are at this table: `icm` with `payouts`.
 - More tables: `mtt_icm` with all `payouts` from first place down (every place by itself) and `other_stacks`, one number per player elsewhere. If the player
-  knows only the average, use that many average stacks and say so. Count: stacks here + other stacks = players left.
+  knows only the average, use that many average stacks, then solve again with a few short stacks among them: near the bubble those
+  make every call tighter. Say what it changes. Count: stacks here + other stacks = players left.
 - Payouts copied from a lobby: `payout_ladder` with `text` reads them. Places already paid out can be left out, as long as the order stays.
 - The blinds about to hit a short stack matter: `fgs` in place of `icm` plays the next hands; slower.
 
@@ -65,8 +73,15 @@ theta call nash '{"stacks": [2500, 1800, 2000, 400, 3000], "big_blind": 100, "sm
   "nodes": {"open": ["F, F"], "depth": 0}}' | cut -c1-200
 ```
 
-Near the end the jamming range is wide and the calling range tiny, AK and big pairs included. Read both, and remember that real players call wider: with a strong hand
-and a safe stack, check what the jam is worth if the big blind calls too wide (`locks` on the call) before you recommend it.
+Near the end the jamming range is wide and the calling range tiny, AK and big pairs included. Real players call wider, and that can turn the best hand's jam into a fold. So where the player is safe already,
+solve it again with the big blind calling too wide, and say at which calling range the jam stops being right. The lock names the later decision by the play before it:
+
+```sh
+theta --json call nash '{"stacks": [2500, 1800, 2000, 400, 3000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
+  "equity": {"model": "satellite", "seats": 8, "seat_value": 1, "other_stacks": [1500, 900, 2200, 1200, 600]},
+  "locks": [{"node": "F, F, R2000, F", "action": "C1900", "range": "77+, ATs+, AJo+, KQs"}],
+  "detail": ["evs"], "nodes": {"open": ["F, F"], "depth": 0}}' | jq -c --arg hand AKs -f hand.jq
+```
 
 ## Bounties
 
@@ -75,17 +90,22 @@ and a safe stack, check what the jam is worth if the big blind calls too wide (`
 - `progressive`: `bounties` is what stands on each head, in the order of the stacks; `factor` is the share paid at once, the rest goes on the winner's head.
 - `knockout`: the same `amount` on every head. Mystery bounties: the average of what is left in the pool.
 - Near the money: `icm` or `mtt_icm` with the real payouts (and `other_bounty` for the other tables).
-- **Far from the money**, payouts unknown: work in chips. One prize of all the chips makes ICM equal to chips. Turn a bounty into chips by what a
+- Ask what the number is: the amount **on his head** (`bounties`), or what you are **paid at once** (in most progressive events half of that). It doubles the value.
+- **Far from the money**, payouts unknown: work in chips. One prize of all the chips in play makes ICM equal to chips. Turn a bounty into chips by what a
   starting stack cost: bounty ÷ (the buy-in's part for the prize pool) × starting stack. In a $100 PKO with $50 for prizes and 5,000 chips to start, $50 on a head is 5,000 chips.
-  Say that this is chip EV with bounties:
+- **The field has to be there**: give many `other_stacks`, with `other_bounty`. With the table alone Theta plays a tournament of three, where whoever wins takes every
+  bounty in the end, and busting a player is worth far too little. Say that this is chip EV with bounties:
 
 ```sh
-theta --json call nash '{"stacks": [3000, 1500, 4500], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first",
-  "equity": {"model": "icm", "payouts": [9000], "bounty": {"type": "progressive", "bounties": [5000, 5000, 5000]}},
-  "detail": ["evs"], "nodes": {"open": ["F, R1500"], "depth": 0}}' | jq -c '.nodes[-1].actions[] | {action, K9s: .ev[150]}'
+jq -n '{stacks: [3000, 1500, 4500], big_blind: 100, small_blind: 50, ante: 100, ante_type: "bb_blind_first",
+  equity: {model: "mtt_icm", payouts: [9000 + 100 * 5000], other_stacks: [range(100) | 5000], other_bounty: 5000,
+           bounty: {type: "progressive", bounties: [5000, 5000, 5000]}},
+  detail: ["evs"], nodes: {open: ["F, R1500"], depth: 0}}' > bounty.json
+theta --json call nash @bounty.json | jq -c --arg hand K9s -f hand.jq
 ```
 
-Solve it once without the bounty to show how much wider it makes the call. You win only the bounty of a player you cover.
+Check it by the price: what you are paid at once counts as chips you win, so a call needs call / (pot after the call + bounty paid at once) equity. Solve it once without the bounty to show how
+much wider it makes the call; if that changes nothing, something is wrong. You win only the bounty of a player you cover.
 
 ## Opening ranges and range charts
 
@@ -107,7 +127,8 @@ theta --json call nash @open.json > open-answer.json
 # gives: seats ev nodes[].actions[].range
 ```
 
-- The hands dealt here are for a first look. For an answer take ten million or more, and again with another `seed`: what moves by more than a few percent is not settled.
+- The hands dealt here are for a first look. For an answer take ten million or more, and again with another `seed`: what moves is not settled. Border hands go on moving from run to run
+  (one all raise, the next all fold) because both are worth the same: show them by the longest run, and call them optional.
 - Sizes: `theta ops nash.tree` (opens, 3-bets, 4-bets by seat, flat calls). Ask what sizes the player uses.
 - **A chart**: `range` turns each action's range into every hand's share of it.
 

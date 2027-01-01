@@ -17,7 +17,7 @@ an operation, JSON in and JSON out:
 
 ```sh
 theta ops                      # every operation in a line
-theta ops nash                 # one operation's arguments
+theta ops nash                 # one operation's arguments, a page or two
 theta ops nash.equity.bounty   # one argument in full
 theta call icm '{"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]}'
 theta --json call icm '{"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]}'
@@ -56,12 +56,14 @@ jumps ahead, at a final table and in every satellite.
 | "He bluffs too little", "what if he folds 60 %" | solve, then `postflop_lock` | [postflop.md](references/postflop.md) |
 | Three players on the flop | `postflop_solve_multiway`; slow, estimate first | [postflop.md](references/postflop.md) |
 | A hand history | `my_hands` | [reviews.md](references/reviews.md) |
-| Only a price or an equity | the arithmetic below, and `equity` | here |
+| Only a price | the arithmetic below | here |
+| All-in before the flop, hand against range | `equity` (no board; after the flop a node's `grid` has it) | here |
 | Long solves: start, watch, stop, save, open | the local server | [server.md](references/server.md) |
 
 Start with the quick way. Solve exactly when the two best actions are close, or the player asks for it.
 
-**Before a solve that may take over a minute, estimate it** (`estimate_only`), tell the player time and memory, and wait for a yes unless
+**Before a solve that may take over a minute, estimate it** (`estimate_only`: sampled ranges and everything after the flop; push or fold has none and takes seconds with
+three players, up to a minute with a full table), tell the player time and memory, and wait for a yes unless
 they already said to go ahead. Offer the cheaper form beside it: fewer bet sizes, a later street, a looser accuracy.
 
 Arithmetic needs no solve. With pot P before the bet and bet B: a call needs B / (P + 2B) equity, and a bluff with no equity needs folds
@@ -93,7 +95,7 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
   - push or fold: `exploitability`, in the unit of the EVs, mostly tiny;
   - sampled (`monte_carlo`): no such number. Solve again with more hands or another `seed`: what moves is noise.
 - **A difference smaller than that measure is a tie.** Say "close", not which is better.
-- **Hardly reached spots are rough** even in a good solve: where a range arrives with a few combos, or a decision is reached 1 % of the time, its
+- **Hardly reached spots are rough** even in a good solve: where a range arrives with a few combos (`players.oop.combos`; Theta does not warn), or a decision is reached 1 % of the time, its
   frequencies mean little. Say so, or solve from there with the range the player gives for it.
 - **No more digits than it is worth**: whole percents, EVs to 0.1bb, money to about 1 % of the smallest pay jump. "About 60 %", never 59.73 %.
 

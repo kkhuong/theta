@@ -54,14 +54,17 @@ pub fn topic(name: &str) -> Result<Output, String> {
     Ok(Output { json: json!({"name": at, "schema": schema}), text: text.trim_end().to_string() })
 }
 
-/// The arguments below a schema: its properties, those of its variants and those of an array's items, each name once.
+/// The arguments below a schema: its properties, those of its variants and those of an array's items, each name once (the
+/// first that says what it is).
 fn arguments(schema: &Value) -> Vec<(&str, &Value)> {
     let own = schema.get("properties").and_then(Value::as_object).into_iter().flatten().map(|(name, property)| (name.as_str(), property));
     let below = variants(schema).into_iter().flatten().chain(schema.get("items")).flat_map(arguments);
     let mut found: Vec<(&str, &Value)> = Vec::new();
     for (name, property) in own.chain(below) {
-        if !found.iter().any(|(known, _)| *known == name) {
-            found.push((name, property));
+        match found.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, kept)) if description(kept).is_empty() => *kept = property,
+            Some(_) => {}
+            None => found.push((name, property)),
         }
     }
     found

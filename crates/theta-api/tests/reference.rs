@@ -39,6 +39,8 @@ fn every_operation_and_argument_can_be_asked_for() {
 fn an_argument_inside_a_variant_is_found_and_a_wrong_name_lists_the_right_ones() {
     let bounty = theta_api::reference::topic("nash.equity.bounty").unwrap();
     assert!(bounty.text.contains("progressive") && bounty.text.contains("bounties"), "{}", bounty.text);
+    // The satellite's other_bounty has no description, the tournament's has.
+    assert!(theta_api::reference::topic("nash.equity.other_bounty").unwrap().text.contains("other tables"));
     let refused = theta_api::reference::topic("nash.equity.bouty").unwrap_err();
     assert!(refused.contains("bounty") && refused.contains("payouts"), "{refused}");
     assert!(theta_api::reference::topic("nsh").unwrap_err().contains("unknown operation"));

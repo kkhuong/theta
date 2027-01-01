@@ -27,7 +27,8 @@ jq -c '[.actions[].label] as $a | .grid.KTs | {actions: $a, strategy, action_ev,
 - The command line keeps nothing between two calls: `save` the solve, then read `file`. A saved spot names its blinds and ante.
 - `line` is the play from the start: `"check, bet 33, call, Ah, check"`. A card stands where it falls. `""` is the first decision.
 - `grid` has the hand classes, `strategy` and `action_ev` in the order of `actions`. Suits matter (a flush draw, a blocker)? `"hands": true` gives every combo; large, so cut it.
-- EVs are chips won from the pot from here on, less what is put in; a fold is 0.
+- EVs count from the start of the spot: chips won from the pot less all the chips put in since. A fold is therefore 0 only for a player who has put nothing in yet, and minus what he has put in later on.
+  Compare actions with each other, and give the player the difference: "calling is 2bb better than folding".
 - Say where the two sat (`"seats": {"oop": "BB", "ip": "BTN"}` with `big_blind`), and the cards of the players who folded are counted in.
 
 ## Which street to start on
@@ -35,16 +36,35 @@ jq -c '[.actions[].label] as $a | .grid.KTs | {actions: $a, strategy, action_ev,
 Start at the street of the question if you can name both ranges **as they are now**: after the flop went check, check the button no longer holds the hands it would have
 bet, and a river range is what is left after three streets. That is fast: a river takes moments, a turn seconds.
 
-If you can't name them, solve from the flop with the ranges from before it and read the line (`"check, check, 5h"`). That takes minutes and gigabytes, so estimate. Then
-look at `players`: if only a few combos get there, theory hardly plays this line, its numbers are rough, and the opponent's real range is another one. Say that and solve the turn with
-the range the player gives.
+If you can't name them, solve the earlier street roughly (one size a street, `time_limit` in seconds) and take both ranges where the question starts; then solve from there with the sizes that matter. Here from a turn to
+the river, the same from a flop to the turn:
+
+```sh
+cat > before.json <<'JSON'
+{"board": "Qs7d2c5h", "pot": 600, "stack": 2700, "oop_range": "QJs, 77, 55, A5s, 86s, KTs", "ip_range": "AQ, KQ, TT, 99, AK, 98s",
+ "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "time_limit": 60,
+ "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_blind_first", "save": "before.theta"}
+JSON
+theta --json call postflop_solve @before.json | jq -c '.run | {converged}'
+# gives: run.converged
+theta --json call postflop_node '{"file": "before.theta", "line": "check, check, 3h", "hands": true}' > arrived.json
+# gives: pot behind.oop players.oop.combos players.oop.range players.ip.combos players.ip.range
+jq -c '{oop: .players.oop.combos, ip: .players.ip.combos}' arrived.json
+jq '{board: "Qs7d2c5h3h", pot: .pot, stack: ([.behind.oop, .behind.ip] | min), oop_range: {combos: .players.oop.range}, ip_range: {combos: .players.ip.range},
+     bets: {river: {bet: "33, 75, 125"}}}' arrived.json > from-here.json
+theta call postflop_solve @from-here.json
+```
+
+From a flop the first solve takes minutes and gigabytes, so estimate; on a busy computer it can take twice the estimate, and `time_limit` is looked at only now and then. `converged` false: say that the ranges
+are rough. **If only a few combos get there, theory hardly plays this line**, and the opponent's real range is another one: say that, and solve again with the range the player gives.
 
 Ranges nobody can name: take them from a preflop solve ([preflop.md](preflop.md)), or write ordinary ones and say them.
 
 ## Bet sizes
 
 Put the sizes in question side by side (`"bet": "33, 75, 125"`) and read which the range uses and what the player's hand earns with each. Keep the later streets to one or two.
-Each size more multiplies time and memory. If two sizes earn about the same, say so: then the simpler plan is right. `theta ops postflop_solve.bets` has the form, per street and player.
+Each size more multiplies time and memory. If two sizes earn about the same, say so: then the simpler plan is right.
+To compare single sizes, solve once with each and compare the player's whole EV (`results`): what the range loses with only that size is often next to nothing. `"bet": ""` is no bet. `theta ops postflop_solve.bets` has the form, per street and player.
 
 ## A player who bluffs or folds wrong
 
@@ -61,12 +81,18 @@ curl -s $api/postflop_lock -d '{"handle": "read", "undo_all": true}' | jq -r .te
 # he never bluffs these hands: one number per action of postflop_node, in its order
 curl -s $api/postflop_lock -d '{"handle": "read", "line": "check", "strategy": {"QJs": [1, 0], "JTs": [1, 0], "65s": [1, 0], "T8s": [1, 0]}}' | jq -r .text
 curl -s $api/postflop_lock -d '{"handle": "read", "undo_all": true}' | jq -r .text
-# he folds 60 % to the bet
-curl -s $api/postflop_lock -d '{"handle": "read", "line": "check, bet 75", "frequency": {"action": "fold", "frequency": 0.6}}' | jq -r .text
+# he folds 60 % to the bet, and checks the same hands as before
+curl -s $api/postflop_lock -d '{"handle": "read", "line": "check, bet 75", "earlier": "player", "frequency": {"action": "fold", "frequency": 0.6}}' | jq -r .text
+curl -s $api/postflop_node -d '{"handle": "read", "line": "check, bet 75"}' | jq -c '[.result.actions[] | {label, frequency}]'
+# gives: result.actions[].frequency
 curl -s $api/postflop_close -d '{"handle": "read"}' > /dev/null
 ```
 
 - **A frequency alone keeps his range balanced**: Theta chooses which hands change so that he loses least. "He bluffs too little" is about which hands, so lock the bluffs with `strategy`; that changes the answer far more.
+- **`"earlier": "player"` keeps what the same player did before this decision.** Without it the whole hand is solved again: a caller who must fold too much checks other hands,
+  and the spot you locked is no longer the one you asked about. Use it whenever the locked decision is not his first, and read the frequency back.
+- `strategy` names some hands; the others of that decision keep their solved play (`"partial": true` lets them adapt). To take away half his bluffs, give each bluff half its solved frequency.
+- `action_ev` is `null` for an action nobody takes any more.
 - Tell theory first, then the answer to the leak, then how sure the read has to be: with half the leak, is it still right?
 - "What if he folds 60 %?" with a bluff: first the arithmetic (SKILL.md), then this for the whole range.
 - A whole type of player: `postflop_play_as_model`. How far to trust a read: `postflop_trust`.

@@ -14,7 +14,7 @@ Start it in the background, with a folder for its files, and stop it when you ar
 THETA_NO_UPDATE_CHECK=1 theta-website http --root ~/theta
 ```
 
-It listens on this computer only. Without `THETA_NO_UPDATE_CHECK=1` it asks now and then whether there is a newer Theta; nothing else goes out.
+Is the port taken by something else? Add `--addr 127.0.0.1:8790`. It listens on this computer only. Without `THETA_NO_UPDATE_CHECK=1` it asks now and then whether there is a newer Theta; nothing else goes out.
 
 ## A job: start, watch, stop
 
