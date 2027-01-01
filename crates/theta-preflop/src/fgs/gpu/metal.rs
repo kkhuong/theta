@@ -34,7 +34,6 @@ use super::{
     bounds, table_number, unwords, words, Backend, Batch, Precision, Round, Tables, LANES,
     TABLE_LEN,
 };
-use crate::betting::Compat;
 
 type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
 type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
@@ -51,7 +50,7 @@ pub struct MetalBackend {
     search: Pipeline,
     settle: Pipeline,
     values: Pipeline,
-    tab: Option<(Compat, Buffer)>,
+    tab: Option<Buffer>,
     done: std::collections::VecDeque<Vec<f64>>,
 }
 
@@ -201,13 +200,10 @@ impl Backend for MetalBackend {
     ) -> Result<(), DeviceError> {
         let admitted = bounds::admit(tables, batch, rounds)?;
         let need = admitted.need;
-        if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
-            self.tab = Some((
-                tables.compat,
-                self.numbers(TABLE_LEN, |i| table_number(tables, i))?,
-            ));
+        if self.tab.is_none() {
+            self.tab = Some(self.numbers(TABLE_LEN, |i| table_number(tables, i))?);
         }
-        let tab = &self.tab.as_ref().expect("made above").1;
+        let tab = self.tab.as_ref().expect("made above");
         let (shape, hands) = (batch.shape, batch.hands());
         let elements = need.thr;
         let group = shape.size * LANES as usize;

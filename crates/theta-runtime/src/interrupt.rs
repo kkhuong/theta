@@ -7,6 +7,7 @@
 //! [`check`] as it goes, and fails with [`STOPPED`] once the flag is set.
 //! Without a watch nothing is looked at and nothing can stop.
 
+use crate::error::Error;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -34,6 +35,11 @@ pub fn set(watch: Option<Watch>) -> Option<Watch> {
     WATCH.with(|w| w.replace(watch))
 }
 
+/// This thread's watch.
+pub(crate) fn current() -> Option<Watch> {
+    WATCH.with(|w| w.borrow().clone())
+}
+
 /// Whether the work of this thread has been asked to stop.
 pub fn stopped() -> bool {
     WATCH.with(|w| w.borrow().as_ref().is_some_and(|w| w.stop.load(Ordering::Relaxed)))
@@ -45,17 +51,23 @@ pub fn flag() -> Option<Arc<AtomicBool>> {
     WATCH.with(|w| w.borrow().as_ref().map(|w| w.stop.clone()))
 }
 
+/// [`stopped`] as a question that other threads can ask for the work of this one.
+pub fn asker() -> impl Fn() -> bool + Clone + Send + Sync {
+    let flag = flag();
+    move || flag.as_ref().is_some_and(|stop| stop.load(Ordering::Relaxed))
+}
+
 /// Fails with [`STOPPED`] when the work of this thread has been asked to stop.
-pub fn check() -> Result<(), String> {
+pub fn check() -> Result<(), Error> {
     if stopped() {
-        Err(STOPPED.to_string())
+        Err(crate::fault::said::stopped().error(STOPPED))
     } else {
         Ok(())
     }
 }
 
 /// Says that a phase of the work begins, and stops like [`check`].
-pub fn phase(name: &'static str) -> Result<(), String> {
+pub fn phase(name: &'static str) -> Result<(), Error> {
     let report = WATCH.with(|w| w.borrow().as_ref().and_then(|w| w.phase.clone()));
     if let Some(report) = report {
         report(name);
@@ -78,8 +90,8 @@ mod tests {
         assert!(before.is_none());
         assert!(phase("tree").is_ok() && check().is_ok());
         stop.store(true, Ordering::Relaxed);
-        assert_eq!(check().unwrap_err(), STOPPED);
-        assert_eq!(phase("equities").unwrap_err(), STOPPED);
+        assert_eq!(check().unwrap_err().to_string(), STOPPED);
+        assert_eq!(phase("equities").unwrap_err().to_string(), STOPPED);
         set(None);
         assert!(check().is_ok());
         assert_eq!(*seen.lock().unwrap(), ["tree", "equities"]);

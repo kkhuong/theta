@@ -1,11 +1,13 @@
 //! The reduced tree against the full one with everything a caller can attach to a spot, at random: nodelocks (by
-//! class and by combo, whole decisions and some hands), incentives, player models, menus by runout, line and SPR,
+//! class and by combo, whole decisions and some hands), incentives, every decision of a player, menus by runout, line and SPR,
 //! set one after another on flops and turns with interchangeable suits. The two trees are the same game, so every
 //! EV and frequency agrees; a rule that keeps the tree reduced where it may not fails here. The pot is dead money at
 //! the root (no ante is modelled).
 
 mod common;
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use common::Rng;
 use theta_postflop::cards::{card_str, parse_board};
 use theta_postflop::range::Range;
@@ -88,15 +90,14 @@ fn attach(games: &mut [Game; 2], r: &mut Rng) -> String {
             let share = r.unit() as f32;
             let keep = path.clone();
             for g in games.iter_mut() {
-                g.lock_player_with(p, &|x| x == keep, &|node, avg, _| {
+                g.lock_decisions(p, &|x| x == keep, &|d| {
                     // The first action with `share`, the rest as solved.
-                    let k = node.tokens.len();
-                    let h = avg.len() / k;
-                    (Some((0..avg.len()).map(|i| if i < h { share } else { (1.0 - share) * (avg[i] + 0.1) }).collect()), ())
+                    let h = d.reach.len();
+                    (Some(d.strategy.iter().enumerate().map(|(i, x)| if i < h { share } else { (1.0 - share) * (x + 0.1) }).collect()), ())
                 })
                 .unwrap();
             }
-            format!("a model for {p}")
+            format!("every decision of {p}")
         }
         kind => {
             // By class (suit twins alike), or by combo.
@@ -116,7 +117,7 @@ fn attach(games: &mut [Game; 2], r: &mut Rng) -> String {
 }
 
 /// Whether the trees agree, and whether the reduced one stayed so.
-fn check(seed: u64) -> Result<bool, String> {
+fn check(seed: u64) -> Result<bool, Error> {
     let mut r = Rng(0xA076_1D64_78BD_642F ^ (seed + 1).wrapping_mul(0xE703_7ED1_A0B4_28DB));
     let c = config(&mut r);
     let (a, b) = (Range::parse(OOP).unwrap(), Range::parse(IP).unwrap());
@@ -128,7 +129,7 @@ fn check(seed: u64) -> Result<bool, String> {
         text.push_str(&format!("; {}", attach(&mut games, &mut r)));
     }
     if !games[0].attachments_symmetric() {
-        return Err(format!("{text}\n  the reduced tree holds an attachment that tells suits apart"));
+        return Err(err!("{text}\n  the reduced tree holds an attachment that tells suits apart"));
     }
     games.iter_mut().for_each(|g| (0..12).for_each(|_| g.iterate()));
     paths.extend((0..12).map(|_| random_path(&games[1], &mut r)));
@@ -136,19 +137,19 @@ fn check(seed: u64) -> Result<bool, String> {
     for p in 0..2 {
         for (h, (u, v)) in x.hand_evs_fast(p).iter().zip(y.hand_evs_fast(p)).enumerate() {
             if (u - v).abs() > 0.02 {
-                return Err(format!("{text}\n  EV of hand {h} of {p}: {u} reduced, {v} full"));
+                return Err(err!("{text}\n  EV of hand {h} of {p}: {u} reduced, {v} full"));
             }
         }
     }
     let (u, v) = (x.exploitability_fast().0, y.exploitability_fast().0);
     if (u - v).abs() > 0.02 {
-        return Err(format!("{text}\n  exploitability {u} reduced, {v} full"));
+        return Err(err!("{text}\n  exploitability {u} reduced, {v} full"));
     }
     for path in &paths {
         let (s, t) = (x.strategy_at(path).unwrap(), y.strategy_at(path).unwrap());
         let gap = s.1.iter().zip(&t.1).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         if gap > 0.01 {
-            return Err(format!("{text}\n  a frequency at {path} off by {gap}"));
+            return Err(err!("{text}\n  a frequency at {path} off by {gap}"));
         }
     }
     Ok(x.is_isomorphic())
@@ -160,7 +161,7 @@ fn a_reduced_tree_with_anything_attached_is_the_full_game() {
     let (n, from) = (env("THETA_SYMMETRY", 60), env("THETA_SYMMETRY_FROM", 0));
     let results: Vec<_> = (from..from + n).map(check).collect();
     let reduced = results.iter().filter(|r| matches!(r, Ok(true))).count();
-    let wrong: Vec<String> = results.into_iter().filter_map(Result::err).collect();
+    let wrong: Vec<String> = results.into_iter().filter_map(|r| Some(r.err()?.to_string())).collect();
     println!("{reduced} of {n} stayed reduced");
     assert!(wrong.is_empty(), "{} of {n}:\n{}", wrong.len(), wrong.join("\n"));
     assert!(n < 60 || reduced > 5, "only {reduced} of {n} trees stayed reduced: the test proves little");

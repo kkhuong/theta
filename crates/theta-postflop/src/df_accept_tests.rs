@@ -5,6 +5,7 @@
 //! Run once as is (split sums) and once with `THETA_GPU_SUMS=f32` to compare: `--ignored --nocapture
 //! df_accept_tests --test-threads 1`.
 
+use theta_runtime::error::Error;
 use crate::cards::parse_board;
 use crate::range::Range;
 use crate::tree::{Node, TreeConfig};
@@ -25,7 +26,7 @@ fn cfg(board: &str, stack: f64) -> TreeConfig {
 const WIDE: &str = "22+,A2+,K2+,Q2+,J2+,T2+,92+,82s+,72s+,62s+,52s+,42s+,32s";
 
 /// A kernel: run `n` iterations on the game and write it back; Ok(whether its terminal sums were split).
-type Run = (&'static str, fn(&mut Game, u32) -> Result<bool, String>);
+type Run = (&'static str, fn(&mut Game, u32) -> Result<bool, Error>);
 
 fn kernels() -> Vec<Run> {
     #[allow(unused_mut)]
@@ -34,14 +35,14 @@ fn kernels() -> Vec<Run> {
     v.extend([
         ("breadth-first", (|g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             let split = s.split_sums();
             s.finish(g)?;
             Ok(split)
-        }) as fn(&mut Game, u32) -> Result<bool, String>),
+        }) as fn(&mut Game, u32) -> Result<bool, Error>),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             let split = s.split_sums();
             s.finish(g);
             Ok(split)
@@ -208,7 +209,7 @@ fn split_required_refuses_f32() {
                 crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(false));
                 let free = GpuRun::start_with(&mut make().0, f).map(|r| r.sums());
                 crate::subtree_plan::REQUIRE_SPLIT.with(|r| r.set(true));
-                assert!(e.contains("split sums required") && free == Ok("f32") || free.is_err(), "{e} / {free:?}");
+                assert!(e.to_string().contains("split sums required") && free == Ok("f32") || free.is_err(), "{e} / {free:?}");
             }
         }
     }

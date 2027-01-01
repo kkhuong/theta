@@ -8,7 +8,7 @@ use super::blinds::Blinds;
 use super::*;
 use theta_postflop::inputs::Tree;
 pub use theta_postflop::inputs::{hands_of, named, range_of, read, Hands, Rake, VERSION};
-pub(super) use theta_postflop::inputs::{least_unit, too_fine};
+pub(super) use theta_postflop::inputs::too_fine;
 use theta_postflop::tree as pt;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
@@ -24,8 +24,6 @@ pub struct Inputs {
     /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
     poker_game: String,
     betting: String,
-    /// "fixed", or "hrc": HRC's own bugs reproduced (`theta_runtime::compat`).
-    rules: String,
     /// Chips (`blinds`): what a chip is worth. No answer under chip EV depends on them, and they are not in the fingerprint.
     pub small_blind: f64,
     pub big_blind: f64,
@@ -201,8 +199,8 @@ pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats:
     })
 }
 
-fn seated(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
-    let Hand { setup, model, behind, seats } = hand_of(t, blinds, rules)?;
+fn seated(t: &Table, blinds: Blinds) -> Result<icm::Seated, String> {
+    let Hand { setup, model, behind, seats } = hand_of(t, blinds)?;
     let seats = <[usize; 2]>::try_from(seats).map_err(|s| format!("seats: {} of them for two players", s.len()))?;
     Ok(icm::Seated { setup, blinds, model, behind, seats })
 }
@@ -215,7 +213,7 @@ pub struct Hand {
     pub seats: Vec<usize>,
 }
 
-pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
+pub fn hand_of(t: &Table, blinds: Blinds) -> Result<Hand, String> {
     let grain = Grain::of_parts(t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let Blinds { small: small_blind, big: big_blind, .. } = blinds;
     super::blinds::checked(small_blind, big_blind)?;
@@ -260,7 +258,7 @@ pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat)
             return Err("one bounty per player".into());
         }
     }
-    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, blinds.units(ante, grain, next_hands)?).with_compat(rules).with_grain(grain);
+    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, blinds.units(ante, grain, next_hands)?).with_grain(grain);
     setup.ante_type = blinds.ante_type.unwrap_or_default().into();
     setup.moving_button = t.moving_button;
     Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone() })
@@ -268,32 +266,36 @@ pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat)
 
 /// `t` as a file gives it back: a solve is valued at the very table its file will have.
 pub(super) fn through_a_file(t: &icm::Seated) -> Result<icm::Seated, String> {
-    seated(&table_of(t)?, t.blinds, t.setup.compat)
+    seated(&table_of(t)?, t.blinds)
 }
 
 // ---------------------------------------------------------------- all of it
 
-/// Refuses a call whose `rake` and `equity.rake` (fraction, cap) are not the same.
-pub fn two_rakes(rake: (f64, Option<f64>), equity: (f64, Option<f64>)) -> Result<(), String> {
-    if rake != equity {
-        return Err(theta_runtime::fault::said::rake().text("rake and equity.rake say different rakes: give one of them"));
+/// A share of the pot, and the most it takes.
+pub type Share = (f64, Option<f64>);
+
+/// The rake of a call that can say it in `rake` and in `equity.rake`. `prizes`: the spot is a tournament's, which has none.
+pub fn rake_of(rake: Option<Share>, equity: Option<Share>, prizes: bool) -> Result<Option<Share>, theta_runtime::error::Error> {
+    if rake.is_some() && equity.is_some() && rake != equity {
+        return Err(said::rake().error("rake and equity.rake say different rakes: give one of them"));
     }
-    Ok(())
+    let one = rake.or(equity);
+    if prizes && one.is_some_and(|(fraction, _)| fraction != 0.0) {
+        return Err(said::rake_and_prizes());
+    }
+    Ok(one)
 }
 
 /// Everything the spot of the call `a` is built from. `payoffs`: its table as seated (None: chip EV).
 pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, bunching: Option<&Value>) -> Result<Inputs, String> {
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(crate::equity::rake_of);
     // nash's chip_ev rake (equity.rake) is the same rake.
-    if let (Some(a), Some(b)) = (&a.rake, &equity_rake) {
-        two_rakes((a.fraction, a.cap), (b.fraction, b.cap))?;
-    }
-    let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
+    let share = |r: &RakeArgs| (r.fraction, r.cap);
+    let equity_rake = a.equity.as_ref().and_then(crate::equity::rake_of);
+    let rake = rake_of(a.rake.as_ref().map(share), equity_rake.as_ref().map(share), payoffs.is_some())?.map(|(fraction, cap)| Rake { fraction, cap, on_folds: crate::defaults::now().rake_folds });
     let rake = if a.thetas() { rake } else { rake.map(Rake::as_pio_reads) };
     let (cfg, ranges) = e.tree_inputs();
     Inputs::of_parts(Parts {
         spot: &theta_postflop::inputs::Spot { tree: cfg, ranges, rake },
-        rules: theta_preflop::compat::mode(),
         blinds: a.blinds()?,
         payoffs: payoffs.map(table_of).transpose()?,
         bunching: bunching.map(|b| Folds::of(b, false)).transpose()?,
@@ -342,15 +344,6 @@ pub fn countable(amounts: impl Iterator<Item = f64>, grain: Grain) -> Result<(),
     if all.is_finite() && all <= most { Ok(()) } else { Err(format!("{all:e} chips in all: at most {most:.0} can be counted in parts of 1/{} of a chip", grain.per_chip())) }
 }
 
-/// The rules a list names.
-pub fn rules_of(rules: &str) -> Result<theta_preflop::betting::Compat, String> {
-    match rules {
-        "fixed" => Ok(theta_preflop::betting::Compat::Fixed),
-        "hrc" => Ok(theta_preflop::betting::Compat::Hrc),
-        other => Err(format!("no rules: {other}")),
-    }
-}
-
 /// Of a file: each player and each who folded has a hand at least.
 pub fn some_hands(hands: &[Hands], folds: Option<&Folds>) -> Result<(), (&'static str, String)> {
     let none = |of: &[Hands]| of.iter().position(|h| h.is_empty()).map(|i| format!("number {} has none", i + 1));
@@ -361,11 +354,9 @@ pub fn some_hands(hands: &[Hands], folds: Option<&Folds>) -> Result<(), (&'stati
     }
 }
 
-/// Refuses a file's list whose board is none of a flop, a turn or a river, or whose rules are none this Theta knows (also under chip EV, where they
-/// change nothing).
-pub fn board_and_rules(board: &str, rules: &str) -> Result<(), String> {
+/// Refuses a file's list whose board is none of a flop, a turn or a river.
+pub fn board_of_a_file(board: &str) -> Result<(), String> {
     let unreadable = |e: String| theta_runtime::fault::said::file_unreadable("This file").text(e);
-    rules_of(rules).map_err(|e| unreadable(format!("what the spot is built from: rules: {e}")))?;
     match theta_postflop::cards::parse_board(board).map_err(|e| unreadable(e.into()))?.len() {
         3..=5 => Ok(()),
         n => Err(unreadable(format!("what the spot is built from: the board '{board}' has {n} cards: 3 to 5"))),
@@ -375,7 +366,6 @@ pub fn board_and_rules(board: &str, rules: &str) -> Result<(), String> {
 /// A spot for a program that sets up its own: the engine's values, everything said. No default is asked, no call is read.
 pub struct Parts<'a> {
     pub spot: &'a theta_postflop::inputs::Spot,
-    pub rules: theta_preflop::betting::Compat,
     pub blinds: Blinds,
     /// [`table_from`]; None: chip EV.
     pub payoffs: Option<Table>,
@@ -388,7 +378,6 @@ impl Inputs {
             version: VERSION,
             poker_game: theta_runtime::poker::GAME.into(),
             betting: theta_runtime::poker::BETTING.into(),
-            rules: if p.rules.is_hrc() { "hrc" } else { "fixed" }.into(),
             small_blind: p.blinds.small,
             big_blind: p.blinds.big,
             blinds_given: p.blinds.named,
@@ -475,7 +464,7 @@ impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         let list: Inputs = read(v)?;
         super::blinds::of_a_file(list.ante)?;
-        board_and_rules(&list.tree.board, &list.rules)?;
+        board_of_a_file(&list.tree.board)?;
         Ok(list)
     }
 
@@ -526,14 +515,6 @@ impl Inputs {
         json!(self.tree)
     }
 
-    pub fn rules(&self) -> &str {
-        &self.rules
-    }
-
-    fn compat(&self) -> Result<theta_preflop::betting::Compat, String> {
-        rules_of(&self.rules)
-    }
-
     /// The tree's settings and the two ranges, for the engine.
     pub fn tree(&self) -> Result<(pt::TreeConfig, [Range; 2]), String> {
         self.blinds()?;
@@ -545,11 +526,6 @@ impl Inputs {
         self.payoffs.as_ref().and_then(|t| Grain::of_parts(t.parts_of_a_chip))
     }
 
-    /// The rules, where they change what the ends pay; None: chip EV.
-    pub fn rules_of_payoffs(&self) -> Option<&str> {
-        self.payoffs.as_ref().map(|_| self.rules.as_str())
-    }
-
     /// The same spot, its ante said.
     pub fn with_ante(&self, blinds: Blinds) -> Inputs {
         Inputs { ante: blinds.ante, ante_type: blinds.kind_of_a_list(), ..self.clone() }
@@ -559,8 +535,8 @@ impl Inputs {
     pub(super) fn check(&self) -> Result<(), (&'static str, String)> {
         let named = |k: &'static str| move |e: String| (k, e);
         self.blinds().map_err(named("small_blind, big_blind, ante, ante_type"))?;
-        self.tree.config().map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
-        self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(named("hands"))?;
+        self.tree.config().map_err(String::from).map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
+        self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(String::from).map_err(named("hands"))?;
         some_hands(&self.hands, self.bunching.as_ref())?;
         self.payoffs().map_err(named("payoffs (stacks, behind, parts_of_a_chip, ...)"))?;
         let folds = self.bunching().map_err(named("bunching (folded, method)"))?;
@@ -579,7 +555,7 @@ impl Inputs {
 
     pub(super) fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
         self.fits()?;
-        self.payoffs.as_ref().map(|t| seated(t, self.blinds()?, self.compat()?)).transpose()
+        self.payoffs.as_ref().map(|t| seated(t, self.blinds()?)).transpose()
     }
 
     /// The players who folded as `bunching` takes them, nothing left to fill in.
@@ -622,13 +598,13 @@ mod tests {
         let (tree, ranges) = Inputs::parse(&list).unwrap().tree().unwrap();
         let mut own = theta_postflop::inputs::Spot { tree, ranges, rake: None };
         own.ranges[0].0.iter_mut().for_each(|w| *w *= 1.5);
-        assert!(own.game(Default::default(), None).err().unwrap().contains("OOP has a hand with the weight 1.5"));
+        assert!(own.game(Default::default(), None).err().unwrap().to_string().contains("OOP has a hand with the weight 1.5"));
         own.ranges[0].0.iter_mut().for_each(|w| *w /= 1.5);
         let mut game = own.game(Default::default(), None).unwrap();
         assert!(Rake { fraction: 1.5, cap: None, on_folds: true }.put_on(&mut game).is_err() && game.rake_fraction == 0.0);
         let short = Parts {
             spot: &theta_postflop::inputs::Spot { tree: { let mut t = own.tree.clone(); t.eff_stack = 200.0; t }, ..own.clone() },
-            rules: theta_preflop::compat::mode(), blinds: Inputs::parse(&list).unwrap().blinds().unwrap(), payoffs: Inputs::parse(&list).unwrap().payoffs, bunching: None,
+            blinds: Inputs::parse(&list).unwrap().blinds().unwrap(), payoffs: Inputs::parse(&list).unwrap().payoffs, bunching: None,
         };
         assert!(Inputs::of_parts(short).unwrap_err().contains("less than the effective stack 200"));
     }
@@ -639,7 +615,7 @@ mod tests {
         let blinds = Blinds::filled(Some(0.5), Some(1.0)).unwrap().with_ante(Some(1.0), Some(crate::equity::AnteKind::BbAnteFirst)).unwrap();
         let refused = |stacks: usize, behind: usize, model: Model| {
             let t = Table { behind: vec![20.0; behind], stacks: vec![21.0; stacks], seats: (0..stacks.min(2)).collect(), moving_button: false, parts_of_a_chip: 100, model };
-            hand_of(&t, blinds, theta_preflop::compat::mode()).err()
+            hand_of(&t, blinds).err()
         };
         let icm = || Model::Icm { payouts: vec![50.0, 30.0], bounty: None };
         let level = |big_blind| Some(NextLevel { at_depth: 1, big_blind, small_blind: 1.0, ante: 2.0 });
@@ -693,10 +669,10 @@ mod tests {
             EquityModel::Fgs { payouts: payouts(), bounty: ko(), depth: 2, depth_3way: 2, next_level: Some(theta_preflop::fgs::NextLevel { at_depth: 1, big_blind: 31_010, small_blind: 12_000, ante: 3_500 }) },
             EquityModel::Continuation { payouts: payouts(), options: Options { players: 3, steps: 24, max_active: 2 }, table: Default::default() },
         ] {
-            let mut setup = HandSetup::new(vec![20_520, 40_250, 15_100], 15_000, 4_000, 2_500).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+            let mut setup = HandSetup::new(vec![20_520, 40_250, 15_100], 15_000, 4_000, 2_500).with_grain(grain);
             (setup.ante_type, setup.moving_button) = (theta_preflop::betting::AnteType::BigBlindAnteFirst, true);
             let table = table_from(&setup, &model, &[18_020, 40_250, 12_600], &[2, 0]).unwrap();
-            let back = hand_of(&table, blinds, setup.compat).unwrap();
+            let back = hand_of(&table, blinds).unwrap();
             assert!(back.setup == setup, "{model:?}");
             assert_eq!(table_from(&back.setup, &back.model, &back.behind, &back.seats).unwrap(), table);
             if let (EquityModel::Milestone { target, .. }, EquityModel::Milestone { target: was, .. }) = (&back.model, &model) {
@@ -724,7 +700,7 @@ mod tests {
             if what.starts_with("caps") {
                 v["bets"] = json!({"oop": {"turn": {"bet": "66"}, "river": {"bet": "33,75", "donk": "20"}}, "ip": {"turn": {"bet": "50"}, "river": {"bet": "66"}}});
             }
-            let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
+            let spot = build_and_solve(&crate::parse(&crate::spots::with_cash(&v).unwrap()).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
             assert_eq!(Inputs::of_call(&v).unwrap(), **spot.kept.inputs.as_ref().unwrap(), "{what}");
             // (Through its text, as a file gives it back.)
             let list = Inputs::parse(&serde_json::from_str(&json!(**spot.kept.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();

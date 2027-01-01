@@ -4,6 +4,7 @@
 
 pub mod native;
 
+use theta_runtime::error::Error;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -15,10 +16,14 @@ pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-pub fn lines(fixture: &str) -> Vec<Value> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+pub fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
-        .join(fixture);
+        .join(name)
+}
+
+pub fn lines(name: &str) -> Vec<Value> {
+    let path = fixture(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     text.lines()
         .filter(|l| !l.trim().is_empty())
@@ -35,8 +40,7 @@ pub fn setup(input: &Value) -> HandSetup {
             .collect()
     };
     let blinds = ints(&input["blinds"]);
-    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2])
-        .with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]);
     setup.skip_sb = input["skipSb"].as_bool().unwrap_or(false);
     setup.ante_type = match input["anteType"].as_i64().unwrap_or(0) {
         1 => AnteType::BigBlindAnteFirst,
@@ -93,7 +97,7 @@ fn source(input: &Value, file: &str, settings: &str) -> Option<String> {
 }
 
 /// The rules of a case; `None` if it needs a script of HRC's that is not there.
-pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, String>> {
+pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, Error>> {
     if let Some(file) = input["script"].as_str().or(input.get("source").map(|_| "")) {
         return Some(ScriptRules::new(&source(input, file, "settings")?));
     }
@@ -109,7 +113,7 @@ pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, String>> {
 }
 
 /// The tree of a case as the script builds it.
-pub fn script_tree(input: &Value) -> Option<Result<(Vec<String>, usize), String>> {
+pub fn script_tree(input: &Value) -> Option<Result<(Vec<String>, usize), Error>> {
     let setup = setup(input);
     Some(
         rules(input)?

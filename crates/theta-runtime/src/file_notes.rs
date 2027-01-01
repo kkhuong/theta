@@ -9,6 +9,9 @@
 //!
 //! A game carries its [`Notes`] from file to file.
 
+use crate::error::Error;
+use crate::err;
+use crate::stored::FileError;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -96,9 +99,9 @@ pub struct Change {
 }
 
 impl Said {
-    fn read(meta: &Value) -> Result<Said, String> {
+    fn read(meta: &Value) -> Result<Said, Error> {
         let said = crate::words::read::<Said>(meta).map(|(s, _)| s).and_then(|s| if Id::is_one(&s.id) { Ok(s) } else { Err("id: 32 letters 0 to f".into()) });
-        said.map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file does not say all of its solve, or in a way this Theta cannot read: {e}")))
+        said.map_err(|e| crate::fault::said::file_unreadable("This file").error(format!("the file does not say all of its solve, or in a way this Theta cannot read: {e}")).caused_by(e))
     }
 }
 
@@ -149,7 +152,7 @@ pub struct Notes {
 
 /// Refuses a file of a poker game this Theta does not solve, by its name, and one that needs something this Theta does not have. Asked of every file before
 /// anything else in its words is read.
-pub fn needs(meta: &Value) -> Result<(), String> {
+pub fn needs(meta: &Value) -> Result<(), Error> {
     crate::poker::solved(&meta["settings"]["inputs"])?;
     let list = match &meta["needs"] {
         Value::Null => return Ok(()),
@@ -157,12 +160,12 @@ pub fn needs(meta: &Value) -> Result<(), String> {
     };
     match list.iter().find(|n| !n.as_str().is_some_and(|n| HAS.contains(&n))) {
         None => Ok(()),
-        Some(n) => Err(crate::fault::said::file_version(Some(true)).text(format!("the file needs something this Theta does not have ({}): update Theta", reason(n.as_str().unwrap_or("?"))))),
+        Some(n) => Err(FileError::Needs(reason(n.as_str().unwrap_or("?"))).into()),
     }
 }
 
 /// Refuses a file that does not say all of its solve ([`Said`]), once it is one this Theta can read ([`needs`]).
-pub fn whole(meta: &Value) -> Result<(), String> {
+pub fn whole(meta: &Value) -> Result<(), Error> {
     needs(meta)?;
     Said::read(meta).map(drop)
 }
@@ -322,11 +325,11 @@ impl Notes {
     }
 
     /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.
-    pub fn may_solve_on(&self, again: &str) -> Result<(), String> {
+    pub fn may_solve_on(&self, again: &str) -> Result<(), FileError> {
         if !self.strategy_only {
             return Ok(());
         }
-        Err(crate::fault::said::strategy_only().text(format!("this file holds the strategies only (contents \"strategy\"), without the regrets a solve goes on from: {again}")))
+        Err(FileError::StrategiesOnly { again: again.into() })
     }
 
     /// For the answer of whatever opens a file and shows its details (`file_info`): what there is.
@@ -364,26 +367,26 @@ pub fn newer_writer(meta: &Value) -> Option<String> {
 
 /// A setting `name` in a file that this Theta does not know. The file may list it under `may_be_passed_over` (its writer knows that it changes no
 /// answer; nothing is on the list today): what to say of it then. Anything else could change the answer: refused.
-pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
+pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, FileError> {
     if meta["may_be_passed_over"].as_array().is_some_and(|l| l.iter().any(|x| x == name)) {
         return Ok(format!("the file has a setting this Theta does not know, {name}, which changes no answer: passed over"));
     }
-    Err(crate::fault::said::file_version(Some(true)).text(format!("the file has a setting this Theta does not know ({name}): a newer version made it, update Theta")))
+    Err(FileError::UnknownSetting(name.into()))
 }
 
 /// The `settings` of a file as a `T` ([`crate::words`]), and what there is to say of them: `typed`, their part with what the user typed, may have names
 /// its writer lists as passed over. `meta`: what the file says beside them.
-pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Value, meta: &Value, typed: &str) -> Result<(T, Vec<String>), String> {
+pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Value, meta: &Value, typed: &str) -> Result<(T, Vec<String>), Error> {
     let (mut settings, mut notes) = (settings.clone(), vec![]);
     loop {
         let (e, unknown) = match crate::words::read::<T>(&settings) {
             Ok((t, beyond)) => match beyond.iter().find_map(|k| k.strip_prefix(typed)?.strip_prefix('.')) {
                 // (A newer Theta's name beside these or in one of their parts is told, [`unknown`]; deeper it is a part of something.)
-                None => return beyond.iter().find(|k| k.contains('[') || k.matches('.').count() > 1).map_or(Ok((t, notes)), |k| Err(format!("settings.{k}: unknown field"))),
-                Some(k) => (String::new(), Some(k.to_string())),
+                None => return beyond.iter().find(|k| k.contains('[') || k.matches('.').count() > 1).map_or(Ok((t, notes)), |k| Err(err!("settings.{k}: unknown field"))),
+                Some(k) => (err!("{typed}.{k}: unknown field"), Some(k.to_string())),
             },
             Err(e) => {
-                let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).map(String::from);
+                let name = e.to_string().split("unknown field `").nth(1).and_then(|r| r.split('`').next()).map(String::from);
                 (e, name)
             }
         };
@@ -393,17 +396,13 @@ pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Va
                 settings[typed].as_object_mut().map(|m| m.remove(&k));
             }
             // (Inside another setting: nothing there can be passed over.)
-            Some(k) => return Err(format!("settings.{e}. {}", unknown_setting(&Value::Null, &k).unwrap_err())),
-            None => return Err(format!("settings.{e}")),
+            Some(k) => {
+                let newer = Error::from(FileError::UnknownSetting(k));
+                return Err(newer.reworded(|newer| format!("settings.{e}. {newer}")).caused_by(e));
+            }
+            None => return Err(e.reworded(|e| format!("settings.{e}"))),
         }
     }
-}
-
-/// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
-/// `here`: this program's.
-pub fn mode_note(said: &Value, here: &str) -> Option<String> {
-    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && **m != *here)?;
-    Some(format!("solved in mode {said}, this program runs in mode {here} (HRC's own bugs reproduced or not): measured by this one's rules"))
 }
 
 fn round(seconds: f64) -> f64 {
@@ -438,7 +437,7 @@ mod tests {
         assert_eq!(n.solved_with.len(), MOST);
         // A small file.
         n.write(&mut meta, true);
-        assert!(Notes::read(&meta).may_solve_on("solve it again").unwrap_err().contains("solve it again"));
+        assert!(Notes::read(&meta).may_solve_on("solve it again").unwrap_err().to_string().contains("solve it again"));
     }
 
     #[test]

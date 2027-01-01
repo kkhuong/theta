@@ -8,6 +8,7 @@
 //! other tips a strategy: entry gaps of 0.1-0.2 of a row on a reduced turn, from ties, not bugs.) Then: chunked runs
 //! against one run bit for bit, and the kernels' 32-bit index bound.
 
+use theta_runtime::error::Error;
 use crate::cards::parse_board;
 use crate::kernel::{CfrVariant, KernelOptions};
 use crate::range::Range;
@@ -201,18 +202,18 @@ fn storage_spots() -> Vec<(&'static str, f32, Box<dyn Fn() -> Game>)> {
 }
 
 /// A Metal kernel run: name, then `iters` iterations of the game on it and the rows written back.
-type Run = (&'static str, fn(&mut Game, u32) -> Result<(), String>);
+type Run = (&'static str, fn(&mut Game, u32) -> Result<(), Error>);
 
 fn kernels() -> Vec<Run> {
     vec![
         ("breadth-first", |g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             s.finish(g)
         }),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            s.iterate(n)?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             s.finish(g);
             Ok(())
         }),
@@ -339,12 +340,12 @@ fn chunks_give_the_same_bits_as_one_run() {
             let mut got: Vec<Vec<u32>> = vec![];
             for (plan, sync) in chunks {
                 let mut g = make();
-                let r: Result<(), String> = (|| {
+                let r: Result<(), Error> = (|| {
                     match kernel {
                         "breadth-first" => {
                             let mut s = crate::gpu::GpuSolver::new(&mut g)?;
                             for (&n, &sync) in plan.iter().zip(sync) {
-                                s.iterate(n)?;
+                                crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
                                 if sync {
                                     s.sync_strategy_sums(&mut g);
                                     g.park_last_iterate();
@@ -355,7 +356,7 @@ fn chunks_give_the_same_bits_as_one_run() {
                         "subtree" => {
                             let mut s = crate::gpu_subtree::SubtreeSolver::new(&mut g)?;
                             for (&n, &sync) in plan.iter().zip(sync) {
-                                s.iterate(n)?;
+                                crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
                                 if sync {
                                     s.sync_strategy_sums(&mut g);
                                     g.park_last_iterate();
@@ -437,7 +438,7 @@ fn every_metal_kernel_refuses_indices_past_32_bits() {
             let r = run(&mut g, 1);
             crate::subtree_plan::LIMIT32.with(|c| c.set(None));
             let e = r.expect_err(&format!("{what} on {name}: a tree past the bound must be refused"));
-            assert!(e.contains("32-bit"), "{what} on {name}: {e}");
+            assert!(e.to_string().contains("32-bit"), "{what} on {name}: {e}");
             eprintln!("{what} on {name}: refused ({e})");
         }
     }

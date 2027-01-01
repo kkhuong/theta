@@ -1,5 +1,7 @@
 //! `theta-release`: the releasing side of the updates (README.md, "Updates").
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use theta_update::code::{new_key_pair, now_iso, signing_key_from_env, PUBLIC_KEY, SIGNING_KEY_ENV};
 use theta_update::{fetch_url, local_version, open, release, seal, Config, Release};
 use std::io::Read;
@@ -33,15 +35,15 @@ public file (versionUrl) and the repository it lies in (versionRepo). The clone 
 ~/.theta-release/software-version (THETA_RELEASE_DIR names another directory than ~/.theta-release).
 ";
 
-fn root() -> Result<PathBuf, String> {
-    let output = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().map_err(|e| format!("git could not be started: {e}"))?;
+fn root() -> Result<PathBuf, Error> {
+    let output = Command::new("git").args(["rev-parse", "--show-toplevel"]).output().context("git could not be started")?;
     if !output.status.success() {
-        return Err("Run this inside the program's repository.".to_string());
+        return Err("Run this inside the program's repository.".into());
     }
     let top = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
     // In the ~/Code monorepo the git top level holds several projects: the program is the
     // folder with release.json at or above the current one (scripts/ship.sh starts in it).
-    let mut dir = std::env::current_dir().map_err(|e| e.to_string())?;
+    let mut dir = std::env::current_dir()?;
     loop {
         if dir.join("release.json").is_file() {
             return Ok(dir);
@@ -52,30 +54,30 @@ fn root() -> Result<PathBuf, String> {
     }
 }
 
-fn stdin_text() -> Result<String, String> {
+fn stdin_text() -> Result<String, Error> {
     let mut text = String::new();
-    std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
+    std::io::stdin().read_to_string(&mut text)?;
     Ok(text)
 }
 
 /// Takes `--name VALUE` out of the arguments.
-fn option(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> {
+fn option(args: &mut Vec<String>, name: &str) -> Result<Option<String>, Error> {
     match args.iter().position(|a| a == name) {
         None => Ok(None),
         Some(at) if at + 1 < args.len() => {
             args.remove(at);
             Ok(Some(args.remove(at)))
         }
-        Some(_) => Err(format!("{name} needs a value")),
+        Some(_) => Err(err!("{name} needs a value")),
     }
 }
 
-fn signing_key() -> Result<String, String> {
+fn signing_key() -> Result<String, Error> {
     signing_key_from_env(PUBLIC_KEY)
 }
 
 /// Writes a new private key to `path` (created, never replaced; mode 600 on Unix) and returns the public key.
-fn write_new_key(path: &str) -> Result<String, String> {
+fn write_new_key(path: &str) -> Result<String, Error> {
     use std::io::Write;
     let (private, public) = new_key_pair()?;
     let mut options = std::fs::OpenOptions::new();
@@ -85,19 +87,19 @@ fn write_new_key(path: &str) -> Result<String, String> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(path).map_err(|e| format!("{path}: {e}"))?;
-    file.write_all(format!("{private}\n").as_bytes()).map_err(|e| format!("{path}: {e}"))?;
+    let mut file = options.open(path).context(path)?;
+    file.write_all(format!("{private}\n").as_bytes()).context(path)?;
     Ok(public)
 }
 
-fn run(mut args: Vec<String>) -> Result<(), String> {
+fn run(mut args: Vec<String>) -> Result<(), Error> {
     let command = if args.is_empty() { String::new() } else { args.remove(0) };
     match command.as_str() {
         "ship" => {
             let checks = match args.as_slice() {
                 [] => true,
                 [flag] if flag == "--no-checks" => false,
-                _ => return Err(USAGE.to_string()),
+                _ => return Err(USAGE.into()),
             };
             let root = root()?;
             let signing_key = signing_key()?;
@@ -120,7 +122,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let signing_key = signing_key()?;
             let config = Config::load(Some(&root))?;
             let version = local_version(&root).ok_or("version.txt has no version")?;
-            let output = Command::new("git").args(["log", "-1", "--format=%s"]).current_dir(&root).output().map_err(|e| e.to_string())?;
+            let output = Command::new("git").args(["log", "-1", "--format=%s"]).current_dir(&root).output()?;
             let title = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let released = release::publish(&root, &config, &release::release_dir(), version, &title, &signing_key)?;
             println!("Published version {}: {}", released.version, released.title);
@@ -145,7 +147,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let (version, title) = match args.as_slice() {
                 [version] => (version, ""),
                 [version, title] => (version, title.as_str()),
-                _ => return Err(USAGE.to_string()),
+                _ => return Err(USAGE.into()),
             };
             let version = version.parse::<u64>().ok().filter(|v| *v >= 1).ok_or("VERSION must be a whole number, at least 1")?;
             println!("{}", seal(&Release { version, at, title: title.to_string() }, &key)?);
@@ -154,7 +156,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "open" => {
             let key = option(&mut args, "--public-key")?.unwrap_or_else(|| PUBLIC_KEY.to_string());
             if !args.is_empty() {
-                return Err(USAGE.to_string());
+                return Err(USAGE.into());
             }
             let release = open(&stdin_text()?, &key).ok_or("refused: not signed with this key, or damaged")?;
             println!("{}", serde_json::json!({"version": release.version, "at": release.at, "title": release.title}));
@@ -170,7 +172,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             print!("{USAGE}");
             Ok(())
         }
-        _ => Err(USAGE.to_string()),
+        _ => Err(USAGE.into()),
     }
 }
 
@@ -179,7 +181,7 @@ fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("{}", message.trim_end());
+            eprintln!("{}", message.to_string().trim_end());
             ExitCode::FAILURE
         }
     }

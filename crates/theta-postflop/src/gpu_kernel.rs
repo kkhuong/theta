@@ -39,6 +39,9 @@ use crate::gpu::GpuSolver;
 use crate::gpu_cubecl::CubeclSolver;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
+use crate::gpu_commands::CommandSize;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::Game;
 use theta_runtime::choice::Choice;
 use theta_runtime::environment::GpuKernel;
@@ -101,20 +104,20 @@ pub(crate) fn default_family_with(metal_built: bool) -> Family {
 /// else [`default_family`]. An error names what the variable asked for and what this build has; the retired `wgsl`
 /// (`wgpu`) is an error that says so. On macOS `THETA_CUBECL_RUNTIME=wgpu` is an error whichever family would run
 /// (`theta_runtime::device::wgpu_refusal`): the route asked for does not exist there, and no other one answers for it.
-pub fn family() -> Result<Family, String> {
+pub fn family() -> Result<Family, Error> {
     if let Some(why) = theta_runtime::device::wgpu_refused_here() {
-        return Err(why);
+        return Err(Error::new(why));
     }
     family_named(theta_runtime::environment::GPU_KERNEL.get())
 }
 
 /// [`family`] for a given value of `THETA_GPU_KERNEL`.
-fn family_named(asked: Option<GpuKernel>) -> Result<Family, String> {
+fn family_named(asked: Option<GpuKernel>) -> Result<Family, Error> {
     family_in(asked, Family::Metal.built(), Family::Cubecl.built())
 }
 
 /// [`family_named`] for a build with the given kernels (what a test simulates: an Apple build, a Linux one).
-pub(crate) fn family_in(asked: Option<GpuKernel>, metal_built: bool, cubecl_built: bool) -> Result<Family, String> {
+pub(crate) fn family_in(asked: Option<GpuKernel>, metal_built: bool, cubecl_built: bool) -> Result<Family, Error> {
     let Some(asked) = asked else { return Ok(default_family_with(metal_built)) };
     let built = |f: Family| match f {
         Family::Metal => metal_built,
@@ -124,12 +127,12 @@ pub(crate) fn family_in(asked: Option<GpuKernel>, metal_built: bool, cubecl_buil
         // MetalBf / MetalSubtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
         GpuKernel::Metal | GpuKernel::MetalBf | GpuKernel::MetalSubtree => Family::Metal,
         GpuKernel::Cubecl => Family::Cubecl,
-        GpuKernel::Wgsl => return Err(format!("THETA_GPU_KERNEL=wgsl: {WGSL_RETIRED}")),
+        GpuKernel::Wgsl => return Err(err!("THETA_GPU_KERNEL=wgsl: {WGSL_RETIRED}")),
     };
     if built(f) {
         Ok(f)
     } else {
-        Err(format!("THETA_GPU_KERNEL={}: this theta was built without that kernel (cargo feature {})", asked.name(), f.feature()))
+        Err(err!("THETA_GPU_KERNEL={}: this theta was built without that kernel (cargo feature {})", asked.name(), f.feature()))
     }
 }
 
@@ -200,8 +203,12 @@ macro_rules! each {
 pub struct GpuRun {
     inner: Inner,
     note: Option<String>,
+    /// How many iterations the next command gets: it follows the card's speed from step to step.
+    commands: CommandSize,
+    /// Iterations of this run so far.
+    iterations: u32,
     /// Why a step failed (`crate::gpu_fault`): the rows are half updated, every later call returns this.
-    failed: Option<String>,
+    failed: Option<Error>,
 }
 
 /// Why the subtree kernel cannot run `game` (`support`), checked without building anything (its `new` may still refuse later, for a tree
@@ -279,13 +286,13 @@ pub fn breadth_first_bytes(game: &Game) -> u64 {
 
 /// Whether the breadth-first kernel's working rows fit `budget` bytes (None: no limit known).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-fn breadth_first_fits(game: &Game, budget: Option<u64>) -> Result<(), String> {
+fn breadth_first_fits(game: &Game, budget: Option<u64>) -> Result<(), Error> {
     let Some(budget) = budget else { return Ok(()) };
     let need = breadth_first_bytes(game);
     if need <= budget {
         Ok(())
     } else {
-        Err(format!("the breadth-first kernel would need about {} MB of working rows, over {} MB", need / 1_000_000, budget / 1_000_000))
+        Err(err!("the breadth-first kernel would need about {} MB of working rows, over {} MB", need / 1_000_000, budget / 1_000_000))
     }
 }
 
@@ -360,6 +367,17 @@ pub fn need(run: &crate::gpu_need::Run, game: u64, limit: Option<u64>) -> Option
 }
 
 impl GpuRun {
+    /// A run that has not iterated yet, on the kernel `inner`.
+    fn on(inner: Inner, note: Option<String>) -> GpuRun {
+        GpuRun { inner, note, commands: CommandSize::by_time(), iterations: 0, failed: None }
+    }
+
+    /// The run with its commands cut another way (tests: no cut changes a bit).
+    #[cfg(test)]
+    pub(crate) fn with_commands(self, commands: CommandSize) -> GpuRun {
+        GpuRun { commands, ..self }
+    }
+
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
     /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
     ///
@@ -371,11 +389,11 @@ impl GpuRun {
     /// Why there is no GPU for the run (None: [`available`](GpuRun::available)).
     pub fn unavailable_reason() -> Option<String> {
         match family() {
-            Err(e) => Some(e),
+            Err(e) => Some(e.to_string()),
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Ok(Family::Metal) => (!SubtreeSolver::available()).then(|| "no Metal device".to_string()),
             #[cfg(feature = "gpu-cubecl")]
-            Ok(Family::Cubecl) => crate::gpu_cubecl::device().err(),
+            Ok(Family::Cubecl) => crate::gpu_cubecl::device().err().map(|e| e.to_string()),
             #[allow(unreachable_patterns)]
             Ok(f) => Some(format!("this theta was built without the {} kernel", f.name())),
         }
@@ -384,14 +402,14 @@ impl GpuRun {
     /// Puts `game` on the GPU with [`family`]'s kernel. Metal: the faster kernel that takes it (`start_with_budget`).
     /// CubeCL: its one kernel, no fallback. An error gives the reasons; the game is then as the last
     /// kernel's `new` leaves it on a refusal.
-    pub fn start(game: &mut Game) -> Result<GpuRun, String> {
+    pub fn start(game: &mut Game) -> Result<GpuRun, Error> {
         Self::start_within(game, None, None)
     }
 
     /// [`start`](GpuRun::start) on native Metal as it was counted ([`need`]): with `room` bytes left beside the built game under the memory limit (None: no
     /// limit), more is refused before a buffer is made; and on the kernel `planned` (None: chosen here), or on the smaller one where that is refused, never
     /// on the larger. CubeCL's kernel looks at neither.
-    pub fn start_within(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
+    pub fn start_within(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, Error> {
         Self::sums_checked(Self::start_family(game, family()?, room, planned))
     }
 
@@ -410,7 +428,7 @@ impl GpuRun {
 
     /// Every start goes through here: the sums used go into the note and the log, and `THETA_GPU_SUMS=split` refuses
     /// a kernel on f32 sums.
-    fn sums_checked(run: Result<GpuRun, String>) -> Result<GpuRun, String> {
+    fn sums_checked(run: Result<GpuRun, Error>) -> Result<GpuRun, Error> {
         let mut run = run?;
         let sums = run.sums();
         let why = match &run.inner {
@@ -422,7 +440,7 @@ impl GpuRun {
         if sums == "f32" {
             let why = why.unwrap_or_else(|| "f32 terminal sums (asked for, or exact bunching)".to_string());
             if crate::subtree_plan::split_sums_required() {
-                return Err(format!("{why}; split sums required (THETA_GPU_SUMS=split)"));
+                return Err(err!("{why}; split sums required (THETA_GPU_SUMS=split)"));
             }
             eprintln!("theta gpu: {:?} kernel, {why}", run.kernel());
             run.note = Some(match run.note.take() { Some(n) => format!("{n}; {why}"), None => why });
@@ -431,12 +449,12 @@ impl GpuRun {
     }
 
     /// [`start`](GpuRun::start) on the given family's kernel (tests, benchmarks).
-    pub fn start_with(game: &mut Game, family: Family) -> Result<GpuRun, String> {
+    pub fn start_with(game: &mut Game, family: Family) -> Result<GpuRun, Error> {
         Self::sums_checked(Self::start_family(game, family, None, None))
     }
 
     #[allow(unused_variables)]
-    fn start_family(game: &mut Game, family: Family, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
+    fn start_family(game: &mut Game, family: Family, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, Error> {
         match family {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Family::Metal => {
@@ -448,15 +466,15 @@ impl GpuRun {
                 let (client, info) = crate::gpu_cubecl::device()?;
                 let s = CubeclSolver::new(client, game)?;
                 let checks = s.checks();
-                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
+                Ok(GpuRun::on(Inner::Cubecl(Box::new(s)), Some(format!("{} ({checks})", info.text()))))
             }
             #[allow(unreachable_patterns)]
-            f => Err(format!("this theta was built without the {} kernel", f.name())),
+            f => Err(err!("this theta was built without the {} kernel", f.name())),
         }
     }
 
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    fn start_metal(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
+    fn start_metal(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, Error> {
         use crate::gpu_need::Kernel as Planned;
         match (forced_kernel(), planned) {
             // Named: that one or none, held to the limit as well.
@@ -465,21 +483,21 @@ impl GpuRun {
                 Self::start_kernel(game, theta_runtime::device::Kernel::MetalBf)
             }
             (Some(theta_runtime::device::Kernel::MetalSubtree), _) if subtree_unsupported(game).is_none() => {
-                SubtreeSolver::new_within(game, room).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some("subtree GPU kernel (forced: metal-subtree)".into()), failed: None })
+                SubtreeSolver::new_within(game, room).map(|s| GpuRun::on(Inner::Subtree(Box::new(s)), Some("subtree GPU kernel (forced: metal-subtree)".into())))
             }
             (Some(k), _) => Self::start_kernel(game, k),
             (None, None) => Self::start_with_budget(game, [default_budget(), room].into_iter().flatten().min(), room),
             (None, Some(Planned::BreadthFirst)) => Self::start_with_budget(game, room, room),
             (None, Some(Planned::Subtree)) => {
                 if let Some(why) = subtree_unsupported(game) {
-                    return Err(why);
+                    return Err(Error::new(why));
                 }
                 let s = SubtreeSolver::new_within(game, room)?;
                 if crate::subtree_plan::split_sums_required() && !s.split_sums() {
                     return Err("the subtree kernel has f32 terminal sums only for this range (split sums required)".into());
                 }
                 let note = subtree_slower(game).map(|_| "subtree GPU kernel: the breadth-first kernel's working rows were counted over the memory for them".to_string());
-                Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note, failed: None })
+                Ok(GpuRun::on(Inner::Subtree(Box::new(s)), note))
             }
         }
     }
@@ -487,21 +505,21 @@ impl GpuRun {
     /// `game` on exactly kernel `k` (no routing, no fallback: tests and `theta tune`, `THETA_GPU_KERNEL=metal-bf |
     /// metal-subtree | cubecl`). An error: this build lacks the kernel, or it refuses the game.
     #[allow(unused_variables, unused_imports)]
-    pub fn start_kernel(game: &mut Game, k: theta_runtime::device::Kernel) -> Result<GpuRun, String> {
+    pub fn start_kernel(game: &mut Game, k: theta_runtime::device::Kernel) -> Result<GpuRun, Error> {
         use theta_runtime::device::Kernel as K;
         let forced = |what: &str| Some(format!("{what} GPU kernel (forced: {})", k.name()));
         match k {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
-            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: forced("breadth-first"), failed: None }),
+            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun::on(Inner::BreadthFirst(Box::new(s)), forced("breadth-first"))),
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             K::MetalSubtree => match subtree_unsupported(game) {
-                Some(why) => Err(why),
-                None => SubtreeSolver::new(game).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: forced("subtree"), failed: None }),
+                Some(why) => Err(Error::new(why)),
+                None => SubtreeSolver::new(game).map(|s| GpuRun::on(Inner::Subtree(Box::new(s)), forced("subtree"))),
             },
             #[cfg(feature = "gpu-cubecl")]
             K::Cubecl => Self::start_with(game, Family::Cubecl),
             #[allow(unreachable_patterns)]
-            k => Err(format!("this theta was built without the {} kernel", k.name())),
+            k => Err(err!("this theta was built without the {} kernel", k.name())),
         }
     }
 
@@ -511,7 +529,7 @@ impl GpuRun {
     ///
     /// `start` with `budget` bytes for the breadth-first kernel's working rows (None: no limit) and `room` for whichever kernel runs.
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    pub fn start_with_budget(game: &mut Game, budget: Option<u64>, room: Option<u64>) -> Result<GpuRun, String> {
+    pub fn start_with_budget(game: &mut Game, budget: Option<u64>, room: Option<u64>) -> Result<GpuRun, Error> {
         let unfit = subtree_unsupported(game);
         let (refusal, mut note) = match &unfit {
             Some(why) => (Some(why.clone()), None),
@@ -531,8 +549,8 @@ impl GpuRun {
                 Ok(s) if crate::subtree_plan::split_sums_required() && !s.split_sums() => {
                     "the subtree kernel has f32 terminal sums only for this range (split sums required)".to_string()
                 }
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take(), failed: None }),
-                Err(e) => e,
+                Ok(s) => return Ok(GpuRun::on(Inner::Subtree(Box::new(s)), note.take())),
+                Err(e) => e.to_string(),
             },
             Some(why) => why,
         };
@@ -540,15 +558,16 @@ impl GpuRun {
         // tree was built with the rows lent: only where they are not is it held again.)
         let fits = if crate::subtree_plan::exact_bunching(game) && rows_as_counted(game) { Ok(()) } else { breadth_first_fits(game, room) };
         match fits.and_then(|()| GpuSolver::new(game)) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
+            Ok(s) => Ok(GpuRun::on(Inner::BreadthFirst(Box::new(s)), Some(format!("breadth-first GPU kernel: {why}")))),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && unfit.is_none() {
                     if let Ok(s) = SubtreeSolver::new_within(game, room).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
-                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
+                        return Ok(GpuRun::on(Inner::Subtree(Box::new(s)), Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}"))));
                     }
                 }
-                Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") })
+                // (Both ask the game alike first: the same words once.)
+                Err(if e.to_string() == why { e } else { e.reworded(|e| format!("{e} (subtree kernel: {why})")) })
             }
         }
     }
@@ -571,21 +590,26 @@ impl GpuRun {
         self.note.as_deref()
     }
 
-    /// `count` iterations. An error (the device's, or no trace of the work: `crate::gpu_fault`) ends the run: the game's
-    /// rows may be half updated (they can be the GPU's own buffers), so start it again (`Game::restart_solve`).
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    /// `count` iterations, in commands of about half a second each (`crate::gpu_commands`). An error (the device's, or no trace of the work:
+    /// `crate::gpu_fault`) ends the run: the game's rows may be half updated (they can be the GPU's own buffers), so start it again
+    /// (`Game::restart_solve`).
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         self.usable()?;
-        let done = each!(&mut self.inner, s => s.iterate(count));
+        let done = self.commands.run(count, |n| {
+            self.iterations += n;
+            crate::gpu_fault::step_ends_with(self.iterations);
+            each!(&mut self.inner, s => s.iterate(n))
+        });
         self.failed = done.as_ref().err().cloned();
         done
     }
 
-    fn usable(&self) -> Result<(), String> {
+    fn usable(&self) -> Result<(), Error> {
         self.failed.clone().map_or(Ok(()), Err)
     }
 
     /// The strategy sums (last-iterate mode: what stands in for them) into the game, for its readers.
-    pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
+    pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), Error> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))?;
@@ -593,7 +617,7 @@ impl GpuRun {
     }
 
     /// The regrets and sums into the game (it can then iterate on the CPU, be locked or saved).
-    pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+    pub fn write_back(&self, game: &mut Game) -> Result<(), Error> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
         each!(&self.inner, s => wrap(s.write_back(game)))?;
@@ -601,7 +625,7 @@ impl GpuRun {
     }
 
     /// The end of the run: `write_back` and the iteration count into the game.
-    pub fn finish(self, game: &mut Game) -> Result<(), String> {
+    pub fn finish(self, game: &mut Game) -> Result<(), Error> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
         each!(self.inner, s => wrap(s.finish(game)))?;
@@ -626,19 +650,19 @@ impl GpuRun {
 
 /// A copy back into the game as `Result`: the Metal kernels read memory they share (`()`), the others ask the device.
 trait Step {
-    fn into_result(self) -> Result<(), String>;
+    fn into_result(self) -> Result<(), Error>;
 }
 impl Step for () {
-    fn into_result(self) -> Result<(), String> {
+    fn into_result(self) -> Result<(), Error> {
         Ok(())
     }
 }
-impl Step for Result<(), String> {
-    fn into_result(self) -> Result<(), String> {
+impl Step for Result<(), Error> {
+    fn into_result(self) -> Result<(), Error> {
         self
     }
 }
-fn wrap(x: impl Step) -> Result<(), String> {
+fn wrap(x: impl Step) -> Result<(), Error> {
     x.into_result()
 }
 
@@ -798,7 +822,7 @@ mod tests {
         let mut g = game(board, OOP, IP);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start(&mut g).err().unwrap();
-        assert!(e.contains("separable bunching is not on the GPU"), "{e}");
+        assert!(e.to_string().contains("separable bunching is not on the GPU"), "{e}");
         // Marginal bunching: the routing of the same tree without it (a turn: breadth-first; no room: the subtree kernel).
         for (budget, kernel) in [(None, Kernel::BreadthFirst), (Some(0), Kernel::Subtree)] {
             let turn = "Ks 7d 2c 5h";
@@ -908,7 +932,7 @@ mod cubecl_tests {
         }
         for old in ["wgsl", "WGPU"] {
             let e = family_named(old).unwrap_err();
-            assert!(e.contains("retired") && e.contains("THETA_GPU_KERNEL=cubecl"), "{e}");
+            assert!(e.to_string().contains("retired") && e.to_string().contains("THETA_GPU_KERNEL=cubecl"), "{e}");
         }
     }
 
@@ -954,13 +978,13 @@ mod cubecl_tests {
         let mut g = game(board);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
-        assert!(e.contains("bunching"), "{e}");
+        assert!(e.to_string().contains("bunching"), "{e}");
         // 16-bit storage with exact bunching: each runs alone, the two together are untested, so refused.
         let mut g = crate::tree::build_16bit(|| game(board));
         assert!(g.is_compressed());
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
-        assert!(e.contains("16bit with exact bunching"), "{e}");
+        assert!(e.to_string().contains("16bit with exact bunching"), "{e}");
         // Marginal bunching runs in both storages.
         for mut g in [game(board), crate::tree::build_16bit(|| game(board))] {
             g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Marginal).unwrap()).unwrap();
@@ -997,7 +1021,7 @@ mod selection_tests {
         assert_eq!(default_family_with(false), Family::Cubecl);
         assert_eq!(family_in("auto", false, true), Ok(Family::Cubecl));
         let e = family_in("metal", false, true).unwrap_err();
-        assert!(e.contains("without that kernel"), "{e}");
+        assert!(e.to_string().contains("without that kernel"), "{e}");
         // The tune fingerprint: the Metal family has no portable (CubeCL) device identity.
         assert_eq!(portable_identity_of(Family::Metal), None);
         // The live build agrees with the simulation.

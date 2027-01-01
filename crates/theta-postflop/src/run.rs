@@ -16,11 +16,12 @@ use crate::check_timing::{CheckPlan, CheckTiming};
 use crate::convergence::{Guard, GuardConfig, GuardReport, Limit, State};
 use crate::settle::Settle;
 use std::time::Instant;
+use theta_runtime::control::Pace;
 
 /// What is solved.
 pub trait Solve {
     /// How it fails. A loop's own errors are texts.
-    type Fault: From<String>;
+    type Fault: From<theta_runtime::error::Error>;
     /// Iterations done, in the count the limits are in.
     fn iterations(&self) -> u64;
     /// `n` more. `then_check`: a check follows, so a device brings back what it reads. (A check that a cancel or the clock
@@ -44,6 +45,10 @@ pub trait Solve {
     /// there: the last digit can differ.
     fn meets(&self, reached: f64, target: f64) -> bool {
         reached <= target
+    }
+    /// Somebody can stop it or waits to hear how far it is: the loop then stops to look every [`theta_runtime::control::LOOK`].
+    fn watched(&self) -> bool {
+        false
     }
     fn cancelled(&self) -> bool {
         false
@@ -150,6 +155,7 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
     let mut next = done.saturating_add(limits.grid.step(done, &guard));
     let mut last = None;
     let mut why = Why::Iterations;
+    let mut pace = Pace::default();
     while done < cap {
         if s.cancelled() {
             why = Why::Cancelled;
@@ -171,15 +177,18 @@ pub fn solve<S: Solve + ?Sized>(s: &mut S, limits: &Limits, settle: &mut Settle)
             *settle = Settle::new(settle.config);
         }
         let change = s.next_change(done + 1).unwrap_or(u64::MAX);
-        let stop = next.min(cap).min(change).min(done.saturating_add(limits.stretch));
+        let stretch = if s.watched() { pace.stretch().min(limits.stretch) } else { limits.stretch };
+        let stop = next.min(cap).min(change).min(done.saturating_add(stretch));
         // Near a limit the guard needs every check to know a spike.
         if guard.config.on && (stop.saturating_mul(4) >= cap.saturating_mul(3) || clock.is_some_and(|t| secs() >= 0.75 * t)) {
             plan.dense();
         }
         let planned = stop >= cap || (stop == next && (guard.extending() || plan.due(stop, stop.saturating_add(limits.grid.step(stop, &guard)))));
+        let began = Instant::now();
         s.iterate(stop - done, planned)?;
+        pace.took(stop - done, began.elapsed());
         if s.iterations() != stop {
-            return Err(format!("the solve broke down: at iteration {} where {stop} was asked for", s.iterations()).into());
+            return Err(theta_runtime::err!("the solve broke down: at iteration {} where {stop} was asked for", s.iterations()).into());
         }
         done = stop;
         let checked = if planned || s.cancelled() || out(clock) { Some(measured(s)?) } else { None };

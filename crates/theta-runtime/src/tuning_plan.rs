@@ -7,6 +7,7 @@
 //! against the tuner's real spots by theta-api's `the_plan_is_what_the_profiles_measure`) or [`REFUSED`] or
 //! [`UNTIMED`] says why not; and `docs/devices.json` needs a row for what is new in it (`tests/device_table.rs`).
 
+use crate::error::Error;
 use crate::device::{Class, SIZES};
 
 /// Raised when a profile measures more classes than before: a file of an older plan stays valid (its choices stand), its missing
@@ -52,7 +53,7 @@ impl crate::choice::Choice for Level {
         Level::name(self)
     }
 
-    fn unknown(_: &str) -> String {
+    fn unknown(_: &str) -> Error {
         "quick, default or thorough".into()
     }
 }
@@ -369,20 +370,10 @@ mod tests {
             // A refusal: fictitious play on a raise tree, whose answers differ (`nash_gpu::exact`).
             ("theta-preflop/src/nash_gpu.rs", 1),
         ];
-        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let p = e.path();
-                if p.is_dir() {
-                    files(&p, out);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    out.push(p);
-                }
-            }
-        }
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut all = Vec::new();
         for c in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
-            files(&c.path().join("src"), &mut all);
+            all.extend(crate::files::all_under(&c.path().join("src"), &["rs"]));
         }
         if all.is_empty() {
             eprintln!("no source tree here: skipped");

@@ -17,6 +17,8 @@
 //! (`target_iterations` and `target_ms`, the iterations' own time, in the line; null: under it before ITERS, or not by 2000).
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::time::Instant;
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
@@ -170,7 +172,7 @@ impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
         theta_postflop::gpu_subtree::SubtreeSolver::bytes(self)
     }
     fn iterate(&mut self, n: u32) {
-        theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n).unwrap()
+        theta_postflop::gpu_commands::in_commands(n, |n| theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n)).unwrap()
     }
     fn sync(&self, g: &mut Game) {
         self.sync_strategy_sums(g)
@@ -183,7 +185,7 @@ impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
     }
 }
 
-fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
+fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, Error> {
     #[cfg(any(target_os = "macos", feature = "gpu-cubecl-cuda"))]
     use theta_postflop::gpu_cubecl::client;
     use theta_postflop::gpu_cubecl::CubeclSolver;
@@ -197,8 +199,8 @@ fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
         #[cfg(target_os = "macos")]
-        "cc_min" => return Err(format!("path {path:?}: {}", theta_runtime::device::NO_WGPU_ON_MACOS)),
-        _ => return Err(format!("path {path:?} is not in this build")),
+        "cc_min" => return Err(err!("path {path:?}: {}", theta_runtime::device::NO_WGPU_ON_MACOS)),
+        _ => return Err(err!("path {path:?} is not in this build")),
     })
 }
 
@@ -258,7 +260,7 @@ fn main() {
     } else {
         let t0 = Instant::now();
         match solver(path, &mut g) {
-            Err(e) => err = e,
+            Err(e) => err = e.to_string(),
             Ok(s) => {
                 cold = 1e3 * t0.elapsed().as_secs_f64();
                 drop(s);

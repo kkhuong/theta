@@ -13,6 +13,7 @@
 //   fmtSize(bytes), fmtAgo(seconds)
 
 import { fs, joinPath, splitPath } from './api.js';
+import { about, isStop } from './problem.js';
 import { h, clear, button, dialog, field, store, toast, problemEl } from './ui.js';
 
 export const fmtSize = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
@@ -58,14 +59,9 @@ export async function uploadFiles(files, dir) {
   for (const file of files) {
     const path = joinPath(dir || info.workspace, file.name, info.separator);
     try {
-      await fs.write(path, await bodyOf(file), false);
+      await fs.write(path, await bodyOf(file));
       out.push(path);
-    } catch (e) {
-      if (e.status !== 409) { toast(`${file.name}: ${e.message}`, 'error'); continue; }
-      const ok = await dialog({ title: 'Replace the file?', body: h('p', null, `${file.name} is already in this folder. Replace it?`), buttons: [['Keep the old one', null], ['Replace', true, 'danger']] });
-      if (!ok) continue;
-      try { await fs.write(path, await bodyOf(file), true); out.push(path); } catch (e2) { toast(`${file.name}: ${e2.message}`, 'error'); }
-    }
+    } catch (e) { toast(isStop(e) ? e : about(file.name, e), 'error'); }
   }
   if (out.length) toast(out.length === 1 ? `Uploaded ${splitPath(out[0]).name}` : `Uploaded ${out.length} files`);
   return out;

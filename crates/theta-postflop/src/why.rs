@@ -7,14 +7,18 @@
 //! a hand's counterfactual value is linear in the opponent's reach. So the opponent's range is
 //! cut into pieces and the values are walked per piece: the pieces add back up to the EV
 //! difference of the two actions exactly, later streets included; nothing is estimated. The
-//! pieces are walked 16 at a time (`fast::why_walk`, GTOpen PR #229's idea of walking many at
+//! pieces are walked `WHY_BATCH` at a time (`fast::why_walk`, GTOpen PR #229's idea of walking many at
 //! once), with the same numbers as one walk per piece (`why_by_pieces`, the reference).
 //!
-//! Unlike GTOpen, the play after each action is the AVERAGE strategy (the EVs theta shows for
-//! each action), not a best reply held fixed; so the gain is exactly the difference of the two
-//! action EVs on the grid. Where the range takes one of the two actions under `PLAYED` of the
-//! time, that line was hardly solved and hand by hand the numbers are not solved play
-//! (`base_solved` / `target_solved` say so).
+//! **The play after each action** is the average strategy where that is worth as much to the hand as
+//! the best it can do (`PLAYS_WELL`), else the best reply to the other's whole range, held fixed
+//! against each piece so that the pieces still add up (the best reply is GTOpen's way; here the walk
+//! carries the whole range as one more column and plays what is best against it, `fast::why_walk`).
+//! The average strategy after an action that a hand never takes was never trained.
+//! Where the range takes one of the two actions under `PLAYED` of the time, nobody's play after it was
+//! trained: there the average stands, and hand by hand the numbers are not solved play
+//! (`base_solved` / `target_solved` say so). With the separable and the exact bunching weights the
+//! average stands everywhere (`best_later`).
 //!
 //! A piece is one opponent combo, or on a suit-isomorphic tree (`BuildOptions::isomorphic`, or
 //! the fast isomorphism) its orbit under the suit swaps the node keeps (`tree::live_pairs`: a turn
@@ -56,9 +60,11 @@
 //! value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses)
 //! and bloat (ahead, still loses). A fold is always solved (nothing follows it).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use rayon::prelude::*;
 
-use super::fast;
+use super::fast::{self, why_walk::Whole};
 use super::{permute_in, Game, Node};
 use crate::cards::Card;
 use crate::tree::Action;
@@ -137,11 +143,17 @@ fn part_of(reply: Reply, gains: bool, ahead: bool, level: bool, river: bool) -> 
     }
 }
 
-/// Pieces per batched walk (`fast::why_walk`).
-const WHY_BATCH: usize = 16;
+/// Pieces per batched walk (`fast::why_walk`). Every walk works out the best reply to the whole range anew, so a wide batch shares it among many pieces:
+/// by 16 it cost a flop decision 70 % more time, by 48 18 %, and by 63 no less.
+const WHY_BATCH: usize = 48;
 
 /// Share of the range that must take an action for the line after it to count as solved.
-pub const PLAYED: f64 = 0.05;
+const PLAYED: f64 = 0.05;
+
+/// Whether the play after an action is solved, by the share of the range that takes it.
+pub fn is_learned(share: f64) -> bool {
+    share >= PLAYED
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Reply {
@@ -177,14 +189,31 @@ pub struct WhySplit {
     pub closes: bool,
     /// The base action is a fold (always solved: nothing follows it).
     pub base_fold: bool,
+    /// The player plays on after both actions as well as can be against the other's solved strategy ([`Later::Best`]).
+    pub best_later: bool,
 }
+
+/// How the acting player plays on after the two actions.
+#[derive(Clone, Copy, PartialEq)]
+enum Later {
+    /// The average strategy.
+    Own,
+    /// The average strategy where it is worth as much as the best reply to the other player's whole range, to `within` (a share of the pot); else that
+    /// best reply, held fixed against each of his hands. After an action the range takes under [`PLAYED`] of the time the average strategy, for there
+    /// the other player's answer is not solved and the best reply would live off it.
+    Best { within: f64 },
+}
+
+/// A hand's own play after an action stands when it gives up no more than this share of the pot. (A best reply is one of several that are worth the same,
+/// and each has other reasons: 44 on a board straight folds or calls a raise alike. The solve's mix is the better reason where it was trained.)
+const PLAYS_WELL: f64 = 0.002;
 
 impl WhySplit {
     pub fn base_solved(&self) -> bool {
-        self.base_fold || self.base_share >= PLAYED
+        self.base_fold || is_learned(self.base_share)
     }
     pub fn target_solved(&self) -> bool {
-        self.target_share >= PLAYED
+        is_learned(self.target_share)
     }
 }
 
@@ -240,19 +269,39 @@ impl Game {
     /// target louder than the base ([`loudness`]; defaults: the first check or call; the bet or
     /// raise the range uses most; a call given alone is compared with the fold). `groups`
     /// labels every opponent hand (this game's order) for `who`.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
-        self.why_with(path, base, target, groups, true)
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
+        self.why_with(path, base, target, groups, true, Later::Best { within: PLAYS_WELL })
     }
 
-    /// `why` the way it was computed before the batched walk: one walk per piece and action.
+    /// `why` with the play the player's own average strategy goes on with.
+    #[doc(hidden)]
+    pub fn why_of_own_play(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
+        self.why_with(path, base, target, groups, true, Later::Own)
+    }
+
+    /// `why_of_own_play` the way it was computed before the batched walk: one walk per piece and action.
     /// The same numbers (test `why_walk_matches_the_piece_walks`); kept as the reference for the
     /// test and `examples/why_bench.rs`.
     #[doc(hidden)]
-    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
-        self.why_with(path, base, target, groups, false)
+    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, Error> {
+        self.why_with(path, base, target, groups, false, Later::Own)
     }
 
-    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhySplit, String> {
+    /// Per hand of `player`, whether his own play from `node` on loses no more than `may_lose` against the best reply to the other player's whole range
+    /// (`others_reach`). Suit twins alike: the walks read one from the other.
+    fn hands_that_play_on_well(&self, node: &Node, player: usize, others_reach: &[f32], pay: fast::Pay<'_>, may_lose: &[f64], board: &[Card]) -> Vec<bool> {
+        let worth = |own_play: bool| {
+            let mut values = vec![0f32; may_lose.len()];
+            fast::br_walk(&self.t, node, player, others_reach, pay, self.measure(own_play), &mut values);
+            values
+        };
+        let (own, best) = (worth(true), worth(false));
+        let mut well: Vec<bool> = own.iter().zip(&best).zip(may_lose).map(|((own, best), &may_lose)| (best - own) as f64 <= may_lose).collect();
+        super::decisions::twin_class(&self.t, player, board).all_or_none(&mut well);
+        well
+    }
+
+    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool, later: Later) -> Result<WhySplit, Error> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
             return Err("nobody acts here".into());
@@ -261,7 +310,7 @@ impl Game {
         let o = 1 - p;
         let (np, no) = (self.t.hands[p].len(), self.t.hands[o].len());
         if groups.len() != no {
-            return Err(format!("{} groups for {no} opponent hands", groups.len()));
+            return Err(err!("{} groups for {no} opponent hands", groups.len()));
         }
         let na = a.actions.len();
         let aggressive = |x: &Action| matches!(x, Action::Bet(_));
@@ -278,7 +327,7 @@ impl Game {
         fast::average_of(a, np, &mut sigma);
         let loud = |k: usize| loudness(&a.actions[k]);
         if let Some(k) = base.into_iter().chain(target).find(|&k| k >= na) {
-            return Err(format!("action {k}: the decision has {na}"));
+            return Err(err!("action {k}: the decision has {na}"));
         }
         let mass = |k: usize| (0..np).map(|h| reach_p[h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
         // The defaults: the base, the first check or call quieter than the target (else the fold);
@@ -430,7 +479,21 @@ impl Game {
             /// After folding to a river raise, per reply (`folds`).
             folded: Vec<Option<Vec<f32>>>,
         }
-        let pieces: Vec<Piece> = if batched && self.t.bunching.as_deref().is_none_or(|b| b.method == crate::bunching::BunchingMethod::Marginal) {
+        let batched = batched && self.t.bunching.as_deref().is_none_or(|b| b.method == crate::bunching::BunchingMethod::Marginal);
+        let match_weight = self.match_weights(p, &reach_o, &tree_board);
+        // The other player's whole range after each of his replies to the target.
+        let all_replies: Vec<Vec<f32>> = (0..nr).map(|q| (0..no).map(|j| reach_o[j] * sigma_o[q * no + j]).collect()).collect();
+        // The hands whose own play after an action is as good as the best; none: all of them play it.
+        let pot = self.payoff.as_deref().map_or(self.cfg.pot, |t| t.swing(p).abs());
+        let own_after = |action: usize| match later {
+            Later::Best { within } if batched && is_learned(share(action)) => {
+                let may_lose: Vec<f64> = match_weight.iter().map(|weight| within * pot * weight).collect();
+                Some(self.hands_that_play_on_well(&a.children[action], p, &reach_o, pay, &may_lose, &tree_board))
+            }
+            _ => None,
+        };
+        let (own_base, own_target) = (own_after(base), own_after(target));
+        let pieces: Vec<Piece> = if batched {
             // Many pieces per walk (`fast::why_walk`); the same numbers as the piece walks.
             let hmask = fast::why_walk::masks(&self.t, p);
             orbits
@@ -445,17 +508,16 @@ impl Game {
                     let cols = fast::why_walk::Cols::new(&self.t, p, members.clone(), &off, &hmask);
                     let k = batch.len();
                     let r: Vec<f32> = members.iter().map(|&j| reach_o[j as usize]).collect();
-                    let mut b = vec![0f32; k * np];
-                    fast::why_walk::walk(&self.t, &a.children[base], p, &cols, &r, pay, &self.apart, &mut b);
+                    let walk = |node: &Node, r: &[f32], whole: Option<Whole>| {
+                        let mut out = vec![0f32; (k + usize::from(whole.is_some())) * np];
+                        fast::why_walk::walk(&self.t, node, p, &cols, r, whole, pay, &self.apart, &mut out);
+                        out
+                    };
+                    let b = walk(&a.children[base], &r, own_base.as_deref().map(|own| Whole { reach: &reach_o, own }));
                     let (rows, folded): (Vec<Vec<f32>>, Vec<Option<Vec<f32>>>) = (0..nr)
                         .map(|q| {
                             let rk: Vec<f32> = members.iter().map(|&j| reach_o[j as usize] * sigma_o[q * no + j as usize]).collect();
-                            let walk = |node: &Node| {
-                                let mut out = vec![0f32; k * np];
-                                fast::why_walk::walk(&self.t, node, p, &cols, &rk, pay, &self.apart, &mut out);
-                                out
-                            };
-                            (walk(after(q)), folds[q].map(walk))
+                            (walk(after(q), &rk, own_target.as_deref().map(|own| Whole { reach: &all_replies[q], own })), folds[q].map(|node| walk(node, &rk, None)))
                         })
                         .unzip();
                     let col = |x: &[f32], c: usize| x[c * np..(c + 1) * np].to_vec();
@@ -498,7 +560,7 @@ impl Game {
         };
         let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
         if ng > SAME_HAND as usize {
-            return Err(format!("opponent groups must be below {SAME_HAND}"));
+            return Err(err!("opponent groups must be below {SAME_HAND}"));
         }
         // The caller's groups and, last, the pieces level with the hand (`SAME_HAND`).
         let same = ng;
@@ -550,7 +612,6 @@ impl Game {
                 }
             }
         }
-        let m = self.match_weights(p, &reach_o, &tree_board);
         let mut view = WhySplit {
             player: p,
             base,
@@ -561,11 +622,12 @@ impl Game {
             target_share: share(target),
             closes,
             base_fold: matches!(a.actions[base], Action::Fold),
+            best_later: batched && later != Later::Own,
             ..Default::default()
         };
         for h in 0..np {
             let f = at(p, h);
-            let d = m[f];
+            let d = match_weight[f];
             let live = d > 1e-12;
             view.reach.push(reach_p[f] as f64);
             view.freq.push(sigma[target * np + f] as f64);
@@ -611,7 +673,7 @@ mod tests {
         }
         let no = g.t.hands[1].len();
         let groups: Vec<u16> = (0..no).map(|j| (j % 3) as u16).collect();
-        let w = g.why("r:0", None, None, &groups).unwrap();
+        let w = g.why_of_own_play("r:0", None, None, &groups).unwrap();
         let (ev_b, _) = g.node_hand_evs(&format!("r:0:{}", "c"), 0).unwrap();
         let tok = g.children_at("r:0").unwrap()[w.target].clone();
         let (ev_t, _) = g.node_hand_evs(&format!("r:0:{tok}"), 0).unwrap();
@@ -658,7 +720,7 @@ mod tests {
                     _ => unreachable!(),
                 };
                 let groups: Vec<u16> = (0..g.t.hands[opp].len()).map(|j| (j % 5) as u16).collect();
-                let a = g.why(line, None, None, &groups).unwrap();
+                let a = g.why_of_own_play(line, None, None, &groups).unwrap();
                 let b = g.why_by_pieces(line, None, None, &groups).unwrap();
                 assert_eq!(a.pieces, b.pieces);
                 let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
@@ -674,6 +736,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// WHY by the best play afterwards, found in another way: the other player's every decision locked at the average, the best response written into
+    /// the player's strategy, and that game split by his own play, a walk per piece. And its gains are what the actions are worth by
+    /// `node_best_response`. A river, a turn with every suit written out and the same turn reduced, with and without marginal bunching.
+    #[test]
+    fn the_best_play_afterwards_is_the_best_response() {
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        let (mut checked, mut moved, mut kept) = (0, 0, 0);
+        for (board, isomorphic, bunched) in [("Ks9d5c2h2d", false, false), ("Ks9s5s2h", false, false), ("Ks9s5s2h", true, false), ("Ks9s5s2h", true, true)] {
+            let solved = || {
+                let mut g = Game::with_options(game(board).cfg.clone(), [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+                if bunched {
+                    g.set_bunching(&crate::bunching_spots::weights(board, 6)).unwrap();
+                }
+                (0..60).for_each(|_| g.iterate());
+                g
+            };
+            let g = solved();
+            for line in ["r:0", "r:0:c", "r:0:c:b10"] {
+                let crate::tree::Node::Action(a) = g.walk_path(line).unwrap().node else { panic!("{line}") };
+                let p = a.player;
+                let groups: Vec<u16> = (0..g.t.hands[1 - p].len()).map(|j| (j % 5) as u16).collect();
+                let w = g.why_with(line, None, None, &groups, true, super::Later::Best { within: -1.0 }).unwrap();
+                assert!(w.best_later);
+                let shown = g.why(line, None, None, &groups).unwrap();
+                let mut answer = solved();
+                answer.lock_decisions(1 - p, &|_| false, &|d| (Some(d.strategy.to_vec()), ())).unwrap();
+                answer.install_best_response(p).unwrap();
+                let other = answer.why_by_pieces(line, Some(w.base), Some(w.target), &groups).unwrap();
+                let own = g.why_of_own_play(line, Some(w.base), Some(w.target), &groups).unwrap();
+                let (worth, _) = g.node_best_response(line, p).unwrap();
+                if !(w.base_solved() && w.target_solved()) {
+                    continue;
+                }
+                for h in (0..w.gain.len()).filter(|&h| w.gain[h].is_finite()) {
+                    let at = format!("{board} {line} hand {h}");
+                    assert!((w.gain[h] - other.gain[h]).abs() < 2e-3, "{at}: {} and {}", w.gain[h], other.gain[h]);
+                    assert!((w.gain[h] - (worth[w.target][h] - worth[w.base][h])).abs() < 2e-3, "{at}");
+                    for k in 0..super::NP {
+                        assert!((w.parts[h][k] - other.parts[h][k]).abs() < 5e-3, "{at} part {k}: {} and {}", w.parts[h][k], other.parts[h][k]);
+                    }
+                    // What is shown: the same to twice `PLAYS_WELL`, and the hand's own reasons wherever its own play is that good.
+                    assert!((shown.gain[h] - w.gain[h]).abs() < 2.0 * super::PLAYS_WELL * g.cfg.pot + 2e-3, "{at}: shown {}, by the best play {}", shown.gain[h], w.gain[h]);
+                    assert!((shown.parts[h].iter().sum::<f64>() - shown.gain[h]).abs() < 1e-3, "{at}");
+                    kept += usize::from(shown.parts[h] == own.parts[h]);
+                    checked += 1;
+                    moved += usize::from((w.gain[h] - own.gain[h]).abs() > 0.5);
+                }
+            }
+        }
+        assert!(checked > 1000 && moved > 20 && kept > 100, "{checked} hands, {moved} worth something else by their own play, {kept} shown by it");
     }
 
     /// Below a turn that breaks a suit swap of the flop, the isomorphic tree's split is the full tree's: the hands the
@@ -726,7 +841,7 @@ mod tests {
             _ => unreachable!(),
         };
         let groups: Vec<u16> = (0..g.t.hands[1 - p].len()).map(|j| (j % 3) as u16).collect();
-        let w = g.why(line, Some(base), Some(target), &groups).unwrap();
+        let w = g.why_of_own_play(line, Some(base), Some(target), &groups).unwrap();
         let toks = g.children_at(line).unwrap();
         let (ev_b, _) = g.node_hand_evs(&format!("{line}:{}", toks[base]), p).unwrap();
         let (ev_t, _) = g.node_hand_evs(&format!("{line}:{}", toks[target]), p).unwrap();

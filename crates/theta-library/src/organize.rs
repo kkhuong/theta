@@ -14,7 +14,6 @@ use crate::ranges::{parse_ranges, save_ranges, RangeFolder, SavedRange};
 use crate::structure::{
     parse_structures, sanitize_name, save_structures, StructureFolder, TournamentStructure,
 };
-use theta_preflop::compat;
 
 /// A folder of either library.
 pub trait Folder: Sized + Clone {
@@ -32,9 +31,10 @@ pub trait Folder: Sized + Clone {
     /// `setName(String)`.
     fn rename(&mut self, name: &str);
     fn rename_item(item: &mut Self::Item, name: &str);
-    /// HRC's copy constructors, which the moves go through.
-    fn copy(&self) -> Result<Self, String>;
-    fn copy_item(item: &Self::Item) -> Result<Self::Item, String>;
+    /// What a library of this kind is called, the list a folder of it has, and the names its items have.
+    const KIND: &'static str;
+    const LIST: &'static str;
+    const ITEM: &'static [&'static str];
     fn parse(text: &str) -> Result<Self, String>;
     fn text(&self) -> String;
     /// Items in this folder and below.
@@ -75,12 +75,9 @@ impl Folder for RangeFolder {
     fn rename_item(item: &mut SavedRange, name: &str) {
         item.name = Some(name.to_string());
     }
-    fn copy(&self) -> Result<Self, String> {
-        Ok(self.copy_without_empty())
-    }
-    fn copy_item(item: &SavedRange) -> Result<SavedRange, String> {
-        Ok(item.clone())
-    }
+    const KIND: &'static str = "ranges";
+    const LIST: &'static str = "ranges";
+    const ITEM: &'static [&'static str] = &["name", "range"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_ranges(text)
     }
@@ -121,30 +118,9 @@ impl Folder for StructureFolder {
     fn rename_item(item: &mut TournamentStructure, name: &str) {
         item.set_name(name);
     }
-    fn copy(&self) -> Result<Self, String> {
-        Ok(StructureFolder {
-            raw_name: self.raw_name.clone(),
-            folders: self
-                .folders
-                .iter()
-                .map(Folder::copy)
-                .collect::<Result<_, _>>()?,
-            structures: self
-                .structures
-                .iter()
-                .map(Self::copy_item)
-                .collect::<Result<_, _>>()?,
-        })
-    }
-    /// `TournamentStructure(TournamentStructure)`: the name goes through `getName`, which cleans it.
-    fn copy_item(item: &TournamentStructure) -> Result<TournamentStructure, String> {
-        let mut copy = item.clone();
-        copy.raw_name = Some(
-            item.name()
-                .ok_or("a structure without a name cannot be copied (HRC fails there)")?,
-        );
-        Ok(copy)
-    }
+    const KIND: &'static str = "structures";
+    const LIST: &'static str = "structures";
+    const ITEM: &'static [&'static str] = &["name", "bountyType", "bounty", "progressiveFactor", "chips", "prizes"];
     fn parse(text: &str) -> Result<Self, String> {
         parse_structures(text)
     }
@@ -236,30 +212,20 @@ fn current_folder(selected: Option<&Address>) -> Vec<usize> {
 }
 
 /// "New Category". Ranges: a folder at the end of the current folder.
-/// Structures (`at_start_for_item`): at the end of a selected folder, but
-/// at the start of the folder of a selected structure in HRC mode
-/// ([`compat`]): `NewfolderHandler` looks for the structure among the
-/// folders (`indexOf` gives -1, plus one). Otherwise at the end there too.
+/// Structures: the same, whether a folder or a structure is selected.
 pub fn new_folder<F: Folder>(
     root: &mut F,
     selected: Option<&Address>,
     name: &str,
-    at_start_for_item: bool,
 ) -> Result<Address, String> {
     if let Some(selected) = selected {
         check(root, selected)?;
     }
     let path = current_folder(selected);
     let parent = folder_at(root, &path)?;
-    let index = if at_start_for_item && selected.is_some_and(|s| s.item.is_some()) && compat::hrc()
-    {
-        0
-    } else {
-        parent.folders().len()
-    };
-    parent.folders_mut().insert(index, F::named(name));
     let mut folders = path;
-    folders.push(index);
+    folders.push(parent.folders().len());
+    parent.folders_mut().push(F::named(name));
     Ok(Address {
         folders,
         item: None,
@@ -383,40 +349,10 @@ fn name_of<'a, F: Folder>(
     })
 }
 
-/// A node taken out of the tree.
+/// A node on its way to its new place.
 enum Node<F: Folder> {
     Item(F::Item),
     Folder(F),
-}
-
-/// Takes the marks off the nodes inside `folder`; each marked node is
-/// kept, under its own name, in `detached`.
-fn unmark<F: Folder>(
-    folder: &mut F,
-    marked: &[(String, Option<String>)],
-    detached: &mut Vec<(String, Node<F>)>,
-) {
-    let original = |name: &Option<String>| {
-        marked
-            .iter()
-            .find(|(t, _)| Some(t.as_str()) == name.as_deref())
-            .cloned()
-    };
-    for i in 0..folder.items().len() {
-        let name = F::item_raw_name(&mut folder.items_mut()[i]);
-        if let Some((token, own)) = original(name) {
-            *name = own;
-            detached.push((token, Node::Item(folder.items()[i].clone())));
-        }
-    }
-    for i in 0..folder.folders().len() {
-        unmark(&mut folder.folders_mut()[i], marked, detached);
-        let name = folder.folders_mut()[i].raw_name();
-        if let Some((token, own)) = original(name) {
-            *name = own;
-            detached.push((token, Node::Folder(folder.folders()[i].clone())));
-        }
-    }
 }
 
 fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
@@ -436,9 +372,7 @@ fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
 }
 
 /// Drag and drop (`aL.performDrop`, `ej.performDrop`): each node of the
-/// selection in turn is copied to its new place (HRC's copy constructors:
-/// a copied range folder loses its ranges without text, a copied structure
-/// has its name cleaned) and the original removed.
+/// selection in turn goes to its new place as it is.
 ///
 /// * an item on a folder: to the end of that folder; before or after a
 ///   folder: to the end of the folder above it;
@@ -448,14 +382,8 @@ fn remove_at<F: Folder>(root: &mut F, address: &Address) -> Result<(), String> {
 ///   in the folder above.
 ///
 /// A folder is not moved into itself or below itself; such a folder is
-/// skipped. A range or structure dropped on itself is replaced by its copy. A node selected together with a
-/// folder above it is copied a second time, as in HRC (the folder's copy
-/// has one, and the node itself is dropped once more). Returns how many
-/// nodes were dropped.
-///
-/// Outside HRC mode ([`compat`]) the nodes move as they are (no range is
-/// dropped, no name cleaned), and a node selected together with a folder
-/// above it moves with that folder only.
+/// skipped. A node selected together with a folder above it moves with that folder only.
+/// Returns how many nodes were dropped.
 pub fn move_nodes<F: Folder>(
     root: &mut F,
     selection: &[Address],
@@ -472,26 +400,13 @@ pub fn move_nodes<F: Folder>(
         return Err("nothing can be put before or after the root".into());
     }
     if target.item.is_some() && selection[..selection.len().saturating_sub(1)].contains(target) {
-        // HRC replaces the target by its copy and then fails on the next node (a NullPointerException
-        // half way through the drop).
         return Err("the node dropped on is part of the selection and not its last node".into());
     }
-    // Outside HRC mode a node inside a selected folder goes with the folder, not once more by itself.
-    let kept: Vec<Address>;
-    let selection = if compat::hrc() {
+    // A node inside a selected folder goes with the folder.
+    let inside = |a: &Address| {
         selection
-    } else {
-        let inside = |a: &Address| {
-            selection.iter().any(|f| {
-                f.item.is_none()
-                    && f != a
-                    && a.folders.len() >= f.folders.len()
-                    && a.folders.starts_with(&f.folders)
-                    && !f.is_root()
-            })
-        };
-        kept = selection.iter().filter(|a| !inside(a)).cloned().collect();
-        &kept[..]
+            .iter()
+            .any(|f| f.item.is_none() && f != a && a.folders.starts_with(&f.folders))
     };
     // Positions change with every move: the nodes are marked by name and found again.
     let mut marked: Vec<(String, Option<String>)> = Vec::new();
@@ -507,6 +422,7 @@ pub fn move_nodes<F: Folder>(
     let target_mark = mark(root, target)?;
     let marks: Vec<String> = selection
         .iter()
+        .filter(|a| !inside(a))
         .map(|a| mark(root, a))
         .collect::<Result<_, _>>()?;
     let own_name = |token: &str| {
@@ -515,34 +431,24 @@ pub fn move_nodes<F: Folder>(
             .find(|(t, _)| t == token)
             .and_then(|(_, n)| n.clone())
     };
-    let mut detached: Vec<(String, Node<F>)> = Vec::new();
     let mut moved = 0;
-    let mut result = Ok(());
     for token in &marks {
-        let from = find(root, token, &mut Vec::new());
-        // The node under its own name: from the tree, or one that left the tree inside a folder moved before.
-        let mut node = match &from {
-            Some(address) => {
-                let folder = folder_at(root, &address.folders)?;
-                match address.item {
-                    Some(i) => Node::Item(folder.items()[i].clone()),
-                    None => Node::Folder(folder.clone()),
-                }
-            }
-            None => match detached.iter().position(|(t, _)| t == token) {
-                Some(i) => detached.remove(i).1,
-                None => continue,
-            },
+        // A node given twice has moved the first time.
+        let Some(from) = find(root, token, &mut Vec::new()) else {
+            continue;
+        };
+        let folder = folder_at(root, &from.folders)?;
+        let node = match from.item {
+            Some(i) => Node::Item(folder.items()[i].clone()),
+            None => Node::Folder(folder.clone()),
         };
         let Some(to) = find(root, &target_mark, &mut Vec::new()) else {
             continue;
         };
         let is_item = matches!(node, Node::Item(_));
-        if let (Node::Folder(_), Some(from)) = (&node, &from) {
-            if to.folders.starts_with(&from.folders) {
-                // Into itself or below itself.
-                continue;
-            }
+        if !is_item && to.folders.starts_with(&from.folders) {
+            // Into itself or below itself.
+            continue;
         }
         // The place: a folder, and an index among its items or folders (`None`: at the end).
         let (into, index): (Vec<usize>, Option<usize>) = match (is_item, to.item, position) {
@@ -560,45 +466,21 @@ pub fn move_nodes<F: Folder>(
                 (to.parent().folders, Some(to.folders[to.folders.len() - 1]))
             }
         };
-        // The original gets another mark, so that it is found after the copy is in.
+        // The original gets another mark, so that it is found after the node is at its new place.
         let dead = format!("{token}-original");
-        if let Some(address) = &from {
-            *name_of(root, address)? = Some(dead.clone());
-        }
-        let step = (|| -> Result<(), String> {
-            match &mut node {
-                Node::Item(item) => {
-                    *F::item_raw_name(item) = own_name(token);
-                    let copy = if compat::hrc() {
-                        F::copy_item(item)?
-                    } else {
-                        item.clone()
-                    };
-                    let folder = folder_at(root, &into)?;
-                    let at = index.unwrap_or(folder.items().len());
-                    folder.items_mut().insert(at, copy);
-                }
-                Node::Folder(folder) => {
-                    *folder.raw_name() = own_name(token);
-                    unmark(folder, &marked, &mut detached);
-                    let copy = if compat::hrc() {
-                        folder.copy()?
-                    } else {
-                        folder.clone()
-                    };
-                    let parent = folder_at(root, &into)?;
-                    let at = index.unwrap_or(parent.folders().len());
-                    parent.folders_mut().insert(at, copy);
-                }
+        *name_of(root, &from)? = Some(dead.clone());
+        let parent = folder_at(root, &into)?;
+        match node {
+            Node::Item(mut item) => {
+                *F::item_raw_name(&mut item) = own_name(token);
+                let at = index.unwrap_or(parent.items().len());
+                parent.items_mut().insert(at, item);
             }
-            Ok(())
-        })();
-        if let Err(e) = step {
-            if let Some(address) = find(root, &dead, &mut Vec::new()) {
-                *name_of(root, &address)? = own_name(token);
+            Node::Folder(mut folder) => {
+                *folder.raw_name() = own_name(token);
+                let at = index.unwrap_or(parent.folders().len());
+                parent.folders_mut().insert(at, folder);
             }
-            result = Err(e);
-            break;
         }
         if let Some(gone) = find(root, &dead, &mut Vec::new()) {
             remove_at(root, &gone)?;
@@ -611,7 +493,7 @@ pub fn move_nodes<F: Folder>(
             *name_of(root, &found)? = name.clone();
         }
     }
-    result.map(|()| moved)
+    Ok(moved)
 }
 
 /// The folder a selection becomes on HRC's clipboard and in an export
@@ -674,14 +556,10 @@ pub fn paste<F: Folder>(
 }
 
 /// "Import Ranges" (`aX`): the file's folder is added to the root as it is.
-/// HRC's message speaks of a category "Custom/Imported", and its code means
-/// to call a nameless folder "Imported", but compares the name with `==`,
-/// which is never true for a name read from a file. Outside HRC mode
-/// ([`compat`]) a folder without a name or with an empty one is called
-/// "Imported", as intended.
+/// One without a name or with an empty one is called "Imported".
 pub fn import_ranges(root: &mut RangeFolder, text: &str) -> Result<usize, String> {
     let mut imported = parse_ranges(text)?;
-    if !compat::hrc() && imported.name.as_deref().is_none_or(str::is_empty) {
+    if imported.name.as_deref().is_none_or(str::is_empty) {
         imported.name = Some("Imported".into());
     }
     let count = imported.ranges_count();
@@ -693,65 +571,56 @@ pub fn import_ranges(root: &mut RangeFolder, text: &str) -> Result<usize, String
 /// dialog, in order. A file whose folder is called `/` or `Custom` becomes
 /// the folder "Imported", or is emptied into an existing one; any other
 /// folder goes into "Imported" whole.
-///
-/// In HRC mode ([`compat`]), as in HRC, the folder searched for "Imported"
-/// is not reset between files: once one is found, the next file looks for
-/// "Imported" inside it. Otherwise every file starts from the library's root.
 pub fn import_structures(root: &mut StructureFolder, texts: &[String]) -> Result<usize, String> {
     let files: Vec<StructureFolder> = texts
         .iter()
         .map(|t| parse_structures(t))
         .collect::<Result<_, _>>()?;
-    let mut at: Vec<usize> = Vec::new();
     let mut count = 0;
-    for mut file in files {
-        if !compat::hrc() {
-            at.clear();
-        }
-        let total = file.structure_count();
-        let plain = matches!(file.name().as_deref(), Some("/") | Some("Custom"));
+    for file in files {
+        count += file.structure_count();
         if file.raw_name.is_none() {
             return Err("a file's folder has no name (HRC fails there)".into());
         }
-        let here = folder_at(root, &at)?;
-        if here.folders.iter().any(|f| f.raw_name.is_none()) {
+        if root.folders.iter().any(|f| f.raw_name.is_none()) {
             return Err("a folder of the library has no name (HRC fails there)".into());
         }
-        let found = here
-            .folders
-            .iter()
-            .position(|f| f.name().as_deref() == Some("Imported"));
-        match found {
-            None if !plain => {
-                let wrapper = StructureFolder {
-                    raw_name: Some("Imported".into()),
-                    folders: vec![file],
-                    structures: Vec::new(),
-                };
-                here.folders.push(Folder::copy(&wrapper)?);
-            }
-            None => {
-                file.raw_name = Some(sanitize_name("Imported"));
-                here.folders.push(Folder::copy(&file)?);
-            }
-            Some(i) => {
-                at.push(i);
-                let imported = &mut here.folders[i];
-                if plain {
-                    for s in &file.structures {
-                        imported.structures.push(StructureFolder::copy_item(s)?);
-                    }
-                    for f in &file.folders {
-                        imported.folders.push(Folder::copy(f)?);
-                    }
-                } else {
-                    imported.folders.push(Folder::copy(&file)?);
-                }
-            }
+        let plain = matches!(file.name().as_deref(), Some("/") | Some("Custom"));
+        let mut file = filed(file)?;
+        let named = |f: &StructureFolder| f.name().as_deref() == Some("Imported");
+        if !root.folders.iter().any(named) {
+            root.folders.push(StructureFolder::new("Imported"));
         }
-        count += total;
+        let imported = root
+            .folders
+            .iter_mut()
+            .find(|f| named(f))
+            .expect("there or just added");
+        if plain {
+            imported.structures.append(&mut file.structures);
+            imported.folders.append(&mut file.folders);
+        } else {
+            imported.folders.push(file);
+        }
     }
     Ok(count)
+}
+
+/// An imported folder with every structure in it and below as a library files it.
+fn filed(folder: StructureFolder) -> Result<StructureFolder, String> {
+    Ok(StructureFolder {
+        structures: folder
+            .structures
+            .iter()
+            .map(TournamentStructure::filed)
+            .collect::<Result<_, _>>()?,
+        folders: folder
+            .folders
+            .into_iter()
+            .map(filed)
+            .collect::<Result<_, _>>()?,
+        ..folder
+    })
 }
 
 /// What "Export" writes for a selection. Ranges (`aY`): several nodes go
@@ -825,7 +694,7 @@ mod tests {
     fn organise() {
         let mut lib = library();
         assert_eq!(names(&lib), "[top|6max[UTG,empty,BU|deep[x|]],HU[SB|]]");
-        new_folder(&mut lib, Some(&a("1")), "New Category", false).unwrap();
+        new_folder(&mut lib, Some(&a("1")), "New Category").unwrap();
         rename(&mut lib, &a("1.0"), "limps").unwrap();
         rename(&mut lib, &a("0#0"), "UTG open").unwrap();
         assert_eq!(
@@ -843,7 +712,7 @@ mod tests {
             names(&lib),
             "[|6max[UTG open,empty|deep[x|]],HU[SB|limps[top,BU|]]]"
         );
-        // A folder moved loses its ranges without text; it cannot go below itself.
+        // A folder moves with all it has; it cannot go below itself.
         assert_eq!(
             move_nodes(&mut lib, &[a("0")], &a("0.0"), Position::On).unwrap(),
             0
@@ -854,16 +723,16 @@ mod tests {
         );
         assert_eq!(
             names(&lib),
-            "[|HU[SB|limps[top,BU|]],6max[UTG open|deep[x|]]]"
+            "[|HU[SB|limps[top,BU|]],6max[UTG open,empty|deep[x|]]]"
         );
         assert_eq!(delete(&mut lib, &[a("0.0#0"), a("1.0"), a("")]).unwrap(), 2);
-        assert_eq!(names(&lib), "[|HU[SB|limps[BU|]],6max[UTG open|]]");
+        assert_eq!(names(&lib), "[|HU[SB|limps[BU|]],6max[UTG open,empty|]]");
         // Copy and paste, export and import.
         let text = copy_text(&mut lib, &[a("0#0"), a("1")], false).unwrap();
-        assert_eq!(paste(&mut lib, Some(&a("0.0")), &text).unwrap(), 2);
+        assert_eq!(paste(&mut lib, Some(&a("0.0")), &text).unwrap(), 3);
         assert_eq!(
             names(&lib),
-            "[|HU[SB|limps[BU,SB|6max[UTG open|]]],6max[UTG open|]]"
+            "[|HU[SB|limps[BU,SB|6max[UTG open,empty|]]],6max[UTG open,empty|]]"
         );
         let exported = export(&mut lib, &[a("1#0")], None, false).unwrap();
         assert_eq!(names(&exported), "[UTG open|]");
@@ -894,9 +763,9 @@ mod tests {
             ),
             (Some("Imported"), 2, 1)
         );
-        // Copies have their names cleaned.
+        // Imported structures are stored under the names they are shown by.
         assert_eq!(imported.structures[1].raw_name.as_deref(), Some("A USD"));
-        let at = new_folder(&mut lib, Some(&a("0#1")), "New Category", true).unwrap();
-        assert_eq!(at, a("0.0"));
+        let at = new_folder(&mut lib, Some(&a("0#1")), "New Category").unwrap();
+        assert_eq!(at, a("0.1"));
     }
 }

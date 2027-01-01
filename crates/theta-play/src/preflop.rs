@@ -8,6 +8,7 @@
 //! A human size that is not in the blueprint is mapped to the nearest one (log of the raise-to
 //! ratio); theta's own raises are scaled back to the table (`translate`).
 
+use theta_runtime::error::Error;
 use crate::rules::{Move, Structure, Table};
 use crate::session::THETA;
 use crate::solve;
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
-use theta_preflop::play_matrix::{MGame, Matrix};
+use crate::matrix::{MGame, Matrix};
 use theta_runtime::gains::{Reached, Rule};
 use theta_runtime::registry::{self, Limits, Registry};
 
@@ -81,10 +82,9 @@ fn build(s: &Structure) -> (Table, StreetTree, MGame) {
     let mut w = vec![0.0f32; n * n];
     let mut e = vec![0.0f32; n * n];
     // The process's mode (theta-play is a service, an edge that turns it into the engine's option).
-    let compat = theta_runtime::compat::mode();
     for h in 0..n {
         for v in 0..n {
-            let m = theta_preflop::preflop::matchup(h, v, compat);
+            let m = theta_preflop::preflop::matchup(h, v);
             w[h * n + v] = m.frequency() as f32;
             e[h * n + v] = m.equity().unwrap_or(0.5) as f32;
         }
@@ -122,7 +122,7 @@ fn memory() -> &'static Blueprints {
 /// breaks down.
 ///
 /// Each rule has its own: the strategies of one are the start of every range after the flop.
-pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, String> {
+pub fn blueprint(s: &Structure, rule: Rule) -> Result<Arc<Blueprint>, Error> {
     let k = key(s, rule);
     let mem = memory();
     if let Some(b) = mem.get(&k) {

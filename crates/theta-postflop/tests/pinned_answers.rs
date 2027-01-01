@@ -234,7 +234,7 @@ struct Pays {
 }
 
 impl EndValue for Pays {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, theta_runtime::error::Error> {
         let mut s: Vec<f64> = end.stacks.iter().map(|&s| s as f64 / self.chip as f64).collect();
         if self.icm {
             let n = s.len();

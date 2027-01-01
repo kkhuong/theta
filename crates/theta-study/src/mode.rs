@@ -25,6 +25,8 @@
 //! [`describe`] adds what every mode call returns: `mode` and `accuracy` (the exploitability reached, as a share
 //! of the pot, and a sentence for people).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use theta_runtime::gains::Rule;
 use theta_runtime::choice::{self, Choice};
 use crate::spots::{Run, Simplified, StoppedBy};
@@ -70,9 +72,9 @@ pub fn default_max_iterations(cards: usize) -> u64 {
     }
 }
 
-/// The number of cards of a board as a call writes it ("Kh7d2c", "Kh 7d 2c").
+/// The number of cards of a board as a call writes it. (0: it is no board, which whoever reads its cards says.)
 pub fn board_cards(board: &str) -> usize {
-    board.split_whitespace().collect::<String>().len() / 2
+    theta_postflop::cards::parse_board(board).map_or(0, |cards| cards.len())
 }
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
@@ -105,8 +107,8 @@ impl Choice for Mode {
         Mode::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("mode \"{}\": fast or default", Self::tidy(word))
+    fn unknown(word: &str) -> Error {
+        err!("mode \"{}\": fast or default", Self::tidy(word))
     }
 
     fn tidy(word: &str) -> std::borrow::Cow<'_, str> {
@@ -143,7 +145,7 @@ impl Mode {
     }
 
     pub fn parse(text: &str) -> Result<Mode, String> {
-        Choice::read(text)
+        Choice::read(text).map_err(String::from)
     }
 
     /// The mode a call names (`"mode"`), if the operation takes one and the call names it.

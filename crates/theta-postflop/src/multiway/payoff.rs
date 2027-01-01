@@ -4,7 +4,7 @@
 //!
 //! Each terminal is a pair (postflop investment per player, who folded). For every weak order of the
 //! players still in (who beats whom, ties included) the pots are distributed exactly as theta-preflop's
-//! `betting::end_state` does outside HRC mode: the uncalled part of the largest investment goes back
+//! `betting::end_state` does: the uncalled part of the largest investment goes back
 //! first, side pots are built from the amounts invested, each pot is raked separately with the per-hand
 //! cap shared between them (so the total rake is fraction x the contested pot, at most the cap, up to
 //! rounding), and what a pot does not divide into goes a unit each to the tied winners, the first to act first
@@ -14,6 +14,8 @@
 //! The resulting [`HandEnd`] (final stacks of the whole table and who busted whom) is valued once per
 //! distinct state by the [`EndValue`].
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::multiway::tree::EndKey;
 use std::sync::Arc;
 
@@ -32,7 +34,7 @@ pub struct HandEnd {
 
 /// The value of a hand's end for every seat of the table (chips for chip EV, $ for ICM and the other models).
 pub trait EndValue: Send + Sync {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String>;
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error>;
     /// Chip EV (the separable showdown evaluators apply).
     fn chip_ev(&self) -> bool;
 }
@@ -61,10 +63,10 @@ pub struct Before {
 impl Before {
     /// `put_in` and `behind`: by player, what each put into `pot` before the board that others had to match, and has left; `folded`: the same of each
     /// player who folded. What else is in the pot (an ante the big blind paid for the table, calls of a folded player nobody told of) is the main pot's.
-    pub fn of(put_in: &[i64], folded: &[i64], behind: &[i64], pot: i64) -> Result<Before, String> {
+    pub fn of(put_in: &[i64], folded: &[i64], behind: &[i64], pot: i64) -> Result<Before, Error> {
         let n = behind.len();
         if put_in.len() != n {
-            return Err(format!("what {} players put in before the board, for {n} players", put_in.len()));
+            return Err(err!("what {} players put in before the board, for {n} players", put_in.len()));
         }
         let top = put_in.iter().copied().max().unwrap_or(0);
         let level: Vec<i64> = put_in.iter().zip(behind).map(|(&x, &b)| if b == 0 { x } else { top }).collect();
@@ -78,7 +80,7 @@ impl Before {
         let left = before.main(pot);
         let lowest = before.level.iter().copied().min().unwrap_or(0);
         if left < -Before::slack(pot, n) || left + (0..n).map(|p| before.within(p, 0, 0, lowest)).sum::<i64>() + before.of_folded(0, lowest).0 < 0 {
-            return Err(format!("the players put in more before the board than is in the pot: {} and {pot}, in parts of a chip", pot - left));
+            return Err(err!("the players put in more before the board than is in the pot: {} and {pot}, in parts of a chip", pot - left));
         }
         Ok(before)
     }
@@ -163,7 +165,7 @@ impl PayoffModel {
     /// caller's chips: `chip` units each, [`super::tree::TreeConfig::chip`]), and under any other valuation the player's lowest value when the hand is checked down (they
     /// win nothing). One rule for every model, whatever a value holds (bounties, prizes already locked up, later hands).
     /// `before`: who can win which part of the pot (default: everybody all of it).
-    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, before: Before, rake: Option<RakeRule>, chip: i64) -> Result<PayoffModel, String> {
+    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, before: Before, rake: Option<RakeRule>, chip: i64) -> Result<PayoffModel, Error> {
         let n = seat.len();
         let mut model = PayoffModel { value, seat, behind, pot, before, rake, baseline: vec![0.0; n] };
         if model.value.chip_ev() {
@@ -178,7 +180,7 @@ impl PayoffModel {
             }
         })?;
         if let Some(p) = low.iter().position(|x| !x.is_finite()) {
-            return Err(format!("player {p}'s equity is not a number"));
+            return Err(err!("player {p}'s equity is not a number"));
         }
         model.baseline = low;
         Ok(model)
@@ -289,7 +291,7 @@ impl PayoffModel {
 
     /// Value of each hand player (minus baseline) for every weak-order code: `[code * n + player]`.
     /// Codes that cannot occur hold 0.
-    pub fn table(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>) -> Result<Vec<f32>, String> {
+    pub fn table(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>) -> Result<Vec<f32>, Error> {
         let n = self.seat.len();
         let mut out = vec![0f32; codes(n) * n];
         self.each_order(key, cache, &mut |code, vals| {
@@ -304,7 +306,7 @@ impl PayoffModel {
     }
 
     /// `f(code, every seat's value)` for each weak order of the players still in at `key`, in f64.
-    fn each_order(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>, f: &mut dyn FnMut(usize, &[f64])) -> Result<(), String> {
+    fn each_order(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>, f: &mut dyn FnMut(usize, &[f64])) -> Result<(), Error> {
         let n = self.seat.len();
         let active: Vec<usize> = (0..n).filter(|&p| !key.folded[p]).collect();
         let m = active.len();
@@ -356,7 +358,7 @@ impl PayoffModel {
 
     /// Sum of all seats' values (plus baselines) at one end: chip EV = chips in play minus rake;
     /// ICM = prize pool (+ bounties).
-    pub fn total_value(&self, key: &EndKey, strength: &[Option<u32>]) -> Result<f64, String> {
+    pub fn total_value(&self, key: &EndKey, strength: &[Option<u32>]) -> Result<f64, Error> {
         let (end, _) = self.end_state(key, strength);
         Ok(self.value.value(&end)?.iter().sum())
     }
@@ -369,7 +371,7 @@ mod tests {
     /// A valuation that pays every seat the number of players who did not fold.
     struct Contestants;
     impl EndValue for Contestants {
-        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
             Ok(vec![end.contestants as f64; end.stacks.len()])
         }
         fn chip_ev(&self) -> bool {
@@ -440,7 +442,7 @@ mod tests {
         for (put_in, behind) in [([12, 6, 12], [50, 1, 50]), ([10, 10, 10], [50, 0, 50]), ([5, 10, 10], [50, 0, 50])] {
             assert_eq!(Before::of(&put_in, &[], &behind, 31).unwrap(), Before::default(), "{put_in:?} {behind:?}");
         }
-        assert!(Before::of(&[12, 6, 12], &[], &[50, 0, 50], 20).unwrap_err().contains("more before the board"));
+        assert!(Before::of(&[12, 6, 12], &[], &[50, 0, 50], 20).unwrap_err().to_string().contains("more before the board"));
         assert!(Before::of(&[-1, 6, 12], &[], &[50, 0, 50], 20).is_err());
     }
 

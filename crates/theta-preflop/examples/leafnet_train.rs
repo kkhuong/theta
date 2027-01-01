@@ -88,9 +88,9 @@ fn spot_rows(l: &serde_json::Value, holdout: bool, o: &RowOpts) -> (Vec<Row>, us
         let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
         let mut xs = if o.tour {
             let tf = tour_features(l);
-            rows_tour(&ranges[p], &ranges[1 - p], spr, p == 0, [tf[p], tf[1 - p]], theta_preflop::compat::mode())
+            rows_tour(&ranges[p], &ranges[1 - p], spr, p == 0, [tf[p], tf[1 - p]])
         } else {
-            rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode())
+            rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat)
         };
         if !o.icm && !o.tour {
             xs.iter_mut().for_each(|x| x.truncate(INPUTS));

@@ -23,6 +23,8 @@
 //! The server reads the public version file by itself only after [`start_checking`]: a
 //! server that a test or another program starts makes no request to anywhere.
 
+use theta_runtime::err;
+use theta_runtime::error::{Context, Error};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -58,8 +60,6 @@ struct Shared {
     checked: bool,
     phase: Option<Phase>,
     restart: Option<Arc<Restart>>,
-    /// Jobs started through `/api/jobs`: those still running are calculations a restart stops.
-    jobs: Vec<u64>,
 }
 
 fn shared() -> MutexGuard<'static, Shared> {
@@ -104,7 +104,7 @@ pub fn set_updater(updater: Updater) {
 /// After an update, also builds the workspace of another `Cargo.toml` of this copy (a path
 /// from its root): the desktop shell is not a member of the main workspace. Returns the
 /// copy's root.
-pub fn also_build(manifest: &str) -> Result<PathBuf, String> {
+pub fn also_build(manifest: &str) -> Result<PathBuf, Error> {
     let mut updater = theta_update::updater()?;
     let root = updater.root.clone();
     let manifest = root.join(manifest);
@@ -116,7 +116,7 @@ pub fn also_build(manifest: &str) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn updater() -> Result<Arc<Updater>, String> {
+fn updater() -> Result<Arc<Updater>, Error> {
     let mut shared = shared();
     if shared.updater.is_none() {
         shared.updater = Some(Arc::new(theta_update::updater()?));
@@ -173,7 +173,7 @@ pub fn check_now() {
             shared.error = None;
         }
         // Offline, GitHub unreachable: the banner says nothing, the command says why.
-        Err(error) => shared.error = Some(error),
+        Err(error) => shared.error = Some(error.to_string()),
     }
 }
 
@@ -185,48 +185,17 @@ struct Apply {
     force: bool,
 }
 
-fn apply_args(body: &[u8]) -> Result<Apply, String> {
+fn apply_args(body: &[u8]) -> Result<Apply, Error> {
     if body.trim_ascii().is_empty() {
         return Ok(Apply::default());
     }
-    theta_runtime::words::body(body).map_err(|e| format!("expected {{\"force\": true}}: {e}"))
+    theta_runtime::words::body(body).context("expected {\"force\": true}")
 }
 
-/// A job was started through `/api/jobs`.
-pub fn note_job(id: u64) {
-    let mut shared = shared();
-    shared.jobs.retain(|id| theta_api::control::running(*id));
-    shared.jobs.push(id);
-}
-
-/// Operations answered while the client waits (`POST /api/<operation>`: the app runs nash, load, convert and the
-/// like this way). The guard counts one while it lives.
-static WAITED_ON: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// One operation a client is waiting for (see [`running`]); dropped when it is answered or panics.
-pub struct Calculating(());
-
-impl Calculating {
-    pub fn start() -> Calculating {
-        WAITED_ON.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Calculating(())
-    }
-}
-
-impl Drop for Calculating {
-    fn drop(&mut self) {
-        WAITED_ON.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-    }
-}
-
-/// Calculations a restart would stop: running jobs, operations a client is waiting for (they were not counted, so
-/// an update restarted the server in the middle of a solve the app had asked for), and live sessions that are
-/// iterating.
+/// Calculations a restart would stop: jobs, operations a client is waiting for (the app runs nash, load, convert and the
+/// like this way) and live sessions that are iterating.
 fn running() -> usize {
-    let waited_on = WAITED_ON.load(std::sync::atomic::Ordering::SeqCst);
-    let jobs: Vec<u64> = shared().jobs.clone();
-    let jobs = jobs.into_iter().filter(|id| theta_api::control::running(*id)).count();
-    jobs + theta_api::live::working() + waited_on
+    theta_api::control::running() + theta_api::live::working()
 }
 
 pub fn status() -> Value {
@@ -261,7 +230,7 @@ pub fn status() -> Value {
         Phase::Updated => value["state"] = json!("updated"),
         Phase::Failed(failed) => {
             value["state"] = json!("failed");
-            value["why"] = json!(failed.message);
+            value["why"] = json!(failed.error.to_string());
             value["recover"] = json!(failed.recover);
         }
     }
@@ -288,6 +257,7 @@ fn run_update(updater: Arc<Updater>) {
                     shared().last = Some(status);
                 }
             }
+            failed.error.log();
             set_phase(Phase::Failed(failed));
         }
         Ok(_) => {
@@ -303,7 +273,7 @@ fn run_update(updater: Arc<Updater>) {
                     std::thread::sleep(RESTART_AFTER);
                     let why = restart();
                     set_phase(Phase::Failed(Failed {
-                        message: format!(
+                        error: err!(
                             "The update is built, but the program couldn't restart itself: {why}"
                         ),
                         pulled: true,
@@ -335,11 +305,11 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
         "apply" if method == "POST" => {
             let force = match apply_args(body) {
                 Ok(Apply { force }) => force,
-                Err(error) => return Answer::Json(400, json!({"error": error})),
+                Err(error) => return Answer::Json(400, error.json()),
             };
             let updater = match updater() {
                 Ok(updater) => updater,
-                Err(error) => return Answer::Json(500, json!({"error": error})),
+                Err(error) => return Answer::Json(500, error.json()),
             };
             if updater.manual {
                 let instructions = theta_update::updater::manual_instructions(&updater.root);
@@ -370,9 +340,7 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
                 .name("theta-update".into())
                 .spawn(move || run_update(updater));
             if let Err(error) = spawned {
-                set_phase(Phase::Failed(Failed::from(format!(
-                    "The update could not be started: {error}"
-                ))));
+                set_phase(Phase::Failed(Failed::from(Error::from(error).context("The update could not be started"))));
             }
             Answer::Json(202, status())
         }
@@ -440,7 +408,7 @@ pub fn restarted() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_args, running, update_rebuilds, Calculating};
+    use super::{apply_args, running, update_rebuilds};
 
     /// A misspelled `force` was no force, and a stopped update without a word why.
     #[test]
@@ -456,7 +424,7 @@ mod tests {
     #[test]
     fn an_operation_a_client_waits_for_is_running() {
         let before = running();
-        let calculating = Calculating::start();
+        let calculating = theta_api::control::Waited::new("nash", &serde_json::json!({}), &Default::default());
         assert_eq!(running(), before + 1);
         drop(calculating);
         assert_eq!(running(), before);

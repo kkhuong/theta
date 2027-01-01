@@ -4,6 +4,8 @@
 //! in, whether the chips are blinds of 0.5 and 1 with an ante of 0.125 or of 2,500 and 5,000. The caller's numbers stay doubles outside, and
 //! [`Amount::chips`] gives back the double that was typed (4.33, not 4.330000001). EVs, frequencies and prizes are no amounts.
 
+use crate::error::Error;
+use crate::err;
 use std::iter::Sum;
 use std::ops::{Add, AddAssign, Sub};
 
@@ -30,13 +32,13 @@ impl Amount {
     pub const ZERO: Amount = Amount(0);
 
     /// The nearest amount to `chips`; `what` it is, for the refusal of one that cannot be counted.
-    pub fn of(what: &str, chips: f64) -> Result<Amount, String> {
+    pub fn of(what: &str, chips: f64) -> Result<Amount, Error> {
         if !chips.is_finite() || chips.abs() > MOST_CHIPS {
-            return Err(format!("{what}: {chips} chips; at most {MOST_CHIPS:e} can be counted"));
+            return Err(err!("{what}: {chips} chips; at most {MOST_CHIPS:e} can be counted"));
         }
         let a = Amount::near(chips);
         if chips != 0.0 && a == Amount::ZERO {
-            return Err(format!("{what}: {chips} chips; the smallest amount is a millionth of a chip"));
+            return Err(err!("{what}: {chips} chips; the smallest amount is a millionth of a chip"));
         }
         Ok(a)
     }
@@ -182,7 +184,7 @@ mod tests {
     fn what_cannot_be_counted_is_refused() {
         for x in [f64::NAN, f64::INFINITY, 1.1e12, -1.1e12, 1e-8] {
             let e = Amount::of("stack", x).unwrap_err();
-            assert!(e.starts_with("stack: "), "{e}");
+            assert!(e.to_string().starts_with("stack: "), "{e}");
         }
         assert_eq!(Amount::near(1e300).chips(), MOST_CHIPS);
     }

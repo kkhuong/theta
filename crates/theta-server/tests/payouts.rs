@@ -3,6 +3,7 @@
 //! question written by hand as an API call; every pair of settings the form lets through is solved; what it stops, or
 //! greys out with a reason, the solver refuses or ignores. Skipped with a notice when node is missing.
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
@@ -19,15 +20,13 @@ fn node(args: &[&str]) -> Option<(String, String, bool)> {
 }
 
 fn cases() -> Option<Value> {
-    // As the app runs (a test process starts in HRC mode, which leaves out bunching that is only a default).
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let (out, err, ok) = node(&["--cases"])?;
     assert!(ok, "{err}");
     Some(serde_json::from_str(&out).unwrap())
 }
 
 /// The game values, the exploitability and the root's strategy; the solver's error otherwise.
-fn solve(args: &Value) -> Result<Value, String> {
+fn solve(args: &Value) -> Result<Value, Error> {
     let mut a = args.clone();
     // The answer on disk of an earlier run says nothing about this one; "use the saved answers" is the default anyway.
     a["cache"] = json!(false);

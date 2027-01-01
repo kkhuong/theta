@@ -1,5 +1,6 @@
 # The files that draw random numbers | the row of the list in docs/reference/saves.md, "Random numbers" (tests/seeds.rs).
 theta-preflop/src/mc.rs | Monte Carlo before the flop
+theta-preflop/src/mc/stretch.rs | Monte Carlo before the flop
 theta-preflop/src/mc/ranges.rs | Monte Carlo before the flop
 theta-preflop/src/mc/runouts.rs | Monte Carlo before the flop
 theta-preflop/src/mc/branch.rs | Monte Carlo below one decision

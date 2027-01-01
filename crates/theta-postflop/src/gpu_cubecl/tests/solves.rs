@@ -813,7 +813,7 @@ fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = li_game_with(board, true, levers, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters).unwrap();
+            crate::gpu_commands::in_commands(iters, |n| m.iterate(n)).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
@@ -912,7 +912,7 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = game16(board, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters).unwrap();
+            crate::gpu_commands::in_commands(iters, |n| m.iterate(n)).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
@@ -1057,7 +1057,7 @@ fn gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error() {
         run.iterate(5).unwrap();
         for back in [run.sync_strategy_sums(&mut g), run.write_back(&mut g), run.finish(&mut g)] {
             assert_eq!(back.is_err(), broken);
-            assert!(back.err().is_none_or(|e| e.contains("suit twins")));
+            assert!(back.err().is_none_or(|e| e.to_string().contains("suit twins")));
         }
     }
 }

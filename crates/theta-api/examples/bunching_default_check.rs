@@ -67,7 +67,6 @@ fn n(v: &Value) -> f64 {
 fn main() {
     let out = std::env::args().nth(1).expect("OUT.json");
     let only = std::env::args().nth(2).unwrap_or_default();
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let device = std::env::var("CHECK_DEVICE").unwrap_or("cpu".into());
     let mut rows = vec![];
     println!("| Spot | Iterations none / marginal | s per iteration | Counting once per flop, s | Exploitability % | OOP EV % pot | EV sum - pot, % pot | OOP EQR | WHY s |");

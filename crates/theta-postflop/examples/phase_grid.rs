@@ -9,6 +9,7 @@
 //! the check's numbers, after the first half of the iterations and at the end. No ante or blind is modelled: the pot is dead
 //! money at the root. Stacks are given behind, as multiples of the pot (2-way) or in bb with a 9 bb pot (3-way).
 
+use theta_runtime::error::Error;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -196,7 +197,7 @@ fn chips(end: &HandEnd) -> Vec<f64> {
 struct Value(bool);
 
 impl EndValue for Value {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         fn equity(stacks: &[f64], who: usize, pay: &[f64]) -> f64 {
             let (Some(first), true) = (pay.first(), stacks[who] > 0.0) else {
                 return 0.0;

@@ -20,6 +20,8 @@
 //! solve on a machine (or after the machine or theta's version changed). `THETA_TUNE=off`
 //! ignores the file and never measures (tests: `.cargo/config.toml`).
 
+use crate::error::{Context, Error};
+use crate::err;
 use crate::environment::{self as env, Row};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -118,7 +120,6 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("bunching method", "exact, separable and marginal bunching are different models"),
     ("16-bit storage, save precision", "16-bit regrets and strategies change the numbers (kernel_2026-12-14: exploitability 0.344 vs 0.282 % pot)"),
     ("abstraction (buckets)", "a coarser card abstraction is a different game"),
-    ("THETA_COMPAT", "HRC's quirks or the fixed behaviour"),
     ("isomorphic", "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"),
     ("memory_mb", "a resource limit, not a speed: it decides what may run"),
     ("solve cache", "on unless THETA_CACHE=off; a cache hit is not a speed option to measure"),
@@ -704,10 +705,10 @@ pub enum State {
 }
 
 /// Checks a tuning document against this machine and program.
-pub fn check(doc: &Value) -> Result<(), String> {
+pub fn check(doc: &Value) -> Result<(), Error> {
     let format = doc.get("format").and_then(Value::as_u64);
     if format != Some(FORMAT) && format != Some(FORMAT_2) {
-        return Err(format!("format {} (this theta reads {FORMAT} and {FORMAT_2})", doc.get("format").unwrap_or(&Value::Null)));
+        return Err(err!("format {} (this theta reads {FORMAT} and {FORMAT_2})", doc.get("format").unwrap_or(&Value::Null)));
     }
     if !doc.get("knobs").is_some_and(Value::is_object) {
         return Err("no knobs".into());
@@ -722,7 +723,7 @@ pub fn check(doc: &Value) -> Result<(), String> {
     let there = doc.get("fingerprint").ok_or("no fingerprint")?;
     for key in COMPARED.iter().copied().chain(extra().keys().map(String::as_str)) {
         if here.get(key) != there.get(key) {
-            return Err(format!("tuned for {key} {} (this one: {})", there.get(key).unwrap_or(&Value::Null), here[key]));
+            return Err(err!("tuned for {key} {} (this one: {})", there.get(key).unwrap_or(&Value::Null), here[key]));
         }
     }
     Ok(())
@@ -745,7 +746,7 @@ pub fn state() -> State {
     };
     match check(&doc) {
         Ok(()) => State::Valid(doc),
-        Err(why) => State::Invalid(why),
+        Err(why) => State::Invalid(why.to_string()),
     }
 }
 
@@ -1008,23 +1009,23 @@ pub fn reload() {
 }
 
 /// Writes a tuning document (whole, through a temporary file and a rename) and loads it.
-pub fn store(doc: &Value) -> Result<PathBuf, String> {
+pub fn store(doc: &Value) -> Result<PathBuf, Error> {
     let p = path().ok_or("no place for the tuning file (set THETA_TUNING_FILE)")?;
     if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::create_dir_all(dir).context(dir.display())?;
     }
-    crate::files::write_whole(&p, serde_json::to_string_pretty(doc).map_err(|e| e.to_string())? + "\n").map_err(|e| format!("{}: {e}", p.display()))?;
+    crate::files::write_whole(&p, serde_json::to_string_pretty(doc)? + "\n").context(p.display())?;
     reload();
     Ok(p)
 }
 
 /// Deletes the tuning file; true if there was one.
-pub fn reset() -> Result<bool, String> {
+pub fn reset() -> Result<bool, Error> {
     let p = path().ok_or("no place for the tuning file")?;
     let removed = match std::fs::remove_file(&p) {
         Ok(()) => true,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(e) => return Err(format!("{}: {e}", p.display())),
+        Err(e) => return Err(e).context(p.display()),
     };
     reload();
     Ok(removed)
@@ -1473,7 +1474,7 @@ mod tests {
         assert_eq!(check(&new), Ok(()));
         let mut old = new;
         old["fingerprint"].as_object_mut().unwrap().remove("races");
-        assert!(check(&old).unwrap_err().contains("races"));
+        assert!(check(&old).unwrap_err().to_string().contains("races"));
         let l = parse(&doc);
         let old = doc["knobs"]["postflop.device"]["value"].as_object().unwrap();
         assert_eq!(old.len(), 10);
@@ -1655,16 +1656,16 @@ mod tests {
         assert!(check(&good).is_ok());
         let mut other = good.clone();
         other["fingerprint"]["cpu"] = json!("Some Other CPU");
-        assert!(check(&other).unwrap_err().contains("cpu"));
+        assert!(check(&other).unwrap_err().to_string().contains("cpu"));
         let mut old = good.clone();
         old["fingerprint"]["theta_version"] = json!("0.0.1 release 0");
-        assert!(check(&old).unwrap_err().contains("theta_version"));
+        assert!(check(&old).unwrap_err().to_string().contains("theta_version"));
         let mut fmt = good.clone();
         fmt["format"] = json!(FORMAT + 1);
         assert!(check(&fmt).is_err());
         // A format-1 file measured only the CPU and the GPU: never read, so auto never picks "both" from it.
         fmt["format"] = json!(1);
-        assert!(check(&fmt).unwrap_err().contains("format 1"));
+        assert!(check(&fmt).unwrap_err().to_string().contains("format 1"));
         assert!(check(&json!({"format": FORMAT, "fingerprint": fingerprint()})).is_err());
     }
 }

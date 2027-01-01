@@ -147,7 +147,7 @@ impl Contents {
         let mut settings = settings.clone();
         choice::as_written::<CfrVariant>(&mut settings, "/spot/cfr_variant");
         choice::as_written::<Mode>(&mut settings, "/spot/mode");
-        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &e))?;
+        let (mut read, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, meta, "spot").map_err(|e| unread(path, &String::from(e)))?;
         let target = &read.kept.target;
         target.aim.check().and_then(|()| target.pace.check()).map_err(|e| unread(path, &format!("settings.target.{e}")))?;
         for (i, l) in read.kept.ladders.iter().enumerate() {
@@ -157,6 +157,7 @@ impl Contents {
             i.check().map_err(|(k, e)| unread_with(path, &format!("settings.inputs.{k}"), e))?;
         }
         if let Some(a) = &mut read.kept.typed {
+            board_as_kept(&a.board).map_err(|e| unread(path, &String::from(e)))?;
             a.check_words().map_err(|e| unread(path, &format!("settings.spot.{e}")))?;
             a.without_machine();
         }
@@ -165,10 +166,8 @@ impl Contents {
 
     /// With the words the writer of a `.theta` file takes out again (`theta_postflop::save`: `game`, the summary).
     pub fn for_the_writer(&self, spot: &Spot) -> Value {
-        // (A file opened from a program with the other rules keeps its own.)
-        let mode = self.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules());
         let paid = spot.payoffs.as_ref();
-        Caller::beside(self, paid.map(|p| p.in_words()), paid.map(|p| p.table_in_words()), mode, super::summary::of_spot(spot))
+        Caller::beside(self, paid.map(|p| p.in_words()), paid.map(|p| p.table_in_words()), super::summary::of_spot(spot))
     }
 }
 
@@ -178,6 +177,14 @@ fn unread_with(path: &str, at: &str, e: String) -> String {
         Some(_) => format!("{path}: {at}: {e}"),
         None => unread(path, &format!("{at}: {e}")),
     }
+}
+
+/// Refuses a file whose board was typed with commas, which Theta itself never writes.
+pub fn board_as_kept(board: &str) -> Result<(), theta_runtime::error::Error> {
+    if board.contains(',') {
+        return Err(said::earlier_theta("the board in Theta's own form (Kh7d2c)", "solve the spot again"));
+    }
+    Ok(())
 }
 
 /// What a file's words lack, `e` of serde: the name of the field is in it.

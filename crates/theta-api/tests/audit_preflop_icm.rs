@@ -2,13 +2,7 @@
 
 use serde_json::{json, Value};
 
-/// theta's own behaviour, as users get it: `cargo test` sets THETA_COMPAT=hrc (.cargo/config.toml).
-fn fixed() {
-    std::env::remove_var("THETA_COMPAT");
-}
-
 fn nash(args: Value) -> Value {
-    fixed();
     theta_api::call("nash", &args).unwrap().json
 }
 
@@ -55,7 +49,6 @@ fn bad_tables_are_refused() {
         ("negative stack", json!({"stacks": [10, -5, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0})),
         ("negative ante", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": -1, "ante_type": "regular"})),
     ] {
-        fixed();
         let got = std::panic::catch_unwind(|| theta_api::call("nash", &args));
         match got {
             Ok(Err(_)) => {}
@@ -93,7 +86,6 @@ fn straddles_need_seats_besides_the_blinds() {
         (2, true, "double", false),
         (3, true, "double", true),
     ] {
-        fixed();
         let args = json!({"stacks": vec![20; players], "big_blind": 1, "small_blind": 0.5, "ante": 0, "skip_sb": skip_sb,
                           "straddle": straddle, "iterations": 0});
         let got = std::panic::catch_unwind(|| theta_api::call("nash", &args));

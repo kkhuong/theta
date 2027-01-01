@@ -43,6 +43,8 @@
 #![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::ffi::c_void;
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::ptr::NonNull;
 
 use objc2::rc::Retained;
@@ -975,36 +977,36 @@ impl SubtreeSolver {
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
     /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced, its left-out
     /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does.
-    pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
+    pub fn new(game: &mut Game) -> Result<SubtreeSolver, Error> {
         Self::build(game, true, None, true, None)
     }
 
     /// `new` with `room` bytes left beside the game under the memory limit (None: no limit): a plan that takes more is refused before a
     /// buffer is made.
-    pub fn new_within(game: &mut Game, room: Option<u64>) -> Result<SubtreeSolver, String> {
+    pub fn new_within(game: &mut Game, room: Option<u64>) -> Result<SubtreeSolver, Error> {
         Self::build(game, true, None, true, room)
     }
 
     /// `new`, a reduced tree expanded to the full one first when `keep_reduced` is false (the path before 2026-12-20,
     /// for the differential tests and the A/B).
-    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<SubtreeSolver, String> {
+    pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<SubtreeSolver, Error> {
         Self::build(game, true, None, keep_reduced, None)
     }
 
     /// `new` with copies of the rows instead of the game's own arenas (`share` false, tests), and an explicit unit
     /// target (default: the cut that minimises the estimated time per pass, `best_cut`).
-    pub fn with_options(game: &mut Game, share: bool, units: Option<usize>) -> Result<SubtreeSolver, String> {
+    pub fn with_options(game: &mut Game, share: bool, units: Option<usize>) -> Result<SubtreeSolver, Error> {
         Self::build(game, share, units, true, None)
     }
 
     /// `new` with the cut CubeCL uses (`subtree_plan::tiers`: many small units, the upper walks side by side) for a GPU of
     /// `cores` cores. `new`'s cut since a Mac measured it (M3 Pro, 2026-12-24, results/gpu_speed_2026-12-24: flops 1.6-1.8x,
     /// turns 1.1-1.2x, rivers even, the same bits). `THETA_METAL_TIERS=0` is the old cut, `=CORES` another core count.
-    pub fn with_tiers(game: &mut Game, cores: usize) -> Result<SubtreeSolver, String> {
+    pub fn with_tiers(game: &mut Game, cores: usize) -> Result<SubtreeSolver, Error> {
         Self::build_on(game, true, None, true, Some(cores), None)
     }
 
-    fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, room: Option<u64>) -> Result<SubtreeSolver, String> {
+    fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, room: Option<u64>) -> Result<SubtreeSolver, Error> {
         // The CPU+GPU split (`keep_reduced` false) walks the one top tree on the CPU.
         // The core count only shapes the cut, never the answer: 10 (an M3's) where the system does not say.
         let tiers = (keep_reduced && unit_target.is_none())
@@ -1013,7 +1015,7 @@ impl SubtreeSolver {
         Self::build_on(game, share, unit_target, keep_reduced, tiers, room)
     }
 
-    fn build_on(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, tiers: Option<usize>, room: Option<u64>) -> Result<SubtreeSolver, String> {
+    fn build_on(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, tiers: Option<usize>, room: Option<u64>) -> Result<SubtreeSolver, Error> {
         // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
@@ -1049,7 +1051,7 @@ impl SubtreeSolver {
         )?;
         let lent = shared.is_some() || shared_li.is_some();
         crate::gpu_need::left(plan.lens(None).metal_beside(lent, shared_fp8.is_some()), room)
-            .map_err(|e| if lent || plan.entries == 0 { e } else { format!("{e} (the tree's rows cannot be lent to the GPU here and would be copied)") })?;
+            .map_err(|e| if lent || plan.entries == 0 { e } else { e.reworded(|e| format!("{e} (the tree's rows cannot be lent to the GPU here and would be copied)")) })?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
         #[cfg(test)]
         let plan = tests::tamper(plan);
@@ -1077,7 +1079,7 @@ impl SubtreeSolver {
             }
         }
         // Threads: one hand per thread up to the pipeline's limit, else more.
-        let compile = |tg: usize, hpt: usize| -> Result<Pipeline, String> {
+        let compile = |tg: usize, hpt: usize| -> Result<Pipeline, Error> {
             let src = format!(
                 "#define DMAX {}\n#define DREL {}\n#define AMAX {}\n#define HPT {}\n#define TG {}\n#define MAXH {}\n#define NCAP {}\n#define LI {}\n#define NB {}\n#define SWEEP {}\n{}",
                 depth + 2,
@@ -1110,9 +1112,9 @@ impl SubtreeSolver {
             opts.setFastMathEnabled(false);
             let lib = dev
                 .newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts))
-                .map_err(|e| format!("Metal shader (subtree): {}", e.localizedDescription()))?;
+                .map_err(|e| err!("Metal shader (subtree): {}", e.localizedDescription()))?;
             let f = lib.newFunctionWithName(&NSString::from_str("walk")).ok_or("no kernel walk")?;
-            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline walk: {}", e.localizedDescription()))
+            dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| err!("Metal pipeline walk: {}", e.localizedDescription()))
         };
         // One hand per thread, or the fewest per thread a 1024-thread group allows (1081 hands: 544 threads x 2).
         let mut hpt = maxh.div_ceil(1024);
@@ -1122,7 +1124,7 @@ impl SubtreeSolver {
             tg = (walk.maxTotalThreadsPerThreadgroup() / 32 * 32).max(32);
             hpt = maxh.div_ceil(tg);
             if hpt > 4 {
-                return Err(format!("Metal: {tg} threads per threadgroup is too few for {maxh} hands"));
+                return Err(err!("Metal: {tg} threads per threadgroup is too few for {maxh} hands"));
             }
             walk = compile(tg, hpt)?;
             if walk.maxTotalThreadsPerThreadgroup() < tg {
@@ -1386,7 +1388,7 @@ impl SubtreeSolver {
     }
 
     /// Checks them after it, for the traverser `trav` of its last pass.
-    fn check_written(&self, units: usize, top: bool, trav: usize) -> Result<(), String> {
+    fn check_written(&self, units: usize, top: bool, trav: usize) -> Result<(), Error> {
         let rows = self.value_slots();
         self.must_write(units, top).into_iter().try_for_each(|s| {
             crate::gpu_fault::written(&rows[s * self.maxh..][..self.n[trav] as usize], "the subtrees' values")
@@ -1406,12 +1408,13 @@ impl SubtreeSolver {
         t.elapsed().as_secs_f64()
     }
 
-    /// `count` iterations in one command buffer. An error (a command failed, or left no trace of having run:
+    /// `count` iterations in one command buffer, [`crate::gpu_commands::MOST_IN_A_COMMAND`] at most ([`crate::gpu_commands::in_commands`]). An error (a command failed, or left no trace of having run:
     /// `crate::gpu_fault`) leaves the rows unusable.
-    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+    pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         if count == 0 {
             return Ok(());
         }
+        debug_assert!(count <= crate::gpu_commands::MOST_IN_A_COMMAND, "{count} iterations in one command: gpu_commands::in_commands");
         self.mark_unwritten(self.cut.units, true);
         let cb = command_buffer(&self.queue)?;
         let enc = self.encoder(&cb);
@@ -1440,7 +1443,7 @@ impl SubtreeSolver {
 
     /// Puts the units in the dispatch order `order` (a permutation of 0..units), so a pass over the first k units
     /// walks `order[..k]`.
-    pub(crate) fn set_unit_order(&mut self, order: &[usize]) -> Result<(), String> {
+    pub(crate) fn set_unit_order(&mut self, order: &[usize]) -> Result<(), Error> {
         assert!(order.len() == self.unit_roots.len(), "a permutation of the units");
         let roots: Vec<u32> = order.iter().map(|&i| self.unit_roots[i]).collect();
         let lay: Vec<u32> = order.iter().map(|&i| self.unit_lay[i]).collect();
@@ -1453,7 +1456,7 @@ impl SubtreeSolver {
 
     /// Starts traverser `trav`'s pass of iteration `t` over the first `units` units of the dispatch order (committed,
     /// not waited for, no top walk); the caller walks the others and the top tree on the CPU (`crate::gpu_split`).
-    pub(crate) fn split_units_start(&mut self, t: u32, trav: u32, units: usize) -> Result<Submitted, String> {
+    pub(crate) fn split_units_start(&mut self, t: u32, trav: u32, units: usize) -> Result<Submitted, Error> {
         self.mark_unwritten(units, false);
         let cb = command_buffer(&self.queue)?;
         let enc = self.encoder(&cb);
@@ -1463,7 +1466,7 @@ impl SubtreeSolver {
     }
 
     /// Waits for a pass `split_units_start` committed, and checks that it ran.
-    pub(crate) fn split_wait(&self, mut pass: Submitted, trav: u32, units: usize) -> Result<(), String> {
+    pub(crate) fn split_wait(&self, mut pass: Submitted, trav: u32, units: usize) -> Result<(), Error> {
         pass.wait()?;
         self.check_written(units, false, trav as usize)
     }
@@ -1863,7 +1866,7 @@ mod tests {
                 seen[k] = true;
                 match r {
                     Ok(_) => panic!("{board} li {li}: {what}: a broken plan was accepted"),
-                    Err(e) => assert!(e.contains("kernel's bounds"), "{board} li {li}: {what}: refused for another reason: {e}"),
+                    Err(e) => assert!(e.to_string().contains("kernel's bounds"), "{board} li {li}: {what}: refused for another reason: {e}"),
                 }
             }
         }
@@ -2021,7 +2024,7 @@ mod tests {
                     if let Some((cb, cl)) = cpu_best {
                         // The last iterate: the best of the checkpoints (`crate::li_best`).
                         let (gb, gl) = crate::li_best(&mut g, |g, n| {
-                            s.iterate(n).unwrap();
+                            crate::gpu_commands::in_commands(n, |n| s.iterate(n)).unwrap();
                             s.sync_strategy_sums(g);
                             g.park_last_iterate();
                         });
@@ -2124,7 +2127,7 @@ mod tests {
         } else {
             let mut old = make();
             let mut o = crate::gpu::GpuSolver::new(&mut old).unwrap();
-            o.iterate(60).unwrap();
+            crate::gpu_commands::in_commands(60, |n| o.iterate(n)).unwrap();
             o.finish(&mut old).unwrap();
             let (ow, om) = strategy_gaps(&cpu, &old);
             eprintln!("  breadth-first GPU: strategy gap largest {ow:.2e} mean {om:.2e}");
@@ -2161,7 +2164,7 @@ mod tests {
                 for _ in 0..2 {
                     let mut g = game(board, &bets, cap, wide);
                     let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
-                    s.iterate(iters).unwrap();
+                    crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);
@@ -2197,11 +2200,11 @@ mod tests {
                 cpu.iterate();
             }
             let mut s = SubtreeSolver::new(&mut g).unwrap();
-            s.iterate(ITERS / 2).unwrap();
+            crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
             s.sync_strategy_sums(&mut g);
             let mid = g.exploitability_per_player();
             assert!(mid[0].is_finite() && mid[1].is_finite());
-            s.iterate(ITERS / 2).unwrap();
+            crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
             s.finish(&mut g);
             let (gc, gg) = (cpu.exploitability_per_player(), g.exploitability_per_player());
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
@@ -2247,10 +2250,10 @@ mod tests {
             let mut s = SubtreeSolver::new(&mut g).unwrap();
             // (The river's arena is under a 16 KB page: copies.)
             assert!(s.is_last_iterate() && (s.is_shared() || board.len() > 12), "{board}: the f32 regret arena is shared");
-            s.iterate(ITERS / 2).unwrap();
+            crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
             s.sync_strategy_sums(&mut g);
             assert!(g.exploitability_fast().0.is_finite());
-            s.iterate(ITERS / 2).unwrap();
+            crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
             s.finish(&mut g);
             assert_eq!(g.iteration, ITERS);
             fn rows(n: &Node, out: &mut Vec<f32>) {
@@ -2292,12 +2295,12 @@ mod tests {
         }
         if std::env::var("SUBTREE_OLD").is_ok() {
             let mut s = crate::gpu::GpuSolver::new(&mut g).unwrap();
-            s.iterate(iters).unwrap();
+            crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
             s.finish(&mut g).unwrap();
         } else {
             let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
             eprintln!("{:?}", s.cut());
-            s.iterate(iters).unwrap();
+            crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
             s.finish(&mut g);
         }
         fn rows(n: &Node, d: usize, path: String, out: &mut Vec<(String, usize, Vec<f32>, Vec<f32>)>) {
@@ -2371,7 +2374,7 @@ mod tests {
         }
         crate::bunching_spots::agrees_with_the_cpu(&crate::bunching_spots::spots(true), &mut |g, iters| {
             let mut s = SubtreeSolver::new(g)?;
-            s.iterate(iters)?;
+            crate::gpu_commands::in_commands(iters, |n| s.iterate(n))?;
             s.finish(g);
             Ok(())
         });
@@ -2404,7 +2407,7 @@ mod tests {
         }
         crate::bunching_spots::sixteen_bit_twins_stay_alike(true, &mut |g, iters| {
             let mut s = SubtreeSolver::new(g)?;
-            s.iterate(iters)?;
+            crate::gpu_commands::in_commands(iters, |n| s.iterate(n))?;
             s.finish(g);
             Ok(())
         });
@@ -2472,7 +2475,7 @@ mod tests {
             run.iterate(5).unwrap();
             for back in [run.sync_strategy_sums(&mut g), run.write_back(&mut g), run.finish(&mut g)] {
                 assert_eq!(back.is_err(), broken);
-                assert!(back.err().is_none_or(|e| e.contains("suit twins")));
+                assert!(back.err().is_none_or(|e| e.to_string().contains("suit twins")));
             }
         }
     }
@@ -2503,10 +2506,10 @@ mod tests {
                 }
                 let mut s = SubtreeSolver::new(&mut g).unwrap();
                 assert!(s.is_last_iterate() && s.rows8 > 0, "{board}");
-                s.iterate(ITERS / 2).unwrap();
+                crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
                 s.sync_strategy_sums(&mut g);
                 assert!(g.exploitability_fast().0.is_finite());
-                s.iterate(ITERS / 2).unwrap();
+                crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
                 s.finish(&mut g);
                 assert_eq!(g.iteration, ITERS);
                 let (rg, rows8) = regrets_of(&g);
@@ -2559,7 +2562,7 @@ mod tests {
                 for share in [true, false] {
                     let mut g = li_game(board, true);
                     let mut s = SubtreeSolver::with_options(&mut g, share, Some(units)).unwrap();
-                    s.iterate(iters).unwrap();
+                    crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);
@@ -2793,10 +2796,10 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 let mut g = game16(board, false);
                 let mut s = SubtreeSolver::with_options(&mut g, false, units).unwrap();
                 assert!(!s.is_last_iterate() && s.rows16 > 0, "{board}");
-                s.iterate(ITERS / 2).unwrap();
+                crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
                 s.sync_strategy_sums(&mut g);
                 assert!(g.exploitability_fast().0.is_finite());
-                s.iterate(ITERS / 2).unwrap();
+                crate::gpu_commands::in_commands(ITERS / 2, |n| s.iterate(n)).unwrap();
                 s.finish(&mut g);
                 assert_eq!(g.iteration, ITERS);
                 let (mut c, mut o) = (game16(board, false), game16(board, true));
@@ -2850,7 +2853,7 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 for _ in 0..2 {
                     let mut g = game16(board, false);
                     let mut s = SubtreeSolver::with_options(&mut g, false, Some(units)).unwrap();
-                    s.iterate(iters).unwrap();
+                    crate::gpu_commands::in_commands(iters, |n| s.iterate(n)).unwrap();
                     s.finish(&mut g);
                     let mut b = vec![];
                     bits(&g.root, &mut b);

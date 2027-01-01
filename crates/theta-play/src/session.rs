@@ -6,11 +6,13 @@
 //! the extra sizes, the locks and the iteration count) on a miss, so a server can be
 //! stateless across requests.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
 use crate::review;
-use crate::rules::{other, AnteType, Kind, Move, Structure, Table};
+use crate::rules::{NotAllowed, other, AnteType, Kind, Move, Structure, Table};
 use crate::solve;
 use crate::tree::{self, Menu, Step};
 use serde::{Deserialize, Serialize};
@@ -109,7 +111,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<(), Error> {
         if !(10.0..=200.0).contains(&self.stack_bb) {
             return Err("stack_bb must be 10 to 200".into());
         }
@@ -641,7 +643,7 @@ fn flop_menu() -> Menu {
 }
 
 impl Session {
-    pub fn new(settings: Settings, seed: u64) -> Result<Session, String> {
+    pub fn new(settings: Settings, seed: u64) -> Result<Session, Error> {
         settings.check()?;
         let created = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -673,14 +675,14 @@ impl Session {
         self.settings.structure()
     }
 
-    pub fn blueprint(&self) -> Result<Arc<Blueprint>, String> {
+    pub fn blueprint(&self) -> Result<Arc<Blueprint>, Error> {
         preflop::blueprint(&self.structure(), self.settings.accuracy_of)
     }
 
     /// The preflop blueprint for a hand: the session's structure, or in a tournament the
     /// structure at the hand's effective depth (bucketed: `tournament::depth_bucket`) and ante,
     /// in the blueprint's own chips (a 200-chip big blind).
-    pub fn blueprint_for(&self, t: &Table) -> Result<Arc<Blueprint>, String> {
+    pub fn blueprint_for(&self, t: &Table) -> Result<Arc<Blueprint>, Error> {
         if self.tournament.is_none() {
             return self.blueprint();
         }
@@ -696,7 +698,7 @@ impl Session {
     }
 
     /// Tournament: stop or restart the level clock; no hand can be dealt or played while paused.
-    pub fn pause(&mut self, on: bool) -> Result<(), String> {
+    pub fn pause(&mut self, on: bool) -> Result<(), Error> {
         let now = self.now_ms();
         let m = self.tournament.as_mut().ok_or("pause is for tournaments")?;
         m.tick(now);
@@ -706,7 +708,7 @@ impl Session {
 
     /// Tournament bookkeeping around a request: count the clock at its start; at its end, leave
     /// the request's time (theta's thinking) out when the structure says so.
-    fn clock_start(&mut self) -> Result<(), String> {
+    fn clock_start(&mut self) -> Result<(), Error> {
         let now = self.now_ms();
         if let Some(m) = self.tournament.as_mut() {
             if m.paused {
@@ -742,7 +744,7 @@ impl Session {
     }
 
     /// Deal the next hand and let theta act until it is the human's turn.
-    pub fn deal(&mut self) -> Result<(), String> {
+    pub fn deal(&mut self) -> Result<(), Error> {
         if self.ended {
             return Err("the session has ended".into());
         }
@@ -767,7 +769,7 @@ impl Session {
             None => Table::new(self.structure(), button, hole, runout),
             Some(m) => {
                 if let Some(w) = m.winner {
-                    return Err(format!(
+                    return Err(err!(
                         "the match is over: {} won",
                         if w == HUMAN { "you" } else { "theta" }
                     ));
@@ -812,20 +814,20 @@ impl Session {
         r
     }
 
-    pub fn hand(&mut self) -> Result<&mut Hand, String> {
+    pub fn hand(&mut self) -> Result<&mut Hand, Error> {
         self.current
             .as_mut()
-            .ok_or_else(|| "no hand in progress: deal one".into())
+            .ok_or_else(|| Error::new("no hand in progress: deal one"))
     }
 
     /// The human's move; then theta plays until the human's turn or the end of the hand.
-    pub fn act(&mut self, mv: Move) -> Result<(), String> {
+    pub fn act(&mut self, mv: Move) -> Result<(), Error> {
         let h = self.hand()?;
         if h.finished {
             return Err("the hand is over: deal the next one".into());
         }
         if h.table.to_act != Some(HUMAN) {
-            return Err("it is not your turn".into());
+            return Err(NotAllowed::NotYourTurn.into());
         }
         // Check legality before any solving.
         h.table.clone().apply(mv)?;
@@ -846,7 +848,7 @@ impl Session {
     }
 
     /// Let theta act while it is its turn.
-    fn run_theta(&mut self) -> Result<(), String> {
+    fn run_theta(&mut self) -> Result<(), Error> {
         loop {
             let h = self.hand()?;
             if h.finished || h.table.to_act != Some(THETA) {
@@ -860,13 +862,13 @@ impl Session {
             h.bot.push(rec);
             h.table
                 .apply(mv)
-                .map_err(|e| format!("theta's move {mv:?}: {e}"))?;
+                .context(format_args!("theta's move {mv:?}"))?;
             self.after_move()?;
         }
     }
 
     /// After any move: a new street gets its ranges; a finished hand its result.
-    fn after_move(&mut self) -> Result<(), String> {
+    fn after_move(&mut self) -> Result<(), Error> {
         let h = self.current.as_ref().unwrap();
         if h.table.finished {
             return self.finish_hand();
@@ -887,7 +889,7 @@ impl Session {
     }
 
     /// Ranges at the start of the street the table is on, from the street before.
-    fn ranges_for_new_street(&mut self) -> Result<[Vec<f32>; 2], String> {
+    fn ranges_for_new_street(&mut self) -> Result<[Vec<f32>; 2], Error> {
         let h = self.current.as_ref().unwrap();
         let t = &h.table;
         let street = t.street;
@@ -935,14 +937,15 @@ impl Session {
     }
 
     /// The solve `i` of the current street: from memory or rebuilt from its recipe.
-    pub fn solve(&self, i: usize) -> Result<Arc<Solved>, String> {
+    pub fn solve(&self, i: usize) -> Result<Arc<Solved>, Error> {
         let h = self.current.as_ref().ok_or("no hand")?;
-        let rec = h.solves.get(i).ok_or("no such solve")?.clone();
+        let mut rec = h.solves.get(i).ok_or("no such solve")?.clone();
         let key = (self.id.clone(), h.number, rec.street, i);
         if let Some(s) = cached(&key) {
             return Ok(s);
         }
-        let (s, _, _, _) = self.run_solve(&rec, None, rec.iterations)?;
+        let iterations = rec.iterations;
+        let (s, _, _, _) = self.run_solve(&mut rec, None, iterations)?;
         let s = Arc::new(s);
         remember(key, s.clone());
         Ok(s)
@@ -950,13 +953,14 @@ impl Session {
 
     /// Build and solve a recipe: (solve, iterations done, exploitability %, settled-root check). The solve stops at
     /// the target once its first decisions have settled, else at `max_iter` or the deadline (a rebuild from the
-    /// recipe stops at the same iteration: `max_iter` is the recipe's count).
+    /// recipe stops at the same iteration: `max_iter` is the recipe's count). A tree over [`TREE_LIMIT`] is built with
+    /// fewer sizes, and the recipe says so (`coarse`).
     fn run_solve(
         &self,
-        rec: &SolveRec,
+        rec: &mut SolveRec,
         deadline: Option<Instant>,
         max_iter: u32,
-    ) -> Result<SolveOut, String> {
+    ) -> Result<SolveOut, Error> {
         let h = self.current.as_ref().unwrap();
         let root = h.street_root.as_ref().ok_or("no street root")?;
         let ranges = &h.ranges[rec.street - 1];
@@ -1013,9 +1017,12 @@ impl Session {
                 let (raise, pct) = exact::size_pct(&t, to);
                 extras.push((seat, raise, pct));
             }
-            let mut e = ExactGame::build(root, [&ranges[0], &ranges[1]], &extras, rec.coarse)?;
+            let build = |coarse| ExactGame::build(root, [&ranges[0], &ranges[1]], &extras, coarse);
+            let mut e = build(rec.coarse)?;
             if !rec.coarse && e.game.memory_bytes() > TREE_LIMIT {
-                return Err("tree too large".into());
+                rec.coarse = true;
+                drop(e);
+                e = build(true)?;
             }
             for (line, j) in &rec.locks {
                 let old = self.solve(*j)?;
@@ -1035,7 +1042,7 @@ impl Session {
     }
 
     /// The table at the end of a line of the current street.
-    fn table_after(&self, line: &[Step]) -> Result<Table, String> {
+    fn table_after(&self, line: &[Step]) -> Result<Table, Error> {
         let h = self.current.as_ref().unwrap();
         let mut t = h.street_root.clone().ok_or("no street root")?;
         for s in line {
@@ -1054,7 +1061,7 @@ impl Session {
         g: &GadgetRec,
         deadline: Option<Instant>,
         max_iter: u32,
-    ) -> Result<SolveOut, String> {
+    ) -> Result<SolveOut, Error> {
         let old = self.solve(g.from)?;
         let (evs, mut reach, old_prefix): (Vec<Vec<f64>>, [Vec<f32>; 2], Vec<Step>) = match &*old {
             Solved::Flop(f) => {
@@ -1133,7 +1140,7 @@ impl Session {
             [&reach[0], &reach[1]],
             tr,
             other(r_new.button),
-            theta_preflop::play_matrix::GadgetKind::Resolve,
+            crate::matrix::GadgetKind::Resolve,
             HUMAN,
             &alt,
             tremble,
@@ -1155,7 +1162,7 @@ impl Session {
 
     /// The current street's solve that has the line so far and, if given, the human's move;
     /// solving a new one when none has (a new street or a size not in the tree).
-    fn ensure_solve(&mut self, pending: Option<Move>) -> Result<usize, String> {
+    fn ensure_solve(&mut self, pending: Option<Move>) -> Result<usize, Error> {
         let h = self.current.as_ref().unwrap();
         let mut line = tree::line_of(&h.table);
         let seat = h.table.to_act.unwrap();
@@ -1218,13 +1225,7 @@ impl Session {
         };
         let (deadline, max_iter) = self.budget();
         let t0 = Instant::now();
-        let (s, it, ex, (settled, movement)) = match self.run_solve(&rec, deadline, max_iter) {
-            Err(e) if e == "tree too large" => {
-                rec.coarse = true;
-                self.run_solve(&rec, deadline, max_iter)?
-            }
-            r => r?,
-        };
+        let (s, it, ex, (settled, movement)) = self.run_solve(&mut rec, deadline, max_iter)?;
         rec.iterations = it;
         rec.exploitability_pct = ex.average;
         rec.largest_gain_pct = ex.largest;
@@ -1251,7 +1252,7 @@ impl Session {
     }
 
     /// theta's move: preflop from the blueprint, after the flop from the street's solve.
-    fn theta_decides(&mut self) -> Result<(Move, BotMove), String> {
+    fn theta_decides(&mut self) -> Result<(Move, BotMove), Error> {
         let h = self.current.as_ref().unwrap();
         let t = h.table.clone();
         let number = h.number;
@@ -1374,7 +1375,7 @@ impl Session {
     }
 
     /// The review of a human move before it is applied: theta's strategy and EVs at the node.
-    pub fn review_human(&mut self, mv: Move) -> Result<Decision, String> {
+    pub fn review_human(&mut self, mv: Move) -> Result<Decision, Error> {
         let h = self.current.as_ref().unwrap();
         let t = h.table.clone();
         let number = h.number;
@@ -1538,7 +1539,7 @@ impl Session {
         line: &[Step],
         combo: usize,
         t: &Table,
-    ) -> Result<NodeReview, String> {
+    ) -> Result<NodeReview, Error> {
         let classes =
             |hands: &[(Card, Card)], reach: &[f32], st: &[f32], k: usize| -> Vec<ClassCell> {
                 let n = hands.len();
@@ -1630,7 +1631,7 @@ impl Session {
         }
     }
 
-    fn finish_hand(&mut self) -> Result<(), String> {
+    fn finish_hand(&mut self) -> Result<(), Error> {
         let id_num = u64::from_str_radix(self.id.trim_start_matches('p'), 16).unwrap_or(1);
         let created = self.created;
         let ante_text = self.settings.ante_text();

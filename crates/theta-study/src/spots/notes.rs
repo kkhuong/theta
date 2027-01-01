@@ -12,7 +12,7 @@ pub(super) fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
         false => return Ok(false),
     };
     match notes.may_solve_on("postflop_resolve with from_start solves the spot again from the start, its nodelocks kept (or postflop_load with resolve)") {
-        Err(why) if !spot.from_cache => Err(why),
+        Err(why) if !spot.from_cache => Err(why.into()),
         refused => Ok(refused.is_err()),
     }
 }
@@ -82,8 +82,7 @@ pub(super) fn last_iterate(spot: &Spot, run: &Run) -> Result<Option<String>, Str
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mode = spot.kept.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules());
-    let settings = theta_postflop::file_words::Caller::beside(&json!({"spot": spot.kept.typed.as_ref().map(|a| a.said())}), spot.payoffs.as_ref().map(|p| p.in_words()), None, mode, Value::Null);
+    let settings = theta_postflop::file_words::Caller::beside(&json!({"spot": spot.kept.typed.as_ref().map(|a| a.said())}), spot.payoffs.as_ref().map(|p| p.in_words()), None, Value::Null);
     spot.engine.with_game(|g| theta_postflop::save::named(g, &settings).map(|w| (w, g.notes.tournament.clone()))).ok()?.ok()
 }
 

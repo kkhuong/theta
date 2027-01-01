@@ -39,7 +39,7 @@ fn cpu(g: &mut Game, n: u32) {
 }
 
 /// A kernel run one iteration at a time: how many iterations passed before the error, and the error.
-type Stepper = fn(&mut Game, u32) -> Result<(), (u32, String)>;
+type Stepper = fn(&mut Game, u32) -> Result<(), (u32, theta_runtime::error::Error)>;
 
 macro_rules! stepper {
     ($g:ident, $new:expr, |$s:ident| $step:expr) => {
@@ -107,7 +107,7 @@ fn check(what: &str, make: &dyn Fn() -> Game) {
                 assert_eq!(inject(None), None, "{what} on {kernel}: {fault:?} at {at} was never reached");
                 let (i, e) = failed.expect_err(&format!("{what} on {kernel}: {fault:?} at iteration {at} passed for a good solve"));
                 assert_eq!(i, at, "{what} on {kernel}: {fault:?}: {e}");
-                assert!(e.contains(if fault == Fault::Silent { "never written" } else { "injected" }), "{what} on {kernel}: {fault:?}: {e}");
+                assert!(e.to_string().contains(if fault == Fault::Silent { "never written" } else { "injected" }), "{what} on {kernel}: {fault:?}: {e}");
                 g.restart_solve().unwrap();
                 assert_eq!(g.iteration, 0);
                 cpu(&mut g, 10);
@@ -135,6 +135,76 @@ fn a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve() {
     }
     for storage in [Storage::Iso, Storage::Compact] {
         check(&format!("turn {storage:?}"), &|| game(TURN, storage));
+    }
+}
+
+/// The kernels of this build and machine, each by name (the routing would give a small river to one of them only).
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+fn kernels_here() -> impl Iterator<Item = theta_runtime::device::Kernel> {
+    theta_runtime::device::Kernel::ALL.into_iter().filter(|&k| crate::each_device::kernel_here(k))
+}
+
+/// However many iterations a caller asks for at once, a kernel gets `gpu_commands::MOST_IN_A_COMMAND` at a time: of two such commands and one iteration, the
+/// third can fail.
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_long_step_is_several_commands() {
+    use crate::gpu_kernel::Kernel as Ran;
+    use theta_runtime::device::Kernel;
+    for kernel in kernels_here() {
+        let expected = match kernel {
+            Kernel::MetalBf => Ran::BreadthFirst,
+            Kernel::MetalSubtree => Ran::Subtree,
+            Kernel::Cubecl => Ran::Cubecl,
+        };
+        let name = kernel.name();
+        let mut g = game(RIVER, Storage::F32);
+        let mut run = crate::gpu_kernel::GpuRun::start_kernel(&mut g, kernel).unwrap();
+        assert_eq!(run.kernel(), expected);
+        inject(Some((2, Fault::Error)));
+        let done = run.iterate(2 * crate::gpu_commands::MOST_IN_A_COMMAND + 1);
+        assert_eq!(inject(None), None, "{name}: no third command");
+        assert!(done.is_err(), "{name}: its error is lost");
+    }
+}
+
+/// A run sizes its commands by time: the first has one iteration, so a step of two is two commands.
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_runs_first_command_is_one_iteration() {
+    for kernel in kernels_here() {
+        let mut g = game(RIVER, Storage::F32);
+        let mut run = crate::gpu_kernel::GpuRun::start_kernel(&mut g, kernel).unwrap();
+        inject(Some((1, Fault::Error)));
+        let done = run.iterate(2);
+        assert_eq!(inject(None), None, "{}: both iterations in one command", kernel.name());
+        assert!(done.is_err(), "{}: its error is lost", kernel.name());
+    }
+}
+
+/// Commands are sized by the clock, so two runs of one solve are cut differently: every cut gives the same bits.
+#[cfg(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn how_a_step_is_cut_changes_no_bit() {
+    use crate::gpu_commands::CommandSize;
+    const ITERATIONS: u32 = 24;
+    for kernel in kernels_here() {
+        for (board, storage) in [(RIVER, Storage::F32), (RIVER, Storage::LowMemory), (RIVER, Storage::Compact), (TURN, Storage::F32)] {
+            let solved = |size| {
+                let mut g = game(board, storage);
+                let mut run = crate::gpu_kernel::GpuRun::start_kernel(&mut g, kernel).unwrap().with_commands(size);
+                run.iterate(ITERATIONS).unwrap();
+                run.finish(&mut g).unwrap();
+                state(&g)
+            };
+            let whole = solved(CommandSize::Fixed(ITERATIONS));
+            for size in [CommandSize::Fixed(1), CommandSize::Fixed(7), CommandSize::by_time()] {
+                assert!(solved(size.clone()) == whole, "{} on {board} {storage:?}: {size:?}", kernel.name());
+            }
+        }
     }
 }
 
@@ -170,7 +240,7 @@ fn a_restart_on_the_cpu_is_a_fresh_solve() {
     let mut g = game(RIVER, Storage::F32);
     let Node::Action(a) = &mut g.root else { unreachable!() };
     a.locked = true;
-    assert!(g.restart_solve().unwrap_err().contains("locked decision"));
+    assert!(g.restart_solve().unwrap_err().to_string().contains("locked decision"));
 }
 
 /// The router and the split refuse everything after a failed step: nothing copies its rows out.
@@ -203,7 +273,7 @@ fn nothing_is_read_from_a_failed_run() {
     let mut run = GpuRun::start(&mut g).unwrap();
     inject(Some((1, Fault::CopyBack)));
     run.iterate(1).unwrap();
-    assert!(run.sync_strategy_sums(&mut g).unwrap_err().contains("could not be read"));
+    assert!(run.sync_strategy_sums(&mut g).unwrap_err().to_string().contains("could not be read"));
 }
 
 /// What the marks and their check cost a step (run in a quiet window: `--ignored --nocapture`), beside steps of 1 and

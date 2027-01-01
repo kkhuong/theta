@@ -2,12 +2,15 @@
 //! reader could ask for later without solving again: each hand's EV, check-down, best response and EV halfway, every decision
 //! before the next card, and what the solver really ran with. The game comes built: nothing of a spot is set up here.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::{solve_built, Clock, FlopDevice, FlopTrace, Kept, PotWorth, CHECK_EVERY, SMALL};
 use crate::kernel::CfrVariant;
 use crate::solver::{BuildOptions, Game, Target};
+use serde::{Deserialize, Serialize};
 
 /// A way to build a game in the storage a device needs.
-pub type Build<'a> = &'a dyn Fn(BuildOptions) -> Result<Game, String>;
+pub type Build<'a> = &'a dyn Fn(BuildOptions) -> Result<Game, Error>;
 
 /// What [`solve_full`] solves: a flop, turn or river of two players, out of position first, paid and without the folded
 /// players' cards as the builder made it.
@@ -32,7 +35,7 @@ pub struct FullAsk<'a> {
 }
 
 /// What the solve ran with, read from the solved game and never from what was asked for.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SolvedWith {
     /// The CFR variant's name ("dcfr") and the exponent its averages are weighted by (`t^averaging`).
     pub algorithm: String,
@@ -118,18 +121,18 @@ pub struct FlopFull {
 }
 
 /// Solves a record's spot; a spot the GPU refuses is solved on the CPU and says so.
-pub fn solve_full(ask: &FullAsk) -> Result<FlopFull, String> {
+pub fn solve_full(ask: &FullAsk) -> Result<FlopFull, Error> {
     match solve(ask) {
         Err(why) if ask.device == FlopDevice::Gpu => {
             let mut out = solve(&FullAsk { device: FlopDevice::Cpu, ..ask.clone() })?;
-            out.gpu_refused = Some(why);
+            out.gpu_refused = Some(why.to_string());
             Ok(out)
         }
         done => done,
     }
 }
 
-fn solve(a: &FullAsk) -> Result<FlopFull, String> {
+fn solve(a: &FullAsk) -> Result<FlopFull, Error> {
     let worth = a.worth.map(|w| w.map(|[lose, win]| PotWorth { base: 0.0, lose, swing: win - lose }));
     worth_something(a.worth.iter().flatten())?;
     let mut trace = FlopTrace { snapshots: true, ..Default::default() };
@@ -192,18 +195,18 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
 pub const MIN_WORTH_OF_WHOLE: f64 = 1e-9;
 
 /// An error, for a poker player, where the pot adds less than [`MIN_WORTH_OF_WHOLE`] to what a player has.
-pub(crate) fn worth_something<'a>(worth: impl Iterator<Item = &'a [f64; 2]>) -> Result<(), String> {
+pub(crate) fn worth_something<'a>(worth: impl Iterator<Item = &'a [f64; 2]>) -> Result<(), Error> {
     for (p, [lose, win]) in worth.enumerate() {
         let swing = win - lose;
         if !(swing > MIN_WORTH_OF_WHOLE * lose.abs().max(win.abs()) && swing.is_finite()) {
-            return Err(format!("winning this pot is worth practically nothing in prize money to player {p} ({lose} with it lost, {win} with it won): there is no strategy to solve"));
+            return Err(err!("winning this pot is worth practically nothing in prize money to player {p} ({lose} with it lost, {win} with it won): there is no strategy to solve"));
         }
     }
     Ok(())
 }
 
 /// Every decision from `path` on down to the next card.
-fn street_nodes(game: &Game, path: &str, units: &dyn Fn(usize, f64) -> f64, out: &mut Vec<StreetNode>) -> Result<(), String> {
+fn street_nodes(game: &Game, path: &str, units: &dyn Fn(usize, f64) -> f64, out: &mut Vec<StreetNode>) -> Result<(), Error> {
     if !matches!(game.walk_path(path)?.node, crate::Node::Action(_)) {
         return Ok(());
     }
@@ -251,7 +254,7 @@ mod tests {
     }
 
     impl Spot<'_> {
-        fn solve(&self, target: impl Into<Target>, max_iterations: u32) -> Result<FlopFull, String> {
+        fn solve(&self, target: impl Into<Target>, max_iterations: u32) -> Result<FlopFull, Error> {
             let game = |bets: Option<&FlopBets>, o: BuildOptions| {
                 let ranges = self.ranges.map(|r| Range(r.to_vec()));
                 let mut g = flop_spot(self.board, self.pot, self.eff, bets, ranges, self.rake)?.game(o, None)?;
@@ -372,7 +375,7 @@ mod tests {
         // A pot worth nothing makes no record either.
         let flat = FlopIcm { behind: [20.0, 30.0], others: vec![9.0; 40], payouts: vec![1.0; 42] };
         let e = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: Some(&flat), ..Spot::default() }.solve(1.0, 20).unwrap_err();
-        assert!(e.contains("practically nothing"), "{e}");
+        assert!(e.to_string().contains("practically nothing"), "{e}");
     }
 
     /// Leaf-net records (`solve_full`): the root action EVs are in the units of `ev`, so for every out of

@@ -21,7 +21,7 @@ pub(crate) fn write(solver: &mut Solver, settings: &Value, path: &str) -> Result
     if let Some(Exact { words, .. }) = &mut save.enumerated {
         words.player_models.as_mut().map(theta_study::models::preflop::for_a_file);
     }
-    save.write_theta_file(path, Default::default())
+    save.write_theta_file(path, Default::default()).map_err(String::from)
 }
 
 /// Notes `solver`'s iterations since `before` and the machine for the hand's files.

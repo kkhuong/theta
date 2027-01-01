@@ -30,7 +30,7 @@ use theta_preflop::abstraction::{
     AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig,
 };
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Position, Rake, RakeType, Straddle};
-use theta_preflop::cards::Board;
+use theta_preflop::cards::{parse_card_hrc, Board};
 use theta_preflop::grain::Grain;
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::mc::{mask_range, Subtree};
@@ -41,7 +41,6 @@ use theta_save::groups::Groups;
 use theta_save::inputs::{Engine, FlopValues, From, Inputs, Net, Nets, Parts};
 
 /// Theta's own settings of a tournament ICM hand beside HRC's: how it is computed, and whether "auto" gave that or somebody chose it ("by_hand").
-/// (An automatic one is not written in HRC mode, whose files are HRC's.)
 const MTT_METHOD: &str = "thetamethod";
 const MTT_CHOSEN: &str = "method_chosen";
 
@@ -186,7 +185,7 @@ fn caps_of(settings: &Value, grain: Grain) -> Result<theta_preflop::tree::caps::
 /// a hand config).
 pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     match Inputs::among(settings)? {
-        Some(list) => list.hand(),
+        Some(list) => list.hand().map_err(String::from),
         None => hrc_hand(settings),
     }
 }
@@ -234,7 +233,7 @@ pub(crate) fn inputs_of(settings: &Value) -> Result<Inputs, String> {
         groups,
         flop_values,
         typed: &[],
-    })
+    }).map_err(String::from)
 }
 
 /// The actions before a postflop calculation, from HRC's `subtree`.
@@ -268,13 +267,13 @@ pub fn line_of(settings: &Value) -> Result<Option<String>, String> {
         Some(list) => list.line()?,
         None => start_of(&setup, &settings["subtree"])?,
     };
-    theta_save::line::to_file(&setup, &line, &Board { streets: start.boards }).map(Some)
+    theta_save::line::to_file(&setup, &line, &Board { streets: start.boards }).map(Some).map_err(String::from)
 }
 
 /// The card groups a saved hand was solved with; None: the 169 hands on every street. Refused where this Theta has others.
 pub fn card_groups(settings: &Value) -> Result<Option<AbstractionSet>, String> {
     if let Some(list) = Inputs::among(settings)? {
-        return list.groups();
+        return list.groups().map_err(String::from);
     }
     let Some(config) = abstraction_config(settings)? else {
         return match settings.get("subtree").is_some_and(|s| !s.is_null()) {
@@ -313,8 +312,7 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
         big_blind,
         small_blind,
         ante,
-    )
-    .with_compat(theta_preflop::compat::mode());
+    );
     setup.skip_sb = hand["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
     payer_named(hand, ante)?;
@@ -411,7 +409,6 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                         (Some(method), chosen) => MttMethod::named(method, chosen.unwrap_or("by_hand"))?,
                         (None, Some("auto")) => MttMethod::Auto,
                         (None, Some(chosen)) => return Err(format!("method_chosen {chosen}, and no method of tournament ICM")),
-                        (None, None) if setup.compat.is_hrc() => MttMethod::Auto,
                         // HRC's file, or Theta's from before 2026-12-26: what "automatic" was then.
                         (None, None) if other_stacks.len() >= HRC_APPROXIMATES_FROM => MttMethod::AutoDe,
                         (None, None) => MttMethod::AutoHrc,
@@ -490,10 +487,11 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
             };
             Some(SubtreeConfig {
                 street: s["street"].as_u64().ok_or("the subtree has no street")? as usize,
+                // (Theta's own way from here on; one that is not read is refused by its text.)
                 board: s["board"]
                     .as_str()
-                    .ok_or("the subtree has no board")?
-                    .to_string(),
+                    .map(|text| board_of_file(text).map_or(text.to_string(), |b| b.to_string_by_street()))
+                    .ok_or("the subtree has no board")?,
                 players: (0..players.len()).map(player).collect::<Result<_, _>>()?,
                 river_suits: match s[RIVER_SUITS_KEY].as_str() {
                     Some("canonical") => RiverSuits::Canonical,
@@ -509,6 +507,13 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
     }))
 }
 
+/// A board as HRC's files have it, read as HRC reads it: commas between the cards or not, suits in lower case only, a card twice counts once.
+pub fn board_of_file(text: &str) -> Option<Board> {
+    let chars: Vec<char> = text.chars().filter(|c| *c != ' ' && *c != ',').collect();
+    let cards: Option<Vec<u8>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
+    Board::of(&cards?)
+}
+
 /// The board and the ranges of a postflop calculation (`qa.a(JsonObject,
 /// HandContext)` returning the ranges, and the board `LoadHandCommand`
 /// reads): every player listed under `subtree.players` has a range, whether
@@ -516,7 +521,7 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
 /// solved from preflop on.
 pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, String> {
     if let Some(list) = Inputs::among(settings)? {
-        return list.subtree();
+        return list.subtree().map_err(String::from);
     }
     let Some(subtree) = settings.get("subtree").filter(|s| !s.is_null()) else {
         return Ok(None);
@@ -524,7 +529,7 @@ pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, S
     let text = subtree["board"]
         .as_str()
         .ok_or("the subtree has no board")?;
-    let board = Board::parse(text)
+    let board = board_of_file(text)
         .filter(|b| b.streets.len() > 1)
         .ok_or_else(|| format!("cannot read the board {text:?}"))?;
     let dead = board.cards();
@@ -568,26 +573,22 @@ pub fn subtree_settings(board: &Board, start: &[Action], players: &[(bool, Strin
             (seat.to_string(), json!({"active": active, "range": range}))
         })
         .collect();
-    let mut subtree = json!({
+    json!({
         "street": board.streets.len() - 1,
         "board": board.to_string_by_street(),
         "sequence": sequence,
         "players": players,
-    });
-    if !theta_preflop::compat::hrc() {
         // Decided when the abstractions are built; see `write_bucket_counts`.
-        subtree[RIVER_SUITS_KEY] = json!(FEWER);
-    }
-    subtree
+        RIVER_SUITS_KEY: FEWER,
+    })
 }
 
 /// Port-only key of `subtree`: `"canonical"` when the "relaxed" river
 /// abstraction names the river card's suit in canonical suits (HRC bug
 /// fixed, [`theta_preflop::abstraction::Rule::RiverRelaxedCanonical`]). HRC reads
-/// the subtree by key and ignores it. A file without it (every file of HRC,
-/// and the port's in HRC mode) is solved and continued with HRC's rule,
-/// whatever the mode, so that its bucket counts still match. Outside HRC
-/// mode a new calculation takes the canonical rule where it gives some
+/// the subtree by key and ignores it. A file without it (every file of HRC)
+/// is solved and continued with HRC's rule, so that its bucket counts still
+/// match. A new calculation takes the canonical rule where it gives some
 /// player fewer buckets ([`RiverSuits::Fewer`]); HRC then refuses the file
 /// on the bucket counts.
 pub const RIVER_SUITS_KEY: &str = "pieRiverSuits";
@@ -723,14 +724,12 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
                 "otherstacks": other_stacks,
                 "otheravgbounty": other_bounty,
             });
-            // Theta's own (HRC passes over them). Until 2026-12-26 the method was lost, and the hand opened with the automatic one.
-            if !(method.is_automatic() && setup.compat.is_hrc()) {
-                let (name, chosen) = method.names();
-                if *method != MttMethod::Auto {
-                    v[MTT_METHOD] = json!(name);
-                }
-                v[MTT_CHOSEN] = json!(chosen);
+            // Theta's own keys; HRC passes over them.
+            let (name, chosen) = method.names();
+            if *method != MttMethod::Auto {
+                v[MTT_METHOD] = json!(name);
             }
+            v[MTT_CHOSEN] = json!(chosen);
             v
         }
         // theta only (experiment E1): HRC does not know this model and will not open the file.
@@ -766,6 +765,19 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
 mod tests {
     use super::*;
 
+    /// HRC's files may have commas between the cards of a board; nothing else of Theta's reads them.
+    #[test]
+    fn a_board_with_commas_is_read_from_an_hrc_file() {
+        let of = |board: &str| {
+            let player = serde_json::json!({"active": true, "range": "AA"});
+            let settings = serde_json::json!({"engine": {"configuration": {"abstractions": []}}, "subtree": {"street": 1, "board": board, "players": {"0": player, "1": player}}});
+            (subtree_of(&settings, 2).unwrap().unwrap().boards, abstraction_config(&settings).unwrap().unwrap().subtree.unwrap().parse().unwrap().boards)
+        };
+        let plain = of("AsKd2c");
+        assert_eq!(plain.0, plain.1);
+        assert_eq!((of("As, Kd, 2c"), of("As,Kd,2c")), (plain.clone(), plain));
+    }
+
     /// An ante, now or at the raised level, that the file does not say who posts is refused by the field's name; without an ante nothing is missing.
     #[test]
     fn who_posts_an_ante_is_not_guessed() {
@@ -786,8 +798,7 @@ mod tests {
 
     #[test]
     fn hands_round_trip() {
-        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000)
-            .with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000);
         setup.ante_type = AnteType::BigBlindBlindFirst;
         setup.straddle = Straddle::Button;
         setup.moving_button = true;

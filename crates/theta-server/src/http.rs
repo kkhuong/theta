@@ -1,6 +1,7 @@
 //! HTTP/JSON API plus the web GUI, which is embedded in the binary.
 //!
-//! - `GET /api/operations` lists the operations with the JSON schema of their arguments.
+//! - `GET /api/operations` lists the operations with the JSON schema of their arguments; `GET /api/operations/<name>`
+//!   gives one of them, `GET /api/operations/<name>.<argument>` one argument, as schema and as text.
 //! - `POST /api/<operation>` with a JSON object returns `{"result": .., "text": ..}`,
 //!   or `{"error": ".."}` with a 4xx status. Beside the text, where theta knows more: `"code"` (stable), `"plain"` (the same
 //!   for a person), `"fix"` (what to do) and `"field"` (the argument at fault); theta-runtime `fault`.
@@ -26,6 +27,8 @@
 //! leaves some of a browser's simultaneous connections unanswered for many
 //! seconds. `tests/http.rs` has the test that showed it.)
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::{run_operation, Failure};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -89,6 +92,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/pagesettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/patterns.js", "text/javascript; charset=utf-8"),
     asset!("app/js/patternsmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/paused.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflopadvanced.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflopsettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/reportsettings.js", "text/javascript; charset=utf-8"),
@@ -427,12 +431,14 @@ impl Reply {
         Reply { status, content_type: "application/json", body: value.to_string().into_bytes(), allow: None, attachment: None, location: None }
     }
 
-    fn error(status: u16, message: impl Into<String>) -> Reply {
-        Reply::json(status, &json!({"error": message.into()}))
+    fn error(status: u16, error: impl Into<Error>) -> Reply {
+        let error = error.into();
+        error.log();
+        Reply::json(status, &error.json())
     }
 
     fn method_not_allowed(allow: &'static str) -> Reply {
-        Reply { allow: Some(allow), ..Reply::error(405, format!("method not allowed; use {allow}")) }
+        Reply { allow: Some(allow), ..Reply::error(405, err!("method not allowed; use {allow}")) }
     }
 
     /// 302 to `to` (a path on this server). A browser keeps the address's #fragment.
@@ -477,7 +483,7 @@ fn serve_connection(stream: TcpStream, log_requests: bool, hosts: &Hosts) -> io:
             }
             Incoming::Request(request) => {
                 let started = Instant::now();
-                let reply = route(&request, hosts);
+                let reply = route(&request, &stream, hosts);
                 let sent = send(&stream, &reply, request.keep_alive, request.method == "HEAD");
                 if log_requests {
                     let note = sent.as_ref().err().map(|e| format!(" (not delivered: {e})")).unwrap_or_default();
@@ -517,7 +523,7 @@ fn read_head_line(reader: &mut BufReader<TcpStream>, budget: &mut u64) -> io::Re
 }
 
 fn read_request(reader: &mut BufReader<TcpStream>, stream: &TcpStream, hosts: &Hosts) -> io::Result<Incoming> {
-    let refuse = |status: u16, message: &str| Incoming::Refused(Reply::error(status, message));
+    let refuse = |status: u16, message: &str| Incoming::Refused(Reply::error(status, Error::new(message)));
     let mut budget = MAX_HEAD_BYTES;
 
     if reader.fill_buf()?.is_empty() {
@@ -649,7 +655,43 @@ fn send(mut stream: &TcpStream, reply: &Reply, keep_alive: bool, head_only: bool
     stream.flush()
 }
 
-fn route(request: &Request, hosts: &Hosts) -> Reply {
+/// To a caller that closed its side of the connection and reads on: from here it looks as one that has gone.
+const HUNG_UP: &str = "stopped: your side of the connection was closed before the answer was there; keep it open until it is, or run it in the background (POST /api/jobs/<operation>)";
+
+/// How often it is looked whether a caller is still there.
+const STILL_THERE: Duration = Duration::from_millis(250);
+
+/// Does `work` while its caller waits at the other end of `caller`, and sets its flag when nobody is there any more: a program that gave up (its own
+/// time limit, a closed page) would else leave a solve on every core that nobody reads. Returns what came of it, and whether the caller had left.
+fn while_connected<R>(caller: &TcpStream, work: impl FnOnce(&Arc<AtomicBool>) -> R) -> (R, bool) {
+    let gone = Arc::<AtomicBool>::default();
+    let Ok(()) = caller.set_nonblocking(true) else { return (work(&gone), false) };
+    let (over, ended) = std::sync::mpsc::channel::<()>();
+    let (out, left) = std::thread::scope(|scope| {
+        let gone = &gone;
+        let watch = scope.spawn(move || {
+            // (The next request of the same connection, sent early, is no end.)
+            let left = || match caller.peek(&mut [0]) {
+                Ok(read) => read == 0,
+                Err(e) => !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted),
+            };
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = ended.recv_timeout(STILL_THERE) {
+                if left() {
+                    gone.store(true, Ordering::Relaxed);
+                    return true;
+                }
+            }
+            false
+        });
+        let out = work(gone);
+        drop(over);
+        (out, watch.join().unwrap_or(false))
+    });
+    let _ = caller.set_nonblocking(false);
+    (out, left)
+}
+
+fn route(request: &Request, caller: &TcpStream, hosts: &Hosts) -> Reply {
     let path = request.path();
     let reading = request.method == "GET" || request.method == "HEAD";
 
@@ -672,13 +714,25 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     if path == "/api/operations" {
         return if reading { Reply::json(200, &operations_json()) } else { Reply::method_not_allowed("GET, HEAD") };
     }
+    if path == "/api/jobs" {
+        return if reading { Reply::json(200, &theta_api::control::list()) } else { Reply::method_not_allowed("GET, HEAD") };
+    }
+    if let Some(topic) = path.strip_prefix("/api/operations/") {
+        if !reading {
+            return Reply::method_not_allowed("GET, HEAD");
+        }
+        return match theta_api::reference::topic(topic) {
+            Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
+            Err(message) => Reply::error(404, message),
+        };
+    }
     if let Some(rest) = path.strip_prefix("/api/jobs/") {
         return jobs(request, rest);
     }
     if let Some(rest) = path.strip_prefix("/api/live").filter(|rest| rest.is_empty() || rest.starts_with('/')) {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         return match crate::live::handle(&request.method, rest.trim_start_matches('/'), &request.body) {
@@ -689,7 +743,7 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     if let Some(rest) = path.strip_prefix("/api/update").filter(|rest| rest.is_empty() || rest.starts_with('/')) {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         return match crate::update::handle(&request.method, rest.trim_start_matches('/'), &request.body) {
@@ -700,7 +754,7 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     if let Some(what) = path.strip_prefix("/api/fs/") {
         if !reading {
             if let Some(origin) = foreign_origin(request) {
-                return Reply::error(403, format!("cross-origin request from {origin} refused"));
+                return Reply::error(403, err!("cross-origin request from {origin} refused"));
             }
         }
         let query = request.target.split_once('?').map_or("", |(_, q)| q.split('#').next().unwrap_or(""));
@@ -714,13 +768,13 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     }
     if let Some(name) = path.strip_prefix("/api/") {
         if !theta_api::operations().iter().any(|op| op.name == name) {
-            return Reply::error(404, format!("unknown operation \"{name}\"; GET /api/operations lists them"));
+            return Reply::error(404, err!("unknown operation \"{name}\"; GET /api/operations lists them"));
         }
         if request.method != "POST" {
             return Reply::method_not_allowed("POST");
         }
         if let Some(origin) = foreign_origin(request) {
-            return Reply::error(403, format!("cross-origin request from {origin} refused"));
+            return Reply::error(403, err!("cross-origin request from {origin} refused"));
         }
         // No body means no arguments.
         let args = if request.body.iter().all(u8::is_ascii_whitespace) {
@@ -728,12 +782,13 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
         } else {
             match serde_json::from_slice(&request.body) {
                 Ok(args) => args,
-                Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
+                Err(e) => return Reply::error(400, Error::from(e).context("the request body is not valid JSON")),
             }
         };
-        // Counted while it runs, so an update asks before its restart stops it.
-        let _calculating = crate::update::Calculating::start();
-        return match run_operation(name, &args) {
+        let (done, left) = while_connected(caller, |gone| run_operation(name, &args, gone));
+        return match done {
+            // (Who closed only its sending side still reads: it asked for a whole answer, and this is none.)
+            Ok(output) if left && output.was_stopped() => Reply::error(400, err!("{HUNG_UP}")),
             Ok(output) => Reply::json(200, &json!({"result": output.json, "text": output.text})),
             Err(Failure::Rejected(message)) => Reply::error(400, message),
             Err(Failure::Internal(message)) => Reply::error(500, message),
@@ -760,7 +815,7 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     match ASSETS.iter().find(|asset| asset.path == file) {
         Some(_) if !reading => Reply::method_not_allowed("GET, HEAD"),
         Some(asset) => Reply { status: 200, content_type: asset.content_type, body: asset.body.to_vec(), allow: None, attachment: None, location: None },
-        None => Reply::error(404, format!("nothing at {path}")),
+        None => Reply::error(404, err!("nothing at {path}")),
     }
 }
 
@@ -805,33 +860,38 @@ fn development_file(file: &str, reading: bool) -> Option<Reply> {
 /// long calculation can be watched and stopped:
 ///
 /// * `POST /api/jobs/<operation>` with the arguments starts one: `{"job": n}`;
+/// * `GET /api/jobs` lists what works here or waits to: the jobs, every operation somebody waits for the answer of
+///   (`POST /api/<operation>`), the live hands and the flop reports, newest first ([`theta_runtime::running::Work`]);
+/// * `GET /api/jobs/<n>/arguments` says what it was asked: `{"operation", "arguments"}`;
 /// * `GET /api/jobs/<n>` says where it stands: `{"job", "operation", "state": "running" | "done" |
-///   "failed", "progress": {..} | null}` and, once it is over, `"result"` and `"text"` or `"error"`;
+///   "failed", "stopping", "progress": {..} | null}` and, once it is over, `"result"` and `"text"` or `"error"`;
 /// * `POST /api/jobs/<n>/cancel` stops its sampling; the job then ends as `"done"` with what it
 ///   has, `"cancelled": true` in its result;
 /// * `DELETE /api/jobs/<n>` forgets a job that is over (a running one is only stopped).
 fn jobs(request: &Request, rest: &str) -> Reply {
     let reading = request.method == "GET" || request.method == "HEAD";
-    let unknown = |id: u64| Reply::error(404, format!("no job {id}"));
+    let unknown = |id: u64| Reply::error(404, err!("no job {id}"));
     if !reading {
         if let Some(origin) = foreign_origin(request) {
-            return Reply::error(403, format!("cross-origin request from {origin} refused"));
+            return Reply::error(403, err!("cross-origin request from {origin} refused"));
         }
     }
     let (first, action) = rest.split_once('/').map_or((rest, None), |(a, b)| (a, Some(b)));
     if let Ok(id) = first.parse::<u64>() {
         return match (request.method.as_str(), action) {
             ("GET" | "HEAD", None) => theta_api::control::status(id).map_or_else(|| unknown(id), |status| Reply::json(200, &status)),
+            ("GET" | "HEAD", Some("arguments")) => theta_api::control::arguments(id).map_or_else(|| unknown(id), |asked| Reply::json(200, &json!(asked))),
             ("POST", Some("cancel")) if theta_api::control::cancel(id) => Reply::json(200, &json!({"job": id, "cancelling": true})),
             ("DELETE", None) if theta_api::control::forget(id) => Reply::json(200, &json!({"job": id})),
             ("POST", Some("cancel")) | ("DELETE", None) => unknown(id),
             (_, None) => Reply::method_not_allowed("GET, HEAD, DELETE"),
             (_, Some("cancel")) => Reply::method_not_allowed("POST"),
-            _ => Reply::error(404, format!("nothing at {}", request.path())),
+            (_, Some("arguments")) => Reply::method_not_allowed("GET, HEAD"),
+            _ => Reply::error(404, err!("nothing at {}", request.path())),
         };
     }
     if action.is_some() || !theta_api::operations().iter().any(|op| op.name == first) {
-        return Reply::error(404, format!("unknown operation \"{first}\"; GET /api/operations lists them"));
+        return Reply::error(404, err!("unknown operation \"{first}\"; GET /api/operations lists them"));
     }
     if request.method != "POST" {
         return Reply::method_not_allowed("POST");
@@ -841,7 +901,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
     } else {
         match serde_json::from_slice(&request.body) {
             Ok(args) => args,
-            Err(e) => return Reply::error(400, format!("the request body is not valid JSON: {e}")),
+            Err(e) => return Reply::error(400, Error::from(e).context("the request body is not valid JSON")),
         }
     };
     let args = match crate::files::confine_operation(first, args) {
@@ -850,11 +910,7 @@ fn jobs(request: &Request, rest: &str) -> Reply {
         Err(message) => return Reply::error(400, message),
     };
     match theta_api::control::start(first, args) {
-        Ok(id) => {
-            // An update asks before its restart stops a running calculation.
-            crate::update::note_job(id);
-            Reply::json(202, &json!({"job": id}))
-        }
+        Ok(id) => Reply::json(202, &json!({"job": id})),
         Err(message) => Reply::error(500, message),
     }
 }

@@ -2,6 +2,7 @@
 //! CPU. It stops where the CPU's loop (`multiway::run::run`) stops, at the same answer, and no check is lost between them: what
 //! one loop for both has to keep.
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 
 use theta_postflop::cards::parse_board;
@@ -17,7 +18,7 @@ use theta_postflop::range::Range;
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -52,7 +53,7 @@ impl Solver3 for Stand {
     fn iteration(&self) -> u32 {
         self.g.iterations
     }
-    fn iterate(&mut self, count: u32) -> Result<(), String> {
+    fn iterate(&mut self, count: u32) -> Result<(), Error> {
         assert!(count > 0 && count <= self.most, "{count} iterations asked for");
         self.calls.push(count);
         (0..count).for_each(|_| self.g.iterate());
@@ -61,15 +62,15 @@ impl Solver3 for Stand {
     fn most_per_call(&self) -> u32 {
         self.most
     }
-    fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+    fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), Error> {
         Ok(self.g.exploitability())
     }
     /// No case here has a lock.
-    fn relock(&mut self, _: &Game) -> Result<(), String> {
+    fn relock(&mut self, _: &Game) -> Result<(), Error> {
         Ok(())
     }
     /// The same solve again: the same bits.
-    fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+    fn write_back(&mut self, game: &mut Game) -> Result<(), Error> {
         while game.iterations < self.g.iterations {
             game.iterate();
         }
@@ -96,12 +97,12 @@ fn the_gpu_loop_stops_where_the_cpu_loop_does() {
         };
         let mut cpu = game(last);
         let mut seen = vec![];
-        let out = run::run(&mut cpu, &plan, &mut |c| seen.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+        let out = run::run(&mut cpu, &plan, &mut |s| seen.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
         for most in [1, 7, u32::MAX] {
             let what = format!("last iterate {last}, target {target:?}, {iterations} by {every}, {most} a call");
             let mut s = Stand { g: game(last), most, calls: vec![] };
             let (mut g, mut on_gpu) = (game(last), vec![]);
-            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |c| on_gpu.push((c.iteration, c.max_gain.to_bits()))).unwrap();
+            let got = gpu_multiway_plan::run(&mut s, &mut g, &plan, true, &mut |s| on_gpu.extend(s.check.iter().map(|c| (c.iteration, c.max_gain.to_bits())))).unwrap();
             assert_eq!(on_gpu, seen, "{what}: the checks");
             assert_eq!((g.iterations, &got.ev, &got.gain), (cpu.iterations, &out.ev, &out.gain), "{what}");
             assert_eq!((got.guard.ending, got.guard.extension), (out.guard.ending, out.guard.extension), "{what}: how it ended");

@@ -22,7 +22,7 @@
 //! reach unscaled, and its weight is taken as "everything not going to the
 //! other children". For a normal node the first child is the fold.
 
-use crate::betting::{end_states, format_path, Action, ActionKind, Compat, EndState, HandSetup, Position, Rake};
+use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
 use crate::grain::Grain;
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
@@ -147,8 +147,8 @@ pub(crate) fn settle_start(
     played: bool,
 ) -> (Vec<f64>, equity::NextHand, Option<Bounty>) {
     let mut out = equity::bustout_payouts(payouts, &setup.stacks, &end.stacks);
-    // HRC's seating is kept for the models that only value stacks (a seat changes at most the last bit there) and in HRC mode.
-    let seating = if played && !setup.compat.is_hrc() { equity::next_hand_played } else { equity::next_hand };
+    // HRC's seating is kept for the models that only value stacks (a seat changes at most the last bit there).
+    let seating = if played { equity::next_hand_played } else { equity::next_hand };
     let next = seating(&end.stacks, setup.moving_button, setup.skip_sb);
     let mut next_bounty = None;
     if let Some(bounty) = bounty {
@@ -173,11 +173,11 @@ pub(crate) fn settle_finish(out: &mut [f64], next: &equity::NextHand, survivors:
 impl EquityModel {
     /// The model with the method of tournament ICM named that the hand `setup` is valued with: "auto" is decided here and nowhere
     /// else, from the players with chips at the start of the hand (whoever folds or busts in it counts) and those at the
-    /// other tables, so that every street and every end of one hand has the same. In HRC mode it is HRC's. What is decided stays (a file's, on going on with its solve).
+    /// other tables, so that every street and every end of one hand has the same. What is decided stays (a file's, on going on with its solve).
     pub fn with_method(mut self, setup: &HandSetup) -> Self {
         if let EquityModel::MttIcm { other_stacks, method, .. } = &mut self {
             if *method == MttMethod::Auto {
-                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len(), setup.compat);
+                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len());
             }
         }
         self
@@ -198,7 +198,7 @@ impl EquityModel {
             Some(&seat) => who(seat),
             None => (format!("Player {} at the other tables", at - seats.len() + 1), "equity.other_stacks".into()),
         };
-        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field))
+        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field).into())
     }
 
     /// Equity of each player for the given stacks at the start of a hand.
@@ -223,7 +223,7 @@ impl EquityModel {
                     m if m.is_de() && crate::mtt_de::too_far_apart(&chips, other_stacks) => {
                         let all: Vec<f64> = chips.iter().chain(other_stacks).copied().collect();
                         let (at, together) = crate::mtt_de::too_small(&all, LARGEST).unwrap_or_default();
-                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks"));
+                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks").into());
                     }
                     m if m.is_de() => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
@@ -512,8 +512,7 @@ impl EndSet {
         if let Some(fgs) = &valuation.fgs {
             fgs.prepare_ends(setup, &states, valuation.model.bounty());
         }
-        let stop = crate::interrupt::flag();
-        let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
+        let stopped = crate::interrupt::asker();
         let cores = crate::resources::threads_for(crate::tuning::Workload::Nash);
         // Few results: one at a time, each with FGS's own threads for the next hands.
         let threads = if total < 2 * cores { 1 } else { cores };
@@ -568,14 +567,13 @@ fn prior() -> &'static [f64] {
 }
 
 /// Heads-up results `[tie, first wins, second wins]`, indexed `(first * 169 + second) * 3`.
-/// From the two-way table of mode `compat`.
-fn two_way(compat: Compat) -> &'static [f64] {
-    static T: [OnceLock<Vec<f64>>; 2] = [OnceLock::new(), OnceLock::new()];
-    T[usize::from(compat.is_hrc())].get_or_init(|| {
+fn two_way() -> &'static [f64] {
+    static T: OnceLock<Vec<f64>> = OnceLock::new();
+    T.get_or_init(|| {
         let mut t = Vec::with_capacity(N * N * 3);
         for a in 0..N {
             for b in 0..N {
-                let m = preflop::matchup(a, b, compat);
+                let m = preflop::matchup(a, b);
                 t.extend([m.tie, m.win, m.lose]);
             }
         }
@@ -673,7 +671,7 @@ pub struct Decision {
     rnr: Option<Box<rnr::NodeRnr>>,
     /// The first child gets the player's whole reach and stands for "everything not going to the others". Right for a
     /// fold: what the player holds no longer matters. A check as the first action (no fold beside it: check nodes
-    /// `plain`) goes on with the player's hands, so outside HRC mode it carries the hands that check, like any action.
+    /// `plain`) goes on with the player's hands, so it carries the hands that check, like any action.
     rest_first: bool,
     /// The bunching effect: how the players who folded before this decision move its actions' shares ([`tilt`]).
     tilt: Option<Arc<tilt::Tilt>>,
@@ -765,11 +763,10 @@ struct Triple {
 
 /// Probability of three classes being dealt together, as
 /// `table[first][second * (second + 1) / 2 + third]` with `third <= second` (`ri`).
-/// From the three-way table of mode `compat`.
-pub(crate) fn three_way_frequency(compat: Compat) -> Result<&'static [Vec<f64>], String> {
-    static T: [OnceLock<Vec<Vec<f64>>>; 2] = [OnceLock::new(), OnceLock::new()];
-    let table = preflop3::table(compat)?;
-    Ok(T[usize::from(compat.is_hrc())].get_or_init(|| {
+pub(crate) fn three_way_frequency() -> Result<&'static [Vec<f64>], String> {
+    static T: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
+    let table = preflop3::table()?;
+    Ok(T.get_or_init(|| {
         (0..N)
             .map(|a| {
                 let mut row = Vec::with_capacity(N * (N + 1) / 2);
@@ -892,12 +889,12 @@ impl Triple {
     }
 
     /// `rt.a(int, double[])`: immediate update, used at setup.
-    fn update(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
+    fn update(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
         let (c, d, _) = OTHERS[local];
         add_checked(&mut self.reach[local], delta)?;
         let mut weight_c = std::mem::take(&mut self.weight[c]);
         let mut weight_d = std::mem::take(&mut self.weight[d]);
-        triple_changes(delta, &self.reach[c], &self.reach[d], &mut weight_c, &mut weight_d, &mut self.total, three_way_frequency(compat)?);
+        triple_changes(delta, &self.reach[c], &self.reach[d], &mut weight_c, &mut weight_d, &mut self.total, three_way_frequency()?);
         self.weight[c] = weight_c;
         self.weight[d] = weight_d;
         Ok(())
@@ -1002,9 +999,8 @@ pub(crate) fn children<'a>(
     let n = st.players();
     let preflop = st.street == 0;
     let committed_players = (0..n).filter(|&i| st.is_all_in(i) || st.has_acted(i)).count();
-    // A free check is never taken away, except as HRC does (it folds the big blind behind a full pot of short all-ins).
-    let hrc = st.compat.is_hrc();
-    if !st.has_acted(a) && committed_players >= max_active && (hrc || !pos.can_check()) {
+    // A free check is never taken away.
+    if !st.has_acted(a) && committed_players >= max_active && !pos.can_check() {
         return vec![(settle(pos.fold(), postflop), fold_when_checking)];
     }
     let mut raises: Vec<i64> = if !pos.can_raise() {
@@ -1047,7 +1043,7 @@ pub(crate) fn children<'a>(
         let allowed = if flat {
             room && if preflop { rules.can_flat(pos) } else { postflop.can_flat(pos) }
         } else {
-            room || hrc
+            room
         };
         if allowed {
             out.push((settle(pos.call(), postflop), fold_when_checking));
@@ -1080,8 +1076,8 @@ pub(crate) fn follow<'a>(from: &Position<'a>, node: &crate::mc::TreeNode) -> Res
 fn check_down(mut pos: Position) -> Position {
     loop {
         while let Some(a) = pos.actor {
-            // A player all-in (a short straddle) has no fold to make; HRC folds them.
-            let stays = pos.state.is_all_in(a) && !pos.state.compat.is_hrc();
+            // A player all-in (a short straddle) has no fold to make.
+            let stays = pos.state.is_all_in(a);
             pos = if pos.can_check() { pos.check() } else if stays { pos.call() } else { pos.fold() };
         }
         if pos.state.street >= 3 {
@@ -1457,8 +1453,8 @@ pub(crate) fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f6
 }
 
 impl TripleTask {
-    fn compute(&mut self, compat: Compat) {
-        let frequency = three_way_frequency(compat).expect("three-way table was loaded when the task was created");
+    fn compute(&mut self) {
+        let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
         self.weight_c = vec![0.0; N];
         self.weight_d = vec![0.0; N];
         self.total = 0.0;
@@ -1473,17 +1469,18 @@ const TABLE_ROWS: usize = N;
 
 /// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent (and so
 /// is each row of a table task); every number is computed by the same code from the same inputs,
-/// so the result does not depend on the number of threads.
-fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) {
+/// so the result does not depend on the number of threads. Fails once the work of this thread is asked to stop
+/// ([`crate::interrupt`]: only while there is no result yet).
+fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) -> Result<(), theta_runtime::error::Error> {
     enum Work<'a> {
         Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
         Triple(&'a mut TripleTask),
     }
     impl Work<'_> {
-        fn run(&mut self, table: &preflop3::Table, compat: Compat) {
+        fn run(&mut self, table: &preflop3::Table) {
             match self {
                 Work::Rows { delta, other, x0, out } => table_rows(delta, other, *x0, out, table),
-                Work::Triple(t) => t.compute(compat),
+                Work::Triple(t) => t.compute(),
             }
         }
     }
@@ -1504,22 +1501,24 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) {
     }
     work.append(&mut rows);
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
+    let stopped = crate::interrupt::asker();
     if threads <= 1 {
-        work.iter_mut().for_each(|w| w.run(table, compat));
-        return;
+        work.iter_mut().take_while(|_| !stopped()).for_each(|w| w.run(table));
+        return crate::interrupt::check();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Work>> = work.into_iter().map(Mutex::new).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                crate::resources::as_worker(|| loop {
+                crate::resources::as_worker(|| while !stopped() {
                     let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                    slot.lock().unwrap().run(table, compat);
+                    slot.lock().unwrap().run(table);
                 })
             });
         }
     });
+    crate::interrupt::check()
 }
 
 impl End {
@@ -1548,9 +1547,9 @@ impl End {
 
     /// `rs.a(int, double[])`: like [`Self::update_uncontested`], but the two
     /// players' ranges interact through card removal.
-    fn update_uncontested_pair(&mut self, local: usize, delta: &[f64], compat: Compat) {
+    fn update_uncontested_pair(&mut self, local: usize, delta: &[f64]) {
         let other = 1 - local;
-        let results = two_way(compat);
+        let results = two_way();
         for h in 0..N {
             if delta[h] == 0.0 {
                 continue;
@@ -1576,21 +1575,21 @@ impl End {
     }
 
     /// `rm.a(int, double[])`.
-    fn update_two_way(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
+    fn update_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
         if let Some(b) = self.bunch.as_mut().filter(|_| self.triple.is_none()) {
             b.add_plain(local, delta, &self.reach[1 - local]);
         }
-        self.add_two_way(local, delta, compat)
+        self.add_two_way(local, delta)
     }
 
     /// [`Self::update_two_way`] without the plain weights of a bunched showdown.
-    fn add_two_way(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
+    fn add_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
         let other = 1 - local;
         // The bunching effect: the folders' table.
         let bunched = self.bunch.as_ref().map(|b| b.table.clone());
         let results: &[f64] = match &bunched {
             Some(table) => table,
-            None => two_way(compat),
+            None => two_way(),
         };
         let mut against = vec![[0.0f64; 3]; N];
         for h in 0..N {
@@ -1622,7 +1621,7 @@ impl End {
 
     /// Recomputes a two-way showdown's tables and totals from its players' reach (after its
     /// bunching table changed; the plain weights do not depend on it).
-    fn rebuild_two_way(&mut self, compat: Compat) -> Result<(), String> {
+    fn rebuild_two_way(&mut self) -> Result<(), String> {
         debug_assert_eq!(self.kind, EndKind::Showdown2);
         let reach0 = std::mem::replace(&mut self.reach[0], vec![0.0; N]);
         let reach1 = std::mem::replace(&mut self.reach[1], vec![0.0; N]);
@@ -1632,8 +1631,8 @@ impl End {
         self.outcome_total.iter_mut().for_each(|v| *v = 0.0);
         self.total = 0.0;
         // Player 1 first (player 0's reach is still zero: no totals), then player 0 against it.
-        self.add_two_way(1, &reach1, compat)?;
-        self.add_two_way(0, &reach0, compat)
+        self.add_two_way(1, &reach1)?;
+        self.add_two_way(0, &reach0)
     }
 
     /// How often the hand ends here (by the plain tables, whatever the folders).
@@ -1721,11 +1720,9 @@ impl End {
                 if let Some(share) = self.shifted_total() {
                     return WeightedEv { ev: share.iter().zip(&self.equity[player]).map(|(s, e)| s * e).sum(), weight };
                 }
-                let mut sum = 0.0;
-                for k in 0..self.outcomes() {
-                    sum += self.outcome_total[k] * self.equity[player][k];
-                }
-                WeightedEv { ev: sum / self.total, weight }
+                let ev = |outcomes: &[f64], total: f64| outcomes.iter().zip(&self.equity[player]).map(|(o, e)| o * e).sum::<f64>() / total;
+                let ev = self.blocked_outcomes().map_or_else(|| ev(&self.outcome_total, self.total), |(outcomes, total)| ev(&outcomes, total));
+                WeightedEv { ev, weight }
             }
         }
     }
@@ -1760,7 +1757,7 @@ impl End {
                 let mut evs = match local {
                     // Not in the node: every class has the node's average EV.
                     None => {
-                        let reached = self.total > EPS;
+                        let reached = self.total > EPS || self.blocked_outcomes().is_some();
                         let ev = if reached { self.ev(player).ev } else { f64::NAN };
                         HandEvs::uniform(vec![ev; N], if reached { self.weight() } else { 0.0 })
                     }
@@ -2037,7 +2034,7 @@ impl Solver {
         // The tables of the showdowns: the three-way equities, and every end node's starting reach.
         crate::interrupt::phase("equities")?;
         if needs_three_way {
-            preflop3::table(setup.compat)?;
+            preflop3::table()?;
         }
         let kind = if matches!(rules, TreeRules::PushFold) { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };
         let mut solver = Self::on(setup, valuation, nodes, algorithm, kind);
@@ -2075,7 +2072,7 @@ impl Solver {
         }
     }
 
-    /// For a showdown outside HRC mode (the hand's [`HandSetup::compat`]): the players who
+    /// For a showdown: the players who
     /// checked (or called nothing) by choice at a decision above the end
     /// node's parent.
     ///
@@ -2093,7 +2090,7 @@ impl Solver {
     fn checked_before(&self, index: usize) -> Vec<usize> {
         let showdown = matches!(&self.nodes[index].kind, NodeKind::End(e) if matches!(e.kind, EndKind::Showdown2 | EndKind::Showdown3));
         let mut players = Vec::new();
-        if !showdown || self.setup.compat.is_hrc() {
+        if !showdown {
             return players;
         }
         let Some((mut at, _)) = self.nodes[index].parent else { return players };
@@ -2112,7 +2109,6 @@ impl Solver {
 
     /// Sets the starting reach of every end node (`rC.a(qZ)`).
     fn initialise(&mut self, index: usize, reach: &[Hands]) -> Result<(), String> {
-        let compat = self.setup.compat;
         let checked_before = self.checked_before(index);
         let node = &mut self.nodes[index];
         match &mut node.kind {
@@ -2150,10 +2146,9 @@ impl Solver {
                 }
                 // Nobody chose to put chips in yet, but a player whose first action is a check (no fold beside it) comes
                 // here with the hands the parent has.
-                EndKind::UncontestedPair | EndKind::UncontestedTriple if compat.is_hrc() => {}
                 EndKind::UncontestedPair => {
                     for local in 0..2 {
-                        end.update_uncontested_pair(local, &reach[node.players[local]].clone(), compat);
+                        end.update_uncontested_pair(local, &reach[node.players[local]].clone());
                     }
                 }
                 EndKind::UncontestedTriple => {
@@ -2161,7 +2156,7 @@ impl Solver {
                     for local in 0..3 {
                         let start = &reach[triple.players[local]];
                         if start.iter().any(|&x| x != 0.0) {
-                            triple.update(local, start, compat)?;
+                            triple.update(local, start)?;
                         }
                     }
                 }
@@ -2176,25 +2171,25 @@ impl Solver {
                         .collect();
                     chose.extend(checked_before);
                     let ones = vec![1.0; N];
-                    if let Some(triple) = end.triple.as_mut().filter(|_| !compat.is_hrc()) {
+                    if let Some(triple) = &mut end.triple {
                         // The third player, who folded on the way: nothing, unless they only took first actions.
                         for local in 0..3 {
                             let player = triple.players[local];
                             if !node.players.contains(&player) && reach[player].iter().any(|&x| x != 0.0) {
-                                triple.update(local, &reach[player], compat)?;
+                                triple.update(local, &reach[player])?;
                             }
                         }
                     }
                     for local in 0..node.players.len() {
                         if !chose.contains(&node.players[local]) {
                             if end.kind == EndKind::Showdown2 {
-                                end.update_two_way(local, &ones, compat)?;
+                                end.update_two_way(local, &ones)?;
                                 if let Some(triple) = &mut end.triple {
                                     let local = triple.players.iter().position(|&p| p == node.players[local]).unwrap();
-                                    triple.update(local, &ones, compat)?;
+                                    triple.update(local, &ones)?;
                                 }
                             } else {
-                                end.update_three_way(local, &ones, preflop3::table(compat)?)?;
+                                end.update_three_way(local, &ones, preflop3::table()?)?;
                             }
                         }
                     }
@@ -2211,6 +2206,7 @@ impl Solver {
     pub fn iterate(&mut self, count: usize) -> Result<(), String> {
         let (slots, reach_slots) = (self.ev_slots(), self.reach_slots());
         for _ in 0..count {
+            crate::interrupt::check()?;
             self.refresh_bunching()?;
             self.compute_evs(0, &vec![false; slots])?;
             self.update(0, &vec![None; reach_slots])?;
@@ -2278,7 +2274,6 @@ impl Solver {
     /// Top-down pass (`qZ.a(double[][], qX, rc)`): adjusts strategies and
     /// brings the end nodes up to date with the new reach of every player.
     fn update(&mut self, index: usize, reach: &[Reach]) -> Result<(), String> {
-        let compat = self.setup.compat;
         let ruled = match &self.nodes[index].kind {
             NodeKind::Decision(d) => self.rnr_of(d.actor),
             NodeKind::End(_) => None,
@@ -2395,9 +2390,9 @@ impl Solver {
                     let delta: Hands = (0..N).map(|h| new[h] - end.reach[local][h]).collect();
                     match end.kind {
                         EndKind::Uncontested => end.update_uncontested(local, &delta),
-                        EndKind::UncontestedPair => end.update_uncontested_pair(local, &delta, compat),
+                        EndKind::UncontestedPair => end.update_uncontested_pair(local, &delta),
                         EndKind::UncontestedTriple => unreachable!(),
-                        EndKind::Showdown2 => end.update_two_way(local, &delta, compat)?,
+                        EndKind::Showdown2 => end.update_two_way(local, &delta)?,
                         EndKind::Showdown3 => {
                             // The player's own reach changes now; what it does to
                             // the other two players' tables is computed in `flush`,
@@ -2434,9 +2429,9 @@ impl Solver {
             return Ok(());
         }
         let mut tasks = std::mem::take(&mut self.tasks);
-        let table = preflop3::table(self.setup.compat)?;
+        let table = preflop3::table()?;
         if !self.flush_on_gpu(&mut tasks)? {
-            run_tasks(&mut tasks, table, self.setup.compat);
+            run_tasks(&mut tasks, table)?;
         }
         // HRC applies the showdown tables first, then the triples.
         for task in &tasks {
@@ -2648,7 +2643,7 @@ impl Solver {
             self.push_reach(children[i], actor, &delta)?;
         }
         self.strategies_set();
-        self.refresh_tilts(node);
+        self.refresh_tilts(node)?;
         Ok(())
     }
 
@@ -2866,7 +2861,7 @@ fn build(
     let mut strategy = vec![vec![0.0; N]; kids.len()];
     strategy[0] = vec![1.0; N];
     let checks = kids[0].0.actions[pos.actions.len()].kind == ActionKind::Check;
-    let rest_first = !checks || kids.len() == 1 || setup.compat.is_hrc();
+    let rest_first = !checks || kids.len() == 1;
     nodes.push(Node {
         parent,
         edge,
@@ -2914,7 +2909,7 @@ mod end_words_tests {
     fn an_end_with_a_stack_too_small_is_said_in_chips() {
         for grain in [Grain::of_times(1).unwrap(), Grain::of_times(100).unwrap()] {
             let one = grain.per_chip();
-            let setup = HandSetup::new(vec![2_000_000 * one; 2], one, one / 2, 0).with_compat(Compat::Fixed).with_grain(grain);
+            let setup = HandSetup::new(vec![2_000_000 * one; 2], one, one / 2, 0).with_grain(grain);
             let model = EquityModel::MttIcm { payouts: vec![3.0, 2.0, 1.0], other_stacks: vec![grain.inner(8e7); 30], bounty: None, other_bounty: 0.0, method: MttMethod::De };
             let v = Valuation::new(model, &setup).unwrap();
             // A twentieth of a chip against ten stacks of 800 million together.

@@ -16,7 +16,7 @@
 //!     theta-data native in out.tdat [hrc.dat] [level]
 //!                                          theta's table file (counts + HRC's corrections): `in` is HRC's
 //!                                          .dat or a .npy of counts; with a .npy, `hrc.dat` gives the corrections
-//!     theta-data verify file.tdat hrc.dat  every entry bit for bit, both modes
+//!     theta-data verify file.tdat hrc.dat  every entry bit for bit: HRC's doubles and theta's
 //!     theta-data native-abs in.dat.br out_dir [level]
 //!                                          an HRC abstraction as a theta file (same name, .tdat)
 //!     theta-data verify-abs a.tdat b.dat.br every bucket equal
@@ -27,6 +27,8 @@
 
 mod npy;
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use theta_preflop::abstraction::{load_precomputed, Descriptor};
@@ -333,12 +335,12 @@ fn generate_three_way(classes: &[usize]) -> Vec<u32> {
 
 /// Reads one of HRC's tables and returns its entries as counts, with the
 /// largest relative difference between an entry and its count's exact value.
-fn convert(path: &str) -> Result<(Vec<u32>, usize, f64), String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+fn convert(path: &str) -> Result<(Vec<u32>, usize, f64), Error> {
+    let bytes = std::fs::read(path).context(path)?;
     let (outcomes, total) = match bytes.len() {
         344_760 => (3, (DEALS_2 * BOARDS_2) as f64),
         85_155_720 => (13, (DEALS_3 * BOARDS_3) as f64),
-        n => return Err(format!("{path}: {n} bytes is neither 2wh.dat nor 3wh.dat")),
+        n => return Err(err!("{path}: {n} bytes is neither 2wh.dat nor 3wh.dat")),
     };
     let mut worst = 0.0f64;
     let counts = bytes
@@ -355,17 +357,17 @@ fn convert(path: &str) -> Result<(Vec<u32>, usize, f64), String> {
     Ok((counts, outcomes, worst))
 }
 
-fn outcomes_of(len: usize) -> Result<usize, String> {
+fn outcomes_of(len: usize) -> Result<usize, Error> {
     match len {
         l if l == pair_index(N, 0) * 3 => Ok(3),
         l if l == triple_index(N, 0, 0) * 13 => Ok(13),
-        l => Err(format!(
+        l => Err(err!(
             "{l} entries is neither a two-way nor a three-way table"
         )),
     }
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String]) -> Result<(), Error> {
     let arg = |i: usize| {
         args.get(i)
             .map(String::as_str)
@@ -379,7 +381,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "gen2-bunch" => {
             let table = generate_bunch_table();
             let bytes = theta_preflop::bunching::encode_board_table(&table);
-            std::fs::write(arg(1)?, bytes).map_err(|e| format!("{}: {e}", arg(1).unwrap_or("")))
+            std::fs::write(arg(1)?, bytes).context(arg(1).unwrap_or(""))
         }
         "gen3" => {
             // Optionally only some first-seat classes, e.g. "168" or "0-20", to time or resume.
@@ -389,7 +391,7 @@ fn run(args: &[String]) -> Result<(), String> {
                     let (a, b) = range.split_once('-').unwrap_or((range, range));
                     let parse = |s: &str| {
                         s.parse::<usize>()
-                            .map_err(|_| format!("bad class range {range}"))
+                            .map_err(|_| err!("bad class range {range}"))
                     };
                     (parse(a)?..=parse(b)?.min(N - 1)).rev().collect()
                 }
@@ -408,7 +410,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "compare" => {
             let (a, b) = (npy::read(arg(1)?)?, npy::read(arg(2)?)?);
             if a.len() != b.len() {
-                return Err(format!(
+                return Err(err!(
                     "different sizes: {} and {} entries",
                     a.len(),
                     b.len()
@@ -468,7 +470,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 let ulps = match args.get(3) {
                     Some(hrc) => {
                         let hrc = Counts::from_hrc(
-                            &std::fs::read(hrc).map_err(|e| format!("{hrc}: {e}"))?,
+                            &std::fs::read(hrc).context(hrc)?,
                         )?;
                         if hrc.counts != counts {
                             return Err("the counts differ from the HRC file's".into());
@@ -479,12 +481,12 @@ fn run(args: &[String]) -> Result<(), String> {
                 };
                 Counts::from_counts(outcomes, counts, ulps)?
             } else {
-                Counts::from_hrc(&std::fs::read(input).map_err(|e| format!("{input}: {e}"))?)?
+                Counts::from_hrc(&std::fs::read(input).context(input)?)?
             };
             let started = std::time::Instant::now();
             let bytes = table.to_bytes(level);
             let ms = started.elapsed().as_millis();
-            std::fs::write(arg(2)?, &bytes).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            std::fs::write(arg(2)?, &bytes).context(arg(2).unwrap())?;
             let off = table.ulps.iter().filter(|&&u| u != 0).count();
             println!("wrote {}: {} bytes (zstd level {level}, {ms} ms); {off} of {} entries differ from HRC by one ulp", arg(2)?, bytes.len(), table.counts.len());
             for (tag, stored, raw, filter) in native::equity::section_sizes(&bytes)? {
@@ -495,11 +497,11 @@ fn run(args: &[String]) -> Result<(), String> {
         "verify" => {
             let started = std::time::Instant::now();
             let table = Counts::from_bytes(
-                &std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?,
+                &std::fs::read(arg(1)?).context(arg(1).unwrap())?,
             )?;
             let decoded = started.elapsed();
             let hrc_bytes =
-                std::fs::read(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+                std::fs::read(arg(2)?).context(arg(2).unwrap())?;
             let hrc = table.doubles(true);
             let own = table.doubles(false);
             let mut differ = 0usize;
@@ -515,7 +517,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .iter()
                 .zip(&table.counts)
                 .all(|(&d, &c)| d == c as f64 / t);
-            println!("{} entries; decoded in {:.1} ms; HRC mode: {differ} differ from {}; theta mode: count / total {}",
+            println!("{} entries; decoded in {:.1} ms; with HRC's last bits: {differ} differ from {}; count / total: {}",
                      hrc.len(), decoded.as_secs_f64() * 1e3, arg(2)?, if own_ok { "exact" } else { "WRONG" });
             if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() {
                 Ok(())
@@ -531,7 +533,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .map_err(|_| "level: a number")?;
             let d = Descriptor::from_path(std::path::Path::new(input))
                 .ok_or("not an abstraction file name")?;
-            let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
+            let file = std::fs::File::open(input).context(input)?;
             let started = std::time::Instant::now();
             let a = load_precomputed(
                 brotli_decompressor::Decompressor::new(file, 1 << 16),
@@ -551,7 +553,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 "{}.{}.{}.{}.tdat",
                 d.name, d.buckets, d.street, d.id
             ));
-            std::fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+            std::fs::write(&out, &bytes).context(out.display())?;
             let s = native::Container::parse(&bytes)?;
             let sec = s.section(b"BKTS")?;
             println!("{}: {} -> {} bytes (filter {}, width {}; brotli read {read_ms} ms, zstd {level} write {} ms)",
@@ -563,13 +565,12 @@ fn run(args: &[String]) -> Result<(), String> {
             // One load as the program does it, for timing and peak memory (/usr/bin/time -l):
             // load-old 3wh.dat.br (HRC's doubles, brotli), load-new 3wh.tdat (theta's counts, zstd).
             let t = std::time::Instant::now();
-            let bytes = std::fs::read(arg(1)?).map_err(|e| e.to_string())?;
+            let bytes = std::fs::read(arg(1)?)?;
             let doubles: Vec<f64> = if arg(0)? == "load-old" {
                 use std::io::Read;
                 let mut out = Vec::new();
                 brotli_decompressor::Decompressor::new(&bytes[..], 1 << 16)
-                    .read_to_end(&mut out)
-                    .map_err(|e| e.to_string())?;
+                    .read_to_end(&mut out)?;
                 out.chunks_exact(8)
                     .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
                     .collect()
@@ -587,7 +588,7 @@ fn run(args: &[String]) -> Result<(), String> {
         "bench" => {
             // theta-data bench 3wh.tdat 3wh.dat.br: load times of the two forms.
             let t = std::time::Instant::now();
-            let bytes = std::fs::read(arg(1)?).map_err(|e| e.to_string())?;
+            let bytes = std::fs::read(arg(1)?)?;
             let read = t.elapsed();
             let t = std::time::Instant::now();
             let file = native::Container::parse(&bytes)?;
@@ -606,11 +607,10 @@ fn run(args: &[String]) -> Result<(), String> {
             if let Some(br) = args.get(2) {
                 use std::io::Read;
                 let t = std::time::Instant::now();
-                let compressed = std::fs::read(br).map_err(|e| e.to_string())?;
+                let compressed = std::fs::read(br)?;
                 let mut out = Vec::new();
                 brotli_decompressor::Decompressor::new(&compressed[..], 1 << 16)
-                    .read_to_end(&mut out)
-                    .map_err(|e| e.to_string())?;
+                    .read_to_end(&mut out)?;
                 let v: Vec<f64> = out
                     .chunks_exact(8)
                     .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
@@ -656,7 +656,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let level: i32 = arg(2)?.parse().map_err(|_| "level")?;
             let d = Descriptor::from_path(std::path::Path::new(input))
                 .ok_or("not an abstraction file name")?;
-            let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
+            let file = std::fs::File::open(input).context(input)?;
             let a = load_precomputed(
                 brotli_decompressor::Decompressor::new(file, 1 << 16),
                 d.street,
@@ -726,12 +726,12 @@ fn run(args: &[String]) -> Result<(), String> {
         "verify-abs" => {
             let started = std::time::Instant::now();
             let (info, table) = native::buckets::table(
-                &std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?,
+                &std::fs::read(arg(1)?).context(arg(1).unwrap())?,
             )?;
             let native_ms = started.elapsed().as_secs_f64() * 1e3;
             let started = std::time::Instant::now();
             let file =
-                std::fs::File::open(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+                std::fs::File::open(arg(2)?).context(arg(2).unwrap())?;
             let a = load_precomputed(
                 brotli_decompressor::Decompressor::new(file, 1 << 16),
                 info.street,
@@ -747,7 +747,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 Err("the tables differ".into())
             }
         }
-        other => Err(format!("unknown command {other}; see the top of main.rs")),
+        other => Err(err!("unknown command {other}; see the top of main.rs")),
     }
 }
 

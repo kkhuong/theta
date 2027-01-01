@@ -14,14 +14,13 @@ function hasNextStreetBetting(ctx) { return ctx.getStreet() < 1; }
 
 fn setup() -> HandSetup {
     HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
-        .with_compat(theta_preflop::compat::mode())
 }
 
 /// The error of building a heads-up tree from `source`.
 fn error(source: &str) -> String {
     match ScriptRules::new(source) {
-        Err(message) => message,
-        Ok(rules) => decisions(&setup(), 2, &rules, 10_000).expect_err("the script should fail"),
+        Err(message) => message.to_string(),
+        Ok(rules) => decisions(&setup(), 2, &rules, 10_000).expect_err("the script should fail").to_string(),
     }
 }
 
@@ -149,7 +148,7 @@ fn the_first_error_is_kept() {
     assert!(tree.is_ok(), "the builder itself does not fail");
     assert!(rules
         .check()
-        .unwrap_err()
+        .unwrap_err().to_string()
         .starts_with("tree script: getSizingsPreflop: Error: call 3"));
 }
 
@@ -175,7 +174,7 @@ fn the_script_is_confined() {
     assert!(Script::load("import * as std from 'std';").is_err());
     assert!(Script::load("import * as os from 'os'; os.exec(['ls']);").is_err());
     let loaded = eval("(function(){ var seen = 'pending'; import('std').then(m => { seen = 'loaded'; }, e => { seen = 'failed'; }); return seen; })()");
-    assert_ne!(loaded.unwrap_or_else(|e| e), "loaded");
+    assert_ne!(loaded.unwrap_or_else(|e| e.to_string()), "loaded");
     // The helpers the Rust side uses are not reachable, the context is read-only.
     assert_eq!(eval("typeof host").unwrap(), "undefined");
     assert_eq!(eval("Object.getOwnPropertyNames(globalThis).filter(n => /host|native|helper/i.test(n)).length").unwrap(), "0");
@@ -201,7 +200,7 @@ fn runaway_scripts_are_stopped() {
     .unwrap();
     let started = Instant::now();
     assert_eq!(
-        script.sizings_preflop(&pos).unwrap_err(),
+        script.sizings_preflop(&pos).unwrap_err().to_string(),
         "getSizingsPreflop: stopped after 0.3 seconds"
     );
     // windows: a script without the limit never ends; the bar is 16 times the limit
@@ -209,7 +208,7 @@ fn runaway_scripts_are_stopped() {
     assert!(Script::load_with("for (;;) {}", limits)
         .err()
         .unwrap()
-        .starts_with("the script: stopped after"));
+        .to_string().starts_with("the script: stopped after"));
     // The script cannot swallow the stop, and the context works afterwards.
     let script = Script::load_with(
         "var n = 0; function getSizingsPreflop(ctx) { if (n++ == 0) { for (;;) { try { for (;;) {} } catch (e) {} } } return [30000]; }",
@@ -218,7 +217,7 @@ fn runaway_scripts_are_stopped() {
     .unwrap();
     assert!(script
         .sizings_preflop(&pos)
-        .unwrap_err()
+        .unwrap_err().to_string()
         .contains("stopped after"));
     assert_eq!(script.sizings_preflop(&pos).unwrap(), [30_000]);
     // Unbounded memory and unbounded recursion.
@@ -232,7 +231,7 @@ fn runaway_scripts_are_stopped() {
     .unwrap();
     assert!(script
         .sizings_preflop(&pos)
-        .unwrap_err()
+        .unwrap_err().to_string()
         .starts_with("getSizingsPreflop: "));
 }
 

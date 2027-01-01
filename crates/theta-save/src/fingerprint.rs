@@ -6,6 +6,7 @@
 //! nodes from the root, each before its children: the actions on the way to it, and of a decision its street, player, number of card groups and actions, of an
 //! end its players and the street it is on.
 
+use theta_runtime::error::Error;
 use crate::encode_action;
 use theta_preflop::abstraction::sha256::Sha256;
 use theta_preflop::betting::{Action, AnteType, HandSetup, Straddle};
@@ -65,7 +66,7 @@ pub fn of_its_settings(solver: &McSolver, settings: &serde_json::Value) -> Strin
     fingerprint(solver, settings.get(crate::inputs::KEY).unwrap_or(&serde_json::Value::Null))
 }
 
-pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, String> {
+pub fn of_a_save(save: &crate::Save, setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, list: &serde_json::Value) -> Result<String, Error> {
     use crate::Body;
     // Who is still in, node by node (a parent has the smaller number or is met first: the walk goes down from the root).
     let mut players: Vec<Vec<usize>> = vec![vec![]; save.nodes.len()];
@@ -103,9 +104,9 @@ enum Part<'a> {
 fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subtree>, node: &dyn Fn(usize) -> (&'a [Action], Part<'a>), game: &[u8]) -> String {
     let mut words: Vec<u64> = vec![];
     // (Taken apart by name: a setting added to the hand does not compile until it is here.)
-    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = setup;
+    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, grain } = setup;
     let BetCaps { preflop, postflop } = caps;
-    words.extend([u64::from(compat.is_hrc()), grain.times() as u64, stacks.len() as u64]);
+    words.extend([grain.times() as u64, stacks.len() as u64]);
     words.extend(stacks.iter().map(|&s| s as u64));
     words.extend([*big_blind, *small_blind, *ante, *splash].map(|x| x as u64));
     // (Nothing is posted, whoever would: 0.)
@@ -171,11 +172,11 @@ fn of_the_tree<'a>(setup: &HandSetup, model: &EquityModel, subtree: Option<&Subt
 mod tests {
     #[test]
     fn a_hand_of_another_game_has_another_fingerprint() {
-        use theta_preflop::betting::{Compat, HandSetup};
+        use theta_preflop::betting::HandSetup;
         use super::EquityModel;
         use theta_preflop::mc::{McSolver, Rng, Sampling};
         use theta_preflop::tree::TreeRules;
-        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0);
         let solver = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap();
         let ours = super::of_the_hand(&solver);
         assert_eq!(ours, super::of_game(&solver, b"holdem\0no_limit\0"));

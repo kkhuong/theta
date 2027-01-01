@@ -1,6 +1,8 @@
 //! The engine bugs the randomised search found (results/reference_fuzz_2026-12-23), each on its smallest failing spot.
 //! Every test here failed before its fix. No ante: the pot is dead money at the root; chip EV.
 
+use theta_runtime::error::Error;
+use theta_runtime::fault::Code;
 use std::io::Cursor;
 use std::sync::Arc;
 use theta_postflop::cards::{combo_index, parse_board};
@@ -31,11 +33,23 @@ fn config(board: &str, pot: f64, stack: f64, cap: u32) -> TreeConfig {
 fn ranges_that_share_every_card_are_refused() {
     let (a, b) = (combos("Jd4c"), combos("Jd4c,Jd9h"));
     let e = Game::with_options(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &b], BuildOptions::default()).err().expect("refused");
-    assert!(e.contains("no deal"), "{e}");
+    assert!(e.to_string().contains("no deal"), "{e}");
     // One pair of hands that can be dealt together is enough.
     let c = combos("Jd4c,Qh9h");
     let g = Game::with_options(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &c], BuildOptions::default()).unwrap();
     assert!(g.ev().iter().all(|x| x.is_finite()));
+}
+
+/// A range without hands and one whose hands the board takes are two things, for the builder and for the estimate.
+#[test]
+fn a_range_with_no_hand_on_the_board_says_which_it_is() {
+    let (good, none, taken) = (combos("QhQd"), Range(vec![0.0; 1326]), combos("Ts9s"));
+    let cfg = config("Ts4d5h7cJs", 100.0, 50.0, 1);
+    for (range, code) in [(&none, Code::RangeEmpty), (&taken, Code::RangeOffBoard)] {
+        let built = Game::new(cfg.clone(), [&good, range]).err().unwrap();
+        let estimated = theta_postflop::estimate::estimate_with(&cfg, [&good, range], 1, 1.0, true).err().unwrap();
+        assert!(built.is(code) && built == estimated && built.to_string().starts_with("IP's range"), "{built:?}");
+    }
 }
 
 /// Seed 96: with hundredths of a chip a cap of 5 on top of a bet of 9.29 is 14.29, and the smallest full raise
@@ -142,7 +156,7 @@ fn a_compact_tree_with_built_rivers_expands() {
 
 struct Chips;
 impl multiway::payoff::EndValue for Chips {
-    fn value(&self, end: &multiway::payoff::HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &multiway::payoff::HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64).collect())
     }
     fn chip_ev(&self) -> bool {
@@ -210,10 +224,10 @@ fn a_saved_3way_predictive_solve_goes_on_as_if_never_saved() {
 fn mccfr_refuses_storage_it_cannot_sample() {
     let mut g = three(true);
     g.algorithm = multiway::solver::Algorithm::Mccfr;
-    assert!(g.mccfr(1, &mut 1).unwrap_err().contains("f32"));
+    assert!(g.mccfr(1, &mut 1).unwrap_err().to_string().contains("f32"));
     let mut g = three(false);
     g.set_last_iterate();
-    assert!(g.mccfr(1, &mut 1).unwrap_err().contains("sums"));
+    assert!(g.mccfr(1, &mut 1).unwrap_err().to_string().contains("sums"));
 }
 
 /// Seed 51902: `iro-prm+`'s walk skipped the subtrees the opponent had stopped entering, so our strategy sums there stood

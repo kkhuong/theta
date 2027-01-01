@@ -96,23 +96,23 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
         return Err("chip_unit: a positive number of chips".into());
     }
     if let Some(u) = a.chip_unit.filter(|u| resolved::too_fine(*u)) {
-        return Err(resolved::least_unit(u));
+        return Err(theta_postflop::tree_error::TreeError::UnitTooFine(u).into());
     }
     Ok(board)
 }
 
 /// What a player model on every decision of `player` (0 OOP, 1 IP) adds to the full tree of the solve `args`, counted
-/// without building it (theta-postflop `estimate::model_lock_bytes`).
+/// without building it (theta-postflop `estimate::decision_lock_bytes`).
 pub fn model_lock_bytes(
     args: &Value,
     player: usize,
-) -> Result<theta_postflop::estimate::ModelLockBytes, String> {
+) -> Result<theta_postflop::estimate::DecisionLockBytes, String> {
     // (With what a solve of them fills in: another smallest bet is another tree.)
     let a: SolveArgs = crate::parse(&with_presets(args)?)?;
     let mut e = Engine::new();
     set_up_tree(&mut e, &a, true)?;
     let est = e.estimate(1, 1.0)?;
-    Ok(theta_postflop::estimate::model_lock_bytes(
+    Ok(theta_postflop::estimate::decision_lock_bytes(
         &est.count, est.hands, player,
     ))
 }

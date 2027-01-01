@@ -81,7 +81,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
-    let range = theta_preflop::range::parse_whole(&lock.range, solver.setup.compat).map_err(|e| format!("a locked range: {e}"))?;
+    let range = theta_preflop::range::parse_whole(&lock.range).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -161,6 +161,9 @@ pub(crate) fn enumerated_progress(
     })
 }
 
+/// How often the progress of an enumerated solve says how exact it is, at most.
+const EXPLOIT_EVERY: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// The iterations of the enumerated engine. Under a [`crate::control::Control`] (a job) each
 /// one is reported as HRC's job does ("Iteration n/N", and a few times a second `max_exploit`,
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit) and the
@@ -174,17 +177,19 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
     let started = std::time::Instant::now();
     let before = total - count;
     let mut exploit: Option<f64> = None;
-    let mut measured = started;
+    // When it was measured last, and how long that took: no more than a tenth of the time goes into it.
+    let (mut measured, mut cost) = (started, std::time::Duration::ZERO);
     for done in 1..=count {
-        if control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        if control.is_cancelled() {
             return Ok(true);
         }
         solver.iterate(1)?;
         if let Some(progress) = &control.progress {
             let iteration = before + done;
-            if done == count || exploit.is_none() || measured.elapsed().as_millis() >= 300 {
+            if done == count || exploit.is_none() || measured.elapsed() >= (10 * cost).max(EXPLOIT_EVERY) {
+                let began = std::time::Instant::now();
                 exploit = Some(max_exploit(solver, watch.factor)?);
-                measured = std::time::Instant::now();
+                (measured, cost) = (std::time::Instant::now(), began.elapsed());
             }
             progress(&enumerated_progress(watch.step, iteration, total, started, exploit, done == count));
         }
@@ -202,6 +207,12 @@ pub(crate) fn say_rounding(rounded: &[Warning], json: &mut Value, text: &mut Str
     for line in theta_runtime::warnings::say(rounded, json) {
         text.push_str(&format!("\n{line}"));
     }
+}
+
+/// Whether the arguments can be read, without building the hand.
+pub(crate) fn check(args: &serde_json::Value) -> Result<(), theta_runtime::error::Error> {
+    crate::parse::<NashArgs>(args)?;
+    Ok(())
 }
 
 pub fn run(a: NashArgs) -> Result<Output, String> {
@@ -304,7 +315,7 @@ pub(crate) fn choose_device(solver: &mut Solver, device: Option<theta_runtime::d
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device)?;
     let class = solver.gpu_class();
-    let d = nash_gpu::decide(requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
+    let d = nash_gpu::decide(requested, &class, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }
@@ -422,11 +433,10 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     };
     let list = called.list(None, None, None)?;
     let json_settings = exact::with_the_list(json_settings, &list)?;
-    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal(called.setup.compat))?;
+    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device, theta_preflop::nash_gpu::refusal())?;
     let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
     rules_error(called.script.as_deref())?;
     let mut solver = solver?;
-    crate::control::building_done();
     choose_device(&mut solver, a.device)?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
@@ -450,6 +460,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         let step: Vec<Value> = solver.nodes.iter().filter_map(|n| n.decision()).map(|d| json!(d.strategy)).collect();
         trace.push(Value::Array(step));
     }
+    crate::control::building_done();
     let view = ReportArgs {
         full: a.full,
         detail: a.detail,
@@ -549,9 +560,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
-    if cancelled {
-        value["cancelled"] = json!(true);
-    }
+    theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;
     }

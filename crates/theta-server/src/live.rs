@@ -22,6 +22,7 @@
 //!   `"iterations"` and `"progress"` of the same moment. During a run that is the hand between
 //!   two iterations.
 //! * `POST /api/live/<id>/cancel` ends the run of iterations in progress, keeping those done.
+//! * `GET /api/live/<id>/arguments` says what it was made with: `{"operation", "arguments"}`.
 //! * `DELETE /api/live/<id>` forgets the session.
 //! * `GET /api/live` lists the sessions, their memory and the limits.
 //!
@@ -36,7 +37,7 @@
 //!   operation reads the hand.
 //! * `POST /api/live/<id>/result` with `load`'s arguments that change nothing (and
 //!   `check_branch`): what `load` shows; during a run, the hand between two chunks of deals.
-//! * `POST /api/live/<id>/save` with `{"path", "viewer"}` (default: the working file; a hand of the enumerated engine has none and needs a `.theta` path) writes it.
+//! * `POST /api/live/<id>/save` with `{"path", "overwrite", "viewer"}` (default: the working file; a hand of the enumerated engine has none and needs a `.theta` path) writes it.
 //!
 //! Other operations take `"path": "live:<id>"` for the hand of such a session.
 //!
@@ -67,15 +68,10 @@ fn body_json(body: &[u8]) -> Result<Value, Answer> {
     if body.iter().all(u8::is_ascii_whitespace) {
         return Ok(Value::Null);
     }
-    let value: Value = serde_json::from_slice(body).map_err(|e| {
-        Answer::Json(
-            400,
-            json!({"error": format!("the request body is not valid JSON: {e}")}),
-        )
-    })?;
+    let value: Value = serde_json::from_slice(body).map_err(|e| Answer::Json(400, theta_runtime::error::Error::from(e).context("the request body is not valid JSON").json()))?;
     // 400 as the same check gives `POST /api/<operation>` (it was 403 here and for jobs: one refusal, two codes).
     crate::files::confine_request(value)
-        .map_err(|message| Answer::Json(400, json!({"error": message})))
+        .map_err(|e| Answer::Json(400, e.json()))
 }
 
 /// Answers a request below `/api/live`; `rest` is the path after it, without the leading slash.
@@ -114,7 +110,8 @@ pub fn handle(method: &str, rest: &str, body: &[u8]) -> Answer {
         Some("wait") if reading => {
             live::wait(id).map_or_else(unknown, |status| Answer::Json(200, status))
         }
-        Some("wait") => Answer::MethodNotAllowed("GET, HEAD"),
+        Some("arguments") if reading => live::arguments(id).map_or_else(unknown, |asked| Answer::Json(200, json!(asked))),
+        Some("wait" | "arguments") => Answer::MethodNotAllowed("GET, HEAD"),
         Some("cancel" | "steps" | "result" | "run" | "save") if method != "POST" => {
             Answer::MethodNotAllowed("POST")
         }
@@ -213,7 +210,7 @@ fn steps(id: &str, request: &Value) -> Answer {
     }
     let Steps { steps, wait, view } = match theta_runtime::words::part(request) {
         Ok(asked) => asked,
-        Err(e) => return Answer::Json(400, json!({"error": format!("expected {{\"steps\": [..], \"wait\": false, \"view\": {{..}}}}: {e}")})),
+        Err(e) => return Answer::Json(400, e.context("expected {\"steps\": [..], \"wait\": false, \"view\": {..}}").json()),
     };
     let view = view.as_ref();
     if view.is_some() && !wait {
@@ -240,7 +237,7 @@ fn steps(id: &str, request: &Value) -> Answer {
     };
     let Settled { error, last } = match theta_runtime::words::part(&status) {
         Ok(settled) => settled,
-        Err(e) => return failure(Error::Failed(e)),
+        Err(e) => return failure(Error::Failed(e.into())),
     };
     if let Some(why) = error {
         return failure(Error::Failed(why));

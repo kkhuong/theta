@@ -8,7 +8,6 @@
 
 use theta_preflop::betting::{ActionKind, AnteType, HandSetup, Position};
 use theta_preflop::bunching::Bunching;
-use theta_preflop::compat::Compat;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
 
@@ -40,8 +39,7 @@ fn hand(seed: u64, lo: usize, hi: usize) -> (String, Solver, f64) {
         10_000,
         5_000,
         [0, 10_000, 1_250][ante],
-    )
-    .with_compat(Compat::Fixed);
+    );
     if ante == 1 {
         setup.ante_type = AnteType::BigBlindBlindFirst;
     }

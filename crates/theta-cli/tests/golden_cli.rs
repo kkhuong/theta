@@ -140,7 +140,7 @@ fn run(case: &Value, base: &Path) -> String {
         .env("THETA_TUNING_FILE", base.join("tuning.json"))
         .env("THETA_REPORT_QUEUE", "off")
         .env("COLUMNS", "100");
-    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_CACHE_DIR"] {
+    for k in ["THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_CACHE_DIR"] {
         c.env_remove(k);
     }
     for k in theta_runtime::environment::strangers() {
@@ -200,7 +200,7 @@ fn cli_golden() {
     let dir = root().join("tests/golden");
     let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(dir.join("cases.json")).unwrap()).unwrap();
     let base = theta_runtime::tempdir::TempDir::new("golden-cli");
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let update = theta_runtime::recordings::updating();
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let mut bad = vec![];
     for case in &cases {

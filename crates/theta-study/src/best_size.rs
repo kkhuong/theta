@@ -81,7 +81,7 @@ fn r3(x: f64) -> Value {
 fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Option<Used>, narrow: &mut Vec<String>) -> Result<Vec<(String, f64, f64, f64)>, String> {
     let player = a.player.as_deref().unwrap_or("oop");
     let mut spot = a.spot.clone();
-    let own = ReportSpot::of(&spot).map_err(crate::invalid)?;
+    let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let pot = own.pot.ok_or("spot: pot")?;
     crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
@@ -158,19 +158,21 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // flop -> (weight, [(size, ev, exploitability)])
     let (mut bunching, mut narrow) = (None, vec![]);
     let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
-    for (i, &s) in sizes.iter().enumerate() {
+    for (i, &s) in sizes.iter().enumerate().take_while(|_| !control::cancelled()) {
         for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow)? {
             match table.iter_mut().find(|r| r.0 == flop) {
                 Some(r) => r.2.push((s, ev, ex)),
                 None => table.push((flop, w, vec![(s, ev, ex)])),
             }
         }
-        if control::current().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
-            break;
-        }
+    }
+    // A flop without one of the sizes (a stop came first) has no best one.
+    table.retain(|row| row.2.len() == sizes.len());
+    if table.is_empty() && control::cancelled() {
+        return Err(theta_runtime::interrupt::STOPPED.into());
     }
     if a.refine {
-        for k in 0..table.len() {
+        for k in (0..table.len()).take_while(|_| !control::cancelled()) {
             let row = &table[k].2;
             let Some(bi) = (0..row.len()).max_by(|&x, &y| row[x].1.total_cmp(&row[y].1)) else { continue };
             let b = row[bi].0;
@@ -223,7 +225,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let mut one = vec![];
     for (size, l) in &loss {
         let ev_loss = r3(l / total_w);
-        text.push_str(&format!("  always {}%: loses {:.3} a hand\n", json!(size), ev_loss.as_f64().unwrap_or(0.0)));
+        let lost = ev_loss.as_f64().map_or("not measured".into(), |x| format!("loses {x:.3} a hand"));
+        text.push_str(&format!("  always {}%: {lost}\n", json!(size)));
         one.push(json!({"size": size, "ev_loss": ev_loss}));
     }
     text.push_str(&format!("  {unsep} of {} flops: two or more sizes within the solves' accuracy (the tie band)\n", rows.len()));
@@ -234,10 +237,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if let Some(n) = &narrow {
         text.push_str(&format!("  {}\n", crate::spots::bunching::narrow_flops_text(n)));
     }
-    Ok(Output {
-        json: json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
+    let mut json = json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
                      "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
-                     "one_size": one, "unseparable": unsep, "bunching": bunching, "narrow_fold_flops": narrow}),
-        text,
-    })
+                     "one_size": one, "unseparable": unsep, "bunching": bunching, "narrow_fold_flops": narrow});
+    control::mark_stopped(&mut json, control::cancelled());
+    Ok(Output { json, text })
 }

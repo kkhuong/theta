@@ -45,7 +45,7 @@ pub struct PreflopValue {
 }
 
 impl EndValue for PreflopValue {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, theta_runtime::error::Error> {
         let state = EndState { stacks: end.stacks.clone(), split: end.split, busted_by: end.busted_by.clone(), contestants: end.contestants };
         let mut values = self.valuation.end(&self.setup, &state)?;
         // Chip EV in the caller's chips, whatever the grain the hand is counted in.
@@ -61,7 +61,7 @@ impl EndValue for PreflopValue {
 
 /// As `nash`'s `grain_of_call`, for a call of this operation.
 pub(crate) fn grain_of_call(args: &Value) -> Grain {
-    let read = || Call::read(args).and_then(|c| filled_in::counted(&c, &amounts(&c, &c.equity()?)?));
+    let read = || Call::read(args).map_err(String::from).and_then(|c| filled_in::counted(&c, &amounts(&c, &c.equity()?)?));
     read().unwrap_or_default()
 }
 
@@ -85,7 +85,7 @@ impl Parsed {
     fn check_deals(&self, bunching: Option<&Bunching>) -> Result<(), String> {
         let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
         let ranges: Vec<&[f32]> = self.ranges.iter().map(Vec::as_slice).collect();
-        theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching)
+        theta_postflop::deals::check(&names, &ranges, &self.cfg.board, bunching).map_err(String::from)
     }
 
     /// What the solve is made of, for `support`. (Storage by itself, `packed` None, is 16 bits or f32: tested alike, and refused, where it is, once it is chosen.)
@@ -110,13 +110,13 @@ impl Parsed {
     }
 
     fn new_game(&self, kind: Kind, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
-        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress)
+        theta_postflop::multiway::inputs::Spot { tree: &self.cfg, ranges: &self.ranges, payoff: &self.payoff }.game(kind, max_memory, compress).map_err(String::from)
     }
 }
 
 /// Takes the folded players' cards out of the deck of a game that has not begun.
 fn count_folded(g: &mut Game, bunching: Option<&Bunching>) -> Result<(), String> {
-    bunching.map_or(Ok(()), |b| g.set_bunching(b.folded(), &|m| b.rho_mask(m)))
+    bunching.map_or(Ok(()), |b| g.set_bunching(b.folded(), &|m| b.rho_mask(m)).map_err(String::from))
 }
 
 /// What the program adds to a call, which nobody can type: they would win over the spot the call names.
@@ -290,7 +290,17 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         Ok((g, unlock_at, loaded))
     };
     let run = || -> Result<Value, String> {
-        let (mut g, unlock_at, loaded) = make()?;
+        let (mut g, unlock_at, loaded) = {
+            let _watched = crate::control::building();
+            theta_runtime::interrupt::phase("tree")?;
+            let made = make()?;
+            theta_runtime::interrupt::check()?;
+            made
+        };
+        // Before the solve: a line that is not there must not cost one.
+        for line in call.lines.iter().flatten() {
+            theta_postflop::multiway::tree::find(&g.root, line, parsed.cfg.chip).map_err(|e| format!("lines: {e}"))?;
+        }
         if iterations as u64 > g.iterations as u64 {
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
@@ -305,6 +315,24 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if !parsed.chip_ev {
             guard.detector.min_rise_pct = 0.0;
         }
+        // Where the solve is, to whoever watches it. `ended`: the last word, and whether it was stopped.
+        let accuracy = std::cell::Cell::new(None);
+        let tell = |step: &run::Step, ended: Option<bool>| {
+            if let Some(c) = step.check.as_ref().filter(|_| parsed.chip_ev) {
+                accuracy.set(Some(c.max_gain_pct_pot));
+            }
+            let Some(told) = crate::control::current().and_then(|c| c.progress) else { return };
+            let status = match accuracy.get() {
+                Some(pct) => format!("Iteration {} of at most {}: no player can gain more than {pct:.3}% of the pot", step.iteration, step.cap),
+                None => format!("Iteration {} of at most {}", step.iteration, step.cap),
+            };
+            let mut report = theta_study::progress::Solving {
+                iterations: step.iteration as u64, cap: step.cap as u64, from: before, elapsed: solving.elapsed(), status, done: ended.is_some(), cancelled: ended == Some(true),
+            }
+            .report();
+            report["exploitability_pct"] = json!(accuracy.get());
+            told(&report);
+        };
         let plan = run::Plan {
             iterations,
             every,
@@ -317,7 +345,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         };
         let mut restart = || {
             log.borrow_mut().clear();
-            make().map(|(g, _, _)| g)
+            Ok(make().map(|(g, _, _)| g)?)
         };
         // Nothing to iterate (a save that is only read): the CPU's readout, whatever the device.
         let solves = g.iterations < plan.iterations;
@@ -328,7 +356,12 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             let (ev, gain) = g.exploitability();
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
-        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
+        if solves {
+            tell(&run::Step { iteration: g.iterations, cap: iterations, check: None }, None);
+        }
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |step| {
+            tell(step, None);
+            let Some(c) = &step.check else { return };
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -338,7 +371,13 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         })?;
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
         notes.extend(saving::note(&mut g, call.compress, loaded.as_ref(), &routed, ran));
-        let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        let run::Outcome { cancelled, ev, gain, guard, root_values } = routed.outcome;
+        if cancelled && g.iterations == 0 {
+            return Err(theta_runtime::interrupt::STOPPED.into());
+        }
+        let most = gain.iter().copied().fold(0.0, f64::max);
+        let last = run::Check { iteration: g.iterations, max_gain: most, max_gain_pct_pot: 100.0 * most / pot };
+        tell(&run::Step { iteration: g.iterations, cap: iterations, check: Some(last) }, Some(cancelled));
         if let Some(i) = compared.filter(|_| !solves) {
             notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
         }
@@ -361,7 +400,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
                     Ok(bytes) => saving::saved(path, precision.name(), bytes, started, &notes),
                     // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
-                    Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
+                    Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e.into()),
                     Err(e) => {
                         save_error = Some(e);
                         Value::Null
@@ -430,6 +469,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
+        theta_runtime::control::mark_stopped(&mut out, cancelled);
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
@@ -445,7 +485,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             out[key] = told;
         }
         if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
-            theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));
+            theta_runtime::unsaved::mark(m, &e.to_string(), "", |w| json!(w));
         }
         if solves || named.is_some() {
             out["run"] = super::multiway_run(routed.backend, routed.note, routed.gpu_failure, device, named.is_some());
@@ -474,18 +514,18 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
     // into the pool's thread, and what is left of it comes back.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     {
-        use theta_postflop::gpu_fault::inject;
+        use theta_postflop::gpu_fault::{inject, inject_when};
         let carried = inject(None);
-        let (r, left) = pool.install(theta_runtime::files::carry(|| {
-            inject(carried);
+        let (r, left) = pool.install(theta_runtime::control::carry(theta_runtime::files::carry(|| {
+            inject_when(carried);
             let r = run();
             (r, inject(None))
-        }));
-        inject(left);
+        })));
+        inject_when(left);
         r
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pool.install(theta_runtime::files::carry(run))
+    pool.install(theta_runtime::control::carry(theta_runtime::files::carry(run)))
 }
 
 /// The chips at a node in the caller's chips, lists in the order of `players`; at a decision also what its player has to call, the
@@ -511,6 +551,12 @@ fn table(chips: &theta_postflop::multiway::tree::LineChips, chip: i64, at: Optio
     t
 }
 
+/// The argument `lines`, for the operation too.
+pub(crate) fn lines_schema() -> Value {
+    json!({"type": "array", "items": {"type": "string"},
+        "description": "Full reports of these decisions: the actions and cards from the start, joined by '-', as the answer's nodes name them in path and actions (\"x-x\" is the third player after two checks, \"x-b264-c-f-/Ah\" a turn card). A line that is not in the tree is refused before the solve."})
+}
+
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
 /// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
 pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
@@ -521,12 +567,10 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let mut node = &g.root;
     let mut board: Vec<String> = vec![];
     let mut chips = theta_postflop::multiway::tree::LineChips::new(&g.ctx.cfg);
-    for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
+    for tok in theta_postflop::multiway::tree::tokens_of(line) {
+        let i = theta_postflop::multiway::tree::child_of(node, tok, line, chip)?;
         node = match node {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
-                })?;
                 let nh = g.ctx.hands[a.player].len();
                 let avg = a.average_strategy(nh);
                 for h in 0..nh {
@@ -537,17 +581,15 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             }
             Node::Chance(c) => {
                 chips.deal();
-                let card = tok.trim_start_matches('/');
-                let i = c.cards.iter().position(|&x| theta_postflop::cards::card_str(x) == card).ok_or_else(|| theta_postflop::multiway::tree::iso_error(c, card, line))?;
                 for p in 0..n {
                     for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
                         reach[p][h as usize] = 0.0;
                     }
                 }
-                board.push(card.to_string());
+                board.push(theta_postflop::cards::card_str(c.cards[i]));
                 &c.children[i]
             }
-            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+            Node::Terminal(_) => unreachable!("child_of refuses the end of a hand"),
         };
     }
     // Each player's EV at this node (average strategies from here on).
@@ -649,8 +691,8 @@ pub fn schema() -> Value {
     let menu = json!({
         "type": "object",
         "properties": {
-            "bet": {"type": "array", "items": {"type": "number"}, "description": "bet sizes, % of the pot"},
-            "raise": {"type": "array", "items": {"type": "number"}, "description": "raise sizes, % of the pot after calling"},
+            "bet": theta_study::spots::sizes_schema("Bets in % of the pot"),
+            "raise": theta_study::spots::sizes_schema("Raises in % of the pot after calling"),
             "allin": {"type": "boolean", "description": "always offer an all-in"}
         }
     });
@@ -663,6 +705,7 @@ pub fn schema() -> Value {
     let mut s = json!({
         "type": "object",
         "required": ["board", "pot", "players"],
+        "description": "A spot of two to four players (docs/reference/multiway.md, \"Input\").",
         "properties": {
             "board": {"type": "string", "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""},
             "pot": {"type": "number", "description": "chips in the pot at the start, side pots too: every player can win all of it, but one with a stack of 0 only what invested says"},
@@ -674,7 +717,8 @@ pub fn schema() -> Value {
                     "properties": {
                         "name": {"type": "string"},
                         "stack": {"type": "number", "description": "chips behind"},
-                        "range": {"type": "string", "description": "range text or 1326 weights (space/comma separated)"},
+                        "range": {"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax), or {\"gtow\": {file, line, actor}} as postflop_solve's",
+                                  "oneOf": [{"type": "string"}, {"type": "object", "additionalProperties": false, "required": ["gtow"], "properties": {"gtow": theta_study::gtow::source_schema()}}]},
                         "bets": bets.clone(),
                         "invested": {"type": "number", "description": "chips put into the pot before the board, for every player or none. It says who can win which pot: a player with a stack of 0 wins of each other player at most what they put in themselves, the rest is a side pot of the others. The ante a big blind pays for the table is in it, and is dead money in the main pot: say ante, ante_type, the blinds, and who sits where (table_stacks with seat, or seats.in_pot); then folded blinds count too. Under tournament payoffs also the stack at the start of the hand, for who finishes where. Left out: equal shares, with a warning (invested_not_given) where it counts"},
                         "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
@@ -687,16 +731,19 @@ pub fn schema() -> Value {
             "cap": {"type": "integer", "default": 4},
             "allin_threshold": {"type": "number", "default": 0},
             "round_to": {"type": "number", "default": 1, "description": "bet totals rounded to this many chips"},
-            "caps": {"type": "object", "properties": {
+            "caps": {"type": "object", "description": "The betting limits of a cash game.", "properties": {
                 "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
                 "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": theta_study::spots::min_bet::schema()}},
-            "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
-            "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
+            "rake": {"type": "object", "description": "{fraction, cap}", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
+            "equity": theta_study::equity::schema(),
+            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},
+            "bunching": theta_study::spots::bunching::schema(),
+            "seats": theta_study::spots::bunching::seats_schema(),
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
             "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
-            "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
-                "line": {"type": "string"}, "player": {"description": "name or index"},
+            "locks": {"type": "array", "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
+                "line": {"type": "string"}, "player": {"type": ["string", "integer"], "description": "name or index"},
                 "strategy": {"type": "object", "additionalProperties": range.clone(), "description": "action token -> range"},
                 "combos": range, "until_iteration": {"type": "integer"}}}},
             "iterations": {"type": "integer", "default": 1000},
@@ -714,7 +761,7 @@ pub fn schema() -> Value {
             "compress": {"description": "16-bit regrets and strategy sums: true (default), false or \"auto\" (only when f32 does not fit; the default with mccfr)"},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
-            "lines": {"type": "array", "items": {"type": "string"}},
+            "lines": lines_schema(),
             "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"},
             "hand_evs": {"type": "boolean", "default": false},
             "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},

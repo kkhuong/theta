@@ -57,7 +57,7 @@ pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
             AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
             AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
         };
-        Engine::Enumerated(kind, a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine))
+        Engine::Enumerated(kind, a.bunching.map_or(theta_preflop::bunching::Bunching::OF_A_NEW_SOLVE, BunchingArg::engine))
     };
     Ok(Called { setup, model, rules, script, engine, realization, typed })
 }
@@ -80,6 +80,6 @@ impl Called {
             groups,
             flop_values,
             typed: &self.typed,
-        })
+        }).map_err(String::from)
     }
 }

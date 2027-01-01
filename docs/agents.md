@@ -12,6 +12,9 @@ Every feature is one **operation**: JSON arguments in, one JSON object out. All 
 to the same function (`theta_api::call`), so an operation gives the same result whichever way you call
 it.
 
+To answer a player's questions, start from the skill [skills/theta](../skills/theta/SKILL.md) (`scripts/install-skill.sh`): which operation for which
+question, what to ask first and how to read the answer. This guide is the reference behind it.
+
 | Front end | Use it when | Start |
 |---|---|---|
 | **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-website mcp --root DIR` |
@@ -78,15 +81,14 @@ What to know about the tools:
 - There is no progress or cancel over MCP. A Monte Carlo solve with millions of iterations, a deep
   FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
   `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
-- `THETA_COMPAT=hrc` in `env` reproduces HRC's own bugs (README, "Known bugs and differences"); the
-  default is the fixed behaviour. The process reads it once and passes it to every solve as an explicit option
-  (`HandSetup::compat`); engine code never reads the variable (refactor phase 6).
 
 ## 3. Command line
 
     theta --json call <operation> '<arguments as JSON>'
     theta --json call nash @args.json          # arguments from a file
-    theta ops --json                           # every operation with its JSON Schema
+    theta ops nash                             # one operation's arguments, a line each
+    theta ops nash.equity                      # one argument in full, as deep as it goes (nash.equity.bounty)
+    theta ops --json                           # every operation with its JSON Schema (hundreds of KB)
     theta ops --markdown                       # the reference, as in operations.md
 
 - `--json` prints one JSON object on stdout (it can go before or after the subcommand). Without it you
@@ -106,13 +108,16 @@ What to know about the tools:
 | Request | Answer |
 |---|---|
 | `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
+| `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
+| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
+| `GET /api/jobs/<n>/arguments`, `GET /api/live/<id>/arguments` | `{"operation", "arguments"}`: what it was asked |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
-| `GET /api/server` | version, compatibility mode, memory |
+| `GET /api/server` | version, memory |
 
 ```sh
 curl -s http://127.0.0.1:8787/api/icm -d '{"stacks":[5000,3000,2000],"payouts":[50,30,20]}'
@@ -199,16 +204,19 @@ Pio or HRC notation, `{"gtow": {...}}` or `{"combos": [1326]}`; 1326-number arra
 `nash`'s (chip_ev, icm, mtt_icm, fgs, satellite, bounties) with `table` for the stacks; under a tournament model
 values are in payout units and each player's `gain` is reported. 3-way pots: `postflop_solve_multiway`.
 
-    theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
-    theta --json call postflop_node '{"handle":"pf1","line":"bet"}'
-    theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+    curl -s http://127.0.0.1:8787/api/postflop_solve -d '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
+    curl -s http://127.0.0.1:8787/api/postflop_node -d '{"handle":"pf1","line":"bet"}'
+    curl -s http://127.0.0.1:8787/api/postflop_lock -d '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+
+(The server and MCP keep a handle between calls. The command line ends after each call and keeps none: solve with
+`save`, then read with `postflop_node`'s `file`.)
 
 **Exploits and reviews.** On an open spot: `postflop_exploit` (each hand's best response at a decision, no re-solve),
 `postflop_trust` (trust the read: the villain's locks are the read; `trust` 0-1 or `sweep: true`; a job),
 `postflop_why` (why hands bet: the exact split of each hand's gain over the check), `postflop_resolve` (solve further
 after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
-stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
+stats, trend; a job; paused, with known faults). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
 `postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich
 menu, with the EV lost, and EV / EQ / EQR and the split of actions per menu; a job). docs/USAGE.md §9 "Exploit tools", §13.
 
@@ -253,7 +261,7 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 
 ```json
 {"seats": ["BU", "SB", "BB"],
- "start_equity": [37.795, 35.307, 26.898], "ev": [38.216, 35.333, 26.451],
+ "start_equity": [37.795, 35.307, 26.898], "ev": [38.211, 35.332, 26.457],
  "exploitability": [2.5e-06, 3.9e-06, 4.3e-06], "iterations": 300,
  "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BU",
             "actions": [{"action": "F", "frequency": 0.638, "range": "K8o-K2o, Q5s-Q2s, .."},
@@ -356,7 +364,7 @@ external contract (ARCHITECTURE.md, principle 5).
 | the `theta` command: every subcommand's help, a solve, ops, models, tune, upi, call | `cargo test --release -p theta-cli --test golden_cli` | `crates/theta-cli/tests/golden/cases.json` -> `*.txt` |
 | UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-pio --test golden` | `crates/theta-pio/tests/golden/` |
 | file formats: `.cfr`, `.hrcz` / `.hrcv`, model files v1 and v2, HRC library files (`.theta` only round-trips) | `cargo test --release -p theta-api --test golden_formats` | `crates/theta-api/tests/golden/formats.json`, `files/` |
-| range texts (every range string of the fixtures, test inputs and range libraries through each range parser, HRC mode and fixed) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
+| range texts (every range string of the fixtures, test inputs and range libraries through each range parser) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
 | the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
 
 They run in the normal suite (`cargo test --release --workspace`), together in about a minute. For correctness
@@ -463,16 +471,19 @@ not depend on the machine.
     | scripts | scripts no gate, test or merge-path CI job runs (`NO_GATE_SCRIPTS`: ship.sh, soak.sh, build-pdfs.sh, the gpu-cloud scripts, the referee and GTOW helpers, ...) | check-arch and their syntax (`bash -n`, shellcheck `-S error` where installed, `node --check`, a snake parse); no build, no CI, `[skip ci]` |
     | web | `crates/theta-server/web/**` and `types/**`, the app's smoke pages | check-arch, the app's types, the build, stale paths, the app smoke with every smoke page; no Rust suite, no CI before the merge |
     | code | Rust, the gate scripts, `safety/`, `version.txt`, `programs.toml`, `docs/operations.md` and `docs/USAGE.md` (a test and check-docs read them), the results folders the code reads, anything not listed | local: check-arch, script syntax, the build, check-docs, the train's affected tests (`scripts/test-affected.sh origin/main`), stale paths, the app smoke, the unsafe heavy checks when a module with unsafe sites changed; and the public CI's **core** jobs (`ci/train-<sha>`: the suite on Linux x86_64 in fourteen parts, lint, theta-check, windows-first), or its **page** part where that is enough (below) |
-    | full | `.github/`, any `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.config/`, the toolchain, `.gitattributes`, `fixtures/`, goldens (`*/tests/golden/`), the desktop schemas, setup.sh / setup.ps1 / build-native | as code, but all of the public CI on the train (`ci/full-<sha>`: every OS, gpu, setup) |
+    | full | `.github/`, any `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.config/`, the toolchain, `.gitattributes`, goldens (`*/tests/golden/`) or `fixtures/` together with a crate's code (alone they are code: main's push compares them on the other systems), the desktop schemas, setup.sh / setup.ps1 / build-native | as code, but all of the public CI on the train (`ci/full-<sha>`: every OS, gpu, setup) |
 
     **Which public CI a change needs** is one command, `scripts/integrate.sh --ci-kind BASE HEAD`: `page`, `train` or `full`
     (`scripts/ci-branch.sh REF --name auto` asks it and pushes `ci/KIND-<sha>`). `page`: only the app (`crates/theta-server/web`, `types`,
     `crates/theta-server/tests`), docs and results no crate reads; one part runs `scripts/page-tests.sh` (theta-server's tests and
     every test elsewhere that reads the docs or the app, and the type checker) beside check-arch, check-docs and lint, no solver tests. A new test that
     reads a page goes into that script's list; its `--self-test`, in lint, finds one that is missing. When in doubt: `train`.
-    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs. A train's fourteen parts and the two of `windows-first` are made by `scripts/ci-part.mjs`: each builds only
-    the test programs it runs (of `windows-first`: those its filter in `.config/nextest.toml` can choose a test of), balanced by the times in `scripts/ci_part_times.tsv` (a test it does not know still runs; renew the file with
-    `--times` and nextest's reports when the parts grow uneven).
+    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs, and that no part of one is missing. The parts of the suite on every system, of
+    `windows-first` and of x86-64-v3's tests are made by `scripts/ci-part.mjs`: each builds only the test programs it runs (where the nextest
+    profile has a filter in `.config/nextest.toml`: those it can choose a test of), balanced by the times in `scripts/ci_part_times.tsv`. A test it does
+    not know still runs. When the parts of a system grow uneven, renew its column from the logs of a green run's parts:
+    `node scripts/ci-part.mjs --times windows-msvc LOG...` (its head says where the logs are). GitHub gives 20 machines at once, 5 of them Macs: a
+    full run is about 800 machine minutes, so more parts do not make it shorter; less work does.
 
     No test runs twice: theta-check runs in the public CI, not on the Mac (both run here only when CI is
     unavailable, below). **`--tier full-local`** is the old full tier on this Mac (check-arch, the build,
@@ -491,7 +502,7 @@ not depend on the machine.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` and `page-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
-    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
+    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3's answers against the portable build's, satellites),
     Linux arm64, macOS arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 suite and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
     macOS runners at a time). Its job `landed` asks GitHub which job groups passed on the very same commit in its `ci/full-*` or
@@ -501,7 +512,7 @@ not depend on the machine.
     cancelled by the next push (a newer pending one replaces an older pending one), so each run finishes. The
     expensive, rarely failing checks run **nightly** (the 07:40 UTC schedule) and on demand: every platform's suite
     including Intel macOS (whose runners queue for hours), macOS theta-check and satellites, the Intel Mac tune
-    check, and Miri / AddressSanitizer on
+    check, the solver crates' tests on the x86-64-v3 build (a fault of AVX2 code shows there first), and Miri / AddressSanitizer on
     every unsafe module (a train that changes such a module runs its own on the Mac). A failure there is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
     and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
     its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report

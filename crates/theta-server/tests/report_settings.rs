@@ -2,6 +2,7 @@
 //! data alone (`tests/report_settings.mjs` in node), then what the dialogs send solved by the server on a small spot.
 //! Skipped with a notice when node is missing.
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
@@ -22,8 +23,6 @@ fn cases() -> Option<&'static Value> {
     static CASES: OnceLock<Option<Value>> = OnceLock::new();
     CASES
         .get_or_init(|| {
-            // As the app runs (a test process starts in HRC mode).
-            theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
             let (out, err, ok) = node(&["--cases"])?;
             assert!(ok, "{err}");
             Some(serde_json::from_str(&out).unwrap())
@@ -31,10 +30,10 @@ fn cases() -> Option<&'static Value> {
         .as_ref()
 }
 
-fn call(op: &str, args: &Value) -> Result<Value, String> {
+fn call(op: &str, args: &Value) -> Result<Value, Error> {
     let mut a = args.clone();
     a["cache"] = json!(false);
-    theta_api::call(op, &a).map(|o| o.json)
+    Ok(theta_api::call(op, &a).map(|o| o.json)?)
 }
 
 /// What a report says of its flops: OOP's first actions and IP's after a check.

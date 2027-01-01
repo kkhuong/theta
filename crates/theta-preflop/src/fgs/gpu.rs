@@ -336,7 +336,7 @@ const HALF: Round = Round {
 fn self_check(device: &mut dyn Backend) -> Result<Option<String>, DeviceError> {
     const PLAYERS: usize = 4;
     const BB: i64 = 200_000;
-    let table = tables(Compat::Fixed)?;
+    let table = tables()?;
     let shape = Shape::new(PLAYERS);
     let mut groups: Vec<Group> = Vec::new();
     let (mut solved, mut settled) = (Vec::new(), Vec::new());
@@ -344,7 +344,7 @@ fn self_check(device: &mut dyn Backend) -> Result<Option<String>, DeviceError> {
         let stacks = (0..PLAYERS as i64)
             .map(|i| BB * (2 + (h * 7 + i * 5) % 20) + h * 1_310 + i * 70)
             .collect();
-        let mut setup = HandSetup::new(stacks, BB, BB / 2, BB).with_compat(Compat::Fixed);
+        let mut setup = HandSetup::new(stacks, BB, BB / 2, BB);
         setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
         let calc = Calculator::new(&setup, vec![0.5, 0.3, 0.2], 1, 1, None)?;
         let solver = || -> Result<ThresholdSolver<'static>, String> {
@@ -443,11 +443,8 @@ fn new_backend() -> Result<Box<dyn Backend>, DeviceError> {
     )
 }
 
-/// Why this build or mode cannot run FGS on the GPU at all.
-pub fn refusal(compat: Compat) -> Option<String> {
-    if compat.is_hrc() {
-        return Some("HRC's compatibility mode stays on the CPU (it promises HRC's own bits and order of work)".into());
-    }
+/// Why this build or order of work cannot run FGS on the GPU at all.
+pub fn refusal() -> Option<String> {
     if mode() == FgsMode::Classic {
         return Some("THETA_FGS=classic values one hand at a time: no batches for a GPU".into());
     }
@@ -483,7 +480,6 @@ pub fn decide(
     requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
-    compat: Compat,
 ) -> Result<Decision, String> {
     let warnings =
         theta_runtime::device::warnings_on();
@@ -491,21 +487,19 @@ pub fn decide(
         requested,
         players,
         depth,
-        refusal(compat),
-        compat,
+        refusal(),
         warnings,
         ready,
     )
 }
 
-/// [`decide`], given why this build or mode cannot (`never`) and how to look for the device. It is looked for once at most: one that
+/// [`decide`], given why this build cannot (`never`) and how to look for the device. It is looked for once at most: one that
 /// fails does so after a whole [`self_check`].
 fn decide_on(
     requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
     never: Option<String>,
-    compat: Compat,
     warnings: bool,
     ready: impl Fn() -> Result<(), String>,
 ) -> Result<Decision, String> {
@@ -525,7 +519,7 @@ fn decide_on(
     let cx = Context {
         gpu_worth_telling: warnings && asked && requested != theta_runtime::device::Wanted::Auto && ready().is_ok(),
         gpu_built: built(),
-        warn_on_refusal: !compat.is_hrc(),
+        warn_on_refusal: true,
         ..Context::default()
     };
     let split = "FGS has no CPU+GPU split (device gpu already works out the end states on the CPU)";
@@ -537,7 +531,7 @@ fn decide_on(
             split: Some(split.into()),
         },
         &cx,
-    )
+    ).map_err(String::from)
 }
 
 /// What the device did.
@@ -704,7 +698,7 @@ pub fn threshold_probe(
     let mut device = cubecl_backend::CubeclBackend::new(precision)?;
     let bb = 200_000i64;
     let payouts: Vec<f64> = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0][..n].to_vec();
-    let table = tables(Compat::Fixed)?;
+    let table = tables()?;
     let distinct = hands.min(256);
     let shape = Shape::new(n);
     let make = |h: usize| -> Result<ThresholdSolver<'static>, String> {
@@ -827,7 +821,7 @@ impl Calculator {
         if let Err(e) = self.prizes_fit(items) {
             return fail(e);
         }
-        let table = match tables(self.template.compat) {
+        let table = match tables() {
             Ok(t) => t,
             Err(e) => return fail(e),
         };

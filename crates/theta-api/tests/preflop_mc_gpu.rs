@@ -45,8 +45,6 @@ impl Device {
 
     fn failing(fail_at: u64) -> Device {
         let alone = theta_runtime::tuning::device_test_guard();
-        // theta's own mode, as users get it (`cargo test` sets HRC's, which stays on the CPU); read after this.
-        std::env::remove_var("THETA_COMPAT");
         std::env::set_var("THETA_TUNE", "off");
         std::env::set_var("THETA_DEVICE_WARNINGS", "off");
         let deals = Rc::new(Cell::new(0));
@@ -366,7 +364,7 @@ fn fgs_at_the_automatic_depth_is_the_same_game_on_the_device() {
     };
     let (auto, future) = ev("gpu", None, 1);
     use theta_preflop::fgs::gpu;
-    match gpu::refusal(theta_runtime::compat::Compat::Fixed).or_else(|| gpu::ready().err()) {
+    match gpu::refusal().or_else(|| gpu::ready().err()) {
         None => {
             // Every future hand on the device, though `gpu` leaves so few to the CPU; in double-float their last digits may differ.
             let (strict, future) = ev("gpu_only", None, 1);

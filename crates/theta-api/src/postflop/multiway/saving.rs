@@ -118,7 +118,7 @@ impl Contents {
         // (Another word for an algorithm, as it was typed: in the files of before 2026-12-29.)
         let mut settings = index.settings().clone();
         theta_runtime::choice::as_written::<theta_postflop::multiway::solver::Algorithm>(&mut settings, "/spot/algorithm");
-        let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(unread)?;
+        let (said, notes) = theta_runtime::file_notes::settings::<Contents>(&settings, &index.meta, "spot").map_err(String::from).map_err(unread)?;
         said.target.check().map_err(|e| unread(format!("settings.target.{e}")))?;
         said.inputs.blinds().map_err(|e| unread(format!("settings.inputs (small_blind, big_blind, ante, ante_type): {e}")))?;
         said.inputs.solved_here().map_err(|e| format!("{path}: settings.inputs: {e}"))?;
@@ -132,6 +132,7 @@ impl Contents {
         if let Some(i) = said.locks.iter().position(|l| l.strategy.is_empty()) {
             return Err(unread(format!("settings.locks[{i}].strategy: no action (as x, c, f, b50) is named")));
         }
+        theta_study::spots::board_as_kept(&said.spot.board).map_err(|e| unread(e.into()))?;
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
         Ok((said, notes))
     }
@@ -145,7 +146,7 @@ impl Contents {
         spot
     }
 
-    /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, HRC's mode, its part of
+    /// With the words the writer takes out again (`theta_postflop::multiway::save`: `game`, the summary): the payoff model as used, its part of
     /// the summary. `gain`: every player's, and the pot (None: nothing solved).
     pub(super) fn for_the_writer(&self, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
         // Every file says what a chip is worth, named by the call or not.
@@ -156,7 +157,7 @@ impl Contents {
             let largest = self.results.largest_gain;
             summary.accuracy = Some(json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then_some(100.0 * largest / pot)}));
         }
-        let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, parsed.inputs.rules(), summary);
+        let v = theta_postflop::file_words::Caller::beside(self, Some(parsed.payoffs.clone()), None, summary);
         Ok(v)
     }
 }
@@ -197,8 +198,8 @@ pub(super) fn settings_of(call: &Call) -> Result<(Call, Vec<String>), String> {
             Ok(call) => return Ok((call.kept(), notes)),
             Err(e) => e,
         };
-        let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).filter(|k| given.contains_key(*k)).map(String::from);
-        let Some(k) = name else { return Err(e) };
+        let name = e.to_string().split("unknown field `").nth(1).and_then(|r| r.split('`').next()).filter(|k| given.contains_key(*k)).map(String::from);
+        let Some(k) = name else { return Err(e.into()) };
         given.shift_remove(&k);
         notes.push(format!("{k}: no setting of this solve, which did not read it; not in the file"));
     }

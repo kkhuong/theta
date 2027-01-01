@@ -16,9 +16,7 @@
 //! - [`fgsdepth`]: the depth rules of HRC's "Future Game Sim." preferences ("Auto Depth");
 //! - [`HrcSave`]: all of that as methods of a [`Save`], and a solver that continues a saved hand.
 //!
-//! HRC-exact behaviour inside the engines (`THETA_COMPAT=hrc`) is not here: the engines read the
-//! mode through `theta_runtime::compat`, since they may not depend on this crate. The examples are
-//! the port's side of the comparisons with HRC (`re/harness`), the tests replay HRC's recorded answers.
+//! The examples are the port's side of the comparisons with HRC (`re/harness`), the tests replay HRC's recorded answers.
 
 mod compare;
 pub mod data;

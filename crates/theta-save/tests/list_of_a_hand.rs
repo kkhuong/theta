@@ -2,9 +2,10 @@
 //! fingerprint; every field of the list does, or is among those written here that do not; amounts are kept as they were typed, each by its own name. From
 //! faults planted in `inputs.rs` and `fingerprint.rs` that no test noticed (2026-12-28).
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use theta_preflop::betting::{AnteType, Compat, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::betting::{AnteType, HandSetup, Rake, RakeType, Straddle};
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::grain::{Grain, MOST_CHIPS};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
@@ -19,13 +20,13 @@ fn rules(players_in_a_pot: usize) -> Rules {
     Rules { before: TreeRules::PushFold, after: PostflopRules::Off, players_in_a_pot, check: CheckRules::app(false) }
 }
 
-fn list_of(setup: &HandSetup, model: &EquityModel, typed: &[(String, f64)]) -> Result<Inputs, String> {
+fn list_of(setup: &HandSetup, model: &EquityModel, typed: &[(String, f64)]) -> Result<Inputs, Error> {
     let rules = rules(3);
     Inputs::of(Parts { setup, model, rules: Some(&rules), players_in_a_pot: 3, engine: Engine::MonteCarlo, start: None, groups: None, flop_values: None, typed })
 }
 
 fn hand() -> HandSetup {
-    HandSetup::new(vec![100_000, 90_000, 80_000], 10_000, 5_000, 0).with_compat(Compat::Fixed)
+    HandSetup::new(vec![100_000, 90_000, 80_000], 10_000, 5_000, 0)
 }
 
 fn fgs(ante: i64) -> EquityModel {
@@ -42,10 +43,10 @@ fn own(setup: &HandSetup, model: &EquityModel) -> String {
 /// Each setting of the hand by itself. The hand is taken apart by name: a new setting does not compile until it is here.
 #[test]
 fn every_setting_of_the_hand_makes_another_fingerprint() {
-    let HandSetup { stacks: _, big_blind: _, small_blind: _, ante: _, ante_type: _, straddle: _, splash: _, skip_sb: _, moving_button: _, caps: _, compat: _, grain: _ } = hand();
+    let HandSetup { stacks: _, big_blind: _, small_blind: _, ante: _, ante_type: _, straddle: _, splash: _, skip_sb: _, moving_button: _, caps: _, grain: _ } = hand();
     let StreetCaps { max_bet: _, max_bet_total: _, max_raises: _, bet_increment: _, min_bet: _ } = StreetCaps::default();
     type Change = fn(&mut HandSetup);
-    let changes: [(&str, Change); 18] = [
+    let changes: [(&str, Change); 17] = [
         ("nothing", |_| ()),
         ("the last stack", |s| s.stacks[2] += 100),
         ("one player more", |s| s.stacks.push(80_000)),
@@ -58,7 +59,6 @@ fn every_setting_of_the_hand_makes_another_fingerprint() {
         ("splash", |s| s.splash = 100),
         ("a dead small blind", |s| s.skip_sb = true),
         ("moving_button", |s| s.moving_button = true),
-        ("rules", |s| s.compat = Compat::Hrc),
         ("max_bet", |s| s.caps.preflop.max_bet = Some(1_000_000)),
         ("max_bet_total", |s| s.caps.preflop.max_bet_total = Some(1_000_000)),
         ("max_raises", |s| s.caps.preflop.max_raises = Some(1_000_000)),
@@ -131,7 +131,7 @@ fn every_field_of_the_list_makes_another_fingerprint() {
 #[test]
 fn an_amount_is_kept_as_it_was_typed_by_its_own_name() {
     let caps = |x: i64| StreetCaps { max_bet: Some(x), max_bet_total: Some(x + 1), max_raises: Some(3), bet_increment: Some(x + 2), min_bet: Some(x + 3) };
-    let mut setup = HandSetup::new(vec![33_333, 33_334, 33_335], 667, 333, 11).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(vec![33_333, 33_334, 33_335], 667, 333, 11);
     (setup.splash, setup.caps) = (22, BetCaps { preflop: caps(1_000), postflop: caps(2_000) });
     let raked = EquityModel::ChipEv { rake: Some(Rake { fraction: 0.05, cap: 301, kind: RakeType::Full }) };
     let table = [("stacks[0]", "/table/stacks/0", 33_333), ("stacks[1]", "/table/stacks/1", 33_334), ("stacks[2]", "/table/stacks/2", 33_335), ("big_blind", "/table/big_blind", 667), ("small_blind", "/table/small_blind", 333),
@@ -163,7 +163,7 @@ fn a_hand_that_would_come_back_otherwise_has_no_list() {
     let chips = EquityModel::ChipEv { rake: None };
     let mut setup = hand();
     setup.caps.preflop.max_bet = Some((1 << 60) + 1);
-    assert!(list_of(&setup, &chips, &[]).unwrap_err().contains("cannot be written down"));
+    assert!(list_of(&setup, &chips, &[]).unwrap_err().to_string().contains("the hand cannot be saved"));
     // And no list holds a stack of more chips than are counted.
     let whole = list_of(&hand(), &chips, &[]).unwrap().to_value().unwrap();
     let with = |stack: f64| {
@@ -172,7 +172,7 @@ fn a_hand_that_would_come_back_otherwise_has_no_list() {
         Inputs::parse(&v).map(drop)
     };
     with(MOST_CHIPS / 2.0).unwrap();
-    assert!(with(MOST_CHIPS).unwrap_err().contains("too many"));
+    assert!(with(MOST_CHIPS).unwrap_err().to_string().contains("too many"));
 }
 
 /// What other crates ask a list, and a list of another version: which of the two Thetas is newer.
@@ -185,7 +185,7 @@ fn a_list_answers_for_its_hand() {
     list.set_tables(["d", "b", "c"]);
     assert_eq!(list.tables().unwrap()[0], "d");
     for (version, fix) in [(2, "Update Theta"), (0, "Solve the spot again")] {
-        let fault = theta_runtime::fault::of(&Inputs::parse(&json!({"version": version})).unwrap_err()).unwrap();
+        let fault = Inputs::parse(&json!({"version": version})).unwrap_err().fault().cloned().unwrap();
         assert!(fault.code == Code::FileVersion && fault.fix.as_ref().unwrap().contains(fix), "version {version}: {:?}", fault.fix);
     }
 }
@@ -201,7 +201,7 @@ fn a_list_has_one_bounty_per_player() {
         for bounties in [json!([]), json!([1.0, 2.0]), json!([1.0, 2.0, 3.0, 4.0])] {
             let mut v = list.clone();
             v["payoffs"]["bounty"]["bounties"] = bounties.clone();
-            assert!(Inputs::parse(&v).unwrap_err().contains("one per player"), "{model:?}: {bounties}");
+            assert!(Inputs::parse(&v).unwrap_err().to_string().contains("one per player"), "{model:?}: {bounties}");
         }
     }
 }

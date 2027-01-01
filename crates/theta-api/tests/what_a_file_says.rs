@@ -23,8 +23,6 @@ struct Files(theta_runtime::tempdir::TempDir);
 impl Files {
     fn new(name: &str) -> Files {
         std::env::set_var("THETA_CACHE", "off");
-        // (The tests run in HRC mode, which counts in hundredths of a chip.)
-        theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
         Files(theta_runtime::tempdir::TempDir::new(name))
     }
     fn at(&self, n: &str) -> String {

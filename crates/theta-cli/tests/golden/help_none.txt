@@ -30,7 +30,7 @@ Commands:
   gtow-range    A range from GTO Wizard: --text, --combos (a file of 1326 numbers), or --file with --line and --actor
   upi           Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API
   call          Run any operation with JSON arguments, as the HTTP API and MCP server do
-  ops           List the operations and the JSON schema of their arguments
+  ops           List the operations, or show the arguments of one; with --json, as JSON Schema
   fast-pack     Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
   cache         The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it
   models        Player models (docs/reference/models.md): list, show, copy, delete, or build one from VAULT
@@ -44,6 +44,7 @@ Commands:
 Options:
       --json     Print a JSON object instead of text
       --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --replace  Replace the files the command writes where there are some; without it an export asks first
   -h, --help     Print help
 
 Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory limit; unset: the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory).

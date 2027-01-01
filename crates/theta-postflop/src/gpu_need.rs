@@ -11,6 +11,8 @@
 //! All of it follows from the count but the value rows, which are as many as the cut has pieces. The cut keeps to [`most_slots`] of the least
 //! any of its unit sizes needs (`TreeCount::slots`, counted by the cut's own rule), so a bound exists: see `subtree_plan::tiers`.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use crate::tree::{CompactLevers, TreeCount};
 
 /// Metal's threadgroup memory on every Apple GPU, bytes.
@@ -124,7 +126,7 @@ pub struct Lens {
 }
 
 impl Lens {
-    /// At least the lengths any plan of `run` has, on either subtree kernel. Nodelocks come on top (`estimate::model_lock_bytes`).
+    /// At least the lengths any plan of `run` has, on either subtree kernel. Nodelocks come on top (`estimate::decision_lock_bytes`).
     pub fn bound(run: &Run) -> Lens {
         let c = run.count;
         let (n0, n1) = (run.hands[0] as u64, run.hands[1] as u64);
@@ -360,9 +362,9 @@ pub fn metal(run: &Run, game: u64, limit: Option<u64>, available: Option<u64>, f
 }
 
 /// Err: a run whose buffers and tables take `bytes` beside a built game is over the `room` the memory limit leaves it.
-pub fn left(bytes: u64, room: Option<u64>) -> Result<(), String> {
+pub fn left(bytes: u64, room: Option<u64>) -> Result<(), Error> {
     match room.filter(|r| bytes > *r) {
-        Some(r) => Err(format!("the GPU would need about {} MB beside the tree, over the {} MB the memory limit leaves", bytes / 1_000_000, r / 1_000_000)),
+        Some(r) => Err(err!("the GPU would need about {} MB beside the tree, over the {} MB the memory limit leaves", bytes / 1_000_000, r / 1_000_000)),
         None => Ok(()),
     }
 }
@@ -496,7 +498,7 @@ mod tests {
                 assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}");
                 g.set_incentives("r:0:c", Some(vec![0.0, 1.0, 0.0])).unwrap();
                 let why = plan(&mut g).unwrap_err();
-                assert!(why.contains("incentives") && why.contains("CPU"), "{rows:?} {reduced}: {why}");
+                assert!(why.to_string().contains("incentives") && why.to_string().contains("CPU"), "{rows:?} {reduced}: {why}");
                 assert!(refusal(&Ask::of(&g), Solver::MetalBreadth).is_some(), "{rows:?} {reduced}");
                 g.set_incentives("r:0:c", None).unwrap();
                 assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}, without it again");

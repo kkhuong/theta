@@ -20,6 +20,8 @@
 //!   A0    A with mixes.json's raise rule exactly (no sized flop raise: raises all-in only)
 //! Chips: 1 bb = 10 chips. EV = the player's share of the pot at the root in chips (the two sum to the pot).
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use std::io::Write;
 use std::time::Instant;
 
@@ -625,7 +627,7 @@ impl Translator<'_> {
         player: usize,
         f_tokens: &[String],
         nh: usize,
-    ) -> Result<Vec<f32>, String> {
+    ) -> Result<Vec<f32>, Error> {
         let toks = theta_postflop::tree::path_tokens(path)?;
         let (mut sf, mut ss) = (St::start(self.pot0), St::start(self.pot0));
         let mut s_path = String::from("r:0");
@@ -634,19 +636,19 @@ impl Translator<'_> {
                 let want = sf.kind(t, self.stack0);
                 let cands = self
                     .s_children(&s_path)
-                    .ok_or_else(|| format!("no node {s_path} in S"))?;
+                    .ok_or_else(|| err!("no node {s_path} in S"))?;
                 // S's translated line already closed the street (a deal comes next) where F's goes on betting: no
                 // counterpart decision (a card token is not an action and has no size).
                 if !cands.iter().all(|c| is_action(c)) {
-                    return Err(format!("{s_path} is a deal in S, F still acts ({t})"));
+                    return Err(err!("{s_path} is a deal in S, F still acts ({t})"));
                 }
                 let kinds: Vec<Kind> = cands.iter().map(|c| ss.kind(c, self.stack0)).collect();
                 let i = nearest(want, &kinds)
-                    .ok_or_else(|| format!("{s_path}: nothing like {t} among {cands:?}"))?;
+                    .ok_or_else(|| err!("{s_path}: nothing like {t} among {cands:?}"))?;
                 if self.strict {
                     if let (Kind::Bet { frac: a, allin: x }, k) = (want, kinds[i]) {
                         if !matches!(k, Kind::Bet { frac: b, allin: y } if x == y && (x || (a / b).ln().abs() < 0.05)) {
-                            return Err(format!("{t} is not in S's menu at {s_path}"));
+                            return Err(err!("{t} is not in S's menu at {s_path}"));
                         }
                     }
                 }
@@ -669,14 +671,14 @@ impl Translator<'_> {
         }
         let (p, srow) = self.s.strategy_at(&s_path)?;
         if p != player {
-            return Err(format!("{s_path} is the other player's decision"));
+            return Err(err!("{s_path} is the other player's decision"));
         }
         let s_tokens = self.s_children(&s_path).ok_or("no children")?;
         let f_kinds: Vec<Kind> = f_tokens.iter().map(|c| sf.kind(c, self.stack0)).collect();
         let mut out = vec![0f32; f_tokens.len() * nh];
         for (j, st) in s_tokens.iter().enumerate() {
             let k = nearest(ss.kind(st, self.stack0), &f_kinds)
-                .ok_or_else(|| format!("{s_path}: {st} has no match in {f_tokens:?}"))?;
+                .ok_or_else(|| err!("{s_path}: {st} has no match in {f_tokens:?}"))?;
             for h in 0..nh {
                 out[k * nh + h] += srow[j * nh + h];
             }
@@ -699,15 +701,16 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         let nh = f.t.hands[p].len();
         let shared = Mutex::new(tr);
         let locked = f
-            .lock_player_with(p, &|_| false, &|n, avg, _reach| {
-                if flop_only.is_some() && n.board_len > 3 {
+            .lock_decisions(p, &|_| false, &|d| {
+                if flop_only.is_some() && d.board.len() > 3 {
                     return (None, ());
                 }
                 if own {
-                    return (Some(avg.to_vec()), ());
+                    return (Some(d.strategy.to_vec()), ());
                 }
                 let mut tr = shared.lock().unwrap();
-                match tr.rows(n.path, p, n.tokens, nh) {
+                let steps: Vec<String> = (0..d.actions.len()).map(|action| d.step(action).to_string()).collect();
+                match tr.rows(d.path, p, &steps, nh) {
                     Ok(r) => { tr.mapped += 1; (Some(r), ()) }
                     Err(_) => { tr.fallbacks += 1; (None, ()) }
                 }
@@ -723,7 +726,7 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         info.push(json!({"gap_pct_pot": [(br[0] - ev[0]) / f.cfg.pot * 100.0, (br[1] - ev[1]) / f.cfg.pot * 100.0],
                          "player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.locked.len(), "translated": tr.mapped,
                          "left_at_reference_strategy": tr.fallbacks}));
-        f.unlock_player(p, &|_| false);
+        f.unlock_decisions(p, &|_| false);
         if !f.is_isomorphic() {
             *f = build(spot, rich_cfg.clone(), low);
         }

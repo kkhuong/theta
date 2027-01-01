@@ -6,7 +6,6 @@
     target/release/theta-website http --addr 127.0.0.1:0    # any free port; the address is printed
     target/release/theta-website http --root ~/hands        # the one directory the server uses (default ~/theta)
     target/release/theta-website http --addr 0.0.0.0:8787 --allow-host solver.lan   # for other machines: read the warning it prints
-    target/release/theta-website http --compat hrc          # HRC mode: HRC's own bugs reproduced ("Known bugs and differences")
     target/release/theta-website mcp                        # MCP server on stdin/stdout (also confined to ~/theta, or --root DIR)
 
 **One directory.** The server reads and writes files in one directory only, its root: `~/theta`
@@ -34,7 +33,7 @@ arguments and returns `{"result": .., "text": ..}`, or `{"error": ".."}` with st
 ### What an error says
 
 `error` is the operation's own text, the same as the command line and MCP print. Where theta knows what it means to a person, the answer
-has more beside it (2026-12-24; theta-runtime `fault`): `code`, a stable name to act on; `plain`, one sentence on what is
+has more beside it (2026-12-24; theta-runtime `error`, `fault`): `code`, a stable name to act on; `plain`, one sentence on what is
 wrong; `fix`, one on what to do; `field`, the argument at fault (`"oop_range"`, `"bets.river.bet"`,
 `"players.1.range"`; left out where there is none). A failed job, a failed live session or its `last` steps, and a failed
 report in `report_queue`'s `done` have them too. Read `code`, not the texts: those change.
@@ -74,17 +73,28 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `file_outside` | A file outside the folder the server may use. |
 | `stopped` | Stopped before there was anything to show. Not a failure. |
 | `bad_request` | Arguments the operation does not take: a program's mistake, not the user's. |
+| `file_there` | A file is there already, and the call does not say that it may be written over (`"overwrite": true`). |
+| `value` | A value its field does not take: a text where a number belongs, a number outside its range, a word that is none of its words. |
 | `broke_down` | The solve gave values that are not numbers. |
 | `internal` | A bug in theta. |
 
 An error without a `code` has its text only. In the code, whoever makes an error says it:
-`Err(said::range_empty("OOP", "oop_range").text("the OOP range is empty"))`; every sentence is in
+`Err(said::gpu().error("gpu_share 2: between 0 and 1"))`, or it is the `fault` of a topic's own error type (`theta_postflop::deals::NoDeal`; the design: `crates/theta-runtime/src/error.rs`); every sentence is in
 `crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
 (`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
 
+**What runs.** `GET /api/jobs` lists it, newest first: `{"jobs": [{"kind", "id", "operation", "state", "stopping", "started", "caller_waits", "progress"}]}`.
+`kind`: `job` (a job, or an operation somebody waits for the answer of: `caller_waits`), `live` (a hand kept in memory) or `report` (a flop
+report of the queue). `state`: `waiting`, `running`, `idle` (a live hand that calculates nothing now), `done` or `failed`; `started`: ms since 1970,
+null while it waits. What it was asked, so that a page that was loaded again can show it: `GET /api/jobs/<id>/arguments`, `GET
+/api/live/<id>/arguments`, and `report_queue`'s action `arguments`. Each is stopped where it lives: `POST /api/jobs/<id>/cancel`, `POST
+/api/live/<id>/cancel`, `report_queue`'s `stop` with its `id` (`remove` while it waits). A plain call stops when its caller goes away (a closed page, a
+program's own time limit). Calls over MCP by stdio run in a program of their own and are not in the list.
+
 A long calculation can run as a job, to be watched and stopped (`theta_api::control`):
 `POST /api/jobs/<operation>` with the arguments answers `{"job": n}` at once; `GET /api/jobs/<n>`
-returns `{"state": "running" | "done" | "failed", "progress": {..}}` and, when it is over,
+returns `{"state": "running" | "done" | "failed", "stopping": false, "progress": {..}}` (`stopping`: it was told to stop
+and is at the end of what it cannot leave half done, one iteration of a large tree at most) and, when it is over,
 `"result"` and `"text"` (or `"error"`); `POST /api/jobs/<n>/cancel` stops the sampling, and the
 job ends as `"done"` with what it has and `"cancelled": true` in its result; `DELETE
 /api/jobs/<n>` forgets a finished job. `progress` is what the Monte Carlo sampling last reported
@@ -114,7 +124,7 @@ node commands"):
 | `POST /api/live` with the arguments of `nash` | `{"session": id}` at once (202); the tree is built, `iterations` are run and `steps` done in the background |
 | `GET /api/live/<id>` | `state` (`building`, `running`, `idle`, `failed`), `revision` (counts the changes to the hand), `iterations`, `progress` (as of a `nash` job: `status` `"Iteration n/N"`, `max_exploit`, `step`), `last` (how the latest steps went: `applied`, `of`, `cancelled`, `partial` iterations of the cancelled step, `error`, and `range_warnings` when a range of the steps was read with remarks), `error`, `bytes`, `idle_ms` |
 | `GET /api/live/<id>/wait` | the same, once the session is neither building nor running |
-| `POST /api/live/<id>/steps` `{"steps": [..], "wait", "view"}` | does the steps (as `steps` of `nash`) to the hand as it is: 202 and the status, 409 while the session calculates. With `wait` the answer comes when they are done (400 with `error` and `status` if one was refused), with `view` it carries `result` and `text` too. Steps without an `iterate` are done together or not at all; with one, in order up to the first that is refused or cancelled |
+| `POST /api/live/<id>/steps` `{"steps": [..], "wait", "view"}` | does the steps (as `steps` of `nash`) to the hand as it is: 202 and the status, 409 while the session calculates. With `wait` the answer comes when they are done (400 with `error` and `status` if one was refused), with `view` (an object: what the answer shows, as the body of `/result`; `{}` for the usual) it carries `result` and `text` too. Steps without an `iterate` are done together or not at all; with one, in order up to the first that is refused or cancelled |
 | `POST /api/live/<id>/result` `{"detail", "display", "plots", "full", "export", "pio_export", "json_export"}` | `result` and `text` as `nash` returns them for the hand as it is, with `state`, `revision`, `iterations` and `progress` of the same moment; during a run that is the hand between two iterations. Without a body: shown as the session was created. Plots work on a copy and leave the hand as it is |
 | `POST /api/live/<id>/cancel` | ends the run of iterations in progress; the hand keeps those done, the steps after it are left out |
 | `DELETE /api/live/<id>` | forgets the session |
@@ -228,8 +238,7 @@ elsewhere is answered 403):
 | `POST /api/fs/mkdir` `{"path"}` | creates the directory |
 | `POST /api/fs/remove` `{"path"}` | deletes a file inside `work`; 403 anywhere else |
 
-`GET /api/server` reports the server process: `version`, `compat` (`"fixed"` or `"hrc"`, the
-compatibility mode; the app's About shows it), `pid`, `cores`, `memory`
+`GET /api/server` reports the server process: `version`, `pid`, `cores`, `memory`
 (`process`, `total`, `available` in bytes, null where the system does not tell; Linux, macOS,
 FreeBSD and Windows do) and `live` (`count` and `bytes` of the live sessions, whose trees are part of
 `memory.process`, and the limits `max_sessions` and `idle_seconds`). The GUI's memory monitor
@@ -257,7 +266,8 @@ directory's `index.html`.
 
 The app's pages (hash routes; keys in brackets): Start (`#/`), Preflop (`#/preflop`, P), Postflop (`#/postflop`,
 F), Ranges (`#/ranges`, R), Play (`#/play`, G), My hands (`#/hands`, M), Models (`#/models`, O), Tools
-(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). How to use them:
+(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). My hands, Practice and Models are paused
+(`js/paused.js`). How to use them:
 [USAGE.md §14](../USAGE.md#14-gui-http-api-and-mcp-server); design and screens: [GUI.md](../GUI.md).
 
 Its modules (plain ES modules, no build step, nothing from the network):

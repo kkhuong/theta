@@ -4,6 +4,9 @@
 //! Multiplayer CFR has no Nash guarantee; what is measured is each player's best-response gain
 //! against the others' average strategies (`exploitability`), computed exactly.
 
+use theta_runtime::error::Error;
+use crate::lock_error::LockError;
+use theta_runtime::err;
 use theta_runtime::choice::{self, Choice};
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
@@ -54,9 +57,15 @@ pub struct Ctx {
     pub routes_kind: Kind,
     /// Left-out cards the measuring walks valued on their own so far (`Game::left_out_walks`).
     pub(super) apart: std::sync::atomic::AtomicU64,
+    /// Set while a walk runs whose game is thrown away if it is asked to stop ([`Game::iterate_or_give_up`]).
+    give_up: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Ctx {
+    fn given_up(&self) -> bool {
+        self.give_up.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
     /// Every (payoff table, traverser)'s kernel under `kind` (`Ctx::routes`).
     pub fn plan_routes(&mut self, kind: Kind) {
         let n = self.n;
@@ -161,7 +170,10 @@ pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
     })
 }
 
-fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built), String> {
+/// The board as bits, and per player the hands that can be held and their weights, with the tree.
+type Prepared = (u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built);
+
+fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<Prepared, Error> {
     let n = cfg.players();
     if ranges.len() != n {
         return Err("one range per player".into());
@@ -169,12 +181,12 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
     let mut board_mask = 0u64;
     for &c in &cfg.board {
         if board_mask >> c & 1 != 0 {
-            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text("a card appears twice on the board"));
+            return Err(theta_runtime::fault::said::board("A card is on the board twice.").error("a card appears twice on the board"));
         }
         board_mask |= 1 << c;
     }
     if !(3..=5).contains(&cfg.board.len()) {
-        return Err(theta_runtime::fault::said::board("The board needs 3 to 5 cards.").text("the board needs 3 to 5 cards"));
+        return Err(theta_runtime::fault::said::board("The board needs 3 to 5 cards.").error("the board needs 3 to 5 cards"));
     }
     let cc = combo_cards_table();
     let mut hands = vec![];
@@ -204,7 +216,7 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
 }
 
 /// Estimate without allocating the solver state (the tree skeleton is built).
-pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> Result<Estimate, String> {
+pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> Result<Estimate, Error> {
     let (_, hands, _, built) = prepare(cfg, ranges)?;
     Ok(estimate_built(&built, &hands, payoff))
 }
@@ -216,11 +228,7 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
     let total: f64 = nh.iter().sum();
     fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
         f(node);
-        match node {
-            Node::Action(a) => a.children.iter().for_each(|c| rec(c, f)),
-            Node::Chance(c) => c.children.iter().for_each(|c| rec(c, f)),
-            Node::Terminal(_) => {}
-        }
+        node.children().iter().for_each(|c| rec(c, f));
     }
     let mut work = 0.0;
     let mut state = 0usize;
@@ -361,7 +369,7 @@ pub enum Algorithm {
 }
 
 impl Algorithm {
-    pub fn parse(s: &str) -> Result<Algorithm, String> {
+    pub fn parse(s: &str) -> Result<Algorithm, Error> {
         Choice::read(s)
     }
 
@@ -424,8 +432,8 @@ impl Choice for Algorithm {
         Algorithm::name(self)
     }
 
-    fn unknown(word: &str) -> String {
-        format!("unknown algorithm '{word}' ({}; research methods: {})", Self::SHOWN.map(Algorithm::name).join(", "), crate::kernel::RESEARCH_METHODS)
+    fn unknown(word: &str) -> Error {
+        err!("unknown algorithm '{word}' ({}; research methods: {})", Self::SHOWN.map(Algorithm::name).join(", "), crate::kernel::RESEARCH_METHODS)
     }
 }
 
@@ -505,7 +513,7 @@ pub fn estimate_memory(root: &Node, hands: &[Vec<u16>], rivers: usize, nodes: us
 impl Game {
     /// `ranges[p]`: weight per combo (1326). `max_memory`: bytes, refuse above. 16-bit storage is used
     /// only when the f32 state would not fit (see `new_with`).
-    pub fn new(cfg: TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, kind: Kind, max_memory: usize) -> Result<Game, String> {
+    pub fn new(cfg: TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, kind: Kind, max_memory: usize) -> Result<Game, Error> {
         Self::new_with(cfg, ranges, payoff, kind, max_memory, None)
     }
 
@@ -518,7 +526,7 @@ impl Game {
         kind: Kind,
         max_memory: usize,
         compress: Option<bool>,
-    ) -> Result<Game, String> {
+    ) -> Result<Game, Error> {
         let n = cfg.players();
         if ranges.len() != n {
             return Err("one range per player".into());
@@ -530,7 +538,7 @@ impl Game {
         let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
         let mem = if packed { est.bytes_packed } else { est.bytes };
         if mem > max_memory {
-            return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).text(format!(
+            return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).error(format!(
                 "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
                  narrower ranges or a later street ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
                 est.bytes >> 20,
@@ -633,6 +641,7 @@ impl Game {
                 routes: vec![],
                 routes_kind: kind,
                 apart: Default::default(),
+                give_up: None,
             },
             root,
             iterations: 0,
@@ -698,7 +707,7 @@ impl Game {
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
     /// An error when the ranges leave (almost) no deal without shared cards: no deal in a million tries.
-    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), String> {
+    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), Error> {
         if self.ctx.bunching.is_some() {
             return Err("MCCFR does not model bunching: use a full-width algorithm (dcfr)".into());
         }
@@ -776,6 +785,16 @@ impl Game {
         self.last_iterate = true;
     }
 
+    /// [`Self::iterate`] that leaves at the next card once `stop` is set, with [`theta_runtime::interrupt::STOPPED`]. The
+    /// game then holds half an iteration and is good for nothing: only for a solve that has no result to lose.
+    pub fn iterate_or_give_up(&mut self, stop: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), Error> {
+        self.ctx.give_up = Some(stop.clone());
+        self.iterate();
+        let given_up = self.ctx.given_up();
+        self.ctx.give_up = None;
+        if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
+    }
+
     /// One DCFR iteration (every player updates once).
     pub fn iterate(&mut self) {
         self.iterations += 1;
@@ -824,7 +843,7 @@ impl Game {
     /// (theta-postflop's `bunching::Bunching::rho_mask`), `folded` how many players folded.
     /// Weights every terminal by the marginal model (`crate::bunching`). Keep calling `iterate`.
     /// An error, and the game as it was, where suits are reduced and `rho` tells suit twins apart.
-    pub fn set_bunching(&mut self, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) -> Result<(), String> {
+    pub fn set_bunching(&mut self, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) -> Result<(), Error> {
         if folded == 0 {
             self.ctx.bunching = None;
             return Ok(());
@@ -946,20 +965,20 @@ impl Game {
     /// (per action, per combo index 0..1326: weights, normalised per combo). Replaces an earlier lock. On a reduced tree suit twins have
     /// to get the same (an error, nothing changed, where they do not), and a decision after a card that stands for
     /// left-out ones is locked after those too: a lock on one such card alone needs the tree with every suit.
-    pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), String> {
+    pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), Error> {
         let Some(hands) = self.ctx.hands.get(player).cloned() else {
-            return Err(format!("the lock at '{line}' is for player {player}: this pot has the players 0 to {}", self.ctx.n - 1));
+            return Err(LockError::NoPlayer { line: line.into(), player, last: self.ctx.n - 1 }.into());
         };
         let a = crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?;
         if a.player != player {
-            return Err(format!("line '{line}' is player {}'s decision, not player {player}'s", a.player));
+            return Err(LockError::OtherPlayer { line: line.into(), player: a.player, asked: player }.into());
         }
         let na = a.actions.len();
         if strategy.len() != na {
-            return Err(format!("line '{line}' has {na} actions, the lock gives {}", strategy.len()));
+            return Err(LockError::Actions { line: line.into(), actions: na, given: strategy.len() }.into());
         }
         if hands.iter().any(|&c| mask[c as usize] && strategy.iter().any(|s| !s[c as usize].is_finite() || s[c as usize] < 0.0)) {
-            return Err(format!("the lock at '{line}' has a weight that is negative or not a number"));
+            return Err(LockError::NoWeight { line: line.into() }.into());
         }
         let nh = hands.len();
         let mut st = vec![0f32; na * nh];
@@ -973,14 +992,14 @@ impl Game {
                 continue;
             }
             if !total.is_finite() {
-                return Err(format!("the lock at '{line}' has weights too large to add up"));
+                return Err(LockError::WeightsTooLarge { line: line.into() }.into());
             }
             m[h] = true;
             for i in 0..na {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)
+        Ok(a.set_lock(crate::multiway::tree::Lock { mask: m, strategy: st }, line, &hands)?)
     }
 
     /// Every nodelock, by its line.
@@ -995,7 +1014,7 @@ impl Game {
     }
 
     /// Remove the lock at `line`: its hands learn again from where the regrets are.
-    pub fn unlock(&mut self, line: &str) -> Result<(), String> {
+    pub fn unlock(&mut self, line: &str) -> Result<(), Error> {
         crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?.lock = None;
         Ok(())
     }
@@ -1262,6 +1281,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     }
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
+        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
@@ -1582,7 +1602,8 @@ pub(super) fn both_own(a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), av
             *o += p * x;
         }
         for (o, &x) in best.iter_mut().zip(vb) {
-            *o = o.max(x);
+            // (As `values`: a value that is not a number stays one.)
+            *o = if o.is_nan() || x.is_nan() { f32::NAN } else { o.max(x) };
         }
     }
     let Some(l) = &a.lock else { return };
@@ -1863,7 +1884,7 @@ mod nan_tests {
     /// Chips, except an end where everyone else folded, which is worth nothing that is a number.
     struct BrokenFolds;
     impl EndValue for BrokenFolds {
-        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
             Ok(end.stacks.iter().map(|&s| if end.contestants == 1 { f64::NAN } else { s as f64 }).collect())
         }
         fn chip_ev(&self) -> bool {
@@ -1896,6 +1917,13 @@ mod nan_tests {
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
+        // The walk of the accuracy check, which has both modes at once, neither.
+        for p in 0..3 {
+            let nh = g.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&g.ctx, &g.root, p, &g.ctx.init, &mut avg, &mut best, g.ctx.board_mask);
+            assert!(avg.iter().zip(&best).all(|(a, b)| a.is_nan() == b.is_nan()) && best.iter().any(|x| x.is_nan()), "player {p}");
+        }
     }
 }
 
@@ -1913,7 +1941,7 @@ pub(crate) mod zero_reach_tests {
 
     struct ChipEv;
     impl EndValue for ChipEv {
-        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
             Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
         }
         fn chip_ev(&self) -> bool {
@@ -2054,7 +2082,7 @@ pub(crate) mod zero_reach_tests {
         }
         let mut g = river();
         let huge = vec![vec![f32::MAX; 1326]; node(&mut g, "").actions.len()];
-        assert!(g.lock("", 0, &huge, &[true; 1326]).unwrap_err().contains("too large"));
+        assert!(g.lock("", 0, &huge, &[true; 1326]).unwrap_err().to_string().contains("too large"));
     }
 
     /// The best response keeps nodelocked hands on their rows (finding F1 of the reference solver, 2026-12-23: it took

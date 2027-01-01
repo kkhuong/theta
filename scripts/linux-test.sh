@@ -5,7 +5,6 @@
 #   scripts/linux-test.sh                 native arch of the Docker VM (arm64 on Apple silicon)
 #   scripts/linux-test.sh --amd64         x86_64 under emulation (slow: about 5-10x; pulls an amd64 image)
 #   THETA_DOCKER_CPUS=4 THETA_DOCKER_MEM=4g scripts/linux-test.sh
-#   THETA_COMPAT=hrc scripts/linux-test.sh   passed into the container (.cargo/config.toml sets it for cargo too)
 #   THETA_PROFILE=release scripts/linux-test.sh   the shipped profile (fat LTO, THETA_LTO=thin to shorten it);
 #                                         default fast-test, the profile of the Mac's suite (debug assertions on)
 #   THETA_TEST_FILTER='-p theta-api' scripts/linux-test.sh   only these packages (default: the workspace)
@@ -48,7 +47,6 @@ docker run --rm -i $PLATFORM ${PATCH_MOUNT[@]+"${PATCH_MOUNT[@]}"} --cpus="$CPUS
     -v "theta-target-$TAG:/target" \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS="$CPUS" -e CARGO_PROFILE_RELEASE_LTO="$LTO" \
     -e RUST_TEST_THREADS="${THETA_TEST_THREADS:-$CPUS}" -e THETA_PROFILE="$PROFILE" -e THETA_TEST_FILTER="$FILTER" \
-    ${THETA_COMPAT:+-e THETA_COMPAT="$THETA_COMPAT"} \
     "$IMAGE" bash -c '
 set -uo pipefail
 mkdir -p /work && cd /work && tar -xf -

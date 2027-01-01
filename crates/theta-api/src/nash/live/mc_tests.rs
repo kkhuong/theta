@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use theta_runtime::recordings::first_difference;
 
 struct Random(u64);
 
@@ -184,29 +185,10 @@ fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) 
             if let (true, Some(m)) = (unsaid, live.as_object_mut()) {
                 m.remove("stale");
             }
-            assert!(live == file, "{what}: the results differ at {}", first_difference(&live, &file, ""));
+            assert!(live == file, "{what}: the results differ at {:?}", first_difference(&live, &file, ""));
         }
         (Err(live), Err(file)) => assert_eq!(live, file, "{what}: errors"),
         _ => panic!("{what}: live {live:?}, file {file:?}"),
-    }
-}
-
-/// Where two values first differ, and how.
-fn first_difference(a: &Value, b: &Value, at: &str) -> String {
-    match (a, b) {
-        (Value::Object(x), Value::Object(y)) => {
-            for key in x.keys().chain(y.keys()) {
-                if x.get(key) != y.get(key) {
-                    return first_difference(x.get(key).unwrap_or(&Value::Null), y.get(key).unwrap_or(&Value::Null), &format!("{at}.{key}"));
-                }
-            }
-            String::new()
-        }
-        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            let i = (0..x.len()).find(|&i| x[i] != y[i]).unwrap_or(0);
-            first_difference(&x[i], &y[i], &format!("{at}[{i}]"))
-        }
-        _ => format!("{at}: live {} file {}", a.to_string().chars().take(300).collect::<String>(), b.to_string().chars().take(300).collect::<String>()),
     }
 }
 
@@ -356,8 +338,8 @@ fn random_runs_equal_the_working_file_3() {
     random_runs_equal_the_working_file(3);
 }
 
-/// A GPU device asked of the Monte Carlo engine where it cannot run (here HRC's mode, which `cargo test` sets, on every
-/// machine; a build without the kernel and a machine without a device go the same way, theta-api tests/preflop_mc_gpu.rs
+/// A GPU device asked of the Monte Carlo engine where it cannot run (here a given `rng_state`, which repeats a CPU run, on
+/// every machine; a build without the kernel and a machine without a device go the same way, theta-api tests/preflop_mc_gpu.rs
 /// and theta-preflop's `mc_gpu::path_tests`): `gpu` and `both` give the CPU's hand to the bit and the answer says why,
 /// `gpu_only` is refused with the same words by a session and by the file way. Preflop and river hands alike. A session
 /// keeps nothing of the device: a look at its hand is the look at the file.

@@ -24,7 +24,8 @@ const PASSED: &[(&str, &str)] = &[
     ("settings.ladders[0]*.game_value[*]: impossible", "EVs"), ("settings.ladders[0]*.node_ev[*]: impossible", "EVs"), ("settings.ladders[0]*.node_ev_change[*]: impossible", "differences"),
     ("settings.ladders[0]*.change[*]: impossible", "differences"), ("settings.ladders[0]*.change: impossible", "a difference"), ("settings.ladders[0]*.grid.*: missing", "a hand of the grid"),
     // As typed, to fill the form: what a call may leave out. The game and its prizes are settings.inputs'.
-    ("settings.spot.bets.", "sizes in any of a call's forms; the tree is settings.inputs.tree"), ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
+    ("settings.spot.bets.", "sizes in any of a call's forms; the tree is settings.inputs.tree"), ("settings.spot.caps.min_bet", "the big blind, filled in; the tree is settings.inputs.tree"),
+    ("settings.spot.equity.payouts[", "the amounts are settings.inputs.payoffs'"),
     ("settings.spot.table.other_stacks[", "the amounts are settings.inputs.payoffs'"), ("settings.spot.bunching.folded[0].seat", "a name; the cards are settings.inputs.bunching's"),
     ("settings.spot.bunching.counting: missing", "a call may leave it out; how it was counted is settings.inputs.bunching.counted"),
     ("settings.spot.bunching.folded[0]: missing", "the folds are settings.inputs.bunching's"),
@@ -61,7 +62,7 @@ fn a_wrong_word_is_refused_by_its_name() {
     mangled::meta(&bytes, |m| words = m.clone());
     let refused = all_refused(&words, "bad.theta", PASSED, &mut |w| {
         std::fs::write(&bad, mangled::meta(&bytes, |m| *m = w.clone())).unwrap();
-        load_spot(&bad, false, false, None).map(drop)
+        Ok(load_spot(&bad, false, false, None).map(drop)?)
     });
     assert!(refused.is_empty(), "{} of them:\n{}", refused.len(), refused.join("\n"));
 }

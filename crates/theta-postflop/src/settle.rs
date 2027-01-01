@@ -40,6 +40,9 @@
 //!
 //! Safe code only; a check reads a few decisions' strategies, nothing next to the exploitability walk.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
+
 /// The check's settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SettleConfig {
@@ -93,21 +96,21 @@ impl SettleConfig {
     }
 
     /// Checks the settings a caller gave.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), Error> {
         if !(self.band_pp.is_finite() && self.band_pp > 0.0 && self.band_pp <= 100.0) {
-            return Err(format!("settle band_pp {}: percentage points of the range, above 0 and at most 100", self.band_pp));
+            return Err(err!("settle band_pp {}: percentage points of the range, above 0 and at most 100", self.band_pp));
         }
         if !(2..=50).contains(&self.window) {
-            return Err(format!("settle checks {}: 2 to 50 checks in the window", self.window));
+            return Err(err!("settle checks {}: 2 to 50 checks in the window", self.window));
         }
         if !(self.span.is_finite() && (0.0..=0.9).contains(&self.span)) {
-            return Err(format!("settle span {}: a share of the iterations from 0 to 0.9", self.span));
+            return Err(err!("settle span {}: a share of the iterations from 0 to 0.9", self.span));
         }
         if !(1..=20).contains(&self.smooth) {
-            return Err(format!("settle smooth {}: 1 (none) to 20 checks", self.smooth));
+            return Err(err!("settle smooth {}: 1 (none) to 20 checks", self.smooth));
         }
         if !(self.floor_pct.is_finite() && self.floor_pct > 0.0 && self.floor_pct <= 100.0) {
-            return Err(format!("settle floor_pct {}: a share of the pot, above 0 and at most 100", self.floor_pct));
+            return Err(err!("settle floor_pct {}: a share of the pot, above 0 and at most 100", self.floor_pct));
         }
         Ok(())
     }
@@ -206,10 +209,13 @@ pub fn window_band(snaps: &[&Snapshot], window: usize, span: f64, smooth: usize)
     Some(band * 100.0)
 }
 
+/// The most iterations between two checks where the caller names no spacing.
+pub const MOST_BETWEEN_CHECKS: u64 = 50;
+
 /// The default check spacing of theta's solve loop (theta-study's `pace`): after `iteration` iterations
-/// the next check comes a quarter of them later, 10 to 50.
+/// the next check comes a quarter of them later, 10 to [`MOST_BETWEEN_CHECKS`].
 pub fn spacing(iteration: u64) -> u64 {
-    (iteration / 4).clamp(10, 50)
+    (iteration / 4).clamp(10, MOST_BETWEEN_CHECKS)
 }
 
 impl Settle {

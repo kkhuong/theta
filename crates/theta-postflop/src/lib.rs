@@ -21,6 +21,7 @@ pub mod deals;
 pub mod convergence;
 pub mod estimate;
 /// What a GPU run holds in memory, before it is started.
+pub mod gpu_commands;
 pub mod gpu_need;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;
@@ -135,9 +136,9 @@ pub(crate) mod gpu_multiway_pays;
 mod gpu_fault_tests;
 pub mod kernel;
 pub mod method;
-/// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod line;
-pub mod ladder;
+pub mod lock_error;
+pub mod other_game;
 pub mod unbeaten;
 pub mod file_words;
 pub mod save;
@@ -146,6 +147,7 @@ pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+pub mod tree_error;
 /// What each solver can do: one list for the kernels, theta-study and theta-api.
 pub mod support;
 #[cfg(test)]
@@ -184,7 +186,7 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
     test,
     any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
 ))]
-pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
+pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, theta_runtime::error::Error> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());
     let pot = cpu.cfg.pot;
@@ -192,7 +194,7 @@ pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String
     if (eg - ec).abs() < 2e-3 * pot && (0..2).all(|p| (vg[p] - vc[p]).abs() < 2e-3 * pot) {
         Ok(what)
     } else {
-        Err(what)
+        Err(theta_runtime::error::Error::new(what))
     }
 }
 
@@ -215,3 +217,6 @@ pub(crate) fn li_best(game: &mut Game, mut step: impl FnMut(&mut Game, u32)) -> 
     }
     (best, last)
 }
+
+// (For theta-api and theta-study, until they have `Error`: see theta-runtime's error/bridge.rs.)
+theta_runtime::as_text!(deals::NoDeal, lock_error::LockError, multiway::tree::NoLine, other_game::OtherGame, tree::NoNode, tree_error::TreeError);

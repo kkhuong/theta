@@ -13,7 +13,7 @@
 use super::lookahead::Lookahead;
 use super::ranges::GuideTable;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
-use crate::betting::{Action, ActionKind, Compat, Position};
+use crate::betting::{Action, ActionKind, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
@@ -34,8 +34,6 @@ pub struct Branch {
     samplers: Vec<Option<GuideTable>>,
     /// How the hands are dealt, one for each of the players [`Self::check_fits`] was asked about.
     pub(super) dealings: Vec<Dealing>,
-    /// The hand's mode, for the draws ([`GuideTable::sample`]).
-    compat: Compat,
     /// Asked while a deal is looked for, see [`Self::stop_when`].
     stop: Option<Stop>,
 }
@@ -83,7 +81,7 @@ const MAX_AHEAD: usize = 5;
 
 impl Branch {
     /// Sampling below `node` with the weight of each hand class for every player.
-    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>, compat: Compat) -> Result<Self, String> {
+    pub(super) fn new(node: usize, actors: Vec<usize>, ranges: Vec<Vec<f64>>) -> Result<Self, String> {
         let class = &combos().class;
         let mut samplers = Vec::with_capacity(ranges.len());
         for (player, range) in ranges.iter().enumerate() {
@@ -100,7 +98,7 @@ impl Branch {
                 Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
             });
         }
-        Ok(Branch { node, actors, ranges, samplers, dealings: Vec::new(), compat, stop: None })
+        Ok(Branch { node, actors, ranges, samplers, dealings: Vec::new(), stop: None })
     }
 
     /// `stop` is asked again and again while hands that fit together are looked for: a run below a decision whose ranges
@@ -233,15 +231,11 @@ pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
 }
 
 /// A reach range (HRC's `lq`) without the hands that the board at a
-/// decision on `street` blocks: HRC removes the board's cards unevenly
-/// (only the flop below a preflop decision, only the cards of the player's
-/// last decision's street below it), so the ranges of a postflop
-/// calculation started there could contain blocked hands. In HRC mode
-/// (`compat`) the range is returned as it is. A preflop decision,
-/// or a board shorter than the street, leaves it as it is too.
-pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet], compat: Compat) -> Vec<f64> {
+/// decision on `street` blocks. A preflop decision, or a board shorter than the street,
+/// leaves it as it is.
+pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet]) -> Vec<f64> {
     match boards.get(street) {
-        Some(&board) if street > 0 && !compat.is_hrc() => super::mask_range(&range, board),
+        Some(&board) if street > 0 => super::mask_range(&range, board),
         _ => range,
     }
 }
@@ -386,7 +380,7 @@ impl McSolver {
             }
         }
         let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_classes(node, p)).collect();
-        Branch::new(node, actors, ranges, self.setup.compat)
+        Branch::new(node, actors, ranges)
     }
 
     /// One attempt to deal the hands of the players with a range (`lw.a(int[], long, int)`, whose number is the one left
@@ -399,7 +393,7 @@ impl McSolver {
             None => dealing.dead,
         };
         for &player in &dealing.drawn {
-            let combo = branch.samplers[player].as_ref().expect("a player with a range").sample(rng, branch.compat);
+            let combo = branch.samplers[player].as_ref().expect("a player with a range").sample(rng);
             if cards[combo] & used != 0 {
                 return None;
             }
@@ -464,12 +458,7 @@ impl McSolver {
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
-            if self.setup.compat.is_hrc() {
-                // HRC: pruned sampling skips the player's first decision half the time.
-                self.walk_one(worker, &mut deal, branch.node, player, 0, reach, 0);
-            } else {
-                self.walk_line(worker, &mut deal, branch.node, player, reach, 0);
-            }
+            self.walk_line(worker, &mut deal, branch.node, player, reach, 0);
         }
         Ok(())
     }
@@ -487,7 +476,7 @@ impl McSolver {
         Ok(iterations)
     }
 
-    /// The per-player walk below a node outside HRC mode: as [`Self::walk_all`] does for every
+    /// The per-player walk below a node: as [`Self::walk_all`] does for every
     /// player, `player`'s decisions on the sampled line are always valued and updated, the
     /// other actions of each by [`Self::walk_one`] (pruned sampling applies there, as in a walk
     /// over the whole tree). So the node, and every decision of `player` on the line, is
@@ -524,14 +513,13 @@ impl McSolver {
     /// last run over the whole tree. Returns the number of deals: fewer than
     /// `iterations` when it was stopped ([`Branch::stop_when`]).
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) -> Result<u64, String> {
-        let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
+        let mut worker = Worker::new(self.rng.clone(), false, self.setup.players());
         let done = self.iterate_branch_times(branch, &mut worker, iterations);
         self.rng = worker.rng;
         done
     }
 
-    /// The seed [`Self::run_branch_parallel`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
+    /// The seed [`Self::branch_generators`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
     /// node's updates, apart from the counts of the runs over the whole tree ([`Self::run_seed`]).
     pub fn branch_seed(&self, node: usize, seed: u64) -> u64 {
         match self.nodes[node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed)) {
@@ -540,22 +528,26 @@ impl McSolver {
         }
     }
 
-    /// As [`Self::run_branch`], on `threads` threads sharing the regrets. A later call on the same node (another
-    /// chunk, another `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
-    /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
-    /// solve_branch with the same seed dealt the branch's hands of the first one again. A node never updated keeps
-    /// the seed.
-    pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) -> Result<u64, String> {
-        let n = self.setup.players();
-        let threads = threads.max(1) as u64;
+    /// The generators of a sampling below `branch` on `threads` threads ([`Self::run_branch_on`]). A later sampling of the same node
+    /// with the same seed draws new numbers ([`Self::branch_seed`]).
+    pub fn branch_generators(&self, branch: &Branch, threads: usize, seed: u64) -> Vec<Rng> {
         let seed = self.branch_seed(branch.node, seed);
+        (0..threads.max(1) as u64).map(|t| Rng::for_worker(seed, t)).collect()
+    }
+
+    /// As [`Self::run_branch`], on a thread for each of the `generators`, sharing the regrets; the next part of the same sampling goes on with them.
+    pub fn run_branch_on(&mut self, branch: &Branch, iterations: u64, generators: &mut [Rng]) -> Result<u64, theta_runtime::error::Error> {
+        let (players, threads) = (self.setup.players(), generators.len() as u64);
         let this = &*self;
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..threads)
-                .map(|t| scope.spawn(move || {
+                .zip(generators)
+                .map(|(t, rng)| scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), shared: true, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-                    this.iterate_branch_times(branch, &mut worker, share)
+                    let mut worker = Worker::new(rng.clone(), true, players);
+                    let done = this.iterate_branch_times(branch, &mut worker, share);
+                    *rng = worker.rng;
+                    Ok(done?)
                 }))
                 .collect();
             workers.into_iter().map(|w| w.join().expect("a sampling thread panicked")).sum()
@@ -582,20 +574,16 @@ impl McSolver {
     /// below it; otherwise the new one is inserted where it belongs in the
     /// order fold, check, call, raises by size.
     ///
-    /// In HRC mode (the hand's [`crate::betting::HandSetup::compat`]) the decision itself starts from
-    /// nothing again, as in HRC (its regrets, strategy sums and locked
-    /// actions are dropped, since its number of actions may have changed).
-    /// Otherwise only the new or rebuilt action starts from zero (its
+    /// Only the new or rebuilt action starts from zero (its
     /// regrets and strategy sums, of the node and of every bucket); the
     /// other actions keep theirs, the update counter and the bucket weights
     /// are kept, and every action that is still there keeps its lock, the
     /// rebuilt one included (a lock says how often the decision takes the
-    /// action, which has not changed). A decision with a frequency lock is
-    /// refused in HRC mode (HRC rebuilds it without its targets and fails at
-    /// the next deal); otherwise the lock is removed, the action added, and
+    /// action, which has not changed). Of a decision with a frequency lock
+    /// the lock is removed, the action added, and
     /// the lock set again with the target and edge of every action still
     /// there, none for an inserted one: what HRC's own commands (remove the
-    /// frequency lock, add the action, set it again) give. Either way the new nodes are empty
+    /// frequency lock, add the action, set it again) give. The new nodes are empty
     /// and the rest of the tree keeps what it has learned. Returns the
     /// index of the new action's node; indices of other nodes may have
     /// changed.
@@ -613,12 +601,8 @@ impl McSolver {
         let setup = self.setup.clone();
         let pos = self.position_at(&setup, node)?;
         let d = self.nodes[node].decision().unwrap();
-        // A frequency lock: HRC builds the node anew without its targets and fails at the next
-        // deal, so HRC mode refuses. Otherwise it is set again afterwards (see below).
+        // A frequency lock is set again afterwards (see below).
         let targets = d.targets();
-        if targets.is_some() && setup.compat.is_hrc() {
-            return Err("the decision has a frequency lock; HRC cannot rebuild such a node (remove the lock first)".into());
-        }
         let next = match kind {
             ActionKind::Fold if !pos.can_check() => pos.fold(),
             ActionKind::Call if !pos.can_check() => pos.call(),
@@ -721,22 +705,20 @@ impl McSolver {
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         let old_store = std::mem::replace(&mut d.store, Store::new(buckets, actions, store_kind));
         let old_locks = std::mem::replace(&mut d.locks, vec![None; actions]);
-        if !setup.compat.is_hrc() {
-            // Only the action whose tree was rebuilt (or that was added)
-            // starts again; the others keep what they learned and their locks.
-            let fresh: Vec<Option<usize>> = plan.iter().zip(&origin).map(|(kept, &was)| kept.and(was)).collect();
-            carry_over(&old_store, &d.store, &fresh);
-            for (lock, was) in d.locks.iter_mut().zip(&origin) {
-                *lock = was.and_then(|o| old_locks[o].clone());
-            }
-            if let Some(targets) = &targets {
-                // The frequency lock is set again, as by HRC's command: every action that is still
-                // there keeps its target and edge (the rebuilt one too: how often the decision takes
-                // it has not changed), the inserted one has neither.
-                let wanted: Vec<Option<f64>> = origin.iter().map(|was| was.and_then(|o| targets[o].0)).collect();
-                let edge: Vec<f64> = origin.iter().map(|was| was.map_or(0.0, |o| targets[o].1)).collect();
-                d.set_targets(&wanted, &edge, setup.compat)?;
-            }
+        // Only the action whose tree was rebuilt (or that was added)
+        // starts again; the others keep what they learned and their locks.
+        let fresh: Vec<Option<usize>> = plan.iter().zip(&origin).map(|(kept, &was)| kept.and(was)).collect();
+        carry_over(&old_store, &d.store, &fresh);
+        for (lock, was) in d.locks.iter_mut().zip(&origin) {
+            *lock = was.and_then(|o| old_locks[o].clone());
+        }
+        if let Some(targets) = &targets {
+            // The frequency lock is set again, as by HRC's command: every action that is still
+            // there keeps its target and edge (the rebuilt one too: how often the decision takes
+            // it has not changed), the inserted one has neither.
+            let wanted: Vec<Option<f64>> = origin.iter().map(|was| was.and_then(|o| targets[o].0)).collect();
+            let edge: Vec<f64> = origin.iter().map(|was| was.map_or(0.0, |o| targets[o].1)).collect();
+            d.set_targets(&wanted, &edge)?;
         }
         link(&mut self.nodes, node, children);
         Ok(added)
@@ -755,11 +737,8 @@ impl McSolver {
     /// is every hand; for a postflop calculation it is the calculation's
     /// range.
     ///
-    /// Which board cards are removed: in HRC mode (the hand's [`crate::betting::HandSetup::compat`]) HRC's
-    /// choice, below a preflop decision only the flop's, below the player's
-    /// own decision those of that decision's street, otherwise those of the
-    /// node's street. Otherwise every card of the board at the node's
-    /// street ([`remove_known_board`]).
+    /// Every card of the board at the node's street is removed
+    /// ([`remove_known_board`]).
     pub fn reach_combos(
         &self,
         node: usize,
@@ -770,7 +749,7 @@ impl McSolver {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
         let street = self.nodes[node].decision().ok_or("not a decision")?.street;
-        Ok(remove_known_board(range, street, boards, self.setup.compat))
+        Ok(remove_known_board(range, street, boards))
     }
 
     fn reach_combos_on(
@@ -928,9 +907,7 @@ mod seed_tests {
     }
 
     /// Two runs below a node with the same seed deal different hands: the second starts from the node's update count.
-    /// Until 2026-12-22 `run_branch_parallel` seeded its threads from `(seed, thread)` only, so every call (each
-    /// solve_branch with the request's seed, each chunk's seed again in the next request) dealt the same hands: here
-    /// every one-deal run updated the same hand classes at the node.
+    /// Each sampling of a node with the same seed deals new hands.
     #[test]
     fn branch_runs_with_one_seed_deal_new_hands() {
         let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0);
@@ -956,7 +933,10 @@ mod seed_tests {
             })
             .expect("the big blind facing a raise");
         let branch = mc.branch(node).unwrap();
-        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| mc.run_branch_parallel(&branch, 1, 1, 77).map(drop).unwrap())).collect();
+        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| {
+            let mut generators = mc.branch_generators(&branch, 1, 77);
+            mc.run_branch_on(&branch, 1, &mut generators).map(drop).unwrap()
+        })).collect();
         assert!(runs.iter().all(|r| !r.is_empty()), "every deal updates the node: {runs:?}");
         assert!(runs.windows(2).any(|w| w[0] != w[1]), "six one-deal runs with seed 77 dealt the same hands: {runs:?}");
     }

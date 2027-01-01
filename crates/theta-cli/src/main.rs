@@ -3,6 +3,8 @@
 //! human-readable text, or one JSON object with `--json`. Errors go to stderr
 //! with a non-zero exit code.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use clap::{Parser, Subcommand};
 
 /// mimalloc: faster than the system allocator for the many small allocations of tree
@@ -30,6 +32,9 @@ struct Cli {
     /// defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file.
     #[arg(long, global = true)]
     no_tune: bool,
+    /// Replace the files the command writes where there are some; without it an export asks first.
+    #[arg(long, global = true)]
+    replace: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -423,7 +428,7 @@ enum Command {
         /// json: the archive; text: HRC's plain-text list of the preflop ranges.
         #[arg(long, default_value = "json", value_parser = ["json", "text"])]
         format: String,
-        /// The unit of the EVs of a tournament hand (HRC mode: always table equity).
+        /// The unit of the EVs of a tournament hand.
         #[arg(long, default_value = "table_equity", value_parser = ["table_equity", "regular_prizes"])]
         display: String,
     },
@@ -461,10 +466,12 @@ enum Command {
         #[arg(default_value = "{}")]
         arguments: String,
     },
-    /// List the operations and the JSON schema of their arguments.
+    /// List the operations, or show the arguments of one; with --json, as JSON Schema.
     Ops {
+        /// An operation ("nash") or one of its arguments ("nash.equity", "nash.equity.bounty"): what it takes.
+        topic: Option<String>,
         /// Print the operation reference in Markdown (docs/operations.md) instead.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "topic")]
         markdown: bool,
     },
     /// Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so
@@ -887,10 +894,15 @@ struct MoreArgs {
     progress: bool,
 }
 
+/// Runs an operation. (theta-api's errors are texts for now.)
+fn call(name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+    Ok(theta_api::call(name, args)?)
+}
+
 /// Runs a Monte Carlo operation, with its progress on standard error if asked for.
-fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::Output, String> {
+fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     if !progress {
-        return theta_api::call(name, args);
+        return call(name, args);
     }
     /// What any operation may say of itself while it runs.
     #[derive(serde::Deserialize, Default)]
@@ -915,7 +927,7 @@ fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::O
         }
     };
     let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
-    theta_api::control::call_with(name, args, control)
+    Ok(theta_api::control::call_with(name, args, control)?)
 }
 
 /// A decision named on the command line: a number is its position, anything else its path.
@@ -923,19 +935,19 @@ fn selector(text: &str) -> Value {
     text.trim().parse::<usize>().map_or_else(|_| json!(text.trim()), |i| json!(i))
 }
 
-fn settings_object(text: &Option<String>, flag: &str) -> Result<Value, String> {
+fn settings_object(text: &Option<String>, flag: &str) -> Result<Value, Error> {
     let value = match text {
-        Some(text) => serde_json::from_str::<Value>(text).map_err(|e| format!("{flag} is not JSON: {e}"))?,
+        Some(text) => serde_json::from_str::<Value>(text).context(format_args!("{flag} is not JSON"))?,
         None => json!({}),
     };
     if !value.is_object() {
-        return Err(format!("{flag} must be a JSON object"));
+        return Err(err!("{flag} must be a JSON object"));
     }
     Ok(value)
 }
 
 /// Adds the arguments of [`MoreArgs`] to those of an operation.
-fn more_arguments(more: &MoreArgs, arguments: &mut Value) -> Result<(), String> {
+fn more_arguments(more: &MoreArgs, arguments: &mut Value) -> Result<(), Error> {
     if more.summary_only {
         arguments["nodes"] = json!({"open": [], "depth": 0});
     } else if !more.show_open.is_empty() || more.show_selected.is_some() || more.show_depth.is_some() {
@@ -1029,7 +1041,7 @@ struct NashArgs {
     /// main pot takes it, a walk included; raked with the pot). Not with the continuation model.
     #[arg(long)]
     splash: Option<f64>,
-    /// Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of the players who
+    /// Enumerated engine: the bunching effect. folded (the default): the hands of the players who
     /// folded before a showdown leave the deck, drawn from their fold ranges, as GTO Wizard deals every seat.
     /// none: only the live hands leave the deck (HRC's model).
     #[arg(long, value_parser = ["none", "folded"])]
@@ -1243,17 +1255,17 @@ struct NashArgs {
 
 /// The value of a knockout in a mystery-bounty tournament (theta-payout's `mystery_knockout_value`): the
 /// average envelope still in the draw.
-fn mystery_arg(values: &[f64]) -> Result<f64, String> {
+fn mystery_arg(values: &[f64]) -> Result<f64, Error> {
     let [pool, envelopes] = values else {
         return Err("--mystery takes the money left in the envelopes and the number of envelopes: POOL,ENVELOPES".into());
     };
     theta_preflop::bounty::mystery_knockout_value(*pool, *envelopes)
-        .ok_or_else(|| "--mystery: the pool must be 0 or more and there must be at least one envelope".to_string())
+        .ok_or_else(|| Error::new("--mystery: the pool must be 0 or more and there must be at least one envelope"))
 }
 
 /// --max-bet, --max-bet-total, --max-raises, --bet-increment and --min-bet (for every street) and --cash, under what
 /// --tree-settings and --postflop-settings give.
-fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
+fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), Error> {
     let mut caps = Vec::new();
     if let Some(x) = a.max_bet {
         caps.push(("max_bet", json!(x)));
@@ -1300,13 +1312,13 @@ fn cap_arguments(a: &NashArgs, arguments: &mut Value) -> Result<(), String> {
 }
 
 /// The `tree` argument of `--tree-script`, with the settings its script reads (a "type" among them is of another tree).
-fn script_tree(file: &str, mut settings: Value) -> Result<Value, String> {
-    let source = std::fs::read_to_string(file).map_err(|e| format!("--tree-script {file}: {e}"))?;
+fn script_tree(file: &str, mut settings: Value) -> Result<Value, Error> {
+    let source = std::fs::read_to_string(file).context(format_args!("--tree-script {file}"))?;
     settings.as_object_mut().map(|s| s.remove("type"));
     Ok(json!({"type": "script", "source": source, "settings": settings}))
 }
 
-fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
+fn nash_arguments(a: &NashArgs) -> Result<Value, Error> {
     if !a.blinds.is_empty() && a.blinds.len() != 3 {
         return Err("--blinds takes the big blind, the small blind and the ante (0 for none)".into());
     }
@@ -1359,7 +1371,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
             match depth.parse::<usize>() {
                 Ok(depth) => equity["depth"] = json!(depth),
                 Err(_) if depth == "auto" || depth.contains(',') => equity["depth_rules"] = json!(depth),
-                Err(_) => return Err(format!("--fgs takes a depth (0 to 20), auto, or depth rules, not \"{depth}\"")),
+                Err(_) => return Err(err!("--fgs takes a depth (0 to 20), auto, or depth rules, not \"{depth}\"")),
             }
             if !a.fgs_next_level.is_empty() {
                 let l = &a.fgs_next_level;
@@ -1411,8 +1423,8 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         if !(2..=3).contains(&parts.len()) {
             return Err("--frequency-lock takes 'DECISION|TARGETS[|EDGES]'".into());
         }
-        let numbers = |s: &str| -> Result<Vec<f64>, String> {
-            s.split(',').map(|x| x.trim().parse::<f64>().map_err(|_| format!("--frequency-lock: \"{x}\" is not a number"))).collect()
+        let numbers = |s: &str| -> Result<Vec<f64>, Error> {
+            s.split(',').map(|x| x.trim().parse::<f64>().map_err(|_| err!("--frequency-lock: \"{x}\" is not a number"))).collect()
         };
         let node = parts[0].trim().parse::<usize>().map_or_else(|_| json!(parts[0].trim()), |i| json!(i));
         let mut entry = json!({"node": node, "targets": numbers(parts[1])?});
@@ -1422,7 +1434,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         frequency_locks.push(entry);
     }
     let mut tree = match &a.tree_settings {
-        Some(text) => serde_json::from_str::<Value>(text).map_err(|e| format!("--tree-settings is not JSON: {e}"))?,
+        Some(text) => serde_json::from_str::<Value>(text).context("--tree-settings is not JSON")?,
         None => json!({}),
     };
     if !tree.is_object() {
@@ -1433,7 +1445,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         None => tree["type"] = json!(a.tree.replace('-', "_")),
     }
     let mut postflop = match &a.postflop_settings {
-        Some(text) => serde_json::from_str::<Value>(text).map_err(|e| format!("--postflop-settings is not JSON: {e}"))?,
+        Some(text) => serde_json::from_str::<Value>(text).context("--postflop-settings is not JSON")?,
         None => json!({}),
     };
     if !postflop.is_object() {
@@ -1516,7 +1528,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if let Some(file) = &a.json_export {
         let options = a.json_export_options.as_deref().unwrap_or("{}");
-        arguments["json_export"] = serde_json::from_str(options).map_err(|e| format!("--json-export-options is not JSON: {e}"))?;
+        arguments["json_export"] = serde_json::from_str(options).context("--json-export-options is not JSON")?;
         arguments["json_export"]["output"] = json!(file);
     }
     if a.export_html.is_some() && a.export_csv.is_some() {
@@ -1551,7 +1563,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     Ok(arguments)
 }
 
-fn run(cli: &Cli) -> Result<theta_api::Output, String> {
+fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
     match &cli.command {
         Command::Datagen { action } => datagen(action),
         Command::Range { range, fill, slider, ranking } => {
@@ -1563,16 +1575,16 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 }
             }
             if let Some(text) = ranking {
-                args["ranking"] = serde_json::from_str(text).map_err(|e| format!("--ranking is not JSON: {e}"))?;
+                args["ranking"] = serde_json::from_str(text).context("--ranking is not JSON")?;
             }
-            theta_api::call("range", &args)
+            call("range", &args)
         }
         Command::Equity { hero, villain, third, by_hand } => {
             let mut args = json!({"hero": hero, "villain": villain, "by_hand": by_hand});
             if let Some(third) = third {
                 args["third"] = json!(third);
             }
-            theta_api::call("equity", &args)
+            call("equity", &args)
         }
         Command::PioExport { file, node, all, out } => {
             let mut args = json!({"path": file, "all": all});
@@ -1582,16 +1594,16 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             if let Some(out) = out {
                 args["output"] = json!(out);
             }
-            theta_api::call("pio_export", &args)
+            call("pio_export", &args)
         }
         Command::Convert { input, output, precision, level } => {
-            theta_api::call("convert", &json!({"input": input, "output": output, "precision": precision, "level": level}))
+            call("convert", &json!({"input": input, "output": output, "precision": precision, "level": level}))
         }
-        Command::Icm { stacks, payouts } => theta_api::call("icm", &json!({"stacks": stacks, "payouts": payouts})),
-        Command::Eval { cards } => theta_api::call("eval", &json!({"cards": cards})),
+        Command::Icm { stacks, payouts } => call("icm", &json!({"stacks": stacks, "payouts": payouts})),
+        Command::Eval { cards } => call("eval", &json!({"cards": cards})),
         Command::Nash(args) => call_watched(args.more.progress, "nash", &nash_arguments(args)?),
         Command::Structures { file } => {
-            theta_api::call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
+            call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
         }
         Command::Structure { structure, name, bounty_type, bounty, progressive_factor, chips, save_to } => {
             let mut args = json!({"structure": structure});
@@ -1608,15 +1620,15 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     args[key] = v;
                 }
             }
-            theta_api::call("structure", &args)
+            call("structure", &args)
         }
         Command::Ranges { file, add } => {
             // Each --add (a name and a range) is saved in turn; a repeated --add was dropped (four values matched no pair).
             let mut last = None;
             for [name, range] in add.as_chunks::<2>().0 {
-                last = Some(theta_api::call("saved_ranges", &json!({"file": file, "add_name": name, "add_range": range}))?);
+                last = Some(call("saved_ranges", &json!({"file": file, "add_name": name, "add_range": range}))?);
             }
-            last.map_or_else(|| theta_api::call("saved_ranges", &json!({"file": file})), Ok)
+            last.map_or_else(|| call("saved_ranges", &json!({"file": file})), Ok)
         }
         Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
@@ -1698,29 +1710,29 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     args[name] = value;
                 }
             }
-            theta_api::call("subtree_from", &args)
+            call("subtree_from", &args)
         }
         Command::Import { file, with_text } => {
             use std::io::Read;
             let mut bytes = Vec::new();
             if file == "-" {
-                std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("standard input: {e}"))?;
+                std::io::stdin().read_to_end(&mut bytes).context("standard input")?;
             } else {
-                bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+                bytes = std::fs::read(file).context(file)?;
             }
             let text = theta_api::decode_hand_history(&bytes);
-            theta_api::call("import_hands", &json!({"text": text, "include_text": with_text}))
+            call("import_hands", &json!({"text": text, "include_text": with_text}))
         }
         Command::Review { file, icm, bounty, max_bb, loose, absolute, warning, mistake, full } => {
             use std::io::Read;
             let mut bytes = Vec::new();
             if file == "-" {
-                std::io::stdin().read_to_end(&mut bytes).map_err(|e| format!("standard input: {e}"))?;
+                std::io::stdin().read_to_end(&mut bytes).context("standard input")?;
             } else {
-                bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+                bytes = std::fs::read(file).context(file)?;
             }
             let text = theta_api::decode_hand_history(&bytes);
-            theta_api::call(
+            call(
                 "review_hands",
                 &json!({
                     "text": text, "payouts": icm, "bounty": bounty, "max_effective_bb": max_bb,
@@ -1743,7 +1755,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     args[key] = value;
                 }
             }
-            theta_api::call("hand_histories", &args)
+            call("hand_histories", &args)
         }
         Command::LineStats { file, node, board, hands, seed, rng_state, threads, player, scope, display } => {
             let mut args = json!({"path": file, "node": node, "hands": hands, "seed": seed, "display": display, "threads": threads});
@@ -1755,7 +1767,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     args[key] = value;
                 }
             }
-            theta_api::call("line_stats", &args)
+            call("line_stats", &args)
         }
         Command::Bunching { file, node, action, samples, seed, rng_state, threads } => {
             let mut args = json!({"path": file, "node": node, "samples": samples, "seed": seed, "threads": threads});
@@ -1765,7 +1777,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             if let Some(action) = action {
                 args["action"] = json!(action);
             }
-            theta_api::call("bunching", &args)
+            call("bunching", &args)
         }
         Command::Bubble { file, stacks, icm, bounty, pko, pko_factor, mtt_others, other_bounty, skip_sb, moving_button } => {
             if let Some(file) = file {
@@ -1773,7 +1785,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 if !stacks.is_empty() || !icm.is_empty() || bounty.is_some() || !pko.is_empty() || !mtt_others.is_empty() || *skip_sb || *moving_button {
                     return Err("a saved hand has its stacks and equity model: give either the file or --stacks and --icm".into());
                 }
-                return theta_api::call("bubble_factors", &json!({"path": file}));
+                return call("bubble_factors", &json!({"path": file}));
             }
             if icm.is_empty() {
                 return Err("give a saved hand, or --stacks and --icm".into());
@@ -1787,7 +1799,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             } else if let Some(amount) = bounty {
                 equity["bounty"] = json!({"type": "knockout", "amount": amount});
             }
-            theta_api::call("bubble_factors", &json!({"stacks": stacks, "skip_sb": skip_sb, "moving_button": moving_button, "equity": equity}))
+            call("bubble_factors", &json!({"stacks": stacks, "skip_sb": skip_sb, "moving_button": moving_button, "equity": equity}))
         }
         Command::JsonExport { file, out, scope, depth, node, nodes, threshold, pretty, board, format, display } => {
             let mut args = json!({"path": file, "scope": scope, "depth": depth, "nodes": nodes, "threshold": threshold, "pretty": pretty, "format": format, "display": display});
@@ -1796,7 +1808,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                     args[key] = value;
                 }
             }
-            theta_api::call("json_export", &args)
+            call("json_export", &args)
         }
         Command::Postflop { action } => postflop(action),
         Command::Upi { commands } => upi(commands.clone(), cli.json),
@@ -1806,11 +1818,11 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 src["text"] = json!(t);
             }
             if let Some(path) = combos {
-                let raw = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+                let raw = std::fs::read_to_string(path).context(path)?;
                 let numbers: Vec<f64> = raw
                     .split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
                     .filter(|t| !t.is_empty())
-                    .map(|t| t.parse::<f64>().map_err(|_| format!("{path}: {t:?} is not a number")))
+                    .map(|t| t.parse::<f64>().map_err(|_| err!("{path}: {t:?} is not a number")))
                     .collect::<Result<_, _>>()?;
                 src["combos"] = json!(numbers);
             }
@@ -1819,24 +1831,25 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 src["line"] = json!(line.clone().unwrap_or_default());
                 src["actor"] = json!(actor);
             }
-            theta_api::call("gtow_range", &json!({"range": src}))
+            call("gtow_range", &json!({"range": src}))
         }
         Command::Call { operation, arguments } => {
             // `@file` reads the arguments from a file (long arguments, such as steps or EVs per hand).
             let text = match arguments.strip_prefix('@') {
-                Some(file) => std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?,
+                Some(file) => std::fs::read_to_string(file).context(file)?,
                 None => arguments.clone(),
             };
-            let args: Value = serde_json::from_str(&text).map_err(|e| format!("arguments are not JSON: {e}"))?;
-            theta_api::call(operation, &args)
+            let args: Value = serde_json::from_str(&text).context("arguments are not JSON")?;
+            call(operation, &args).map_err(nothing_stays_open)
         }
-        Command::Ops { markdown } => {
+        Command::Ops { topic: Some(topic), .. } => theta_api::reference::topic(topic),
+        Command::Ops { topic: None, markdown } => {
             let ops = theta_api::operations();
             let text = if *markdown {
                 // Without the line break println adds: the file ends as the function's text does.
                 theta_api::reference::markdown().trim_end().to_string()
             } else {
-                ops.iter().map(|o| format!("{:<8} {}", o.name, o.description)).collect::<Vec<_>>().join("\n")
+                theta_api::reference::names()
             };
             let list: Vec<Value> = ops
                 .into_iter()
@@ -1845,14 +1858,14 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             Ok(theta_api::Output { json: json!({"operations": list}), text })
         }
         Command::Models { action } => match action {
-            ModelsAction::List => theta_api::call("model_list", &json!({})),
-            ModelsAction::Show { name } => theta_api::call("model_get", &json!({"name": name})),
-            ModelsAction::Copy { from, to } => theta_api::call("model_copy", &json!({"from": from, "to": to})),
-            ModelsAction::Delete { name } => theta_api::call("model_delete", &json!({"name": name})),
+            ModelsAction::List => call("model_list", &json!({})),
+            ModelsAction::Show { name } => call("model_get", &json!({"name": name})),
+            ModelsAction::Copy { from, to } => call("model_copy", &json!({"from": from, "to": to})),
+            ModelsAction::Delete { name } => call("model_delete", &json!({"name": name})),
             ModelsAction::Save { name, file, overwrite } => {
-                let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
-                let profile: Value = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
-                theta_api::call("model_save", &json!({"name": name, "profile": profile, "overwrite": overwrite}))
+                let text = std::fs::read_to_string(file).context(file)?;
+                let profile: Value = serde_json::from_str(&text).context(file)?;
+                call("model_save", &json!({"name": name, "profile": profile, "overwrite": overwrite}))
             }
             ModelsAction::Vault { player, site, format, tour_type, since, min_n, save, db, no_corrections } => {
                 let mut a = json!({});
@@ -1870,7 +1883,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 if *no_corrections {
                     a["corrections"] = json!(false);
                 }
-                theta_api::call("model_from_vault", &a)
+                call("model_from_vault", &a)
             }
         },
         Command::FastPack { action, pack, limit, progress } => {
@@ -1906,7 +1919,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             if !*show && !*reset {
                 eprintln!("measuring the speed settings ({profile} profile)...");
             }
-            theta_api::call("tune", &json!({"profile": profile, "show": show, "reset": reset, "save": !no_save}))
+            call("tune", &json!({"profile": profile, "show": show, "reset": reset, "save": !no_save}))
         }
         Command::Play { stack, ante, ante_bb, ante_type, ante_mode, time_ms, seed, resume, structure, starting_stack, level_minutes, level_hands, resolve, accuracy_of } => {
             let mut extra = json!({});
@@ -1920,11 +1933,11 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 let mut t = if matches!(st.as_str(), "turbo" | "hyper" | "live") {
                     json!({"preset": st})
                 } else {
-                    let text = std::fs::read_to_string(st).map_err(|e| format!("{st}: {e}"))?;
+                    let text = std::fs::read_to_string(st).context(st)?;
                     if st.to_ascii_lowercase().ends_with(".csv") {
                         json!({"csv": text})
                     } else {
-                        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{st}: {e}"))?;
+                        let v: serde_json::Value = serde_json::from_str(&text).context(st)?;
                         if v.is_array() { json!({"levels": v}) } else { v }
                     }
                 };
@@ -1943,10 +1956,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
-            let compat = theta_preflop::compat::name();
-            // The fixed behaviour is the default and goes unsaid in the text.
-            let text = if compat == "hrc" { format!("{version} (compatibility mode: hrc)") } else { version.to_string() };
-            Ok(theta_api::Output { json: json!({"version": version, "compat": compat}), text })
+            Ok(theta_api::Output { json: json!({"version": version}), text: version.to_string() })
         }
         Command::Update { action: UpdateAction::Check } => {
             let status = theta_update::updater()?.check()?;
@@ -1964,9 +1974,9 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
 }
 
 /// An operation's answer, as far as `T` reads it.
-fn answer<T: serde::de::DeserializeOwned>(operation: &str, args: &Value) -> Result<(T, theta_api::Output), String> {
-    let out = theta_api::call(operation, args)?;
-    let read = theta_runtime::words::part(&out.json).map_err(|e| format!("the answer of {operation}: {e}"))?;
+fn answer<T: serde::de::DeserializeOwned>(operation: &str, args: &Value) -> Result<(T, theta_api::Output), Error> {
+    let out = call(operation, args)?;
+    let read = theta_runtime::words::part(&out.json).context(format_args!("the answer of {operation}"))?;
     Ok((read, out))
 }
 
@@ -1988,7 +1998,7 @@ struct FileInfo {
 }
 
 /// Opens a spot for a command that goes on with it (the handle): what the file has to say goes to stderr, one line each.
-fn open_spot(args: &Value) -> Result<String, String> {
+fn open_spot(args: &Value) -> Result<String, Error> {
     let (spot, _) = answer::<Opened>("postflop_load", args)?;
     let notes = spot.warnings.iter().chain(&spot.file_info.notes).filter_map(Value::as_str);
     notes.chain(spot.storage_note.as_deref()).for_each(|n| eprintln!("note: {n}"));
@@ -1996,7 +2006,7 @@ fn open_spot(args: &Value) -> Result<String, String> {
 }
 
 /// `postflop_save`, with what is not in the file on stderr.
-fn save_spot(args: &Value) -> Result<(), String> {
+fn save_spot(args: &Value) -> Result<(), Error> {
     #[derive(serde::Deserialize)]
     struct Saved {
         #[serde(default)]
@@ -2012,14 +2022,14 @@ fn rule_word(rule: &Option<String>) -> Value {
     json!(rule.as_ref().map(|r| r.replace('-', " ")))
 }
 
-fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
+fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, small_blind, big_blind, ante, ante_type, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
             equity, table, bunching, in_pot, depth_bb, players, accuracy, accuracy_of, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
-                Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
+                Some(t) => serde_json::from_str::<Value>(t).context("--bets is not JSON")?,
                 None => json!({}),
             };
             for street in ["flop", "turn", "river"] {
@@ -2032,14 +2042,14 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             if b.as_object().is_some_and(|m| m.keys().all(|k| ["flop", "turn", "river"].contains(&k.as_str()))) {
                 // Streets before the board's street are not wanted by the operation: drop them.
-                let cards = board.split_whitespace().collect::<String>().len() / 2;
+                let cards = theta_preflop::cards::parse_board(board).map_or(0, |cards| cards.len());
                 for street in &["flop", "turn", "river"][..cards.saturating_sub(3).min(3)] {
                     b.as_object_mut().unwrap().remove(*street);
                 }
             }
-            let range = |r: &String| -> Result<Value, String> {
+            let range = |r: &String| -> Result<Value, Error> {
                 if r.trim_start().starts_with('{') {
-                    serde_json::from_str(r).map_err(|e| format!("range JSON: {e}"))
+                    serde_json::from_str(r).context("range JSON")
                 } else {
                     Ok(json!(r))
                 }
@@ -2071,13 +2081,13 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             for (key, text) in [("equity", equity), ("table", table)] {
                 if let Some(t) = text {
-                    args[key] = serde_json::from_str::<Value>(t).map_err(|e| format!("--{key} is not JSON: {e}"))?;
+                    args[key] = serde_json::from_str::<Value>(t).context(format_args!("--{key} is not JSON"))?;
                 }
             }
             let mut folds = match bunching.as_deref().map(str::trim) {
                 None => json!({}),
                 Some("none") => json!("none"),
-                Some(t) if t.starts_with('{') => serde_json::from_str::<Value>(t).map_err(|e| format!("--bunching is not JSON: {e}"))?,
+                Some(t) if t.starts_with('{') => serde_json::from_str::<Value>(t).context("--bunching is not JSON")?,
                 Some(m) => json!({"method": m}),
             };
             if let (Some(seats), Some(depth), Some(m)) = (&in_pot, depth_bb, folds.as_object_mut()) {
@@ -2104,7 +2114,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
         }
         PostflopAction::Node { file, line, hands, resolve } => {
             let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;
-            theta_api::call("postflop_node", &json!({"handle": handle, "line": line, "hands": hands}))
+            call("postflop_node", &json!({"handle": handle, "line": line, "hands": hands}))
         }
         PostflopAction::Lock { file, line, strategy, accuracy, accuracy_of, max_iterations, resolve, earlier, all_runouts, partial, save } => {
             let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;
@@ -2114,9 +2124,9 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 args["earlier"] = json!(e);
             }
             if let Some(t) = strategy {
-                args["strategy"] = serde_json::from_str(t).map_err(|e| format!("--strategy is not JSON: {e}"))?;
+                args["strategy"] = serde_json::from_str(t).context("--strategy is not JSON")?;
             }
-            let mut out = theta_api::call("postflop_lock", &args)?;
+            let mut out = call("postflop_lock", &args)?;
             if let Some(path) = save {
                 save_spot(&json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));
@@ -2137,7 +2147,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             let (Kept { index }, mut out) = answer("postflop_ladder", &args)?;
             if let Some(path) = csv {
-                theta_api::call("postflop_ladders", &json!({"handle": handle, "index": index, "format": "csv", "file": path}))?;
+                call("postflop_ladders", &json!({"handle": handle, "index": index, "format": "csv", "file": path}))?;
                 out.text.push_str(&format!("\nCSV written to {path}"));
             }
             if let Some(path) = save {
@@ -2151,7 +2161,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
 
 /// UPI pass-through: each line goes to the `upi` operation in one kept session, and its reply is
 /// printed as it comes (with --json, one JSON object per line).
-fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, String> {
+fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Error> {
     use std::io::{BufRead, Write};
     let lines: Box<dyn Iterator<Item = String>> = match commands {
         Some(text) => Box::new(text.lines().map(String::from).collect::<Vec<_>>().into_iter()),
@@ -2185,7 +2195,7 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
         let _ = out.flush();
     }
     if let Some(h) = handle {
-        let _ = theta_api::call("postflop_close", &json!({"handle": h}));
+        let _ = call("postflop_close", &json!({"handle": h}));
     }
     std::process::exit(0);
 }
@@ -2202,7 +2212,7 @@ fn play_terminal(
     seed: Option<u64>,
     resume: Option<&str>,
     extra: serde_json::Value,
-) -> Result<theta_api::Output, String> {
+) -> Result<theta_api::Output, Error> {
     use std::io::BufRead;
     /// What the terminal reads of Play's answers.
     #[derive(serde::Deserialize)]
@@ -2270,12 +2280,12 @@ fn play_terminal(
     let act = |args: Value| answer::<Game>("play_act", &args).map(Some);
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
-        let line = line.map_err(|e| e.to_string())?;
+        let line = line?;
         let words: Vec<&str> = line.split_whitespace().collect();
         let Some(&cmd) = words.first() else { continue };
         let result = match cmd {
             "q" | "quit" => break,
-            "s" => theta_api::call("play_review", &json!({"session": id})).map(|o| {
+            "s" => call("play_review", &json!({"session": id})).map(|o| {
                 println!("{}", o.text);
                 None
             }),
@@ -2287,7 +2297,7 @@ fn play_terminal(
                 if let Some(n) = n {
                     args["hand"] = json!(n);
                 }
-                theta_api::call("play_review", &args).map(|o| {
+                call("play_review", &args).map(|o| {
                     println!("{}", o.text);
                     None
                 })
@@ -2318,7 +2328,7 @@ fn play_terminal(
             Err(e) => println!("{e}"),
         }
     }
-    theta_api::call("play_end", &json!({"session": id}))
+    call("play_end", &json!({"session": id}))
 }
 
 /// A NaN or an infinity in an argument (alone or in a comma list): clap reads it as an f64, and `json!` turns it into
@@ -2326,6 +2336,18 @@ fn play_terminal(
 fn non_finite(arg: &str) -> Option<String> {
     let value = arg.split_once('=').map_or(arg, |(_, v)| v);
     value.split(',').map(str::trim).find(|w| w.parse::<f64>().is_ok_and(|x| !x.is_finite())).map(str::to_string)
+}
+
+/// A handle of an earlier call: this program ends after each call, and a solved spot ends with it.
+fn nothing_stays_open(e: Error) -> Error {
+    if !e.is(theta_runtime::fault::Code::Gone) {
+        return e;
+    }
+    let server = theta_runtime::programs::WEBSITE;
+    e.reworded(|e| format!(
+        "{e}: each call of this program ends with nothing open. Solve with \"save\" and give \"file\" in place of \
+         \"handle\" where the operation takes it, or call the same operations over HTTP ({server} http), which keeps solved spots"
+    ))
 }
 
 fn main() {
@@ -2340,6 +2362,10 @@ fn main() {
     if cli.no_tune {
         theta_api::tune::set_auto(false);
     }
+    theta_runtime::files::refusals_name(theta_runtime::files::WayToReplace::Flag);
+    if cli.replace {
+        theta_api::replace_files();
+    }
     match run(&cli) {
         Ok(out) => {
             // A reader that stops early (`| head`) is not an error.
@@ -2350,11 +2376,12 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Err(message) => {
+        Err(e) => {
+            e.log();
             if cli.json {
-                eprintln!("{}", json!({"error": message}));
+                eprintln!("{}", json!({"error": e.to_string()}));
             } else {
-                eprintln!("error: {message}");
+                eprintln!("error: {e}");
             }
             std::process::exit(1);
         }
@@ -2541,9 +2568,9 @@ enum DatagenAction {
     },
 }
 
-fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
+fn datagen(action: &DatagenAction) -> Result<theta_api::Output, Error> {
     use theta_api::datagen::cli;
-    match action {
+    let done = match action {
         DatagenAction::Mixes => cli::mixes_cmd(),
         DatagenAction::Built => cli::built_cmd(),
         DatagenAction::ResolveCheck { hub: _, dry_run, previous, out, percent, max_shards, tolerance, git_sha, device } => {
@@ -2591,17 +2618,18 @@ fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
             };
             cli::worker_cmd(&o, target, device)
         }
-    }
+    };
+    Ok(done?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn nash(args: &[&str]) -> Result<Value, String> {
+    fn nash(args: &[&str]) -> Result<Value, Error> {
         let mut argv = vec!["theta", "nash", "--stacks", "1000,1000,1000", "--blinds", "100,50,0"];
         argv.extend_from_slice(args);
-        let Command::Nash(a) = Cli::try_parse_from(argv).map_err(|e| e.to_string())?.command else { unreachable!() };
+        let Command::Nash(a) = Cli::try_parse_from(argv).map_err(Error::from_cause)?.command else { unreachable!() };
         nash_arguments(&a)
     }
 
@@ -2619,7 +2647,7 @@ mod tests {
         }
         assert_eq!(equity(&["2"]).unwrap()["depth"], 2);
         assert_eq!(equity(&["2,4,1;2,10,0"]).unwrap()["depth_rules"], "2,4,1;2,10,0");
-        assert!(equity(&["deep"]).unwrap_err().contains("--fgs takes a depth"));
+        assert!(equity(&["deep"]).unwrap_err().to_string().contains("--fgs takes a depth"));
     }
 
     /// Flags the chosen equity model ignores were dropped: `--satellite 2,100 --fgs 3` solved a plain satellite and
@@ -2635,7 +2663,7 @@ mod tests {
             (&["--satellite", "2,100", "--rake", "0.05,3"], "--satellite takes neither"),
             (&["--satellite", "2,100", "--mystery", "100,4"], "--satellite takes neither"),
         ] {
-            assert!(nash(args).unwrap_err().contains(error), "{args:?}");
+            assert!(nash(args).unwrap_err().to_string().contains(error), "{args:?}");
         }
     }
 
@@ -2658,7 +2686,7 @@ mod tests {
         assert!(parse(&["theta", "postflop", "solve", "--board", "Ks7h2d", "--pot", "10", "--stack", "100", "--oop", "AA", "--ip", "KK", "--rake-cap", "3"]).is_err());
         assert!(parse(&["theta", "nash", "--stacks", "1000,1000", "--blinds", "100,50,0", "--icm", "50,30", "--pko", "10,10", "--bounty", "5"]).is_err());
         let cli = Cli::try_parse_from(["theta", "bubble", "hand.hrcz", "--icm", "50,30,20"]).unwrap();
-        assert!(run(&cli).unwrap_err().contains("either the file"));
+        assert!(run(&cli).unwrap_err().to_string().contains("either the file"));
     }
 
     /// A repeated --add saved nothing (four values matched no NAME RANGE pair), with exit 0.

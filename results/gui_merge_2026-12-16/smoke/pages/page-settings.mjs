@@ -1,7 +1,8 @@
 // The Advanced sections of the smaller pages (js/pageadvanced.js): My hands, Play, Auto sizes and Play as model, a bonus on an
 // action, "Nutted" in Study, Settings > This computer.
 const FORM = { anteType: 'none', model: 'chip', board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bunching: 'none', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA,KQs,QJs,76s,99', ip: 'KK,AKs,JTs,A5s,T9s', oopPos: 'BB', ipPos: 'BTN', accuracyV: 3 };
-export async function before() {
+export async function before(t) {
+  await t.setPaused({ myHands: false, playerModels: false });
   localStorage.setItem('theta.postflop.form', JSON.stringify(FORM));
   localStorage.setItem('theta.postflop.simView', 'false');
 }
@@ -14,7 +15,7 @@ export default async function (t) {
   await until(() => $('.adv'), 8000);
   put($('input[aria-label="Accuracy of the flops (% of the pot)"]'), '3');
   check('My hands: kept, closed', get('myhands.settings').more.accuracy === 3 && !$('.adv').open && /1 changed/.test(text('.adv summary')), JSON.stringify(get('myhands.settings')));
-  const box = $$('label.chk input').find((x) => /Solve heads-up flops/.test(x.parentNode.textContent));
+  const box = $$('label.chk input').find((x) => /Solve 2-way flops/.test(x.parentNode.textContent));
   box.click();
   check('My hands: without flops its settings say so', $('input[aria-label="Most iterations"]').disabled && /1 without effect/.test(text('.adv summary')), text('.adv summary'));
   box.click();

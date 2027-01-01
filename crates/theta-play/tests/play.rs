@@ -2,6 +2,7 @@
 //! Long matches (self-play, fixed bots) are `#[ignore]`d: `cargo test --release -p theta-play
 //! --test play -- --ignored --nocapture` (results/play_2026-12-14.md).
 
+use theta_runtime::error::Error;
 use theta_runtime::gains::{Rule, Target};
 use serde_json::json;
 use theta_play::session::{Session, Settings, HUMAN, THETA};
@@ -214,7 +215,7 @@ use theta_play::rules::{AnteType, Structure, Table};
 use theta_play::tree::Step;
 
 /// The matrix game alone, without the settled-root check.
-fn solve_matrix(g: &mut theta_preflop::play_matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, String> {
+fn solve_matrix(g: &mut theta_play::matrix::MGame, target: f64, rule: Rule, most: u32, deadline: Option<std::time::Instant>, every: u32) -> Result<theta_runtime::gains::Reached, Error> {
     theta_play::solve::run(g, target, rule, most, deadline, every, &mut theta_postflop::settle::Settle::new(theta_postflop::settle::SettleConfig::OFF))
 }
 
@@ -288,19 +289,19 @@ fn a_nan_payoff_ends_the_solve_with_an_error() {
     assert!(break_first_fold(&mut exact.game.root));
     for (rule, what) in [(Rule::Average, "the exploitability is NaN"), (Rule::Worst, "a player's best-response gain (2 of 2) is NaN")] {
         let e = exact.solve(Target { pct: 0.1, rule }, 200, None).unwrap_err();
-        assert!(e.contains(what), "{e}");
+        assert!(e.to_string().contains(what), "{e}");
     }
     assert_eq!(exact.game.iteration, 20, "each at its first check");
     // A share of no pot is no number either: it ran to the limit and returned it until 2026-12-28.
     let mut none = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     none.game.cfg.pot = 0.0;
-    assert!(none.solve(0.1, 200, None).unwrap_err().contains("not a finite number"));
+    assert!(none.solve(0.1, 200, None).unwrap_err().to_string().contains("not a finite number"));
     assert_eq!(none.game.iteration, 10);
     let menu = Menu { bets: vec![0.75], raises: vec![0.6], cap: 2 };
     let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
     let mut flop = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
     flop.game.nodes.iter_mut().filter(|n| n.player.is_none()).for_each(|n| n.pot = f64::NAN);
-    assert!(theta_play::solve::run(&mut flop, 0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().contains("the exploitability is NaN"));
+    assert!(theta_play::solve::run(&mut flop, 0.1, Rule::Average, 200, None, 4, &mut Settle::new(SettleConfig::OFF)).unwrap_err().to_string().contains("the exploitability is NaN"));
     assert!(solve_matrix(&mut flop.game, 0.1, Rule::Average, 200, None, 4).is_err());
     assert_eq!(flop.game.iteration, 8);
 }
@@ -677,7 +678,7 @@ mod safe {
     use super::*;
     use theta_play::flop::FlopGame;
     use theta_play::tree::{self, Menu, StreetTree};
-    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
+    use theta_play::matrix::{Gadget, GadgetKind, MGame};
 
     pub const HUMAN: usize = 1; // the big blind, out of position: acts first after the flop
     pub const BOT: usize = 0;
@@ -840,7 +841,7 @@ mod safe {
                     init[HUMAN] = b.game.reach(&[near])[HUMAN].clone();
                     MGame::new(
                         s.game.nodes.clone(),
-                        theta_preflop::play_matrix::Matrix::new(
+                        theta_play::matrix::Matrix::new(
                             s.hands[0].len(),
                             s.hands[1].len(),
                             w_of(&s),
@@ -852,7 +853,7 @@ mod safe {
                 }
                 Some(k) => MGame::with_gadget(
                     s.game.nodes.clone(),
-                    theta_preflop::play_matrix::Matrix::new(
+                    theta_play::matrix::Matrix::new(
                         s.hands[0].len(),
                         s.hands[1].len(),
                         w_of(&s),
@@ -1160,7 +1161,7 @@ fn tournament_ends_when_a_player_busts() {
         }
         assert!(hands < 200, "someone busts");
     }
-    assert!(s.deal().unwrap_err().contains("match is over"));
+    assert!(s.deal().unwrap_err().to_string().contains("match is over"));
 }
 
 #[test]

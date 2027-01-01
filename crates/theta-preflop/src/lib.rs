@@ -1,7 +1,7 @@
 //! theta-preflop: theta's preflop engine (was theta-core; refactor phase 2, docs/REFACTOR_2026-12.md), first
 //! ported from HoldemResources Calculator 4.1.0. Preflop trees and betting rules, equity tables, Nash solvers
 //! (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, continuation and realization
-//! (`realize`, was theta-realize), Play's matrix DCFR and decision grading. Hand-history parsing moved to theta-history
+//! (`realize`, was theta-realize), decision grading. Hand-history parsing moved to theta-history
 //! (refactor phase 4); the FGS review of imported hands takes a [`fgs::review::ReviewHand`] built above.
 //!
 //! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
@@ -15,7 +15,7 @@ pub mod cards {
     pub use theta_cards::cards::parse_card_hrc as parse_card;
 }
 pub use theta_payout::{bounty, equity, evunits, mtt, mtt_de, mttstacks, quad, satellite};
-pub use theta_runtime::{compat, interrupt, jmath, resources, sysinfo, tuning};
+pub use theta_runtime::{interrupt, jmath, resources, sysinfo, tuning};
 
 pub mod preflop;
 pub mod preflop3;
@@ -37,15 +37,12 @@ pub mod named;
 pub mod abstraction;
 pub mod rangetools;
 pub mod spot;
-pub mod bubble;
 pub mod continuation;
 /// The data files compiled into the program (see build.rs, `write_embedded_data`).
 pub mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));
 }
 pub mod native;
-/// Play vs theta's one-street matrix DCFR (preflop blueprint, depth-limited flop; was theta-api `play/matrix.rs`).
-pub mod play_matrix;
 /// Grading a decision against a solve: EV loss, the equilibrium mix, verdicts (Play vs theta and My Hands; was
 /// theta-api `play/review.rs`; below both services, which may not use each other).
 pub mod grade;

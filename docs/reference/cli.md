@@ -2,7 +2,8 @@
 
 # CLI
 
-Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1.
+Add `--json` to any command for one JSON object on stdout; errors go to stderr with exit code 1. A command does not write over
+a file without being told: `--replace` says so for every file it writes (a solve saved over an older save needs no word).
 
     theta range  "22+, A2s+, KTo+"                      # size and canonical notation
     theta range "" --fill 0.15                          # the top 15% of hands by HRC's ranking
@@ -22,7 +23,7 @@ Add `--json` to any command for one JSON object on stdout; errors go to stderr w
     theta bunching hand.hrcz --node 3 --action 1        # cards left in the deck after the folds before an action
     theta bubble --stacks 1500,1200,490 --icm 50,30,20  # bubble factors of every pair of players (or: theta bubble hand.hrcz)
     theta json-export hand.hrcz --out tree.zip          # HRC's "Export to JSON": settings, equity, one file per decision (also hand.hrcv)
-    theta version                                       # the program's version (a whole number, see "Updates"), and "(compatibility mode: hrc)" in HRC mode
+    theta version                                       # the program's version (a whole number, see "Updates")
     theta update check                                  # was a newer version released? `theta update apply` installs it
 
 **Mystery bounties.** HRC has knockout (KO) and progressive knockout (PKO) bounties, not mystery

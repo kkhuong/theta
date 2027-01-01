@@ -1,5 +1,6 @@
 //! `theta-website mcp` and `theta-website http`: the calculator for agents and for the web GUI.
 
+use theta_runtime::error::{Context, Error};
 use std::io::Write;
 use std::process::ExitCode;
 use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
@@ -14,10 +15,8 @@ Poker calculations ported from HoldemResources Calculator, as a server.
 
 Usage:
   theta-website mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
-  theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME].. [--compat fixed|hrc]
+  theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME]..
                                    HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
-                                   --compat hrc reproduces HRC's own bugs (as THETA_COMPAT=hrc does; README
-                                   \"Known bugs and differences\"); the default is the fixed behaviour.
                                    Every file the server reads or writes is in DIR (default ~/theta; --workspace
                                    is the old name): the file dialogs cannot leave it, requests naming a
                                    file elsewhere are refused, unsaved hands go to DIR/work and temporary
@@ -32,13 +31,14 @@ HTTP API:
   GET  /api/operations             operations and the JSON schema of their arguments
   POST /api/<operation>            JSON arguments in, {\"result\": .., \"text\": ..} or {\"error\": ..} out
   POST /api/jobs/<operation>       the same in the background: {\"job\": n}; GET /api/jobs/<n>, POST /api/jobs/<n>/cancel
+  GET  /api/jobs                   what runs: every job, and every operation somebody waits for the answer of
   POST /api/live                   a hand kept in memory: {\"session\": id}; GET /api/live/<id>, POST /api/live/<id>/steps
                                    (enumerated) or /run and /save (Monte Carlo), /result, /cancel, DELETE /api/live/<id>.
                                    At most THETA_LIVE_SESSIONS (8) are kept, each for THETA_LIVE_IDLE_SECONDS (3600) after
                                    its last use, their trees in THETA_LIVE_MEMORY_PERCENT (50) of the machine's memory; a
                                    Monte Carlo hand with changes is written every THETA_LIVE_AUTOSAVE_SECONDS (300)
   GET  /api/fs/list?path=DIR       files for the GUI (also info, stat, download, upload, mkdir, remove)
-  GET  /api/server                 memory of the server process and of the machine, the compatibility mode
+  GET  /api/server                 memory of the server process and of the machine
   GET  /api/update                 whether a newer version of the program was released; POST /api/update/check asks
                                    now, POST /api/update/apply installs it (git pull --ff-only, cargo build --release)
                                    and restarts the server. The public version file is read after the start and every
@@ -47,7 +47,7 @@ HTTP API:
 ";
 
 /// Every file of the server in one directory: `dir`, or `~/theta`.
-fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
+fn confine(dir: Option<&str>, announce: bool) -> Result<(), Error> {
     let root = theta_server::files::confine_to(
         dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from),
     )?;
@@ -78,17 +78,10 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
-            confine(root, false).and_then(|_| {
-                theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())
-                    .map_err(|e| e.to_string())
-            })
+            confine(root, false).and_then(|_| Ok(theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())?))
         }
         ["http", options @ ..] => match http_options(options) {
             Some(options) => {
-                // Before anything asks for the mode.
-                if let Some(mode) = options.compat {
-                    theta_preflop::compat::set(mode);
-                }
                 if let Err(message) = confine(options.workspace, true) {
                     eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
                     return ExitCode::FAILURE;
@@ -98,7 +91,6 @@ fn main() -> ExitCode {
                     options.addr,
                     options.workspace,
                     options.allow_hosts,
-                    options.compat,
                 )
             }
             None => {
@@ -127,8 +119,9 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
+        Err(e) => {
+            e.log();
+            eprintln!("{}: {e}", theta_runtime::programs::WEBSITE);
             ExitCode::FAILURE
         }
     }
@@ -138,29 +131,19 @@ struct HttpOptions<'a> {
     addr: &'a str,
     workspace: Option<&'a str>,
     allow_hosts: Vec<String>,
-    compat: Option<theta_preflop::compat::Compat>,
 }
 
-/// `--addr ADDR`, `--root DIR` (or its old name `--workspace`), `--compat fixed|hrc` and any number of `--allow-host NAME`,
-/// in any order.
+/// `--addr ADDR`, `--root DIR` (or its old name `--workspace`) and any number of `--allow-host NAME`, in any order.
 fn http_options<'a>(mut options: &[&'a str]) -> Option<HttpOptions<'a>> {
     let mut parsed = HttpOptions {
         addr: DEFAULT_ADDR,
         workspace: None,
         allow_hosts: Vec::new(),
-        compat: None,
     };
     while let [name, value, rest @ ..] = options {
         match *name {
             "--addr" => parsed.addr = value,
             "--root" | "--workspace" => parsed.workspace = Some(*value),
-            "--compat" => {
-                parsed.compat = Some(match value.to_ascii_lowercase().as_str() {
-                    "hrc" => theta_preflop::compat::Compat::Hrc,
-                    "fixed" => theta_preflop::compat::Compat::Fixed,
-                    _ => return None,
-                })
-            }
             "--allow-host" => {
                 // A name that cannot be a host would silently allow nothing.
                 theta_server::http::host_name(value)?;
@@ -197,8 +180,7 @@ fn http(
     addr: &str,
     workspace: Option<&str>,
     allow_hosts: Vec<String>,
-    compat: Option<theta_preflop::compat::Compat>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     // Asked for now: once an update has replaced the file, its path can no longer be asked for.
     let exe = theta_server::update::own_exe();
     let server = bind_patiently(
@@ -208,7 +190,9 @@ fn http(
             allow_hosts: allow_hosts.clone(),
         },
     )
-    .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
+    .context(format_args!("cannot listen on {addr}"))?;
+    // The reports that waited when the server ended go on.
+    theta_api::resume();
     // Restarted by an update only where the update's build replaces this program (else the banner asks for it).
     let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from);
     let rebuilt = |exe: &std::path::PathBuf| {
@@ -228,10 +212,6 @@ fn http(
         }
         for host in &allow_hosts {
             args.extend(["--allow-host".into(), host.into()]);
-        }
-        // The restarted server keeps the mode it was given (THETA_COMPAT is inherited anyway).
-        if compat.is_some() {
-            args.extend(["--compat".into(), theta_preflop::compat::name().into()]);
         }
         theta_server::update::configure(Box::new(move || {
             theta_server::update::reexec(&exe, &args, &[])
@@ -255,7 +235,7 @@ fn http(
     }
     // On stdout and flushed, so a parent process can read where the server is.
     println!("listening on {}", server.url());
-    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    std::io::stdout().flush()?;
     server.wait();
     Ok(())
 }
@@ -282,15 +262,5 @@ mod tests {
         assert!(http_options(&["--allow-host", "not a host"]).is_none());
         assert!(http_options(&["--allow-host"]).is_none());
         assert!(http_options(&["--port", "1"]).is_none());
-        assert_eq!(
-            http_options(&["--compat", "HRC"]).unwrap().compat,
-            Some(theta_preflop::compat::Compat::Hrc)
-        );
-        assert_eq!(
-            http_options(&["--compat", "fixed"]).unwrap().compat,
-            Some(theta_preflop::compat::Compat::Fixed)
-        );
-        assert_eq!(http_options(&[]).unwrap().compat, None);
-        assert!(http_options(&["--compat", "java"]).is_none());
     }
 }

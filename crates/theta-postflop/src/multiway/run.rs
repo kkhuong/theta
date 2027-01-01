@@ -3,10 +3,12 @@
 //! `postflop_solve_multiway` formats what this returns. With the spike guard on (`Plan::guard`; the low-memory
 //! last iterate) an iteration limit that arrives while the largest gain spikes is extended (`crate::convergence`).
 
+use theta_runtime::error::Error;
 use super::solver::{Algorithm, Game};
 use crate::convergence::{GuardConfig, GuardReport};
-use crate::run::{self, Grid, Limits, Now, Solve};
+use crate::run::{self, Grid, Limits, Now, Solve, Why};
 use crate::settle::{Settle, SettleConfig};
+use theta_runtime::control::{self, Control};
 use theta_runtime::gains::Gains;
 
 /// What to run.
@@ -49,6 +51,16 @@ impl Plan {
     }
 }
 
+/// Where the run is, after every stretch of iterations.
+#[derive(Clone, Debug)]
+pub struct Step {
+    pub iteration: u32,
+    /// The iteration limit now (the spike guard can extend it).
+    pub cap: u32,
+    /// The measurement just made; None where the stretch ended without one.
+    pub check: Option<Check>,
+}
+
 /// One measurement of the loop.
 #[derive(Clone, Debug)]
 pub struct Check {
@@ -61,6 +73,8 @@ pub struct Check {
 
 /// The loop's result: every player's EV and best-response gain at the end, and the measurements.
 pub struct Outcome {
+    /// Somebody stopped it before its target and its limit.
+    pub cancelled: bool,
     pub ev: Vec<f64>,
     pub gain: Vec<f64>,
     /// The checks (since the last lift) and what the spike guard did.
@@ -92,15 +106,16 @@ struct Cpu<'a> {
     rng: u64,
     /// The last measurement.
     last: Option<Gains>,
-    on_check: &'a mut dyn FnMut(&Check),
+    control: Option<Control>,
+    on_step: &'a mut dyn FnMut(&Step),
 }
 
 impl Solve for Cpu<'_> {
-    type Fault = String;
+    type Fault = Error;
     fn iterations(&self) -> u64 {
         self.g.iterations as u64
     }
-    fn iterate(&mut self, n: u64, _: bool) -> Result<(), String> {
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         for _ in 0..n {
             if self.g.algorithm == Algorithm::Mccfr {
                 // One "iteration" = `mccfr_samples` sampled deals per player.
@@ -109,13 +124,20 @@ impl Solve for Cpu<'_> {
                 self.g.drawn = self.rng;
                 drawn?;
                 self.g.iterations = done + 1;
+            } else if let Some(control) = self.control.as_ref().filter(|_| self.g.iterations == 0) {
+                // On a wide flop one iteration is minutes: the first is given up where it is, a later one ends before the cancel is seen.
+                self.g.iterate_or_give_up(&control.cancel)?;
             } else {
                 self.g.iterate();
             }
         }
         Ok(())
     }
-    fn measure(&mut self) -> Result<f64, String> {
+    fn measure(&mut self) -> Result<f64, Error> {
+        // Stopped before anything was solved: to measure a wide flop takes as long as an iteration, and for nothing.
+        if self.g.iterations == 0 && self.cancelled() {
+            return Err(theta_runtime::interrupt::STOPPED.into());
+        }
         // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
         // this one test covers the root values too.
         let now = self.last.insert(self.g.gains());
@@ -124,21 +146,27 @@ impl Solve for Cpu<'_> {
     fn next_change(&self, from: u64) -> Option<u64> {
         self.plan.next_unlock(from)
     }
-    fn change(&mut self) -> Result<(), String> {
+    fn change(&mut self) -> Result<(), Error> {
         self.plan.unlocks(self.g.iterations).try_for_each(|line| self.g.unlock(line))
     }
     fn progress(&mut self, now: &Now) {
-        if let (Some(pct), Some(last)) = (now.checked, &self.last) {
-            (self.on_check)(&Check { iteration: now.iterations as u32, max_gain: last.number(), max_gain_pct_pot: pct });
-        }
+        let check = now.checked.zip(self.last.as_ref()).map(|(pct, last)| Check { iteration: now.iterations as u32, max_gain: last.number(), max_gain_pct_pot: pct });
+        (self.on_step)(&Step { iteration: now.iterations as u32, cap: now.cap as u32, check });
+    }
+    fn watched(&self) -> bool {
+        self.control.is_some()
+    }
+    fn cancelled(&self) -> bool {
+        self.control.as_ref().is_some_and(Control::is_cancelled)
     }
 }
 
-/// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
-pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
+/// Run `plan` on `g`, until the thread's control stops it at the latest. `on_step` sees how far it is and every measurement as it is made (the caller
+/// adds wall and CPU time).
+pub fn run(g: &mut Game, plan: &Plan, on_step: &mut dyn FnMut(&Step)) -> Result<Outcome, Error> {
     let rng = if g.drawn != 0 { g.drawn } else { mccfr_seed(g.iterations) };
-    let mut s = Cpu { rng, g, plan, last: None, on_check };
+    let mut s = Cpu { rng, g, plan, last: None, control: control::current(), on_step };
     let ended = run::solve(&mut s, &plan.limits(), &mut Settle::new(SettleConfig::OFF))?;
     let last = s.last.expect("the loop measures what it returns");
-    Ok(Outcome { ev: last.ev, gain: last.gain, guard: ended.guard, root_values: last.root })
+    Ok(Outcome { cancelled: ended.why == Why::Cancelled, ev: last.ev, gain: last.gain, guard: ended.guard, root_values: last.root })
 }

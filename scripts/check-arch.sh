@@ -12,8 +12,6 @@
 #   3 api-solver  solver state or algorithm modules inside theta-api
 #   4 unsafe      `unsafe` outside the allowed modules (ALLOWED below; docs/ARCHITECTURE.md, "Guardrails")
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
-#   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
-#                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
 #   7 programs    a program name that disagrees with programs.toml (scripts/rename-programs.sh --check)
 #   8 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
@@ -29,6 +27,10 @@
 #                 scripts/file_words_places.txt: the places that may, with the reason)
 #  14 repeats     more values looked up by text, text choices or written-out lists of positions than a crate had
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
+#  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
+#                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
+#  16 features    a feature (WHY, player models, Play, ..) written inside theta-postflop or theta-preflop, which only solve (scripts/check-solver-features.sh,
+#                 scripts/solver_features_waiting.txt: what still waits for its move, a list that may only get shorter)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -41,7 +43,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -51,6 +53,32 @@ cd "$ROOT" || exit 2
 REPORT=$(mktemp "${TMPDIR:-/tmp}/check_arch.XXXXXX")
 trap 'rm -f "$REPORT"' EXIT
 say() { printf '%s\n' "$*" >> "$REPORT"; }
+
+# Every check that is a program of its own goes through one of these, so that a crash is a fault whatever it printed or did not print.
+# `ran [--but REGEX] COMMAND..`: what it says, as items of the report ("note:" lines as they are; without the lines REGEX matches, its words
+# for "all is well"). One that failed without naming a fault has crashed: that is an item too.
+ran() {
+  local but='^$' out rc
+  if [ "$1" = --but ]; then but=$2; shift 2; fi
+  out=$("$@" 2>&1); rc=$?
+  out=$(printf '%s\n' "$out" | grep -v -e '^$' | grep -vE "$but")
+  [ -z "$out" ] || printf '%s\n' "$out" | sed -e '/^note:/s/^/  /' -e t -e 's/^/  [ ] /'
+  if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -qv '^note:'; then echo "  [ ] $* did not run (exit $rc)"; fi
+}
+# The same of a self-test, which says ": ok" COUNT times and ends well.
+self_test() {
+  local want=$1 out rc; shift
+  out=$("$@" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -c ': ok$')" = "$want" ]; then return; fi
+  printf '%s\n' "$out" | grep -v -e ': ok$' -e '^$' | sed 's/^/  [ ] /' | grep . || echo "  [ ] $*: not every case was run (exit $rc)"
+}
+# The end of such a group: what $TMPL holds goes into the report; N is how many faults it names.
+told() {
+  N=$(grep -c '^  \[ \]' "$TMPL")
+  cat "$TMPL" >> "$REPORT"
+  say "  count: $N"
+  say ""
+}
 
 # Source files of the crates (no tests, examples, benches or build output).
 rs_files() {
@@ -77,7 +105,7 @@ rs_files() {
 #                                             beside the preflop engine, as theta-postflop's own save is in it
 #   theta-hrc       theta-hrc          2      HRC's .hrcz / .hrcv saves and settings, conversion to and from
 #                                             theta-save, HRC's data files, the port's side of the HRC comparisons
-#   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
+#   theta-script    theta-hrc          2      HRC's tree-building scripts
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
 #   theta-library   theta-study        3      range library, structures, units, exports
 #   theta-study     theta-study        3      study services (phase 4)
@@ -216,7 +244,7 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
-# Moved in phase 2: play/matrix.rs (theta-preflop `play_matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
 # postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
@@ -235,7 +263,7 @@ done
 for spec in \
   "fn fit(|a model fit (theta-study models)" \
   "fn tilt(|raise corrections (theta-study models::corrections)" \
-  "lock_player_with|play-as-model locking (theta-study models::postflop)" \
+  "lock_decisions(|play-as-model locking (theta-study models::postflop)" \
   "struct ExactGame|Play's exact re-solve (theta-play)" \
   "fn range_vs_best_response(|nash's node plots (theta-study plots)" \
   "fn filter_by_edge(|Filter by Edge (theta-study rangeev)"; do
@@ -324,40 +352,11 @@ say "  count: $N_SIZE"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 6 compat: engines and foundations reading the process-wide HRC mode =="
-# HRC mode is an explicit option of the engines (refactor phase 6, results/refactor_phase6_hrc_option_2026-12-17):
-# the hand's `HandSetup::compat`, a solver's or table's field, or an argument (`theta_runtime::compat::Compat`). Only
-# the edges (programs, server, API, services, compatibility crates, tests and examples) read the process-wide mode
-# (`compat::hrc()`, `mode()`, `set()`, `name()`, `from_env()`) and pass it in. theta-runtime's compat.rs defines it.
-COMPAT_CRATES='^crates/(theta-runtime|theta-cards|theta-payout|theta-preflop|theta-postflop|theta-save)/src/'
-: > "$TMPL"
-while read -r f; do
-  printf '%s' "$f" | grep -qE "$COMPAT_CRATES" || continue
-  [ "$f" = crates/theta-runtime/src/compat.rs ] && continue
-  grep -nE '\bcompat::(\{[^}]*)?\b(hrc|mode|set|name|from_env)\b|\bcompat::\*' "$f" | grep -vE '^[0-9]+:\s*//' |
-    while IFS= read -r hit; do
-      echo "  [ ] $f:${hit%%:*}: reads the process-wide HRC mode (take a Compat from the caller)" >> "$TMPL"
-    done
-done < "$TMPL.files"
-# Setting it is the start of a program's, before its threads: a test beside the code that sets it changes the rules under the tests that run with it
-# (until 2026-12-30 three of theta-api's failed so, now and then). Such a test is a program of its own, in tests/.
-grep -rnE '\bcompat::set\(|\bset\(Compat::' crates/*/src --include=*.rs | grep -vE '^crates/[a-z-]+/src/(main\.rs|bin/)|^[^:]+:[0-9]+:\s*//' |
-  while IFS= read -r hit; do echo "  [ ] ${hit%%:*}: sets the whole process's HRC mode (a program's start or a test in tests/ may)"; done >> "$TMPL"
-N_COMPAT=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_COMPAT"
-say ""
-
-# ---------------------------------------------------------------------------------------------
 say "== 7 programs: program names that disagree with programs.toml =="
 # programs.toml holds the prefix and every program name; scripts/rename-programs.sh --check compares the generated
 # constants, the [[bin]] names, the desktop config, the CLI golden command lines and the retired names.
-: > "$TMPL"
-scripts/rename-programs.sh --check 2>&1 | grep -vE "^program names agree|^[0-9]+ stale program names" | sed "s/^/  [ ] /" >> "$TMPL"
-N_PROG=$(wc -l < "$TMPL" | tr -d " ")
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_PROG"
-say ""
+ran --but '^program names agree|^[0-9]+ stale program names' scripts/rename-programs.sh --check > "$TMPL"
+told; N_PROG=$N
 
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
@@ -368,18 +367,21 @@ if [ -z "$PY" ]; then
   N_GATE=1
 else
   GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)
-  gate_out=$("$PY" scripts/check_unsafe.py check --base "$GBASE" 2>&1)
-  printf '%s\n' "$gate_out" | sed 's/^unsafe gate:/  unsafe gate:/' >> "$REPORT"
-  N_GATE=$(printf '%s\n' "$gate_out" | grep -c '^  \[ \]' || true)
-  if ! printf '%s\n' "$gate_out" | grep -q '^unsafe gate:'; then
-    N_GATE=$((N_GATE + 1))
-  fi
-  kani_out=$("$PY" scripts/kani_plan.py check 2>&1)
-  printf '%s\n' "$kani_out" | sed 's/^kani plan:/  kani plan:/' >> "$REPORT"
-  N_GATE=$((N_GATE + $(printf '%s\n' "$kani_out" | grep -c '^  \[ \]' || true)))
-  if ! printf '%s\n' "$kani_out" | grep -q '^kani plan:'; then
-    N_GATE=$((N_GATE + 1))
-  fi
+  N_GATE=0
+  # These two print a list of their own under a headline. No headline, or a failure that names no fault: it has crashed.
+  gate() {
+    local head=$1 out rc n; shift
+    out=$("$PY" "$@" 2>&1); rc=$?
+    printf '%s\n' "$out" | sed "s/^$head:/  $head:/" >> "$REPORT"
+    n=$(printf '%s\n' "$out" | grep -c '^  \[ \]')
+    if ! printf '%s\n' "$out" | grep -q "^$head:" || { [ "$rc" != 0 ] && [ "$n" = 0 ]; }; then
+      say "  [ ] $* did not run (exit $rc)"
+      n=$((n + 1))
+    fi
+    N_GATE=$((N_GATE + n))
+  }
+  gate "unsafe gate" scripts/check_unsafe.py check --base "$GBASE"
+  gate "kani plan" scripts/kani_plan.py check
 fi
 say "  count: $N_GATE"
 say ""
@@ -399,47 +401,42 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 10 windows: what fails only on Windows (scripts/check-windows.sh; results/windows_kinds_2026-12-24) =="
-{ bash scripts/check-windows.sh --self-test | grep -v ': ok$'; bash scripts/check-windows.sh 2> /dev/null
-  [ $? -le 1 ] || echo "scripts/check-windows.sh did not run"; } | sed 's/^/  [ ] /' > "$TMPL"
-N_WIN=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_WIN"
-say ""
+{ self_test 1 bash scripts/check-windows.sh --self-test
+  ran --but '^check-windows: [0-9]+ finding' bash scripts/check-windows.sh; } > "$TMPL"
+told; N_WIN=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 11 setup: a postflop spot set up outside the one setup (scripts/check-setup.sh, scripts/setup_places.txt) =="
-{ bash scripts/check-setup.sh --self-test | grep -v ': ok$'; bash scripts/check-setup.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_SETUP=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_SETUP"
-say ""
+{ self_test 1 bash scripts/check-setup.sh --self-test; ran bash scripts/check-setup.sh; } > "$TMPL"
+told; N_SETUP=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 12 desktop: the desktop app's lock file (scripts/check-desktop-lock.sh) =="
-bash scripts/check-desktop-lock.sh | sed 's/^/  [ ] /' > "$TMPL"
-N_LOCK=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_LOCK"
-say ""
+ran bash scripts/check-desktop-lock.sh > "$TMPL"
+told; N_LOCK=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 13 file-words: a .theta file's words looked up by text (scripts/check-file-words.sh, scripts/file_words_places.txt) =="
-{ bash scripts/check-file-words.sh --self-test | grep -v ': ok$'; bash scripts/check-file-words.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_WORDS=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_WORDS"
-say ""
+{ self_test 1 bash scripts/check-file-words.sh --self-test; ran bash scripts/check-file-words.sh; } > "$TMPL"
+told; N_WORDS=$N
 
 # ---------------------------------------------------------------------------------------------
 say "== 14 repeats: text lookups, text choices and copied lists may only get fewer (scripts/check-repeats.sh, scripts/repeats_counts.txt) =="
-{ bash scripts/check-repeats.sh --self-test | grep -v ': ok$'; bash scripts/check-repeats.sh; } | sed 's/^/  [ ] /' > "$TMPL"
-N_REPEATS=$(wc -l < "$TMPL" | tr -d ' ')
-cat "$TMPL" >> "$REPORT"
-say "  count: $N_REPEATS"
-say ""
+{ self_test 4 bash scripts/check-repeats.sh --self-test; ran bash scripts/check-repeats.sh; } > "$TMPL"
+told; N_REPEATS=$N
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS)"
+# ---------------------------------------------------------------------------------------------
+say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (scripts/check-copies.mjs, scripts/copies_kept.txt) =="
+{ self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
+told; N_COPIES=$N
+
+# ---------------------------------------------------------------------------------------------
+say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
+{ self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+told; N_FEATURES=$N
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

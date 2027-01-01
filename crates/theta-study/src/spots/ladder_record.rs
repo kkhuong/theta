@@ -1,11 +1,11 @@
 //! An exploit ladder as `postflop_ladder` answers it, the spot keeps it and a file has it (there without the folder and the files of its steps' trees, with
 //! the day it was made, the lines as every file writes them and the two players' values as a list).
 
+use super::leak::Leak;
 use super::resolved::named;
 use serde::{de::Error as _, ser::Error as _, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Value};
 use crate::worst_gain::{Weaker, Worst};
-use theta_postflop::ladder::Leak;
 use theta_runtime::gains::Rule;
 
 /// To five places; None: no number.
@@ -202,14 +202,14 @@ pub(super) struct Run {
 
 pub fn serialize<S: Serializer>(list: &[Ladder], s: S) -> Result<S::Ok, S::Error> {
     let mut list = json!(list.iter().cloned().map(of_a_file).collect::<Vec<_>>());
-    by_line(&mut list, &theta_postflop::line::to_file).map_err(S::Error::custom)?;
+    by_line(&mut list, &|l| Ok(theta_postflop::line::to_file(l)?)).map_err(S::Error::custom)?;
     by_player(&mut list, true);
     list.serialize(s)
 }
 
 pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Ladder>, D::Error> {
     let mut list = Value::deserialize(d)?;
-    by_line(&mut list, &theta_postflop::save::own_name).map_err(D::Error::custom)?;
+    by_line(&mut list, &|l| Ok(theta_postflop::save::own_name(l)?)).map_err(D::Error::custom)?;
     by_player(&mut list, false);
     Vec::<Ladder>::deserialize(list).map_err(D::Error::custom)
 }
