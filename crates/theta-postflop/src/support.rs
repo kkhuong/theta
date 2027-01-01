@@ -4,7 +4,7 @@
 
 use crate::bunching::BunchingMethod;
 use crate::kernel::{CfrVariant, KernelOptions};
-use crate::multiway::{self, showdown::Kind, solver::Algorithm};
+use crate::multiway::{self, showdown::Kind, solver::Algorithm, tree::MAX_PLAYERS};
 use crate::tree::Node;
 use crate::Game;
 
@@ -231,7 +231,7 @@ fn refusals(ask: &Ask, on: Solver) -> Vec<Reason> {
             (sixteen && !sums, A::Storage, "the last iterate of storage 16bit runs on the CPU only (its rows hold no sums)"),
         ]),
         (Method::Many(a), S::ManyCpu) => those(&[
-            (!(2..=4).contains(&players), A::Players, "this engine takes two to four players"),
+            (!(2..=MAX_PLAYERS).contains(&players), A::Players, "this engine takes two to four players"),
             (a == M::Mccfr && !f32s, A::Storage, "MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb"),
             (a == M::Mccfr && !sums, A::Storage, "low_memory needs a full-width algorithm (not mccfr)"),
             (a == M::Mccfr && bunching.is_some(), A::Bunching, "MCCFR does not model bunching: use a full-width algorithm (dcfr)"),
@@ -272,7 +272,7 @@ pub fn untested(ask: &Ask) -> Option<String> {
         // (Offered nowhere: theta-study refuses it.)
         Method::Two(V::IregPrmPlus) => return Some("cfr_variant ireg-prm+".into()),
     };
-    if !(2..=4).contains(&ask.players) {
+    if !(2..=MAX_PLAYERS).contains(&ask.players) {
         return Some(format!("{} players", ask.players));
     }
     match (ask.evaluator, algorithm) {

@@ -39,23 +39,23 @@ const filled = (typed) => typed.map((x, i) => (x == null || String(x).trim() ===
 
 /**
  * How what is typed is nodelocked: { action, share } (its place in `now`), the server fitting that one action, or { shares }, every action's as
- * typed (postflop_lock's `frequencies`). "ev" (Least EV loss) sets one action when exactly one field is filled: with more, each number typed
+ * typed, null for one left to the hands (postflop_lock's `frequencies`). "ev" (Least EV loss) sets one action when exactly one field is filled: with more, each number typed
  * is locked, also where they happen to be in proportion. The other fits set one action (oneTyped); nothing typed, the largest as it is.
  */
 export function planOf(now, typed, fit) {
   const shares = sharesOf(now, typed);
   const own = filled(typed);
-  if (fit === 'ev' && own.length !== 1) return { shares };
+  if (fit === 'ev' && own.length !== 1) return { shares: own.length ? shares.map((x, i) => (own.includes(i) ? x : null)) : shares };
   const action = fit === 'ev' ? own[0] : oneTyped(now, typed) ?? now.indexOf(Math.max(...now));
   return { action, share: shares[action] };
 }
 
-/** The shares to show in the fields: null for one that the hands decide. With one action typed each hand keeps its own proportions of the
- *  others, so their shares of the range are not known before the nodelock; between two actions the other takes the rest. */
+/** The shares to show in the fields: null for one that the hands decide. Each hand keeps its own proportions of the
+ *  actions left alone, so their shares of the range are not known before the nodelock; a single one left takes the rest. */
 export function shownShares(now, typed, fit) {
   const shares = sharesOf(now, typed);
   const own = filled(typed);
-  return fit && own.length === 1 && now.length > 2 ? shares.map((x, i) => (i === own[0] ? x : null)) : shares;
+  return fit && own.length && now.length - own.length > 1 ? shares.map((x, i) => (own.includes(i) ? x : null)) : shares;
 }
 
 /** `shares` (in the order of `deco`) in postflop_node's order: what postflop_lock's `frequencies` takes. */

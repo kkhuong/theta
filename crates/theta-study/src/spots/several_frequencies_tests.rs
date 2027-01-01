@@ -45,7 +45,7 @@ fn mixes(handle: &str, line: &str, more: Value) -> Vec<(String, Vec<f64>, Vec<f6
 }
 
 #[test]
-fn the_hands_that_lose_least_fold_whatever_else_is_set() {
+fn a_strong_hand_does_not_fold_whatever_else_is_set() {
     for (board, strong, weak) in [
         ("Tc4cThTdAd", "As8s", "2d2c"),
         ("Ah2c6c5c8h", "AsAc", "KdTh"),
@@ -53,12 +53,6 @@ fn the_hands_that_lose_least_fold_whatever_else_is_set() {
         let handle = format!("several-{board}");
         solved(&handle, board);
         let several = mixes(&handle, "bet 75", json!({"frequencies": [0.5, 0.4, 0.1]}));
-        let one = mixes(
-            &handle,
-            "bet 75",
-            json!({"frequency": {"action": "fold", "frequency": 0.5}}),
-        );
-        let open = mixes(&handle, "bet 75", json!({"frequencies": [0.5, null, null]}));
         let fold = |mixes: &[(String, Vec<f64>, Vec<f64>)], name: &str| {
             mixes.iter().find(|hand| hand.0 == name).unwrap().1[0]
         };
@@ -68,14 +62,23 @@ fn the_hands_that_lose_least_fold_whatever_else_is_set() {
             fold(&several, strong),
             fold(&several, weak)
         );
-        for ((a, b), c) in several.iter().zip(&one).zip(&open) {
-            assert!(
-                (a.1[0] - b.1[0]).abs() < 1e-6 && (b.1[0] - c.1[0]).abs() < 1e-9,
-                "{board} {}: folds {} among several, {} alone",
-                a.0,
-                a.1[0],
-                b.1[0]
-            );
+        // By the solve's own EVs no two hands could swap what they do and lose less, whatever the mix: also where a raise is set to nothing.
+        for shares in [[0.5, 0.4, 0.1], [0.5, 0.5, 0.0], [0.6, 0.35, 0.05]] {
+            let hands = mixes(&handle, "bet 75", json!({"frequencies": shares}));
+            let cheapest = |from: usize, to: usize| {
+                let who = hands.iter().filter(|(_, mix, worth)| {
+                    mix[from] > 1e-3 && worth.iter().all(|x| x.is_finite())
+                });
+                who.map(|(_, _, worth)| worth[from] - worth[to])
+                    .fold(f64::INFINITY, f64::min)
+            };
+            for (x, y) in [(0, 1), (0, 2), (1, 2)] {
+                assert!(
+                    cheapest(x, y) + cheapest(y, x) > -0.01,
+                    "{board} {shares:?}: actions {x} and {y}, {}",
+                    cheapest(x, y) + cheapest(y, x)
+                );
+            }
         }
         close(&json!({"handle": handle})).unwrap();
     }

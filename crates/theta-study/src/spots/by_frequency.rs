@@ -1,17 +1,21 @@
 //! Which hands take an action when it is set to a share of the range: the one rule of a nodelock to frequencies (`postflop_lock`), whether one
 //! action's is set or several. The app shows what this gives (`preview`); it ranks nothing itself.
 //!
-//! 1. **Folds first**: the hands that lose least by a fold, against the best they could do instead; against a bet hardly ever made, against the
-//!    call (`call_value`). A hand that never folds is left out, and the others make up for it.
-//! 2. **Then the other actions**, among what is left: so that every action gets its share and the range gives up as little EV as it can.
+//! **The range gives up as little EV as it can for every action to have its share.** The fold is one action like the others; the actions that are
+//! not set are taken by whoever likes them best; a hand that never folds does not. Suit twins take the same.
 //!
-//! Until 2027-01-01 the app went through all actions at once, the largest gain over the next best one first. A strong hand whose call and raise are
-//! worth about the same gains little by either, so it came last, and got the fold: AsAc folded and KdTh called (21 of 35 rivers, usual bets).
+//! Against a bet hardly ever made the folds are given out before the rest, by what the call is worth (`call_value`): the EVs of the solve say
+//! little there.
+//!
+//! Why all at once: one action after the other goes wrong. By the largest gain over the next best, a hand whose call and raise are worth the same
+//! comes last and folds (AsAc). Folds first, a hand is held against a raise that is set to 0 %, and the one that could only call well folds.
 
 /// A hand of the decision.
 pub(super) struct Hand {
     /// Its place among the 1326.
     pub at: usize,
+    /// The place of the first of its suit twins (its own: it has none before it).
+    pub first_twin: usize,
     /// How much of it is in the range there.
     pub weight: f64,
     /// What each action is worth to it. None: no EV is known.
@@ -33,6 +37,9 @@ pub(super) struct Given {
 /// The worth of an action nobody has an EV for, where another one has: below any that there is.
 const WORTH_UNKNOWN: f64 = -1e12;
 
+/// The worth of a fold to a hand that never folds: below all others.
+const WORTH_NEVER: f64 = -1e13;
+
 /// Less than this share of the range is nothing.
 const NOTHING: f64 = 1e-12;
 
@@ -44,7 +51,6 @@ pub(super) fn give_out(
     fold: Option<usize>,
     rare_bet: bool,
 ) -> Vec<Given> {
-    let all: f64 = hands.iter().map(|hand| hand.weight.max(0.0)).sum();
     let mut asked = asked.to_vec();
     // (All but the fold are set: so is the fold.)
     if let Some(fold) = fold.filter(|&fold| {
@@ -55,18 +61,33 @@ pub(super) fn give_out(
     }) {
         asked[fold] = Some((1.0 - asked.iter().flatten().sum::<f64>()).max(0.0));
     }
-    let mut left: Vec<f64> = hands.iter().map(|hand| hand.weight.max(0.0)).collect();
-    let mut given: Vec<Vec<f64>> = vec![vec![0.0; asked.len()]; hands.len()];
-    if let Some((fold, share)) = fold.and_then(|fold| Some((fold, asked[fold]?))) {
-        let gain = |hand: &Hand| {
-            if rare_bet {
-                hand.call_over_fold.map_or(f64::NEG_INFINITY, |call| -call)
-            } else {
-                gain_of(&hand.worth, fold)
-            }
-        };
-        let gains: Vec<f64> = hands.iter().map(gain).collect();
-        let may: Vec<f64> = hands
+    // Suit twins are given out as one hand.
+    let mut firsts: Vec<usize> = hands.iter().map(|hand| hand.first_twin).collect();
+    firsts.sort_unstable();
+    firsts.dedup();
+    let of_twins = |hand: &Hand| firsts.partition_point(|&first| first < hand.first_twin);
+    let mut twins = Twins {
+        hand: vec![None; firsts.len()],
+        weight: vec![0.0; firsts.len()],
+    };
+    for hand in hands {
+        twins.hand[of_twins(hand)].get_or_insert(hand);
+        twins.weight[of_twins(hand)] += hand.weight.max(0.0);
+    }
+    let of_each: Vec<&Hand> = twins.hand.into_iter().flatten().collect();
+    let weight = twins.weight;
+    let all: f64 = weight.iter().sum();
+    let mut left = weight.clone();
+    let mut given = vec![vec![0.0; asked.len()]; of_each.len()];
+    let folds_first = fold
+        .filter(|_| rare_bet)
+        .and_then(|fold| Some((fold, asked[fold]?)));
+    if let Some((fold, share)) = folds_first {
+        let gains: Vec<f64> = of_each
+            .iter()
+            .map(|hand| hand.call_over_fold.map_or(f64::NEG_INFINITY, |call| -call))
+            .collect();
+        let may: Vec<f64> = of_each
             .iter()
             .zip(&left)
             .map(|(hand, &left)| if hand.never_folds { 0.0 } else { left })
@@ -79,68 +100,107 @@ pub(super) fn give_out(
             left[hand] -= amount;
         }
     }
-    share_out(hands, &asked, fold, all, &mut left, &mut given);
-    let part = |hand: usize, action: usize| {
-        if hands[hand].weight > 0.0 {
-            given[hand][action] / hands[hand].weight
+    let to_give: Vec<Option<f64>> = asked
+        .iter()
+        .enumerate()
+        .map(|(k, share)| {
+            share
+                .filter(|_| folds_first.is_none_or(|(fold, _)| fold != k))
+                .map(|share| share * all)
+        })
+        .collect();
+    let open: Vec<usize> = (0..asked.len())
+        .filter(|&action| asked[action].is_none())
+        .collect();
+    share_out(&of_each, &to_give, &open, fold, &mut left, &mut given);
+    let part = |hand: &Hand, action: usize| {
+        let twins = of_twins(hand);
+        if weight[twins] > 0.0 {
+            given[twins][action] / weight[twins]
         } else {
             0.0
         }
     };
-    (0..hands.len())
-        .map(|hand| Given {
-            hand,
-            taken: asked
-                .iter()
-                .enumerate()
-                .map(|(action, share)| share.map(|_| part(hand, action)))
-                .collect(),
+    let taken = |hand: &Hand| {
+        asked
+            .iter()
+            .enumerate()
+            .map(|(action, share)| share.map(|_| part(hand, action)))
+            .collect()
+    };
+    hands
+        .iter()
+        .enumerate()
+        .map(|(at, hand)| Given {
+            hand: at,
+            taken: taken(hand),
         })
         .collect()
 }
 
-/// Gives the actions beside the fold, which has its own, what they are to have of the hands' `left`.
+/// The hands of a range by their suit twins: the first of each, and how much there is of them together.
+struct Twins<'a> {
+    hand: Vec<Option<&'a Hand>>,
+    weight: Vec<f64>,
+}
+
+/// Gives each action what it is `to_give` of the hands' `left` (None: not set, or given out before). `open`: the actions that are not set.
 fn share_out(
-    hands: &[Hand],
-    asked: &[Option<f64>],
+    hands: &[&Hand],
+    to_give: &[Option<f64>],
+    open: &[usize],
     fold: Option<usize>,
-    all: f64,
     left: &mut [f64],
     given: &mut [Vec<f64>],
 ) {
-    let set = |action: usize| asked[action].filter(|_| Some(action) != fold);
+    let never = |hand: &Hand, action: usize| hand.never_folds && Some(action) == fold;
     let known = |action: usize| hands.iter().any(|hand| hand.worth[action].is_some());
+    let may_take = |action: usize, left: &[f64]| {
+        hands
+            .iter()
+            .zip(left)
+            .filter(|(hand, _)| !never(hand, action))
+            .map(|(_, left)| left)
+            .sum::<f64>()
+    };
     // An action nobody has an EV for says nothing of who would take it first: every hand takes it as often.
-    for (action, share) in (0..asked.len())
+    for (action, amount) in (0..to_give.len())
         .filter(|&action| !known(action))
-        .filter_map(|action| Some((action, set(action)?)))
+        .filter_map(|action| Some((action, to_give[action]?)))
     {
-        let part = (share * all / left.iter().sum::<f64>().max(NOTHING)).min(1.0);
-        for (hand, left) in left.iter_mut().enumerate() {
+        let part = (amount / may_take(action, left).max(NOTHING)).min(1.0);
+        for (hand, left) in left
+            .iter_mut()
+            .enumerate()
+            .filter(|(hand, _)| !never(hands[*hand], action))
+        {
             given[hand][action] = part * *left;
             *left -= part * *left;
         }
     }
-    let places: Vec<(usize, f64)> = (0..asked.len())
+    // (No more folds than there are hands that may.)
+    let places: Vec<(usize, f64)> = (0..to_give.len())
         .filter(|&action| known(action))
-        .filter_map(|action| Some((action, set(action)? * all)))
+        .filter_map(|action| Some((action, to_give[action]?.min(may_take(action, left)))))
         .collect();
     // The actions that are not set are one place more, worth the best of them. Without one it holds what the hands that never fold leave over,
     // which goes to the best action there is.
-    let open: Vec<usize> = (0..asked.len())
-        .filter(|&action| asked[action].is_none())
-        .collect();
-    let more: &[usize] = if open.is_empty() {
-        &places.iter().map(|place| place.0).collect::<Vec<_>>()
+    let more: Vec<usize> = if open.is_empty() {
+        places.iter().map(|place| place.0).collect()
     } else {
-        &open
+        open.to_vec()
     };
     let best = |hand: &Hand| {
-        let may = more
-            .iter()
-            .filter(|&&action| !(hand.never_folds && Some(action) == fold));
+        let may = more.iter().filter(|&&action| !never(hand, action));
         may.filter_map(|&action| Some((action, hand.worth[action]?)))
             .reduce(|x, y| if y.1 > x.1 { y } else { x })
+    };
+    let worth_of = |hand: &Hand, action: usize| {
+        if never(hand, action) {
+            WORTH_NEVER
+        } else {
+            hand.worth[action].unwrap_or(WORTH_UNKNOWN)
+        }
     };
     let worth: Vec<Vec<f64>> = hands
         .iter()
@@ -156,7 +216,7 @@ fn share_out(
             );
             places
                 .iter()
-                .map(|&(action, _)| hand.worth[action].unwrap_or(WORTH_UNKNOWN))
+                .map(|&(action, _)| worth_of(hand, action))
                 .chain([other])
                 .collect()
         })
@@ -168,7 +228,11 @@ fn share_out(
             left[hand] -= amount;
         }
         if open.is_empty() {
-            if let Some((action, _)) = best(&hands[hand]).or(places.first().copied()) {
+            let any = places
+                .iter()
+                .find(|place| !never(hands[hand], place.0))
+                .copied();
+            if let Some((action, _)) = best(hands[hand]).or(any) {
                 given[hand][action] += std::mem::take(&mut left[hand]);
             }
         }
@@ -297,21 +361,6 @@ fn cheapest_way(
     ends.min_by(|x, y| x.0.total_cmp(&y.0)).map(|(_, way)| way)
 }
 
-/// What an action is worth to a hand over its best other one; the least there is where it has no EV (a hand that meets nobody), so that it comes
-/// last. Never a NaN: a sort whose order contradicts itself panics.
-pub(super) fn gain_of(worth: &[Option<f64>], action: usize) -> f64 {
-    let of = |k: usize| worth.get(k).copied().flatten().filter(|x| x.is_finite());
-    let other = (0..worth.len())
-        .filter(|&k| k != action)
-        .filter_map(of)
-        .reduce(f64::max);
-    match (of(action), other) {
-        (Some(mine), Some(other)) => mine - other,
-        (Some(_), None) => f64::INFINITY,
-        (None, _) => f64::NEG_INFINITY,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +380,7 @@ mod tests {
     fn hand(at: usize, weight: f64, worth: &[Option<f64>]) -> Hand {
         Hand {
             at,
+            first_twin: at,
             weight,
             worth: worth.to_vec(),
             call_over_fold: None,
@@ -423,36 +473,90 @@ mod tests {
         );
     }
 
-    /// One number, and the same number among several that say the same: the same hands.
+    /// Calls too much and never raises: a hand is not held against the raise it is not to make. The first would raise and loses 20 by a call, the
+    /// second loses 1 by it: the second calls.
     #[test]
-    fn one_number_and_the_same_among_several_give_the_same_hands() {
+    fn a_hand_is_not_held_against_an_action_that_is_set_to_nothing() {
         let hands = [
-            known(0, 1.0, &[0.0, 8.0, 9.0]),
-            known(1, 1.0, &[0.0, 4.0, 6.0]),
+            known(0, 1.0, &[0.0, -20.0, 0.5]),
+            known(1, 1.0, &[0.0, -1.0, -40.0]),
         ];
-        let one = |action: usize, share: f64, hands: &[Hand], rare: bool| {
-            let asked: Vec<Option<f64>> = (0..3).map(|k| (k == action).then_some(share)).collect();
-            give_out(hands, &asked, Some(0), rare)
-                .iter()
-                .map(|given| given.taken[action].unwrap())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(one(1, 0.5, &hands, false), [1.0, 0.0]);
         assert_eq!(
-            mixes(&hands, &[0.0, 0.5, 0.5], Some(0)),
-            [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+            mixes(&hands, &[0.5, 0.5, 0.0], Some(0)),
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
         );
+    }
+
+    /// One number with the rest left to the hands, and the numbers that come of it all set: as little is given up.
+    #[test]
+    fn one_number_and_what_comes_of_it_all_set_lose_the_same() {
         let mut rng = Rng(7);
-        for _ in 0..50 {
+        for round in 0..60 {
             let hands = random(&mut rng, 40, 3);
-            for rare in [false, true] {
-                let several: Vec<f64> =
-                    give_out(&hands, &[Some(0.45), Some(0.35), Some(0.2)], Some(0), rare)
-                        .iter()
-                        .map(|given| given.taken[0].unwrap())
-                        .collect();
-                assert_eq!(one(0, 0.45, &hands, rare), several);
-            }
+            let set = round % 3;
+            let asked: Vec<Option<f64>> = (0..3).map(|k| (k == set).then_some(0.45)).collect();
+            let one: Vec<Vec<f64>> = give_out(&hands, &asked, Some(0), false)
+                .iter()
+                .map(|given| {
+                    let worth = |k: usize| hands[given.hand].worth[k].unwrap();
+                    let best = (0..3)
+                        .filter(|&k| k != set)
+                        .reduce(|x, y| if worth(y) > worth(x) { y } else { x })
+                        .unwrap();
+                    let taken = given.taken[set].unwrap();
+                    (0..3)
+                        .map(|k| {
+                            if k == set {
+                                taken
+                            } else if k == best {
+                                1.0 - taken
+                            } else {
+                                0.0
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            let all: f64 = hands.iter().map(|hand| hand.weight).sum();
+            let shares: Vec<Option<f64>> = (0..3)
+                .map(|k| {
+                    Some(
+                        hands
+                            .iter()
+                            .zip(&one)
+                            .map(|(hand, mix)| hand.weight * mix[k])
+                            .sum::<f64>()
+                            / all,
+                    )
+                })
+                .collect();
+            let several: Vec<Vec<f64>> = give_out(&hands, &shares, Some(0), false)
+                .into_iter()
+                .map(|given| given.taken.into_iter().map(Option::unwrap).collect())
+                .collect();
+            assert!(
+                (lost(&hands, &one) - lost(&hands, &several)).abs() < 1e-6,
+                "{} and {}",
+                lost(&hands, &one),
+                lost(&hands, &several)
+            );
+        }
+    }
+
+    /// Suit twins take the same, also the one on whom the number runs out.
+    #[test]
+    fn suit_twins_take_the_same() {
+        let mut hands = vec![
+            known(0, 1.0, &[0.0, 1.0, 0.0]),
+            known(1, 1.0, &[0.0, 5.0, 3.0]),
+            known(2, 1.0, &[0.0, 1.0, 0.0]),
+            known(3, 1.0, &[0.0, 9.0, 8.0]),
+        ];
+        hands[2].first_twin = 0;
+        for shares in [[0.25, 0.75, 0.0], [0.1, 0.5, 0.4]] {
+            let mixes = mixes(&hands, &shares, Some(0));
+            assert_eq!(mixes[0], mixes[2]);
+            assert_eq!(shares_taken(&hands, &mixes), shares);
         }
     }
 
@@ -465,6 +569,7 @@ mod tests {
                     (0..actions).map(|_| Some(number(1000) / 10.0)).collect();
                 Hand {
                     at,
+                    first_twin: at,
                     weight: 0.1 + number(10) / 10.0,
                     worth,
                     call_over_fold: Some(number(1000)),
@@ -597,18 +702,13 @@ mod tests {
         assert_eq!(mixes, [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
     }
 
-    /// Hands without an EV of the action come last, and the order never contradicts itself.
+    /// A hand without an EV of the action comes last.
     #[test]
     fn a_hand_without_an_ev_comes_last() {
-        assert_eq!(gain_of(&[Some(1.0), Some(3.0), None], 0), -2.0);
-        assert_eq!(gain_of(&[Some(1.0), None], 0), f64::INFINITY);
-        assert_eq!(gain_of(&[None, Some(1.0)], 0), f64::NEG_INFINITY);
-        assert_eq!(gain_of(&[Some(f64::NAN), Some(1.0)], 0), f64::NEG_INFINITY);
-        let hands = [
-            hand(0, 1.0, &[None, None, None]),
-            known(1, 1.0, &[0.0, 50.0, 1.0]),
-        ];
-        let bets = give_out(&hands, &[None, None, Some(0.5)], None, false);
-        assert_eq!([bets[0].taken[2], bets[1].taken[2]], [Some(0.0), Some(1.0)]);
+        for worth in [[None, None, None], [Some(0.0), Some(1.0), None]] {
+            let hands = [hand(0, 1.0, &worth), known(1, 1.0, &[0.0, 50.0, 1.0])];
+            let bets = give_out(&hands, &[None, None, Some(0.5)], None, false);
+            assert_eq!([bets[0].taken[2], bets[1].taken[2]], [Some(0.0), Some(1.0)]);
+        }
     }
 }

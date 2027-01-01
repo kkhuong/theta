@@ -100,7 +100,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const dealt = path.split(':').slice(2).some((t) => /^[2-9TJQKA][shdc]$/.test(t));
   const st = {
     mode: 'range', tab: 'range', scope: 'all', earlier: 'none', runouts: false,
-    simLocked: false, shares: current.slice(), pin: null, moved: false,
+    simLocked: false, shares: current.slice(), pin: null, moved: false, set: [],
     paint: deco.map((a, i) => (i === deco.length - 1 ? 1 : 0)),
     painted: new Map(), // key (class "AKs" or combo "AhKh") -> mix by action index
     inSim: new Set(), // combos the sim already holds nodelocked here (postflop_locks)
@@ -109,15 +109,28 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   // ---------- the mix each combo would play ----------
   let fill = null; // what the server would nodelock for the shares as set: { "AhKh": [share per action] }
+  let asked = 0; // the last one asked for counts
   let fillRead = Promise.resolve();
   const rangeFill = () => (st.mode === 'range' && st.moved ? fill : null);
-  const sharesAsked = () => inNodeOrder(deco, st.shares);
-  /** Asks for the hands of the shares as set; until they are there the grid shows the ones before. The last one asked for counts. */
+  /** The action moved last and a pinned one are set; the others are left to the hands (null), whose shares the answer says. */
+  const sharesAsked = () => inNodeOrder(deco, st.shares.map((x, i) => (st.set.includes(i) ? x : null)));
+  /** Asks for the hands of the shares as set; until they are there the grid shows the ones before. */
   function readFill() {
+    const mine = ++asked;
     if (!st.moved) { fill = null; return; }
-    const shares = st.shares;
-    fillRead = run('postflop_lock', { handle, line: path, frequencies: sharesAsked(), preview: true })
-      .then((r) => { if (st.shares === shares && dlg.open) { fill = r.strategy; draw(); } }, (e) => { if (dlg.open) right.prepend(problemEl(about('Nodelock', e), { small: true })); });
+    const current = () => mine === asked && dlg.open;
+    fillRead = run('postflop_lock', { handle, line: path, frequencies: sharesAsked(), preview: true }).then((r) => {
+      if (!current()) return;
+      fill = r.strategy;
+      const now = mean(live);
+      st.shares = st.shares.map((x, i) => (st.set.includes(i) ? x : now[deco[i].index]));
+      draw();
+    }, (e) => {
+      if (!current()) return;
+      fill = null; // (not the hands of other numbers)
+      draw();
+      right.prepend(problemEl(about('Nodelock', e), { small: true }));
+    });
   }
   function mixOf(x) {
     const p = st.painted.get(x.hand) || st.painted.get(classOf(x.hand));
@@ -144,7 +157,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   }
 
   // ---------- edits ----------
-  const snapshot = () => ({ painted: new Map(st.painted), shares: st.shares.slice(), moved: st.moved });
+  const snapshot = () => ({ painted: new Map(st.painted), shares: st.shares.slice(), moved: st.moved, set: st.set.slice() });
   const push = () => { st.hist.push(snapshot()); if (st.hist.length > 100) st.hist.shift(); };
   function undo() {
     const last = st.hist.pop();
@@ -169,7 +182,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const was = others.reduce((t, j) => t + s[j], 0);
     s[i] = v;
     for (const j of others) s[j] = was > 1e-9 ? (s[j] / was) * (room - v) : (room - v) / others.length;
-    st.shares = s; st.moved = true;
+    st.shares = s; st.moved = true; st.set = fixed != null ? [i, fixed] : [i];
     readFill();
     draw();
   }
@@ -246,7 +259,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const paintedN = [...byClass.keys()].filter((c) => byClass.get(c).some(isPainted)).length;
     const head = h('div', { class: 'row nl-head' }, tabs, h('span', { style: { flex: '1' } }),
       paintedN ? h('span', { class: 'small muted' }, `${paintedN} of ${byClass.size} hands nodelocked`) : null,
-      button('Nodelock all', async () => { await fillRead; push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
+      button('Nodelock all', async () => { await fillRead; if (st.mode === 'range' && st.moved && !fill) return; push(); for (const x of live) st.painted.set(x.hand, mixOf(x).slice()); st.mode = 'hands'; draw(); }, { kind: 'sm', title: 'Nodelock every hand at the mix shown here' }),
       button('Unlock all', () => { push(); st.painted.clear(); st.shares = current.slice(); st.moved = false; readFill(); draw(); }, { kind: 'sm', title: 'Remove every hand\'s nodelock here' }));
     let body;
     if (st.tab === 'range') body = grid();

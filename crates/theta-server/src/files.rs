@@ -48,7 +48,7 @@ pub fn set_workspace(dir: impl Into<PathBuf>) {
 }
 
 fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).filter(|p| p.is_dir())
+    theta_runtime::cache::home().filter(|p| p.is_dir())
 }
 
 /// `~/theta`: the root when `--root` names none.

@@ -1498,12 +1498,12 @@ impl Game {
     /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
     /// below answers for every card, as on the full tree, without expanding it.
     pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, Error> {
-        self.walk_path_filled(path, 0.0).map(|(there, _)| there)
+        self.walk_path_filled(path, 0.0, &[]).map(|(there, _)| there)
     }
 
-    /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), every hand
-    /// takes it more often, by as much as is missing. A nodelocked one never is: somebody set it. Also whether anything was missing.
-    pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32) -> Result<(PathNode<'_>, bool), Error> {
+    /// [`Self::walk_path`] with the last action filled up where it is hardly ever taken: under `at_least` of the time (a share), its hands take it
+    /// more often, all by as much, until it is. Those of `as_they_are` (by hand; past its end: no) do not. Also whether anything was filled.
+    pub(crate) fn walk_path_filled(&self, path: &str, at_least: f32, as_they_are: &[bool]) -> Result<(PathNode<'_>, bool), Error> {
         let tokens = crate::tree::path_tokens(path)?;
         let last = tokens.len().saturating_sub(1);
         let mut filled = false;
@@ -1526,11 +1526,11 @@ impl Game {
                     let mut avg = vec![0.0f32; a.actions.len() * n];
                     fast::average_of(a, n, &mut avg);
                     let took = |h: usize| avg[i * n + at(&perm, a.player, h)];
-                    let fills = at_least > 0.0 && step == last && !crate::locks::is_locked(a);
-                    let missing = if fills { missing_to(at_least, &reach[a.player], took) } else { 0.0 };
+                    let fills = |h: usize| !as_they_are.get(h).copied().unwrap_or(false);
+                    let missing = if at_least > 0.0 && step == last { missing_to(at_least, &reach[a.player], took, fills) } else { 0.0 };
                     filled |= missing > 0.0;
                     for (h, r) in reach[a.player].iter_mut().enumerate() {
-                        *r *= took(h) + missing;
+                        *r *= took(h) + if fills(h) { missing } else { 0.0 };
                     }
                     &a.children[i]
                 }
@@ -2341,12 +2341,12 @@ pub fn showdown_values(
     v
 }
 
-/// How much more often (a share of the time) every hand of `reach` has to take an action for the range to take it `at_least` of the time, where
-/// each takes it `took`. 0: it does.
-fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32) -> f32 {
-    let all: f64 = reach.iter().map(|&r| r as f64).sum();
-    let taking: f64 = reach.iter().enumerate().map(|(h, &r)| r as f64 * took(h) as f64).sum();
-    (at_least - (taking / all.max(f64::MIN_POSITIVE)) as f32).max(0.0)
+/// How much more often (a share of the time) each hand of `reach` that `fills` has to take an action for the whole range to take it `at_least` of
+/// the time, where each takes it `took`. 0: it does, or no hand fills.
+fn missing_to(at_least: f32, reach: &[f32], took: impl Fn(usize) -> f32, fills: impl Fn(usize) -> bool) -> f32 {
+    let sum = |part: &dyn Fn(usize) -> f32| reach.iter().enumerate().map(|(h, &r)| r as f64 * part(h) as f64).sum::<f64>();
+    let (all, taking, filling) = (sum(&|_| 1.0), sum(&took), sum(&|h| fills(h) as u8 as f32));
+    if filling <= 0.0 { 0.0 } else { ((at_least as f64 * all - taking) / filling).max(0.0) as f32 }
 }
 
 #[cfg(test)]

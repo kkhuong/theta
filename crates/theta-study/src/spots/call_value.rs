@@ -5,7 +5,9 @@
 //! iterations left behind, and no range at all: ranked against them, QsQh folded on Jh9h7h5s4s and AhTc called. There the hands go by what
 //! their call is worth, and this is different:
 //!
-//! - Only the bet faced counts, not what came before it, and not one that is nodelocked: somebody set that. Over two streets, a usual river bet after
+//! - A hand whose bet somebody nodelocked bets as it was set to: that range is meant. The others still fill up, and so does play that is only held
+//!   as solved (`earlier`).
+//! - Only the bet faced counts, not what came before it. Over two streets, a usual river bet after
 //!   an action hardly ever taken: filling the whole line mended 3 of 31 nodelocks by 1.3 % of the pot at most, moved 5 by up to 3.2 %, and two
 //!   solves agreed no better.
 //! - The betting range is filled up to [`BETS_AT_LEAST`]: every hand bets more often, by as much as is missing. A bet made that often is met by
@@ -16,7 +18,7 @@
 //! respect (results/lock_folds_2027-01-01, "Open").
 
 use super::action::{Action, Kind};
-use super::Spot;
+use super::{Spot, NUM_COMBOS};
 use theta_runtime::error::Error;
 
 /// How often the other player is taken to bet at least, a share of the time (0.01: 1 % of the time).
@@ -51,10 +53,15 @@ impl CallValue {
         let (Some(fold), Some(call)) = (place(Kind::Fold), place(Kind::Call)) else {
             return Ok(None);
         };
-        let Some((worth, _)) =
-            spot.engine
-                .node_best_response_filled(path, player, BETS_AT_LEAST, spot.threads)?
-        else {
+        let as_they_are = set_on_purpose(spot, path)?;
+        let filled = spot.engine.node_best_response_filled(
+            path,
+            player,
+            BETS_AT_LEAST,
+            &as_they_are,
+            spot.threads,
+        )?;
+        let Some((worth, _)) = filled else {
             return Ok(None);
         };
         Ok(Some(CallValue(
@@ -70,4 +77,25 @@ impl CallValue {
     pub(super) fn over_the_fold(&self, hand: usize) -> Option<f64> {
         self.0.get(hand).copied().filter(|worth| worth.is_finite())
     }
+}
+
+/// The hands (1326) of the other player whose play at the decision before `path`, where he made the bet faced, somebody nodelocked: not those
+/// that are only held as the solve had them, nor those a nodelock of other hands left so. Of a file's nodelock nobody knows which it named: all.
+fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
+    let before = path.rsplit_once(':').map_or(path, |(before, _)| before);
+    if spot.kept.held.iter().any(|held| held == before) {
+        return Ok(vec![false; NUM_COMBOS]);
+    }
+    let locked = spot.engine.lock_at(before)?;
+    let listed = spot.kept.locked.iter().any(|locked| locked == before);
+    if let Some(named) = spot.nodelocks.named.get(before).filter(|_| listed) {
+        return Ok(named.clone());
+    }
+    if let Some((_, hands)) = locked {
+        return Ok(hands);
+    }
+    Ok(vec![
+        listed || spot.engine.has_pios_lock(before)?;
+        NUM_COMBOS
+    ])
 }

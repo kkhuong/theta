@@ -88,7 +88,7 @@ fn all() -> String {
         let three = [&range("AA,77,AKs")[..], &range("KK,88,AQs")[..], &range("QQ,A5s,98s")[..]];
         let (ms, answer) = timed(1, || {
             let evs = realize3::solve_flop_evs3(board, 7.5, [20.0, 32.125, 14.0], &bets[0].1, three, 0.0, 3, 3, 4 << 30, &|| ()).unwrap();
-            format!("{evs:?}\n{}", realize3::estimate3(board, 7.5, [20.0, 32.125, 14.0], &bets[0].1, three).unwrap().0)
+            format!("{evs:?}\n{}", realize3::estimate3(board, 7.5, [20.0, 32.125, 14.0], &bets[0].1, three, 4 << 30).unwrap().0)
         });
         put(&format!("three players: {board}"), ms, None, answer);
     }
