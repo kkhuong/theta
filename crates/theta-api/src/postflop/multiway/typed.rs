@@ -256,7 +256,7 @@ pub(super) fn no_model(name: &str) -> String {
 
 impl Call {
     pub fn read(args: &Value) -> Result<Call, String> {
-        theta_runtime::words::part(args).map_err(|e| format!("invalid arguments: {e}"))
+        theta_runtime::words::arguments(args)
     }
 
     pub fn equity(&self) -> Result<EquityArgs, String> {

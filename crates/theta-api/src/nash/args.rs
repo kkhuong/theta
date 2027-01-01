@@ -363,9 +363,9 @@ pub struct NashArgs {
     pub(super) subtree: Option<SubtreeArgs>,
     #[serde(default)]
     pub(super) lock_reset: ResetArg,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::one")]
     pub(super) tree: TreeArgs,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::one")]
     pub(super) postflop: PostflopArgs,
     #[serde(default)]
     pub(super) locks: Vec<LockArgs>,
@@ -397,7 +397,7 @@ pub struct NashArgs {
     #[serde(default)]
     pub(super) steps: Vec<session::Step>,
     /// Enumerated engine: HRC's node plots, as data.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "theta_runtime::objects::list")]
     pub(super) plots: Vec<plots::PlotArgs>,
     /// Export a decision's range as HRC's range view does.
     #[serde(default)]

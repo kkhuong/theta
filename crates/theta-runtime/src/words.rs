@@ -21,6 +21,11 @@ pub fn part<T: DeserializeOwned>(v: &Value) -> Result<T, String> {
     read(v).map_err(|e| said(&place(v, &e, &|v| read(v).err()), &e))
 }
 
+/// The same of an operation's arguments.
+pub fn arguments<T: DeserializeOwned>(args: &Value) -> Result<T, String> {
+    part(args).map_err(crate::objects::invalid)
+}
+
 /// The same from the body of a request.
 pub fn body<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
     part(&serde_json::from_slice(bytes).map_err(|e| e.to_string())?)

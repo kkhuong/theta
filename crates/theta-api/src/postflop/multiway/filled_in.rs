@@ -73,7 +73,7 @@ pub(super) fn range_of(p: &Player, i: usize) -> Result<Vec<f32>, String> {
             Ok(Range::parse(t).map_err(refused)?.0)
         }
         Value::Object(v) if v.len() == 1 && v.contains_key("gtow") => {
-            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
+            let src: theta_study::gtow::Source = theta_runtime::objects::held(&v["gtow"]).map_err(|e| format!("range: gtow: {e}"))?;
             Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
         }
         _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
