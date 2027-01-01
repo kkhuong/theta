@@ -61,9 +61,9 @@ pub struct Output {
 }
 
 impl Output {
-    /// Whether the operation was told to stop, and this is what it had by then ([`say_stopped`]).
+    /// Whether the operation was told to stop, and this is what it had by then. (A solve says it in its `run`.)
     pub fn was_stopped(&self) -> bool {
-        self.json["cancelled"] == true
+        self.json["cancelled"] == true || self.json["run"]["cancelled"] == true
     }
 }
 
@@ -482,10 +482,8 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
 /// An operation that was told to stop says so in one place whatever it is: `"cancelled": true` in the answer itself (a solve has it in its `run`
 /// too), and a line of the text.
 fn say_stopped(out: &mut Output) {
-    let Some(answer) = out.json.as_object_mut() else { return };
-    let stopped = |v: Option<&Value>| v.is_some_and(|v| *v == true);
-    if stopped(answer.get("cancelled")) || stopped(answer.get("run").and_then(|run| run.get("cancelled"))) {
-        answer.insert("cancelled".into(), json!(true));
+    if out.was_stopped() {
+        out.json["cancelled"] = json!(true);
         out.text.push_str("\nstopped: this is what was done so far");
     }
 }
