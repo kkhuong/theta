@@ -292,7 +292,8 @@ fn names_and_places_give_one_order() {
         check_places(&by_place, dealt_in).unwrap();
         for i in 1..dealt_in {
             let (mut names, mut places) = (by_name.clone(), by_place.clone());
-            (names.swap(i - 1, i), places.swap(i - 1, i));
+            names.swap(i - 1, i);
+            places.swap(i - 1, i);
             assert!(
                 table.check_order(&names).is_err(),
                 "{dealt_in} dealt in, dead small blind {dead_sb}: {names:?}"
