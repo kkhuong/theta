@@ -12,7 +12,7 @@ on:
     # before the merge, the rest after; 2026-12-31: "whatever it takes to make the public test faster"): only the core jobs, the
     # suite on Linux x86_64, lint, theta-check and windows-first; the rest of Windows, macOS, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
     # main's push after the merge, once no train waits (job `landed`; and its failures are printed by every integrate.sh run). ci/full-*: a full-tier
-    # train (.github, Cargo files, goldens, fixtures, toolchain): every per-push job but Intel macOS; main's push after it repeats none. ci/page-*: a change to the app,
+    # train (.github, Cargo files, toolchain, goldens or fixtures that change with code): every per-push job but Intel macOS; main's push after it repeats none. ci/page-*: a change to the app,
     # its tests, docs and results only: the job page and lint (scripts/integrate.sh --ci-kind says which of the three a diff needs). ci/mem*: only
     # the memory measurement (job mem-xplat; `scripts/ci-branch.sh REF --name mem-NAME`), none of the per-push jobs.
     branches: [main, "ci/**"]
