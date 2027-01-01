@@ -1,6 +1,6 @@
 //! A long training of a deep hand ([`TableSpec::kept`]) for two to six players, kept as it goes.
 //!
-//!     cargo run --release -p theta-draw --example train_table -- OUT_FOLDER HOURS PLAYERS [THREADS]
+//!     cargo run --release -p theta-draw --example train_table -- OUT_FOLDER HOURS PLAYERS [THREADS] [BIG_BLINDS]
 //!
 //! Goes on with the training OUT_FOLDER holds, if there is one. Theta reads strategy.bin as `PLAYERSmax.bin` in the
 //! badugi folder of its cache.
@@ -19,7 +19,11 @@ fn main() -> Result<(), BlueprintError> {
     let [out, hours, players, rest @ ..] = &args[..] else { usage() };
     let (Ok(hours), Ok(players)) = (hours.parse::<f64>(), players.parse::<usize>()) else { usage() };
     let threads = rest.first().map_or_else(theta_runtime::resources::threads, |t| t.parse().unwrap_or_else(|_| usage()));
-    let spec = TableSpec::kept(players);
+    let spec = match rest.get(1).map(|b| b.parse()) {
+        None => TableSpec::kept(players),
+        Some(Ok(big_blinds)) => TableSpec::kept_with(players, big_blinds),
+        Some(Err(_)) => usage(),
+    };
     let out = PathBuf::from(out);
     std::fs::create_dir_all(&out).map_err(|e| BlueprintError::File(e.into()))?;
     let state = out.join("state.bin");
@@ -70,6 +74,6 @@ fn save(trainer: &TableTrainer, out: &Path) -> Result<(), BlueprintError> {
 }
 
 fn usage() -> ! {
-    eprintln!("train_table OUT_FOLDER HOURS PLAYERS [THREADS]");
+    eprintln!("train_table OUT_FOLDER HOURS PLAYERS [THREADS] [BIG_BLINDS]");
     std::process::exit(2);
 }

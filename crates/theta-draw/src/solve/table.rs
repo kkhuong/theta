@@ -158,6 +158,14 @@ impl TableSpec {
         if players == 2 { Self::heads_up() } else { Self::deep(players) }
     }
 
+    /// [`Self::kept`] with other stacks, in big blinds, everyone the same.
+    pub fn kept_with(players: usize, big_blinds: u32) -> Self {
+        let mut spec = Self::kept(players);
+        let chips = big_blinds * spec.setup.stakes.big_blind();
+        spec.setup.stacks.fill(chips);
+        spec
+    }
+
     /// The hand of a larger table: so deep that nobody is ever all in, which makes it that of
     /// every deeper stack too. Looked at as closely as memory and hours of training allow.
     pub fn deep(players: usize) -> Self {
@@ -1231,6 +1239,28 @@ mod tests {
                 let bytes = 1145 * (8 * actions + 2 * live);
                 eprintln!("{players}-max, two-way {two}, multiway {three}, {max_bets} bets, {stack} chips: {} views, {:.1} GB", seen.len(), bytes as f64 / 1e9);
             }
+        }
+    }
+
+    /// The same count for the hands that are kept, by stack.
+    #[test]
+    #[ignore = "minutes"]
+    fn how_many_views_by_stack() {
+        let players = set("PLAYERS", 2usize);
+        for stack in set("STACKS", "5 8 12 20 60".to_string()).split(' ').map(|x| x.parse().unwrap()) {
+            let spec = TableSpec::kept_with(players, stack);
+            let (mut seen, mut floats) = (std::collections::HashSet::new(), 0);
+            let mut left = vec![Hand::start(spec.setup.clone()).unwrap()];
+            while let Some(h) = left.pop() {
+                let Some(view) = View::of(&h, &spec) else { continue };
+                if !seen.insert(view) {
+                    continue;
+                }
+                let b = bets(&h, &spec);
+                floats += if view.draw { 2 } else { b.len() };
+                if view.draw { left.extend((0..=spec.max_draw).map(|c| after(&h, Act::Draw(c)))) } else { left.extend(b.into_iter().map(|b| after(&h, Act::Bet(b)))) }
+            }
+            eprintln!("{players}-max, {stack} big blinds: {} views, {:.1} GB", seen.len(), 1145.0 * (8 * floats + 2 * players * seen.len()) as f64 / 1e9);
         }
     }
 
