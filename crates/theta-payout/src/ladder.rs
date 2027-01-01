@@ -32,6 +32,9 @@
 //!
 //! **A lobby's ladder** ([`given`]): the prize of each place or range of places, as numbers. Reading the text of a lobby is the app's (`js/typed.js` `readLobby`).
 
+use serde::Deserialize;
+use theta_runtime::{err, error::Error};
+
 /// The owner's default share of the field paid (2026-12-17).
 pub const DEFAULT_PAID_SHARE: f64 = 0.125;
 /// WSOP events pay 15 % of the field.
@@ -127,6 +130,17 @@ pub fn standard(entries: usize, prize_pool: f64, paid_share: f64) -> Result<Vec<
     Ok(p)
 }
 
+/// The prize of a place, or of each place from `first` to `last`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Band {
+    pub first: usize,
+    /// None: `first` alone.
+    #[serde(default)]
+    pub last: Option<usize>,
+    pub prize: f64,
+}
+
 /// Runs of equal prizes from 1st down: (first place, last place, prize), 1-based.
 pub fn bands(payouts: &[f64]) -> Vec<(usize, usize, f64)> {
     let mut out: Vec<(usize, usize, f64)> = Vec::new();
@@ -141,27 +155,28 @@ pub fn bands(payouts: &[f64]) -> Vec<(usize, usize, f64)> {
 
 /// A lobby's ladder, as its lines say it: from place `first` to `last` the prize `prize` each, in any order. One prize per place, 1st first; the places run from 1
 /// without gaps or repeats, and no place pays more than the one above it.
-pub fn given(mut bands: Vec<(usize, usize, f64)>) -> Result<Vec<f64>, String> {
+pub fn given(mut bands: Vec<Band>) -> Result<Vec<f64>, Error> {
     if bands.is_empty() {
-        return Err("prizes: at least one place".into());
+        return Err(err!("prizes: at least one place"));
     }
-    bands.sort_by_key(|r| r.0);
+    bands.sort_by_key(|band| band.first);
     let mut out: Vec<f64> = Vec::new();
-    for (first, last, prize) in bands {
+    for Band { first, last, prize } in bands {
+        let last = last.unwrap_or(first);
         if first == 0 || last < first || last > MOST_ENTRIES {
-            return Err(format!("prizes: {first} to {last} are no places"));
+            return Err(err!("prizes: {first} to {last} are no places"));
         }
         if !(prize.is_finite() && prize >= 0.0) {
-            return Err(format!("prizes: place {first} needs a prize of 0 or more"));
+            return Err(err!("prizes: place {first} needs a prize of 0 or more"));
         }
         if first <= out.len() {
-            return Err(format!("place {first} appears twice"));
+            return Err(err!("place {first} appears twice"));
         }
         if first > out.len() + 1 {
-            return Err(format!("places {} to {} are missing", out.len() + 1, first - 1));
+            return Err(err!("places {} to {} are missing", out.len() + 1, first - 1));
         }
         if out.last().is_some_and(|above| prize > *above) {
-            return Err(format!("place {first} pays more than place {}", first - 1));
+            return Err(err!("place {first} pays more than place {}", first - 1));
         }
         out.extend(std::iter::repeat_n(prize, last + 1 - first));
     }
@@ -230,12 +245,14 @@ mod tests {
 
     #[test]
     fn a_lobbys_ladder_has_every_place_once() {
+        let given = |bands: Vec<(usize, usize, f64)>| given(bands.into_iter().map(|(first, last, prize)| Band { first, last: Some(last), prize }).collect());
+        assert_eq!(super::given(vec![Band { first: 1, last: None, prize: 7.0 }]).unwrap(), [7.0]);
         assert_eq!(given(vec![(10, 12, 40.0), (1, 1, 100.0), (2, 9, 50.0)]).unwrap(), [vec![100.0], vec![50.0; 8], vec![40.0; 3]].concat());
         for (bands, why) in [
             (vec![], "at least one"), (vec![(1, 1, 100.0), (3, 3, 50.0)], "missing"), (vec![(1, 2, 100.0), (2, 2, 50.0)], "twice"), (vec![(2, 1, 5.0)], "no places"), (vec![(0, 1, 5.0)], "no places"),
             (vec![(1, 1, f64::NAN)], "needs a prize"), (vec![(1, 1, 50.0), (2, 2, 60.0)], "pays more"),
         ] {
-            assert!(given(bands).unwrap_err().contains(why), "{why}");
+            assert!(given(bands).unwrap_err().to_string().contains(why), "{why}");
         }
     }
 }

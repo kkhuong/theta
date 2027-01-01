@@ -6,21 +6,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_payout::ladder;
 
-/// The prize of a place, or of each place from `first` to `last`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Band {
-    first: usize,
-    #[serde(default)]
-    last: Option<usize>,
-    prize: f64,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PayoutLadderArgs {
     #[serde(default)]
-    prizes: Option<Vec<Band>>,
+    prizes: Option<Vec<ladder::Band>>,
     #[serde(default)]
     entries: Option<u64>,
     #[serde(default)]
@@ -53,7 +43,7 @@ pub fn schema() -> Value {
 
 pub fn run(a: PayoutLadderArgs) -> Result<Output, String> {
     let (payouts, source, share) = match &a.prizes {
-        Some(bands) => (ladder::given(bands.iter().map(|b| (b.first, b.last.unwrap_or(b.first), b.prize)).collect())?, "lobby", None),
+        Some(bands) => (ladder::given(bands.clone())?, "lobby", None),
         None => {
             let entries = a.entries.ok_or("missing field `prizes` (the lobby's, by place), or `entries` and `prize_pool` for a standard ladder")?;
             let pool = a.prize_pool.ok_or("missing field `prize_pool`: a standard ladder needs it")?;

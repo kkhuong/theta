@@ -4,6 +4,7 @@
 
 use crate::{jdate, jtext, Event, Hand};
 use serde_json::{json, Value};
+use theta_runtime::error::Error;
 use theta_preflop::betting::{ActionKind, AnteType};
 use theta_preflop::hands::class_name;
 
@@ -161,8 +162,8 @@ pub fn summary(h: &Hand) -> String {
 }
 
 /// Why a text has no hand in it, for a feature that needs one.
-pub fn nothing_read(text: &str) -> String {
-    theta_runtime::fault::said::no_hands(crate::cash_hands(text) > 0).text("no hand could be read from the text")
+pub fn nothing_read(text: &str) -> Error {
+    theta_runtime::fault::said::no_hands(crate::cash_hands(text) > 0).error("no hand could be read from the text")
 }
 
 /// The hand-history text of a request: `text` itself, or the contents of the file `path`.

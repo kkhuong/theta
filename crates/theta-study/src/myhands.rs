@@ -262,7 +262,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // Graded postflop hands solved with the folded players' cards (""), and without, by reason.
     let mut bunched: BTreeMap<&'static str, usize> = BTreeMap::new();
     if hands.is_empty() {
-        return Err(theta_history::view::nothing_read(&text));
+        return Err(theta_history::view::nothing_read(&text).into());
     }
     // A hand read twice (the same file dropped twice, or a newer export of the same tables) is kept once
     // (after GTOpen 1.46.0): the first copy stays, so no flop is solved twice.
