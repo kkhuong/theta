@@ -125,6 +125,9 @@ new in turn, the quickest of 15 runs (a second look at the same program moves by
 What does not serve both is how a hand enters. By whole rows, as three players with many hands want it, four players with few hands were 4 to 12 % slower: a question had to look in both
 directions, and with few hands a row is longer than the list. By whichever is shorter: up to 6 % slower. So the table has both, chosen when it is compiled. Four players stay in f64: no digit is lost.
 
+Tried for three players and dropped: four of the traverser's hands read side by side, as four players do (11 spots, 11 runs each: -1.6 to +3.0 %, no gain). Only the rows that were written are
+cleared already.
+
 ### Few deals
 
 Under ICM and bounties, ends with few ways to give everybody a hand are gone through deal by deal. The limit, seconds for 100 iterations of an ICM river on one thread, by hands a player
