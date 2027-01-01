@@ -27,7 +27,7 @@ import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './proble
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
-import { openTrainer, postflopDeal } from './trainer.js';
+import { openTrainer, postflopDeal, worthOf } from './trainer.js';
 import { openReport, reportHooks } from './report.js';
 import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, autosave } from './files.js';
@@ -35,7 +35,7 @@ import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
-import { playAsModelSection } from './models.js';
+import { playAsModelSection, playedModelNote } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { fillByEv, filledShares, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
@@ -64,7 +64,7 @@ import { postflopSims } from './simspost.js';
 import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, defaultMaxIterations } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
-import { fileHolds, solveSays } from './usedmodel.js';
+import { fileHolds, solveSays, solvedOverFile } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -266,8 +266,8 @@ export function postflopPage() {
     try {
       const r = await runJob('postflop_solve', { ...args, estimate_only: true }).promise;
       const e = r.estimate || {};
-      const range = Array.isArray(e.est_seconds_range) ? ` (${fmtSec(e.est_seconds_range[0])}–${fmtSec(e.est_seconds_range[1])})` : '';
-      estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
+      const range = Array.isArray(e.est_seconds_range) ? ` (${fmt.time(e.est_seconds_range[0])}–${fmt.time(e.est_seconds_range[1])})` : '';
+      estEl.textContent = `About ${fmt.time(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (err) {
       estEl.hidden = true;
       showProblem(formErr, err, formBody);
@@ -422,7 +422,7 @@ export function postflopPage() {
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
     if (!n?.results) return;
-    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solveInfo;
+    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solvedOverFile(solveInfo);
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
     const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
     const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
@@ -532,7 +532,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, `Fast pack ${name}…`);
-    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmtSec((Date.now() - started) / 1000)}`); });
+    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmt.time((Date.now() - started) / 1000)}`); });
     try {
       const r = await job.promise;
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
@@ -554,8 +554,8 @@ export function postflopPage() {
     let t = p.status || '';
     if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
-    t += `, ${fmtSec(elapsed)}`;
-    if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (est?.est_seconds) t += ` of ~${fmt.time(est.est_seconds)}`;
     if (est?.memory_bytes) t += `, ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
@@ -569,7 +569,7 @@ export function postflopPage() {
     pb.set(frac, t);
     const mini = progressBar();
     mini.set(frac, '');
-    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmtSec(elapsed)}`), mini.el);
+    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed)}`), mini.el);
   }
   let startPct = null;
 
@@ -648,6 +648,7 @@ export function postflopPage() {
         used: () => showUsed(solveInfo, solveInfo?.spot || store.get('postflop.solvedArgs', null)),
       });
       reports = reportsFor(sims, { pos, info, model });
+      sims.below = () => playedModelNote(asModel);
       sims.solveTick = solveTick;
       simsHandle = handle;
       clear(simHost, sims.el);
@@ -1036,7 +1037,7 @@ export function postflopPage() {
     solveTick++;
     lockCompare = null;
     locks.reset();
-    locks.refresh();
+    readLocks();
     const n = await run('postflop_node', { handle, line: 'r:0' });
     solveInfo = { ...n.results, board: n.board };
     history.length = 0;
@@ -1089,7 +1090,6 @@ export function postflopPage() {
     job = runJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       const r = await job.promise;
-      if (from_start) delete solveInfo.file_info;
       await solvedAgain(r);
       lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
@@ -1107,6 +1107,25 @@ export function postflopPage() {
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
     job = runJob(op, { ...again(), ...args }, (p) => progress(p, started));
     try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
+  }
+
+  const asModel = {
+    handle: () => handle, model: () => locks.model, toStudy: () => !!noLock(), busy: () => !!job, runJobFn: runModel,
+    onDone: async () => {
+      solveTick++;
+      locks.solved();
+      await locks.refresh();
+      await go(path);
+      if (!simHost.hidden) showSims(store.get('postflop.simPath', 'r:0'));
+    },
+  };
+
+  /** Reads the nodelocks of a spot just opened. The page may be there before them: a player model that is on is said on it. */
+  async function readLocks() {
+    await locks.refresh();
+    if (!locks.model) return;
+    if (!simHost.hidden) showSims(store.get('postflop.simPath', 'r:0'));
+    else if (node) draw();
   }
 
   async function runTrust(level) {
@@ -1216,8 +1235,8 @@ export function postflopPage() {
     }
     parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here', helpLink('eqr')), rangesRow));
     if (deco) parts.push(lockSection(deco));
-    if (deco && handle) parts.push(playAsModelSection({ handle: () => handle, busy: () => !!job, runJobFn: (op, args) => runModel(op, args), onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(path); } }));
-    if (deco && locks.count) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
+    if (deco && handle) parts.push(playAsModelSection(asModel));
+    if (deco && locks.canTrust) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
     if (solveInfo) {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
@@ -1233,7 +1252,7 @@ export function postflopPage() {
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
     }
-    clear(sideBody, parts);
+    clear(sideBody, playedModelNote(asModel), parts);
   }
 
   /** A range's EV · EQ · EQR line (postflop_node's players.*.values; EQR only at a decision). */
@@ -1453,7 +1472,7 @@ export function postflopPage() {
     const target = await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree' });
     if (!target) return;
     try {
-      const r = await run('postflop_save', { handle, save: target.path, ...(target.precision ? { precision: target.precision } : {}) });
+      const r = await run('postflop_save', { handle, save: target.path, overwrite: target.overwrite, ...(target.precision ? { precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
@@ -1504,7 +1523,7 @@ export function postflopPage() {
       stale.clear();
       solveTick++;
       locks.reset();
-      locks.refresh();
+      readLocks();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
       treeFile = /\.theta$/i.test(path) && !study ? path : null;
       treeAuto = null;
@@ -1539,7 +1558,7 @@ export function postflopPage() {
     if (!kept) throw new Error('another spot');
     solveInfo = { ...kept, ...n.results, board: n.board };
     if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
-    locks.refresh();
+    readLocks();
     await go(p);
   }
   /** The switch "bb / Chips": what is on screen of the open spot follows it. (A solve that runs is shown in it when it is there.) */
@@ -1559,7 +1578,7 @@ export function postflopPage() {
   async function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);
@@ -1628,7 +1647,7 @@ export function postflopPage() {
     const h0 = handle;
     if (!h0 || !desktop.isDesktop()) return;
     const board = String(solveInfo?.board || f.board || '').replace(/\s+/g, '');
-    const p = await autosave({ kind: 'postflop', name: `Postflop ${board}`.trim(), path: treeAuto, write: (path) => run('postflop_save', { handle: h0, save: path }) });
+    const p = await autosave({ kind: 'postflop', name: `Postflop ${board}`.trim(), path: treeAuto, write: (path) => run('postflop_save', { handle: h0, save: path, overwrite: true }) });
     if (!p || handle !== h0) return;
     treeAuto = p;
     if (!treeFile) treeFile = p;
@@ -1639,7 +1658,7 @@ export function postflopPage() {
     if (!handle || job) { await saveTree(); return; }
     if (!treeFile) { await saveTree(); return; }
     try {
-      await run('postflop_save', { handle, save: treeFile });
+      await run('postflop_save', { handle, save: treeFile, overwrite: true });
       recent.add({ path: treeFile, kind: 'postflop', format: 'theta' });
       markTree(false);
       toast(`Saved ${treeFile}`);
@@ -1811,4 +1830,3 @@ export async function treeMemory(request) {
 }
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
-function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }

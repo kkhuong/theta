@@ -773,11 +773,8 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
     if let Some(v) = &a.action {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
-        let mut evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
-        // An action the solve never plays has no EV of its own: a mistake was graded "close", at no loss (until 2026-12-26).
-        if evs.iter().any(|x| x.is_nan()) {
-            evs = crate::spots::best_values(&d.handle, &n.path, &combo_name(i))?;
-        }
+        let own: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        let evs = crate::spots::values_of_hand(&d.handle, &n.path, &combo_name(i), &own, &n.actions)?;
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
         let fixed = n.locked || crate::spots::as_model::player(&d.handle) == Some(p);

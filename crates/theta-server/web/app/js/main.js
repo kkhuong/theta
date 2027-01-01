@@ -10,6 +10,7 @@ import { settings } from './settings.js';
 import * as solver from './solve.js';
 import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 import * as desktop from './desktop.js';
+import { pausedPageText } from './paused.js';
 import { brand as product, wordmark } from './brand.js';
 import { clearLeftBehind } from './api.js';
 
@@ -31,15 +32,21 @@ const PAGES = {
   help: { title: 'Help', load: () => import('./help.js').then((m) => m.helpPage()) },
 };
 
-// The top bar's sections (the redesign: Sims, Play, Practice, Review, Tools): each opens its first page; a section of
-// several pages shows them beside the bar's breadcrumb. Preflop and Postflop are reached from the Sims home.
-const SECTIONS = [
-  ['sims', 'Sims', ''],
-  ['play', 'Play', 'play'],
-  ['practice', 'Practice', 'practice'],
-  ['review', 'Review', 'hands'],
-  ['tools', 'Tools', 'tools'],
+/** The pages on offer, as [address, page]: all but the paused ones (paused.js), which only a saved link still finds. */
+const offeredPages = () => Object.entries(PAGES).filter(([id]) => !pausedPageText(id));
+
+// The top bar's sections (the redesign: Sims, Play, Practice, Review, Tools): each opens its first page on offer, and is left out
+// without one; a section of several pages shows them beside the bar's breadcrumb. Preflop and Postflop are reached from the Sims home.
+const ALL_SECTIONS = [
+  ['sims', 'Sims'],
+  ['play', 'Play'],
+  ['practice', 'Practice'],
+  ['review', 'Review'],
+  ['tools', 'Tools'],
 ];
+const firstPageOf = (section) => offeredPages().find(([, p]) => p.section === section)?.[0];
+/** [section, its name, its first page]. */
+const SECTIONS = ALL_SECTIONS.map(([id, label]) => [id, label, firstPageOf(id)]).filter(([, , first]) => first !== undefined);
 
 // ---------- one light theme ----------
 
@@ -52,7 +59,7 @@ try { localStorage.removeItem('pie.pref.theme'); } catch { /* storage refused */
 const nav = h('nav', { class: 'nav', 'aria-label': 'Main' });
 const links = {};
 for (const [id, label, first] of SECTIONS) {
-  const keys = Object.values(PAGES).filter((p) => p.section === id && p.key).map((p) => `${p.title} ${p.key.toUpperCase()}`);
+  const keys = offeredPages().filter(([, p]) => p.section === id && p.key).map(([, p]) => `${p.title} ${p.key.toUpperCase()}`);
   links[id] = h('a', { href: `#/${first}`, title: keys.length ? `${label}: ${keys.join(', ')}` : label }, label);
   nav.append(links[id]);
 }
@@ -70,7 +77,7 @@ export function setCrumbs(...steps) {
 function drawCrumbs() {
   const page = PAGES[routeId ?? ''] || PAGES[''];
   const sec = SECTIONS.find(([id]) => id === page.section);
-  const siblings = Object.entries(PAGES).filter(([, p]) => p.section && p.section === page.section);
+  const siblings = offeredPages().filter(([, p]) => p.section && p.section === page.section);
   if (!sec) { clear(crumbEl, h('span', { class: 'bc-here', 'aria-current': 'page', title: page.title }, page.title)); return; }
   crumbEl.classList.toggle('bc-tabs', page.section !== 'sims' && siblings.length > 1);
   if (page.section !== 'sims' && siblings.length > 1) {
@@ -152,6 +159,9 @@ setInterval(async () => {
 
 // ---------- router ----------
 
+/** What a saved link to a paused page opens. */
+const pausedPage = (title, text) => ({ el: h('div', { class: 'empty' }, h('h2', null, title), h('p', null, text), h('a', { class: 'btn', href: '#/' }, 'Back to Sims')) });
+
 let current = null;
 let routeId = null;
 async function route() {
@@ -167,7 +177,8 @@ async function route() {
   document.title = page ? `${PAGES[page].title} - theta` : 'theta';
   clear(main, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'Loading…')));
   try {
-    const p = await PAGES[page].load();
+    const paused = pausedPageText(page);
+    const p = paused ? pausedPage(PAGES[page].title, paused) : await PAGES[page].load();
     if (routeId !== page) { p.dispose?.(); return; }
     current = p;
     desktop.setFileActions(p.fileActions || null);
@@ -190,7 +201,7 @@ document.addEventListener('keydown', (e) => {
   if (current?.onKey?.(e)) { e.preventDefault(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
   const k = e.key.toLowerCase();
-  const page = Object.entries(PAGES).find(([, p]) => p.key === k && !e.shiftKey);
+  const page = offeredPages().find(([, p]) => p.key === k && !e.shiftKey);
   if (page) { location.hash = `#/${page[0]}`; e.preventDefault(); return; }
   if (e.key === '?') { shortcuts(); e.preventDefault(); }
 });
@@ -205,8 +216,15 @@ export const SHORTCUTS = [
   ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘/Ctrl + Z', 'Undo'], ['⇧ + ⌘/Ctrl + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
 ];
 
+/** The shortcuts of what is on offer: without the keys that open a paused page, and without the group of its own keys. */
+export function offeredShortcuts() {
+  const paused = Object.entries(PAGES).filter(([id]) => pausedPageText(id)).map(([, p]) => p);
+  return SHORTCUTS.filter(([group]) => !paused.some((p) => p.title === group))
+    .map(([group, keys]) => [group, group === 'Everywhere' ? keys.filter(([k]) => !paused.some((p) => p.key?.toUpperCase() === k)) : keys]);
+}
+
 function shortcuts() {
-  const body = SHORTCUTS.map(([group, keys]) => [
+  const body = offeredShortcuts().map(([group, keys]) => [
     h('h3', { class: 'sec-t' }, group),
     h('div', { class: 'keys' }, keys.map(([k, d]) => [h('span', null, ...k.split(' ').map((x) => (x === '+' || x === '–' || x === '/' ? ` ${x} ` : h('kbd', null, x)))), h('span', null, d)])),
   ]);

@@ -50,7 +50,7 @@ impl Pace {
         let every = asked.check_every.filter(|n| *n > 0).map(Every::Iterations);
         let timing = asked.check_timing.or(file.map(|p| p.check_timing));
         Ok(Pace {
-            check_every: every.or(file.map(|p| p.check_every)).unwrap_or(Every::Growing { part_of_those_done: 0.25, least: 10, most: 50 }),
+            check_every: every.or(file.map(|p| p.check_every)).unwrap_or(Every::Growing { part_of_those_done: 0.25, least: 10, most: theta_postflop::settle::MOST_BETWEEN_CHECKS }),
             check_timing: timing.unwrap_or_else(|| theta_runtime::environment::CHECK_TIMING.or(CheckTiming::Predict)),
             spike_guard: guard.on,
             spike_grace: guard.grace,
@@ -60,5 +60,24 @@ impl Pace {
     /// Of a file that opened in another storage than it was solved in: its answer may be a last iterate where it was none, and the guard is that storage's.
     pub fn in_another_storage(self, last_iterate: bool) -> Result<Pace, String> {
         Ok(Pace { spike_guard: Pace::of(&RunLimits::default(), None, last_iterate)?.spike_guard, ..self })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With the default pace the iterations between two checks are one command of a GPU (`gpu_need::MOST_IN_A_COMMAND`) and the spacing theta-postflop
+    /// plans checks by.
+    #[test]
+    fn the_default_pace_is_one_command_between_checks() {
+        for last_iterate in [false, true] {
+            let pace = Pace::of(&RunLimits::default(), None, last_iterate).unwrap();
+            for done in 0..2000 {
+                let next = pace.check_every.after(done);
+                assert!(next <= theta_postflop::gpu_need::MOST_IN_A_COMMAND as u64, "after {done}: {next}");
+                assert_eq!(next, theta_postflop::settle::spacing(done), "after {done}");
+            }
+        }
     }
 }

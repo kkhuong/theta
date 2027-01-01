@@ -575,8 +575,8 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     return error(400, e);
                 }
             }
-            if given_path && target.exists() && !overwrite {
-                return error(409, format!("{} exists already", target.display()));
+            if let Err(e) = theta_runtime::files::ask_before(&target, overwrite || !given_path, "path") {
+                return error(409, e);
             }
             match std::fs::write(&target, body) {
                 Ok(()) => Answer::Json(200, json!({"path": text(&target), "size": body.len()})),

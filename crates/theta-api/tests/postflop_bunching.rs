@@ -173,7 +173,8 @@ fn a_node_shows_the_solves_own_evs() {
 }
 
 /// WHY's gain of a hand is the difference of the two actions' EVs as the node shows them, and its parts add up to it: every
-/// method, before a bet and facing one, on a turn (rivers still to come).
+/// method, before a bet and facing one, on a turn (rivers still to come). With marginal weights a hand whose own later play is worse than the best by more
+/// than 0.2 % of the pot plays on by the best (`postflop_exploit`'s values).
 #[test]
 fn whys_gains_are_the_nodes_ev_differences() {
     for method in ["marginal", "separable", "exact"] {
@@ -187,14 +188,24 @@ fn whys_gains_are_the_nodes_ev_differences() {
             assert!(why["base"]["solved"] == true && why["target"]["solved"] == true, "{} {}", why["base"], why["target"]);
             let (base, target) = (why["base"]["index"].as_u64().unwrap() as usize, why["target"]["index"].as_u64().unwrap() as usize);
             let shown: std::collections::HashMap<&str, &Value> = node["hands"].as_array().unwrap().iter().map(|h| (h["hand"].as_str().unwrap(), &h["action_ev"])).collect();
+            let best = call("postflop_exploit", json!({"handle": "why-evs", "line": line, "hands": true}));
+            let by_best: std::collections::HashMap<&str, &Value> = best["hands"].as_array().unwrap().iter().map(|h| (h["hand"].as_str().unwrap(), &h["values"])).collect();
+            let plays_well = 0.002 * 550.0;
             let hands = why["hands"].as_array().unwrap();
+            let mut played_best = 0;
             assert!(hands.len() > 20, "{method} {line}: {} hands", hands.len());
             for h in hands {
                 let ev = shown[h["hand"].as_str().unwrap()];
                 let (gain, parts) = (f(&h["gain"]), h["parts"].as_object().unwrap().values().map(f).sum::<f64>());
-                assert!((gain - (f(&ev[target]) - f(&ev[base]))).abs() < 5e-3, "{method} {line} {}: gain {gain}, the node's EVs {ev}", h["hand"]);
+                let values = by_best[h["hand"].as_str().unwrap()];
+                let over = |of: &Value| f(&of[target]) - f(&of[base]);
+                let plays_best = method == "marginal" && [base, target].iter().any(|&k| f(&values[k]) - f(&ev[k]) > 0.99 * plays_well);
+                let (want, within) = if plays_best { (over(values), plays_well) } else { (over(ev), 5e-3) };
+                played_best += usize::from(plays_best);
+                assert!((gain - want).abs() < within + 5e-3, "{method} {line} {}: gain {gain}, the node's EVs {ev}, by the best play {values}", h["hand"]);
                 assert!((gain - parts).abs() < 5e-3, "{method} {line} {}: gain {gain}, parts {parts}", h["hand"]);
             }
+            assert!(played_best < hands.len(), "{method} {line}: no hand was held against the node's own EVs");
         }
         call("postflop_close", json!({"handle": "why-evs"}));
     }

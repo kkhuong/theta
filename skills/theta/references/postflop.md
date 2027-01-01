@@ -104,7 +104,7 @@ curl -s $api/postflop_close -d '{"handle": "read"}' > /dev/null
 - `action_ev` is `null` for an action nobody takes any more.
 - Tell theory first, then the answer to the leak, then how sure the read has to be: with half the leak, is it still right?
 - "What if he folds 60 %?" with a bluff: the arithmetic (SKILL.md) answers it, compared with what checking earns. Solve only if the player gives a board, or show it on an example you call one.
-- A whole type of player: `postflop_play_as_model`. How far to trust a read: `postflop_trust`.
+- A whole type of player: `postflop_play_as_model` (player models are paused and have known faults). How far to trust a read: `postflop_trust`.
 
 ## Three players
 

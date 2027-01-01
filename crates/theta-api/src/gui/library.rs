@@ -222,7 +222,7 @@ fn act<F: Folder>(root: &mut F, a: &LibraryArgs, structures: bool, new_item: &dy
             let name = if structures && !gathered { None } else { a.name.as_deref().or(gathered.then_some("Custom Folder")) };
             let folder = organize::export(root, &items, name, structures && !gathered)?;
             let file = if structures && !to.ends_with(".json") { format!("{to}.json") } else { to.to_string() };
-            theta_runtime::files::ask_before(file.as_ref(), a.overwrite)?;
+            theta_runtime::files::ask_before(file.as_ref(), a.overwrite, "to")?;
             theta_runtime::files::write_over(file.as_ref(), folder.text()).map_err(|e| format!("{file}: {e}"))?;
             done.changed = false;
             done.note = format!("{} {} were successfully exported to:\n{file}", folder.count(), if structures { "structures" } else { "ranges" });

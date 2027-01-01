@@ -606,8 +606,8 @@ pub fn bad_request() -> Fault {
 }
 
 /// A file that would be written over without a word.
-pub fn file_there() -> Fault {
-    say(Code::FileThere, "There is a file of that name already.", "Choose another name, or say that it is to be replaced.")
+pub fn file_there(path: &str) -> Fault {
+    say(Code::FileThere, format!("{} exists already.", name_of(path)), "Choose another name, or say that it is to be replaced.")
 }
 
 /// A value outside what its field takes. `name`: the field's, `what`: "must be at least 0, not -1" (for a person without what was given, which can be code).
@@ -700,7 +700,7 @@ mod tests {
             stopped(),
             bad_request(),
             broke_down(),
-            file_there(),
+            file_there("b.theta"),
             value("max_iterations", "must be at least 0, not -1"),
             internal(),
         ];
