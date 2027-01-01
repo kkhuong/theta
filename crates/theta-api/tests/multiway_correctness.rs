@@ -605,7 +605,7 @@ fn lock_check_equals_no_bets() {
     assert_eq!(a["nodes"][0]["frequencies"][0].as_f64().unwrap(), 1.0);
     // Partial lock: only KK checks; the rest learns. Then unlocked at iteration 100.
     let mut v = base(false);
-    v["players"][0].as_object_mut().unwrap().remove("bets");
+    v["bets"].as_object_mut().unwrap().remove("BB");
     v["locks"] = json!([{"line": "", "player": "BB", "strategy": {"x": "KK"}, "until_iteration": 100}]);
     v["detail_depth"] = json!(1);
     let c = theta_api::postflop::multiway::solve(v.clone()).unwrap();
