@@ -769,23 +769,6 @@ pub fn build_16bit<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-#[cfg(test)]
-mod build_settings {
-    use super::*;
-
-    /// A build that panics leaves the settings of the thread as they were.
-    #[test]
-    fn a_build_that_panics_leaves_no_setting_behind() {
-        let fails = |build: fn(fn())| assert!(std::panic::catch_unwind(|| build(|| panic!("the build fails"))).is_err());
-        fails(build_without_sums);
-        fails(build_compact);
-        fails(|f| build_compact_with(CompactLevers::ON, f));
-        fails(build_16bit);
-        let left = (NO_SUMS.get(), COMPACT.get(), compact_levers(), SIXTEEN.get());
-        assert_eq!(left, (false, false, CompactLevers::OFF, false));
-    }
-}
-
 /// The hands of one player that a compact river decision's row leaves out (2026-12-19,
 /// results/compact_river_2026-12-19): those holding a card dealt after the root (the turn or river card; the hand
 /// lists already leave out the root board's). They never reach the decision (their reach is 0 below the deal), so
@@ -2774,6 +2757,23 @@ pub fn describe(n: &Node) -> String {
             if *folder == OOP { "OOP" } else { "IP" }
         ),
         Node::Showdown { .. } => "END_NODE showdown".into(),
+    }
+}
+
+#[cfg(test)]
+mod build_settings {
+    use super::*;
+
+    /// A build that panics leaves the settings of the thread as they were.
+    #[test]
+    fn a_build_that_panics_leaves_no_setting_behind() {
+        let fails = |build: fn(fn())| assert!(std::panic::catch_unwind(|| build(|| panic!("the build fails"))).is_err());
+        fails(build_without_sums);
+        fails(build_compact);
+        fails(|f| build_compact_with(CompactLevers::ON, f));
+        fails(build_16bit);
+        let left = (NO_SUMS.get(), COMPACT.get(), compact_levers(), SIXTEEN.get());
+        assert_eq!(left, (false, false, CompactLevers::OFF, false));
     }
 }
 
