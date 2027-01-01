@@ -211,7 +211,7 @@ fn main() {
         .collect();
 
     // 8-max, 20bb (2000 chips), blinds 100/50, ante 12.5 chips from every player; engine units are 1/100 chip.
-    let setup = HandSetup::new(vec![200_000; 8], 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+    let setup = HandSetup::new(vec![200_000; 8], 10_000, 5_000, 1_250);
     let mut s = Solver::new(
         setup,
         EquityModel::ChipEv { rake: None },

@@ -15,6 +15,9 @@ use std::sync::Arc;
 /// 2 (2026-12-30): what a split pot leaves over goes a unit each to the tied players ([`theta_cards::pots::chop`]).
 pub const METHOD: u32 = 2;
 
+/// The rules of play the values are of; a file whose values are of HRC's own ("hrc") has them worked out again.
+const RULES: &str = "fixed";
+
 /// One next hand: what tells it from the others, and what it is worth to each player.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Next {
@@ -60,9 +63,9 @@ pub fn worked_out_from(setup: &HandSetup, model: &EquityModel) -> Option<Value> 
 
 fn from(setup: &HandSetup, payouts: &[f64], depth: usize, depth_3way: usize, next_level: Option<&NextLevel>) -> Value {
     // (Taken apart by name: a setting added to the hand does not compile until it is here. The splash pot is of the hand being solved only.)
-    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash: _, skip_sb, moving_button, caps, compat, grain } = setup;
+    let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash: _, skip_sb, moving_button, caps, compat: _, grain } = setup;
     json!({
-        "method": METHOD, "rules": if compat.is_hrc() { "hrc" } else { "fixed" }, "parts_of_a_chip": grain.times() * 100,
+        "method": METHOD, "rules": RULES, "parts_of_a_chip": grain.times() * 100,
         "stacks": stacks, "big_blind": big_blind, "small_blind": small_blind, "ante": ante, "ante_type": format!("{ante_type:?}"),
         "straddle": format!("{straddle:?}"), "dead_small_blind": skip_sb, "moving_button": moving_button,
         "bet_caps": if caps.is_off() { Value::Null } else { json!(format!("{caps:?}")) },

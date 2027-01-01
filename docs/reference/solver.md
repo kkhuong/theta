@@ -46,11 +46,10 @@ Exact agreement needs exact arithmetic: `jmath` reproduces `java.lang.Math`'s `e
 to break a tie and send the solver down another path), and `quad` ports the integrator HRC
 takes from jquantlib.
 
-Two HRC behaviours the port reproduces on purpose, and one it fixes:
+Two HRC behaviours the port keeps, and one it does not:
 
 - With full rake HRC counts an uncalled bet towards the raked pot: a 1000 shove into a fold pays
-  rake on 1100, not on the 200 contested. In HRC mode the port does the same; otherwise only
-  the contested pot is raked ("HRC bugs fixed").
+  rake on 1100, not on the 200 contested. The port rakes only the contested pot ("HRC bugs fixed").
 - A caller always pays up to a full big blind even when the big blind is all-in for less.
 - FGS reports as "start equity" the value of the stacks one hand later.
 
@@ -84,7 +83,7 @@ operations of `equity::icm` in the same order). `equity::icm` itself visits each
 sums the stacks outside a subset by a recursion over subsets that adds them in seat order, as the original summed
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
-progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+progressive bounties, next level, dead small blind, moving button).
 
 **FGS seating** (`theta_payout::equity::next_hand`, `next_hand_played`). A hand's seats are in preflop order, the big blind
 last. In the next hand the survivors move on by one: the first to act now is the big blind then. With the dead button rule a
@@ -229,18 +228,13 @@ depend on anything from HRC.
 HRC's doubles are not always the double nearest to count / total: 4,468 of the 43,095 entries of
 `2wh.dat` (10 %) and 4,505,092 of the 10,644,465 of `3wh.dat` (42 %) are one unit in the last
 place off, never more. theta's table files therefore store the counts and that one-unit
-correction per entry (see "theta data files"), and the engine uses, for each table:
-
-- by default, the exact quotient `count / total`;
-- in HRC mode (`THETA_COMPAT=hrc`, the tests and `re/harness`), HRC's doubles, rebuilt bit for bit
-  from count and correction (`theta-data verify` checks every entry against HRC's file).
-
-The two modes thus differ in the last bit of 42 % of the three-way numbers, which can move a
-solver's results in their last digits.
+correction per entry (see "theta data files"). The engine uses the exact quotient `count / total`;
+the correction gives HRC's doubles back bit for bit (`theta-data verify` checks every entry against
+HRC's file). A solve can so differ from HRC's in its last digits.
 
 ## The bunching effect (enumerated engine)
 
-`nash` `bunching: "folded"` (the default outside HRC mode; `crates/theta-preflop/src/bunching.rs`, `Solver::set_bunching`)
+`nash` `bunching: "folded"` (the default; `crates/theta-preflop/src/bunching.rs`, `Solver::set_bunching`)
 takes the hands of the players who folded before a two-way showdown out of the deck. GTO Wizard deals every seat a
 hand, and so does theta's Monte Carlo engine; HRC's tables (`bunching: "none"`) remove only the live hands.
 
@@ -298,7 +292,7 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   - **When:** measured again when a range moved by 5 % of itself, but not before the solve has half as many iterations again, and
     coarser (up to 5 times) before iteration 60; after a strategy was set by hand (a nodelock, a plot) at the next iteration.
   - **Kept plain:** a player's side where the two others together hold fewer than one deal in 100,000. With no folder nothing
-    changes, to the last bit; so with `bunching: "none"` and in HRC mode. More than three players are never in one pot of
+    changes, to the last bit; so with `bunching: "none"`. More than three players are never in one pot of
     this engine.
   - The next hands of FGS are valued by their own simulation, which removes the live hands only.
 
@@ -357,7 +351,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
 
 - **Where:** `tables/` in theta's cache directory (`THETA_CACHE_DIR`, else `~/Library/Caches/theta`,
   `$XDG_CACHE_HOME/theta` or `~/.cache/theta`, `%LOCALAPPDATA%\theta\cache`), or `THETA_TABLE_CACHE_DIR`.
-  Files `3wh-theta.tmap`, `3wh-hrc.tmap` (HRC mode's doubles), `fgs3-theta.tmap`, `fgs3-hrc.tmap`.
+  Files `3wh-theta.tmap`, `fgs3-theta.tmap`.
   `THETA_TABLE_CACHE=off` keeps the old behaviour (decode into the heap).
 - **Format** (`theta_preflop::native::mapped`): magic `THETAMAP`, format version, a byte-order tag, the value
   size, the count, a 64-bit key, the CRC-32 of the values and the table's name, padded to 4096 bytes;
@@ -422,9 +416,8 @@ Rao-Blackwellised estimate of the showdown value with `k` samples instead of one
 variance divided by `k`. The extra boards come from a generator of their own, once per deal and street, and are
 shared by every showdown of that deal; a strength is evaluated only for the players of a showdown that needs it.
 The main generator deals what it dealt before, so `threads: 1` with a seed stays repeatable, and one thread of the
-parallel run is the sequential run (`crates/theta-preflop/tests/fixed_mc_runouts.rs`). HRC mode and postflop
-calculations (a given board, ranges) always play one runout: HRC's sampler to the bit
-(`tests/mc_runouts_hrc.rs`). Default 8 outside HRC mode (`nash` `runouts`, CLI `--runouts`). Measured
+parallel run is the sequential run (`crates/theta-preflop/tests/fixed_mc_runouts.rs`). Postflop
+calculations (a given board, ranges) always play one runout, HRC's sampler. Default 8 (`nash` `runouts`, CLI `--runouts`). Measured
 (`results/mc_cache_2026-12-14.md`): 6-max 10bb push/fold against the exact enumerated answer, 8 runouts at 3M deals
 are as close as 1 runout at 10M (about 3x fewer deals, 2x less time); 6-max 20bb with Octopi's tree and postflop
 betting against a 40M-deal reference, about 1.75x fewer deals (1.5x less time); the 8-max 20bb Octopi benchmark
@@ -548,8 +541,7 @@ bucket of every node. That holds for calculations from the flop, turn and river,
 players, every abstraction kind, chip EV and ICM, all three sampling modes, random ranges, and
 with locked actions and resets. HRC draws hands with Commons RNG's guide-table sampler, which
 `mc/ranges.rs` reproduces; one draw in 2^53 it returns the hand `2d2c` whatever the range, HRC
-then fails, and the port draws again (outside HRC mode the sampler gives the first hand with a
-weight instead, "HRC bugs fixed").
+then fails; the port's sampler gives the first hand with a weight instead ("HRC bugs fixed").
 
 **Frequency locks.** HRC's command of that name gives a decision target frequencies: over all
 hands the player is to bet, say, 30% of the time, and the solver finds which hands. Such a node
@@ -578,7 +570,7 @@ after the flop of a solved hand and a board, and the wizard sets up the calculat
 - Each player gets the range with which it reaches the decision on that board (`lq`): its range at
   the start, times the saved strategy of each of its actions on the way, read through the
   calculation's card abstraction after the flop. Players who folded keep the range they folded.
-  Hands that share a card with the board are left out (in HRC mode only as unevenly as HRC does,
+  Hands that share a card with the board are left out (HRC does so unevenly,
   "HRC bugs fixed").
 - `--round N` is HRC's "Round Range Weights" (1 to 5 decimals, default 2): weights are written
   with that many decimals as Java formats them, and hands that round to nothing are dropped.
@@ -597,7 +589,7 @@ and updates the tree from there down. Every player's hand is drawn from the rang
 gets there. While all players who act below hold every hand with the same weight, a deal is one
 walk as for the whole tree; otherwise HRC goes player by player: the player gets any two cards,
 the others are drawn from their ranges, only that player's decisions learn, weighted by how
-likely the player is to arrive with those cards (outside HRC mode every decision of the player
+likely the player is to arrive with those cards (in the port every decision of the player
 on the sampled line learns from every deal; see "HRC bugs fixed"). As in HRC this is for decisions of a whole-hand
 calculation whose parent is a preflop decision, and the hand's sampled EVs stay those of the last
 run over the whole tree.
@@ -614,10 +606,10 @@ calculation's own rules or by others (`--branch-tree`, `--branch-tree-settings`,
 `--branch-postflop`, `--branch-postflop-settings`; in JSON `tree` and `postflop` inside
 `add_branch`). An action the decision already has is replaced with everything below it. In HRC
 the decision itself starts from nothing again (its number of actions may have changed, and its
-locks are dropped); the port does so in HRC mode, and otherwise only the new or rebuilt action
+locks are dropped); in the port only the new or rebuilt action
 starts from zero ("HRC bugs fixed"). The new nodes are empty, and all other nodes keep what
-they learned. A decision with a frequency lock is refused in HRC mode (HRC fails on it);
-otherwise its lock is set again with the targets of the actions still there ("HRC bugs fixed").
+they learned. HRC fails on a decision with a frequency lock;
+here its lock is set again with the targets of the actions still there ("HRC bugs fixed").
 HRC refuses an action that ends the hand, and so does the port. Works in postflop calculations
 too.
 
@@ -1165,7 +1157,7 @@ are not a preset field: give them with `--tree-settings`/`--postflop-settings`.
 takes nothing from a hand that ends before the flop and rakes one that saw a flop like a
 showdown, also when it ends in a fold. The rake is rounded to the cent, not to whole dollars
 as most rooms take it, and a jackpot drop is not modelled (add it to the rake if you want it
-counted). Without HRC mode a bet nobody called is not raked ("HRC bugs fixed").
+counted). A bet nobody called is not raked ("HRC bugs fixed").
 
 **Saved hands.** A hand's settings (`.hrcz`, `.hrcv`, `hand_config`) keep the caps with the
 other settings of the betting setup pages, in upper case (`MAX_BET`, `MAX_RAISES_PER_STREET`,

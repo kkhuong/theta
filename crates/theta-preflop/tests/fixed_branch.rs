@@ -1,18 +1,15 @@
 //! A new branch and its parent decision (README "HRC bugs fixed"): HRC's "Add or Replace
 //! Action" starts the decision over (regrets, strategy sums and locks dropped); the port keeps
-//! what the other actions learned and every lock, unless HRC mode is on.
-//!
-//! The mode is process-wide, so the whole check runs in one test that sets it itself.
+//! what the other actions learned and every lock.
 
 use theta_preflop::betting::{ActionKind, HandSetup};
-use theta_preflop::compat::{self, Compat};
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
 use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::{CheckRules, PostflopRules, TreeRules};
 
 fn solver(deals: u64, lock_push: Option<f64>) -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
+    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0);
     let mut mc = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, Rng::new([5, 6, 7, 8]))
         .unwrap();
     if let Some(f) = lock_push {
@@ -32,17 +29,6 @@ fn add_raise(mc: &mut McSolver, all_in: bool) {
 
 #[test]
 fn a_new_branch_keeps_the_rest_of_its_parent() {
-    // HRC: the root starts over, its lock is gone.
-    compat::set(Compat::Hrc);
-    let mut mc = solver(20_000, Some(0.3));
-    add_raise(&mut mc, false);
-    let root = mc.nodes[0].decision().unwrap();
-    assert_eq!(root.children.len(), 3);
-    assert_eq!(root.visits(), 0);
-    assert!((0..3).all(|a| root.locked(a).is_none()));
-    mc.run(1_000);
-
-    compat::set(Compat::Fixed);
     // Learned values: fold and push keep their strategy sums, the new raise has none yet,
     // and the counter goes on.
     let mut mc = solver(20_000, None);

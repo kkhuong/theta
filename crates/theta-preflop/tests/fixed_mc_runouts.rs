@@ -1,16 +1,14 @@
-//! Several runouts per showdown (`McSolver::set_runouts`, `theta_preflop::mc::runouts`), outside HRC
-//! mode: the same game in expectation with less noise. Heads-up push/fold, where the exact answer
+//! Several runouts per showdown (`McSolver::set_runouts`, `theta_preflop::mc::runouts`): the same game in expectation with less noise. Heads-up push/fold, where the exact answer
 //! is known (the enumerated solver), at a fixed number of deals.
 
 use theta_preflop::betting::HandSetup;
-use theta_preflop::compat::{set, Compat};
 use theta_preflop::hands::{class_weight, NUM_CLASSES};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::TreeRules;
 
 fn setup() -> HandSetup {
-    HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode())
+    HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
 }
 
 fn mc(runouts: u32, seed: u64, deals: u64) -> McSolver {
@@ -38,7 +36,6 @@ fn error(mc: &McSolver, exact: &Solver) -> f64 {
 
 #[test]
 fn runouts_are_repeatable_and_closer_to_the_exact_answer() {
-    set(Compat::Fixed);
     let mut exact = Solver::new(setup(), EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     exact.iterate(400).unwrap();
     // Same seed, same deals: the same result, also with the extra boards.

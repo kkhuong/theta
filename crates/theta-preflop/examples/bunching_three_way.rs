@@ -113,7 +113,7 @@ fn main() {
     let three = preflop3::table(Compat::Fixed).unwrap();
     let mut all: Vec<(f64, f64)> = Vec::new();
     for (index, (name, stacks, ante, seats)) in table.iter().enumerate().filter(|(i, _)| only.as_ref().is_none_or(|o| o.split(',').any(|x| x == i.to_string()))) {
-        let setup = HandSetup::new(stacks.iter().map(|s| (s * 10_000.0) as i64).collect(), 10_000, 5_000, (ante * 10_000.0) as i64).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(stacks.iter().map(|s| (s * 10_000.0) as i64).collect(), 10_000, 5_000, (ante * 10_000.0) as i64);
         let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
         s.set_bunching(Bunching::Folded).unwrap();
         s.iterate(iterations).unwrap();

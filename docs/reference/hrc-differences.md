@@ -225,7 +225,7 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
   same hand in larger chips with the theta-only key `handdata.chipScale`. HRC does not know the key: it opens such an `.hrcz` as the hand in the larger chips
   (big blind 100 for 1), with every amount and chip EV that many times larger; strategies and prize values are the same. HRC mode rounds to hundredths and says so.
 - **Odd chips of a split pot.** HRC gives all that a pot does not divide into to one of the tied players, the one who put in least. Theta gives one unit each
-  (what the hand is counted in, at most 0.001bb), from the worst position on: small blind first, button last, heads-up the big blind first. HRC mode does as HRC.
+  (what the hand is counted in, at most 0.001bb), from the worst position on: small blind first, button last, heads-up the big blind first.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
   unraked ones; the port does it and reports `replaced_model`. Selecting the root is an error
   (HRC selects actions, never the root; its code would fail there). A pot below a tenth of a
@@ -398,7 +398,7 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   action still there keeps its lock, the rebuilt one too: a lock says how often the decision
   takes the action, which has not changed.
 - **`add_branch` on a decision with a frequency lock.** HRC builds such a node anew without its
-  targets and fails at the next deal; HRC mode refuses it. The port does what HRC's own commands
+  targets and fails at the next deal. The port does what HRC's own commands
   would (remove the frequency lock, add the action, set the lock again): every action still
   there keeps its target and edge, the rebuilt one too (how often the decision takes it has not
   changed), and an inserted action gets neither; setting the lock starts the node over, as the
@@ -429,13 +429,13 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
 - **FGS, two players left with a moving button.** When a hand leaves only its two blinds (three-handed, the button busts), HRC
   seats them as they were, so the big blind posts the big blind twice in a row. The rules of play move the button so
   that this does not happen; the port swaps the two (`equity::next_hand_played`; also for continuation values). With a dead
-  button, HRC's default, there is no difference. HRC mode keeps HRC's seats, and with them its numbers.
+  button, HRC's default, there is no difference.
 - **FGS, players all-in from the blinds or the ante.** In a future hand HRC lets an all-in blind call a push with
   everything, but searches a threshold for an all-in small blind who is first in and for a player whose whole stack went
   into the ante, as if he could fold. The search mostly ends at "everything" by itself, not where folding costs nothing
   (a prize for everyone left). The port has him in with everything (`ThresholdSolver::never_fold_all_in`); equities moved by at
-  most 0.05 of a 100 prize pool in the hands tried (`results/fgs_postflop_seating_2026-12-24/README.md`). HRC mode
-  searches as HRC. In both, at most three players are all-in in a future hand: the all-in blinds keep their places, and a
+  most 0.05 of a 100 prize pool in the hands tried (`results/fgs_postflop_seating_2026-12-24/README.md`).
+  In HRC and here, at most three players are all-in in a future hand: the all-in blinds keep their places, and a
   fourth player, put all-in by the ante, is left out and loses it.
 - **Review of imported hands.** HRC reads the value of folding to a push from the wrong seat
   when the pusher is not first to act (it skips as many seats as the caller's seat number, not
@@ -457,7 +457,7 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   Hands with four players all-in from the antes still fail, in HRC too ("Unsupported end node
   configuration"; the port: "a hand ending with 4 players left .. is not supported").
 - **Free checks, short all-ins and check nodes `plain`** (enumerated engine; random search of 2026-12-24,
-  `results/preflop_fuzz_2026-12-24`, regression tests `fuzz_findings.rs`). HRC mode keeps the first three.
+  `results/preflop_fuzz_2026-12-24`, regression tests `fuzz_findings.rs`).
   Three players all-in for a big blind or less fill a pot of three, and the big blind, who has nothing to pay, had to
   fold: now the third short stack folds instead, as with calls that are not all-in. A straddler all-in for less than
   the big blind was folded out of a pot that is checked down. Behind the button straddle of a short stack a "raise" below
@@ -465,9 +465,14 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   every hand of the checker instead of the hands that check, and hands with equal blinds failed as below. A nodelock
   on a closing check set before the first iteration counted its hands twice.
 - **Short all-ins** (both preflop engines, since 2026-12-24): by the TDA rules a player who has acted may raise again only when facing at
-  least the last full raise, and the next raise is by at least that much over the largest bet. HRC mode keeps HRC's rule: an all-in is measured against the last
+  least the last full raise, and the next raise is by at least that much over the largest bet. By HRC's rule an all-in is measured against the last
   full raise, so a player who called a first short all-in may raise over a second one that completes it. Trees HRC saved, with raises only its
   rule allows, open and go on as they are. `results/tda_raises_2026-12-24` says how to undo it.
+- **A hand whose every action is nodelocked** (Monte Carlo, since 2026-12-22). HRC explores it: now and then the hand takes a random action
+  (0.6 % of the deals at 20,000 visits), and the others learn against that. Now it plays its nodelock.
+- **The last bit of the equity tables.** HRC's all-in tables are not always the correctly rounded quotient of the counted boards: 42 % of the three-way
+  entries are one unit in the last place off. Theta's are. EVs move in their last digits; where two actions of a hand are worth the same, fictitious
+  play can take the other one from there on (`fixtures/tree_3way_general_icm.json`).
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.
@@ -629,7 +634,7 @@ postflop calculation the port made with it.
   always valued and updated, as a whole-tree walk does for the line it samples, and pruning
   applies to the other actions as before; the node gets one update per deal (3000 of 3000).
   Without pruning (`explore`, `plain`) both modes walk the same way. Convergence, from
-  `cargo run --release --example branch_convergence -- DEALS 10 FACTOR` (heads-up 20bb, 2.5bb
+  a comparison of both walks (heads-up 20bb, 2.5bb
   open, 7bb 3-bet, checked down after the flop; the same solved hand, then DEALS deals below the
   big blind facing the open from 10 seeds per mode; distance = total variation of the average
   strategy from a 20-million-deal reference run of each mode, weighted by reach; the two

@@ -148,12 +148,11 @@ on up to the effective stack, and with a bet just short of it. As in HRC:
   to a node below a preflop decision, finds none and fails at the root with a
   `NullPointerException`. The port returns the message.)
 - A decision before the flop stands for the node reached by taking its first action again and
-  again (everybody still to act folds; outside HRC mode a player who may check checks); a node
+  again (everybody still to act folds; a player who may check checks); a node
   after the flop stands for the flop above it, and only the play before the flop enters the
   ranges.
 - A hand under Future Game Simulation is exported with plain ICM values, a raked chip-EV hand
-  with unraked values (in HRC mode of final stacks from which the rake was taken all the same,
-  otherwise of unraked stacks). HRC asks first; the port does it and says so (`replaced_model`).
+  with the values of unraked stacks. HRC asks first; the port does it and says so (`replaced_model`).
 
 **How it is checked.** `re/harness/run_tools.sh` runs HRC's classes on cases given one JSON
 object per line (`ToolsHarness.java`); `re/harness/compare_tools.py [count] [seed]` compares

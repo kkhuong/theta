@@ -540,10 +540,7 @@ pub fn kernel_name(device: &str) -> &'static str {
 }
 
 /// Why a solver of this build cannot run its deals on the GPU, apart from what the solver itself refuses.
-pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
-    if compat.is_hrc() {
-        return Some("HRC's compatibility mode promises HRC's own bits (its sampler, its order); the GPU path is not that".into());
-    }
+pub fn refusal(_compat: theta_runtime::compat::Compat) -> Option<String> {
     if !gpu_built() {
         return Some("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into());
     }
@@ -642,7 +639,7 @@ pub fn class(players: usize, tree_bytes: u64, tournament: bool, push: bool, lock
 /// The extra of a hand with nodelocks or frequency targets.
 pub const LOCKED: &str = "locked";
 
-/// The device of a Monte Carlo run of `class` in mode `compat`: the shared decision (`requested` as
+/// The device of a Monte Carlo run of `class`: the shared decision (`requested` as
 /// `theta_runtime::device::requested` gives it: auto takes the tuned file's measured pick for the exact class, an
 /// unmeasured class or no file stays on the CPU) with this kernel's refusals; `why_not` is why these deals cannot run
 /// there, as the answer says it (`None`: they can): what [`crate::mc::McSolver::gpu_refusal`] found, what the call asks
@@ -650,14 +647,13 @@ pub const LOCKED: &str = "locked";
 pub fn decide(
     requested: theta_runtime::device::Wanted,
     class: &Class,
-    compat: theta_runtime::compat::Compat,
     why_not: Option<String>,
 ) -> Result<Decision, String> {
-    let why = refusal(compat).or(why_not);
+    let why = refusal(theta_runtime::compat::Compat::Fixed).or(why_not);
     let cx = Context {
         gpu_worth_telling: theta_runtime::device::warnings_on() && ready().is_ok(),
         gpu_built: gpu_built(),
-        warn_on_refusal: !compat.is_hrc(),
+        warn_on_refusal: true,
         ..Context::default()
     };
     let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on the Monte Carlo engine (device gpu runs the deals on the GPU)".into()) };

@@ -309,8 +309,7 @@ pub struct DfTables {
     pub freq: Vec<Df>,
 }
 
-/// Fills `results` (`ROWS * OUT` pairs) and `freq` (`ROWS` pairs) from the engine's table (theta's numbers; HRC mode is
-/// refused before this).
+/// Fills `results` (`ROWS * OUT` pairs) and `freq` (`ROWS` pairs) from the engine's table.
 pub fn fill_tables(table: &preflop3::Table, results: &mut [Df], freq: &mut [Df]) {
     assert!(
         results.len() >= ROWS * OUT && freq.len() >= ROWS,
@@ -460,14 +459,8 @@ pub(crate) trait Backend: Send {
     fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String>;
 }
 
-/// Why the GPU cannot run the three-way updates of a solve in mode `compat` (None: it can).
-pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
-    if compat.is_hrc() {
-        return Some(
-            "HRC's compatibility mode promises HRC's own bits: the preflop solve stays on the CPU"
-                .into(),
-        );
-    }
+/// Why the GPU cannot run the three-way updates of a solve (None: it can).
+pub fn refusal(_compat: theta_runtime::compat::Compat) -> Option<String> {
     ready().err()
 }
 
@@ -565,7 +558,7 @@ pub fn exact(tree: TreeKind, algorithm: crate::nash::AlgorithmKind) -> bool {
 /// Why `auto` keeps a solve of a class that is not [`exact`] on the CPU.
 pub const NOT_EXACT: &str = "fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU (device gpu opts in)";
 
-/// The device of an enumerated solve of `class` in mode `compat`: the shared decision with this kernel's refusals
+/// The device of an enumerated solve of `class`: the shared decision with this kernel's refusals
 /// (`requested` as `theta_runtime::device::requested` gives it). No split form: device both is refused with the
 /// reason and auto decides. `exact` ([`exact`]): false keeps `auto` on the CPU whatever the tuning file says
 /// ([`NOT_EXACT`]); an explicit `gpu` / `gpu_only` still runs on the GPU.
@@ -581,11 +574,10 @@ pub fn decide(
     exact: bool,
     solver_refusal: Option<String>,
 ) -> Result<Decision, String> {
-    // The build's or the mode's refusal first: the solver's only matters where the GPU could run.
+    // The build's refusal first: the solver's only matters where the GPU could run.
     decide_refused(
         requested,
         class,
-        compat,
         exact,
         refusal(compat).or(solver_refusal),
     )
@@ -595,14 +587,13 @@ pub fn decide(
 fn decide_refused(
     requested: theta_runtime::device::Wanted,
     class: &Class,
-    compat: theta_runtime::compat::Compat,
     exact: bool,
     why: Option<String>,
 ) -> Result<Decision, String> {
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && theta_runtime::device::warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),
-        warn_on_refusal: !compat.is_hrc(),
+        warn_on_refusal: true,
         ..Context::default()
     };
     let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on preflop solves (device gpu runs the three-way updates on the GPU)".into()) };

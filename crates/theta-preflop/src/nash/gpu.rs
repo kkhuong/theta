@@ -7,10 +7,10 @@ impl Solver {
     /// The three-way updates of this solve from now on on the GPU (`nash_gpu`; the decision is the caller's:
     /// `nash_gpu::decide`). `strict` (`gpu_only`): a GPU failure is then an error; otherwise the solve goes on on the
     /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
-    /// refuses this solve (HRC's mode, no device, no kernel in this build).
+    /// refuses this solve (no device, no kernel in this build).
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
         if let Some(why) =
-            crate::nash_gpu::refusal(self.setup.compat).or_else(|| self.gpu_refusal())
+            crate::nash_gpu::refusal(theta_runtime::compat::Compat::Fixed).or_else(|| self.gpu_refusal())
         {
             return Err(theta_runtime::fault::said::gpu().text(format!(
                 "{}gpu: {why}",
@@ -361,7 +361,7 @@ mod density_tests {
                     };
                     let cpu = best(15, || {
                         let mut t = base.clone();
-                        run_tasks(&mut t, table, Compat::Fixed);
+                        run_tasks(&mut t, table);
                     });
                     let gpu = best(15, || {
                         let b = batch();
