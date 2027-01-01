@@ -1,7 +1,5 @@
-//! SHA-256 (FIPS 180-4), for checking the precomputed abstraction files the
-//! way HRC does. The `sha2` crate does the work: it uses the processor's SHA
-//! instructions where there are some, which makes loading an abstraction
-//! several times faster than the plain implementation this replaced.
+//! SHA-256 (FIPS 180-4) as text: the sums of files, the keys of answers, fingerprints. The `sha2` crate does the work: it uses the processor's SHA
+//! instructions where there are some, and loading a card abstraction takes several times as long without them.
 
 use sha2::Digest;
 
@@ -18,7 +16,7 @@ impl Sha256 {
         Sha256(sha2::Sha256::new())
     }
 
-    pub fn update(&mut self, data: &[u8]) {
+    pub fn update(&mut self, data: impl AsRef<[u8]>) {
         self.0.update(data);
     }
 
@@ -31,14 +29,31 @@ impl Sha256 {
     }
 }
 
+/// The sum of `data`.
+pub fn hex(data: impl AsRef<[u8]>) -> String {
+    let mut sum = Sha256::new();
+    sum.update(data);
+    sum.finish_hex()
+}
+
+/// The sum of a file and its length, read in pieces: a solved flop is gigabytes.
+pub fn hex_of_file(path: &std::path::Path) -> std::io::Result<(String, u64)> {
+    let mut sum = Sha256::new();
+    let size = std::io::copy(&mut std::fs::File::open(path)?, &mut sum.0)?;
+    Ok((sum.finish_hex(), size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn hex(data: &[u8]) -> String {
-        let mut h = Sha256::new();
-        h.update(data);
-        h.finish_hex()
+    #[test]
+    fn a_file_has_the_sum_of_its_bytes() {
+        let dir = crate::tempdir::TempDir::new("sha256");
+        let path = dir.path().join("x");
+        let bytes = vec![b'a'; 1_000_000];
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(hex_of_file(&path).unwrap(), (hex(&bytes), 1_000_000));
     }
 
     #[test]

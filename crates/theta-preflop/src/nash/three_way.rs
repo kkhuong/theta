@@ -23,8 +23,8 @@ fn noise(iterations: usize) -> f64 {
 /// How far a range may move, as a share of itself (of a folder: of what they do not fold), before the shift is measured again. The shift is a
 /// hundredth of equity or so and follows the ranges in proportion: 5 % of it is below the noise of measuring it.
 const MOVED: f64 = 0.05;
-/// A folder who plays fewer hands than this is taken to play this many: next to nothing of the shift is theirs.
-const PLAYED: f64 = 0.02;
+/// A folder who plays a smaller share of their hands than this is taken to play this much: next to nothing of the shift is theirs.
+const SMALLEST_SHARE_PLAYED: f64 = 0.02;
 /// The other two players' ranges together (the product of their shares of all hands) below which a player's side is not measured and keeps the plain
 /// table: one deal in 100,000.
 const TOO_SELDOM: f64 = 1e-5;
@@ -62,7 +62,7 @@ impl EndShift {
         }
         self.ranges.iter().zip(now).enumerate().any(|(i, (was, is))| {
             let apart: f64 = was.iter().zip(is).zip(prior()).map(|((a, b), p)| (a - b).abs() * p).sum();
-            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(PLAYED) } else { mass(was) };
+            let whole = if i < self.folders.len() { (1.0 - mass(was)).max(SMALLEST_SHARE_PLAYED) } else { mass(was) };
             apart > MOVED * whole
         })
     }

@@ -13,11 +13,11 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, Write};
-use theta_preflop::abstraction::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use theta_preflop::nash::state::{share, Tape};
 use theta_preflop::nash::{EquityModel, Solver};
 use theta_runtime::fault::said;
-use theta_runtime::stored;
+use theta_runtime::stored::{self, numbers::{planes_of_words, words_of_planes}};
 
 /// The name in the file's words.
 pub(crate) const KEY: &str = "enumerated";
@@ -115,24 +115,6 @@ pub fn refused(path: &str) -> String {
 /// What a file of HRC's is refused with.
 pub const NOT_HRCZ: &str = "an .hrcz holds no results of an enumerated hand: save it as a .theta file (the name ending in .theta), which holds all of it";
 
-fn planes(words: &[u64]) -> Vec<u8> {
-    let mut out = vec![0u8; words.len() * 8];
-    for (b, plane) in out.chunks_exact_mut(words.len()).enumerate() {
-        plane.iter_mut().zip(words).for_each(|(o, w)| *o = (w >> (8 * b)) as u8);
-    }
-    out
-}
-
-fn unplanes(raw: &[u8]) -> Vec<u64> {
-    let mut out = vec![0u64; raw.len() / 8];
-    if !out.is_empty() {
-        for (b, plane) in raw.chunks_exact(raw.len() / 8).enumerate() {
-            out.iter_mut().zip(plane).for_each(|(w, &p)| *w |= u64::from(p) << (8 * b));
-        }
-    }
-    out
-}
-
 #[derive(Default)]
 struct Writing {
     words: Vec<u64>,
@@ -141,7 +123,7 @@ struct Writing {
 
 impl Writing {
     fn pack(&mut self) -> Result<(), Error> {
-        let done: Vec<_> = self.words.par_chunks(FRAME).map(|w| Ok((stored::pack(&planes(w), 3)?, w.len() as u32 * 8))).collect::<Result<_, Error>>()?;
+        let done: Vec<_> = self.words.par_chunks(FRAME).map(|w| Ok((stored::pack(&planes_of_words(w), 3)?, w.len() as u32 * 8))).collect::<Result<_, Error>>()?;
         self.frames.extend(done);
         self.words.clear();
         Ok(())
@@ -190,7 +172,7 @@ impl Reading<'_> {
             self.frames = later;
             self.words.drain(..self.at);
             self.at = 0;
-            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(unplanes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?))).collect::<Result<_, Error>>()?;
+            let more: Vec<Vec<u64>> = now.par_iter().map(|(f, raw)| Ok(words_of_planes(&stored::unpack(f, u64::from(*raw), stored::CHUNK_MAX)?).ok_or("no whole words")?)).collect::<Result<_, Error>>()?;
             more.iter().for_each(|m| self.words.extend(m));
         }
         self.at += n;

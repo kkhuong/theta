@@ -27,7 +27,7 @@ impl Game {
     }
 
     /// The suit swaps this game reads through, checked against its hands, its tree and its bunching weights
-    /// (`twins::swaps`, `twins::deal`, `GameBunching::twins_alike`): what no walk could notice. Run when a game is built, before
+    /// (`twins::of_a_game`, `GameBunching::twins_alike`): what no walk could notice. Run when a game is built, before
     /// a file goes into it, and when bunching weights are set.
     pub fn verify_twins(&self) -> Result<(), Error> {
         fn deals(n: &Node, check: &mut impl FnMut(&crate::tree::ChanceNode) -> Result<(), Error>) -> Result<(), Error> {
@@ -44,9 +44,7 @@ impl Game {
         let t = &self.t;
         let seats = [0, 1].map(|p| crate::twins::Seat { hands: &t.hands[p], weights: &t.weights[p], swaps: &t.suit_perm[p] });
         let root = &self.cfg.board;
-        crate::twins::swaps(root, &t.sym, &seats)?;
-        let held = t.hands.iter().flatten().fold(0u64, |m, &(a, b)| m | 1 << a | 1 << b);
-        deals(&self.root, &mut |c| crate::twins::deal(&c.board, root.len(), &c.cards, &c.mirrors, &t.sym, held))?;
+        crate::twins::of_a_game(root, &t.sym, &seats, |check| deals(&self.root, &mut |c| check(&c.board, &c.cards, &c.mirrors)))?;
         match t.bunching.as_deref() {
             Some(w) => w.twins_alike(root, &t.sym, &seats),
             None => Ok(()),

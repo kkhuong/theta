@@ -8,7 +8,7 @@
 
 use theta_runtime::error::Error;
 use crate::encode_action;
-use theta_preflop::abstraction::sha256::Sha256;
+use theta_runtime::sha256::Sha256;
 use theta_preflop::betting::{Action, AnteType, HandSetup, Straddle};
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::mc::{McSolver, NodeKind, Subtree};

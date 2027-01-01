@@ -60,13 +60,7 @@ thread_local! {
 /// Runs `f` with its solves' automatic storage one that allows `after` (a report's `villain_model`: else the refusal comes
 /// after the solve). A storage asked for by name is kept.
 pub fn with_storage_for<R>(after: After, f: impl FnOnce() -> R) -> R {
-    struct Restore(After);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            AFTER.with(|a| a.set(self.0));
-        }
-    }
-    let _restore = Restore(AFTER.with(|a| a.replace(after)));
+    let _for_now = theta_runtime::scoped::for_now(&AFTER, after);
     f()
 }
 
