@@ -15,7 +15,7 @@ const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 
 // The switches as they are in the file decide what people see; the test sets both states itself.
-const { PAGES_OF_FEATURES, PAUSED_FEATURES, linkTo, pausedPageText } = await load('paused.js');
+const { PAGES_OF_FEATURES, PAUSED_FEATURES, OPERATIONS_OF_FEATURES, isOperationPaused, linkTo, pausedPageText } = await load('paused.js');
 for (const feature of Object.keys(PAUSED_FEATURES)) PAUSED_FEATURES[feature] = paused;
 
 // ---------- the shell: the sections and the shortcuts ----------
@@ -55,17 +55,20 @@ eq('the seats have a Player models section', !!Models.seatModelsSection(seats, [
 eq('what was chosen is kept', seats, before);
 
 const says = (note) => note && [note.kids[0].textContent, note.all().find((x) => x.tag === 'button').textContent];
-const solved = { models: { seats: { BTN: { model: 'nit' } } } };
+const solved = { seats: ['BU', 'SB', 'BB'], models: { seats: { BU: { model: 'nit' } } } };
 eq('a hand solved with a model says so', says(Models.seatModelsNote(solved, () => {})), paused
   ? ['BTN plays as nit. Player models are paused for now.', 'Take it off and solve again'] : null);
 eq('a hand without one says nothing', Models.seatModelsNote({}, () => {}), null);
-eq('beside the decision too', /Take it off and solve again/.test(Models.preflopModelsPanel({ models: { ...solved.models, nodes: [] } }, '[]', {}).textContent), paused);
+const panel = Models.preflopModelsPanel({ ...solved, models: { ...solved.models, nodes: [] } }, '[]', { takeOff() {} }).textContent;
+eq('beside the decision too, its seat in our name', [/Take it off and solve again/.test(panel), /BTN: nit/.test(panel)], [paused, true]);
 const sent = [];
-const spot = { handle: () => 'pf1', model: () => ({ player: 'IP', model: 'nit' }), busy: () => false, runJobFn: async (...x) => { sent.push(x); return null; } };
+const spot = { handle: () => 'pf1', model: () => ({ player: 'IP', model: 'nit' }), toStudy: () => false, busy: () => false, runJobFn: async (...x) => { sent.push(x); return null; } };
 const note = Models.playedModelNote(spot);
 eq('an open spot with a model says so', says(note), paused ? ['IP plays as nit. Player models are paused for now.', 'Take it off and solve again'] : null);
 note?.all().find((x) => x.tag === 'button').on.click[0]();
 eq('and takes it off', sent, paused ? [['postflop_play_as_model', { handle: 'pf1', off: true }]] : []);
+const toStudy = Models.playedModelNote({ ...spot, toStudy: () => true });
+eq('a file to study has no button that can only fail', toStudy && [toStudy.textContent, toStudy.all().some((x) => x.tag === 'button')], paused ? ['IP plays as nit. Player models are paused for now. Solve it again to take the model off.', false] : null);
 eq('a spot without one offers none', !!Models.playAsModelSection({ ...spot, model: () => null }), !paused);
 
 // ---------- no way in that does not ask ----------
@@ -83,7 +86,12 @@ const ADDRESS = new RegExp(`#/(${pages.join('|')})\\b`, 'g');
 const LOADED = new RegExp(`import\\(\\s*['"\`]\\./(${modules})`, 'g');
 const TAKEN = new RegExp(`(?:import|export)\\s+([^;]*?)\\s+from\\s+['"]\\./(${modules})['"]`, 'g');
 // An operation of these features is run by their own pages, or on a line that asks.
-const OPERATION = /['"`](my_hands|practice_\w+|model_\w+|preflop_trust|postflop_play_as_model)['"`]/g;
+const operations = Object.values(OPERATIONS_OF_FEATURES).flat();
+const OPERATION = new RegExp(`['"\`](${operations.join('|')})['"\`]`, 'g');
+const families = [...readFileSync(path.join(jsDir, '../../../types/operations.d.ts'), 'utf8').matchAll(/^ {2}(my_hands|practice_\w+|model_\w+|preflop_trust|postflop_play_as_model): /gm)].map((m) => m[1]);
+eq('the operations are all of the server\'s', [...operations].sort(), [...new Set(families)].sort());
+eq('the API console leaves them out', operations.filter(isOperationPaused), paused ? operations : []);
+eq('and no other', ['nash', 'postflop_trust', 'postflop_lock'].filter(isOperationPaused), []);
 const RUNS_NO_WAY_IN = {
   'main.js': ['my_hands', 'model_list', 'postflop_play_as_model', 'preflop_trust'], // the server has them: NEEDS_OPERATIONS
   'stoprule.js': ['my_hands'], // it stops by the accuracy rule
@@ -98,7 +106,7 @@ function waysIn(file, text) {
     .flatMap((line) => [...line.matchAll(OPERATION)].map((m) => m[1])).filter((name) => !RUNS_NO_WAY_IN[file]?.includes(name));
   return [...links, ...loads, ...takes, ...runs].map((way) => `${file}: ${way}`);
 }
-const files = readdirSync(jsDir).filter((f) => f.endsWith('.js'));
+const files = readdirSync(jsDir).filter((f) => f.endsWith('.js') && f !== 'paused.js');
 eq('ways in that do not ask paused.js', files.flatMap((f) => waysIn(f, source(f))), []);
 // The check itself: each of these, put into any file but the pages' own, is found.
 for (const file of files.filter((f) => !MAY_LINK.includes(f))) {

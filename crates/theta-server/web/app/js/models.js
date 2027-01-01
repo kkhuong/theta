@@ -20,7 +20,7 @@
 import { pageAdvanced } from './pageadvanced.js';
 import { AS_MODEL_SETTINGS, VAULT_SETTINGS } from './pagesettings.js';
 import { run } from './api.js';
-import { GROUPS } from './positions.js';
+import { GROUPS, seatLabels } from './positions.js';
 import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
 import { trustPanel } from './exploit.js';
 import { MODELS_PAUSED, isPaused, linkTo } from './paused.js';
@@ -266,10 +266,10 @@ const manageLink = () => {
   return href && h('a', { href, class: 'small' }, 'Manage');
 };
 
-/** What a spot with a player model on it says while player models are paused: who plays what, and the button that takes it off.
- *  @param {string} who "BTN plays as nit" @param {() => unknown} takeOff */
-const modelOnNote = (who, takeOff) => h('div', { class: 'note md-on', role: 'status' }, h('span', null, `${who}. ${MODELS_PAUSED}`),
-  button('Take it off and solve again', () => takeOff(), { kind: 'sm' }));
+/** What a spot with a player model on it says while player models are paused: who plays what, and the button that takes it off, or how else.
+ *  @param {string} who "BTN plays as nit" @param {(() => unknown) | null} takeOff null: this spot has to be solved again first */
+const modelOnNote = (who, takeOff) => h('div', { class: 'note md-on', role: 'status' }, h('span', null, `${who}. ${MODELS_PAUSED}${takeOff ? '' : ' Solve it again to take the model off.'}`),
+  takeOff && button('Take it off and solve again', () => takeOff(), { kind: 'sm' }));
 
 // ---------- preflop: models on seats ----------
 
@@ -324,12 +324,15 @@ export function modelsArg(state) {
   return m;
 }
 
+/** A seat of an answer in our names: an older answer may call the button BU and the first seats UTG. @param {{ seats?: string[] }} result @param {string} seat */
+const seatName = ({ seats = [] }, seat) => seatLabels(seats.length)[seats.indexOf(seat)] ?? seat;
+
 /** While player models are paused: the note of a preflop answer (`result` of nash, or of an opened file) solved with models, else null.
  *  `takeOff()` solves it again without them. */
 export function seatModelsNote(result, takeOff) {
   const on = Object.entries(result?.models?.seats || {});
   if (!isPaused('playerModels') || !on.length) return null;
-  return modelOnNote(on.map(([seat, x]) => `${seat} plays as ${x.model}`).join(', '), takeOff);
+  return modelOnNote(on.map(([seat, x]) => `${seatName(result, seat)} plays as ${x.model}`).join(', '), takeOff);
 }
 
 /**
@@ -342,14 +345,14 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
   if (!m) return null;
   const strip = (p) => String(p || '').replace(/^\[|\]$/g, '').replace(/\s+/g, '');
   const node = (m.nodes || []).find((n) => strip(n.path) === strip(nodePath));
-  const seats = Object.entries(m.seats || {}).map(([s, x]) => `${s}: ${x.model}`).join(', ');
+  const seats = Object.entries(m.seats || {}).map(([s, x]) => `${seatName(result, s)}: ${x.model}`).join(', ');
   const parts = [h('div', { class: 'sec-t' }, h('span', null, 'Player models'), h('span', { class: 'faint' }, `${m.modelled} of ${m.decisions} decisions from a model`)),
     h('p', { class: 'small muted' }, seats)];
   if (node) {
     if (node.evidence === 'equilibrium') {
-      parts.push(h('p', { class: 'small' }, `${node.seat} here (${SPOT_LABELS[node.spot] || node.spot}): `, evidenceBadge(null), ' the model has no number; the seat plays the equilibrium.'));
+      parts.push(h('p', { class: 'small' }, `${seatName(result, node.seat)} here (${SPOT_LABELS[node.spot] || node.spot}): `, evidenceBadge(null), ' the model has no number; the seat plays the equilibrium.'));
     } else {
-      parts.push(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `${node.seat} ${SPOT_LABELS[node.spot] || node.spot}`), h('th', null, 'model'), h('th', null, 'plays'), h('th', null, 'equil.'))),
+      parts.push(h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, `${seatName(result, node.seat)} ${SPOT_LABELS[node.spot] || node.spot}`), h('th', null, 'model'), h('th', null, 'plays'), h('th', null, 'equil.'))),
         h('tbody', null, Object.keys(node.frequencies || {}).map((g) => h('tr', null, h('td', null, g),
           h('td', null, fmt.pct1(node.targets?.[g]?.value), ' ', evidenceBadge(node.targets?.[g])),
           h('td', null, fmt.pct1(node.frequencies[g])), h('td', { class: 'faint' }, fmt.pct1(node.equilibrium?.[g])))))));
@@ -395,11 +398,13 @@ async function playAsModel(opts, args) {
 export function playedModelNote(opts) {
   const on = opts.model();
   if (!isPaused('playerModels') || !on) return null;
-  return modelOnNote(`${on.player} plays as ${on.model || 'a player model'}`, () => { if (!opts.busy()) playAsModel(opts, { handle: opts.handle(), off: true }); });
+  const takeOff = () => { if (!opts.busy()) playAsModel(opts, { handle: opts.handle(), off: true }); };
+  return modelOnNote(`${on.player} plays as ${on.model || 'a player model'}`, opts.toStudy() ? null : takeOff);
 }
 
 /**
- * The postflop page's Play as model box. opts = { handle(), model() the one that is on ({ player, model }), seats: {oop, ip} labels, busy(),
+ * The postflop page's Play as model box. opts = { handle(), model() the one that is on ({ player, model }), toStudy() whether
+ * the file has the strategies only, so that nothing can be taken off, seats: {oop, ip} labels, busy(),
  * onDone(result), runJobFn }. Paused: null (playedModelNote says what is on).
  */
 export function playAsModelSection(opts) {

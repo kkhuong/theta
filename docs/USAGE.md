@@ -2112,8 +2112,8 @@ has already graded every decision against Theta's solves.
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the sections Sims (the Sims home: start a tournament, postflop or cash spot, open a file, continue a
-recent sim; Preflop `P`, Postflop `F`), Play (`G`), Practice (`X`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
-editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
+recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (Import `I`) and Tools (Tools `K`, Range
+editor `R`, Files `D`; Practice `X`, My hands `M` and Models `O` are paused for now), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
 you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and

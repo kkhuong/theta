@@ -46,6 +46,11 @@ export default async function (t) {
   clean('Settings');
   closeDialogs();
 
+  await go('#/tools?tool=console');
+  await until(() => $$('.tl-ops option').length > 50, 8000);
+  const listed = $$('.tl-ops option').map((x) => x.value);
+  check('the API console leaves their operations out', listed.includes('nash') && !listed.some((x) => /^(my_hands|practice_|model_|postflop_play_as_model)/.test(x)), listed.length);
+
   for (const [page, says] of Object.entries(SAYS)) {
     await go(`#/${page}`);
     check(`${page}: a plain sentence and a way back`, text('main').includes(says) && $('main a[href="#/"]'), text('main'));
@@ -57,8 +62,10 @@ export default async function (t) {
   const { workspace } = await fs.info();
   const open = async (file, page) => {
     localStorage.setItem('theta.app.pendingOpen', JSON.stringify({ path: `${workspace}/${file}`, kind: page, as: page }));
+    await go('#/'); // (A page that is there already opens nothing.)
     await go(`#/${page}`);
   };
+  const inSight = () => $$('body *').filter((x) => !x.children.length && !x.closest('[hidden], .toast')).map((x) => x.textContent).join(' ');
   const note = () => $$('.md-on').find((x) => !x.closest('[hidden]'));
 
   // Postflop: a saved river on which IP plays as nit.
@@ -74,6 +81,18 @@ export default async function (t) {
   check('only a model on it: no Trust the read, and the chip opens none', !trust().length && $('.lk-model button').disabled, trust().map((x) => x.outerHTML.slice(0, 120)).join(' | '));
   click('Take it off and solve again', note());
   check('and takes it off', await until(() => !note() && t.toasts.some((x) => /Model off/.test(x)), 30000), t.toasts.join(' | '));
+
+  click('Solved with');
+  await sleep(300);
+  check('nothing is said of the model any more, nor of the file', /Accuracy/.test(inSight()) && !/plays as/.test(inSight()), /.{0,60}plays as.{0,60}/.exec(inSight())?.[0]);
+  closeDialogs();
+
+  // The same saved small: its strategies only, so the model goes only with a solve from the start.
+  await run('postflop_save', { handle, save: `${workspace}/modelled-small.theta`, precision: 'strategy16', ante: 0, ante_type: 'regular' });
+  await open('modelled-small.theta', 'postflop');
+  check('a small file says how, without a button', await until(() => /Solve it again to take the model off\.$/.test(text(note())) && !note().querySelector('button'), 15000), text(note()));
+  click('Solve from the start');
+  check('solved from the start, it has the button', await until(() => note()?.querySelector('button'), 20000), text(note()));
 
   // Before the flop: a saved push or fold hand in which the first seat plays as nit.
   await run('nash', { ...PUSH_FOLD, models: { seats: { 0: 'nit' } }, save: `${workspace}/modelled-hand.theta` });

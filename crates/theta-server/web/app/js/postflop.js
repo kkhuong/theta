@@ -62,7 +62,7 @@ import { postflopSims } from './simspost.js';
 import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, defaultMaxIterations } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
-import { fileHolds, solveSays } from './usedmodel.js';
+import { fileHolds, solveSays, solvedOverFile } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -427,7 +427,7 @@ export function postflopPage() {
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
     if (!n?.results) return;
-    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solveInfo;
+    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solvedOverFile(solveInfo);
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
     const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
     const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
@@ -1095,7 +1095,6 @@ export function postflopPage() {
     job = runJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       const r = await job.promise;
-      if (from_start) delete solveInfo.file_info;
       await solvedAgain(r);
       lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
@@ -1116,7 +1115,7 @@ export function postflopPage() {
   }
 
   const asModel = {
-    handle: () => handle, model: () => locks.model, busy: () => !!job, runJobFn: runModel,
+    handle: () => handle, model: () => locks.model, toStudy: () => !!noLock(), busy: () => !!job, runJobFn: runModel,
     onDone: async () => {
       solveTick++;
       locks.solved();
