@@ -1,0 +1,9 @@
+[package]
+name = "theta-grade"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "How good a play was, judged against a solve: what Play, Practice and the hand review share"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

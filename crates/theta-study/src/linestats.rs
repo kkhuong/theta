@@ -3,7 +3,10 @@
 //! solved Monte Carlo hand (the panel `C_V_`). Hands that reach the decision
 //! are dealt and played out; the result is, per action of the decision, how
 //! often it is taken and what every player ends with, and the statistics of
-//! the lines played (`theta_preflop::mc::linestats`). `text` is the panel's text.
+//! the lines played ([`sampling`]). `text` is the panel's text.
+
+/// The counters, and the sampling that fills them.
+pub mod sampling;
 
 use crate::Output;
 use theta_preflop::abstraction::AbstractionSet;
@@ -11,7 +14,7 @@ use theta_preflop::mc::McSolver;
 use theta_runtime::registry::{Limits, Registry};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::cards::Board;
-use theta_preflop::mc::linestats::{Frequency, LineSampler, PlayerStats, Summary};
+use sampling::{Frequency, LineSampler, PlayerStats, Summary};
 use theta_preflop::mc::Rng;
 use theta_library::jfmt::fixed;
 use theta_library::units::Unit;

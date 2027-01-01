@@ -20,7 +20,7 @@ export const betsArg = (sizes, cards) => Object.fromEntries(STREETS.slice(cards 
 export function twoNames(seats) {
   if (seats?.oop && seats.ip) return [seats.oop, seats.ip].map((name) => name.toUpperCase());
   const two = (seats?.in_pot || []).map((name) => name.toUpperCase());
-  return two.length === 2 && seats?.players !== 2 && two.every((name) => SEATS.includes(name)) ? two.sort((a, b) => afterFlop(a) - afterFlop(b)) : ['oop', 'ip'];
+  return two.length === 2 && two.every((name) => SEATS.includes(name)) ? two.sort((a, b) => afterFlop(a, seats?.players) - afterFlop(b, seats?.players)) : ['oop', 'ip'];
 }
 
 /** A list of sizes as the solver takes it (text, a number, a list, lists by raise level) as text. @param {unknown} x */

@@ -32,7 +32,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Seats, blinds, actions
 - names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
-- who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
+- the chips of a hand before the flop after a path of actions: `theta-preflop/src/betting.rs: after`; the same with who acts and what he may do: `theta-preflop/src/betting.rs: replay`
+- who acts first after the flop: `theta-cards/src/positions.rs: postflop_place` by the place at the table, `after_flop` by the seat's name; whether players can sit and are listed so: `Table::check_order`, `check_places`; app: `js/positions.js: afterFlop`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
 - colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`; by the words of a report: `theta-study/src/patterns.rs: key_order`
@@ -60,22 +61,24 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Equity and values of a solve
 - a showdown with 2 to 4 players, each hand's value with exact cards: `theta-postflop/src/multiway/showdown.rs: route, eval_routed`; the judge, every deal counted: the same file: `brute`; four players: `theta-postflop/src/multiway/showdown/four.rs: sweep_four` (with `theta-postflop/src/multiway/showdown/deals.rs: Deals` or, for few hands, `theta-postflop/src/multiway/showdown/few_hands.rs: FewHands`; an opponent's hands by their cards, for both: `theta-postflop/src/multiway/showdown/holdings.rs: Holdings`), `theta-postflop/src/multiway/showdown/ordered.rs: any_four`; a hand that can hardly be dealt: `theta-postflop/src/multiway/showdown/exact.rs: count_exactly`, with care `theta-postflop/src/multiway/showdown/hardly_dealt.rs: count_with_care`; whether a hand is weaker, equal or stronger, as a class: `theta-postflop/src/multiway/showdown.rs: compare`; two opponents' pairs of hands beside some cards: `theta-postflop/src/multiway/showdown/pairs.rs: Pairs`; the cards of a mask, two cards as a mask: `theta-cards/src/cards.rs: cards_in, mask_of_two`
 - in a showdown: a player's hands by strength: `theta-postflop/src/multiway/showdown.rs: by_strength`; the payoff by weaker, tied, stronger: `payoff_by_class`; what counts as 0: `SNAP`, for four players `NOISE` in exact.rs
-- equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
+- equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-study/src/rangetools.rs: three_way`
+- hands dealt below a decision before the flop (or on its board) and played to the end: `theta-preflop/src/mc/hands_from.rs: HandsFrom`; whole hands written down: `theta-preflop/src/mc/playout.rs: SelfPlay`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`
 - EV and equity of hands at a decision, 2-way: `theta-postflop/src/node_values.rs: node_hand_evs, node_equity`; multiway: `theta-postflop/src/multiway/solver.rs: node_ev`
 - going through every decision of a player in a solved tree, with both players' reach and average play, and locking there: `theta-postflop/src/decisions.rs: lock_decisions, SolvedDecision, unlock_decisions`; what the locks cost: `theta-postflop/src/estimate.rs: decision_lock_bytes`
+- what an action is worth to every hand against groups of the other player's hands, and the smallest groups the tree knows: `theta-postflop/src/open_decision.rs: open_decision, values, smallest_groups`
 - checking a nodelock and making each hand's frequencies add up: `theta-postflop/src/locks.rs: nodelock`
 - EV per action, and an action the solve never plays: `theta-study/src/spots/action.rs: Taken`, `theta-study/src/spots/lock.rs: values_of_hand, worth` to compare and grade (by the hand's best later play), `action_values` to put a hand's actions in order for a nodelock (its own EVs, the best play only where one is missing)
 - EV per action before the flop: `theta-preflop/src/nash/view.rs: action_evs`
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, theta-play matrix.rs, solver.rs, decisions.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies, range_frequencies_by_row` (empty: no hand is there, which is not 0 %)
-- grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
+- grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-grade/src/lib.rs: grade`
 - a decision or an action of a hand before the flop by its name or number: `theta-api/src/nash/selection.rs: decision, action`; the rule for names and for two actions being the same: `theta-preflop/src/betting.rs: Named, is`
 
 ## Small, equal, exact enough
 - small numbers of the study services (nothing to divide by, worth a sentence, a mistake): `theta-study/src/tolerances.rs: NOT_ZERO, WORTH_SAYING, LOSES`
-- played at all, for a split of reasons: `theta-postflop/src/why.rs: is_learned, is_level`; a rare line before the flop: `theta-preflop/src/rare.rs: RARE, reached_text`
+- played at all, for a split of reasons: `theta-study/src/why/split.rs: is_learned, is_level`; a rare line before the flop: `theta-preflop/src/rare.rs: RARE, reached_text`
 - which accuracy a solve is held against, and whether it got there: `theta-runtime/src/gains.rs: Rule, Gains, worst_gain`; in words: `theta-study/src/accuracy.rs: not_reached`, `js/problem.js: weakerSide, stopText`, `js/stoprule.js: heldPct`
 - whether the first decisions have settled: `theta-postflop/src/settle.rs: Settle`; whether the error still falls: `theta-postflop/src/convergence.rs: assess, Guard`
 - what an engine cannot do, with the reason: `theta-postflop/src/support.rs: refusal, Ask`
