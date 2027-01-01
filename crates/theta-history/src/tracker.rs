@@ -324,27 +324,23 @@ const HOUR_MS: i64 = 3_600_000;
 /// record spanning all of them, as after a file import. A hand without a date or a
 /// tournament is imported with those left empty, as a file import does.
 pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Converted {
-    let shift = HOUR_MS * i64::from(time_offset);
-    let mut state = State::default();
+    let mut reader = Reader::new(time_offset);
     let mut out = Import::default();
-    let mut log = String::new();
     for row in rows {
-        let Some(mut hand) = read(hem2_sites(row.pokersite_id), &row.handhistory, &mut state)
-        else {
-            log_unread(&mut log, "", &row.handhistory);
+        let sites = hem2_sites(row.pokersite_id);
+        let Some(mut hand) = reader.read(sites, &row.handhistory, "") else {
             continue;
         };
-        hand.date = hand.date.map(|d| d + shift);
         if let Some(t) = &mut hand.tournament {
-            t.first_hand = t.first_hand.map(|d| d + shift);
-            t.last_hand = t.last_hand.map(|d| d + shift);
+            t.first_hand = t.first_hand.map(|d| d + reader.shift);
+            t.last_hand = t.last_hand.map(|d| d + reader.shift);
         }
         out.hands.push(hand);
     }
     out.merge_tournaments();
     Converted {
         hands: out.hands,
-        log,
+        log: reader.log,
     }
 }
 
@@ -358,21 +354,15 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Converted {
 /// are taken as it gives them; the hand's own date is read from its
 /// text and shifted here. A hand without a date keeps it empty.
 pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Converted {
-    let shift = HOUR_MS * i64::from(time_offset);
-    let mut state = State::default();
+    let mut reader = Reader::new(time_offset);
     let mut hands = Vec::new();
-    let mut log = String::new();
     let mut tournaments: Vec<(i32, Tournament)> = Vec::new();
     for row in rows {
-        let Some(mut hand) = read(pt4_sites(row.id_site), &row.history, &mut state) else {
-            log_unread(
-                &mut log,
-                &format!(" (PT4 site id: {})", row.id_site),
-                &row.history,
-            );
+        let named = format!(" (PT4 site id: {})", row.id_site);
+        let sites = pt4_sites(row.id_site);
+        let Some(mut hand) = reader.read(sites, &row.history, &named) else {
             continue;
         };
-        hand.date = hand.date.map(|d| d + shift);
         if !tournaments.iter().any(|(id, _)| *id == row.id_tourney) {
             tournaments.push((
                 row.id_tourney,
@@ -392,22 +382,46 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Converted {
             .map(|(_, t)| t.clone());
         hands.push(hand);
     }
-    Converted { hands, log }
+    Converted {
+        hands,
+        log: reader.log,
+    }
 }
 
-/// The hand of a row's text, by the first of its site's parsers that reads it.
-fn read(sites: &[Site], history: &str, state: &mut State) -> Option<Hand> {
-    sites
-        .iter()
-        .find_map(|&site| crate::antes::settled(parser(site).parse(history, state)).ok())
+/// Reads the texts of a query's rows, one after the other.
+struct Reader {
+    /// What the time offset adds to a date, in milliseconds.
+    shift: i64,
+    state: State,
+    /// HRC's log: an entry for each hand no parser reads.
+    log: String,
 }
 
-/// HRC's log entry of a hand no parser reads.
-fn log_unread(log: &mut String, site: &str, history: &str) {
-    log.push_str(&format!(
-        "Failed to parse hand{site}:\n{}\n\n",
-        java_trim(history)
-    ));
+impl Reader {
+    fn new(time_offset: i32) -> Reader {
+        Reader {
+            shift: HOUR_MS * i64::from(time_offset),
+            state: State::default(),
+            log: String::new(),
+        }
+    }
+
+    /// The hand of a row's text, by the first of its site's parsers that reads it, its date
+    /// shifted. None: it is logged, with the site as `named`.
+    fn read(&mut self, sites: &[Site], history: &str, named: &str) -> Option<Hand> {
+        let hand = sites.iter().find_map(|&site| {
+            crate::antes::settled(parser(site).parse(history, &mut self.state)).ok()
+        });
+        let Some(mut hand) = hand else {
+            self.log.push_str(&format!(
+                "Failed to parse hand{named}:\n{}\n\n",
+                java_trim(history)
+            ));
+            return None;
+        };
+        hand.date = hand.date.map(|d| d + self.shift);
+        Some(hand)
+    }
 }
 
 /// `String.trim()`: characters up to U+0020 are cut from both ends.

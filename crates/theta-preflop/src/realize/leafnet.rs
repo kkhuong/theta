@@ -273,7 +273,7 @@ pub struct LeafNet {
 }
 
 /// Each class's share of the 1,326 combos (computed once).
-fn class_share() -> &'static [f64] {
+pub(super) fn class_share() -> &'static [f64] {
     static SHARE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
     SHARE.get_or_init(|| {
         let t = combos();
@@ -282,7 +282,7 @@ fn class_share() -> &'static [f64] {
 }
 
 /// Each class's all-in equity against a random hand (computed once).
-fn strength() -> &'static [f64] {
+pub(super) fn strength() -> &'static [f64] {
     static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
     STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
 }

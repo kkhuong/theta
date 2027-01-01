@@ -957,11 +957,8 @@ impl Decision {
         if self.is_locked() {
             // HRC has this for nodes that keep strategy sums per bucket only (it fails on the
             // others); a node without them shares out what the locks leave by its regrets.
-            let n = self.children.len();
             let base = self.store.sums(bucket).unwrap_or(self.store.regrets(bucket));
-            let values: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-            let (locked, fixed, total) = self.locked_at(bucket);
-            return locked_strategy(&values, &locked, &fixed, total, false);
+            return self.beside_the_locks(bucket, base, false);
         }
         self.store.average(bucket)
     }
@@ -992,16 +989,22 @@ impl Decision {
         (locked, fixed, total)
     }
 
+    /// A bucket's strategy where actions are locked: the rest by the values that the store has from `base` on ([`locked_strategy`]).
+    // (Always inlined: `current` is called at every decision of a deal.)
+    #[inline(always)]
+    fn beside_the_locks(&self, bucket: usize, base: usize, shift: bool) -> Vec<f64> {
+        let values: Vec<f64> = (0..self.children.len()).map(|a| self.store.data[base + a].get()).collect();
+        let (locked, fixed, total) = self.locked_at(bucket);
+        locked_strategy(&values, &locked, &fixed, total, shift)
+    }
+
     /// The strategy to play now for a bucket (`mf.a(lV, double[], int)`).
     fn current(&self, bucket: usize, out: &mut [f64]) {
         if !self.is_locked() {
             return self.store.current(bucket, self.fold_despite_check, out);
         }
-        let n = self.children.len();
         let base = self.store.regrets(bucket);
-        let regrets: Vec<f64> = (0..n).map(|a| self.store.data[base + a].get()).collect();
-        let (locked, fixed, total) = self.locked_at(bucket);
-        out[..n].copy_from_slice(&locked_strategy(&regrets, &locked, &fixed, total, true));
+        out[..self.children.len()].copy_from_slice(&self.beside_the_locks(bucket, base, true));
     }
 
     /// Fixes how often each bucket takes `action` (`my.a(int, double[])`):

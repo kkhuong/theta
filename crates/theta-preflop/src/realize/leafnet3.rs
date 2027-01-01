@@ -21,25 +21,12 @@
 //!
 //! Chip EV only (the tournament models keep the kind means at three-way ends); four-way ends stay kind means.
 
-use super::leafnet::{self, LeafNet};
+use super::leafnet::{self, class_share, strength, LeafNet};
 use super::{equity_vs, features, Solved, Spot};
-use crate::hands::{combos, NUM_CLASSES};
+use crate::hands::NUM_CLASSES;
 
 /// Inputs per row of the three-player net.
 pub const INPUTS3: usize = 45;
-
-fn class_share() -> &'static [f64] {
-    static SHARE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    SHARE.get_or_init(|| {
-        let t = combos();
-        (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
-    })
-}
-
-fn strength() -> &'static [f64] {
-    static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
-}
 
 /// The 2-way net's value of every class of `own` against `opp` alone (share of the pot), at the two players'
 /// stack-to-pot ratio, `oop` when `own` acts first of the two. Zero when the 2-way net is unavailable.
