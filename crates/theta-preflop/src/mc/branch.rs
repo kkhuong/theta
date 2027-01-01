@@ -328,9 +328,7 @@ impl McSolver {
         for &(parent, action) in line {
             let d = self.nodes[parent].decision().unwrap();
             if d.actor == player {
-                for (r, s) in range.iter_mut().zip(self.action_strategy(parent, action)) {
-                    *r *= s;
-                }
+                crate::rare::play_on(&mut range, &self.action_strategy(parent, action));
             }
         }
         range

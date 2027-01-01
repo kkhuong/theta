@@ -100,8 +100,7 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Done, 
         }
         crate::control::chunk_done(solver);
     };
-    let stop = control.clone().map(|c| c.stopped());
-    let mut aim = Aim { seed: a.seed, threads: mc_threads(a).unwrap_or(1), stop, between: &mut between };
+    let mut aim = Aim { seed: a.seed, threads: mc_threads(a).unwrap_or(1), control: control.clone().unwrap_or_default(), between: &mut between };
     let aimed = match opened {
         None => solver.finish_rare_spots(&mut aim)?,
         Some(spots) => solver.aim_at(&spots, &mut aim),

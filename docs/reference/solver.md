@@ -1492,7 +1492,8 @@ out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision has a `mark`, one of tw
 - `"not_solved_yet"`: fewer than 10,000 deals came by (`visits`). The Monte Carlo solve works on a spot in proportion to
   how often it is reached, so its numbers are noise and two solves can disagree completely.
 - `"rare_line"`: it is solved, against ranges that hardly ever get there. Those ranges are what is left of hands that
-  almost never take these actions, so another solve can have others, and then another answer.
+  almost never take these actions and rest on few deals, so another solve can have others, and then other frequencies
+  (`results/rare_spots_2026-12-31`: how far apart). The note says both.
 
 The enumerated engine counts every deal at every decision, so its rare decisions are always `"rare_line"`; so is a
 decision whose whole strategy is locked. Where nobody gets at all (`reached` 0: a lock or the strategies leave the line before it out)

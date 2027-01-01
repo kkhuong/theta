@@ -563,8 +563,8 @@ pub(crate) fn combo_node(
 use theta_preflop::table::{Line, Then};
 use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
 
-/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `led_off` and `study`. `solved`: as [`theta_preflop::rare::LineReach::mark`] takes it.
-fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
+/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `led_off` and `study`. `solved`: as [`theta_preflop::rare::LineReach::mark`] takes it; `sampled`: by the Monte Carlo engine.
+fn mark_rare(node: &mut Value, steps: &[Step], (sampled, solved): (bool, bool), seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
     node["reached"] = json!(p);
@@ -574,6 +574,7 @@ fn mark_rare(node: &mut Value, steps: &[Step], solved: bool, seats: &[String], p
         let what = match mark {
             Mark::NotSolvedYet if p == 0.0 => "Nobody gets here, so there is nothing to solve it against: the numbers here are not a strategy.",
             Mark::NotSolvedYet => "Too few deals came by to solve it: the numbers here are not a strategy, and two solves can disagree completely.",
+            Mark::RareLine if sampled => "It is solved itself (see visits), but the ranges that get here rest on few deals: another solve can have others, and give other frequencies here.",
             Mark::RareLine => "It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer.",
         };
         if let Some(l) = &line.led_off {
@@ -613,7 +614,7 @@ pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut 
         let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
         let steps = theta_preflop::rare::exact_line(solver, at);
         // (Every deal is counted at every decision.)
-        mark_rare(node, &steps, true, seats, players, &path_of);
+        mark_rare(node, &steps, (false, true), seats, players, &path_of);
     }
 }
 
@@ -626,7 +627,7 @@ pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLin
         let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
         let Some(steps) = lines.line(at) else { return };
         let solved = solver.nodes[at].decision().is_some_and(|d| d.visited_enough());
-        mark_rare(node, &steps, solved, seats, players, &path_of);
+        mark_rare(node, &steps, (true, solved), seats, players, &path_of);
     }
 }
 
@@ -644,7 +645,7 @@ pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, solved: bool, 
         let Some(child) = children[k] else { return };
         steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
     }
-    mark_rare(node, &steps, solved, seats, seats.len(), path_of);
+    mark_rare(node, &steps, (true, solved), seats, seats.len(), path_of);
 }
 
 #[cfg(test)]
@@ -666,17 +667,17 @@ mod rare_tests {
             Step { parent: 1, actor: 1, label: "R900".into(), strategy: vec![0.5; NUM_CLASSES] },
         ];
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &steps, false, &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &steps, (false, false), &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["reached_text"], "0.2%");
         assert!(node.get("mark").is_none());
         let mut deeper = steps;
         deeper.push(Step { parent: 2, actor: 0, label: "R2500".into(), strategy: only_aa(0.1) });
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &deeper, true, &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &deeper, (false, true), &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["mark"], "rare_line");
         assert!(node["study"]["note"].as_str().unwrap().contains("It is solved, for ranges that hardly ever get here"));
         let mut node = json!({"type": "decision"});
-        mark_rare(&mut node, &deeper, false, &seats, 2, &|i| format!("[{i}]"));
+        mark_rare(&mut node, &deeper, (false, false), &seats, 2, &|i| format!("[{i}]"));
         assert_eq!(node["mark"], "not_solved_yet");
         assert!(node["study"]["note"].as_str().unwrap().contains("Too few deals came by"));
         assert_eq!(node["reached_text"], "<0.1%");

@@ -4,6 +4,7 @@
 
 use super::{Decision, StoreKind};
 use crate::betting::Compat;
+use crate::hands::class_weight;
 
 /// How often a hand takes an action where nobody knows: the hand was never updated at the decision ([`Decision::shown`]).
 /// JSON has a null for it.
@@ -19,6 +20,21 @@ pub fn mean_of_the_solved(frequencies: &[f64], weight: impl Fn(usize) -> f64) ->
     let solved = || frequencies.iter().enumerate().filter(|(_, f)| !f.is_nan());
     let all: f64 = solved().map(|(h, _)| weight(h)).sum();
     if all > 0.0 { solved().map(|(h, f)| f * weight(h)).sum::<f64>() / all } else { NOT_SOLVED }
+}
+
+/// 1 for each hand without a strategy among the rows [`Decision::shown`] gives, 0 for the others.
+pub fn without_strategy(shown: &[Vec<f64>]) -> Vec<f64> {
+    shown.iter().map(|row| f64::from(row[0].is_nan())).collect()
+}
+
+/// The share of `missing` (1 or 0 each) in a range with these weights; 0 where nothing of the range gets here.
+pub fn share_of(missing: &[f64], weight: impl Fn(usize) -> f64) -> f64 {
+    or_nothing(mean_of_the_solved(missing, weight))
+}
+
+/// [`share_of`] by hand class, in the range `range`.
+pub fn share_of_classes(missing: &[f64], range: &[f64]) -> f64 {
+    share_of(missing, |c| range[c] * class_weight(c) as f64)
 }
 
 /// Whether a bucket was ever updated, from the numbers a store of this kind has for it (`at`, counted as in the store's

@@ -320,20 +320,21 @@ async function solveValued(run, work) {
   run.saved = false;
 }
 
-/** The answer of a request on the run's session; until then its progress, each told to `each`. */
-async function follow(run, request, each) {
+/** The answer of a request on the run's session; until then its progress, told as `event` and to `each`. `run`: the hand on screen, or its chip EV twin. */
+async function follow(run, request, { event = 'progress', each } = {}) {
+  const shown = () => run === current || run === current?.compare;
   let finished = false;
   request.then(() => { finished = true; }, () => { finished = true; });
   let wait = 200;
   while (!finished) {
     await Promise.race([request.catch(() => {}), sleep(wait)]);
     wait = Math.min(wait + 150, 700);
-    if (finished || run !== current) break;
+    if (finished || !shown()) break;
     const status = await live.status(run.session).catch(() => null);
     if (status && !finished) {
       run.progress = status.progress;
       each?.(status.progress || {});
-      emit('progress');
+      emit(event);
     }
   }
   return request;
@@ -362,7 +363,7 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.trimmed = false;
   const started = Date.now();
   if (run.sampledFrom == null) run.sampledFrom = started;
-  const answer = await follow(run, live.run(run.session, body), (p) => {
+  const answer = await follow(run, live.run(run.session, body), { each: (p) => {
     // Fewer samples than asked for: stop once they are done.
     if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
       run.trimmed = true;
@@ -375,7 +376,7 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
         planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
       } catch (e) { console.error(e); }
     }
-  });
+  } });
   run.revision = answer.revision;
   run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
   run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
@@ -383,12 +384,15 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   if (!branch && !run.cancelled) await finishRareSpots(run, body);
 }
 
+/** Deals aimed at rare spots, `rare_spots` as the server takes it: the answer. */
+const dealToSpots = (run, rare_spots, { seed, threads }) => follow(run, live.run(run.session, { iterations: 0, rare_spots, seed, threads, wait: true, nodes: { open: [], depth: 0 } }));
+
 /** The pass over the rare spots, when the spot's settings have it: a run of its own, so it also follows a solve that was told to stop at fewer samples. */
-async function finishRareSpots(run, { seed, threads }) {
+async function finishRareSpots(run, how) {
   const { rare_spots } = run.spot.args || {};
   if (!rare_spots || run !== current) return;
   run.progress = null;
-  const answer = await follow(run, live.run(run.session, { iterations: 0, rare_spots, seed, threads, wait: true, nodes: { open: [], depth: 0 } }));
+  const answer = await dealToSpots(run, rare_spots, how);
   run.revision = answer.revision;
   // (The solve itself was done: what a stop left is said with the pass.)
   run.cancelled = false;
@@ -454,7 +458,7 @@ export async function solveRareSpot(path) {
     run.state = 'running';
     run.progress = null;
     emit('state');
-    const answer = await follow(run, live.run(run.session, { iterations: 0, rare_spots: { node: path }, threads: Number(settings.get('threads')) || 0, wait: true, nodes: { open: [], depth: 0 } }));
+    const answer = await dealToSpots(run, { node: path }, { seed: run.spot.args?.seed, threads: Number(settings.get('threads')) || 0 });
     run.revision = answer.revision;
     // (Stopped before it began: the answer says nothing of them.)
     run.aimed.set(path, { deals_each: 0, finished: 0, refused: [], left: 0, ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
@@ -576,15 +580,8 @@ export async function startCompare() {
         cmp.state = 'running';
         emit('compare');
         const own = Object.fromEntries(['sampling', 'runouts', 'seed'].filter((k) => args[k] != null).map((k) => [k, args[k]]));
-        const request = live.run(cmp.session, { iterations: samples, ...own, wait: true, nodes: { open: [], depth: 0 } });
-        let finished = false;
-        request.then(() => { finished = true; }, () => { finished = true; });
-        while (!finished) {
-          await Promise.race([request.catch(() => {}), sleep(500)]);
-          const status = await live.status(cmp.session).catch(() => null);
-          if (status) { cmp.progress = status.progress; emit('compare'); }
-        }
-        cmp.revision = (await request).revision;
+        const answer = await follow(cmp, live.run(cmp.session, { iterations: samples, ...own, wait: true, nodes: { open: [], depth: 0 } }), { event: 'compare' });
+        cmp.revision = answer.revision;
       }
     } else {
       cmp.session = await live.create({ ...args, iterations: spot.iterations || SOLVER.iterations });

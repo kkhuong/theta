@@ -60,6 +60,11 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - a weighted mean over hands, those without a value left out: `theta-study/src/spots.rs: mean`
 - a decision's strategy from its sums (negative to 0, divided by the total; even where there is none): `theta-postflop/src/save.rs: average`. Also in: warm.rs, play_matrix.rs, solver.rs, model_lock.rs
 - how often a range takes each action: `theta-postflop/src/settle.rs: range_frequencies`. Also in: exploit.rs
+- a hand's strategy before the flop as it is shown, none for a hand never dealt there: `theta-preflop/src/mc/view.rs: shown, NOT_SOLVED, or_nothing`; the mean of those that
+  have one, and the share without: `theta-preflop/src/mc/view.rs: mean_of_the_solved, without_strategy, share_of, share_of_classes`; in an answer: `theta-api/src/nash/unsolved.rs: Unsolved`
+- a range after its hands took an action, by class: `theta-preflop/src/rare.rs: play_on`; the range at a decision: `theta-preflop/src/mc/branch.rs: reach_classes`, of many: `theta-preflop/src/rare.rs: range_at`
+- a rare decision's mark (not solved yet, rare line) and its numbers: `theta-preflop/src/rare.rs: Mark, mark, SOLVED_VISITS, AIMED_DEALS`; its words, app: `js/rarespots.js: markOf, unsolvedText`
+- deals aimed at rare spots, one or all: `theta-preflop/src/mc/rarespots.rs: unsolved_spots, finish_rare_spots, aim_at`; deals in parts with a stop: `theta-preflop/src/mc/progress.rs: sample_until`
 - grading a choice: `theta-study/src/postflop.rs: grade`, `js/trainer.js: grade` (twins); Play and the hand review, by another rule: `theta-preflop/src/grade.rs: grade`
 - a decision of a hand before the flop by its path or number: `theta-api/src/nash/branch.rs: find_decision`. Also in: session.rs, plots.rs, nash.rs, montecarlo.rs
 
@@ -84,4 +89,6 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - SHA-256 of bytes, of a file: `theta-api/src/datagen/mixes.rs: sha256_hex`, `theta-api/src/cache/sums.rs: sha256_of_file`; base64: `theta-api/src/datagen/arrays.rs: b64_encode, b64_decode`
 - the day as text: `theta-runtime/src/stored.rs: today`. Also in: six other places
 - a call to an operation, files and paths, app: `js/api.js: run, splitPath, joinPath`; to this computer: `js/filebrowser.js: downloadFile`, `js/handkit.js: downloadBlob`; settings drawn and sent: `js/advancedmodel.js: sendSettings, readSettings`
+- optional arguments of a command into its call: `theta-cli/src/main.rs: put_given`
+- a cell without a strategy, hatched on a canvas: `js/hatch.js: hatch`
 - range grids: `js/rangeviewer.js: createRangeViewer`; a chart of lines: `js/linechart.js: lineChart`; heat colours: `js/heat.js: heatFill, divergingFill`

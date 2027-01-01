@@ -98,6 +98,11 @@ pub fn reached_text(p: f64) -> String {
     if p < RARE { "<0.1%".into() } else { format!("{:.1}%", p * 100.0) }
 }
 
+/// A player's range, by hand class, once its hands have taken an action as often as `strategy` says.
+pub fn play_on(range: &mut [f64], strategy: &[f64]) {
+    range.iter_mut().zip(strategy).for_each(|(r, s)| *r *= s);
+}
+
 /// How often `players` players' hands reach the end of `steps` (from the root), and the step that
 /// led off the solution.
 pub fn line_reach(steps: &[Step], players: usize) -> LineReach {
@@ -109,9 +114,7 @@ pub fn line_reach(steps: &[Step], players: usize) -> LineReach {
         let before = p;
         // The action's frequency among the hands that reach this decision.
         let m0 = mass(&reach[s.actor]);
-        for c in 0..NUM_CLASSES {
-            reach[s.actor][c] *= s.strategy[c];
-        }
+        play_on(&mut reach[s.actor], &s.strategy);
         let m1 = mass(&reach[s.actor]);
         p = reach.iter().map(|r| mass(r)).product();
         if led.is_none() && before >= RARE && p < RARE {
@@ -196,6 +199,15 @@ impl<'a> McLines<'a> {
         }
         steps.reverse();
         Some(steps)
+    }
+
+    /// The range the player to act has at decision `at`, every hand where its line is not by hand class. ([`crate::mc::McSolver::reach_classes`]
+    /// for one decision; here the parents are known, for all of them.)
+    pub fn range_at(&self, at: usize) -> Vec<f64> {
+        let mut range = vec![1.0; NUM_CLASSES];
+        let actor = self.solver.nodes[at].decision().map(|d| d.actor);
+        self.line(at).iter().flatten().filter(|s| Some(s.actor) == actor).for_each(|s| play_on(&mut range, &s.strategy));
+        range
     }
 }
 

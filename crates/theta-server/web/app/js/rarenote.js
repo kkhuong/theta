@@ -45,13 +45,13 @@ export function rareNote(node, seats, labelAt, named) {
   const aimed = run?.aimed?.get(node.path);
   const said = !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
   // (Once refused, it would be again; and deals that left a hand out once do so for want of its cards.)
-  const again = (mark?.kind === 'not_solved_yet' || missing && !aimed) && !aimed?.error && !aimed?.refused?.length && solver.canAim();
+  const again = (mark?.kind === 'not_solved_yet' || (missing && !aimed)) && !aimed?.error && !aimed?.refused?.length && solver.canAim();
   if (!mark && !missing && !said && !aiming) return null;
   return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
     mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
     aiming ? progressRow() : null,
     said ? h('p', null, said) : null,
     missing ? h('p', null, missing) : null,
-    again ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => solver.solveRareSpot(node.path) }, 'Solve this spot')) : null,
-    mark && led && hook ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, hook) }, 'How to study this line')) : null);
+    again ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => solver.solveRareSpot(node.path) }, 'Solve this spot')) : null,
+    mark && led && hook ? h('p', null, h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => study(seats[led.player], taken, hook) }, 'How to study this line')) : null);
 }

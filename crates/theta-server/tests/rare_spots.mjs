@@ -21,6 +21,8 @@ eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text]
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
 eq('a rare line is solved', rare('rare_line').text.startsWith('This spot is solved, but for ranges that hardly ever get here.'), true);
 
+eq('a rare line of a sampled hand says both', R.markOf({ mark: 'rare_line', visits: 100000, reached: 0.0001, reached_text: '<0.1%' }, seats, '').text, 'This spot itself is solved: 100,000 deals came by. But the ranges that get here rest on few deals, so another solve can have others, and give other frequencies here. The hand gets here <0.1% of the time.');
+
 // What became of a spot solved when it was opened. The server says UTG for the page's U8, BU for BTN.
 const names = { from: ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BU', 'SB', 'BB'], to: seats };
 const done = { deals_each: 100000, finished: 1, refused: [], left: 0, stopped: false };
@@ -86,6 +88,11 @@ await open();
 eq('and it is solved again', [asked(), V.current.aimed.get('[F]').refused.length], [2, 1]);
 await V.applySteps([{ unlock: {} }]);
 eq('a change of the hand too', V.current.aimed, null);
+A.fs.info = async () => ({ work: '/w', separator: '/' });
+let told = 0;
+V.on((what) => { told += what === 'compare' ? 1 : 0; });
+await V.startCompare();
+eq('the chip EV twin is followed the same way', [V.current.compare.state, V.current.compare.error, V.current.compare.revision, told > 2], ['idle', null, runs.length, true]);
 eq('a hand with its regrets can be dealt on', V.canAim(), true);
 await V.view('[]');
 eq('one that has strategies only cannot', V.canAim(), false);

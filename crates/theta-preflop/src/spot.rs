@@ -220,9 +220,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
     for &(parent, action) in steps.iter().rev() {
         if tree.decision(parent).is_some_and(|(actor, _, _)| actor == seat) {
             let strategy = tree.strategy(parent, action)?;
-            for (r, s) in range.iter_mut().zip(&strategy) {
-                *r *= s;
-            }
+            crate::rare::play_on(&mut range, &strategy);
         }
     }
     Ok(range)

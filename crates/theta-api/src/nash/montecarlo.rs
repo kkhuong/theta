@@ -996,7 +996,7 @@ pub(super) fn report_monte_carlo(
                     "street": d.street, "visits": d.visits(), "actions": actions,
                 });
                 let unsolved = match classes {
-                    true => unsolved::Unsolved::of_classes(&per_class, || unsolved::reach_at(solver, lines.as_ref(), index)),
+                    true => unsolved::Unsolved::of_classes(&per_class, || lines.as_ref().map_or_else(|| vec![1.0; NUM_CLASSES], |l| l.range_at(index))),
                     false => unsolved::Unsolved::of_buckets(&per_class),
                 };
                 unsolved::Unsolved::say(unsolved, &mut value, &mut text);

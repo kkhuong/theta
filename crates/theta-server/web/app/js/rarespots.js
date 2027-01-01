@@ -10,7 +10,7 @@ import { pct } from './simsmodel.js';
 
 /**
  * A decision of a nash or load answer, as far as it is said here.
- * @typedef {{ mark?: string, reached?: number, reached_text?: string, led_off?: { player: number, seat: string, at: string, action: string, frequency: number }, unsolved?: { share: number, hands: string } }} RareNode
+ * @typedef {{ mark?: string, reached?: number, visits?: number, reached_text?: string, led_off?: { player: number, seat: string, at: string, action: string, frequency: number }, unsolved?: { share: number, hands: string } }} RareNode
  * What became of a spot that was solved when it was opened.
  * @typedef {{ error: string, refused?: undefined } | { error?: undefined, deals_each: number, finished: number, refused: Array<{ path?: string, seat: string, why: string }>, left: number, stopped: boolean }} Aimed
  * @typedef {{ finished: number, refused: number, left: number, deals_each: number }} RarePass
@@ -24,13 +24,18 @@ const MARKS = {
 
 const NOBODY = 'Nobody gets here with the strategies before it, so there is nothing to solve it against: the numbers here are not a strategy.';
 
+/** A rare line of a sampled hand: how far its own solve goes, and what it rests on. @param {number} visits */
+const sampled = (visits) => `This spot itself is solved: ${visits.toLocaleString('en-US')} deals came by. But the ranges that get here rest on few deals, so another solve can have others, and give other frequencies here.`;
+
 /** `seats`: the page's names, by the server's number of the seat; `taken`: its name of the action that led off the solution. @param {RareNode | null | undefined} node @param {ReadonlyArray<string>} seats @param {string} taken */
 export function markOf(node, seats, taken) {
   if (!node?.mark || !MARKS[node.mark]) return null;
   const words = MARKS[node.mark];
+  const rests = node.mark === 'rare_line' && node.visits ? sampled(node.visits) : words[1];
+  const said = node.reached === 0 ? NOBODY : rests;
   const l = node.led_off;
   const left = l ? ` The solution leaves this line when ${seats[l.player] || l.seat} takes "${taken}" (${pct(l.frequency)} of the hands that get there).` : '';
-  return { kind: node.mark, title: words[0], text: `${node.reached === 0 ? NOBODY : words[1]} The hand gets here ${node.reached_text} of the time.${left}` };
+  return { kind: node.mark, title: words[0], text: `${said} The hand gets here ${node.reached_text} of the time.${left}` };
 }
 
 /** `from`, `to`: the server's names of the seats in its words, and the page's. '' : nothing was done. @param {Aimed | null | undefined} aimed @param {{ from: ReadonlyArray<string>, to: ReadonlyArray<string> }} names */

@@ -9,24 +9,17 @@ use theta_preflop::compat::{self, Compat};
 use theta_preflop::rare::{AIMED_DEALS, SOLVED_VISITS};
 use theta_runtime::tempdir::TempDir;
 
-/// The satellite of `docs/design/finish_rare_spots_2026-12-29.md` with few deals.
+mod rare_hand;
+use rare_hand::{decisions, with};
+
+/// The satellite, its whole answer.
 fn hand(more: Value) -> Value {
-    let mut args = json!({
-        "stacks": [4550, 1000, 1250, 367, 927, 163, 1255, 740], "small_blind": 50, "big_blind": 100, "ante": 12.5, "ante_type": "regular",
-        "equity": {"model": "icm", "payouts": [250, 250, 250, 250]}, "tree": {"type": "push_fold"}, "engine": "monte_carlo",
-        "iterations": 20_000, "seed": 1, "threads": 1, "cache": false, "device": "cpu", "full": true, "detail": ["reach"],
-    });
-    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    args
+    rare_hand::hand(with(json!({"full": true, "detail": ["reach"]}), more))
 }
 
 fn call(op: &str, args: Value) -> Result<Value, String> {
     compat::set(Compat::Fixed);
     theta_api::call(op, &args).map(|a| a.json)
-}
-
-fn decisions(answer: &Value) -> impl Iterator<Item = &Value> {
-    answer["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision")
 }
 
 fn at<'a>(answer: &'a Value, path: &str) -> &'a Value {

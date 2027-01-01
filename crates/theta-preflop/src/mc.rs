@@ -111,7 +111,7 @@ pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use progress::{Progress, RunControl, TimeLeft};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
-pub use view::{mean_of_the_solved, or_nothing, saved_updated, NOT_SOLVED};
+pub use view::{mean_of_the_solved, or_nothing, saved_updated, share_of, share_of_classes, without_strategy, NOT_SOLVED};
 use ranges::RangeDealer;
 
 /// Maps hole cards on a board to a bucket index, per street (HRC `oj`).
@@ -194,6 +194,8 @@ enum SeedOf {
     Reset = u64::MAX - 1,
     /// The updates of the decision a branch solve starts at.
     Branch = u64::MAX - 2,
+    /// The number of a rare spot, so that each draws cards of its own.
+    RareSpot = u64::MAX - 3,
 }
 
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).

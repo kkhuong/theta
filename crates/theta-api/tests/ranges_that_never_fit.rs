@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 use theta_api::control::{call_with, Control};
 use theta_runtime::tempdir::TempDir;
 
+mod rare_hand;
+use rare_hand::with;
+
 const LINE: [(&str, &str); 6] = [
     ("R1242.5", "22+, A2s+, K9s+, A7o+, KTo+"),
     ("C987.5", "QQ+"),
@@ -31,20 +34,11 @@ fn without_traces(i: usize) -> &'static str {
 fn hand(steps: usize, ranges: &dyn Fn(usize) -> &'static str) -> Value {
     let path = |n: usize| LINE[..n].iter().map(|s| s.0).collect::<Vec<_>>().join(", ");
     let locks: Vec<Value> = (0..steps).map(|i| json!({"node": if i == 0 { json!(0) } else { json!(path(i)) }, "action": 1, "range": ranges(i)})).collect();
-    json!({
-        "stacks": [4550, 1000, 1250, 367, 927, 163, 1255, 740], "small_blind": 50, "big_blind": 100, "ante": 12.5, "ante_type": "regular",
-        "equity": {"model": "icm", "payouts": [250, 250, 250, 250]}, "tree": {"type": "push_fold"}, "engine": "monte_carlo",
-        "iterations": 1000, "seed": 1, "threads": 2, "cache": false, "device": "cpu", "locks": locks,
-    })
+    rare_hand::hand(json!({"iterations": 1000, "threads": 2, "locks": locks}))
 }
 
 fn line(steps: usize) -> String {
     LINE[..steps].iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
-}
-
-fn with(mut args: Value, more: Value) -> Value {
-    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    args
 }
 
 /// Two players on AA hold every ace, and all of CO's hands have one: the smallest group that cannot be dealt.

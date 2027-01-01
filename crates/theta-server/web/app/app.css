@@ -573,7 +573,6 @@ dialog > .toasts { position: absolute; }
 .rare-note p + p { margin-top: 4px; }
 .rare-run { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
 .rare-run .pb { flex: 1 1 auto; }
-.rare-btn { border: 0; background: none; padding: 0; font: inherit; color: #0066BE; cursor: pointer; text-decoration: underline; }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
 /* side by side grids (js/sidebyside.js) */

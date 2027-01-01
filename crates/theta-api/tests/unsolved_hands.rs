@@ -7,24 +7,12 @@ use theta_preflop::compat::{self, Compat};
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
 use theta_runtime::tempdir::TempDir;
 
-/// The document's satellite with few deals: the common spots are solved, the rare ones have hands no deal has reached.
-fn hand(more: Value) -> Value {
-    let mut args = json!({
-        "stacks": [4550, 1000, 1250, 367, 927, 163, 1255, 740], "small_blind": 50, "big_blind": 100, "ante": 12.5, "ante_type": "regular",
-        "equity": {"model": "icm", "payouts": [250, 250, 250, 250]}, "tree": {"type": "push_fold"}, "engine": "monte_carlo",
-        "iterations": 20_000, "seed": 1, "threads": 1, "cache": false, "device": "cpu",
-    });
-    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    args
-}
+mod rare_hand;
+use rare_hand::{decisions, hand};
 
 fn call(op: &str, args: Value) -> Value {
     compat::set(Compat::Fixed);
     theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
-}
-
-fn decisions(answer: &Value) -> impl Iterator<Item = &Value> {
-    answer["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision")
 }
 
 fn close(a: &Value, b: f64) -> bool {
