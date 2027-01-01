@@ -133,6 +133,7 @@
           "gain": [
             "null",
             {
+              "bb": "number",
               "bound": "string",
               "good_pct": "number",
               "of": "string",
@@ -175,6 +176,7 @@
       "gain": [
         "null",
         {
+          "bb": "number",
           "bound": "string",
           "good_pct": "number",
           "of": "string",

@@ -110,6 +110,7 @@
         "quality": {
           "about_equal_ev": "null",
           "gain": {
+            "bb": "number",
             "bound": "string",
             "good_pct": "number",
             "of": "string",
@@ -142,6 +143,7 @@
     "quality": {
       "about_equal_ev": "null",
       "gain": {
+        "bb": "number",
         "bound": "string",
         "good_pct": "number",
         "of": "string",

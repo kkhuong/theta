@@ -10,8 +10,8 @@ use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
-    self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, ToDo,
-    Verdict,
+    self, Bounds, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled,
+    ToDo, Verdict,
 };
 use theta_study::rare_words::{self, TooLittle};
 
@@ -118,15 +118,17 @@ fn what_the_gains_leave_out(measured: &Accuracy) -> impl Iterator<Item = NotGood
     let parts = [
         (
             measured.plays_on,
+            Problem::LaterStreets,
             "how well the play after the flop is solved is not measured",
         ),
         (
             measured.holds_a_frequency,
+            Problem::Unknown,
             "a decision is locked to a frequency: what its player could still win is not measured",
         ),
     ];
-    let left_out = parts.into_iter().filter(|(is_so, _)| *is_so);
-    left_out.map(|(_, text)| NotGood::new(Problem::Unknown, text))
+    let left_out = parts.into_iter().filter(|(is_so, ..)| *is_so);
+    left_out.map(|(_, problem, text)| NotGood::new(problem, text))
 }
 
 /// What all seats together could still win, by what was measured, and the most that one could. `in_pct`: an amount in % of the pot; `big_blind`: one, in the
@@ -142,13 +144,15 @@ fn what_is_proven(
     } else {
         GainOf::AllSeats
     };
-    let gain = Gain::of_all_seats(
+    let bounds = Bounds {
         of,
-        in_pct(at_least),
-        in_pct(at_most),
-        in_pct(measured.settled_gain_bb() * big_blind),
-        measured.gains.len(),
-    );
+        at_least_bb: at_least / big_blind,
+        at_most_bb: at_most / big_blind,
+        settled_bb: measured.settled_gain_bb(),
+        big_blind_pct: in_pct(big_blind),
+        players: measured.gains.len(),
+    };
+    let gain = bounds.proven();
     let at_most = |g: &Won| g.at_most + ERRORS_TO_BE_SURE * g.error;
     let one = measured.gains.iter().map(at_most).fold(0.0, f64::max);
     let known = gain.map_or_else(
@@ -187,6 +191,8 @@ impl Sampled<'_> {
             .map(|x| x * self.factor);
         let (gain, one_player_pct) = self.gain();
         let only_new_deals_would_tell = only_new_deals_would_tell(&moved, &gain, &not_good);
+        let solving_on_is_no_help =
+            only_new_deals_would_tell || self.accuracy.is_some_and(|a| a.holds_a_frequency);
         let mut not_good = not_good;
         not_good.extend(self.accuracy.into_iter().flat_map(what_the_gains_leave_out));
         let known = Measured {
@@ -213,7 +219,7 @@ impl Sampled<'_> {
             },
         };
         Quality::of(Measured {
-            to_do: (!only_new_deals_would_tell).then_some(to_do),
+            to_do: (!solving_on_is_no_help).then_some(to_do),
             ..known
         })
     }
@@ -498,7 +504,7 @@ mod tests {
             decisions: vec![],
         };
         match what_is_proven(&measured, |won| won, 40.0).0 {
-            Known::Gain(g) => Some((g.pct, g.bound?)),
+            Known::Gain(g) => Some(((g.pct * 1e6).round() / 1e6, g.bound?)),
             Known::NotMeasured(_) => None,
         }
     }

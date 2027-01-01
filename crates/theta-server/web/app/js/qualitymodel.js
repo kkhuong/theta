@@ -6,21 +6,25 @@ import { potPct as pct } from './problem.js';
 /** @typedef {'solve_on' | 'solve_spot' | 'measure'} Do */
 /** @typedef {{ do: Do, text: string, accuracy?: number | null, iterations?: number | null }} ToDo */
 /**
- * @typedef {{ verdict: 'good' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bound?: 'at_most' | 'at_least' | null } | null,
+ * @typedef {{ verdict: 'good' | 'settled_before_the_flop' | 'rough' | 'not_measured' | 'not_converged', text: string, gain: { of: 'hand' | 'decision' | 'all_seats' | 'all_seats_before_the_flop', pct: number, good_pct: number, rough_pct: number, bb?: number | null, bound?: 'at_most' | 'at_least' | null } | null,
  *   moved?: { pp: number, target_pp: number, line: string } | null, about_equal_ev: number | null, not_good?: Array<{ what: string, text: string, line?: string | null, hands?: string | null }>, to_do?: ToDo | null }} Quality
  */
 
 const WORDS = {
+  settled_before_the_flop: ['Settled before the flop', ''],
   rough: ['Rough', 'This shows which hands do what, not exactly how often.'],
   not_converged: ['Not solved far enough', 'Don\'t go by these numbers yet.'],
   not_measured: ['Not checked', 'How good these numbers are is not known.'],
 };
 
+/** With two digits that count. @param {number} bb */
+const bigBlinds = (bb) => `${bb < 1e-5 ? 0 : Number(bb.toPrecision(2))}bb`;
+
 /** How much can still be won, and by whom. @param {NonNullable<Quality['gain']>} g */
 function gainText(g) {
   const who = g.of.startsWith('all_seats') ? 'the players together' : 'a player';
   const bound = g.bound ? { at_most: 'at most ', at_least: 'at least ' }[g.bound] : '';
-  return `${who} could still win ${bound}${pct(g.pct)} of the pot${g.of === 'decision' ? ' here' : ''} by playing differently${g.of === 'all_seats_before_the_flop' ? ' before the flop' : ''}`;
+  return `${who} could still win ${bound}${g.bb != null ? `${bigBlinds(g.bb)}, ` : ''}${pct(g.pct)} of the pot${g.of === 'decision' ? ' here' : ''} by playing differently${g.of === 'all_seats_before_the_flop' ? ' before the flop' : ''}`;
 }
 
 /** Said where a loss is within what the solve can tell apart (`too_close` of an answer). */

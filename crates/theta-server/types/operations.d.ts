@@ -1451,7 +1451,7 @@ export interface Answers {
       player: number;
       quality: {
         about_equal_ev: null | number;
-        gain: { bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+        gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
         moved?: { line: string; pp: number; target_pp: number; };
         not_good?: Array<{ line?: string; text: string; what: string; }>;
         text: string;
@@ -1483,7 +1483,7 @@ export interface Answers {
     }>;
     quality?: {
       about_equal_ev: null | number;
-      gain: { bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+      gain: { bb?: number; bound?: string; good_pct: number; of: string; pct: number; rough_pct: number; };
       moved?: { line: string; pp: number; target_pp: number; };
       not_good?: Array<{ line?: string; text: string; what: string; }>;
       text: string;
@@ -1626,7 +1626,7 @@ export interface Answers {
       player?: number;
       quality?: {
         about_equal_ev: null;
-        gain: { bound: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
+        gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
         not_good?: Array<{ line?: string; text: string; what: string; }>;
         text: string;
         to_do: { do: string; iterations?: number; text: string; };
@@ -1643,7 +1643,7 @@ export interface Answers {
     }>;
     quality?: {
       about_equal_ev: null;
-      gain: { bound: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
+      gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; } | null;
       not_good: Array<{ line?: string; text: string; what: string; }>;
       text: string;
       to_do: { do: string; iterations?: number; text: string; };
@@ -1723,7 +1723,7 @@ export interface Answers {
       players?: Array<number>;
       quality?: {
         about_equal_ev: null;
-        gain: { bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+        gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
         not_good: Array<{ line: string; text: string; what: string; }>;
         text: string;
         to_do: { do: string; iterations: number; text: string; };
@@ -1738,7 +1738,7 @@ export interface Answers {
     }>;
     quality: {
       about_equal_ev: null;
-      gain: { bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
+      gain: { bb: number; bound: string; good_pct: number; of: string; pct: number; rough_pct: number; };
       not_good: Array<{ line: string; text: string; what: string; }>;
       text: string;
       to_do: { do: string; iterations: number; text: string; };

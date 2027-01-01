@@ -15,8 +15,8 @@ assert.equal(rough.text, 'This shows which hands do what, not exactly how often.
 assert.deepEqual(rough.more, ['It was stopped.']);
 
 // Sampled: the error is in the number, and what still moves is said.
-const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'all_seats', pct: 2, good_pct: 0.4, rough_pct: 1.6, bound: 'at_least' }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
-assert.match(sampled.text, /^Don't go by these numbers yet\. The players together could still win at least 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
+const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'all_seats', pct: 2, good_pct: 0.4, rough_pct: 1.6, bb: 0.05, bound: 'at_least' }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
+assert.match(sampled.text, /^Don't go by these numbers yet\. The players together could still win at least 0\.05bb, 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
 
 // What hardly moves any more is no reason.
 assert.doesNotMatch(qualityWords(quality({ moved: { pp: 1, target_pp: 5, line: '[]' } })).text, /changing/);
@@ -43,4 +43,6 @@ assert.equal(helpLabel({ do: 'solve_on', text: '', iterations: 600 }), 'Solve 60
 assert.equal(helpLabel({ do: 'solve_on', text: '', accuracy: 0.5 }), 'Solve on to 0.5%');
 assert.equal(helpLabel({ do: 'solve_spot', text: '', accuracy: 0.1 }), 'Solve on from here');
 assert.equal(helpLabel({ do: 'measure', text: '' }), '');
+const settled = qualityWords(quality({ verdict: 'settled_before_the_flop', gain: { of: 'all_seats_before_the_flop', pct: 3.2, good_pct: 4, rough_pct: 16, bb: 0.08, bound: 'at_most' }, not_good: [{ what: 'later_streets', text: 'how well the play after the flop is solved is not measured' }] }));
+assert.deepEqual([settled.title, settled.text, settled.more], ['Settled before the flop', 'The players together could still win at most 0.08bb, 3.2% of the pot by playing differently before the flop.', ['How well the play after the flop is solved is not measured.']]);
 console.log('quality: ok');

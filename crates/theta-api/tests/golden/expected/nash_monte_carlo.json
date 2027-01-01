@@ -51,12 +51,13 @@
             "reached_text": "100.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 8.30053005,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
+                "bb": 0.124507951,
                 "bound": "at_least"
               },
               "moved": {
@@ -103,12 +104,13 @@
             "reached_text": "62.4%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 8.3% of the pot by playing otherwise; frequencies moved up to 0 points over the second half of the deals. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 0 points over the second half of the deals. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 8.30053005,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
+                "bb": 0.124507951,
                 "bound": "at_least"
               },
               "moved": {
@@ -155,12 +157,13 @@
             "reached_text": "25.0%",
             "quality": {
               "verdict": "not_converged",
-              "text": "quality: not converged: all players together could still win at least 8.3% of the pot by playing otherwise; frequencies moved up to 3 points over the second half of the deals; too few deals came by here. Solve on: about 180000 more deals",
+              "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 3 points over the second half of the deals; too few deals came by here. Solve on: about 180000 more deals",
               "gain": {
                 "of": "all_seats",
                 "pct": 8.30053005,
                 "good_pct": 0.666666667,
                 "rough_pct": 2.66666667,
+                "bb": 0.124507951,
                 "bound": "at_least"
               },
               "moved": {
@@ -267,12 +270,13 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: all players together could still win at least 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+          "text": "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
           "gain": {
             "of": "all_seats",
             "pct": 8.30053005,
             "good_pct": 0.666666667,
             "rough_pct": 2.66666667,
+            "bb": 0.124507951,
             "bound": "at_least"
           },
           "moved": {
@@ -296,7 +300,7 @@
         }
       },
       "text": [
-        "quality: not converged: all players together could still win at least 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+        "quality: not converged: all players together could still win at least 0.12bb, 8.3% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

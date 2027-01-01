@@ -61,6 +61,8 @@ pub const ABOUT_EQUAL_TIMES: f64 = 3.0;
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     Good,
+    /// A hand that is played on after the flop: what is solved before it is good, and how well the play after it is solved nobody measured.
+    SettledBeforeTheFlop,
     /// Which hands do what, not how often.
     Rough,
     NotMeasured,
@@ -82,6 +84,7 @@ impl Verdict {
     fn word(self) -> &'static str {
         match self {
             Verdict::Good => "good",
+            Verdict::SettledBeforeTheFlop => "settled before the flop",
             Verdict::Rough => "rough",
             Verdict::NotMeasured => "not measured",
             Verdict::NotConverged => "not converged",
@@ -119,6 +122,9 @@ pub struct Gain {
     /// Up to here it is good, and up to there rough.
     pub good_pct: f64,
     pub rough_pct: f64,
+    /// The same gain in big blinds, of a sampled measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bb: Option<f64>,
     /// Of a sampled measure, which knows the gain by a bound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound: Option<Bound>,
@@ -131,34 +137,8 @@ impl Gain {
             pct,
             good_pct: limit.good(),
             rough_pct: ROUGH_GAIN_PCT,
+            bb: None,
             bound: None,
-        }
-    }
-
-    /// What is known of a sampled hand, all its players together, from a gain that is surely `at_least` and `at_most`; `settled`: the gain of a hand that is
-    /// settled, of `players`. Only what a bound proves counts. None: the limits lie between the two, and more new deals would have to tell.
-    pub fn of_all_seats(
-        of: GainOf,
-        at_least: f64,
-        at_most: f64,
-        settled: f64,
-        players: usize,
-    ) -> Option<Gain> {
-        // (A settled hand is never less than good: in a small pot its gain can be more than that.)
-        let rough = (ROUGH_TIMES_SETTLED * settled)
-            .min(ROUGH_GAIN_PCT * players as f64)
-            .max(settled);
-        let proven = |pct, bound| Gain {
-            of,
-            pct,
-            good_pct: settled,
-            rough_pct: rough,
-            bound: Some(bound),
-        };
-        match (at_least, at_most) {
-            (_, most) if most <= rough => Some(proven(most.max(0.0), Bound::AtMost)),
-            (least, _) if least > rough => Some(proven(least, Bound::AtLeast)),
-            _ => None,
         }
     }
 
@@ -173,12 +153,55 @@ impl Gain {
             Some(Bound::AtLeast) => "at least ",
             None => "",
         };
-        let pct = pct(self.pct);
+        let (bb, pct) = (
+            self.bb.map(|bb| format!("{}bb, ", digits(bb))),
+            pct(self.pct),
+        );
+        let bb = bb.unwrap_or_default();
         let when = match self.of {
             GainOf::AllSeatsBeforeTheFlop => " before the flop",
             _ => "",
         };
-        format!("{who} could still win {bound}{pct} of {pot} by playing otherwise{when}")
+        format!("{who} could still win {bound}{bb}{pct} of {pot} by playing otherwise{when}")
+    }
+}
+
+/// What was measured of a sampled hand, all its `players` together, in big blinds: a gain that is surely between two bounds.
+#[derive(Clone, Copy, Debug)]
+pub struct Bounds {
+    pub of: GainOf,
+    pub at_least_bb: f64,
+    pub at_most_bb: f64,
+    /// The gain of a hand that is settled.
+    pub settled_bb: f64,
+    /// A big blind, % of the pot.
+    pub big_blind_pct: f64,
+    pub players: usize,
+}
+
+impl Bounds {
+    /// The gain, where a bound proves something. None: the limits lie between the two, and more new deals would have to tell.
+    pub fn proven(&self) -> Option<Gain> {
+        let good_pct = self.settled_bb * self.big_blind_pct;
+        // (A settled hand is never less than good: in a small pot its gain can be more than the ceiling.)
+        let rough_pct = (ROUGH_TIMES_SETTLED * good_pct)
+            .min(ROUGH_GAIN_PCT * self.players as f64)
+            .max(good_pct);
+        let gain = |bb: f64, bound| Gain {
+            of: self.of,
+            pct: bb * self.big_blind_pct,
+            good_pct,
+            rough_pct,
+            bb: Some(bb),
+            bound: Some(bound),
+        };
+        let at_most = gain(self.at_most_bb.max(0.0), Bound::AtMost);
+        let at_least = gain(self.at_least_bb, Bound::AtLeast);
+        if at_most.pct <= rough_pct && self.at_most_bb.is_finite() {
+            Some(at_most)
+        } else {
+            Some(at_least).filter(|g| g.pct > rough_pct)
+        }
     }
 }
 
@@ -259,6 +282,8 @@ pub enum Problem {
     Stale,
     /// It was stopped before it was as good as asked.
     Stopped,
+    /// How well the play after the flop is solved, where only the gain before it was measured.
+    LaterStreets,
     /// Nobody can measure it there, and the text says why.
     Unknown,
 }
@@ -299,11 +324,13 @@ impl NotGood {
         )
     }
 
-    /// The best verdict an answer with it can have.
+    /// The best verdict an answer with it can have. (With [`Problem::LaterStreets`] and nothing else: [`Verdict::SettledBeforeTheFlop`].)
     fn at_best(&self) -> Verdict {
         match self.what {
             Problem::Hand | Problem::Decision => Verdict::NotConverged,
-            Problem::Stale | Problem::Unknown | Problem::Model => Verdict::NotMeasured,
+            Problem::Stale | Problem::Unknown | Problem::LaterStreets | Problem::Model => {
+                Verdict::NotMeasured
+            }
             Problem::Hands | Problem::RareLine => Verdict::Rough,
             Problem::Stopped => Verdict::Good,
         }
@@ -405,9 +432,21 @@ pub struct Quality {
     pub to_do: Option<ToDo>,
 }
 
-/// How many places behind the point show two digits that count of `x`.
+/// Places behind the point at most: what is smaller than they show is as good as nothing.
+const MOST_PLACES: f64 = 6.0;
+
+/// How many places behind the point show two digits that count of `x`, which is not below 0.
 pub fn places(x: f64) -> usize {
-    (1.0 - x.log10().floor()).max(0.0) as usize
+    (1.0 - x.log10().floor()).clamp(0.0, MOST_PLACES) as usize
+}
+
+/// A number with two digits that count, without zeros at its end.
+fn digits(x: f64) -> String {
+    let text = format!("{x:.*}", places(x));
+    match text.contains('.') {
+        true => text.trim_end_matches('0').trim_end_matches('.').into(),
+        false => text,
+    }
 }
 
 /// A measured share of the pot as people read it, in percent: two digits that count (the app's `potPct`, web/app/js/problem.js).
@@ -420,14 +459,7 @@ pub fn pct(x: f64) -> String {
             "<0.001%".into()
         };
     }
-    let places = places(x);
-    let text = format!("{x:.places$}");
-    let text = if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        &text
-    };
-    format!("{text}%")
+    format!("{}%", digits(x))
 }
 
 impl Quality {
@@ -449,7 +481,13 @@ impl Quality {
             .map(NotGood::at_best)
             .chain([of_gain, of_moved])
             .collect();
-        let verdict = *parts.iter().max().expect("two at least");
+        let not_later = not_good.iter().filter(|n| n.what != Problem::LaterStreets);
+        let of_the_rest = not_later.map(NotGood::at_best).chain([of_gain, of_moved]);
+        let rest_is_good = of_the_rest.max() == Some(Verdict::Good);
+        let verdict = match *parts.iter().max().expect("two at least") {
+            Verdict::NotMeasured if rest_is_good => Verdict::SettledBeforeTheFlop,
+            verdict => verdict,
+        };
         let good = verdict == Verdict::Good;
         // Where anything is not measured, nobody knows which EVs are apart.
         let known = !parts.contains(&Verdict::NotMeasured);
@@ -462,7 +500,7 @@ impl Quality {
             .filter(|x| known && x.is_finite())
             .map(|x| x.max(m.ev_noise.unwrap_or(0.0)));
         let not_good = if good { vec![] } else { not_good };
-        let to_do = m.to_do.filter(|_| !good);
+        let to_do = m.to_do.filter(|_| !rest_is_good);
 
         let mut said: Vec<String> = vec![];
         if let Ok(g) = gain {
@@ -710,6 +748,10 @@ mod tests {
     #[test]
     fn a_share_of_the_pot_has_two_digits_that_count() {
         assert_eq!(
+            [0.0, 1e-300, 0.0349, 12.0].map(digits),
+            ["0", "0", "0.035", "12"]
+        );
+        assert_eq!(
             [0.0, 0.0004, 0.025, 0.2, 1.24, 9.96, 37.5].map(pct),
             ["0%", "<0.001%", "0.025%", "0.2%", "1.2%", "10%", "38%"]
         );
@@ -717,8 +759,17 @@ mod tests {
 
     #[test]
     fn a_sampled_gain_counts_where_a_bound_proves_it() {
+        // (A pot of a big blind: % of it are hundredths of one.)
+        let bounds = |at_least: f64, at_most: f64, settled: f64, players| Bounds {
+            of: GainOf::AllSeats,
+            at_least_bb: at_least / 100.0,
+            at_most_bb: at_most / 100.0,
+            settled_bb: settled / 100.0,
+            big_blind_pct: 100.0,
+            players,
+        };
         let of = |at_least, at_most| {
-            let gain = Gain::of_all_seats(GainOf::AllSeats, at_least, at_most, 0.4, 2)?;
+            let gain = bounds(at_least, at_most, 0.4, 2).proven()?;
             Some(Quality::of(Known::Gain(gain).into()))
         };
         let verdict = |at_least, at_most| of(at_least, at_most).map(|q| q.verdict);
@@ -730,15 +781,14 @@ mod tests {
             (None, None)
         );
         // In a small pot 4 times the settled gain would be 27 %.
-        let in_a_small_pot =
-            Gain::of_all_seats(GainOf::AllSeatsBeforeTheFlop, 7.0, 9.0, 6.7, 3).unwrap();
+        let in_a_small_pot = bounds(7.0, 9.0, 6.7, 3).proven().unwrap();
         assert_eq!(
             (in_a_small_pot.rough_pct, in_a_small_pot.bound),
             (6.7, Some(Bound::AtLeast))
         );
         let text = of(1.7, 9.0).unwrap().text;
         assert!(
-            text.contains("all players together could still win at least 1.7% of the pot"),
+            text.contains("all players together could still win at least 0.017bb, 1.7% of the pot"),
             "{text}"
         );
     }
@@ -783,5 +833,24 @@ mod tests {
             put(5.0).starts_with("quality: not converged")
                 && put(0.1).starts_with("ev 1\nquality: good")
         );
+    }
+
+    /// A hand that is played on and settled before the flop is neither good nor unknown; where anything else is not good it is not measured.
+    #[test]
+    fn settled_before_the_flop_is_a_verdict_of_its_own() {
+        let played_on = |gain: f64, moved: f64| {
+            Quality::of(Measured {
+                settled: Settled::Moved(Moved::at("", moved, 1.5)),
+                not_good: vec![NotGood::new(Problem::LaterStreets, "so it is")],
+                to_do: Some(ToDo::solve_on_to(0.2)),
+                ..measured(gain)
+            })
+        };
+        let settled = played_on(0.1, 1.0);
+        assert_eq!(settled.verdict, Verdict::SettledBeforeTheFlop);
+        assert_eq!((settled.about_equal_ev, settled.to_do), (None, None));
+        assert_eq!(played_on(0.1, 2.0).verdict, Verdict::NotMeasured);
+        assert_eq!(played_on(1.0, 1.0).verdict, Verdict::NotMeasured);
+        assert_eq!(played_on(3.0, 1.0).verdict, Verdict::NotConverged);
     }
 }

@@ -528,5 +528,23 @@ fn a_hand_held_to_a_frequency_is_never_good() {
         "iterations": 3_000_000, "threads": 4, "frequency_locks": locks});
     let (_, q) = asked("nash", args);
     assert!(q.verdict >= Verdict::NotMeasured, "{q:?}");
-    assert!(q.text.contains("locked to a frequency"), "{}", q.text);
+    assert!(
+        q.text.contains("locked to a frequency") && q.to_do.is_none(),
+        "{}",
+        q.text
+    );
+}
+
+/// Played on after the flop, and settled before it: a verdict of its own, which says what is known and what is not.
+#[test]
+fn a_hand_can_be_settled_before_the_flop_only() {
+    let args = json!({"stacks": [500, 500], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
+        "engine": "monte_carlo", "tree": {"type": "general"}, "postflop": {"type": "basic"}, "iterations": 20_000_000, "threads": 4});
+    let (_, q) = asked("nash", args);
+    assert_eq!(
+        (q.verdict, q.about_equal_ev, &q.to_do),
+        (Verdict::SettledBeforeTheFlop, None, &None),
+        "{q:?}"
+    );
+    assert!(q.gain.unwrap().bb.unwrap() < 0.1 && q.text.contains("before the flop"));
 }

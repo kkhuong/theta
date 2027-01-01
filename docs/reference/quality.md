@@ -11,11 +11,11 @@ exports, the Library.
 
 | Field | |
 |---|---|
-| `verdict` | `good`. `rough`: which hands do what, not how often. `not_converged`: no number to go by. `not_measured`: nobody knows; never taken for good |
-| `gain` | null where it is not measured. The most a player could still win by playing otherwise while the others stay as they are. `of: "hand"`: % of the pot the hand began with. `of: "decision"`: from here on, % of the pot here. `of: "all_seats"`: of a sampled hand before the flop, all players together, % of the pot it began with; `"all_seats_before_the_flop"`: the same where it is played on, by playing otherwise before the flop only. Up to `good_pct` it is good, up to `rough_pct` rough. A sampled one is known by a `bound`: `at_most` or `at_least` |
+| `verdict` | `good`. `settled_before_the_flop`: as good as `good`, but how well the play after the flop is solved nobody measured. `rough`: which hands do what, not how often. `not_converged`: no number to go by. `not_measured`: nobody knows; never taken for good |
+| `gain` | null where it is not measured. The most a player could still win by playing otherwise while the others stay as they are. `of: "hand"`: % of the pot the hand began with. `of: "decision"`: from here on, % of the pot here. `of: "all_seats"`: of a sampled hand before the flop, all players together, % of the pot it began with; `"all_seats_before_the_flop"`: the same where it is played on, by playing otherwise before the flop only. Up to `good_pct` it is good, up to `rough_pct` rough. A sampled one is known by a `bound`, `at_most` or `at_least`, and has `bb`, the same in big blinds |
 | `moved` | sampled hands before the flop: how many points the frequencies moved for the last doubling of the deals, at the decision (`line`) where it was most; up to `target_pp` it is good |
 | `about_equal_ev` | the one rule of what is about equal (`Quality::too_close`), for grades too: two actions of one hand whose EVs are nearer than this are about equal. In the unit of the answer's EVs. Null: nobody knows, which does not mean that they are equal |
-| `not_good` | `what` is not: `hand`, `decision` (`line`), `hands`, `rare_line` (solved, for ranges that hardly ever come), `model` (EVs against a player model), `stale`, `stopped`, `unknown` |
+| `not_good` | `what` is not: `hand`, `decision` (`line`), `hands`, `rare_line` (solved, for ranges that hardly ever come), `model` (EVs against a player model), `stale`, `stopped`, `later_streets`, `unknown` |
 | `to_do` | what helps: `solve_on` (to this `accuracy`, or by this many `iterations`), `solve_spot` (`postflop_solve_on` from this decision), `measure` (`load` the whole file) |
 
 ## The limits
@@ -45,7 +45,7 @@ stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/ans
 - **Before the flop, sampled** (`engine: "monte_carlo"`): measured on new deals after the run, 3 to 6 % of its time. They give two bounds; `gain` is the one that proves something, and null where neither does. Each decision of `nodes` has its own `quality`. A `.theta` file keeps it
   (`settings.accuracy`); an `.hrcz` can't, and is measured when it is loaded whole.
 - **The same with play after the flop** (`postflop` of `nash`): the gain is `all_seats_before_the_flop`, what could be won by playing otherwise before the flop only. How well the play after it is solved nobody
-  measures, so the verdict is `not_measured` at best. It is `null` where too few new hands were dealt for a bound to prove anything.
+  measures, so the verdict is `settled_before_the_flop` at best, where all the rest is good, and else `not_measured` or worse. It is `null` where too few new hands were dealt for a bound to prove anything.
 - **A hand held to a frequency** (`frequency_locks`): `not_measured` at best: what that player could win there is not measured.
 - **Several solves in one answer** (a report, My Hands, best size): the worst of them, named in `text`.
 - **Against a player model**: `gain` is that of the seats that learn, and the verdict is `not_measured`: how far the EVs are off depends on what the model does where the solution is indifferent, and nobody

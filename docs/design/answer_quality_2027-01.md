@@ -37,7 +37,7 @@ when it is not good:
 
 | Field | |
 |---|---|
-| `verdict` | `good`, `rough`, `not_converged`, `not_measured` |
+| `verdict` | `good`, `settled_before_the_flop`, `rough`, `not_converged`, `not_measured` |
 | `gain` | `pct` (% of the pot), `good_pct` and `rough_pct` (up to where it is that), `of`: `hand`, `decision` or `all_seats`; of a sampled one `bound`: `at_most` or `at_least` |
 | `moved` | sampled: `pp`, how far frequencies moved for the last doubling of the deals, points, the largest at a decision reached 1 % of the time; `line`: where |
 | `about_equal_ev` | two actions of a hand whose EVs are nearer than this are about equal; in the unit of the EVs |
@@ -94,7 +94,7 @@ good: it comes from a reply that was learnt, and can be far too low however smal
 it in 19, by up to 0.18 % of the pot, and in none with two errors more (`bounds.tsv`). Who looks many times and stops at the first good look needs more errors than two.
 
 **With play after the flop it says what could be won before the flop.** The reply plays otherwise on the first street only; the play after it stays as it is. Heads-up with 5bb a hand that had 0.28 % left by this measure
-lost 0.7 and 0.9 % to a player who learnt everything anew. So such a hand is `not_measured` as a whole, whatever the gain. And it takes far more deals: A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
+lost 0.7 and 0.9 % to a player who learnt everything anew. So such a hand is never good: `settled_before_the_flop` when all that is measured is good, else `not_measured`. And it takes far more deals: A board then shows one deal's hands only, so the same deals say far less. Eight players with 20bb, one bet size after the flop, 30 million deals;
 the seat that could win most, % of the pot:
 
 | New deals for each player | At least | At most | Time, 4 cores |
