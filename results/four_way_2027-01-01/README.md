@@ -12,13 +12,13 @@ on the river; flops check or all-in on the flop only. ICM: stacks 20 / 35 / 50 /
 
 | Spot | Iterations | Threads | Before | After | |
 |---|---|---|---|---|---|
-| River, wide, chips | 2 | 4 | 8.29 s (3 runs) | 0.074 s | 113x |
-| River, wide, chips | 2 | 1 | 33.0 s (1 run) | 0.255 s | 129x |
+| River, wide, chips | 2 | 4 | 8.29 s (3 runs) | 0.069 s | 120x |
+| River, wide, chips | 2 | 1 | 33.0 s (1 run) | 0.255 s (before the last step) | 129x |
 | River, narrow, chips | 50 | 1 | 1.51 s | 0.567 s | 2.7x |
-| River, narrow, chips | 50 | 4 | 0.597 s | 0.175 s | 3.4x |
-| River, narrow, ICM | 1 | 4 | 4.82 s | 0.014 s (50 iterations: 0.676 s) | about 350x |
-| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.426 s | 6.9x |
-| Flop, narrow, chips | 1 | 4 | 8.42 s | 1.35 s | 6.2x |
+| River, narrow, chips | 50 | 4 | 0.597 s | 0.160 s | 3.7x |
+| River, narrow, ICM | 1 | 4 | 4.82 s | 0.013 s (50 iterations: 0.646 s) | about 370x |
+| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.395 s | 7.4x |
+| Flop, narrow, chips | 1 | 4 | 8.42 s | 1.25 s | 6.8x |
 
 The largest gain of a player after these iterations is the same before and after to every digit printed: the same answers.
 
@@ -27,16 +27,16 @@ The largest gain of a player after these iterations is the same before and after
 | Spot | Iterations | Threads | Time | Largest gain |
 |---|---|---|---|---|
 | River, wide, chips | 50 | 1 | 4.54 s | 0.90 % of the pot |
-| River, wide, chips | 50 | 4 | 1.22 s | 0.90 % |
-| River, narrow, chips | 50 | 4 | 0.175 s | 0.99 % |
+| River, wide, chips | 50 | 4 | 1.16 s | 0.90 % |
+| River, narrow, chips | 50 | 4 | 0.160 s | 0.99 % |
 | River, wide, ICM | 10 | 4 | 4.03 s | (prize money, not converged) |
-| Turn, wide, chips | 2 | 4 | 3.90 s | not converged |
+| Turn, wide, chips | 2 | 4 | 3.67 s | not converged |
 | Turn, narrow, chips | 20 | 4 | 5.56 s | 6.1 % |
 | Turn, narrow, ICM | 5 | 4 | 3.01 s | not converged |
 
 Not measured: flops with wide ranges, flops with ICM, flops with bets on later streets (6.9 GB for narrow
-ranges), and **GTOpen on the same spots**: this session was not allowed to build it. The 0.9 s against 39 s that started this work are from
-another session and another spot; they cannot be set beside these numbers.
+ranges), and GTOpen on these spots: `docs/design/gtopen_solver_2027-01.md` (another
+branch) times it on its own spots, and is to time this branch there.
 
 ## Cores
 
@@ -47,7 +47,8 @@ thinks a four-player showdown costs was too little for narrow ranges, and was se
 
 Terminals, nearly all of it. One evaluation, wide / narrow, one thread: a fold or a folded traverser 70-115 / 16-25 us, a showdown 290-340 / 50 us, ICM
 with four in 3,300 / 205 us. The masses alone, timed on random ranges: about 155 cycles for a hand that enters,
-270 to read a hand, and 1,000 (50 hands a player) to 2,800 (1,081) for a card read for the first time at a strength: that last part is the one to shorten.
+270 to read a hand, and 800 (50 hands a player) to 2,600 (1,081) for a card read for the first time at a strength: that last part is the one to shorten.
+Tried and dropped: to skip the groups of four cards that an opponent does not hold. 10 % less for narrow ranges, nearly twice the time for wide ones.
 
 Narrow ranges gain least: the rows are 52 cards long however few are held. Under ICM the time grows with the square of the ranges, about 10 cycles for a pair of hands.
 
@@ -58,3 +59,10 @@ Their kernels are untouched: the same regrets bit for bit after 200 iterations. 
 
 Does the same idea make ICM for three players quicker? No. Its kernel (`semi`) is already a sweep over running masses: 202 us a showdown, 1.5x
 one for chips. Counting by pairs (`general`) took 4,785 us on the same terminals.
+
+## Five and more players (a reckoning, nothing measured)
+
+A fourth opponent takes the method one level up. A hand that enters then asks for the deals of three others beside it, what a hand that is *read* costs
+today; and a hand that is read needs two linked opponents between the traverser's two cards, a product of whole tables (52 times a row). By that count one
+terminal costs 10 to 50 times as much, and a tree of five has more of them. Drawing the fifth player's hand at random each iteration and counting the other three
+opponents exactly costs about what four players cost, with noise that averages out. That is the one to try first; the accuracy check would have to draw too, or take its time.
