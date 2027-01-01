@@ -3650,6 +3650,7 @@ name = "theta-payout"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "serde",
  "serde_json",
  "theta-runtime",
 ]
