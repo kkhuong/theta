@@ -1063,3 +1063,56 @@ fn four_way_hands_that_can_hardly_be_dealt() {
         }
     }
 }
+
+/// Every EV that is shown, at the root and deep in the tree, against the same solve read out with every deal counted. The ranges: likely hands that block each other
+/// with weights of their own, and all others down to one in a hundred thousand millions; lines that hardly anybody takes come by themselves.
+#[test]
+fn four_way_shown_evs_are_those_of_every_deal_counted() {
+    let uneven = |hands: &str, seat: usize| {
+        let each = hands.split(' ').enumerate().map(|(i, hand)| format!("{hand}:{}", 0.3 + 0.1 * ((3 * i + 5 * seat) % 8) as f64));
+        each.collect::<Vec<_>>().join(",")
+    };
+    let ace_king = "AhKh AhKd AhKc AdKh AdKd AdKc AcKh AcKd AcKc";
+    let others = ["QhQc", "QdJd", "7h7c", "JhTh", "Tc9c"];
+    let mut spots = vec![];
+    for weight in ["0.00001", "0.00000001", "0.000000001", "0.0000000001", "0.00000000001"] {
+        for (board, likely) in [("AsKs9d4c2h", ace_king), ("Ks9d4c2h8d", "QhJd QdTh JhTd")] {
+            let ranges = [0, 1, 2, 3].map(|seat| {
+                let rare = others.iter().filter(|hand| !likely.contains(*hand)).map(|hand| format!("{hand}:{weight}"));
+                format!("{},{}", uneven(likely, seat), rare.collect::<Vec<_>>().join(","))
+            });
+            spots.push((board, ranges, 20));
+        }
+    }
+    let turn = ["AhKh,QhQd,8h7h", "AdKd,JhJd,Th9h", "AcKc,TcTd,QcJc", "AsKs,9c9s,6c5c"].map(String::from);
+    spots.push(("Qs7d4c2h", turn, 60));
+    let names = ["A", "B", "C", "D"].map(String::from);
+    for (board, ranges, iterations) in spots {
+        for equity in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+            let players: Value = ranges.iter().zip([60, 15, 35, 20]).map(|(range, stack)| json!({"range": range, "stack": stack})).collect();
+            let args = json!({"board": board, "pot": 30, "ante": 0, "players": players, "equity": equity, "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2});
+            let parsed = parse(&args).unwrap();
+            let mut game = Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, Kind::Fast, 1 << 32, Some(false)).unwrap();
+            (0..iterations).for_each(|_| game.iterate());
+            let mut lines = vec![];
+            theta_postflop::multiway::tree::walk(&game.root, parsed.cfg.chip, &mut vec![], &mut |path, _| lines.push(path.join("-")));
+            let lines: Vec<String> = lines.iter().step_by(lines.len().div_ceil(40)).cloned().collect();
+            let mut read = |kind: Kind| -> Vec<Value> {
+                game.ctx.kind = kind;
+                lines.iter().map(|line| theta_api::postflop::multiway::report(&game, &names, line, true).unwrap()["hand_ev"].clone()).collect()
+            };
+            let (shown, counted) = (read(Kind::Fast), read(Kind::Brute));
+            let mut seen = 0;
+            for ((line, shown), counted) in lines.iter().zip(&shown).zip(&counted) {
+                let Some(counted) = counted.as_object() else { continue };
+                for (hand, want) in counted {
+                    let got = &shown[hand];
+                    let near = got.as_f64().zip(want.as_f64()).is_some_and(|(a, b)| (a - b).abs() < 1e-3);
+                    assert!(near || got.is_null() && want.is_null(), "{board} {ranges:?} {equity}, line '{line}', {hand}: shown {got}, every deal counted {want}");
+                    seen += 1;
+                }
+            }
+            assert!(seen > 20, "{board}: {seen} hands compared");
+        }
+    }
+}

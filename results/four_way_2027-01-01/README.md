@@ -95,9 +95,32 @@ Kings: two combos of KK each on Ks 9d 4c 2h 8d (`spots/kings_*`). Four likely: t
 | Aces | 77-95 | 5 | 0.601 / 0.220 | 10.7 / 7.1 | 0.528 / 0.244 |
 | Aces | 352-558 | 1 | 4.89 / 11.1 | | 1.81 / 3.30 |
 
-The check of the two short ace spots takes 10 to 15 % longer than on main; all else is quicker.
+Measured before the last change (below), which on these spots costs at most 1.7 times what main takes (Aces, 77-95) and little elsewhere.
 
-A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed, seconds for the iterations:
+**No hand left over.** With a bound on the time, some hands kept values that were wrong. River As Ks 9d 4c 2h, chips, pot 30, stacks 60 / 15 / 35 / 20, 50 hands a player: the nine AK at uneven weights 0.3 to 1, all
+others at the weight below. What the worst hand of a player that the AK hands block could still gain, in chips, after learning with the bound and without:
+
+| Weight of the others | Iterations | With the bound | Without |
+|---|---|---|---|
+| 1e-8 | 1,000 | 0.006 | 0.000 |
+| 1e-9 | 200 | 0.745 | 0.057 |
+| 1e-9 | 1,000 | 1.355 | 0.006 |
+| 1e-10 | 1,000 | 8.396 | 0.149 |
+
+It took between 16 % less and 38 % more time there. On seven ordinary spots (rivers and turns, chips and ICM) both give the same bits in the same time. Seconds for the iterations with the other hands at still smaller weights, main and now (one run each, a loaded
+machine: only the comparison counts):
+
+| | 1e-7 | 1e-9 | 1e-11 |
+|---|---|---|---|
+| Kings, 86-104 | 0.25 / 0.08 | 0.26 / 0.07 | 0.25 / 0.50 |
+| Four, 87-105 | 0.37 / 0.18 | 0.34 / 0.15 | 0.34 / 1.5 |
+| Aces, 77-95 | 1.2 / 2.1 | 1.3 / 2.3 | 1.2 / 19 |
+| Aces, 104-128 | 0.84 / 0.85 | 0.79 / 1.5 | 0.81 / 24 |
+| Aces, 352-558 | 10.5 / 4.0 | 10.0 / 4.6 | |
+
+Ranges like the last column are made up; main's values are wrong there.
+
+A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed before the hands are gone through, seconds for the iterations:
 
 | | 300 | 1,000 | 3,000 |
 |---|---|---|---|

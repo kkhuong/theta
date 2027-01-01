@@ -15,8 +15,9 @@
 //! stronger pair (a sweep up), or another partner: two ways and three partners, and each deal comes up in just one of the
 //! six. Where hands of both pairs tie at the cut, the order of the players decides which one.
 //!
-//! Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4/ordered.rs).
+//! Cutting deals in the middle is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/ordered.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
 use super::exact::{with_sums, Payoff};
 use super::four::{ByClass, Counting, FEW_HANDS, OPPONENTS};

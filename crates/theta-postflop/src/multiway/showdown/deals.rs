@@ -19,8 +19,9 @@
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
 //!
 //! A running weight of all deals, to which each entering hand adds the pairs of the two others beside it, is GTOpen's method
-//! (github.com/MatthewPDingle/GTOpen, Apache-2.0, crates/solver/src/multiway4/pairs.rs, read before this was written). It takes the blocked deals out hand by
-//! hand; the sums by card and the products of tables that do it here are ours.
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt). It takes the blocked deals out hand by
+//! hand; the sums by card and the products of tables that do it here are Theta's.
 
 use super::four::{DealCounter, OPPONENTS as N};
 use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};

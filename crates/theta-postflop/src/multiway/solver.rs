@@ -161,6 +161,9 @@ const FOUR_DEAL: f64 = 1.0;
 /// the measured time (results/four_way_2027-01-01, "The estimate").
 const FOUR_FEW: f64 = 0.35;
 
+/// A hand beside which the others' hands weigh less than this has no EV: its values are f32, which hold nothing under 1e-38, and lose digits near it.
+const LEAST_DEALT: f32 = 1e-32;
+
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
     let cc = combo_cards_table();
@@ -879,7 +882,7 @@ impl Game {
         };
         let mut out = vec![0f32; ctx.hands[p].len()];
         crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
-        out.iter().map(|&x| x as f64).collect()
+        out.iter().map(|&x| if x < LEAST_DEALT { 0.0 } else { x as f64 }).collect()
     }
 
     fn root_values(&self, p: usize, mode: Mode) -> Vec<f32> {
@@ -1039,6 +1042,7 @@ impl Game {
         };
         let mut norm = vec![0f32; ctx.hands[p].len()];
         crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
+        norm.iter_mut().filter(|x| **x < LEAST_DEALT).for_each(|x| *x = 0.0);
         norm
     }
 
@@ -1054,6 +1058,10 @@ impl Game {
     /// room for, the weight of every average of these EVs.
     pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64, Vec<f64>) {
         let ctx = &self.ctx;
+        // Each opponent's likeliest hand here counts 1: on a line that hardly anybody takes, the product of three reaches is too small for f32. An EV stays the same.
+        let most: Vec<f32> = reach.iter().enumerate().map(|(q, r)| if q == p { 1.0 } else { r.iter().fold(0.0, |m, &x| x.max(m)) }).collect();
+        let reach: &[Vec<f32>] = &reach.iter().zip(&most).map(|(r, &most)| if most > 0.0 { r.iter().map(|&x| x / most).collect() } else { r.clone() }).collect::<Vec<_>>();
+        let scale: f64 = most.iter().map(|&x| x as f64).product();
         let mut v = vec![0f32; ctx.hands[p].len()];
         values(ctx, node, p, reach, &mut v, Mode::Avg, board);
         let norm = self.compatible_on(p, reach, board);
@@ -1063,7 +1071,7 @@ impl Game {
             num += reach[p][h] as f64 * v[h] as f64;
             den += reach[p][h] as f64 * norm[h] as f64;
         }
-        let dealt = reach[p].iter().zip(&norm).map(|(&r, &d)| r as f64 * d as f64).collect();
+        let dealt = reach[p].iter().zip(&norm).map(|(&r, &d)| r as f64 * d as f64 * scale).collect();
         (evs, if den > 0.0 { num / den + ctx.add_back[p] } else { 0.0 }, dealt)
     }
 

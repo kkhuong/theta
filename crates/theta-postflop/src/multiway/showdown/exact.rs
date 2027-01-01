@@ -1,4 +1,4 @@
-//! Four players: every count right, also for a hand that can hardly be dealt, and never at more than a few times the price.
+//! Four players: every count right, also for a hand that can hardly be dealt.
 //!
 //! The quick counts start from all triples of the opponents' hands and take the blocked ones out again. They round in parts of what they start
 //! from. Three ways to start from less, each tried only for the hands that need it:
@@ -8,14 +8,12 @@
 //!    always has an ace and the board has two: with one ace fixed, most of what cannot be dealt is never counted. If a card in the traverser's
 //!    own hand blocks nearly all, once more for his hands with this card, without the opponents' hands that hold it; if both his cards do, without
 //!    the hands with either.
-//! 3. With care, one hand of the traverser at a time, adding only (`hardly_dealt.rs`): the worst hand always, the next worst for as long as the second
-//!    way takes (or `FEW_STEPS`, if that is more).
+//! 3. With care, one hand of the traverser at a time, adding only (`hardly_dealt.rs`), for every hand still hardly dealt.
 //!
-//! So the price has a bound whatever the ranges: `MOST_ROUNDS` times the second way, and care for as long as it takes once, or `FEW_STEPS`, and one hand more.
-//!
-//! A hand may be left over: still hardly dealt after the rounds, and not reached with care. It keeps the value of its best round. Its EV is then off by at
-//! most 1.4e-7 of the largest payoff (so of the pot, for chips), the most found over random ranges and ranges that block each other in six ways (`four_tests.rs`, which holds it under
-//! `LEFT_OVER_WITHIN`).
+//! No hand is left with a value that may be wrong, neither where numbers are shown nor while a solve learns: with a bound on the time of 3. some hands of
+//! ranges that block each other never learnt their best play (results/four_way_2027-01-01, "Likely hands that block each other"). In ordinary spots 1. does
+//! nearly everything. What it may cost: in ranges made up for it, where all but the likely hands weigh one in a hundred thousand millions, up to 30 times as
+//! long as Theta before the four-player counts, whose values were wrong there.
 
 use super::four::{ByClass, Counting};
 use super::hardly_dealt::RangeSizes;
@@ -29,13 +27,12 @@ use std::cell::RefCell;
 const HARDLY: f64 = 1e-6;
 
 /// The same for one hand after the other, which is right to about 1e-16.
-const HARDLY_BY_HAND: f64 = 1e-8;
+const HARDLY_BY_HAND: f64 = 1e-9;
 
 /// So many steps with care (`RangeSizes::with_care`) are always allowed: about the time of one quick count with 50 hands a player.
 pub(super) const FEW_STEPS: usize = 1_000;
 
-/// The hands are gone through at most so often: once for all, and five times for cards of the worst hands. (Some ranges of four_tests.rs reach
-/// this limit; what it leaves over is measured there, and small enough.)
+/// The hands are gone through at most so often: once for all, and five times for cards of the worst hands. Care takes the rest.
 pub(super) const MOST_ROUNDS: usize = 6;
 
 /// A value this small next to what is left beside the hand, times the largest payoff, is rounding: it becomes exactly 0. A hand that wins
@@ -51,15 +48,13 @@ pub(super) enum Payoff {
     AnyOrder,
 }
 
-/// What a count took beyond the first quick one. (Only the tests read it: that the work stays within bounds.)
+/// What a count took beyond the first quick one. (Only the tests read it.)
 #[derive(Clone, Debug, Default)]
 pub(super) struct Extra {
     /// How often an opponent's hands were gone through.
     pub hand_by_hand: usize,
     /// Steps taken with care.
     pub steps: usize,
-    /// The traverser's hands that are hardly dealt still, and were not reached with care.
-    pub left_over: Vec<usize>,
 }
 
 /// Two lists of a number for each of the traverser's hands: the values, and the weight of the deals beside it (buffers of the thread).
@@ -131,7 +126,8 @@ impl Mending<'_> {
                 None => break,
             }
         }
-        (extra.steps, extra.left_over) = self.count_the_worst_with_care(allowed);
+        extra.steps = self.steps();
+        self.count_with_care();
         extra
     }
 
@@ -195,24 +191,13 @@ impl Mending<'_> {
         self.hardly = hardly;
     }
 
-    /// Those with the least left, for what they started from, first: one at least, more within the allowed steps. Gives the steps taken and the hands not
-    /// reached.
-    fn count_the_worst_with_care(&mut self, allowed: usize) -> (usize, Vec<usize>) {
-        let mut hardly = std::mem::take(&mut self.hardly);
-        hardly.sort_by(|x, y| self.part_left(x).total_cmp(&self.part_left(y)));
-        let (mut steps, mut reached) = (0, 0);
-        for h in &hardly {
-            let more = self.steps_of(h);
-            if reached > 0 && steps + more > allowed {
-                break;
-            }
-            steps += more;
-            reached += 1;
+    fn count_with_care(&mut self) {
+        let hands: Vec<usize> = self.hardly.iter().map(|h| h.hand).collect();
+        self.terminal.count_with_care(&hands, self.values);
+        // These values have no rounding to cut off, and what was left beside the hand was rounding itself: nothing of it may be used any more.
+        for hand in hands {
+            self.left[hand] = 0.0;
         }
-        let hands: Vec<usize> = hardly.iter().map(|h| h.hand).collect();
-        let (with_care, left_over) = hands.split_at(reached);
-        self.terminal.count_with_care(with_care, self.values);
-        (steps, left_over.to_vec())
     }
 }
 

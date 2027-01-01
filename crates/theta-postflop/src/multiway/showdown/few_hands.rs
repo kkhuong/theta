@@ -9,7 +9,9 @@
 //! sums kept by card and by two cards, so a question costs the same few steps however many hands the two hold. Four of
 //! the traverser's hands are asked at once, side by side in one register (`pairs.rs`).
 //!
-//! Going through a short range and asking for the pairs of the two others is GTOpen's method (see `pairs.rs`).
+//! Going through a short range and asking for the pairs of the two others is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/eval.rs and pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
 use super::four::{DealCounter, OPPONENTS};
 use super::live::{cards_held, LiveHand, CARDS};

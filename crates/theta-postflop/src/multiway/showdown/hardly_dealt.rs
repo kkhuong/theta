@@ -9,8 +9,9 @@
 //! second, the weight of the third one's hands beside them, by where they stand in strength among the other three. The
 //! order of all four hands is known then, so it takes any payoff.
 //!
-//! To add up what survives where nearly all cancels is also what GTOpen does (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4/pairs.rs, `remaining`, read before this was written).
+//! To add up what survives where nearly all cancels is also what GTOpen does
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs, `remaining`,
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
 use super::live::{AllHands, LiveHand, CARDS};
 use super::{compare, doubled, standings, Terminal};

@@ -7,8 +7,8 @@
 //! steps however many hands the two hold. The formula: docs/reference/multiway.md, "Few hands".
 //!
 //! The method is GTOpen's: these sums (there `rest`, `u`, `g`), how an entering hand changes them, and four of the traverser's hands asked side by side
-//! (github.com/MatthewPDingle/GTOpen, Apache-2.0, by MatthewPDingle, crates/solver/src/multiway4/pairs.rs at 9d951cc, read before this was written). No code was
-//! copied.
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/pairs.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt).
 
 use super::holdings::{at, bump, grid, Grid, Holdings, Row, ZERO};
 use super::live::{LiveHand, CARDS};

@@ -5,9 +5,9 @@
 //! counted 3/4, and one with them in full, counted 1/4. No tie: 3/4 + 1/4 = 1. One: 1/4 + 1/4 = 1/2. Two: 1/12 + 1/4 = 1/3.
 //! `Passes` finds such numbers for any way to split a pot, odd chips too.
 //!
-//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind,
-//! a tie as a weight between 0 and 1, is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-//! crates/solver/src/multiway4); the weights from the payoff table are ours. Where the masses come from: `deals.rs`, `pairs.rs`.
+//! Derivation and costs: docs/reference/multiway.md ("Four players"). That a pot can be counted in one sweep of this kind, a tie as a weight between 0 and 1, is GTOpen's method
+//! (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, crates/solver/src/multiway4/eval.rs
+//! at 9d951cc; written anew after it and changed by Theta; the licence: third_party/GTOpen-LICENSE-2.0.txt); the weights from the payoff table are Theta's.
 
 use super::deals::Deals;
 use super::exact::Payoff;
