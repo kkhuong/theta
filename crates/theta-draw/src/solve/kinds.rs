@@ -18,8 +18,7 @@ pub(super) const NEVER: f32 = 1e-15;
 
 /// Groups of hands that share every row, and what the solver needs to know about them.
 pub(super) struct Kinds {
-    /// Kind of each hand.
-    pub of: Vec<u16>,
+    pub labels: Arc<Labels>,
     /// Share of random hands in each kind.
     pub share: Vec<f32>,
     pub runs: Vec<Run>,
@@ -63,23 +62,31 @@ fn runs(key: &[u32]) -> Vec<Run> {
 }
 
 /// Which kind each hand is, without what the trainer needs to know about the kinds.
-struct Labels {
-    /// Of each class, the draw beside standing pat per draws left.
-    second: Vec<[u8; 4]>,
+pub(super) struct Labels {
+    /// Of each class, the draw beside standing pat per draws left. All the rest follows from it.
+    pub second: Vec<[u8; 4]>,
     /// Strength and cards thrown per draws left. Weakest first, so a kind's number grows with its strength.
     labels: Vec<(u32, [u8; 4])>,
     of_class: Vec<u16>,
-    of: Vec<u16>,
+    /// Kind of each hand.
+    pub of: Vec<u16>,
 }
 
 impl Labels {
+    /// Those of this version of the draw table.
     fn new(max_draw: u8) -> Labels {
-        let all = combos();
         let cl = Classes::get();
         let second: Vec<[u8; 4]> = par_fill(cl.count(), [0u8; 4], |k| {
             let i = cl.rep[k] as usize;
             [0, 1, 2, 3].map(|left| if left == 0 { 0 } else { second_choice(i, left, max_draw) })
         });
+        Self::with(second)
+    }
+
+    /// Those a file was made with: what it holds keeps its meaning when the draw table gets better.
+    pub fn with(second: Vec<[u8; 4]>) -> Labels {
+        let all = combos();
+        let cl = Classes::get();
         let label = |k: usize| (all[cl.rep[k] as usize].key, second[k].map(|m| m.count_ones() as u8));
         let mut labels: Vec<_> = (0..cl.count()).map(label).collect();
         labels.sort_unstable();
@@ -87,6 +94,16 @@ impl Labels {
         let of_class: Vec<u16> = (0..cl.count()).map(|k| labels.binary_search(&label(k)).unwrap() as u16).collect();
         let of = cl.spread(&of_class);
         Labels { second, labels, of_class, of }
+    }
+
+    pub fn len(&self) -> usize {
+        self.labels.len()
+    }
+
+    /// The draw hand `i` is offered beside standing pat, as a mask over its cards in order.
+    pub fn draw(&self, i: usize, left: usize) -> u8 {
+        let cl = Classes::get();
+        cl.map_mask(i, self.second[cl.of[i] as usize][left])
     }
 }
 
@@ -178,9 +195,9 @@ impl Kinds {
         self.share.len()
     }
 
-    pub fn new(max_draw: u8) -> Kinds {
+    pub fn new(made: Arc<Labels>) -> Kinds {
         let (all, cl) = (combos(), Classes::get());
-        let Labels { second, labels, of_class, of } = Labels::new(max_draw);
+        let Labels { second, labels, of_class, of } = &*made;
         let n = labels.len();
         let mut size = vec![0f64; n];
         of.iter().for_each(|&k| size[k as usize] += 1.0);
@@ -189,7 +206,7 @@ impl Kinds {
         let meets: Vec<Vec<u32>> = par_fill(cl.count(), Vec::new(), |k| {
             let m = all[cl.rep[k] as usize].mask;
             let mut c = vec![0u32; n];
-            for (h, &j) in all.iter().zip(&of) {
+            for (h, &j) in all.iter().zip(of) {
                 c[j as usize] += u32::from(h.mask & m == 0);
             }
             c
@@ -208,7 +225,7 @@ impl Kinds {
             if left == 0 {
                 return vec![];
             }
-            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], &of, n));
+            let rows: Vec<Vec<(u16, f32)>> = par_fill(cl.count(), Vec::new(), |k| after_draw(all[cl.rep[k] as usize].cards, second[k][left], of, n));
             let mut dense = vec![vec![0f64; n]; n];
             for (k, r) in rows.iter().enumerate() {
                 let i = of_class[k] as usize;
@@ -219,11 +236,11 @@ impl Kinds {
             dense.iter().map(|r| r.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(j, &p)| (j as u16, p as f32)).collect()).collect()
         });
         Kinds {
+            labels: made.clone(),
             itself: left.iter().zip(&right).map(|(x, y)| dot(x, y)).collect(),
             share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
             runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
             count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
-            of,
             left,
             right,
             draws,
@@ -284,13 +301,30 @@ fn after_draw(hole: [Card; 4], mask: u8, of: &[u16], n: usize) -> Vec<(u16, f32)
 
 /// The kinds for one draw limit, counted once per process.
 pub(super) fn kinds(max_draw: u8) -> Arc<Kinds> {
-    static MADE: Mutex<Vec<(u8, Arc<Kinds>)>> = Mutex::new(Vec::new());
+    static MADE: Mutex<Vec<(u8, Arc<Labels>)>> = Mutex::new(Vec::new());
+    let labels = {
+        let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+        match made.iter().find(|k| k.0 == max_draw) {
+            Some(k) => k.1.clone(),
+            None => {
+                let k = Arc::new(Labels::new(max_draw));
+                made.push((max_draw, k.clone()));
+                k
+            }
+        }
+    };
+    kinds_with(&labels)
+}
+
+/// The kinds of these labels, counted once per process.
+pub(super) fn kinds_with(labels: &Arc<Labels>) -> Arc<Kinds> {
+    static MADE: Mutex<Vec<Arc<Kinds>>> = Mutex::new(Vec::new());
     let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(k) = made.iter().find(|k| k.0 == max_draw) {
-        return k.1.clone();
+    if let Some(k) = made.iter().find(|k| k.labels.second == labels.second) {
+        return k.clone();
     }
-    let k = Arc::new(Kinds::new(max_draw));
-    made.push((max_draw, k.clone()));
+    let k = Arc::new(Kinds::new(labels.clone()));
+    made.push(k.clone());
     k
 }
 

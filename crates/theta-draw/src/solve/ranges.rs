@@ -422,7 +422,7 @@ impl RangeTrainer {
         let k = self.kinds.len();
         // Any hand of a kind asks the same row.
         let mut one = vec![0u32; k];
-        self.kinds.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i as u32);
+        self.kinds.labels.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i as u32);
         for (node, rows) in self.rows.iter().enumerate().filter(|x| !x.1.is_empty()) {
             let sums = &rows[rows.len() / 2..];
             for i in 0..k {
@@ -466,7 +466,7 @@ mod tests {
     use theta_cards::badugi::parse_hand;
 
     fn kind(k: &Kinds, s: &str) -> usize {
-        k.of[combo_index(parse_hand(s).unwrap())] as usize
+        k.labels.of[combo_index(parse_hand(s).unwrap())] as usize
     }
 
     /// What opening a saved strategy waits for.
@@ -505,7 +505,7 @@ mod tests {
             let to = &k.draws[left][kd];
             assert!((to.iter().map(|x| x.1).sum::<f32>() - 1.0).abs() < 1e-5);
             assert!((to.iter().find(|x| x.0 as usize == pat).unwrap().1 - 1.0 / 48.0).abs() < 1e-6);
-            let four: f32 = to.iter().filter(|x| theta_cards::badugi::evaluate(combos()[k.of.iter().position(|&o| o == x.0).unwrap()].cards).size == 4).map(|x| x.1).sum();
+            let four: f32 = to.iter().filter(|x| theta_cards::badugi::evaluate(combos()[k.labels.of.iter().position(|&o| o == x.0).unwrap()].cards).size == 4).map(|x| x.1).sum();
             assert!((four - 10.0 / 48.0).abs() < 1e-5);
         }
     }
@@ -516,9 +516,9 @@ mod tests {
         let k = kinds(3);
         let (mut worst, mut sq, mut w) = (0f32, 0f32, 0f32);
         for i in (0..k.len()).step_by(23).chain([k.len() - 1]) {
-            let mine: Vec<u64> = k.of.iter().zip(combos()).filter(|x| *x.0 as usize == i).map(|x| x.1.mask).collect();
+            let mine: Vec<u64> = k.labels.of.iter().zip(combos()).filter(|x| *x.0 as usize == i).map(|x| x.1.mask).collect();
             let (mut free, mut size) = (vec![0u32; k.len()], vec![0u32; k.len()]);
-            for (&j, h) in k.of.iter().zip(combos()) {
+            for (&j, h) in k.labels.of.iter().zip(combos()) {
                 size[j as usize] += 1;
                 // Every suit twin of a hand is in the same kind, so few of the kind's hands are needed.
                 free[j as usize] += mine.iter().step_by(1 + mine.len() / 48).filter(|&&m| m & h.mask == 0).count() as u32;

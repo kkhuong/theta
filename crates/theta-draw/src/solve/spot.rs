@@ -2,7 +2,7 @@
 
 use super::blueprint::Blueprint;
 use super::error::SolveError;
-use super::kinds::{kinds, Kinds};
+use super::kinds::{kinds_with, Kinds};
 use super::pairs::Policy;
 use super::table::{bets, TableStrategy};
 use super::tree::{Act, Node};
@@ -171,7 +171,7 @@ impl Blueprint {
 impl TableStrategy {
     /// The decision after `line`, from the deal on. Ranges are kept by kind, as in training.
     pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
-        let kinds = kinds(self.spec.max_draw);
+        let kinds = kinds_with(&self.labels);
         let k = kinds.len();
         let mut h = Hand::start(self.spec.setup.clone())?;
         let mut range = vec![kinds.share.clone(); h.n()];
@@ -205,7 +205,7 @@ impl TableStrategy {
         let counts = &kinds.count[h.street().draws_left()];
         // Kinds of one strength hold the same live cards and differ in the draw they are offered.
         let mut one = vec![0usize; k];
-        kinds.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i);
+        kinds.labels.of.iter().enumerate().for_each(|(i, &kind)| one[kind as usize] = i);
         let of: Vec<usize> = (0..k).filter(|&i| range[seat][i] > 0.0).collect();
         let key = |i: usize| combos()[one[i]].key;
         let unseen = of.iter().filter(|&&i| !self.seen(&h, i)).map(|&i| range[seat][i] as f64).sum();

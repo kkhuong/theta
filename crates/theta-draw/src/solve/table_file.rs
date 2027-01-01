@@ -1,36 +1,40 @@
 //! Table trainings and strategies in files: a training goes on with the same bits as if it never stopped.
+//!
+//! A file says what it is of ([`TableSpec::describe`]) and brings the draw each hand was offered, from which the kinds
+//! of hands follow. So it can be read by a later program and on another computer.
 
-use super::blueprint::{checksum, fnv, BlueprintError};
+use super::blueprint::BlueprintError;
 use super::checkpoint::Sums;
-use super::kinds::kind_of;
-use super::table::{Row, TableSpec, TableStrategy, TableTrainer, View, VIEW_BYTES};
+use super::kinds::{kinds_with, Labels};
+use super::table::{Guess, Row, TableSpec, TableStrategy, TableTrainer, View, VIEW_BYTES};
+use crate::hands::classes::Classes;
 use crate::hands::draw_value::Rng;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT03";
-const STRATEGY: Magic = *b"THBDTS03";
+const TRAINING: Magic = *b"THBDTT04";
+const STRATEGY: Magic = *b"THBDTS04";
 
 /// Actions of a view at most, in the lists of a file.
 const MOST_ACTIONS: usize = 4;
+/// Bytes of a description at most.
+const MOST_WORDS: usize = 1 << 16;
 
-/// Everything a stored row's meaning depends on.
-fn fingerprint(spec: &TableSpec, kind_of: &[u16]) -> u64 {
-    let s = &spec.setup;
-    let game = (&s.stacks, s.button, s.stakes, s.players_left_in_event, (spec.draws, spec.max_draw, spec.max_bets, spec.pots, spec.crowd, spec.bettor));
-    let mut h = checksum(format!("{game:?}").as_bytes());
-    kind_of.iter().for_each(|&k| fnv(&mut h, k as u64));
-    h
-}
+type Output<'a> = Sums<&'a mut std::io::BufWriter<std::fs::File>>;
 
-fn write(path: &Path, magic: Magic, head: &[u64], rows: impl FnOnce(&mut dyn Output) -> std::io::Result<()>) -> Result<(), BlueprintError> {
+fn write(path: &Path, magic: Magic, spec: &TableSpec, labels: &Labels, numbers: &[u64], rows: impl FnOnce(&mut Output) -> std::io::Result<()>) -> Result<(), BlueprintError> {
     theta_runtime::files::write_whole_with(path, true, BlueprintError::file, |out| {
         let mut out = Sums { file: out, sum: 0 };
         (|| {
             out.put(&magic)?;
-            head.iter().try_for_each(|x| out.put(&x.to_le_bytes()))?;
+            let game = spec.describe();
+            out.put(&(game.len() as u64).to_le_bytes())?;
+            out.put(game.as_bytes())?;
+            out.put(labels.second.as_flattened())?;
+            numbers.iter().try_for_each(|x| out.put(&x.to_le_bytes()))?;
             rows(&mut out)?;
             let sum = out.sum;
             out.file.write_all(&sum.to_le_bytes())
@@ -39,25 +43,10 @@ fn write(path: &Path, magic: Magic, head: &[u64], rows: impl FnOnce(&mut dyn Out
     })
 }
 
-/// Where rows are written to.
-trait Output {
-    fn bytes(&mut self, b: &[u8]) -> std::io::Result<()>;
-    fn list(&mut self, v: &[f32]) -> std::io::Result<()>;
-}
-
-impl<F: Write> Output for Sums<F> {
-    fn bytes(&mut self, b: &[u8]) -> std::io::Result<()> {
-        self.put(b)
-    }
-    fn list(&mut self, v: &[f32]) -> std::io::Result<()> {
-        self.put_list(v)
-    }
-}
-
 type Input = Sums<BufReader<std::fs::File>>;
 
-/// Opens a file of `magic` made for the game `print`.
-fn open(path: &Path, magic: Magic, print: u64) -> Result<Input, BlueprintError> {
+/// Opens a file of `magic` made for `spec`, and its labels.
+fn open(path: &Path, magic: Magic, spec: &TableSpec) -> Result<(Input, Arc<Labels>), BlueprintError> {
     let file = std::fs::File::open(path).map_err(BlueprintError::file)?;
     let mut file = Sums { file: BufReader::with_capacity(1 << 20, file), sum: 0 };
     let mut found = Magic::default();
@@ -65,10 +54,21 @@ fn open(path: &Path, magic: Magic, print: u64) -> Result<Input, BlueprintError> 
     if found != magic {
         return Err(BlueprintError::NotOne);
     }
-    if file.word()? != print {
+    let words = file.word()? as usize;
+    if words > MOST_WORDS {
+        return Err(BlueprintError::Damaged);
+    }
+    let mut game = vec![0u8; words];
+    file.take(&mut game)?;
+    if game != spec.describe().as_bytes() {
         return Err(BlueprintError::OtherGame);
     }
-    Ok(file)
+    let mut second = vec![[0u8; 4]; Classes::get().count()];
+    file.take(second.as_flattened_mut())?;
+    if second.as_flattened().iter().any(|&m| m > 15) {
+        return Err(BlueprintError::Damaged);
+    }
+    Ok((file, Arc::new(Labels::with(second))))
 }
 
 fn view<F: Read>(file: &mut Sums<F>) -> Result<View, BlueprintError> {
@@ -96,15 +96,16 @@ impl TableTrainer {
         if self.against.is_some() {
             return Err(BlueprintError::Unsuited);
         }
-        let head = [fingerprint(&self.spec, &self.kinds.of), self.iters, self.rng.state(), self.rows.len() as u64];
-        write(path, TRAINING, &head, |out| {
+        write(path, TRAINING, &self.spec, &self.kinds.labels, &[self.iters, self.rng.state(), self.rows.len() as u64], |out| {
             for (view, row) in sorted(&self.rows) {
-                out.bytes(&view)?;
-                out.list(&row.regrets)?;
-                out.list(&row.sums)?;
+                out.put(&view)?;
+                out.put_list(&row.regrets)?;
+                out.put_list(&row.sums)?;
                 for g in &row.guess[..self.spec.setup.stacks.len()] {
-                    out.bytes(&u64::from(g.seen).to_le_bytes())?;
-                    out.list(&g.value)?;
+                    out.put(&g.seen.to_le_bytes())?;
+                    out.put(&g.scale.to_le_bytes())?;
+                    let bytes: Vec<u8> = g.value.iter().flat_map(|x| x.to_le_bytes()).collect();
+                    out.put(&bytes)?;
                 }
             }
             Ok(())
@@ -113,17 +114,22 @@ impl TableTrainer {
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
     pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
-        let mut t = TableTrainer::new(spec)?;
-        let mut file = open(path, TRAINING, fingerprint(&t.spec, &t.kinds.of))?;
+        let (mut file, labels) = open(path, TRAINING, &spec)?;
+        let mut t = TableTrainer::with(spec, kinds_with(&labels))?;
         t.iters = file.word()?;
         t.rng = Rng::new(file.word()?);
-        let most = MOST_ACTIONS * t.kinds.len();
+        let k = labels.len();
         for _ in 0..file.word()? {
             let view = view(&mut file)?;
-            let mut row = Row { regrets: file.take_list(most)?, sums: file.take_list(most)?, ..Row::default() };
+            let mut row = Row { regrets: file.take_list(MOST_ACTIONS * k)?, sums: file.take_list(MOST_ACTIONS * k)?, ..Row::default() };
             for g in &mut row.guess[..t.spec.setup.stacks.len()] {
-                g.seen = file.word()? as u32;
-                g.value = file.take_list(most)?;
+                let (mut seen, mut scale) = ([0u8; 4], [0u8; 4]);
+                file.take(&mut seen)?;
+                file.take(&mut scale)?;
+                let mut value = vec![0u8; if seen == [0; 4] { 0 } else { 2 * k }];
+                file.take(&mut value)?;
+                let value = value.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+                *g = Guess { seen: u32::from_le_bytes(seen), scale: f32::from_le_bytes(scale), value };
             }
             t.rows.insert(view, row);
         }
@@ -134,11 +140,11 @@ impl TableTrainer {
 
 impl TableStrategy {
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
-        write(path, STRATEGY, &[fingerprint(&self.spec, &self.kind_of), self.passes, self.rows.len() as u64], |out| {
+        write(path, STRATEGY, &self.spec, &self.labels, &[self.passes, self.rows.len() as u64], |out| {
             for (view, row) in sorted(&self.rows) {
-                out.bytes(&view)?;
-                out.bytes(&(row.len() as u64).to_le_bytes())?;
-                out.bytes(row)?;
+                out.put(&view)?;
+                out.put(&(row.len() as u64).to_le_bytes())?;
+                out.put(row)?;
             }
             Ok(())
         })
@@ -146,14 +152,13 @@ impl TableStrategy {
 
     /// Read a strategy of `spec`. A file from another game or grouping is refused.
     pub fn open(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
-        let kind_of = kind_of(spec.max_draw);
-        let kinds = kind_of.iter().max().map_or(0, |&k| k as usize + 1);
-        let mut file = open(path, STRATEGY, fingerprint(&spec, &kind_of))?;
-        let mut s = TableStrategy { rows: Default::default(), kind_of, spec, passes: file.word()? };
+        let (mut file, labels) = open(path, STRATEGY, &spec)?;
+        let kinds = labels.len();
+        let mut s = TableStrategy { rows: Default::default(), labels, spec, passes: file.word()? };
         for _ in 0..file.word()? {
             let view = view(&mut file)?;
             let n = file.word()? as usize;
-            if n == 0 || n % kinds != 0 || n > MOST_ACTIONS * kinds {
+            if n == 0 || !n.is_multiple_of(kinds) || n > MOST_ACTIONS * kinds {
                 return Err(BlueprintError::Damaged);
             }
             let mut row = vec![0u8; n];
@@ -169,6 +174,21 @@ impl TableStrategy {
 mod tests {
     use super::*;
     use theta_runtime::tempdir::TempDir;
+
+    /// The words files are recognised by. They may gain a version, never change: files of hours of training would no
+    /// longer open.
+    #[test]
+    fn a_file_says_what_it_is_of() {
+        assert_eq!(
+            TableSpec::deep(6).describe(),
+            concat!(
+                r#"{"game":"badugi","betting":"fixed limit","table":"6-max","stacks":[400, 400, 400, 400, 400, 400],"button":0,"#,
+                r#""blinds":[5,10],"limits":[10,20],"ante":0,"bets_a_round":4,"heads_up_event":false,"draws":3,"#,
+                r#""most_cards_a_draw":3,"values":"chips","seats":"grouped","two_way":{"pots":"steps of 25%","last_bettor":true},"#,
+                r#""multiway":{"pots":"steps of 50%","last_bettor":false}}"#
+            )
+        );
+    }
 
     #[test]
     fn a_stopped_table_training_goes_on_as_if_it_never_had() {
@@ -190,7 +210,7 @@ mod tests {
         let read = TableStrategy::open(spec.clone(), &kept).unwrap();
         assert_eq!((read.passes(), &read.rows), (16, &s.rows));
 
-        let other = TableSpec { bettor: false, ..spec.clone() };
+        let other = TableSpec { max_bets: 2, ..spec.clone() };
         assert!(matches!(TableTrainer::resume(other, &a), Err(BlueprintError::OtherGame)));
         assert!(matches!(TableStrategy::open(spec.clone(), &a), Err(BlueprintError::NotOne)));
         let mut bytes = std::fs::read(&kept).unwrap();
