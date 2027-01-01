@@ -22,7 +22,15 @@ tags: [poker, badugi]
 
 Private. Trainings of theta-draw (`crates/theta-draw`), one folder each under `training/`:
 `strategy.bin` is the strategy so far, `state.bin` everything the training learned, to go on from
-(`cargo run --release -p theta-draw --example train_badugi`). The README beside them has the settings and the commit.
+(`cargo run --release -p theta-draw --example train_badugi`). `game.json` says which game it is, for programs; the
+README beside it has the settings and the commit. Passes and time are in `log.txt`, one line a save.
+
+| Folder | Players | Stacks | Pots |
+|---|---|---|---|
+| `hu-200-bettor` | 2 | 20 big blinds | true heads-up |
+| `3way-deep` | 3 | 24 big blinds or more | three-way, and two-way after a fold, by seat |
+
+Values are chips: no ICM. Limit 10/20, blinds 5/10, no ante.
 """
 
 
@@ -36,9 +44,9 @@ def main():
     api = HfApi(token=os.environ["HF_TOKEN"])
     if not api.repo_exists(DATASET, repo_type="dataset"):
         api.create_repo(DATASET, repo_type="dataset", private=True)
-        api.upload_file(path_or_fileobj=CARD.encode(), path_in_repo="README.md", repo_id=DATASET, repo_type="dataset")
     if not api.repo_info(DATASET, repo_type="dataset").private:
         raise SystemExit(f"{DATASET} is not private: nothing is uploaded")
+    api.upload_file(path_or_fileobj=CARD.encode(), path_in_repo="README.md", repo_id=DATASET, repo_type="dataset", commit_message="front page")
     sent = state_sent = 0
     while True:
         over = a.every is None or (a.folder / "done").exists()
@@ -46,7 +54,7 @@ def main():
         if strategy.exists() and strategy.stat().st_mtime > sent:
             # The strategy is written last, so both files are of one moment unless the next save is under way.
             sent = strategy.stat().st_mtime
-            files = ["strategy.bin", "README.md", "log.txt"]
+            files = ["strategy.bin", "README.md", "game.json", "log.txt"]
             if over or sent - state_sent >= 60 * a.state_every:
                 files.append("state.bin")
                 state_sent = sent
