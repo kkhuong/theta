@@ -122,6 +122,10 @@
         "seat?": "string",
         "street?": "number",
         "type": "string",
+        "unsolved?": {
+          "hands": "string",
+          "share": "number"
+        },
         "visits?": "number"
       }
     },

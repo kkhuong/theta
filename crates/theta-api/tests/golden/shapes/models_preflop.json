@@ -116,7 +116,7 @@
           "player": "number",
           "seat": "string"
         },
-        "not_a_strategy?": "boolean",
+        "mark?": "string",
         "path": "string",
         "player": "number",
         "reached": "number",
@@ -260,7 +260,7 @@
             "player": "number",
             "seat": "string"
           },
-          "not_a_strategy?": "boolean",
+          "mark?": "string",
           "path": "string",
           "player": "number",
           "reached": "number",
