@@ -33,6 +33,7 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
+import { NOT_SOLVED_HAND } from './rarespots.js';
 import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
 import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 import { fitNumbersIn } from './gridnumber.js';
@@ -91,10 +92,11 @@ export function createSimScreen(adapter) {
   const top = h('div', { class: 'sm-top' }, stripEl, previewEl, belowEl);
   const headEl = h('div', { class: 'sm-head' });
   const ctrlEl = h('div', { class: 'sm-ctrl' });
+  const noteEl = h('div', { class: 'sm-spotnote', role: 'status', hidden: true });
   const gridEl = h('div', { class: 'sm-grid', role: 'group', 'aria-label': 'Strategy by hand' });
   const gridBox = h('div', { class: 'sm-gridbox' }, gridEl);
   const deckEl = h('div', { class: 'sm-deckpick', hidden: true });
-  const mainEl = h('section', { class: 'sm-main', 'aria-label': 'Strategy' }, headEl, ctrlEl, gridBox, deckEl);
+  const mainEl = h('section', { class: 'sm-main', 'aria-label': 'Strategy' }, headEl, noteEl, ctrlEl, gridBox, deckEl);
   const tabsEl = h('div', { class: 'sm-tabs', role: 'tablist', 'aria-label': 'Detail' });
   const midEl = h('div', { class: 'sm-col sm-mid' });
   const sideEl = h('div', { class: 'sm-col sm-side' });
@@ -121,6 +123,12 @@ export function createSimScreen(adapter) {
     line.push(...keep);
     cur = paths.length - 1;
     draw();
+  }
+  /** Reads every node of the line again (the spot was solved on), the same card open. */
+  async function reread() {
+    cache.clear();
+    line = line.slice(0, cur + 1);
+    await open(step().path);
   }
   /** Goes to card i of the line (a past or a later step already on the line). */
   function goTo(i) {
@@ -223,7 +231,7 @@ export function createSimScreen(adapter) {
     const acts = n.actions || [];
     const cells = CLASS_NAMES.map((cls) => {
       const v = cellView(n.cells[cls], acts, {});
-      return h('span', { class: 'sm-pv-cell' }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
+      return h('span', { class: `sm-pv-cell${v.unsolved ? ' sm-unsolved' : ''}` }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
     });
     clear(previewEl,
       h('div', { class: 'sm-pv-h' }, h('b', null, `${n.actor}, ${n.street}`), h('span', null, bb(n.behind?.[n.actorKey]))),
@@ -250,6 +258,10 @@ export function createSimScreen(adapter) {
   }
 
   function drawHead(n) {
+    // What the page says of the decision itself (adapter.note: a node, or nothing).
+    const note = adapter.note?.(n) || null;
+    clear(noteEl, note);
+    noteEl.hidden = !note;
     if (n.type !== 'decision') { clear(headEl); clear(ctrlEl); return; }
     const acts = n.actions;
     clear(headEl,
@@ -280,10 +292,10 @@ export function createSimScreen(adapter) {
         ? h('span', { class: 'sm-fill sm-bars', style: { height: `${v.fill}%` } }, v.bars.map((bar) => h('span', { class: 'sm-bar' }, bar.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })))))
         : h('span', { class: 'sm-fill', style: { height: `${v.fill}%` } }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
       const b = h('button', {
-        type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${cls === sel ? ' sm-sel' : ''}`,
-        'aria-label': cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
+        type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${v.unsolved ? ' sm-unsolved' : ''}${cls === sel ? ' sm-sel' : ''}`,
+        'aria-label': v.unsolved ? `${cls}: not solved` : cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
         'data-cls': cls,
-        title: evs && cell?.ev != null ? `${cls}: EV ${bare(ev2(cell.ev))}` : null,
+        title: v.unsolved ? NOT_SOLVED_HAND : evs && cell?.ev != null ? `${cls}: EV ${bare(ev2(cell.ev))}` : null,
       }, fill, h('span', { class: 'sm-ink', style: { color: v.inRange ? v.ink : '#9A9A9A' } }, h('span', { class: 'sm-cname' }, cls), h('span', { class: 'sm-cnum', 'data-fit': evs && cell?.ev != null ? cell.ev : null }, v.num)));
       b.addEventListener('click', () => { sel = cls; tab = 'hand'; drawGridSel(); drawPanels(); });
       return b;
@@ -445,7 +457,7 @@ export function createSimScreen(adapter) {
   }
 
   const api = {
-    el, open, play, goTo, back, onKey, overlay,
+    el, open, play, goTo, back, onKey, overlay, reread,
     get overlaid() { return overlayEl; },
     get line() { return line; }, get cur() { return cur; }, get sel() { return sel; }, get node() { return node(); },
     refresh: () => draw(), fit: fitGrid,
@@ -465,6 +477,7 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
   const cell = c.cell;
   const head = h('div', { class: 'sm-hand-h' }, h('h2', null, cls || '–'), h('span', null, cell ? `${trimN(cell.combos)} combo${cell.combos === 1 ? '' : 's'}` : ''));
   if (!cell) return h('div', null, head, h('p', { class: 'sm-note' }, `Not in ${n.actor}'s range here.`));
+  if (cell.unsolved) return h('div', null, head, h('p', { class: 'sm-note' }, `${NOT_SOLVED_HAND}.`));
   const acts = n.actions;
   const best = Math.max(...acts.map((a) => (cell.strategy[a.index] > 0 ? cell.actionEv[a.index] ?? -Infinity : -Infinity)));
   const eqrOk = cell.eqr != null && cell.equity > 0;

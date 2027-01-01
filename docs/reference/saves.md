@@ -244,7 +244,8 @@ The same words in every kind (`theta_runtime::file_notes`), beside the game and 
 - **`contents`:** `full` (regrets and averages: can be solved on) or `strategy` (to study). What needs regrets is refused for the second kind with the way out: from the start. A small file saved again in full numbers stays `strategy`; a report always is.
 - **`solved_with`:** a note of the machine and program for finding faults, one entry per machine and way of solving (at most 20). **Never an instruction:** no opener, key, estimate or tuning reads it. Reasons (why no GPU ran, what a GPU failed with) go in as their first line, as the
   program said them.
-- **`changes`:** a change of storage or device on the way, with the iteration and the reason.
+- **`changes`:** a change of storage or device on the way, with the iteration and the reason; and every decision that was solved on by itself (`postflop_solve_on`), with its accuracy
+  before and after. The play itself is in the decisions' own numbers, so an older Theta opens such a file and shows it.
 - **`tournament`** (null: no tournament payoffs): model, the FGS depth as used and where it came from, players left and at the table, stacks, total and average stack in chips and bb, blinds, ante, places paid, prizes, bounties; `entries` and `buy_in` null until something gives
   them. Blinds nobody gave are null, and so is the average in bb, unless the model plays the next hands with them (FGS): the solver takes a tenth of the pot then. Where these words and the settings differ the solve goes by the settings, with a note.
 - **`layout`:** which fields a record holds, in which order, and the order of the hands.
@@ -345,7 +346,7 @@ Not covered: a file set aside by one program version and read by another of the 
 - **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
 - **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new
-  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29: the hands before the flop; one old one stays in `before-2026-12-29`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
+  since the last time. The files are not written again, but where a change refuses the older ones on purpose (2026-12-29 and 2026-12-31: the hands before the flop; an old one stays in `before-2026-12-29` and `before-2026-12-31`). New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
   needs a new `VERSION`.
 - **One solver for any number of players:** the two postflop writers and the two openers become one. What each file says is the table above; the 3-way file still leaves
   `low_memory` and the bunching to its settings, which should be said in the file then.

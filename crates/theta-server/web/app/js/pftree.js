@@ -116,12 +116,12 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
     countEl.textContent = view ? `${fmt.num(view.result?.selection?.decisions ?? view.nodes.size, 0)} decisions` : '';
     const cur = current();
     clear(body, rows.map((r, i) => {
-      const freq = r.d.acts[r.ai].frequency || 0;
+      const freq = r.d.acts[r.ai].frequency;
       const entry = r.d.tree?.entryOf?.(r.path, r.ai);
       const put = entry?.table ? r.d.spot.args.stacks[r.node.player] - entry.table.stacks[r.node.player] : 0;
       const amt = put > 0 ? fmt.bb(put / r.d.bb) : '';
       const row = h('div', {
-        class: `pft-row${freq < 0.0005 ? ' unused' : ''}${r.hasChild ? '' : ' end'}${r.child === cur || r.path === cur ? ' here' : ''}${i === focus ? ' focus' : ''}`,
+        class: `pft-row${freq != null && freq < 0.0005 ? ' unused' : ''}${r.hasChild ? '' : ' end'}${r.child === cur || r.path === cur ? ' here' : ''}${i === focus ? ' focus' : ''}`,
         role: 'row', 'aria-level': r.depth + 1, 'aria-expanded': r.hasChild ? String(open.has(r.child)) : null, 'aria-selected': String(i === focus), id: `pft-${i}`,
       },
       h('span', { role: 'gridcell', class: 'pft-a', style: { paddingLeft: `${4 + r.depth * 14}px` } },

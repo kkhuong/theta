@@ -12,7 +12,7 @@ const V = await load('answerunit.js');
 const U = await load('amounts.js');
 const bad = [];
 /** The first numbers that are not alike, times taken left out; names of lines and bets are in each spot's own chips. */
-const SKIP = new Set(['spot', 'file_info', 'saved', 'loaded', 'run', 'ms', 'seconds', 'cpu_seconds', 'gpu_seconds', 'handle', 'file', 'estimate', 'memory_mb', 'memory_mb_compressed', 'est_seconds', 'round_to', 'chip_unit', 'tree']);
+const SKIP = new Set(['spot', 'file_info', 'saved', 'loaded', 'run', 'ms', 'elapsed_ms', 'seconds', 'cpu_seconds', 'gpu_seconds', 'handle', 'file', 'estimate', 'memory_mb', 'memory_mb_compressed', 'est_seconds', 'round_to', 'chip_unit', 'tree']);
 function differ(a, b, at, out) {
   if (typeof a === 'number' && typeof b === 'number') { if (Math.abs(a - b) > 0.012 * Math.max(1, Math.abs(a) / 20)) out.push(`${at}: ${a} asked in big blinds, ${b} shown`); return; }
   if (Array.isArray(a) && Array.isArray(b)) { a.forEach((x, i) => differ(x, b[i], `${at}[${i}]`, out)); return; }

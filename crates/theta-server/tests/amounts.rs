@@ -32,6 +32,9 @@ fn session(x: f64, d: &TempDir, payouts: bool) -> Vec<Value> {
     ask("postflop_node", json!({"handle": h, "line": "r:0:c:c"}));
     ask("postflop_turn_cards", json!({"handle": h, "line": "r:0:c:c"}));
     ask("postflop_why", json!({"handle": h, "line": "r:0", "base": "c", "target": bet}));
+    ask("postflop_accuracy_at", json!({"handle": h, "line": "r:0:c:c:4h"}));
+    ask("postflop_other_sizes", json!({"handle": h, "line": "r:0:c:c:4h", "sizes": [150]}));
+    ask("postflop_solve_on", json!({"handle": h, "line": "r:0:c:c:4h"}));
     let file = d.join(format!("{h}.theta")).to_string_lossy().into_owned();
     call("postflop_save", &json!({"handle": h, "save": file}));
     ask("postflop_load", json!({"file": file, "device": "cpu"}));

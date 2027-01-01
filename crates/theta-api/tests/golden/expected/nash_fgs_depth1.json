@@ -321,9 +321,9 @@
             ],
             "reached": 0.0000514657994,
             "reached_text": "<0.1%",
-            "not_a_strategy": true,
+            "mark": "rare_line",
             "study": {
-              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes C9.5 (0.5% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes C9.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes C9.5 (0.5% of the hands that get there). It is solved, for ranges that hardly ever get here: another solve can have other ranges on the way, and then another answer. To study this line against a real opponent, give SB a player model that takes C9.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
               "steps": [
                 "Open player models for SB (the seat that left the solution).",
                 "Make the model take C9.5 at [R15, C15] (as often as you think the player does).",

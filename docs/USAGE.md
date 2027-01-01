@@ -280,13 +280,19 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
   GPU or large-game GPU mode for a preflop game. Monte Carlo trees are counted, not built (`estimate_only`);
   enumerated trees are counted with `tree_preview` and priced per node. The Preflop page shows it under the form.
+- **Hands not solved** (Monte Carlo, 2026-12-31): a hand the deals never updated at a decision has no strategy there. It is null in
+  `strategy` (`full`) and in no action's `range`; `unsolved` of the decision has the hands and their share of the player's range, and
+  `frequency`, `combos` and the other averages are of the rest (`frequency` null: no hand is solved). The grids hatch it, the exports write
+  `n/a` or null, and `line_stats` says how much of the range it is (such a hand is played out with every action equally often). More deals, or
+  `solve_branch` on that decision, solve it. HRC mode shows every action equally often, as HRC does.
 - **Lines the solution never plays:** every preflop decision has `reached` (how often the hand gets there: the
   product over the players of the share of their hands that take their actions on the way; card removal between
-  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it is `not_a_strategy`: the solver hardly works on
-  it and two solves can disagree completely. `led_off` names the seat and action that left the solution (and that
+  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it has a `mark`: `"not_solved_yet"` (fewer than
+  10,000 deals came by: no strategy, two solves can disagree completely) or `"rare_line"` (solved, but for ranges that
+  hardly ever get here; another solve can have others). `led_off` names the seat and action that left the solution (and that
   action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
   action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
-  shows "Reached" beside the decision, a note on such spots and a "How to study this line" button.
+  shows "Reached" beside the decision, a note on such spots ("Not solved yet" or "Rare line") and a "How to study this line" button.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
@@ -931,6 +937,9 @@ at the node, before and after):
     theta --json call postflop_trust '{"handle":"pf1","trust":null}'               # off
     theta --json call postflop_why '{"handle":"pf1","line":"","target":"bet 75"}'  # why hands bet
     theta --json call postflop_resolve '{"handle":"pf1","accuracy":0.3}'           # solve further as it stands
+    theta --json call postflop_accuracy_at '{"handle":"pf1","line":"check, check, 7c"}'  # how exact is this very spot
+    theta --json call postflop_solve_on '{"handle":"pf1","line":"check, check, 7c"}'     # solve on from here alone
+    theta --json call postflop_other_sizes '{"handle":"pf1","line":"check, check, 7c","sizes":[33,125]}'  # other sizes here
 
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
   locks included), without solving again: `hands[]` (`best` action index, `values` per action, `ev` solved,
@@ -949,6 +958,25 @@ at the node, before and after):
   (`crates/theta-api/tests/exploit.rs`): IP locked to never bet after a check; OOP's EV against the read 10.28 at
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
+- `postflop_accuracy_at`: how exact the solution is at one decision of a 2-way spot (the number of a solve is of the whole hand). `here`: `gain` (what each player
+  could still win from this decision on by his best response, in the EVs' unit), `exploitability_pct` (the mean, % of the pot **here**), `worst_gain` and `weaker_side` as a solve has
+  them, `comes` (the share of each player's hands that come here), `reached` (both multiplied, the cards given) and `mark`: null, `"not_solved_yet"` (the betting comes
+  here less than 0.1 % of the time and more than 1 % of the pot can still be won: leftovers, not a strategy) or `"rare_line"` (solved, for ranges that hardly ever come). It holds
+  against the ranges that come here; `whole` is the hand's own number. Payouts, rake, nodelocks, player models and folded players' cards count as solved. Not with a trusted read.
+- `postflop_solve_on`: a turn or river solved on from one decision alone (default to 0.1 % of the pot there; a river in well under a second, a turn in a few seconds), put into
+  the hand; every other decision stays as it was, bit for bit. Each player's play is solved against one who may also come with other hands than he does now, so nobody
+  can win more against the whole hand than before. That is measured: `whole_before`, `whole_after`, and `ending` says `put_in`, `exact_already`, `left_as_it_was` (it would not have
+  been better) or `cancelled`. `before` / `after` are `here` of above, `compare` the actions' frequencies and EVs. `reached: false` with `ran_out: false`: what is left open
+  at the decision is what closing would give to other hands. `postflop_save` keeps it (`file_info.changes` names it), and a later `postflop_resolve` goes on from it. From a flop
+  decision it is refused (nearly the whole hand: `postflop_resolve`), as is a hand with a trusted read or strategies alone. Runs on the CPU.
+  Why it is done so: [docs/design/solve_on_from_here_2027-01-01.md](design/solve_on_from_here_2027-01-01.md).
+- `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision, without solving the hand again; the spot is not changed. The part from the decision on is solved
+  twice to the same accuracy (default 0.1 % of the pot there): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
+  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there); `within_accuracy`: no more than the two
+  solves are exact to. **The ranges that come to the decision are those of the hand without the new sizes** (`notes` says it every time). Against whole hands solved with the size in the
+  tree the EVs were within 2 % of the pot, but the new size was used up to twice as often here (26 % against 13 % on a turn; within 4 points on rivers), and with ranges of a few hands the
+  answer can be far off. To know how often, solve the hand with the size. At the first decision of the spot
+  there is no such difference. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain

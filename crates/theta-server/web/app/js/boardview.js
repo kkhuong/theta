@@ -7,6 +7,7 @@
 //   comboTable(data, deco, { unit })        the per-combo table with class and suit filters
 
 import { h, clear, fmt, button, toast } from './ui.js';
+import { NOT_SOLVED_HAND } from './rarespots.js';
 import { averageCombos } from './handdata.js';
 
 /** @typedef {import('./actions.js').Decorated<{ kind: string, label: string }>} Deco */
@@ -80,7 +81,7 @@ export async function loadBoard(solver, path, acts, board) {
       if (!hand || !s) continue;
       let x = byHand.get(hand);
       if (!x) { x = { hand, cls, reach: Number(reach) || 0, s: new Array(acts.length).fill(0), ev: new Array(acts.length).fill(null) }; byHand.set(hand, x); }
-      x.s[a] = Number(s) || 0;
+      if (Number.isFinite(Number(s))) x.s[a] = Number(s); else x.unsolved = true;
       const ev = Number(e);
       x.ev[a] = e != null && e.trim() !== '' && Number.isFinite(ev) ? ev : null;
     }
@@ -91,8 +92,8 @@ export async function loadBoard(solver, path, acts, board) {
 /** A viewer save's combos (solve.js viewerCombos: [{ hand, reach, strategy[], ev[] }]) in the CSV's shape.
  *  @param {Array<{ hand: string, reach?: number, strategy?: number[], ev?: Array<number | null> }>} list @param {number} n */
 function fromViewer(list, n) {
-  const combos = list.map((x) => ({ hand: x.hand, cls: classOf(x.hand), reach: x.reach ?? 1, s: Array.from({ length: n }, (_, i) => x.strategy?.[i] ?? 0), ev: Array.from({ length: n }, (_, i) => x.ev?.[i] ?? null) }));
-  const csvs = Array.from({ length: n }, (_, a) => ['Hand,Class,Reach,Strategy,Played,EV', ...combos.map((c) => `${c.hand},${c.cls},${c.reach},${c.s[a] ?? 0},0,${c.ev[a] ?? ''}`)].join('\n'));
+  const combos = list.map((x) => ({ hand: x.hand, cls: classOf(x.hand), reach: x.reach ?? 1, unsolved: !!x.strategy?.some((f) => f == null), s: Array.from({ length: n }, (_, i) => x.strategy?.[i] ?? 0), ev: Array.from({ length: n }, (_, i) => x.ev?.[i] ?? null) }));
+  const csvs = Array.from({ length: n }, (_, a) => ['Hand,Class,Reach,Strategy,Played,EV', ...combos.map((c) => `${c.hand},${c.cls},${c.reach},${c.unsolved ? 'n/a' : c.s[a] ?? 0},0,${c.ev[a] ?? ''}`)].join('\n'));
   return { avg: averageCombos(csvs), combos };
 }
 
@@ -106,7 +107,7 @@ export function combosMap(combos) {
     if (!(c.reach > 0)) continue;
     const ev = evOf(c);
     const list = m.get(c.cls) || [];
-    list.push({ hand: c.hand, w: Math.min(1, c.reach), s: c.s, ev, aev: c.ev });
+    list.push({ hand: c.hand, w: Math.min(1, c.reach), s: c.s, unsolved: c.unsolved, ev, aev: c.ev });
     m.set(c.cls, list);
   }
   return m;
@@ -132,7 +133,7 @@ export function comboTable(data, deco, { unit = '' } = {}) {
     clear(tbody, rows.slice(0, 400).map((c) => {
       const ev = evOf(c);
       return h('tr', null, h('td', { class: 'mono' }, c.hand), h('td', { class: 'num' }, fmt.pct1(Math.min(1, c.reach))),
-        deco.map((a) => h('td', { class: 'num' }, fmt.pct1(c.s[a.index]))), h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2)));
+        deco.map((a) => h('td', { class: 'num', title: c.unsolved ? NOT_SOLVED_HAND : null }, fmt.pct1(c.unsolved ? null : c.s[a.index]))), h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2)));
     }));
   }
   for (const x of [cls, hi, lo]) x.addEventListener('input', draw);

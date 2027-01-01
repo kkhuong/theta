@@ -1,0 +1,31 @@
+{
+ "about": "postflop_accuracy_at, postflop_solve_on and postflop_other_sizes on a turn: a river decision before and after it is solved on, other sizes there, refusals",
+ "steps": [
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks9d5c2h",
+    "pot": 20,
+    "stack": 40,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+     "turn": { "bet": "50", "raise": "100" },
+     "river": { "bet": "50", "raise": "100" }
+    },
+    "accuracy": 0,
+    "max_iterations": 20,
+    "handle": "g-from-here"
+   }
+  },
+  { "op": "postflop_accuracy_at", "args": { "handle": "g-from-here", "line": "" } },
+  { "op": "postflop_accuracy_at", "args": { "handle": "g-from-here", "line": "check, check, 7c" } },
+  { "op": "postflop_solve_on", "args": { "handle": "g-from-here", "line": "check, check, 7c", "max_iterations": 200 } },
+  { "op": "postflop_solve_on", "args": { "handle": "g-from-here", "line": "check, check, 7c", "accuracy": 5 } },
+  { "op": "postflop_accuracy_at", "args": { "handle": "g-from-here", "line": "check, check" }, "error": true },
+  { "op": "postflop_solve_on", "args": { "handle": "g-from-here", "line": "check", "accuracy": 0 }, "error": true },
+  { "op": "postflop_other_sizes", "args": { "handle": "g-from-here", "line": "check, check, 7c", "sizes": [25, 120] } },
+  { "op": "postflop_other_sizes", "args": { "handle": "g-from-here", "line": "check, check, 7c", "sizes": [50] }, "error": true },
+  { "op": "postflop_close", "args": { "handle": "g-from-here" } }
+ ]
+}

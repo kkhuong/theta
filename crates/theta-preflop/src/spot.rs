@@ -19,7 +19,7 @@
 use crate::betting::{end_states_of, Action, ActionKind, BettingState, EndState, HandSetup};
 use crate::hands::NUM_CLASSES;
 use crate::jmath;
-use crate::mc::McSolver;
+use crate::mc::{or_nothing, McSolver};
 use crate::nash::{EquityModel, Solver, Valuation};
 
 /// What the export reads from a solved tree; both engines provide it.
@@ -32,6 +32,7 @@ pub trait SpotTree {
     /// For a decision: who acts, on which street, and the child nodes.
     fn decision(&self, node: usize) -> Option<(usize, usize, &[usize])>;
     /// How often each hand class takes the `action`-th action of a preflop decision.
+    /// A hand that is not solved there ([`crate::mc::Decision::shown`]) takes none.
     fn strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String>;
 }
 
@@ -77,7 +78,7 @@ impl SpotTree for McSolver {
         if decision.street != 0 || !self.buckets_are_classes(0) || decision.buckets() != NUM_CLASSES {
             return Err("the export needs preflop strategies per hand class".into());
         }
-        Ok((0..NUM_CLASSES).map(|class| decision.average(class)[action]).collect())
+        Ok((0..NUM_CLASSES).map(|class| or_nothing(decision.shown(class, self.setup.compat)[action])).collect())
     }
 }
 

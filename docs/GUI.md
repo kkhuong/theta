@@ -253,7 +253,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
   postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
   (postflop_why for the class against the check or call, or the fold: value, bluff, denial, called by better, split, costs and the gain
-  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). The current card's Lock and
+  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). Above the grid a note says how exact the solution is at this very decision (`js/fromhere.js`, words in `js/fromheremodel.js`; postflop_accuracy_at), warns
+  where almost nobody gets here (the marks of the rare spots before the flop), and on a turn or river has "Solve on from here" (postflop_solve_on): accuracy before and now, here and of the
+  whole hand, and the actions whose frequency moved. The current card's "Try a size" (`js/othersizes.js`; postflop_other_sizes) takes other bet sizes for this decision and shows each action's
+  frequency and EV with the sizes of the tree and with the new ones. The current card's Lock and
   the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
   "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
   screen too. The form names the players by position (Out of position / In position: BB, SB,

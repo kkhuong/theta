@@ -16,6 +16,7 @@
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
 import { SOLVER } from './defaults.js';
+import { CLASS_NAMES } from './range.js';
 import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 import { chipTwin, notSampledOn } from './preflopsettings.js';
@@ -89,20 +90,25 @@ function perClass(node) {
     }
     return out;
   };
+  // Combos without a strategy (the server's `unsolved`) are left out; a class of nothing else has none.
+  const missing = new Set(String(node.unsolved?.hands || '').split(',').map((c) => at.get(c.trim().split(':')[0])));
+  const all = new Float64Array(169);
   const sum = new Float64Array(169);
-  for (let h = 0; h < n; h++) sum[cls[h]] += reach[h];
+  for (let h = 0; h < n; h++) { all[cls[h]] += reach[h]; if (!missing.has(h)) sum[cls[h]] += reach[h]; }
+  const unsolved = node.unsolved ? { ...node.unsolved, hands: CLASS_NAMES.filter((_, k) => all[k] > 0 && !(sum[k] > 0)).join(', ') } : undefined;
   const avg = (values) => {
     if (!Array.isArray(values) || values.length !== n) return values;
     const out = new Array(169).fill(null);
     const acc = new Float64Array(169);
-    for (let h = 0; h < n; h++) if (values[h] != null && Number.isFinite(values[h])) acc[cls[h]] += reach[h] * values[h];
+    for (let h = 0; h < n; h++) if (!missing.has(h) && values[h] != null && Number.isFinite(values[h])) acc[cls[h]] += reach[h] * values[h];
     for (let k = 0; k < 169; k++) if (sum[k] > 0) out[k] = acc[k] / sum[k];
     return out;
   };
   return {
     ...node,
     perHand: { hands, reach },
-    reach: Array.from(sum, (x, k) => Math.min(1, x / combos(k))),
+    ...(unsolved ? { unsolved } : {}),
+    reach: Array.from(all, (x, k) => Math.min(1, x / combos(k))),
     actions: node.actions.map((a) => ({ ...a, strategy: avg(strategyOf(a)).map((x) => x ?? 0), ev: avg(a.ev), ev_vs_best: avg(a.ev_vs_best), played: avg(a.played) })),
   };
 }

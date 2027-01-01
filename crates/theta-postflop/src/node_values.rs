@@ -3,7 +3,7 @@
 
 use rayon::prelude::*;
 
-use super::{fast, permute_in, Game};
+use super::{fast, permute_in, Game, PathNode};
 use crate::cards::Card;
 
 impl Game {
@@ -87,8 +87,19 @@ impl Game {
 
     /// The walk of the readers above, each value through `units`.
     fn node_values_through(&self, path: &str, player: usize, best_response: bool, chips: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
-        let avg = !best_response;
         let v = self.walk_path(path)?;
+        let opp = &v.reach[1 - player];
+        let out = self.node_raw_values(&v, player, best_response, chips);
+        // Weights in the path's frame: bunching weights are suit-symmetric.
+        let m = self.match_weights(player, opp, &v.board);
+        let ev = out.iter().zip(&m).map(|(&x, &d)| units(x as f64 / d)).collect();
+        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((ev, w))
+    }
+
+    /// The walk itself from the node of `v`: each hand's value summed over the opponent's reach there, less the payoff table's zero.
+    pub(super) fn node_raw_values(&self, v: &PathNode<'_>, player: usize, best_response: bool, chips: bool) -> Vec<f32> {
+        let avg = !best_response;
         let opp = &v.reach[1 - player];
         let mut out = vec![0.0f32; self.t.hands[player].len()];
         // The node's board in the tree's frame (bunching weights are keyed by it).
@@ -105,10 +116,6 @@ impl Game {
                 }
             }
         }
-        // Weights in the path's frame: bunching weights are suit-symmetric.
-        let m = self.match_weights(player, opp, &v.board);
-        let ev = out.iter().zip(&m).map(|(&x, &d)| units(x as f64 / d)).collect();
-        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
-        Ok((ev, w))
+        out
     }
 }

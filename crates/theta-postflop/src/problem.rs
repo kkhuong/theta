@@ -110,7 +110,7 @@ impl Game {
             self.unmerge_dead_rivers();
         }
         self.unshare_rivers();
-        if !same_tree(&self.root, &from.root, &from.t, None) {
+        if !same_tree(&self.root, &from.root, &from.t, None, LeftOut::Alike) {
             return Err("the two spots have different trees".into());
         }
         copy_attached(&mut self.root, &from.root, &from.t, None);
@@ -131,9 +131,18 @@ fn subtree(c: &ChanceNode, i: usize) -> &Node {
     c.shape().unwrap_or_else(|| &c.children()[i])
 }
 
+/// What [`same_tree`] asks of the cards `to` leaves out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LeftOut {
+    /// Left out in `from` too, for the same card.
+    Alike,
+    /// Whichever: nothing in `from` tells twins apart.
+    Any,
+}
+
 /// Whether `to` is the tree `from` (tables `g`) stands for, or a part of it left out in `from` too: the same decisions,
 /// menus, pots and terminals, the same cards at every deal. `frame`: `to`'s cards and hands in `from` (`twin_child`).
-fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> bool {
+pub(super) fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame>, left_out: LeftOut) -> bool {
     match (to, from) {
         (Node::Action(t), Node::Action(f)) => {
             (t.player, t.pot, t.invested) == (f.player, f.pot, f.invested)
@@ -142,21 +151,21 @@ fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> bool 
                 && t.children
                     .iter()
                     .zip(&f.children)
-                    .all(|(t, f)| same_tree(t, f, g, frame))
+                    .all(|(t, f)| same_tree(t, f, g, frame, left_out))
         }
         (Node::Chance(t), Node::Chance(f)) => {
             // As many cards, every built one there, and every left-out one left out there for the same card: the same.
             t.weight == f.weight
                 && t.cards.len() + t.mirrors.len() == f.cards.len() + f.mirrors.len()
-                && t.mirrors.iter().all(|m| {
+                && (left_out == LeftOut::Any || t.mirrors.iter().all(|m| {
                     frame.is_none()
                         && f.mirrors.iter().any(|n| {
                             (n.card, n.pair, f.cards[n.rep]) == (m.card, m.pair, t.cards[m.rep])
                         })
-                })
+                }))
                 && t.cards.iter().zip(t.children()).all(|(&card, t)| {
                     twin_child(g, f, card, frame).is_some_and(|(i, below)| {
-                        same_tree(t, subtree(f, i), g, below.as_ref().or(frame))
+                        same_tree(t, subtree(f, i), g, below.as_ref().or(frame), left_out)
                     })
                 })
         }
@@ -182,6 +191,28 @@ fn same_tree(to: &Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> bool 
         ) => (tp, ti) == (pot, invested),
         _ => false,
     }
+}
+
+/// What sits on the decisions from `from` on, set on the same decisions of `to`, a tree that begins there and may offer more at its first
+/// decision (`tree::Inside::more_sizes`). `g`, `frame`: as [`same_tree`].
+pub(super) fn attach_below(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>) -> Result<(), String> {
+    let other = || String::from("the hand's tree was changed since it was built: a part of it cannot be built again");
+    let (Node::Action(t), Node::Action(f)) = (&mut *to, from) else { return Err(other()) };
+    if t.actions.len() == f.actions.len() {
+        if !same_tree(to, from, g, frame, LeftOut::Any) {
+            return Err(other());
+        }
+        copy_attached(to, from, g, frame);
+        return Ok(());
+    }
+    for (action, below) in f.actions.iter().zip(&f.children) {
+        let at = t.actions.iter().position(|a| a == action).ok_or_else(other)?;
+        if !same_tree(&t.children[at], below, g, frame, LeftOut::Any) {
+            return Err(other());
+        }
+        copy_attached(&mut t.children[at], below, g, frame);
+    }
+    Ok(())
 }
 
 /// `Game::attach_from` on two trees `same_tree` accepts: every decision of `to` gets exactly the attachments of the

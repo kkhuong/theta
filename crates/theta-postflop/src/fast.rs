@@ -930,7 +930,7 @@ fn chance_sum_into<'r>(
 /// A card relabelling from a full tree's frame to a reduced tree's frame (`expand`), and the
 /// hand permutation it induces per player (full-tree hand -> reduced-tree hand).
 pub(crate) struct Frame {
-    cards: [Card; 52],
+    pub(crate) cards: [Card; 52],
     pub(crate) perm: [Vec<u32>; 2],
 }
 

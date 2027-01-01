@@ -935,7 +935,7 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
 
 /// Before and after a lock: game values, and at the node each action's frequency and EV, and
 /// each player's EV there.
-fn compare_nodes(nb: &Node, na: &Node, vb: [f64; 2], va: [f64; 2]) -> Value {
+pub(super) fn compare_nodes(nb: &Node, na: &Node, vb: [f64; 2], va: [f64; 2]) -> Value {
     let change = |before: Option<f64>, after: Option<f64>| json!({"before": before, "after": after, "change": before.zip(after).map(|(b, a)| a - b)});
     let shown = |x: f64| Some(x).filter(|x| x.is_finite());
     let actions: Vec<Value> = na.actions.iter().zip(&nb.actions)

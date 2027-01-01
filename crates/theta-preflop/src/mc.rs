@@ -110,6 +110,7 @@ pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
 pub use progress::{Progress, RunControl, TimeLeft};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
+pub use view::{mean_of_the_solved, or_nothing, saved_updated, NOT_SOLVED};
 use ranges::RangeDealer;
 
 /// Maps hole cards on a board to a bucket index, per street (HRC `oj`).
@@ -1475,6 +1476,8 @@ pub struct McSolver {
     /// Why the players' EVs are not those of the strategies as they are now ([`Self::changed_without_deals`]); None once the whole tree is dealt again.
     /// Its file has it.
     pub stale: Option<String>,
+    /// The last pass over the rare spots; None: there was none, or the hand was reset since. Its file has it.
+    pub rare_pass: Option<crate::rare::RarePass>,
     /// What [`Self::updates`] is short of on a hand out of a file ([`Self::set_drawn`]).
     updates_unseen: u64,
     pub setup: HandSetup,
@@ -1565,7 +1568,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
+            McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1721,7 +1724,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+        Ok(McSolver { ev_sum: vec![0.0; n], seed: 1, stale: None, rare_pass: None, updates_unseen: 0, setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
     }
 
     /// The deals of this solver, a warm-up's too.

@@ -289,6 +289,9 @@ fn write_rows(a: &mut ActionNode, regrets: &[f32], sums: Option<&[f32]>, hands: 
         Some(pk) if pk.is_fp8() => {
             debug_assert_eq!(pk.entries(), regrets.len());
             pk.store_regrets(regrets, hands);
+            if pk.has_sums8() {
+                pk.store_strat(sums);
+            }
         }
         Some(pk) => {
             debug_assert_eq!(pk.regrets.len(), regrets.len());
@@ -538,6 +541,47 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
             } else {
                 c.children_mut().iter_mut().for_each(|c| rescale(c, pos, neg, sums, hands, depth + 1));
             }
+        }
+        _ => {}
+    }
+}
+
+/// How [`put_strategies`] writes a decision.
+pub(crate) struct Put {
+    pub hands: [usize; 2],
+    /// The players whose decisions are written.
+    pub of: [bool; 2],
+    /// What each hand's strategy sums add up to.
+    pub sums: f32,
+    /// A player's regrets in `to` as a share of those in `from`.
+    pub regrets: [f32; 2],
+}
+
+/// Writes the answer of `from` (tables `g`) into the same decisions of `to`, in `to`'s storage: as its strategy sums, and as regrets that play it, so that
+/// a last iterate shows it too and a solve that goes on starts from it. Both trees have the same decisions; either may leave cards out. `frame`:
+/// `to`'s cards and hands in `from`.
+pub(crate) fn put_strategies(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>, by: &Put) {
+    match (to, from) {
+        (Node::Action(t), Node::Action(f)) => {
+            let n = by.hands[t.player];
+            if by.of[t.player] {
+                let played = read_strategy(f, n);
+                let played = frame.map_or(played.clone(), |fr| reframed(played, &fr.perm[t.player]));
+                // One size for every hand of the decision, so that a storage of few bits keeps them all equally well.
+                let speaks: f32 = read_regrets(f).iter().map(|x| x.max(0.0)).sum::<f32>() / n as f32;
+                let size = if speaks > 0.0 && speaks.is_finite() { speaks } else { 1.0 };
+                let times = |k: f32| played.iter().map(|x| x * k).collect::<Vec<f32>>();
+                let size = size * by.regrets[t.player];
+                write_rows(t, &times(size), Some(&times(by.sums)), n);
+            }
+            t.children.par_iter_mut().zip(f.children.par_iter()).for_each(|(t, f)| put_strategies(t, f, g, frame, by));
+        }
+        (Node::Chance(t), Node::Chance(f)) => {
+            let cards = t.cards.clone();
+            t.children_mut().par_iter_mut().enumerate().for_each(|(i, t)| {
+                let (at, below) = twin_child(g, f, cards[i], frame).expect("both trees deal the same cards");
+                put_strategies(t, &f.children()[at], g, below.as_ref().or(frame), by);
+            });
         }
         _ => {}
     }

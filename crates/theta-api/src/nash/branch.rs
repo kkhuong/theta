@@ -728,18 +728,25 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
                 let locked: Vec<(usize, Vec<f64>)> =
                     data.locked.iter().map(|(action, f)| (*action, f.iter().map(|&x| f64::from(x)).collect())).collect();
-                let per_bucket: Vec<Vec<f64>> = (0..data.buckets)
-                    .map(|bucket| {
-                        theta_preflop::mc::saved_strategy(data.kind, children.len(), &values, &locked, bucket)
-                            .ok_or_else(|| format!("the node after {label} has data of the unsupported type {}", data.kind))
-                    })
-                    .collect::<Result<_, _>>()?;
+                let all = children.iter().flatten().copied().collect();
+                let d = theta_preflop::mc::Decision::from_saved((*player).into(), (*street).into(), all, data.kind, &values, &locked)
+                    .map_err(|e| format!("the node after {label}: {e}"))?;
+                let per_bucket: Vec<Vec<f64>> = (0..data.buckets).map(|bucket| d.shown(bucket, setup.compat)).collect();
                 // The buckets are hand classes before the flop, and after it with the stand-in abstraction.
                 let classes = *street == 0 || (!subtree && !configured && data.buckets == NUM_CLASSES);
                 for (i, edge) in edges.iter().enumerate() {
                     let strategy: Vec<f64> = per_bucket.iter().map(|row| row[i]).collect();
                     actions.push(describe(edge, &strategy, classes, a.full, &mut text));
                 }
+                let unsolved = match classes {
+                    true => unsolved::Unsolved::of_classes(&per_bucket, || {
+                        let line = super::saved_line::line_to(save, id);
+                        let reach = line.and_then(|l| super::saved_line::reach_classes(save, &l, (*player).into()));
+                        reach.unwrap_or_else(|_| vec![1.0; NUM_CLASSES])
+                    }),
+                    false => unsolved::Unsolved::of_buckets(&per_bucket),
+                };
+                unsolved::Unsolved::say(unsolved, &mut value, &mut text);
                 value["visits"] = json!(values.get(theta_preflop::mc::saved_prefix(data.kind, children.len())).copied().unwrap_or(0.0) as u64);
             }
             None => {
@@ -756,9 +763,9 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
         if let (Some(tree), true) = (&tree, data.is_some()) {
             use super::detail::{combo_node, stored_node, Shown};
             let shown = Shown::Viewer { below_root: node.parent.is_some() };
-            stored_node(tree, id, &detail, !tree.is_subtree(), shown, &mut value)?;
+            stored_node(tree, setup.compat, id, &detail, !tree.is_subtree(), shown, &mut value)?;
             if let Some((set, boards)) = shown_on.as_ref().filter(|(_, boards)| boards.len() > usize::from(*street)) {
-                combo_node(tree, id, &detail, boards, set, &mut value)?;
+                combo_node(tree, setup.compat, id, &detail, boards, set, &mut value)?;
             }
         }
         nodes.push(value);

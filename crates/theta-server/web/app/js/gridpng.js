@@ -3,12 +3,14 @@
 // action colours, its height the hand's weight; a legend with each action's frequency.
 
 import { CLASS_NAMES, cellClass } from './range.js';
+import { hatch } from './hatch.js';
 import { inkOn } from './actions.js';
+import { unsolvedOf } from './handdata.js';
 
 /** @typedef {import('./handcells.js').GridCell} GridCell */
 
 /**
- * cells[k] = { w (0..1), s: [share per action, in `actions` order] } or null; actions = deco
+ * cells[k] = { w (0..1), s: [share per action, in `actions` order], unsolved } or null (unsolved: no strategy, hatched); actions = deco
  * (display order with .index, .color, .label, .frequency). Resolves to a PNG Blob.
  * @param {{ cells: Array<GridCell | null>, actions: Array<{ index: number, label: string, color: string, frequency?: number | null }>, title?: string }} options
  */
@@ -41,7 +43,8 @@ export function gridPng({ cells, actions, title = '' }) {
       g.fillRect(x, y, cell, cell);
       const data = cells[k];
       let ink = '#55585e';
-      if (data && data.w > 0) {
+      if (data?.unsolved) hatch(g, x, y, cell, '#b9b9b2');
+      else if (data && data.w > 0) {
         const hgt = Math.max(2, cell * Math.min(1, data.w));
         let at = x;
         const total = actions.reduce((sum, a) => sum + (data.s[a.index] || 0), 0) || 1;
@@ -70,7 +73,7 @@ export function gridPng({ cells, actions, title = '' }) {
     g.fillStyle = a.color;
     g.fillRect(lx, ly - 10, 12, 12);
     g.fillStyle = '#1a1b1e';
-    g.fillText(`${a.label} ${((a.frequency ?? 0) * 100).toFixed(1)}%`, lx + 18, ly);
+    g.fillText(`${a.label} ${a.frequency == null ? 'not solved' : `${(a.frequency * 100).toFixed(1)}%`}`, lx + 18, ly);
     lx += Math.floor((W - pad * 2) / 3);
   });
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('The browser could not draw the image.'))), 'image/png'));
@@ -80,9 +83,10 @@ export function gridPng({ cells, actions, title = '' }) {
  *  @param {{ node: { reach?: ArrayLike<number> | null }, acts: Array<{ strategy?: ArrayLike<number> | null }> }} decision */
 export function cellsOf(decision) {
   const { node, acts } = decision;
+  const missing = unsolvedOf(node);
   return Array.from({ length: 169 }, (_, k) => {
     const w = Array.isArray(node.reach) ? node.reach[k] : 1;
     if (!(w > 0)) return null;
-    return { w, s: acts.map((a) => a.strategy?.[k] ?? 0) };
+    return { w, s: acts.map((a) => a.strategy?.[k] ?? 0), unsolved: !!missing?.[k] };
   });
 }

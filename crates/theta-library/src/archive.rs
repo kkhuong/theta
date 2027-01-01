@@ -37,7 +37,7 @@ use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::compat;
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::jmath;
-use theta_preflop::mc::McSolver;
+use theta_preflop::mc::{or_nothing, McSolver};
 use theta_preflop::nash::{EquityModel, Solver};
 use theta_preflop::range::{format_range, fraction, Range};
 
@@ -62,7 +62,8 @@ pub trait ExportTree {
     /// The number of buckets the decision has strategies for; `None` for a
     /// decision of a viewer save without a record.
     fn buckets(&self, node: usize) -> Option<usize>;
-    /// How often a bucket takes each action (`DecisionNode.m1553_c`).
+    /// How often a bucket takes each action (`DecisionNode.m1553_c`); NaN where it is not solved
+    /// ([`theta_preflop::mc::Decision::shown`]).
     fn played(&self, node: usize, bucket: usize) -> Vec<f64>;
     /// The EV of each action per bucket (`DecisionNode.m1554_d`), or `None`
     /// for a decision that keeps none.
@@ -85,13 +86,14 @@ pub trait ExportTree {
         boards: &[CardSet],
         buckets: &mut BucketsOf,
     ) -> Result<Vec<f64>, String>;
-    /// How often each bucket takes an action of a decision (`DecisionNode.m1551_b`).
+    /// How often each bucket takes an action of a decision (`DecisionNode.m1551_b`), as a range has it: a hand that is not
+    /// solved is not in it.
     fn action_strategy(&self, node: usize, action: usize) -> Result<Vec<f64>, String> {
         let buckets = self
             .buckets(node)
             .ok_or("the file has no strategies for this decision (HRC's export fails here too)")?;
         Ok((0..buckets)
-            .map(|bucket| self.played(node, bucket)[action])
+            .map(|bucket| or_nothing(self.played(node, bucket)[action]))
             .collect())
     }
 }
@@ -124,7 +126,7 @@ impl ExportTree for McSolver {
         self.nodes[node]
             .decision()
             .expect("a decision")
-            .average(bucket)
+            .shown(bucket, self.setup.compat)
     }
     fn values(&self, node: usize) -> Result<Option<Vec<Vec<f64>>>, String> {
         let d = self.nodes[node].decision().ok_or("not a decision")?;
@@ -533,7 +535,7 @@ fn node_document(
         Gson::Arr(
             tree.played(node, bucket)
                 .iter()
-                .map(|&x| rounded(x, 10000.0))
+                .map(|&x| if x.is_nan() { Gson::Raw("null".into()) } else { rounded(x, 10000.0) })
                 .collect(),
         )
     };

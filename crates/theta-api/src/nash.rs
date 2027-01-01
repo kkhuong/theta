@@ -36,9 +36,11 @@ mod session;
 pub use detail::{load_schema, schema};
 pub(crate) mod saved_line;
 mod lazy;
+mod unsolved;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
 use serde_json::{json, Value};
+use theta_preflop::mc::{mean_of_the_solved, or_nothing};
 
 // The operation itself, split in refactor phase 6: arguments, schemas, the Monte Carlo engine's run, `load`.
 pub(crate) mod amounts;
@@ -95,15 +97,20 @@ fn describe_action(edge: &[theta_preflop::betting::Action], strategy: &[f64], fu
     describe(edge, strategy, true, full, text)
 }
 
-/// As [`describe_action`]; without `classes` the strategy is per bucket of a
+/// A frequency in the text; no hand is solved there: a dash.
+fn percent_or_none(frequency: f64) -> String {
+    if frequency.is_nan() { "    - ".into() } else { format!("{:>5.1}%", frequency * 100.0) }
+}
+
+/// As [`describe_action`]; a hand that is not solved has no number in `strategy` and is left out (`unsolved`). Without `classes` the strategy is per bucket of a
 /// card abstraction, which has no range notation, and the frequency is the
 /// plain mean over the buckets.
 fn describe(edge: &[theta_preflop::betting::Action], strategy: &[f64], classes: bool, full: bool, text: &mut String) -> Value {
     let label = format_path(edge);
     let label = label.trim_start_matches('[').trim_end_matches(']').to_string();
     if !classes {
-        let frequency = strategy.iter().sum::<f64>() / strategy.len().max(1) as f64;
-        text.push_str(&format!("  {label:<8} {:>5.1}%  (mean of {} buckets)\n", frequency * 100.0, strategy.len()));
+        let frequency = mean_of_the_solved(strategy, |_| 1.0);
+        text.push_str(&format!("  {label:<8} {}  (mean of {} buckets)\n", percent_or_none(frequency), strategy.len()));
         let mut action = json!({"action": label, "frequency": frequency, "buckets": strategy.len()});
         if full {
             action["strategy"] = json!(strategy);
@@ -112,11 +119,11 @@ fn describe(edge: &[theta_preflop::betting::Action], strategy: &[f64], classes: 
     }
     let mut r = [0f32; NUM_CLASSES];
     for (c, slot) in r.iter_mut().enumerate() {
-        *slot = strategy[c] as f32;
+        *slot = or_nothing(strategy[c]) as f32;
     }
-    let frequency: f64 = (0..NUM_CLASSES).map(|c| strategy[c] * class_weight(c) as f64).sum::<f64>() / 1326.0;
+    let frequency = mean_of_the_solved(&strategy[..NUM_CLASSES], |c| class_weight(c) as f64);
     let notation = format_range(&r);
-    text.push_str(&format!("  {label:<8} {:>5.1}%  {notation}\n", frequency * 100.0));
+    text.push_str(&format!("  {label:<8} {}  {notation}\n", percent_or_none(frequency)));
     let mut action = json!({"action": label, "frequency": frequency, "range": notation});
     if full {
         action["strategy"] = json!(strategy);

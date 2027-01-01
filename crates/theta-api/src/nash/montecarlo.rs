@@ -446,7 +446,7 @@ pub(super) fn subtree_nodes(
         }
     };
     text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b, solver.setup.compat)).collect();
     let mut value = json!({
         "path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor],
         "street": d.street, "visits": d.visits(), "buckets": d.buckets(),
@@ -456,7 +456,9 @@ pub(super) fn subtree_nodes(
         Some(boards) if !reach.is_empty() => view.set.combo_buckets(d.street, boards, d.actor)?,
         _ => None,
     };
-    let overall = d.node_average();
+    let overall = d.node_shown(solver.setup.compat);
+    // (Per combo: 1 where its bucket has no strategy.)
+    let missing: Option<Vec<f64>> = buckets.as_ref().map(|b| b.iter().map(|&b| f64::from(b >= 0 && per_bucket[b as usize][0].is_nan())).collect());
     let mut actions = Vec::new();
     let mut below = Vec::new();
     for (i, &child) in d.children.iter().enumerate() {
@@ -466,26 +468,26 @@ pub(super) fn subtree_nodes(
         match &buckets {
             Some(buckets) => {
                 let mine = &reach[d.actor];
-                // How often each hand of the range takes this action.
-                let played: Vec<f64> =
-                    (0..mine.len()).map(|c| if mine[c] > 0.0 && buckets[c] >= 0 { per_bucket[buckets[c] as usize][i] } else { 0.0 }).collect();
-                let weight: f64 = mine.iter().sum();
-                let frequency = if weight > 0.0 { mine.iter().zip(&played).map(|(r, s)| r * s).sum::<f64>() / weight } else { 0.0 };
-                let range = format_combo_range(&played, 3);
-                let short: String = if range.len() > 150 { format!("{}..", &range[..150]) } else { range.clone() };
-                text.push_str(&format!("  {label:<8} {:>5.1}%  {short}\n", frequency * 100.0));
-                action["frequency"] = json!(frequency);
-                action["range"] = json!(range);
+                // How often each hand of the range takes this action: as the solver plays it, and as it is shown.
                 let mut next = reach.to_vec();
-                for (r, s) in next[d.actor].iter_mut().zip(&played) {
-                    *r *= s;
+                for (c, r) in next[d.actor].iter_mut().enumerate() {
+                    *r *= if *r > 0.0 && buckets[c] >= 0 { d.average(buckets[c] as usize)[i] } else { 0.0 };
                 }
                 below.push(next);
+                let shown: Vec<f64> =
+                    (0..mine.len()).map(|c| if mine[c] > 0.0 && buckets[c] >= 0 { per_bucket[buckets[c] as usize][i] } else { 0.0 }).collect();
+                let played: Vec<f64> = shown.iter().map(|&s| or_nothing(s)).collect();
+                let frequency = if mine.iter().any(|&r| r > 0.0) { mean_of_the_solved(&shown, |c| mine[c]) } else { 0.0 };
+                let range = format_combo_range(&played, 3);
+                let short: String = if range.len() > 150 { format!("{}..", &range[..150]) } else { range.clone() };
+                text.push_str(&format!("  {label:<8} {}  {short}\n", percent_or_none(frequency)));
+                action["frequency"] = json!(frequency);
+                action["range"] = json!(range);
             }
             None => {
                 // Over all boards: the node's own strategy sums.
                 let frequency = overall.as_ref().map_or(f64::NAN, |o| o[i]);
-                text.push_str(&format!("  {label:<8} {:>5.1}%  (all hands and boards)\n", frequency * 100.0));
+                text.push_str(&format!("  {label:<8} {}  (all hands and boards)\n", percent_or_none(frequency)));
                 action["frequency"] = json!(frequency);
                 below.push(Vec::new());
             }
@@ -499,10 +501,15 @@ pub(super) fn subtree_nodes(
         value["range"] = json!(format_combo_range(&reach[d.actor], 3));
     }
     value["actions"] = json!(actions);
+    let unsolved = match &missing {
+        Some(missing) => unsolved::Unsolved::of_combos(missing, &reach[d.actor]),
+        None => unsolved::Unsolved::of_buckets(&per_bucket),
+    };
+    unsolved::Unsolved::say(unsolved, &mut value, text);
     if shown {
         detail::mc_node(solver, index, detail, &mut value)?;
         if buckets.is_some() {
-            detail::combo_node(solver, index, detail, &view.boards, &view.set, &mut value)?;
+            detail::combo_node(solver, solver.setup.compat, index, detail, &view.boards, &view.set, &mut value)?;
         }
         nodes.push(value);
     }
@@ -952,6 +959,7 @@ pub(super) fn report_monte_carlo(
     let indices: Vec<usize> = every.filter(|_| view.is_none()).collect();
     let stop = theta_preflop::interrupt::flag();
     let full = a.full;
+    let lines = if view.is_none() { theta_preflop::rare::McLines::new(solver) } else { None };
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
         if stop.as_ref().is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed)) {
             return Err(theta_preflop::interrupt::STOPPED.to_string());
@@ -962,14 +970,14 @@ pub(super) fn report_monte_carlo(
         let value = match &node.kind {
             McNode::Decision(d) => {
                 text.push_str(&format!("\n{path} {} to act\n", seats[d.actor]));
-                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.average(c)).collect();
+                let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.shown(c, solver.setup.compat)).collect();
+                let classes = solver.buckets_are_classes(d.street);
                 let actions: Vec<Value> = d
                     .children
                     .iter()
                     .enumerate()
                     .map(|(i, &child)| {
                         let strategy: Vec<f64> = per_class.iter().map(|row| row[i]).collect();
-                        let classes = solver.buckets_are_classes(d.street);
                         describe(&solver.nodes[child].edge, &strategy, classes, full, &mut text)
                     })
                     .collect();
@@ -977,6 +985,11 @@ pub(super) fn report_monte_carlo(
                     "path": path, "type": "decision", "player": d.actor, "seat": seats[d.actor],
                     "street": d.street, "visits": d.visits(), "actions": actions,
                 });
+                let unsolved = match classes {
+                    true => unsolved::Unsolved::of_classes(&per_class, || unsolved::reach_at(solver, lines.as_ref(), index)),
+                    false => unsolved::Unsolved::of_buckets(&per_class),
+                };
+                unsolved::Unsolved::say(unsolved, &mut value, &mut text);
                 detail::mc_node(&solver, index, &detail, &mut value)?;
                 Some(value)
             }
@@ -995,8 +1008,8 @@ pub(super) fn report_monte_carlo(
         text.push_str(&part);
         nodes.extend(value);
     }
-    if view.is_none() {
-        detail::mark_rare_mc(solver, &mut nodes, &seats);
+    if let Some(lines) = &lines {
+        detail::mark_rare_mc(solver, lines, &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
