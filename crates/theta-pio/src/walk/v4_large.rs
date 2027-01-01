@@ -121,8 +121,11 @@ pub fn v4l_action0_class_lanes(
     Some(class_lanes(&lanes, mine, 1.0 / n_act as f32, |h| anchor[h]))
 }
 
-/// A decision's planes by hand, its hands and their lanes; None without them (seventeen or more actions have none).
-fn v4l_planes<'a>(a: &ActionNode, slot: &'a PioSlot, hands: &'a [Vec<(Card, Card)>; 2]) -> Option<(&'a [f32], &'a [(Card, Card)], Lanes)> {
+/// A decision's planes, the hands they are of and the lanes of those.
+type Planes<'a> = (&'a [f32], &'a [(Card, Card)], Lanes);
+
+/// None without planes (seventeen or more actions have none).
+fn v4l_planes<'a>(a: &ActionNode, slot: &'a PioSlot, hands: &'a [Vec<(Card, Card)>; 2]) -> Option<Planes<'a>> {
     let (n_act, lanes) = (a.actions.len(), Lanes::on(&a.board));
     if !(2..=16).contains(&n_act) || lanes.width == 0 || a.player > 1 {
         return None;
