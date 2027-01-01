@@ -109,8 +109,8 @@ fn classes_are_built_in_these_places_only() {
         if name.contains("/tests") || name.ends_with("_tests.rs") {
             continue;
         }
-        // A literal `Class { .. }`, not a definition, an `impl` or a return type; only where the file means this `Class`.
-        let literal = text.contains("theta_runtime") && text.match_indices("Class {").any(|(i, _)| {
+        // A literal `Class { .. }`, not a definition, an `impl` or a return type; only where the file means this `Class` and has none of its own.
+        let literal = text.contains("theta_runtime") && !text.contains("struct Class {") && text.match_indices("Class {").any(|(i, _)| {
             let before = &text[..i];
             !before.ends_with(|c: char| c.is_alphanumeric() || c == '_') && !["struct ", "enum ", "impl ", "for ", "-> ", "-> device::"].iter().any(|w| before.ends_with(w))
         });

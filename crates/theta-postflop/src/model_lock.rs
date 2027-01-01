@@ -628,7 +628,7 @@ mod tests {
         let bad = |n: &ModelNode, avg: &[f32], _: &[f32]| -> ModelFit<()> { (Some(if n.board_len == 5 { vec![0.5; avg.len() + 1] } else { avg.to_vec() }), ()) };
         let serial = game("Ks9d5c2h", false).lock_player_walk(0, &|_| false, &bad, false).err().unwrap();
         assert_eq!(g.lock_player_with(0, &|_| false, &bad).err().unwrap(), serial);
-        assert!(serial.to_string().contains("values for"), "{serial}");
+        assert!(matches!(serial.case(), Some(LockError::Values { .. })), "{serial}");
     }
 
     /// Against a model on every decision of the villain, the hero's best response written in one walk
