@@ -26,6 +26,9 @@ const WAYS: [Counting; 3] = [
     Counting::HandByHand,
 ];
 
+/// How far the EV of a hand left over may be off, in parts of the largest payoff (`exact.rs`).
+const LEFT_OVER_WITHIN: f64 = 1e-6;
+
 struct Chips;
 impl EndValue for Chips {
     fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
@@ -310,7 +313,9 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
     // are f32, right to 6e-8.)
     const RARE: [(f32, f64); 3] = [(1e-5, WITHIN), (1e-7, WITHIN), (1e-9, 10.0 * WITHIN)];
     // The likely hands, by player: pairs of cards; a card alone stands for every hand with it and a card from K to 8.
-    let shapes: [(&str, [&str; PLAYERS]); 6] = [
+    let shapes: [(&str, [&str; PLAYERS]); 7] = [
+        // (None: every hand with a weight of its own, from 1 down to a thousand millionth.)
+        ("Ks9d4c2h8d", [""; PLAYERS]),
         (
             "Ks9d4c2h8d",
             ["KhKc KhKd", "KhKc KcKd", "KdKc KhKd", "KdKc KhKc"],
@@ -333,6 +338,7 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
     let card = |text: &str| crate::cards::parse_board(text).unwrap()[0];
     let combo = |a: u8, b: u8| combo_table()[a as usize][b as usize];
     let mut s = 0x4b4b_u64;
+    let (mut left_over, mut largest_error, mut most_rounds) = (0, 0f64, 0);
     for (case, (board, likely)) in shapes
         .iter()
         .cycle()
@@ -355,7 +361,7 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
         let rare_hands = pick(&mut s, &[20, 50, 90]);
         let ranges = likely.map(|hands| {
             let likely: Vec<u16> = hands
-                .split(' ')
+                .split_whitespace()
                 .flat_map(|hand| {
                     let first = card(&hand[..2]);
                     let seconds: Vec<u8> = if hand.len() == 4 {
@@ -378,7 +384,12 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
                 .collect();
             let mut range: Vec<(u16, f32)> = likely.iter().map(|&c| (c, 1.0)).collect();
             for _ in 0..rare_hands {
-                range.push((pick(&mut s, &all), rare));
+                let weight = if hands.is_empty() {
+                    10f32.powf(-9.0 * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32))
+                } else {
+                    rare
+                };
+                range.push((pick(&mut s, &all), weight));
             }
             range.sort_by(|x, y| (x.0, -x.1).partial_cmp(&(y.0, -y.1)).unwrap());
             range.dedup_by_key(|hand| hand.0);
@@ -435,14 +446,30 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
                     few_hands: FEW_HANDS,
                 };
                 let extra = t.count_exactly(&u, first, payoff, |h, v| got[h] = v);
-                let once = RangeSizes::of(&t).hand_by_hand();
+                let once = RangeSizes::of(&t).hand_by_hand().max(FEW_STEPS);
+                // (The worst hand is always counted with care, and takes at most the two shorter ranges' pairs.)
+                let mut lengths = [0, 1, 2, 3].map(|p| {
+                    if p == trav {
+                        usize::MAX
+                    } else {
+                        hands[p].len()
+                    }
+                });
+                lengths.sort_unstable();
+                let one_hand = lengths[0] * lengths[1];
                 assert!(
-                    extra.hand_by_hand <= MOST_ROUNDS && extra.steps <= once.max(FEW_STEPS),
+                    extra.hand_by_hand <= MOST_ROUNDS && extra.steps <= once.max(one_hand),
                     "{likely:?}, {rare}: {extra:?}, once {once}"
                 );
                 let all: Vec<usize> = (0..n).collect();
                 t.count_with_care(&all, &mut want);
                 Terminal { table: &ones, ..t }.count_with_care(&all, &mut left);
+                most_rounds = most_rounds.max(extra.hand_by_hand);
+                left_over += extra.left_over.len();
+                for &h in extra.left_over.iter().filter(|&&h| left[h] != 0.0) {
+                    largest_error =
+                        largest_error.max((got[h] - want[h]).abs() / (largest * left[h]));
+                }
                 for h in 0..n {
                     let scale = largest * left[h];
                     assert!((got[h] - want[h]).abs() <= within * scale, "{likely:?}, rare {rare}, {} hands, player {trav}, hand {:?}: {} against {}, scale {scale}, {extra:?}", n, cards[hands[trav][h] as usize], got[h], want[h]);
@@ -450,4 +477,6 @@ fn likely_hands_that_block_each_other_stay_within_bounds() {
             }
         }
     }
+    println!("{left_over} hands left over, EV off by at most {largest_error:.1e} of the largest payoff; at most {most_rounds} rounds");
+    assert!(largest_error < LEFT_OVER_WITHIN);
 }

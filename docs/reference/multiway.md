@@ -442,15 +442,16 @@ In a part with one fixed hand the others' hands that it blocks are dropped befor
 fixed one after the other and nothing else. So it is never more than $n$ short sweeps, $O(n^2)$ in all, whatever the ranges.
 
 Is a hand hardly dealt even then, because its own cards block nearly everything, then the same again for the hands with the one card, or with both, without the opponents' hands that hold them. At most six rounds; what is left is counted
-with care, the worst first, for as long as one round takes. (Under ICM each round counts its part by pairs again too.)
+with care, the worst hand always, the next worst for as long as one round takes. (Under ICM each round counts its part by pairs again too.)
 
 A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
 all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
 
-*Source.* That a pot with four players can be counted in one sweep over running masses, with ties as a weight between 0 and 1,
-and that cutting deals in the middle prices any order in $O(H^2)$, is from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,
-`crates/solver/src/multiway4`), whose code was read. The passes from the payoff table, the masses read by card, the part by class
-taken off first, and the code are Theta's own.
+*Source.* GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0, `crates/solver/src/multiway4`, at 9d951cc), whose code was read before this was written. From it are: a pot in one sweep over running
+masses, with ties as a weight between 0 and 1; the three sums for two opponents' pairs, how an entering hand changes them, and four hands asked side by side (`pairs.rs`); going through a short range hand by hand
+(`few_hands.rs`); a running weight of all deals, to which each hand adds the pairs beside it (`deals.rs`); adding up directly what survives where nearly all cancels (`hardly_dealt.rs`); deals cut in the
+middle for any payoff in $O(H^2)$ (`ordered.rs`). Theta's own: the passes from the payoff table, the blocked deals read by card with products of tables, the part by class taken off first, the
+parts and the bound for likely hands that block each other (`exact.rs`). All code was written anew, none copied.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned

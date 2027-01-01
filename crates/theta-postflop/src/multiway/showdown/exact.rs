@@ -1,4 +1,4 @@
-//! Four players: every count made exact, also for a hand that can hardly be dealt, and never at more than a few times the price.
+//! Four players: every count right, also for a hand that can hardly be dealt, and never at more than a few times the price.
 //!
 //! The quick counts start from all triples of the opponents' hands and take the blocked ones out again. They round in parts of what they start
 //! from. Three ways to start from less, each tried only for the hands that need it:
@@ -8,14 +8,20 @@
 //!    always has an ace and the board has two: with one ace fixed, most of what cannot be dealt is never counted. If a card in the traverser's
 //!    own hand blocks nearly all, once more for his hands with this card, without the opponents' hands that hold it; if both his cards do, without
 //!    the hands with either.
-//! 3. With care, one hand of the traverser at a time, adding only (`hardly_dealt.rs`): the worst first, for as long as the second way takes.
+//! 3. With care, one hand of the traverser at a time, adding only (`hardly_dealt.rs`): the worst hand always, the next worst for as long as the second
+//!    way takes (or `FEW_STEPS`, if that is more).
 //!
-//! So the price has a bound whatever the ranges: (`MOST_ROUNDS` + 1) times the second way.
+//! So the price has a bound whatever the ranges: `MOST_ROUNDS` times the second way, and care for as long as it takes once, or `FEW_STEPS`, and one hand more.
+//!
+//! A hand may be left over: still hardly dealt after the rounds, and not reached with care. It keeps the value of its best round. Its EV is then off by at
+//! most 1.4e-7 of the largest payoff (so of the pot, for chips), the most found over random ranges and ranges that block each other in six ways (`four_tests.rs`, which holds it under
+//! `LEFT_OVER_WITHIN`).
 
 use super::four::{ByClass, Counting};
 use super::hardly_dealt::RangeSizes;
-use super::live::{as_bits, cards_of, LiveHand};
+use super::live::LiveHand;
 use super::{combo_cards_table, snap, Terminal};
+use crate::cards::{cards_in, mask_of_two};
 use std::cell::RefCell;
 
 /// A hand is hardly dealt when the deals beside it weigh less than this part of what the count started from. All in one sweep is right to about 1e-14 of
@@ -28,7 +34,8 @@ const HARDLY_BY_HAND: f64 = 1e-8;
 /// So many steps with care (`RangeSizes::with_care`) are always allowed: about the time of one quick count with 50 hands a player.
 pub(super) const FEW_STEPS: usize = 1_000;
 
-/// The hands are gone through at most so often.
+/// The hands are gone through at most so often: once for all, and five times for cards of the worst hands. (Some ranges of four_tests.rs reach
+/// this limit; what it leaves over is measured there, and small enough.)
 pub(super) const MOST_ROUNDS: usize = 6;
 
 /// A value this small next to what is left beside the hand, times the largest payoff, is rounding: it becomes exactly 0. A hand that wins
@@ -45,12 +52,14 @@ pub(super) enum Payoff {
 }
 
 /// What a count took beyond the first quick one. (Only the tests read it: that the work stays within bounds.)
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Extra {
     /// How often an opponent's hands were gone through.
     pub hand_by_hand: usize,
-    /// Steps with care.
+    /// Steps taken with care.
     pub steps: usize,
+    /// The traverser's hands that are hardly dealt still, and were not reached with care.
+    pub left_over: Vec<usize>,
 }
 
 /// Two lists of a number for each of the traverser's hands: the values, and the weight of the deals beside it (buffers of the thread).
@@ -61,14 +70,14 @@ pub(super) fn with_sums(count: impl FnOnce(&mut Vec<f64>, &mut Vec<f64>)) {
     SUMS.with_borrow_mut(|[values, left]| count(values, left));
 }
 
-/// A payoff, as the counts take it.
+/// What the deals pay, as the counts take it.
 #[derive(Clone, Copy)]
-struct Count<'a> {
+struct Pricing<'a> {
     by_class: &'a ByClass,
     payoff: Payoff,
 }
 
-impl Count<'_> {
+impl Pricing<'_> {
     /// Fills the values and the weight of the deals beside each hand. Gives the weight the count started from.
     fn of(
         self,
@@ -100,7 +109,7 @@ struct HardlyDealt {
 /// The values of a showdown while those that are hardly dealt are counted again.
 struct Mending<'a> {
     terminal: &'a Terminal<'a>,
-    count: Count<'a>,
+    pricing: Pricing<'a>,
     sizes: RangeSizes,
     hardly: Vec<HardlyDealt>,
     values: &'a mut [f64],
@@ -122,7 +131,7 @@ impl Mending<'_> {
                 None => break,
             }
         }
-        extra.steps = self.count_the_worst_with_care(allowed);
+        (extra.steps, extra.left_over) = self.count_the_worst_with_care(allowed);
         extra
     }
 
@@ -132,12 +141,12 @@ impl Mending<'_> {
     }
 
     fn steps_of(&self, h: &HardlyDealt) -> usize {
-        self.sizes.with_care(self.terminal.cards_of(h.hand))
+        self.sizes.with_care(self.terminal.cards_of_hand(h.hand))
     }
 
     /// Whether the hand holds all of these cards (bits).
     fn holds(&self, h: &HardlyDealt, cards: u64) -> bool {
-        self.terminal.cards_of(h.hand) & cards == cards
+        self.terminal.cards_of_hand(h.hand) & cards == cards
     }
 
     /// How much is left beside a hand, for what its count started from.
@@ -150,9 +159,9 @@ impl Mending<'_> {
         let mut hands: Vec<&HardlyDealt> = self.hardly.iter().collect();
         hands.sort_by(|x, y| self.part_left(x).total_cmp(&self.part_left(y)));
         hands.iter().find_map(|h| {
-            let both = self.terminal.cards_of(h.hand);
+            let both = self.terminal.cards_of_hand(h.hand);
             let held = |card: &u64| self.terminal.weight_with(*card);
-            let one = cards_of(both)
+            let one = cards_in(both)
                 .map(|card| 1 << card)
                 .max_by(|x, y| held(x).total_cmp(&held(y)))?;
             [one, both].into_iter().find(|cards| !done.contains(cards))
@@ -170,7 +179,7 @@ impl Mending<'_> {
         };
         let (mut values, mut left) = (vec![], vec![]);
         let started_from = self
-            .count
+            .pricing
             .of(&ranges, Counting::HandByHand, &mut values, &mut left);
         let mut hardly = std::mem::take(&mut self.hardly);
         hardly.retain_mut(|h| {
@@ -186,24 +195,24 @@ impl Mending<'_> {
         self.hardly = hardly;
     }
 
-    /// Those with the least left, for what they started from, first. Gives the steps it took.
-    fn count_the_worst_with_care(&mut self, allowed: usize) -> usize {
+    /// Those with the least left, for what they started from, first: one at least, more within the allowed steps. Gives the steps taken and the hands not
+    /// reached.
+    fn count_the_worst_with_care(&mut self, allowed: usize) -> (usize, Vec<usize>) {
         let mut hardly = std::mem::take(&mut self.hardly);
         hardly.sort_by(|x, y| self.part_left(x).total_cmp(&self.part_left(y)));
-        self.hardly = hardly;
-        let mut steps = 0;
-        let within = |h: &&HardlyDealt| {
-            steps += self.steps_of(h);
-            steps <= allowed
-        };
-        let hands: Vec<usize> = self
-            .hardly
-            .iter()
-            .take_while(within)
-            .map(|h| h.hand)
-            .collect();
-        self.terminal.count_with_care(&hands, self.values);
-        steps.min(allowed)
+        let (mut steps, mut reached) = (0, 0);
+        for h in &hardly {
+            let more = self.steps_of(h);
+            if reached > 0 && steps + more > allowed {
+                break;
+            }
+            steps += more;
+            reached += 1;
+        }
+        let hands: Vec<usize> = hardly.iter().map(|h| h.hand).collect();
+        let (with_care, left_over) = hands.split_at(reached);
+        self.terminal.count_with_care(with_care, self.values);
+        (steps, left_over.to_vec())
     }
 }
 
@@ -218,8 +227,8 @@ impl Terminal<'_> {
     ) -> Extra {
         let mut extra = Extra::default();
         with_sums(|values, left| {
-            let count = Count { by_class, payoff };
-            let started_from = count.of(self, first, values, left);
+            let pricing = Pricing { by_class, payoff };
+            let started_from = pricing.of(self, first, values, left);
             let hardly: Vec<HardlyDealt> = (0..values.len())
                 .filter(|&hand| left[hand] < HARDLY * started_from)
                 .map(|hand| HardlyDealt { hand, started_from })
@@ -227,7 +236,7 @@ impl Terminal<'_> {
             if !hardly.is_empty() {
                 extra = Mending {
                     terminal: self,
-                    count,
+                    pricing,
                     sizes: RangeSizes::of(self),
                     hardly,
                     values,
@@ -267,7 +276,7 @@ impl Terminal<'_> {
     }
 
     /// The cards of the traverser's hand at this place in his list (bits).
-    fn cards_of(&self, hand: usize) -> u64 {
+    fn cards_of_hand(&self, hand: usize) -> u64 {
         cards_of_combo(self.hands[self.trav][hand])
     }
 
@@ -304,5 +313,5 @@ impl Terminal<'_> {
 
 fn cards_of_combo(combo: u16) -> u64 {
     let (low, high) = combo_cards_table()[combo as usize];
-    as_bits((low.into(), high.into()))
+    mask_of_two(low.into(), high.into())
 }

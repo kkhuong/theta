@@ -20,8 +20,9 @@
 
 use super::exact::{with_sums, Payoff};
 use super::four::{ByClass, Counting, FEW_HANDS, OPPONENTS};
-use super::live::{cards_held, cards_of, LiveHand, CARDS};
+use super::live::{cards_held, LiveHand, CARDS};
 use super::{combo_table, compare, Terminal, SAME, STRONGER, WEAKER};
+use crate::cards::cards_in;
 use crate::simd::v::{add, mul, sub, V};
 use std::cell::RefCell;
 
@@ -159,7 +160,7 @@ impl GatheredPairs {
         for at in [0, ONE + a, ONE + b, places.two(a, b)] {
             self.holding[at][relation] += all;
         }
-        for c in cards_of(met) {
+        for c in cards_in(met) {
             for at in [
                 ONE + c,
                 places.two(a, c),
@@ -214,7 +215,7 @@ impl GatheredPairs {
         // Only the cards that the others hold are needed: near the cut they are few.
         let held = cards_held(others);
         let mut one = [0.0; CARDS];
-        for c in cards_of(held & !x.mask()) {
+        for c in cards_in(held & !x.mask()) {
             one[c] = worth(sub(
                 sub(add(of(places.two(a, c)), of(places.two(b, c))), of(ONE + c)),
                 of(places.three(c, a, b)),

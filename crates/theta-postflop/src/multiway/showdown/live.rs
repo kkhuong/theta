@@ -2,6 +2,7 @@
 
 use super::four::OPPONENTS;
 use super::{combo_cards_table, Terminal};
+use crate::cards::mask_of_two;
 
 pub(super) const CARDS: usize = 52;
 
@@ -27,7 +28,7 @@ impl LiveHand {
     /// Its cards as bits.
     #[inline(always)]
     pub fn mask(&self) -> u64 {
-        as_bits(self.cards())
+        mask_of_two(self.low.into(), self.high.into())
     }
 
     #[inline(always)]
@@ -37,24 +38,6 @@ impl LiveHand {
             || self.high == other.low
             || self.high == other.high
     }
-}
-
-/// Two cards as bits.
-#[inline(always)]
-pub(super) fn as_bits((c, d): (usize, usize)) -> u64 {
-    1 << c | 1 << d
-}
-
-/// The cards of a set (bits), lowest first.
-#[inline(always)]
-pub(super) fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
-    std::iter::from_fn(move || {
-        let card = set.trailing_zeros() as usize;
-        (set != 0).then(|| {
-            set &= set - 1;
-            card
-        })
-    })
 }
 
 /// Every card that one of these hands holds (bits).
