@@ -3,6 +3,7 @@
 use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
 use theta_draw::solve::{draw_three, library};
@@ -92,15 +93,16 @@ pub(crate) fn operations() -> Vec<Operation> {
                           seats are the players still in, in the order they act after a draw. \
                           history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
                           choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
-                          true and there are no hands. exact_possible: two players are left after draw 3, so exact can solve \
-                          the rest; exact_off is then what a perfect opponent would still win of the pot on average, as a share of it. unseen is the share of the range that \
+                          true and there are no hands. exact_possible: two players are left after draw 2 or draw 3, so exact can solve \
+                          the rest; exact_from is then the round it was solved from, exact_after how much of line comes before that, and \
+                          exact_off what a perfect opponent would still win of the pot on average, as a share of it. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
                 json!({
                     "line": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Actions from the deal on: fold, check, call, bet, raise, and \"draw N\" with the number of cards (\"draw 0\" stands pat), e.g. [\"raise\", \"call\", \"draw 1\", \"draw 0\"]. Heads-up the button acts first before the first draw, the big blind first after it."},
-                    "exact": {"type": "boolean", "default": false, "description": "Solve the betting after draw 3 exactly for the two ranges the line brings there, in some seconds, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
-                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer."},
+                    "exact": {"type": "boolean", "default": false, "description": "Solve the rest of the hand from draw 2 on, and the betting after draw 3 once more hand by hand, for the two ranges the line brings there, in some seconds to a minute, in place of the trained answer. Only where exact_possible; elsewhere the trained answer comes back and exact_off is null."},
+                    "exact_target_pct": {"type": "number", "minimum": 0.02, "maximum": 5, "default": 0.2, "description": "With exact: solve until a perfect opponent would win at most this much of the pot on average, in percent. Smaller takes longer. Draw 2 is solved to 0.5 at best."},
                     "players": {"type": "integer", "minimum": 2, "maximum": 8, "default": 2, "description": "Players dealt in: 2 for 2-max (heads-up), 3 for 3-max. How many are left in the pot is seats."},
                 }),
                 &[],
@@ -436,7 +438,7 @@ fn choice_word(c: &Choice) -> String {
 /// The stakes of every strategy: blinds 5/10, limits 10/20.
 const BIG_BLIND: u32 = 10;
 
-/// How exact draw 3 may be asked for, as a share of the pot.
+/// How exact draws 2 and 3 may be asked for, as a share of the pot.
 const TARGETS: std::ops::RangeInclusive<f64> = 0.0002..=0.05;
 
 /// Places kept of a share or a chance: a millionth of a range is less than one hand.
@@ -463,18 +465,19 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
             100.0 * TARGETS.end()
         ));
     }
-    // After draw 3 between two players: whether this can be solved, and how far off the answer is if it was.
-    let (mut exact_possible, mut off) = (false, None);
+    // From draw 2 on between two players: whether the rest can be solved, and from where and how well it was.
+    let (mut exact_possible, mut exact) = (false, None);
     let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
-        let before = draw_three::before(&b, &line);
-        exact_possible = before.is_some();
-        let walked = match before.filter(|_| a.exact) {
-            Some(before) => {
-                library::after_draw_three(a.players, &b, before, target).and_then(|x| {
-                    off = Some(x.off);
-                    x.line(&line)
-                })
-            }
+        let rounds = [Street::Draw2, Street::Draw3];
+        exact_possible = rounds.iter().any(|&s| b.until(&line, s).is_some());
+        let solved = a
+            .exact
+            .then(|| library::exact(a.players, &b, &line, target));
+        let walked = match solved.flatten() {
+            Some(solved) => solved.map(|x| {
+                exact = Some((x.from, b.until(&line, x.from).map(<[_]>::len), x.off));
+                x.line
+            }),
             None => b.line(&line),
         };
         (walked, b.passes(), b.spec().never_all_in())
@@ -516,7 +519,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     );
     let mut json = json!({
         "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "passes": passes, "big_blind": BIG_BLIND,
-        "exact_possible": exact_possible, "exact_off": off.map(short),
+        "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1),
         "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
         "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
     });

@@ -89,7 +89,7 @@ pub(super) struct Update {
 
 /// An opponent's range, with what every kind makes of it. Much of a walk asks that again and again.
 pub(super) struct OpponentRange {
-    weight: Vec<f32>,
+    pub weight: Vec<f32>,
     clear: OnceCell<Vec<f32>>,
     met: OnceCell<Met>,
 }
@@ -104,7 +104,7 @@ impl OpponentRange {
     }
 
     /// For each kind, the weight that shares no card with it.
-    fn clear(&self, kinds: &Kinds) -> &[f32] {
+    pub fn clear(&self, kinds: &Kinds) -> &[f32] {
         self.met.get().map_or_else(
             || self.clear.get_or_init(|| kinds.clear(&self.weight)),
             |m| &m.all,
@@ -124,6 +124,22 @@ pub(super) struct Ranges {
     pub clear: Rc<Vec<f32>>,
 }
 
+impl Ranges {
+    /// After `seat` acted and has `range` left. What it folded is out of the deck.
+    pub fn with(&self, seat: usize, range: Vec<f32>, folded: bool, kinds: &Kinds) -> Ranges {
+        let mut next = self.clone();
+        if folded {
+            let mut clear = kinds.clear(&range);
+            mul(&mut clear, &self.clear);
+            next.clear = Rc::new(clear);
+            next.seats[seat] = None;
+        } else {
+            next.seats[seat] = Some(OpponentRange::new(range));
+        }
+        next
+    }
+}
+
 /// What is known of every view, in parts that threads can write side by side.
 pub(super) struct Rows(Vec<HashMap<View, Row>>);
 
@@ -140,6 +156,11 @@ impl Rows {
 
     pub fn get(&self, view: &View) -> Option<&Row> {
         self.0[Self::part(view)].get(view)
+    }
+
+    /// The row of `view`, an empty one if there was none.
+    pub fn row(&mut self, view: View) -> &mut Row {
+        self.0[Self::part(&view)].entry(view).or_default()
     }
 
     pub fn insert(&mut self, view: View, row: Row) {
@@ -240,7 +261,7 @@ impl TableTrainer {
     }
 
     /// The strategy of a view, one row of kinds per action.
-    fn policy(&self, view: &View, n: usize) -> Vec<f32> {
+    pub(super) fn policy(&self, view: &View, n: usize) -> Vec<f32> {
         let k = self.kinds.len();
         let count = view.draw.then(|| &self.kinds.count[view.left as usize]);
         let mut out = match self.rows.get(view) {
@@ -412,23 +433,7 @@ impl TableTrainer {
                 add: took,
             });
         }
-        let to = |x: &Hand, part: Vec<f32>| {
-            let mut next = r.clone();
-            if x.folded(actor) {
-                next.seats[actor] = None;
-                next.clear = Rc::new(
-                    self.kinds
-                        .clear(&part)
-                        .iter()
-                        .zip(&*r.clear)
-                        .map(|(a, b)| a * b)
-                        .collect(),
-                );
-            } else {
-                next.seats[actor] = Some(OpponentRange::new(part));
-            }
-            next
-        };
+        let to = |x: &Hand, part: Vec<f32>| r.with(actor, part, x.folded(actor), &self.kinds);
         let mut mass: Vec<f32> = parts.iter().map(|x| x.1.iter().sum()).collect();
         let mut base = vec![0f32; k];
         let mut stop = 0.0;
@@ -694,7 +699,7 @@ impl TableTrainer {
     }
 }
 
-fn mul(a: &mut [f32], b: &[f32]) {
+pub(super) fn mul(a: &mut [f32], b: &[f32]) {
     a.iter_mut().zip(b).for_each(|(a, b)| *a *= b);
 }
 

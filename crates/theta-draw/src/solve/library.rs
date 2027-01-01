@@ -3,9 +3,11 @@
 
 use super::blueprint::folder;
 use super::draw_three::DrawThree;
+use super::draw_two::{DrawTwo, FINEST};
 use super::error::SolveError;
-use super::spot::Choice;
+use super::spot::{Choice, Line};
 use super::table::{TableSpec, TableStrategy};
+use crate::rules::Street;
 use crate::MAX_PLAYERS;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -41,33 +43,85 @@ pub fn strategy(players: usize) -> Option<Arc<TableStrategy>> {
     Some(s)
 }
 
-/// Rounds after draw 3 kept, some hundred megabytes each.
-const ROUNDS: usize = 2;
-type Round = (usize, Vec<Choice>, Arc<DrawThree>);
+/// Solved rests kept of each sort, some hundred megabytes each.
+const KEPT: usize = 2;
 
-/// The exact betting after `before` ([`draw_three::before`]), to `target` of the pot or better. Solved once: a player
-/// walks up and down in it.
-///
-/// [`draw_three::before`]: super::draw_three::before
-pub fn after_draw_three(
+/// A table, the line before the solved rest, how fine, and the answer.
+type Kept<T> = (usize, Vec<Choice>, f64, Arc<T>);
+
+/// What was solved last, the latest first.
+struct Solved<T>(Mutex<Vec<Kept<T>>>);
+
+impl<T> Solved<T> {
+    /// The answer after `before`, to `target` or finer: made once, as a player walks up and down in it.
+    fn get(
+        &self,
+        players: usize,
+        before: &[Choice],
+        target: f64,
+        make: impl FnOnce() -> Result<T, SolveError>,
+    ) -> Result<Arc<T>, SolveError> {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let known = kept.iter().position(|x| x.0 == players && x.1 == before);
+        let one = match known {
+            Some(i) if kept[i].2 <= target => kept.remove(i),
+            _ => {
+                let made = (players, before.to_vec(), target, Arc::new(make()?));
+                known.map(|i| kept.remove(i));
+                made
+            }
+        };
+        kept.truncate(KEPT - 1);
+        kept.insert(0, one);
+        Ok(kept[0].3.clone())
+    }
+}
+
+/// A line whose last rounds were solved for it.
+pub struct Exact {
+    pub line: Line,
+    /// The round it was last solved from.
+    pub from: Street,
+    /// What a perfect opponent wins on average from there on, as a share of the pot.
+    pub off: f64,
+}
+
+/// `line` with what comes after draw 2 solved, and after draw 3 once more hand by hand, each to `target` of the pot,
+/// where two players are left. None where more are, or before draw 2.
+pub fn exact(
     players: usize,
     strategy: &TableStrategy,
-    before: &[Choice],
+    line: &[Choice],
     target: f64,
-) -> Result<Arc<DrawThree>, SolveError> {
-    static SOLVED: Mutex<Vec<Round>> = Mutex::new(Vec::new());
-    let mut solved = SOLVED.lock().unwrap_or_else(|e| e.into_inner());
-    let round = match solved.iter().position(|r| r.0 == players && r.1 == before) {
-        Some(i) if solved[i].2.off <= target => solved.remove(i),
-        known => {
-            let round = DrawThree::solve(strategy, before, target)?;
-            known.map(|i| solved.remove(i));
-            (players, before.to_vec(), Arc::new(round))
-        }
+) -> Option<Result<Exact, SolveError>> {
+    static TWO: Solved<DrawTwo> = Solved(Mutex::new(Vec::new()));
+    static THREE: Solved<DrawThree> = Solved(Mutex::new(Vec::new()));
+    let (two, three) = (
+        strategy.until(line, Street::Draw2),
+        strategy.until(line, Street::Draw3),
+    );
+    two.or(three)?;
+    let solve = || {
+        let two = two
+            .map(|before| {
+                let make = || DrawTwo::solve(strategy, before, target);
+                TWO.get(players, before, target.max(FINEST), make)
+            })
+            .transpose()?;
+        let (line, from, off) = match (three, two) {
+            (Some(before), two) => {
+                let x = THREE.get(players, before, target, || match &two {
+                    Some(two) => DrawThree::after(two, strategy.spec(), before, target),
+                    None => DrawThree::solve(strategy, before, target),
+                })?;
+                (x.line(line)?, Street::Draw3, x.off)
+            }
+            (None, Some(x)) => (x.line(line)?, Street::Draw2, x.off),
+            (None, None) => return Err(SolveError::NotADecision),
+        };
+        Ok(Exact { line, from, off })
     };
-    solved.truncate(ROUNDS - 1);
-    solved.insert(0, round);
-    Ok(solved[0].2.clone())
+    Some(solve())
 }
 
 #[cfg(test)]

@@ -1,24 +1,30 @@
-//! How far a saved table strategy is from perfect in the betting after draw 3, on usual lines and on rare ones.
+//! How far a saved table strategy is from perfect from a round on, on usual lines and on rare ones.
 //!
-//!     cargo run --release -p theta-draw --example grade_draw_three -- FILE PLAYERS LINES [SEED] [BETS] [EARLIER_DRAWS]
+//!     cargo run --release -p theta-draw --example grade_spots -- FILE PLAYERS LINES [STREET] [SEED] [BETS] [EARLIER_DRAWS]
 //!
-//! BETS a round and EARLIER_DRAWS remembered are for a strategy made with others than Theta keeps.
+//! STREET is "draw 3" (the default, a second a line), "draw 2" or "draw 1" (about a minute). BETS a round and
+//! EARLIER_DRAWS remembered are for a strategy made with others than Theta keeps.
 //!
 //! Half of the lines are played as the strategy plays, the other half with ever more actions picked blindly. Each that
-//! leaves two players after draw 3 is graded: what a perfect opponent wins on average, as a share of the pot, beside
+//! leaves two players at STREET is graded: what a perfect opponent wins from there on, as a share of the pot, beside
 //! how often that line comes up at all. What a strategy never does is not walked.
 
 use std::path::Path;
 use theta_draw::hands::draw_value::Rng;
-use theta_draw::solve::draw_three::{before, DrawThree};
+use theta_draw::rules::Street;
 use theta_draw::solve::spot::{Choice, Reached};
 use theta_draw::solve::table::{TableSpec, TableStrategy};
 
-/// A line to draw 3 with two players left, and how often it is played. Each action is picked blindly this often.
-fn line(s: &TableStrategy, blind: f64, rng: &mut Rng) -> Option<(Vec<Choice>, f64)> {
+/// A line to `street` with two players left, and how often it is played. Each action is picked blindly this often.
+fn line(
+    s: &TableStrategy,
+    street: Street,
+    blind: f64,
+    rng: &mut Rng,
+) -> Option<(Vec<Choice>, f64)> {
     let (mut line, mut often) = (Vec::new(), 1.0);
     loop {
-        if before(s, &line).is_some() {
+        if s.until(&line, street).is_some() {
             return Some((line, often));
         }
         let Reached::Decision(x) = s.line(&line).ok()?.reached else {
@@ -45,19 +51,23 @@ fn line(s: &TableStrategy, blind: f64, rng: &mut Rng) -> Option<(Vec<Choice>, f6
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, lines, ..] = &args[..] else {
-        eprintln!("grade_draw_three FILE PLAYERS LINES [SEED] [BETS] [EARLIER_DRAWS]");
+        eprintln!("grade_spots FILE PLAYERS LINES [STREET] [SEED] [BETS] [EARLIER_DRAWS]");
         std::process::exit(2);
     };
     let (players, lines): (usize, usize) = (
         players.parse().expect("PLAYERS"),
         lines.parse().expect("LINES"),
     );
-    let seed = args.get(3).map_or(1, |s| s.parse().expect("SEED"));
+    let street = args.get(3).map_or(Street::Draw3, |x| {
+        let found = Street::ALL.into_iter().find(|s| s.word() == x);
+        found.expect("STREET")
+    });
+    let seed = args.get(4).map_or(1, |s| s.parse().expect("SEED"));
     let mut spec = TableSpec::kept(players);
-    if let Some(bets) = args.get(4) {
+    if let Some(bets) = args.get(5) {
         spec.max_bets = bets.parse().expect("BETS");
     }
-    if let Some(draws) = args.get(5) {
+    if let Some(draws) = args.get(6) {
         spec.two_way.earlier_draws = draws.parse().expect("EARLIER_DRAWS");
     }
     let s = TableStrategy::open_filed(spec, Path::new(file)).expect("FILE");
@@ -66,17 +76,20 @@ fn main() {
     while all.len() < lines {
         let played = all.len() % 2 == 0;
         let blind = if played { 0.0 } else { rng.unit() };
-        let Some((line, often)) = line(&s, blind, &mut rng) else {
+        let Some((line, often)) = line(&s, street, blind, &mut rng) else {
             continue;
         };
         // None: training never was there at all.
-        let off = DrawThree::trained(&s, &line).ok().map(|x| x.off);
+        let off = s.loss_after(&line).ok();
         all.push((often, off));
         if played {
             usual.extend(off);
         }
     }
-    println!("{players}-max, {} passes, {lines} lines", s.passes());
+    println!(
+        "{players}-max, {} passes, {lines} lines, from {street} on",
+        s.passes()
+    );
     let mean = usual.iter().sum::<f64>() / usual.len() as f64;
     println!(
         "as it is played: off by {:.2}% of the pot on average",

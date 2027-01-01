@@ -4,11 +4,10 @@ use super::blueprint::Blueprint;
 use super::error::SolveError;
 use super::kinds::{kinds_with, Kinds};
 use super::pairs::Policy;
-use super::table::{bets, At, TableStrategy};
+use super::table::{bets, loss, At, Place, TableStrategy};
 use super::tree::{Act, Node};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Setup, Street};
-use std::sync::Arc;
 use theta_cards::badugi::{ace_low, evaluate};
 
 /// Replacements tried for each hand of a range at a draw. The rows put hundreds of hands together, so few do.
@@ -323,9 +322,7 @@ impl Blueprint {
 
 /// Where a line has led, and every seat's range there, by kind.
 pub(super) struct Walk {
-    pub kinds: Arc<Kinds>,
-    pub hand: Hand,
-    pub ranges: Vec<Vec<f32>>,
+    pub place: Place,
     pub steps: Vec<Step>,
 }
 
@@ -335,26 +332,65 @@ impl TableStrategy {
         self.line(line)?.spot()
     }
 
+    /// How much of `line` comes before the betting after a draw (`street`), when two players are left there. None when
+    /// more are, or the line does not get there.
+    pub fn until<'a>(&self, line: &'a [Choice], street: Street) -> Option<&'a [Choice]> {
+        let mut h = Hand::start(self.spec.setup.clone()).ok()?;
+        let mut choices = line.iter();
+        while h.street() != street {
+            apply(&mut h, *choices.next()?).ok()?;
+        }
+        let before = &line[..line.len() - choices.len()];
+        (h.actor().is_some() && players(&h).len() == 2).then_some(before)
+    }
+
+    /// What a perfect opponent wins on average from this strategy after `line`, with the ranges the line brings, as a
+    /// share of the pot. Every line from there on is played: seconds after draw 2, many minutes from the deal.
+    pub fn loss_after(&self, line: &[Choice]) -> Result<f64, SolveError> {
+        let x = self.walk(line)?;
+        x.place.hand.actor().ok_or(SolveError::NotADecision)?;
+        Ok(loss(self, &x.place)? / f64::from(x.place.hand.pot()))
+    }
+
     /// Every decision of `line`, from the deal on, and the one it leads to.
     pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
-        let Walk {
-            kinds,
+        self.arrive(self.walk(line)?)
+    }
+
+    /// The decisions of a walk, and the one it leads to.
+    pub(super) fn arrive(&self, walk: Walk) -> Result<Line, SolveError> {
+        let Walk { place, steps } = walk;
+        let Place {
             hand,
             ranges,
-            steps,
-        } = self.walk(line)?;
+            kinds,
+        } = &place;
         let reached = match hand.actor() {
-            Some(seat) => Reached::Decision(self.spot_at(&hand, &kinds, &ranges[seat])?),
-            None => Reached::over(&hand),
+            Some(seat) => Reached::Decision(self.spot_at(hand, kinds, &ranges[seat])?),
+            None => Reached::over(hand),
         };
         Ok(Line { steps, reached })
     }
 
     pub(super) fn walk(&self, line: &[Choice]) -> Result<Walk, SolveError> {
         let kinds = kinds_with(&self.labels);
+        let hand = Hand::start(self.spec.setup.clone())?;
+        let deal = Place {
+            ranges: vec![kinds.share.clone(); hand.n()],
+            hand,
+            kinds,
+        };
+        self.walk_from(deal, line)
+    }
+
+    /// The decisions of `line`, which starts at `from`.
+    pub(super) fn walk_from(&self, from: Place, line: &[Choice]) -> Result<Walk, SolveError> {
+        let Place {
+            hand: mut h,
+            ranges: mut range,
+            kinds,
+        } = from;
         let k = kinds.len();
-        let mut h = Hand::start(self.spec.setup.clone())?;
-        let mut range = vec![kinds.share.clone(); h.n()];
         let mut steps = Vec::new();
         for &choice in line {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
@@ -391,9 +427,11 @@ impl TableStrategy {
             h = after;
         }
         Ok(Walk {
-            kinds,
-            hand: h,
-            ranges: range,
+            place: Place {
+                hand: h,
+                ranges: range,
+                kinds,
+            },
             steps,
         })
     }

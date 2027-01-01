@@ -644,3 +644,27 @@ fn a_responder_starts_where_it_is_told() {
     assert!(learned(1) > 0);
     assert_eq!(learned(1), learned(3));
 }
+
+/// A solved rest of a hand: how good it gets and how soon. FILE, PLAYERS.
+#[test]
+#[ignore = "needs a trained file"]
+fn the_rest_is_solved() {
+    use crate::solve::spot::Choice::{Bet as B, Draw as D};
+    use BetAction::{Bet, Call, Fold, Raise};
+    let players = set("PLAYERS", 2);
+    let file: String = set("FILE", String::new());
+    let s = TableStrategy::open_filed(TableSpec::kept(players), file.as_ref()).unwrap();
+    let mut line = vec![B(Fold); players - 2];
+    line.extend([B(Raise), B(Call), D(1), D(1), B(Bet), B(Call), D(1), D(1)]);
+    for passes in [25, 50, 100, 200] {
+        let at = s.walk(&line).unwrap().place;
+        let begun = std::time::Instant::now();
+        let (_, off) = solve(s.spec(), &at, 0.0, passes).unwrap();
+        eprintln!(
+            "{passes} passes in {:?}: {:.3}% of the pot",
+            begun.elapsed(),
+            100.0 * off
+        );
+    }
+    eprintln!("trained: {:.2}%", 100.0 * s.loss_after(&line).unwrap());
+}

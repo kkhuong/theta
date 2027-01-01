@@ -3,11 +3,13 @@
 //! No card comes after it, so every hand is played on its own and every showdown is counted. What is still taken from
 //! the training is how the two ranges got there, and the cards of folded players are not taken out of the deck.
 
+use super::draw_two::DrawTwo;
 use super::error::SolveError;
+#[cfg(test)]
 use super::kinds::kinds_with;
 use super::last_round::{Hands, LastRound, LastRoundSpot};
-use super::spot::{apply, live, players, Choice, Line, Reached, Row, Spot, Step};
-use super::table::TableStrategy;
+use super::spot::{apply, live, players, Choice, Line, Reached, Row, Spot, Step, Walk};
+use super::table::{TableSpec, TableStrategy};
 use crate::hands::combos;
 use crate::rules::{BetAction, Hand, Street};
 
@@ -27,19 +29,6 @@ pub struct DrawThree {
     pub off: f64,
 }
 
-/// How much of `line` comes before a round this module solves. None when it does not get to one.
-pub fn before<'a>(strategy: &TableStrategy, line: &'a [Choice]) -> Option<&'a [Choice]> {
-    let last = line.iter().rposition(|c| matches!(c, Choice::Draw(_)))?;
-    let before = &line[..=last];
-    let mut h = Hand::start(strategy.spec().setup.clone()).ok()?;
-    before.iter().try_for_each(|&c| apply(&mut h, c)).ok()?;
-    starts(&h).then_some(before)
-}
-
-fn starts(h: &Hand) -> bool {
-    h.street() == Street::Draw3 && h.actor().is_some() && players(h).len() == 2
-}
-
 impl DrawThree {
     /// Solves the betting after `before`, which ends with the last card drawn, until it is `off` by no more than
     /// `target`. Takes some seconds.
@@ -48,16 +37,28 @@ impl DrawThree {
         before: &[Choice],
         target: f64,
     ) -> Result<DrawThree, SolveError> {
-        Self::solve_for(strategy, before, target, ITERATIONS.1)
+        let walk = strategy.walk(before)?;
+        Self::solve_for(strategy.spec(), before, walk, target, ITERATIONS.1)
+    }
+
+    /// The same for the ranges `earlier` brings.
+    pub fn after(
+        earlier: &DrawTwo,
+        spec: &TableSpec,
+        before: &[Choice],
+        target: f64,
+    ) -> Result<DrawThree, SolveError> {
+        Self::solve_for(spec, before, earlier.walk(before)?, target, ITERATIONS.1)
     }
 
     fn solve_for(
-        strategy: &TableStrategy,
+        spec: &TableSpec,
         before: &[Choice],
+        walk: Walk,
         target: f64,
         most: usize,
     ) -> Result<DrawThree, SolveError> {
-        let mut round = Self::unsolved(strategy, before)?;
+        let mut round = Self::unsolved(spec, before, walk)?;
         while round.off > target && round.solved.iterations() < most {
             round.solved.iterate(ITERATIONS.0);
             round.measure();
@@ -67,8 +68,10 @@ impl DrawThree {
 
     /// The same round with the trained strategy's own play in it, to see how far `off` that is. After bets that
     /// training never saw it calls.
-    pub fn trained(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
-        let mut round = Self::unsolved(strategy, before)?;
+    #[cfg(test)]
+    fn trained(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
+        let walk = strategy.walk(before)?;
+        let mut round = Self::unsolved(strategy.spec(), before, walk)?;
         let kinds = kinds_with(&strategy.labels);
         let (of, k) = (&kinds.labels.of, kinds.len());
         let start = &round.start;
@@ -106,24 +109,24 @@ impl DrawThree {
         self.off = self.solved.exploitability() / self.solved.pot();
     }
 
-    fn unsolved(strategy: &TableStrategy, before: &[Choice]) -> Result<DrawThree, SolveError> {
-        let walk = strategy.walk(before)?;
-        let h = walk.hand;
-        let first = h.actor().filter(|_| starts(&h));
+    fn unsolved(spec: &TableSpec, before: &[Choice], walk: Walk) -> Result<DrawThree, SolveError> {
+        let (place, h) = (&walk.place, walk.place.hand.clone());
+        let first = h
+            .actor()
+            .filter(|_| h.street() == Street::Draw3 && players(&h).len() == 2);
         let first = first.ok_or(SolveError::NotADecision)?;
         let other = (0..h.n()).find(|&s| s != first && !h.folded(s));
         let seats = [first, other.ok_or(SolveError::NotADecision)?];
-        let of = &walk.kinds.labels.of;
-        let mut held = vec![0.0; walk.kinds.len()];
+        let of = &place.kinds.labels.of;
+        let mut held = vec![0.0; place.kinds.len()];
         of.iter().for_each(|&kind| held[kind as usize] += 1.0);
         // A kind's share is split evenly among its hands.
         let reach = seats.map(|s| {
-            let range = &walk.ranges[s];
+            let range = &place.ranges[s];
             of.iter()
                 .map(|&kind| range[kind as usize] as f64 / held[kind as usize])
                 .collect()
         });
-        let spec = strategy.spec();
         let spot = LastRoundSpot {
             pot: h.pot() as f64,
             bet: spec.setup.stakes.big_bet() as f64,
@@ -251,14 +254,17 @@ mod tests {
             .into_iter()
             .chain([B(Check), B(Bet)])
             .collect();
-        assert_eq!(before(&s, &line), Some(&line[..13]));
+        assert_eq!(s.until(&line, Street::Draw3), Some(&line[..13]));
         // One of them still draws, and three are left.
-        assert_eq!(before(&s, &line[..12]), None);
+        assert_eq!(s.until(&line[..12], Street::Draw3), None);
         assert_eq!(
-            before(&s, &[B(Call), B(Call), B(Check), D(1), D(1), D(1)]),
+            s.until(
+                &[B(Call), B(Call), B(Check), D(1), D(1), D(1)],
+                Street::Draw3
+            ),
             None
         );
-        assert_eq!(before(&s, &[]), None);
+        assert_eq!(s.until(&[], Street::Draw3), None);
     }
 
     /// What came before is told as the trained strategy tells it, and the round has the bets of the rules.
@@ -271,7 +277,7 @@ mod tests {
         let s = t.strategy();
         // What each range does most, so that training has been there.
         let mut line = Vec::new();
-        while before(&s, &line).is_none() {
+        while s.until(&line, Street::Draw3).is_none() {
             let x = s.spot(&line).unwrap_or_else(|e| panic!("{line:?}: {e}"));
             let often = |i: usize| x.rows.iter().map(|r| r.weight * r.chances[i]).sum::<f64>();
             let stays = (0..x.choices.len()).filter(|&i| x.choices[i] != B(Fold));
@@ -279,11 +285,18 @@ mod tests {
             line.push(x.choices[most.unwrap()]);
         }
         let to_draw_three = line.len();
-        let exact = DrawThree::solve_for(&s, &line, TARGET, 10).unwrap();
+        let exact =
+            DrawThree::solve_for(s.spec(), &line, s.walk(&line).unwrap(), TARGET, 10).unwrap();
         assert!(exact.off < 0.05, "{}", exact.off);
-        // A few hundred passes play it worse.
+        // A few hundred passes play it worse, and by how much is the same counted by kinds of hands.
         let trained = DrawThree::trained(&s, &line).unwrap();
         assert!(trained.off > exact.off, "{} {}", trained.off, exact.off);
+        let by_kinds = s.loss_after(&line).unwrap();
+        assert!(
+            (by_kinds / trained.off - 1.0).abs() < 0.1,
+            "{by_kinds} {}",
+            trained.off
+        );
         line.push(B(Bet));
         let (told, was) = (exact.line(&line).unwrap(), s.line(&line).unwrap());
         assert_eq!(told.steps.len(), was.steps.len());
@@ -341,7 +354,7 @@ mod tests {
         }
         eprintln!();
         let at = std::time::Instant::now();
-        let exact = DrawThree::solve(&s, before(&s, &line).unwrap(), TARGET).unwrap();
+        let exact = DrawThree::solve(&s, s.until(&line, Street::Draw3).unwrap(), TARGET).unwrap();
         let n = exact.solved.iterations();
         eprintln!(
             "{n} iterations in {:?}, off by {:.3}% of the pot",
@@ -386,5 +399,14 @@ mod tests {
             "the trained answer is off by {:.2}% of the pot",
             100.0 * off
         );
+        for (name, cut) in [("draw 3", line.len()), ("draw 2", line.len() - 4)] {
+            let at = std::time::Instant::now();
+            let loss = s.loss_after(&line[..cut]).unwrap();
+            eprintln!(
+                "from {name} on a perfect opponent wins {:.2}% of the pot, found in {:?}",
+                100.0 * loss,
+                at.elapsed()
+            );
+        }
     }
 }

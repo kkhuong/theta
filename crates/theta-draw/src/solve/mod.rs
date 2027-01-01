@@ -2,6 +2,7 @@
 //!
 //! - [`last_round`]: exact, for the betting after the last draw.
 //! - [`draw_three`]: that, for the two ranges a table's strategy brings there.
+//! - [`draw_two`]: the rest of the hand from draw 2 on, in the same way, by kinds of hands.
 //! - [`pairs`]: a whole heads-up hand, by dealing one pair of hands at a time.
 //! - [`ranges`]: the same game, with both whole ranges at once.
 //! - [`table`]: two to six players, with whole ranges.
@@ -12,6 +13,7 @@
 pub mod blueprint;
 mod checkpoint;
 pub mod draw_three;
+pub mod draw_two;
 mod error;
 mod kinds;
 pub mod last_round;
