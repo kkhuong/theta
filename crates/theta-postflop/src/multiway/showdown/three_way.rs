@@ -1,4 +1,4 @@
-//! Three players and chips, while learning: how much weight the pairs of the two opponents' hands have that share no card, kept up to date while hands
+//! Three players, while learning: how much weight the pairs of the two opponents' hands have that share no card, kept up to date while hands
 //! enter one by one, and read for the traverser's hand in a fixed number of steps.
 //!
 //! An example. The traverser holds As Ks. The first opponent has Qh Qd or As Qs, the second Qh Jh or 9c 9d, each with
@@ -16,16 +16,18 @@
 //!
 //! Who uses what:
 //!
-//! - The other kernels for three players (`sweep_u`, `two_way`, `lanes.rs`) go through every opponent's hand that touches the traverser's, for four ends
+//! - The other kernels for three players (`sweep_u`, `two_way`, `semi`, `folded_showdown`, `lanes.rs`) go through every opponent's hand that touches the traverser's, for four ends
 //!   of a hand at once. `ends_by_pairs` says when this one is quicker. What is reported (EVs, gains) always comes from those, in f64.
+//! - For prizes and bounties the order of the two opponents' hands counts too: `by_order.rs`.
 //! - The walk through the strengths, side pots and ties are the four-player count's (`four.rs`).
 //! - `pairs.rs` keeps the same sums for four players, in f64, from lists of a card's hands: as quick with 40 hands, half as quick with 400.
 //!
 //! Made from GTOpen, https://github.com/MatthewPDingle/GTOpen, by MatthewPDingle: crates/solver/src/multiway/pairs.rs at commit
 //! 9d951ccdb831397b8b1d05d1f6d3a032381bd7d0 (version 1.133.1), licensed under the Apache License, Version 2.0
 //! (third_party/GTOpen-LICENSE-2.0.txt). Changed by Theta: every name; the tables' layout; the walk through the strengths; what counts as
-//! rounding noise; when it is used; the tests. What GTOpen's file does for tournament prizes is not here.
+//! rounding noise; when it is used; the tests. What GTOpen's file does for tournament prizes is in `by_order.rs`.
 
+use super::by_order::{Counts, OrderedPairs, Walk, Worth};
 use super::four::{count_prizes, prizes, DealCounter};
 use super::live::{AllHands, LiveHand, CARDS};
 use super::{snap, Route, Terminal};
@@ -38,48 +40,48 @@ const NOISE: f64 = 1e-6;
 /// So many numbers are added and multiplied in one step: as many f32 as a vector register holds.
 const GROUP: usize = 8;
 /// Groups in a row of a number for each card. (52 cards: four places at the end are never used.)
-const GROUPS: usize = CARDS.div_ceil(GROUP);
+pub(super) const GROUPS: usize = CARDS.div_ceil(GROUP);
 
 /// A number for each card. Aligned to a cache line: with rows across two lines a showdown took half as long again.
 #[derive(Clone, Copy)]
 #[repr(align(64))]
-struct Row([[f32; GROUP]; GROUPS]);
+pub(super) struct Row(pub [[f32; GROUP]; GROUPS]);
 /// A number for each two cards.
-type Grid = [Row; CARDS];
+pub(super) type Grid = [Row; CARDS];
 
 // (Whole groups in, whole groups out: written so, the compiler makes each of these one instruction.)
 #[inline(always)]
-fn plus(x: [f32; GROUP], y: [f32; GROUP]) -> [f32; GROUP] {
+pub(super) fn plus(x: [f32; GROUP], y: [f32; GROUP]) -> [f32; GROUP] {
     std::array::from_fn(|i| x[i] + y[i])
 }
 
 #[inline(always)]
-fn times(x: [f32; GROUP], by: f32) -> [f32; GROUP] {
+pub(super) fn times(x: [f32; GROUP], by: f32) -> [f32; GROUP] {
     x.map(|x| x * by)
 }
 
 impl Row {
-    const ZERO: Row = Row([[0.0; GROUP]; GROUPS]);
+    pub(super) const ZERO: Row = Row([[0.0; GROUP]; GROUPS]);
 
     #[inline(always)]
-    fn at(&self, card: usize) -> f64 {
+    pub(super) fn at(&self, card: usize) -> f64 {
         self.0.as_flattened()[card].into()
     }
 
     #[inline(always)]
-    fn gain(&mut self, card: usize, by: f64) {
+    pub(super) fn gain(&mut self, card: usize, by: f64) {
         self.0.as_flattened_mut()[card] += by as f32;
     }
 }
 
 /// One opponent's hands as far as they are in.
-struct HeldHands {
+pub(super) struct HeldHands {
     /// At (a, b) and (b, a) the weight of the hand {a, b}.
-    weight: Grid,
+    pub weight: Grid,
     /// The weight of the hands with this card.
-    by_card: [f64; CARDS],
+    pub by_card: [f64; CARDS],
     /// The weight of all hands.
-    all: f64,
+    pub all: f64,
 }
 
 /// The weight of an opponent's hands by which of the traverser's cards a and b they hold.
@@ -91,15 +93,21 @@ struct Split {
 }
 
 impl HeldHands {
-    const EMPTY: HeldHands = HeldHands {
+    pub(super) const EMPTY: HeldHands = HeldHands {
         weight: [Row::ZERO; CARDS],
         by_card: [0.0; CARDS],
         all: 0.0,
     };
 
+    pub(super) fn clear(&mut self) {
+        self.weight.fill(Row::ZERO);
+        self.by_card = [0.0; CARDS];
+        self.all = 0.0;
+    }
+
     /// The hand of these two cards gains `weight`.
     #[inline(always)]
-    fn add(&mut self, (first, second): (usize, usize), weight: f64) {
+    pub(super) fn add(&mut self, (first, second): (usize, usize), weight: f64) {
         self.weight[first].gain(second, weight);
         self.weight[second].gain(first, weight);
         self.by_card[first] += weight;
@@ -189,11 +197,7 @@ impl PairSums {
 
 impl DealCounter for PairSums {
     fn clear(&mut self) {
-        for range in &mut self.range {
-            range.weight.fill(Row::ZERO);
-            range.by_card = [0.0; CARDS];
-            range.all = 0.0;
-        }
+        self.range.iter_mut().for_each(HeldHands::clear);
         self.touching = 0.0;
         self.through = Row::ZERO;
         self.through_own = [0.0; CARDS];
@@ -216,11 +220,13 @@ impl DealCounter for PairSums {
 
 /// From so many hands of the two opponents together, at most so many ends of a hand go by pairs.
 type Limits = &'static [(usize, usize)];
-/// All three in, and one folded. Measured (results/three_way_pairs_2027-01-01): a sweep of `lanes.rs` takes the same time however
-/// few of its four places are filled, and one end by pairs takes, with 40, 150 and 400 hands each, 0.4, 0.3 and 0.2 of it with all three in, and 1.0, 0.6
-/// and 0.4 with one folded.
+/// Measured (results/three_way_pairs_2027-01-01, "One end of a hand"): a sweep of `lanes.rs` takes the same time however few of its four places are filled. So
+/// many ends by pairs take as long, with 40, 150 and 400 hands each: all three in for chips 2.5, 3 and 4.5, for prizes 1.9, 2.3 and 3.3; one opponent
+/// folded 1, 1.6 and 2.5; the traverser folded, for prizes, 3.5, 4.5 and 6.7.
 const THREE_IN: Limits = &[(300, 4), (80, 3)];
+const THREE_IN_FOR_PRIZES: Limits = &[(600, 3), (160, 2)];
 const ONE_FOLDED: Limits = &[(350, 2), (150, 1)];
+const TRAVERSER_FOLDED: Limits = &[(160, 4), (80, 2)];
 
 impl Terminal<'_> {
     /// How many ends of a hand with this kernel, that could share a sweep of `lanes.rs`, are quicker one by one with
@@ -228,44 +234,57 @@ impl Terminal<'_> {
     pub(in crate::multiway) fn ends_by_pairs(route: &Route, opponents_hands: usize) -> usize {
         let limits = match route {
             Route::Sweep { .. } => THREE_IN,
+            Route::Semi { .. } => THREE_IN_FOR_PRIZES,
             Route::TwoWay { .. } => ONE_FOLDED,
+            Route::Folded { .. } => TRAVERSER_FOLDED,
             _ => &[],
         };
         let most = limits.iter().find(|(from, _)| opponents_hands >= *from);
         most.map_or(0, |&(_, ends)| ends)
     }
 
-    /// What `eval_routed` gives for three players and chips, to about 1e-7 of the pot times what the opponents hold: for learning, as the
+    /// What `eval_routed` gives for three players, to about 1e-7 of the largest payoff times what the opponents hold: for learning, as the
     /// regrets it ends up in are kept coarser still (16 bits).
     pub(in crate::multiway) fn eval_by_pairs(&self, route: &Route, out: &mut [f32]) {
-        // The payoff by the classes of the two opponents' hands, the lower seat's first.
-        let pay = |one: usize, two: usize| match *route {
-            Route::Sweep { u, .. } => u[one][two],
+        // The payoff by the classes of the two opponents' hands, the lower seat's first; none where only their order matters.
+        let by_class = match *route {
+            Route::Sweep { u, .. } => Some(u),
             // Only the live opponent's class matters.
-            Route::TwoWay { l, d, om } => om[if l < d { one } else { two }],
+            Route::TwoWay { l, d, om } if l < d => Some(om.map(|pay| [pay; 3])),
+            Route::TwoWay { om, .. } => Some([om; 3]),
+            Route::Semi { w, .. } => Some(w.by_class),
+            Route::Folded { .. } => None,
             _ => unreachable!("`ends_by_pairs` is 0 for other kernels"),
         };
-        // (The third opponent's class changes nothing. The payoffs come from f32.)
-        let pays = std::array::from_fn(|i| pay(i / 9, i / 3 % 3) as f32);
-        let (base, prizes) = prizes(&pays, self.in_hand());
         BUFFERS.with_borrow_mut(|buffers| {
-            let Buffers {
-                pairs,
-                hands,
-                values,
-                left,
-            } = buffers;
-            hands.read(self);
-            for by_hand in [&mut *values, &mut *left] {
-                by_hand.clear();
-                by_hand.resize(hands.mine.len(), 0.0);
+            buffers.start(self);
+            if let Some(pays) = by_class {
+                buffers.add_by_class(self, pays);
             }
-            count_prizes(&mut **pairs, &prizes, hands, values, left);
-            let largest_pay = pays.iter().fold(0f32, |most, pay| most.max(pay.abs()));
-            let noise = NOISE * f64::from(largest_pay) * pairs.range[0].all * pairs.range[1].all;
-            for (out, (value, left)) in out.iter_mut().zip(values.iter().zip(left)) {
-                *out = snap(value + base * *left, noise) as f32;
-            }
+            // (Worth by where the waiting hand stands. The first opponent's is called b elsewhere, the second's c.)
+            let largest = match *route {
+                Route::Semi { w, .. } => {
+                    buffers.add_by_order(Walk::Up, Counts::Before, w.below, 0.0);
+                    buffers.add_by_order(Walk::Down, Counts::Before, w.above, 0.0);
+                    w.max()
+                }
+                Route::Folded {
+                    u: [first_wins, tie, second_wins],
+                    ..
+                } => {
+                    // Either's hands can wait; those that arrive cost the work.
+                    let [first, second] = [0, 1].map(|i| buffers.hands.theirs[i].len());
+                    let walk = if second < first { Walk::Down } else { Walk::Up };
+                    buffers.add_by_order(walk, Counts::All, [first_wins, tie], second_wins);
+                    first_wins.abs().max(tie.abs()).max(second_wins.abs())
+                }
+                _ => by_class.as_ref().map_or(0.0, |pays| {
+                    pays.as_flattened()
+                        .iter()
+                        .fold(0.0, |most, pay| pay.abs().max(most))
+                }),
+            };
+            buffers.finish(largest, out);
         });
     }
 }
@@ -273,14 +292,83 @@ impl Terminal<'_> {
 /// What a thread keeps from one end to the next (buffers only).
 struct Buffers {
     pairs: Box<PairSums>,
+    ordered: Box<OrderedPairs>,
     hands: AllHands,
     values: Vec<f64>,
     left: Vec<f64>,
 }
 
+impl Buffers {
+    fn start(&mut self, end: &Terminal) {
+        self.hands.read(end);
+        for by_hand in [&mut self.values, &mut self.left] {
+            by_hand.clear();
+            by_hand.resize(self.hands.mine.len(), 0.0);
+        }
+    }
+
+    fn add_by_class(&mut self, end: &Terminal, pays: [[f64; 3]; 3]) {
+        // (The third opponent's class changes nothing. The payoffs come from f32.)
+        let pays = std::array::from_fn(|i| pays[i / 9][i / 3 % 3] as f32);
+        let (base, prizes) = prizes(&pays, end.in_hand());
+        count_prizes(
+            &mut *self.pairs,
+            &prizes,
+            &self.hands,
+            &mut self.values,
+            &mut self.left,
+        );
+        for (value, left) in self.values.iter_mut().zip(&self.left) {
+            *value += base * left;
+        }
+    }
+
+    /// Adds, for each pair, `stronger` where the first opponent's hand is the stronger one, `tied`, or `weaker`.
+    fn add_by_order(
+        &mut self,
+        walk: Walk,
+        counts: Counts,
+        [stronger, tied]: [f64; 2],
+        weaker: f64,
+    ) {
+        if [stronger, tied, weaker] == [0.0; 3] {
+            return;
+        }
+        let worth = Worth {
+            ahead: weaker,
+            tied,
+            passed: stronger,
+        };
+        let [first, second, _] = &self.hands.theirs;
+        // On the way up the second's hands wait and the first's pass them; on the way down the first's wait.
+        let waiting_and_arriving = match walk {
+            Walk::Up => [&second[..], &first[..]],
+            Walk::Down => [&first[..], &second[..]],
+        };
+        self.ordered.add(
+            walk,
+            counts,
+            worth,
+            waiting_and_arriving,
+            &self.hands.mine,
+            &mut self.values,
+        );
+    }
+
+    /// The values, 0 where they are rounding noise of payoffs up to `largest`.
+    fn finish(&self, largest: f64, out: &mut [f32]) {
+        let held = |i: usize| self.hands.theirs[i].iter().map(|h| h.reach).sum::<f64>();
+        let noise = NOISE * largest * held(0) * held(1);
+        for (out, value) in out.iter_mut().zip(&self.values) {
+            *out = snap(*value, noise) as f32;
+        }
+    }
+}
+
 thread_local! {
     static BUFFERS: RefCell<Buffers> = RefCell::new(Buffers {
         pairs: PairSums::new(),
+        ordered: OrderedPairs::new(),
         hands: AllHands::default(),
         values: vec![],
         left: vec![],
@@ -317,6 +405,7 @@ mod tests {
     #[test]
     fn the_same_as_by_touching_hands() {
         use crate::multiway::showdown::tests::{random_pays, RandomRiver};
+        use crate::multiway::showdown::SemiWeights;
         let mut seed = 0x2027_0102_u64;
         for case in 0..120 {
             let river = RandomRiver::new(&mut seed);
@@ -334,8 +423,12 @@ mod tests {
                     },
                 )
             };
+            let [below, above] = [pays[1], pays[2]].map(|pay| [pay[0], pay[1]]);
+            let w = SemiWeights::new(pays, below, above);
             let routes = [
                 (None, Route::Sweep { j, k, u: pays }),
+                (None, Route::Semi { j, k, w }),
+                (Some(traverser), Route::Folded { j, k, u: pays[1] }),
                 one_in(j, k, pays[0]),
                 one_in(k, j, pays[0]),
                 one_in(k, j, [7.0; 3]),

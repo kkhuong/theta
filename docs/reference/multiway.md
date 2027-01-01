@@ -330,9 +330,17 @@ the last has no hands.
 - **Numbers.** It counts in f32: right to about 1e-7 of the pot times what the opponents hold, far finer than the 16 bits the regrets are kept in, and 0 where
   a hand is blocked. EVs and gains are measured as before, in f64 by the other kernels. So a solve with wide ranges differs in its last digits from one without this
   kernel, and from one without phases.
+- **Prizes and bounties** (`showdown/by_order.rs`). There the payoff also depends on which of the two opponents' hands is the better one, where both are weaker than the
+  traverser's, where both are stronger, or where he folded. That part is one walk through the strengths: $x$'s hands wait, each with its weight times what its order against the next
+  arriving hand pays; $y$'s arrive one by one. With $A$, $s$ and $T$ of the waiting hands as they stand, an arriving hand $\{c,d\}$ of weight $w$ meets beside $\{a,b\}$
+
+  $$ w\,\big(m + n[a] + n[b] + A[a,b]\big), \qquad m = T - s[c] - s[d] + A[c,d], \qquad n[j] = A[c,j] + A[d,j] - s[j]. $$
+
+  Summed over the hands that arrived, $m$ is a number (`met`), $n$ a row (`less`), $A[a,b]$ the waiting hand's own account (`missed`). The arrived hands that hold $a$ or $b$ themselves are taken
+  out with the same sums kept by card (`met_with_card`, `with_card`). Two walks with all three in, one where the traverser folded; the payoff by class is counted as for chips.
 - **Why not the table of four players.** `pairs.rs` keeps the same sums in f64, from lists of each card's hands. In the same sweep it is as quick with 40 hands each, and takes 1.5 to
   2.2 times as long with 400.
-- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* `three_way.rs` is made from GTOpen's `crates/solver/src/multiway/pairs.rs`, by MatthewPDingle
+- **Time:** `results/three_way_pairs_2027-01-01`. *Source:* `three_way.rs` is made from GTOpen's `crates/solver/src/multiway/pairs.rs`, `by_order.rs` from that and `eval.rs` beside it, by MatthewPDingle
   (github.com/MatthewPDingle/GTOpen, Apache-2.0; `NOTICE`).
 
 ### Four players

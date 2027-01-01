@@ -1067,12 +1067,8 @@ mod tests {
                 },
                 "sweep_u",
             );
-            let ws: [SemiWeights; K] = std::array::from_fn(|q| SemiWeights {
-                ub: us[q],
-                lg: oms[q][0],
-                le: oms[q][1],
-                ag: oms[q][2],
-                ae: us[q][2][0],
+            let ws: [SemiWeights; K] = std::array::from_fn(|q| {
+                SemiWeights::new(us[q], [oms[q][0], oms[q][1]], [oms[q][2], us[q][2][0]])
             });
             lanes::semi(&b, sc, (j, &wide(j)), (k, &wide(k)), ws, &mut out);
             compare(
