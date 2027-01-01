@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use theta_postflop::cards::{combo_cards, parse_board};
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::payoff::code_of;
-use theta_postflop::multiway::showdown::{Kind, Terminal};
+use theta_postflop::multiway::showdown::{Kind, Route, Terminal};
 use theta_postflop::multiway::solver::{river_strengths, Game};
 use theta_postflop::multiway::tree::{EndKey, UNIT};
 
@@ -632,7 +632,7 @@ fn estimate_and_memory_limit() {
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
 }
 
-/// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
+/// 4-way river: solves, chip EV values add up to the pot, gains are small.
 #[test]
 fn four_way_river() {
     let args = json!({
@@ -851,7 +851,7 @@ fn all_in_preflop_player() {
     assert!(total > 0.0 && total < 100.0, "{total}");
 }
 
-/// 4 players, chip EV with side pots: the conditioned fast path equals brute force at every terminal.
+/// 4 players, chip EV with side pots: the count by class equals brute force at every terminal of a tree.
 #[test]
 fn four_way_evaluator_matches_brute_force() {
     let args = json!({
@@ -890,11 +890,11 @@ fn four_way_evaluator_matches_brute_force() {
                 board: bm,
                 order: None,
             };
-            assert!(t.separable4());
+            assert!(matches!(t.route(Kind::Fast), Route::Four { .. }));
             let n = g.ctx.hands[trav].len();
             let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
             t.brute(&mut a);
-            t.four(&mut b);
+            t.eval(Kind::Fast, &mut b);
             let scale = a.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
             for h in 0..n {
                 assert!((a[h] - b[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: four {} vs brute {}", b[h], a[h]);
@@ -913,7 +913,7 @@ fn evaluators_match_brute_force_with_rake() {
     check_evaluators(a, None);
 }
 
-/// Four players: the default dispatch (the conditioned fast path when the payoff is separable, else brute force)
+/// Four players: the default dispatch (by class, or by pairs where the order of the hands matters)
 /// equals brute force at every terminal, with rake and under ICM; the values add up to the pot (chip EV, no rake).
 #[test]
 fn four_way_dispatch_matches_brute_force_rake_and_icm() {
@@ -1024,4 +1024,42 @@ fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
     assert_eq!(sizes(serde_json::json!({"max_bet": 500})), ["50", "500"]);
     assert_eq!(sizes(serde_json::json!({"max_bet": 300})), ["50", "250"]);
     assert_eq!(sizes(serde_json::json!({"max_bet": 200})), ["50", "200"]);
+}
+
+/// Four players, hands that can hardly be dealt: nearly all of the others' weight lies on hands that block them. The quick count is a
+/// small difference of large numbers there: without more care an EV of -11 comes out as 0. Against the count of every deal.
+#[test]
+fn four_way_hands_that_can_hardly_be_dealt() {
+    let players = |ranges: [String; 4], stacks: [u32; 4]| -> Value {
+        ranges.iter().zip(stacks).map(|(range, stack)| json!({"range": range, "stack": stack})).collect()
+    };
+    let rare = |w: &str| {
+        // Everybody else nearly always has an ace with the As, the first player's own card.
+        ["AsQs,KhQh".into(), format!("AsAh,QhJh:{w},7c7d:{w},Tc9c:{w}"), format!("AsAd,JdTd:{w},5c5d:{w},Kc7c:{w}"), format!("AsAc,6c6d:{w},QcJc:{w},8h7h:{w}")]
+    };
+    let tiny = ["QhTd,8c6c", "Jd8s:0.001,8s7h", "ThTc:0.000001,Th8s", "7h6c:0.001,Td7h"].map(String::from);
+    let mut spots = vec![("AhKdQcJhTs", 4, players(tiny, [80, 80, 35, 50]))];
+    for w in ["0.0001", "0.00003", "0.000001"] {
+        spots.push(("Ks9d4c2h8d", 40, players(rare(w), [60, 60, 60, 60])));
+    }
+    for (board, pot, players) in spots {
+        for equity in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+            let solved = |evaluator: &str| {
+                theta_api::postflop::multiway::solve(json!({
+                    "board": board, "pot": pot, "ante": 0, "players": players, "equity": equity, "evaluator": evaluator,
+                    "bets": {"bet": [], "raise": [], "allin": true}, "cap": 1, "iterations": 40, "check_every": 40, "hand_evs": true,
+                }))
+                .unwrap()
+            };
+            let (quick, judge) = (solved("fast"), solved("brute"));
+            for (p, (q, j)) in quick["players"].as_array().unwrap().iter().zip(judge["players"].as_array().unwrap()).enumerate() {
+                let evs = |x: &Value| x["hand_evs"].as_object().unwrap_or_else(|| panic!("{x}")).clone();
+                for (hand, ev) in evs(j) {
+                    let (ev, got) = (ev.as_f64(), evs(q)[&hand].as_f64());
+                    let near = |a: f64, b: f64| (a - b).abs() < 1e-2;
+                    assert!(ev.is_none() && got.is_none() || ev.zip(got).is_some_and(|(a, b)| near(a, b)), "{board} {equity}, player {p}, {hand}: {got:?}, every deal counted {ev:?}");
+                }
+            }
+        }
+    }
 }

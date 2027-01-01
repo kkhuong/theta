@@ -1715,7 +1715,7 @@ differs from itself with other rounding (action frequencies near the root 0.3 vs
 
 ## 10. Multiway postflop solving
 
-Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way ICM only with small ranges): the postflop
+Exact-cards postflop solving for 3-way pots (2-way and 4-way work too): the postflop
 engine's 3-player mode, `theta_postflop::multiway` ([reference/multiway.md](reference/multiway.md) has the full
 schema, algorithm and limits; it was the crate theta-multiway until refactor phase 2). No card
 abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
@@ -1838,8 +1838,8 @@ Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet s
 M3 Pro, a rainbow one ~3.5x that, `results/engine2_2026-12-14.md`;
 two sizes on a rainbow flop need ~11 GB); ICM solves
 take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks; tournament solves from the flop or turn made
-before 2026-12-24 with it on were wrong and need solving again, docs/reference/multiway.md); 4-way chip-EV pots use an exact
-conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
+before 2026-12-24 with it on were wrong and need solving again, docs/reference/multiway.md); 4-way pots are exact too (a river with 350-590 combos a player: 1.2 s for 50 iterations for chips, about 20 s under ICM, on 4 cores),
+on the CPU only. Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges
 

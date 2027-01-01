@@ -1,6 +1,6 @@
 # Multiway postflop (theta-postflop's 3-player mode)
 
-Exact-cards multiway postflop solving: 3 players (2 and 4 work too; 4-way ICM only for small ranges), any street
+Exact-cards multiway postflop solving: 3 players (2 and 4 work too), any street
 (flop, turn or river), unequal stacks with side pots, rake, live bet caps (Washington), and every
 tournament payoff theta-preflop has: chip EV, ICM, MTT ICM, satellites, FGS, knockout and progressive bounties.
 
@@ -149,7 +149,9 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
 0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
-n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way chip EV: 0.48 x the 2026-12-14 count),
+n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 47 x all players' hands at a showdown
+the traverser is in, 15 x elsewhere, both x 0.35 where an opponent has at most
+50 hands, and under ICM / bounties 1.3 x n_i x the opponents' hands + 8,000 more where their order matters),
 plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
 by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
 against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
@@ -299,11 +301,151 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
 - *General* (`"evaluator": "general"`, reference): loops over the pairs `(h, b)` and gets the third
   player's mass per strength interval relative to `h` and `b` from the prefix tables (inclusion-exclusion
   over the 4 cards and their 6 pairs): O(n^2) per terminal.
-- *4 players, chip EV* (`four`): condition on the hand `d` of the opponent with the smallest range. For each
-  `d`, the other two opponents lose the hands touching `d`, and the 3-player chip-EV path runs once per class of
-  `d` relative to `h` (weaker, tied, stronger: the payoff table sliced accordingly); each hand takes its class's
-  slice (`two_way` or `sweep_u`). O(n_d x 3 x n) per terminal, parallel over `d`. 4 players with ICM / bounties: brute force,
-  O(n^3) per hand, small ranges only.
+- *4 players*: a payoff by class (chip EV) in one sweep per pot, any other (ICM, bounties) with a sum over pairs of
+  hands on top: "Four players" below.
+
+### Four players
+
+The traverser holds $h = \{a, b\}$, the opponents $i = 0, 1, 2$ hold hands with weights $x_i$ (their reaches). Every value is
+a sum over *deals*: one hand of each opponent, no card twice, none of them $a$ or $b$.
+
+**Why not the 3-player sweep with one more player.** `sweep_u` keeps, per card, the mass of one opponent as the other
+one sees it. That is enough for two: of the pairs of hands that touch $h$, each is found from one of its hands. With three
+opponents, one can hold $\{a, c\}$, another $\{b, d\}$, and the third may hold $\{c, d\}$, which forbids the deal: this term is
+a product of the three players' card matrices, $\sum_{c,d} A_i[a,c]\,A_k[c,d]\,A_j[d,b]$, and no mass by card holds it. Going
+through the third opponent's hands one by one costs a whole 3-player sweep for each. So the
+state is the three matrices, and the product is made when a hand is read.
+
+**Five hands.** The traverser has As Ks; the first opponent Qh Qd or As Qs, the second Jh Jd, the third Jh Th or 9c 9d, weight 1 each. Of
+the four ways to deal them two use the Jh twice: 2 deals. One of them has the As, none the Ks. Beside As Ks: 2 - 1 - 0 + 0 = 1. That
+is all the method does, without ever listing the deals.
+
+| Here | In `showdown/deals.rs` (the first three: `holdings.rs`) | What it holds |
+|---|---|---|
+| $A_i[c,d]$ | `weight` | the weight of opponent i's hand {c, d} |
+| $s_i[c]$ | `by_card` | the weight of his hands with card c |
+| $T_i$ | `all` | the weight of all his hands |
+| $A_i s_j$ | `beside_cards_of` | for his hands with c: their weight times j's `by_card` of the other card |
+| $A_j \circ A_k$ | `same_hand` | two opponents' weights on the same hand, multiplied |
+| $A_i A_j$ | `products` | two tables multiplied, one row when it is read |
+| $V$, $V[a]$, $V[ab]$ | `total`, `deals_with_card`, `deals_with_both` | the weight of all deals, of those with the card a, with both |
+
+**Masses** (`showdown/deals.rs`). $A_i$ is symmetric, $A_i[c,d]$ the weight of $\{c,d\}$; $s_i[c] = \sum_d A_i[c,d]$;
+$T_i$ the sum over hands. By inclusion and exclusion over $a$ and $b$ the mass of the deals beside $h$ is
+
+$$ V - V[a] - V[b] + V[ab], $$
+
+all deals, those in which an opponent holds $a$, holds $b$, and in which both are held.
+
+- For two opponents $j, k$ and two cards $p, q$ the mass of their disjoint pairs without $p$ and $q$ is
+  $$ P_{jk}(p,q) = T'_j T'_k - \sum_{c \ne p,q} s'_j[c]\, s'_k[c] + \sum_{c<d;\ c,d \ne p,q} A_j[c,d] A_k[c,d], $$
+  with $T'$, $s'$ after taking out $p$ and $q$ (two hands that are the same share two cards: the last sum gives one back).
+  Multiplied out, everything is a number by card, or $(A_j A_k)[p,q] + (A_j A_k)[q,p]$.
+- When opponent $i$'s hand $\{p,q\}$ enters with weight $w$, $V$ grows by $w\,P_{jk}(p,q)$.
+- $V[a] = \sum_i \sum_d A_i[a,d]\,P_{jk}(a,d)$. Multiplied out, most of it is numbers by card that are kept anyway; four sums over $d$ are left.
+- $V[ab]$: one opponent holds both, $\sum_i A_i[a,b]\,P_{jk}(a,b)$; or $i$ holds $\{a,c\}$, $j$ holds $\{b,d\}$ and $k$ avoids
+  all four, for each of the six orders
+  $$ \sum_{c \ne d} A_i[a,c]\,A_j[b,d]\,\bigl(T_k - s_k[a] - s_k[b] + A_k[a,b] - m[c] - m[d] + A_k[c,d]\bigr),
+     \qquad m[c] = s_k[c] - A_k[a,c] - A_k[b,c]. $$
+  The last term is the product of three matrices above, $(A_i A_k)[a] \cdot A_j[b]$; the others are sums by card and
+  $\sum_c A_i[a,c]\,A_j[b,c]\,m[c]$ for $c = d$.
+
+**$V[ab]$ term by term** (`deals_with_both` and `one_card_each`, with their names). Opponent $i$ holds the card $x$ and a side card $c$,
+$j$ holds $y$ and a side card $d$, $k$ holds none of the four. With `left` $= T_k - s_k[x] - s_k[y] + A_k[x,y]$, and $m$ as above,
+
+$$ \sum_{c \ne y,\ d \ne x,\ c \ne d} A_i[x,c]\,A_j[y,d]\,\bigl(\text{left} - m[c] - m[d] + A_k[c,d]\bigr). $$
+
+Take all $c, d$ first, then take out $c = d$ (where $A_k[c,d] = 0$):
+
+| Term | In the code |
+|---|---|
+| $\text{left} \cdot \bigl(\sum_{c \ne y} A_i[x,c]\bigr)\bigl(\sum_{d \ne x} A_j[y,d]\bigr)$ | `left * i * j`: `i` is i's weight on x without the hand {x, y}, `j` is j's on y |
+| $-\sum_{c \ne y} A_i[x,c]\,m[c]$ times j's weight | `- ik * j`; `ik` is `to_prev` ($A_i s_k$) less `same_x` (i and k on the same hand with x), less $(A_i A_k)[x,y]$, less the part of $c = y$ |
+| $-\sum_{d \ne x} A_j[y,d]\,m[d]$ times i's weight | `- i * jk`, the same for j |
+| $+\sum_{c \ne y,\ d \ne x} A_i[x,c]\,A_k[c,d]\,A_j[d,y]$ | the whole chain is `products` times a row; out of it $c = y$: `both * same_y`, and $d = x$: `same_x * jb`; both at once were taken out twice: `+ both * kb * jb` |
+| $-\text{left} \sum_c A_i[x,c]\,A_j[y,c]$ ($c = d$) | `- left * xy` |
+| $+2 \sum_c A_i[x,c]\,A_j[y,c]\,m[c]$ ($c = d$) | $m$ has three parts: $s_k$ and $A_k[x,\cdot]$ are in `through`; $-A_k[y,\cdot]$ gives $-2\sum_c A_i[x,c]\,A_j[y,c]\,A_k[y,c]$ |
+
+Where does the 4 in `deals_with_both` come from? In the last line j and k stand alike: the same number comes up once with j holding y and k neither, once
+the other way round. Two times 2. Likewise in `deals_with_card`: there `shared` (two opponents on the same hand {c, d}, times the third's weight on d) comes up for
+both of the two, each time with a 2: 4. `all_three` (all three on {c, d}) comes up for each of the three with a 4: 12. And `around` (three hands {c, d}, {d, e}, {e, c})
+once for each direction: 2.
+
+What hangs on one card (three rows of products, $V[a]$) is worked out once for all hands read before the next one enters. With
+$C = 52$ cards, $H$ hands a player and $G$ strengths: $O(C)$ per hand entered, $O(C)$ per hand read, and $O(C \cdot 2H/C)$ for
+each card read at a strength. In all about $O(H C + G\,c\,H)$ with $c$ the cards read at one strength (a few), against
+$O(H \cdot H C)$ before.
+
+**Few hands** (`showdown/few_hands.rs`). Where the opponent with the fewest hands has at most 50, the deals are counted another way: go through his hands
+$\{c,d\}$ one by one, and for each ask what the pairs of the two others weigh beside $\{a,b\}$ and $\{c,d\}$. That is $P_{jk}$ above with four cards out in place of two. With $D$ the four
+cards, and for each of the two ranges `left` the weight of its hands without them and $\text{own}[x]$ the weight of its hands with $x$ and no other card of $D$:
+
+$$ P_{jk}(D) = \text{left}_j\,\text{left}_k + \text{touching} + \sum_{x \in D} \text{card\_out}[x] + \sum_{x<y \in D} \text{both\_out}[x,y] + \sum_{x \in D} \text{own}_j[x]\,\text{own}_k[x]. $$
+
+| In the code | What it holds |
+|---|---|
+| `touching` | $\sum_{c<d} A_j[c,d] A_k[c,d] - \sum_c s_j[c]\,s_k[c]$: what pairs that share a card take from all pairs |
+| `card_out[x]` | $(A_j s_k)[x] + (A_k s_j)[x] - 2 \sum_d A_j[x,d] A_k[x,d]$ |
+| `both_out[x][y]` | $A_j[x,y] A_k[x,y] - (A_j A_k)[x,y] - (A_j A_k)[y,x]$ |
+
+All three change by a few numbers when a hand enters. The sweep, the pots and the ties are the same code for both ways (the trait `Count`).
+
+**Pots and ties** (`showdown/four.rs`). A payoff by class is a number $u[x_0][x_1][x_2]$, $x_i$ whether opponent $i$'s hand is
+weaker, tied or stronger. By inclusion and exclusion it is a base (all stronger) plus, for each set $E$ of opponents, a prize
+that is paid when nobody in $E$ is stronger; under chip EV these are the pots, and only they are not 0. The prize depends on who
+of $E$ ties: $g(S)$ for the set $S$. A sweep counts $E$'s weaker hands in full and the others' hands from the start. If
+tied hands of $i$ count $t_i$, the mass is $\sum_S M(S) \prod_{i \in S} t_i$, $M(S)$ the mass of the deals in which just
+$S$ ties. So passes with weights $w_q$ and $t_i^q$ give the value when
+
+$$ \sum_q w_q \prod_{i \in S} t_i^q = g(S) \quad \text{for every } S. $$
+
+An example: a pot of 1, split evenly, and two opponents who may tie: $g(\varnothing) = 1$, $g(\{i\}) = 1/2$, both $1/3$. Tied hands at $t = 1/3$ with
+the weight $3/4$, and in full with $1/4$: nobody ties $3/4 + 1/4 = 1$; one $\frac34 \cdot \frac13 + \frac14 = \frac12$; both
+$\frac34 \cdot \frac19 + \frac14 = \frac13$. (For an even split Simpson's rule does it too, with three readings: none of the ties, half, all, weighed 1 : 4 : 1.)
+
+- Nobody ties: one pass. One ties: one pass, $w = g(\varnothing)$, $t = g(\{i\})/g(\varnothing)$.
+- Two: $g$ is a $2 \times 2$ table. Less the constant $w_2 = \dfrac{g_0 g_{12} - g_1 g_2}{g_0 + g_{12} - g_1 - g_2}$ it has rank
+  one: a pass with that rest and a pass where ties count in full.
+- Three: a $2 \times 2 \times 2$ table with halves $G_0$, $G_1$ is a sum of two tables of rank one; the $t_3^q$ are the roots
+  of $\det(G_1 - t\,G_0) = 0$, the rest follows by division. For an even split, $g(S) = 1/(|S|+1) = \int_0^1 t^{|S|} dt$, these
+  are the two points of Gauss's rule.
+- If a table has no such passes (a pot of a unit or two), one pass for each $S$, by inclusion and exclusion.
+
+Two passes at most, exact for any way to split a pot, odd chips and the rounding of the table included. (Simpson's rule takes
+three and needs an even split.)
+
+**Any payoff** (`showdown/ordered.rs`). First a payoff by class is taken off: in each cell what most of its orders pay. For one
+pot this leaves only deals in which two opponents or more beat the traverser. The rest: sort a deal's four hands by (strength,
+player) and cut in the middle. The traverser is in one of the two pairs, with a partner $q$; the other two opponents $r, s$ are
+the other pair, and all of it lies on one side. A sweep gathers the pairs $(r, s)$ by set of at most three cards they hold, split
+by $r < s$, $r = s$, $r > s$; where it comes to the nearer hand of $(h, q)$, the gathered pairs beside their four cards come from
+inclusion and exclusion (sets of four cards are two whole hands: looked up). The two comparisons inside the pairs, and whether
+the pairs touch, are the whole order. Where they touch, the order of the players says whose cut it is, so each deal counts once.
+Two ways, three partners: $O(H^2)$ per terminal.
+
+With side pots and rake, or odd chips, rounding can make even a chip payoff hang on the whole order. Such ends go this way too.
+
+**Hands that can hardly be dealt** (`showdown/hardly_dealt.rs`). All these counts start from $T_0 T_1 T_2$, every triple of hands, and take out what is blocked. f64 does
+that to about $10^{-14}$ of the triples. Where the others nearly always hold a card of $h$, what is left may be that small itself: with As Qs against three ranges that are
+aces with the As but for one hand in ten thousand, it is $10^{-12}$ of them, and an EV of -11 would come out as 0. So each count also gives the
+weight of the deals left beside each hand. Under $10^{-6}$ of the triples the hand is counted again: the blocked hands are left out first and only positive numbers are added,
+$O(n^2)$ for a hand. The same count serves ICM where there are at most 1,000 ways to give everybody a hand.
+
+**Likely hands that block each other** (`showdown/likely_hands.rs`). If every opponent nearly always has two kings, no two of them can, and then *every* hand can hardly be dealt: one by one with care
+would take $O(n^3)$. Where it would take more than 3,000 steps, the likely hands (at least a twentieth of a range's weight) are taken out first. With $L_i$ the likely hands of opponent $i$ and $R_i$ the rest, all triples fall into parts:
+
+$$ \sum_{x \in L_0} \{x\} \times (L_1 \cup R_1) \times (L_2 \cup R_2) \;+\; \sum_{y \in L_1} R_0 \times \{y\} \times (L_2 \cup R_2) \;+\; \sum_{z \in L_2} R_0 \times R_1 \times \{z\} \;+\; R_0 \times R_1 \times R_2. $$
+
+In a part with one fixed hand the others' hands that it blocks are dropped before counting, so they need not cancel. Each part is one quick count (seven for two likely hands each), and the parts are added. A part
+that still has too little left beside a hand falls apart again. At most 64 parts; hands that are hardly dealt even then are counted with care.
+
+A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
+all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
+
+*Source.* That a pot with four players can be counted in one sweep over running masses, with ties as a weight between 0 and 1,
+and that cutting deals in the middle prices any order in $O(H^2)$, is from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,
+`crates/solver/src/multiway4`), whose code was read. The passes from the payoff table, the masses read by card, the part by class
+taken off first, and the code are Theta's own.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned
@@ -444,8 +586,8 @@ compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`r
   ~5-6 and ~10-12 minutes on an idle M3 Pro); a rainbow flop costs ~3.5x that. Two bet sizes on a rainbow flop: ~11 GB, not practical.
 - ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
   plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
-- 4-way: chip EV river spots with wide ranges are practical (`results/multiway_2026-12-14.md`, river_limp4);
-  turn trees cost ~45x that; 4-way ICM uses the brute-force showdown (small ranges only).
+- 4-way: a turn tree costs ~45x a river. Under ICM and bounties the time grows with the square of the ranges: a river with
+  350-560 combos a player takes about 16x as long as for chips, one with 50 about 4x (`results/four_way_2027-01-01`). On the CPU only.
 
 ## Tests (`tests/correctness.rs`, `tests/save.rs`)
 
@@ -467,8 +609,8 @@ compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`r
 - ICM / KO / PKO / FGS values sum to the prize pool (+ bounties) at every end (MTT ICM: a share of it);
 - a covering player calls an all-in wider under PKO than under ICM;
 - Washington caps: no wager over $300 above the street's largest bet, at most bet + 3 raises, whole dollars;
-- a 4-way river solves and its chip EV values add up to the pot; the 4-way conditioned path equals brute force at
-  every terminal (side pots, random reaches);
+- a 4-way river solves and its chip EV values add up to the pot; the 4-way showdowns equal brute force at
+  every terminal (side pots, random reaches, rake, ICM), and deal by deal on random ends (`showdown/four_tests.rs`);
 - `estimate_only` reports the size; a solve over `memory_limit_mb` is refused with the estimate;
 - node locks: BB locked to always check = BB without bet options (same values); a partial lock keeps the other combos
   learning; `until_iteration` unlocks and continues;

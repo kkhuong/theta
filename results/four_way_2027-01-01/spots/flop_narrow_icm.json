@@ -1,0 +1,62 @@
+{
+ "board": "Ks 9d 4c",
+ "pot": 20,
+ "ante": 0,
+ "players": [
+  {
+   "name": "SB",
+   "stack": 20,
+   "range": "TT+,AQs+,KQs,AKo"
+  },
+  {
+   "name": "BB",
+   "stack": 35,
+   "range": "55-JJ,AJs,KJs,QJs"
+  },
+  {
+   "name": "CO",
+   "stack": 50,
+   "range": "77-QQ,AJs+,KTs+,AQo"
+  },
+  {
+   "name": "BTN",
+   "stack": 80,
+   "range": "22-66,A2s-A5s,T9s,98s,87s"
+  }
+ ],
+ "bets": {
+  "flop": {
+   "bet": [],
+   "raise": [],
+   "allin": true
+  },
+  "turn": {
+   "bet": [],
+   "raise": [],
+   "allin": false
+  },
+  "river": {
+   "bet": [],
+   "raise": [],
+   "allin": false
+  }
+ },
+ "cap": 1,
+ "isomorphism": true,
+ "compress": true,
+ "iterations": 50,
+ "check_every": 50,
+ "equity": {
+  "model": "icm",
+  "payouts": [
+   50,
+   30,
+   20,
+   10
+  ]
+ },
+ "others": [
+  40,
+  25
+ ]
+}

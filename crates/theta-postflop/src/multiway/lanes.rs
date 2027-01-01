@@ -10,7 +10,7 @@
 //!
 //! Safe code only.
 
-use super::showdown::{combo_cards_table, combo_table, SemiWeights, SNAP};
+use super::showdown::{combo_cards_table, combo_table, compare, SemiWeights, SNAP};
 use crate::simd::v::{add, mul, sub, wide, V};
 
 /// What the terminals of one call share: a river's (or, for folds, any board's) tables and the traverser.
@@ -294,12 +294,6 @@ struct TwoWay<'a, const K: usize> {
     tol: V<K>,
 }
 
-/// Class of strength `x` against `s`: 0 weaker, 1 tied, 2 stronger.
-#[inline(always)]
-fn cls(x: u16, s: u16) -> usize {
-    (x >= s) as usize + (x > s) as usize
-}
-
 impl<const K: usize> TwoWay<'_, K> {
     /// The value of combo `ch`. `ol`: per combo of the live opponent, reach times payoff in its class against `ch`'s
     /// strength (`TwoWayRows` works both products of a row entry out again for every hand; a combo changes class twice
@@ -566,7 +560,7 @@ pub(super) fn sweep_u<const K: usize>(
                         if y == ho {
                             continue;
                         }
-                        let psi = &psi[cls(sb, s)];
+                        let psi = &psi[compare(sb, s)];
                         let own = both[ct[y][hi] as usize][0];
                         v = add(v, mul(wide(r), sub(add(psi[hi], psi[y]), own)));
                     }
@@ -580,7 +574,7 @@ pub(super) fn sweep_u<const K: usize>(
                         if y == ho {
                             continue;
                         }
-                        let c = cls(sc, s);
+                        let c = compare(sc, s);
                         let of = &ct[y];
                         let same = both[of[hi] as usize][1];
                         let other = uj[of[ho] as usize][c];

@@ -1,10 +1,11 @@
 //! Where a 3-way solve's time goes (results/3way_speed_2026-12-21): builds the spot as the operation does (16-bit
-//! storage and suit isomorphism as the JSON asks), times ITERS solver iterations on one thread, then walks the tree
+//! storage and suit isomorphism as the JSON asks), times ITERS solver iterations on THREADS threads (default one), then walks the tree
 //! once per traverser with the reaches the solver passes (current strategies) and times every terminal evaluation
 //! by kind (not sampled). The terminals' share of an iteration is their total over the iteration's time; the rest is
 //! the walk (regret matching, 16-bit decode / encode, the regret update, dealing cards, buffers).
 //!
-//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS]`
+//! `cargo run --release -p theta-api --example multiway_profile -- spot.json [ITERS] [THREADS] [times]`
+//! (`times`: the iterations and a check, without the walk that times the terminals one by one)
 //!
 //! Prints the iterations' times, the terminal counts and microseconds per evaluation by kind, the kernels' total
 //! per walk and their share, and a fingerprint of the regrets after the iterations (to check that two builds agree).
@@ -14,12 +15,14 @@ use theta_postflop::multiway::showdown::{Kind, Terminal};
 use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Node;
 
-const NAMES: [&str; 4] = ["fold (one left)", "showdown, all in", "showdown, opponent folded", "showdown, traverser folded"];
+/// By kind of end; the third only with four players (with three, one folded is the fourth).
+const NAMES: [&str; 5] =
+    ["fold (one left)", "showdown, all in", "showdown, two opponents in", "showdown, one opponent in", "showdown, traverser folded"];
 
 struct Acc {
-    count: [usize; 4],
-    secs: [f64; 4],
-    hands: [usize; 4],
+    count: [usize; 5],
+    secs: [f64; 5],
+    hands: [usize; 5],
 }
 
 fn walk(g: &Game, node: &Node, trav: usize, reach: &[Vec<f32>], board: u64, acc: &mut Acc, out: &mut Vec<f32>) {
@@ -45,13 +48,15 @@ fn walk(g: &Game, node: &Node, trav: usize, reach: &[Vec<f32>], board: u64, acc:
             } else if live == ctx.n {
                 1
             } else if f[trav] {
-                3
-            } else {
+                4
+            } else if live == 3 {
                 2
+            } else {
+                3
             };
             out.resize(ctx.hands[trav].len(), 0.0);
             let t0 = Instant::now();
-            term.eval(ctx.kind, out);
+            term.eval_routed(&ctx.routes[pay * ctx.n + trav], out);
             acc.secs[k] += t0.elapsed().as_secs_f64();
             acc.count[k] += 1;
             acc.hands[k] += ctx.hands[trav].len();
@@ -114,6 +119,7 @@ fn fingerprint(node: &Node, h: &mut u64) {
 fn main() {
     let path = std::env::args().nth(1).expect("spot.json");
     let iters: usize = std::env::args().nth(2).and_then(|x| x.parse().ok()).unwrap_or(3);
+    let threads: usize = std::env::args().nth(3).and_then(|x| x.parse().ok()).unwrap_or(1);
     let args: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     let p = parse(&args).unwrap();
     let compress = args.get("compress").and_then(|v| v.as_bool()).unwrap_or(true);
@@ -121,8 +127,9 @@ fn main() {
     if args.get("isomorphism").and_then(|v| v.as_bool()) == Some(false) {
         cfg.iso_swaps = [false; 6];
     }
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     pool.install(|| {
+        let estimate = theta_postflop::multiway::solver::estimate(&cfg, &p.ranges, &p.payoff).unwrap();
         let t0 = Instant::now();
         let mut g = Game::new_with(cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 34, Some(compress)).unwrap();
         println!(
@@ -135,6 +142,7 @@ fn main() {
             g.memory_bytes >> 20,
             g.packed
         );
+        println!("estimate {:.4} CPU s per iteration", estimate.cpu_seconds_per_iteration);
         let mut times = vec![];
         for _ in 0..iters {
             let t0 = Instant::now();
@@ -143,12 +151,15 @@ fn main() {
         }
         let mut h = 0xcbf29ce484222325u64;
         fingerprint(&g.root, &mut h);
-        println!("iterations (s, one thread): {:?}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>());
+        println!("iterations (s, {threads} threads): {:?}, all {:.4}", times.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>(), times.iter().sum::<f64>());
         println!("fingerprint of the regrets and sums after {iters}: {h:016x}");
         let t0 = Instant::now();
         let (ev, gain) = g.exploitability();
         println!("exploitability check {:.3} s; ev {:?}; gain {:?}", t0.elapsed().as_secs_f64(), ev, gain);
-        let mut acc = Acc { count: [0; 4], secs: [0.0; 4], hands: [0; 4] };
+        if std::env::args().nth(4).as_deref() == Some("times") {
+            return;
+        }
+        let mut acc = Acc { count: [0; 5], secs: [0.0; 5], hands: [0; 5] };
         let mut out = vec![];
         let t0 = Instant::now();
         for trav in 0..g.ctx.n {
@@ -159,7 +170,7 @@ fn main() {
         let it = times.iter().cloned().fold(f64::MAX, f64::min);
         println!("| terminal kind | evaluations per iteration | us per evaluation | ns per traverser hand | s per iteration | share of an iteration |");
         println!("|---|---|---|---|---|---|");
-        for (k, name) in NAMES.iter().enumerate().take(4) {
+        for (k, name) in NAMES.iter().enumerate() {
             if acc.count[k] == 0 {
                 continue;
             }

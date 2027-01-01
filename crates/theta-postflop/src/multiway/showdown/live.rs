@@ -1,0 +1,100 @@
+//! What the four-player counts read alike: the live hands.
+
+use super::four::OPPONENTS;
+use super::{combo_cards_table, Terminal};
+
+pub(super) const CARDS: usize = 52;
+
+/// A hand that can be there.
+#[derive(Clone, Copy)]
+pub(super) struct LiveHand {
+    pub low: u8,
+    pub high: u8,
+    /// Its place in the player's list.
+    pub at: u16,
+    pub strength: u16,
+    /// 1 for the traverser's.
+    pub reach: f64,
+}
+
+impl LiveHand {
+    /// Its cards, the lower one first.
+    #[inline(always)]
+    pub fn cards(&self) -> (usize, usize) {
+        (self.low as usize, self.high as usize)
+    }
+
+    /// Its cards as bits.
+    #[inline(always)]
+    pub fn mask(&self) -> u64 {
+        1 << self.low | 1 << self.high
+    }
+
+    #[inline(always)]
+    pub fn shares_a_card(&self, other: &LiveHand) -> bool {
+        self.low == other.low
+            || self.low == other.high
+            || self.high == other.low
+            || self.high == other.high
+    }
+}
+
+/// The cards of a set (bits), lowest first.
+#[inline(always)]
+pub(super) fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        let card = set.trailing_zeros() as usize;
+        (set != 0).then(|| {
+            set &= set - 1;
+            card
+        })
+    })
+}
+
+/// Every card that one of these hands holds (bits).
+#[inline(always)]
+pub(super) fn cards_held<'a>(hands: impl IntoIterator<Item = &'a LiveHand>) -> u64 {
+    hands.into_iter().fold(0, |cards, h| cards | h.mask())
+}
+
+/// Everybody's live hands (kept by a thread as buffers from one terminal to the next).
+#[derive(Default)]
+pub(super) struct AllHands {
+    order: Vec<u32>,
+    pub mine: Vec<LiveHand>,
+    pub theirs: [Vec<LiveHand>; OPPONENTS],
+}
+
+impl AllHands {
+    pub(super) fn read(&mut self, t: &Terminal) {
+        t.live_hands(t.trav, &mut self.order, &mut self.mine);
+        for (hands, &p) in self.theirs.iter_mut().zip(t.opponents().iter()) {
+            t.live_hands(p, &mut self.order, hands);
+        }
+    }
+}
+
+impl Terminal<'_> {
+    /// Player `p`'s live hands from the weakest to the strongest (`order` is a buffer).
+    pub(super) fn live_hands(&self, p: usize, order: &mut Vec<u32>, into: &mut Vec<LiveHand>) {
+        let cards = combo_cards_table();
+        self.by_strength(p, order);
+        into.clear();
+        into.extend(order.iter().map(|&h| {
+            let combo = self.hands[p][h as usize] as usize;
+            let (c, d) = cards[combo];
+            let reach = if p == self.trav {
+                1.0
+            } else {
+                self.reach[p][h as usize] as f64
+            };
+            LiveHand {
+                low: c.min(d),
+                high: c.max(d),
+                at: h as u16,
+                strength: self.strength[combo],
+                reach,
+            }
+        }));
+    }
+}

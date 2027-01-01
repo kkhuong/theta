@@ -116,7 +116,7 @@ thread_local! {
 }
 
 impl Terminal<'_> {
-    /// `eval(Kind::Fast)` with the reference kernels (four players: the solver's own `four`).
+    /// `eval(Kind::Fast)` with the reference kernels (four players: the solver's own; their judge is `brute`).
     pub fn eval_reference(&self, out: &mut [f32]) {
         let n = self.n();
         if n > 3 {
@@ -695,5 +695,4 @@ impl Terminal<'_> {
             }
         }
     }
-
 }
