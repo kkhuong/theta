@@ -303,7 +303,7 @@ Said before the numbers are read, with what the tree takes and what the limit is
 
 ## The tests
 
-They run in the ordinary tests on every system: job `test <system> n/3` of `.github/workflows/ci.yml` (Linux x86-64 and ARM, macOS, Windows); with a GPU in the jobs `gpu cubecl linux-lavapipe` and
+They run in the ordinary tests on every system: jobs `test <system>` of `.github/workflows/ci.yml` (Linux x86-64 and ARM, macOS, Windows); with a GPU in the jobs `gpu cubecl linux-lavapipe (suites)` and
 `gpu cubecl windows-lavapipe (program)` of `gpu.yml`, step "Saves and memory counts with a GPU" (there a missing GPU is a failure, not a skip).
 
 | Test | What |

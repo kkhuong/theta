@@ -182,12 +182,12 @@ Scripts (all in `scripts/`):
   and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
 - CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
   with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets,
-  each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 100 minutes each, because
-  the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
-  doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
-  `windows-first` (the tests that meet Windows itself, before the shards get to them; two parts that build only their programs),
+  each in 2 to 4 parts, 14 for a merge train on Linux x86_64: `scripts/ci-part.mjs`, each part builds only the test programs it runs;
+  part 1 adds every program and example, the doctests, check-docs, check-arch, the smoke test and the saves; every part fails when its
+  tests leave a file in the checkout),
+  `windows-first` (trains only, which run nothing else on Windows: the tests that meet Windows itself, in two parts),
   `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
-  x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
+  x86-64-v3 build's answers against the baseline's with `THETA_X86_LEVEL=auto` under `strace`, and beside it the solver crates' tests on that build),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
   `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
   schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (the proof harnesses spread over up to

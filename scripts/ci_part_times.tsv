@@ -1,4 +1,5 @@
-# Seconds, test program, test (1 s and more), to balance the parts of a train: node scripts/ci-part.mjs --times target/nextest/fast-test/junit.xml
+# Seconds of each test on each system (0: under one, or not run there), to balance the parts of the public CI: node scripts/ci-part.mjs --times
+linux-x86_64	program	test
 1	theta-api::audit_models_cache	the_solve_cache_knows_the_models_on_seats
 9	theta-api::audit_postflop	a_report_against_an_edited_model_is_solved_again
 1	theta-api::audit_postflop	default_after_any_change_solves_the_plain_question

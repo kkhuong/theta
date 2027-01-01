@@ -13,8 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const workflow = (name) => path.join(path.dirname(fileURLToPath(import.meta.url)), '../.github/workflows', name);
 const push = (ref, passed = '') => ({ event_name: 'push', ref: 'refs/heads/' + ref, repository: 'kkhuong/theta', event: { before: 'x' }, passed });
-// What a landing's own run leaves to main's push: a full run everything of main's but what only main runs, a train the lint and the first Windows tests.
-const AFTER_FULL = ',gpu,lint,satellites,setup,test,windows-first,windows-gnu,x86-v3,', AFTER_TRAIN = ',lint,windows-first,';
+// What a landing's own run leaves to main's push: a full run everything of main's but what only main runs, a train the lint.
+const AFTER_FULL = ',gpu,lint,satellites,setup,test,windows-gnu,x86-v3,', AFTER_TRAIN = ',lint,';
 const on = (event_name, event = {}, ref = 'refs/heads/main') => ({ event_name, ref, repository: 'kkhuong/theta', event });
 const KINDS = {
   'ci/page-*': push('ci/page-1234567'),
@@ -30,21 +30,22 @@ const KINDS = {
   'weekly': on('schedule', { schedule: '17 6 * * 1' }),
   'on demand': on('workflow_dispatch'),
 };
-const ALL = 'linux-x86_64 linux-aarch64 macos-arm64 macos-x86_64 windows-msvc';
-const EVERY = 'gpu lint satellites setup theta-check windows-first windows-gnu x86-v3';
+const MAIN = { 'linux-aarch64': 2, 'macos-arm64': 3, 'windows-msvc': 4 }, FULL = { ...MAIN, 'linux-x86_64': 3 }, ALL = { ...FULL, 'macos-x86_64': 3 };
+const EVERY = 'gpu lint satellites setup theta-check windows-gnu x86-v3';
+// The suite's systems with their parts, and the other jobs.
 const EXPECTED = {
-  'ci/page-*': ['', 0, 'lint page'],
-  'ci/train-*': ['linux-x86_64', 14, 'lint saves-elsewhere theta-check windows-first'],
-  'ci/full-*': ['linux-x86_64 linux-aarch64 macos-arm64 windows-msvc', 3, `${EVERY} saves-elsewhere`],
-  'ci/<hash>': ['linux-x86_64 linux-aarch64 macos-arm64 windows-msvc', 3, `${EVERY} saves-elsewhere`],
-  'ci/mem*': ['', 0, 'gpu mem-xplat'],
-  'main push': ['linux-aarch64 macos-arm64 windows-msvc', 3, `${EVERY.replace('theta-check ', '')} kani landed main-report perf`],
-  'main, full': ['', 0, 'kani landed main-report perf'],
-  'main, train': ['linux-aarch64 macos-arm64 windows-msvc', 3, 'gpu kani landed main-report perf satellites setup windows-gnu x86-v3'],
-  'pull request': [ALL, 3, `${EVERY} kani saves-elsewhere`],
-  'nightly': [ALL, 3, `${EVERY} main-report saves-elsewhere unsafe-checks x86-nightly`],
-  'weekly': [ALL, 3, `${EVERY} freebsd kani main-report saves-elsewhere unsafe-checks`],
-  'on demand': [ALL, 3, `${EVERY} freebsd kani mem-xplat perf saves-elsewhere unsafe-checks x86-nightly`],
+  'ci/page-*': [{}, 'lint page'],
+  'ci/train-*': [{ 'linux-x86_64': 14 }, 'lint saves-elsewhere theta-check windows-first'],
+  'ci/full-*': [FULL, `${EVERY} saves-elsewhere`],
+  'ci/<hash>': [FULL, `${EVERY} saves-elsewhere`],
+  'ci/mem*': [{}, 'gpu mem-xplat'],
+  'main push': [MAIN, `${EVERY.replace('theta-check ', '')} kani landed main-report perf`],
+  'main, full': [{}, 'kani landed main-report perf'],
+  'main, train': [MAIN, 'gpu kani landed main-report perf satellites setup windows-gnu x86-v3'],
+  'pull request': [ALL, `${EVERY} kani saves-elsewhere`],
+  'nightly': [ALL, `${EVERY} main-report saves-elsewhere unsafe-checks x86-nightly`],
+  'weekly': [ALL, `${EVERY} freebsd kani main-report saves-elsewhere unsafe-checks`],
+  'on demand': [ALL, `${EVERY} freebsd kani mem-xplat perf saves-elsewhere unsafe-checks x86-nightly`],
 };
 
 // GitHub's expressions in the part of the language this workflow uses are JavaScript's, but that '' is what a missing value equals.
@@ -58,30 +59,48 @@ function evaluate(expression, github, more = {}) {
   return new Function(...Object.keys(names), `return (${text});`)(...Object.values(names));
 }
 
-/** The jobs of a workflow: { id: { if, name, uses, and its matrix's lists `platform`, `shard`, `part`, `os` } }. */
+/** The jobs of a workflow: { id: { if, name, uses, and its matrix's lists `platform`, `part`, `os`, or its entries `include` } }. */
 function jobsOf(name) {
   const jobs = {};
-  let job = null, folded = false;
+  let job = null, folded = null; // (the value that goes on in the next lines: { of, key, indent })
   for (const line of fs.readFileSync(workflow(name), 'utf8').split(/^jobs:$/m)[1].split('\n')) {
     const start = line.match(/^  ([a-z0-9-]+):$/);
-    if (start) { job = jobs[start[1]] = { if: 'true', name: start[1] }; folded = false; continue; }
+    if (start) { job = jobs[start[1]] = { if: 'true', name: start[1] }; folded = null; continue; }
     if (!job) continue;
-    if (folded && /^      /.test(line)) { job.if += ' ' + line.trim(); continue; }
-    folded = false;
-    const condition = line.match(/^    if: (.*)$/), list = line.match(/^        (platform|shard|part|os): (\$\{\{.*\}\}|\[.*\])$/), said = line.match(/^    (name|uses): (.*)$/);
-    if (condition) { folded = condition[1] === '>-'; job.if = folded ? '' : condition[1]; }
+    if (folded && line.startsWith(folded.indent)) { folded.of[folded.key] += ' ' + line.trim(); continue; }
+    folded = null;
+    const condition = line.match(/^    if: (.*)$/), list = line.match(/^        (platform|part|os): (\$\{\{.*\}\}|\[.*?\])(?: #.*)?$/), said = line.match(/^    (name|uses): (.*)$/);
+    const entry = line.match(/^          - \{ (.*) \}$/);
+    if (condition) { job.if = condition[1]; if (condition[1] === '>-') { job.if = ''; folded = { of: job, key: 'if', indent: '      ' }; } }
     if (list) (job.matrix ??= {})[list[1]] = list[2].startsWith('[') ? JSON.stringify(list[2].slice(1, -1).split(',').map((x) => x.trim())) : list[2];
+    if (line === '        include: >-') { job.include = ''; folded = { of: job, key: 'include', indent: '          ' }; }
+    if (line === '        include:') job.include = [];
+    if (entry && Array.isArray(job.include)) job.include.push(Object.fromEntries(entry[1].split(',').map((x) => x.trim().split(': '))));
     if (said) job[said[1]] = said[2];
   }
   return jobs;
 }
 const jobs = jobsOf('ci.yml');
 
+/** The entries of a job's matrix. */
+function entries(job, github) {
+  if (job.include) return Array.isArray(job.include) ? job.include : evaluate(job.include, github);
+  return Object.entries(job.matrix ?? {}).reduce((all, [key, list]) => all.flatMap((e) => evaluate(list, github).map((x) => ({ ...e, [key]: x }))), [{}]);
+}
+
 /** The names GitHub shows of a job's runs, one for each entry of its matrix. */
-function names(job, github) {
-  let entries = [{}];
-  for (const [key, list] of Object.entries(job.matrix ?? {})) entries = entries.flatMap((e) => evaluate(list, github).map((x) => ({ ...e, [key]: x })));
-  return entries.map((matrix) => job.name.replace(/\$\{\{.*?\}\}/g, (x) => evaluate(x, github, { matrix })));
+const names = (job, github) => entries(job, github).map((matrix) => job.name.replace(/\$\{\{.*?\}\}/g, (x) => evaluate(x, github, { matrix })));
+
+/** How many parts each system has in a matrix whose entries say `part: 2/3`; an error where one of them is missing or there twice: its tests
+ *  would run nowhere, and nothing else would say so. */
+function partsOf(matrix) {
+  const by = {};
+  for (const { part, system, os } of matrix.filter((e) => /^\d+\/\d+$/.test(e.part))) (by[system ?? os ?? ''] ??= []).push(part);
+  return Object.fromEntries(Object.entries(by).map(([system, parts]) => {
+    const count = Number(parts[0].split('/')[1]), want = Array.from({ length: count }, (_, i) => `${i + 1}/${count}`);
+    if (parts.length !== count || want.some((p) => !parts.includes(p))) throw new Error(`${system}: parts ${parts.join(' ')}`);
+    return [system, count];
+  }));
 }
 
 /** The groups of main's push that passed, by the jobs [{ name, conclusion }] of a run on the same commit: every job main would start is there and
@@ -150,14 +169,13 @@ if (mode === '--passed' || mode === '--room') {
 let bad = 0;
 for (const [kind, github] of Object.entries(KINDS)) {
   const run = Object.keys(jobs).filter((name) => evaluate(jobs[name].if, github));
-  const suite = run.includes('test');
-  const got = [suite ? evaluate(jobs.test.matrix.platform, github).map((p) => p.name).join(' ') : '', suite ? evaluate(jobs.test.matrix.shard, github).length : 0,
-    run.filter((name) => name !== 'test').sort().join(' ')];
-  const want = [...EXPECTED[kind]];
-  want[2] = want[2].split(' ').sort().join(' ');
-  const same = JSON.stringify(got) === JSON.stringify(want);
-  console.log(`${same ? 'ok ' : 'BAD'} ${kind.padEnd(13)} suite: ${got[0] ? `${got[0]}, ${got[1]} parts each` : 'none'}; ${got[2]}`);
-  if (!same) { bad = 1; console.log(`    expected      suite: ${want[0] || 'none'}, ${want[1]}; ${want[2]}`); }
+  let parts = {}, fault = '';
+  try { for (const id of run) { const its = partsOf(entries(jobs[id], github)); if (id === 'test') parts = its; } } catch (e) { fault = e.message; }
+  const words = (suite, others) => `suite: ${Object.keys(suite).sort().map((s) => `${s} in ${suite[s]}`).join(', ') || 'none'}; ${others.sort().join(' ')}`;
+  const got = words(parts, run.filter((name) => name !== 'test')), want = words(EXPECTED[kind][0], EXPECTED[kind][1].split(' '));
+  const same = got === want && !fault;
+  console.log(`${same ? 'ok ' : 'BAD'} ${kind.padEnd(13)} ${got}${fault && ` (${fault})`}`);
+  if (!same) { bad = 1; console.log(`    expected      ${want}`); }
 }
 
 // What main's push does not repeat, from the jobs a full run and a train start.
@@ -168,7 +186,7 @@ const of = (kind) => Object.entries(jobs).filter(([, j]) => evaluate(j.if, KINDS
 const list = (words) => words.split(',').filter(Boolean), full = of('ci/full-*'), sorted = (x) => [...x].sort();
 check('after a full run', sorted(passed(full)), list(AFTER_FULL));
 check('after a train', sorted(passed(of('ci/train-*'))), list(AFTER_TRAIN));
-for (const [name, id] of [['test macos-arm64 2/3', 'test'], ['gpu / gpu cubecl linux-lavapipe', 'gpu'], ['x86-64-v3 windows-2025', 'x86-v3'], ['lint', 'lint']]) {
+for (const [name, id] of [['test macos-arm64 2/3', 'test'], ['gpu / gpu cubecl linux-lavapipe (solves)', 'gpu'], ['x86-64-v3 windows-2025 2/2', 'x86-v3'], ['lint', 'lint']]) {
   const without = list(AFTER_FULL).filter((x) => x !== id);
   for (const conclusion of ['failure', 'cancelled']) check(`${name}: ${conclusion}`, sorted(passed(full.map((j) => (j.name === name ? { name, conclusion } : j)))), without);
   if (!jobs[id].uses) check(`${name} is missing`, sorted(passed(full.filter((j) => j.name !== name))), without);
@@ -180,6 +198,11 @@ const answers = ({ files = [{ filename: 'crates/a/src/lib.rs' }, { filename: 'Ca
 for (const [what, given, want] of [['the same commit', {}, list(AFTER_FULL)], ['another commit', { run: { head_sha: 'T' } }, []], ['a run that is not over', { run: { status: 'in_progress' } }, []],
   ['a branch that is no train', { run: { head_branch: 'ci/x' } }, []], ['jobs on another page', { count: 101 }, []], ['new dependencies', { files: [{ filename: 'crates/x/Cargo.lock', patch: '-checksum = "1"\n+checksum = "2"' }] }, []], ['a lock file too long to show', { files: [{ filename: 'Cargo.lock' }] }, []],
   ['a new compiler', { files: [{ filename: 'rust-toolchain.toml' }] }, []], ['main set back', { status: 'diverged' }, []]]) check(what, sorted(await landed(answers(given), 'S', 'R')), want);
+for (const [what, parts, want] of [['all there', ['1/2', '2/2'], 2], ['one missing', ['1/3', '3/3'], null], ['the last missing', ['1/3', '2/3'], null], ['one twice', ['1/2', '1/2'], null]]) {
+  let got = null;
+  try { got = partsOf(parts.map((part) => ({ system: 'a', part }))).a; } catch { /* as it should, where null is wanted */ }
+  check(`parts: ${what}`, got, want);
+}
 for (const [what, busy, want] of [['no train', () => false, SETTLE], ['a train that starts after two minutes and takes twenty', (m) => m >= 2 && m < 22, 21 + SETTLE], ['trains without end', () => true, LONGEST]]) {
   let m = 0;
   await room(async () => ({ workflow_runs: [{ status: busy(m) ? 'queued' : 'completed', head_branch: 'ci/train-1' }, { status: 'in_progress', head_branch: 'main' }] }), async () => { m++; });

@@ -477,9 +477,12 @@ not depend on the machine.
     `crates/theta-server/tests`), docs and results no crate reads; one part runs `scripts/page-tests.sh` (theta-server's tests and
     every test elsewhere that reads the docs or the app, and the type checker) beside check-arch, check-docs and lint, no solver tests. A new test that
     reads a page goes into that script's list; its `--self-test`, in lint, finds one that is missing. When in doubt: `train`.
-    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs. A train's fourteen parts and the two of `windows-first` are made by `scripts/ci-part.mjs`: each builds only
-    the test programs it runs (of `windows-first`: those its filter in `.config/nextest.toml` can choose a test of), balanced by the times in `scripts/ci_part_times.tsv` (a test it does not know still runs; renew the file with
-    `--times` and nextest's reports when the parts grow uneven).
+    `scripts/ci-jobs.mjs` says which jobs each kind of branch runs, and that no part of one is missing. The parts of the suite on every system, of
+    `windows-first` and of x86-64-v3's tests are made by `scripts/ci-part.mjs`: each builds only the test programs it runs (where the nextest
+    profile has a filter in `.config/nextest.toml`: those it can choose a test of), balanced by the times in `scripts/ci_part_times.tsv`. A test it does
+    not know still runs. When the parts of a system grow uneven, renew its column from the logs of a green run's parts:
+    `node scripts/ci-part.mjs --times windows-msvc LOG...` (its head says where the logs are). GitHub gives 20 machines at once, 5 of them Macs: a
+    full run is about 800 machine minutes, so more parts do not make it shorter; less work does.
 
     No test runs twice: theta-check runs in the public CI, not on the Mac (both run here only when CI is
     unavailable, below). **`--tier full-local`** is the old full tier on this Mac (check-arch, the build,
