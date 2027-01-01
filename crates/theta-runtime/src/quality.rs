@@ -38,7 +38,11 @@ impl Limit {
 
     /// Of a board with so many cards.
     pub fn of_a_board(cards: usize) -> Limit {
-        if cards > 3 { Limit::TurnOrRiver } else { Limit::Flop }
+        if cards > 3 {
+            Limit::TurnOrRiver
+        } else {
+            Limit::Flop
+        }
     }
 }
 
@@ -109,11 +113,19 @@ pub struct Gain {
 
 impl Gain {
     pub fn new(of: GainOf, limit: Limit, pct: f64) -> Gain {
-        Gain { of, pct, good_pct: limit.good(), error_pct: None }
+        Gain {
+            of,
+            pct,
+            good_pct: limit.good(),
+            error_pct: None,
+        }
     }
 
     pub fn sampled(pct: f64, error_pct: f64) -> Gain {
-        Gain { error_pct: Some(error_pct), ..Gain::new(GainOf::Hand, Limit::Sampled, pct) }
+        Gain {
+            error_pct: Some(error_pct),
+            ..Gain::new(GainOf::Hand, Limit::Sampled, pct)
+        }
     }
 
     /// The number the limits are for.
@@ -163,7 +175,11 @@ pub struct Moved {
 
 impl Moved {
     pub fn at(line: &str, pp: f64) -> Moved {
-        Moved { pp, target_pp: GOOD_MOVED_PP, line: line.into() }
+        Moved {
+            pp,
+            target_pp: GOOD_MOVED_PP,
+            line: line.into(),
+        }
     }
 }
 
@@ -204,16 +220,25 @@ pub struct NotGood {
 
 impl NotGood {
     pub fn new(what: Problem, text: impl Into<String>) -> NotGood {
-        NotGood { what, text: text.into(), line: None, hands: None }
+        NotGood {
+            what,
+            text: text.into(),
+            line: None,
+            hands: None,
+        }
     }
 
     /// Of a tree that was built and not solved.
-    pub const NOT_SOLVED: &'static str = "nothing was solved yet: every hand takes every action equally often";
+    pub const NOT_SOLVED: &'static str =
+        "nothing was solved yet: every hand takes every action equally often";
 
     /// EVs against the player model `name`. Two solves that are both exact can differ by more than a tenth of the pot there: what a model does where the
     /// solution is indifferent is up to chance.
     pub fn model(name: &str) -> NotGood {
-        NotGood::new(Problem::Model, format!("how far the EVs against {name} are off is not measured"))
+        NotGood::new(
+            Problem::Model,
+            format!("how far the EVs against {name} are off is not measured"),
+        )
     }
 
     /// The best verdict an answer with it can have.
@@ -255,7 +280,12 @@ pub struct ToDo {
 impl ToDo {
     /// Solve the whole spot on to `accuracy`, % of the pot.
     pub fn solve_on_to(accuracy: f64) -> ToDo {
-        ToDo { what: Help::SolveOn, text: format!("Solve on to {} of the pot", pct(accuracy)), accuracy: Some(accuracy), iterations: None }
+        ToDo {
+            what: Help::SolveOn,
+            text: format!("Solve on to {} of the pot", pct(accuracy)),
+            accuracy: Some(accuracy),
+            iterations: None,
+        }
     }
 }
 
@@ -275,7 +305,14 @@ pub struct Measured {
 
 impl From<Known> for Measured {
     fn from(gain: Known) -> Measured {
-        Measured { gain, settled: Settled::ByTheGain, pot_value: None, ev_noise: None, not_good: vec![], to_do: None }
+        Measured {
+            gain,
+            settled: Settled::ByTheGain,
+            pot_value: None,
+            ev_noise: None,
+            not_good: vec![],
+            to_do: None,
+        }
     }
 }
 
@@ -311,11 +348,19 @@ pub struct Quality {
 pub fn pct(x: f64) -> String {
     let x = x.max(0.0);
     if x < 0.001 {
-        return if x == 0.0 { "0%".into() } else { "<0.001%".into() };
+        return if x == 0.0 {
+            "0%".into()
+        } else {
+            "<0.001%".into()
+        };
     }
     let places = (1.0 - x.log10().floor()).max(0.0) as usize;
     let text = format!("{x:.places$}");
-    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &text
+    };
     format!("{text}%")
 }
 
@@ -325,19 +370,30 @@ impl Quality {
         // (Why it is not measured is the first thing that is not good.)
         let why = gain.err().map(|why| NotGood::new(Problem::Unknown, why));
         let not_good: Vec<NotGood> = why.into_iter().chain(m.not_good).collect();
-        let of_gain = gain.map_or(Verdict::NotMeasured, |g| Verdict::within(g.with_error(), g.good_pct, ROUGH_GAIN_PCT));
+        let of_gain = gain.map_or(Verdict::NotMeasured, |g| {
+            Verdict::within(g.with_error(), g.good_pct, ROUGH_GAIN_PCT)
+        });
         let of_moved = match &m.settled {
             Settled::ByTheGain => Verdict::Good,
             Settled::Moved(x) => Verdict::within(x.pp, x.target_pp, ROUGH_MOVED_PP),
             Settled::NotMeasured => Verdict::NotMeasured,
         };
-        let parts: Vec<Verdict> = not_good.iter().map(NotGood::at_best).chain([of_gain, of_moved]).collect();
+        let parts: Vec<Verdict> = not_good
+            .iter()
+            .map(NotGood::at_best)
+            .chain([of_gain, of_moved])
+            .collect();
         let verdict = *parts.iter().max().expect("two at least");
         let good = verdict == Verdict::Good;
         // Where anything is not measured, nobody knows which EVs are apart.
         let known = !parts.contains(&Verdict::NotMeasured);
-        let times = gain.ok().zip(m.pot_value).map(|(g, pot)| ABOUT_EQUAL_TIMES * g.with_error().max(0.0) / 100.0 * pot);
-        let about_equal_ev = times.filter(|x| known && x.is_finite()).map(|x| x.max(m.ev_noise.unwrap_or(0.0)));
+        let times = gain
+            .ok()
+            .zip(m.pot_value)
+            .map(|(g, pot)| ABOUT_EQUAL_TIMES * g.with_error().max(0.0) / 100.0 * pot);
+        let about_equal_ev = times
+            .filter(|x| known && x.is_finite())
+            .map(|x| x.max(m.ev_noise.unwrap_or(0.0)));
         let not_good = if good { vec![] } else { not_good };
         let to_do = m.to_do.filter(|_| !good);
 
@@ -348,12 +404,20 @@ impl Quality {
                 GainOf::Decision => "the pot here",
             };
             let about = g.error_pct.map_or("", |_| "about ");
-            said.push(format!("a player could still win {about}{} of {pot} by playing otherwise", pct(g.with_error())));
+            said.push(format!(
+                "a player could still win {about}{} of {pot} by playing otherwise",
+                pct(g.with_error())
+            ));
         }
         match &m.settled {
             Settled::ByTheGain => {}
-            Settled::Moved(x) => said.push(format!("frequencies moved up to {:.0} points over the second half of the deals", x.pp)),
-            Settled::NotMeasured => said.push("how far the frequencies still move is not measured".into()),
+            Settled::Moved(x) => said.push(format!(
+                "frequencies moved up to {:.0} points over the second half of the deals",
+                x.pp
+            )),
+            Settled::NotMeasured => {
+                said.push("how far the frequencies still move is not measured".into())
+            }
         }
         said.extend(not_good.iter().map(|n| n.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));
@@ -364,7 +428,15 @@ impl Quality {
             Settled::Moved(x) => Some(x),
             _ => None,
         };
-        Quality { verdict, text, gain: gain.ok(), moved, about_equal_ev, not_good, to_do }
+        Quality {
+            verdict,
+            text,
+            gain: gain.ok(),
+            moved,
+            about_equal_ev,
+            not_good,
+            to_do,
+        }
     }
 
     /// What an answer says of itself ([`Quality::put`]); None: nothing.
@@ -397,20 +469,35 @@ impl Quality {
 
     /// Of the larger gain of a solve that somebody else measured, % of the pot; None: nobody did.
     pub fn of_gain(limit: Limit, pct: Option<f64>) -> Quality {
-        pct.map_or_else(|| Quality::not_measured("nobody has measured how much a player could still win"), |x| Quality::of(Known::Gain(Gain::new(GainOf::Hand, limit, x)).into()))
+        pct.map_or_else(
+            || Quality::not_measured("nobody has measured how much a player could still win"),
+            |x| Quality::of(Known::Gain(Gain::new(GainOf::Hand, limit, x)).into()),
+        )
     }
 
     /// Of an answer made of several, each with its name: the worst of them, which is named. Not measured where there is none.
     pub fn worst_of(parts: impl IntoIterator<Item = (String, Quality)>) -> Quality {
         let held = |q: &Quality| q.gain.map_or(f64::INFINITY, |g| g.with_error());
-        let Some((name, mut worst)) = parts.into_iter().max_by(|(_, a), (_, b)| a.verdict.cmp(&b.verdict).then(held(a).total_cmp(&held(b)))) else { return Quality::not_measured("there is no solve to measure") };
-        worst.text = worst.text.replacen("quality: ", &format!("quality (the least good: {name}): "), 1);
+        let Some((name, mut worst)) = parts
+            .into_iter()
+            .max_by(|(_, a), (_, b)| a.verdict.cmp(&b.verdict).then(held(a).total_cmp(&held(b))))
+        else {
+            return Quality::not_measured("there is no solve to measure");
+        };
+        worst.text = worst.text.replacen(
+            "quality: ",
+            &format!("quality (the least good: {name}): "),
+            1,
+        );
         worst
     }
 
     /// With its EVs in another unit, `times` as large.
     pub fn in_units(mut self, times: f64) -> Quality {
-        self.about_equal_ev = self.about_equal_ev.map(|x| x * times).filter(|x| x.is_finite());
+        self.about_equal_ev = self
+            .about_equal_ev
+            .map(|x| x * times)
+            .filter(|x| x.is_finite());
         self
     }
 
@@ -438,9 +525,14 @@ impl Quality {
 
     /// Its line into the text of an answer. A text that is JSON stays JSON: it has `quality` first.
     pub fn say(&self, text: &mut String) {
-        if let Some(rest) = text.strip_prefix("{\n").filter(|_| serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()) {
+        if let Some(rest) = text
+            .strip_prefix("{\n")
+            .filter(|_| serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok())
+        {
             // (Put in as text: read and written again, a number could change in its last digit.)
-            let own = serde_json::to_string_pretty(self).expect("a plain struct").replace('\n', "\n  ");
+            let own = serde_json::to_string_pretty(self)
+                .expect("a plain struct")
+                .replace('\n', "\n  ");
             *text = format!("{{\n  \"quality\": {own},\n{rest}");
             return;
         }
@@ -457,7 +549,10 @@ mod tests {
     use super::*;
 
     fn measured(pct: f64) -> Measured {
-        Measured { pot_value: Some(10.0), ..Known::Gain(Gain::new(GainOf::Hand, Limit::TurnOrRiver, pct)).into() }
+        Measured {
+            pot_value: Some(10.0),
+            ..Known::Gain(Gain::new(GainOf::Hand, Limit::TurnOrRiver, pct)).into()
+        }
     }
 
     fn of_gain(pct: f64) -> Quality {
@@ -470,68 +565,134 @@ mod tests {
         let mut text = serde_json::to_string_pretty(&json!({"ev": 0.1, "n": [1, 2]})).unwrap();
         let rest = text[1..].to_string();
         of_gain(3.0).say(&mut text);
-        assert!(text.ends_with(&rest) && text.starts_with("{\n  \"quality\": {"), "{text}");
-        assert_eq!(Quality::said_by(&serde_json::from_str(&text).unwrap()), Some(of_gain(3.0)));
+        assert!(
+            text.ends_with(&rest) && text.starts_with("{\n  \"quality\": {"),
+            "{text}"
+        );
+        assert_eq!(
+            Quality::said_by(&serde_json::from_str(&text).unwrap()),
+            Some(of_gain(3.0))
+        );
     }
 
     #[test]
     fn a_gain_gives_the_verdict() {
-        for (pct, verdict) in [(0.0, Verdict::Good), (0.2, Verdict::Good), (0.21, Verdict::Rough), (ROUGH_GAIN_PCT, Verdict::Rough), (2.01, Verdict::NotConverged)] {
+        for (pct, verdict) in [
+            (0.0, Verdict::Good),
+            (0.2, Verdict::Good),
+            (0.21, Verdict::Rough),
+            (ROUGH_GAIN_PCT, Verdict::Rough),
+            (2.01, Verdict::NotConverged),
+        ] {
             assert_eq!(of_gain(pct).verdict, verdict, "{pct}");
         }
         assert!((of_gain(0.4).about_equal_ev.unwrap() - 0.12).abs() < 1e-12);
-        assert_eq!(of_gain(1.0).text, "quality: rough: a player could still win 1% of the pot by playing otherwise");
+        assert_eq!(
+            of_gain(1.0).text,
+            "quality: rough: a player could still win 1% of the pot by playing otherwise"
+        );
     }
 
     /// The one rule that must not break: what nobody measured, and what is no number, is not good.
     #[test]
     fn what_was_not_measured_is_never_good() {
         let unknown = Quality::not_measured("nobody did");
-        assert_eq!((unknown.verdict, unknown.text.as_str()), (Verdict::NotMeasured, "quality: not measured: nobody did"));
+        assert_eq!(
+            (unknown.verdict, unknown.text.as_str()),
+            (Verdict::NotMeasured, "quality: not measured: nobody did")
+        );
         for bad in [f64::NAN, f64::INFINITY] {
             let q = of_gain(bad);
-            assert_eq!((q.verdict, q.gain, q.about_equal_ev), (Verdict::NotMeasured, None, None));
+            assert_eq!(
+                (q.verdict, q.gain, q.about_equal_ev),
+                (Verdict::NotMeasured, None, None)
+            );
         }
         let sampled = |moved: Option<f64>| {
-            let settled = moved.map_or(Settled::NotMeasured, |pp| Settled::Moved(Moved::at("", pp)));
-            Quality::of(Measured { settled, ..measured(0.01) }).verdict
+            let settled =
+                moved.map_or(Settled::NotMeasured, |pp| Settled::Moved(Moved::at("", pp)));
+            Quality::of(Measured {
+                settled,
+                ..measured(0.01)
+            })
+            .verdict
         };
-        assert_eq!([Some(3.0), Some(9.0), Some(20.0), None, Some(f64::NAN)].map(sampled), [Verdict::Good, Verdict::Rough, Verdict::NotConverged, Verdict::NotMeasured, Verdict::NotMeasured]);
+        assert_eq!(
+            [Some(3.0), Some(9.0), Some(20.0), None, Some(f64::NAN)].map(sampled),
+            [
+                Verdict::Good,
+                Verdict::Rough,
+                Verdict::NotConverged,
+                Verdict::NotMeasured,
+                Verdict::NotMeasured
+            ]
+        );
     }
 
     /// What a loss is called: about equal is something an answer says, never what it does not know.
     #[test]
     fn a_loss_nobody_can_judge_is_not_about_equal() {
         let solved = of_gain(1.0);
-        assert_eq!([0.0, 0.2, 0.4, f64::NAN].map(|x| solved.tell(x)), [Told::Sure, Told::AboutEqual, Told::Sure, Told::NotMeasured]);
+        assert_eq!(
+            [0.0, 0.2, 0.4, f64::NAN].map(|x| solved.tell(x)),
+            [Told::Sure, Told::AboutEqual, Told::Sure, Told::NotMeasured]
+        );
         let unknown = Quality::not_measured("nobody did");
         assert!(unknown.tell(0.2) == Told::NotMeasured && !unknown.too_close(0.2));
         // A gain of 0 against a model says nothing of the EVs.
-        let model = Quality::of(Measured { not_good: vec![NotGood::model("maniac")], ..measured(0.0) });
-        assert_eq!((model.verdict, model.about_equal_ev, model.tell(0.2)), (Verdict::NotMeasured, None, Told::NotMeasured));
+        let model = Quality::of(Measured {
+            not_good: vec![NotGood::model("maniac")],
+            ..measured(0.0)
+        });
+        assert_eq!(
+            (model.verdict, model.about_equal_ev, model.tell(0.2)),
+            (Verdict::NotMeasured, None, Told::NotMeasured)
+        );
     }
 
     #[test]
     fn a_share_of_the_pot_has_two_digits_that_count() {
-        assert_eq!([0.0, 0.0004, 0.025, 0.2, 1.24, 9.96, 37.5].map(pct), ["0%", "<0.001%", "0.025%", "0.2%", "1.2%", "10%", "38%"]);
+        assert_eq!(
+            [0.0, 0.0004, 0.025, 0.2, 1.24, 9.96, 37.5].map(pct),
+            ["0%", "<0.001%", "0.025%", "0.2%", "1.2%", "10%", "38%"]
+        );
     }
 
     #[test]
     fn a_sampled_gain_is_held_with_its_error() {
         let of = |pct, error| Quality::of(Known::Gain(Gain::sampled(pct, error)).into()).verdict;
-        assert_eq!([of(0.3, 0.1), of(0.3, 0.15)], [Verdict::Good, Verdict::Rough]);
+        assert_eq!(
+            [of(0.3, 0.1), of(0.3, 0.15)],
+            [Verdict::Good, Verdict::Rough]
+        );
     }
 
     #[test]
     fn what_is_not_good_caps_the_verdict_and_is_said() {
         let with = |what| {
-            Quality::of(Measured { not_good: vec![NotGood::new(what, "so it is")], to_do: Some(ToDo::solve_on_to(0.2)), ..measured(0.1) })
+            Quality::of(Measured {
+                not_good: vec![NotGood::new(what, "so it is")],
+                to_do: Some(ToDo::solve_on_to(0.2)),
+                ..measured(0.1)
+            })
         };
-        assert_eq!([Problem::Hand, Problem::Stale, Problem::Model].map(|w| with(w).verdict), [Verdict::NotConverged, Verdict::NotMeasured, Verdict::NotMeasured]);
-        assert!(with(Problem::Hands).text.ends_with("; so it is. Solve on to 0.2% of the pot"));
+        assert_eq!(
+            [Problem::Hand, Problem::Stale, Problem::Model].map(|w| with(w).verdict),
+            [
+                Verdict::NotConverged,
+                Verdict::NotMeasured,
+                Verdict::NotMeasured
+            ]
+        );
+        assert!(with(Problem::Hands)
+            .text
+            .ends_with("; so it is. Solve on to 0.2% of the pot"));
         // Stopped, and as good as anybody needs: nothing to say, nothing to do.
         let stopped = with(Problem::Stopped);
-        assert_eq!((stopped.verdict, stopped.not_good.len(), stopped.to_do), (Verdict::Good, 0, None));
+        assert_eq!(
+            (stopped.verdict, stopped.not_good.len(), stopped.to_do),
+            (Verdict::Good, 0, None)
+        );
     }
 
     #[test]
@@ -542,6 +703,9 @@ mod tests {
             assert!(json["quality"]["verdict"].is_string());
             text
         };
-        assert!(put(5.0).starts_with("quality: not converged") && put(0.1).starts_with("ev 1\nquality: good"));
+        assert!(
+            put(5.0).starts_with("quality: not converged")
+                && put(0.1).starts_with("ev 1\nquality: good")
+        );
     }
 }

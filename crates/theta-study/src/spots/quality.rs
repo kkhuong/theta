@@ -6,7 +6,9 @@ use super::from_here::{exactness, of_one_solve, past_the_flop, HARDLY_WORKED_ON}
 use super::*;
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
-use theta_runtime::quality::{pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo};
+use theta_runtime::quality::{
+    pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,
+};
 
 /// What an operation's answer shows of its spot.
 #[derive(Clone, Copy, PartialEq)]
@@ -49,13 +51,17 @@ struct Place {
 
 /// Puts `quality` into the answer of operation `name`, if it shows an open spot and has none yet.
 pub fn add(name: &str, args: &Value, out: &mut Output) {
-    let Some((_, shows)) = SHOWN.iter().find(|(op, _)| *op == name) else { return };
+    let Some((_, shows)) = SHOWN.iter().find(|(op, _)| *op == name) else {
+        return;
+    };
     if Quality::said_by(&out.json).is_some() {
         return;
     }
     let of = |v: &Value| Place::deserialize(v).unwrap_or_default();
     let (said, asked) = (of(&out.json), of(args));
-    let Ok((_, spot)) = spot_for(&said.handle.or(asked.handle), &asked.file) else { return };
+    let Ok((_, spot)) = spot_for(&said.handle.or(asked.handle), &asked.file) else {
+        return;
+    };
     let mut spot = spot.lock().unwrap();
     let here = said.path.filter(|_| *shows == Shows::Decision);
     let quality = match here {
@@ -71,14 +77,29 @@ pub fn at_decision(handle: &str, path: &str) -> Result<Quality, Error> {
 }
 
 fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
-    let not_good = spot.kept.model.iter().map(|m| NotGood::model(&m.name)).collect();
-    Measured { pot_value: Some(pot_value), not_good, ..gain.into() }
+    let not_good = spot
+        .kept
+        .model
+        .iter()
+        .map(|m| NotGood::model(&m.name))
+        .collect();
+    Measured {
+        pot_value: Some(pot_value),
+        not_good,
+        ..gain.into()
+    }
 }
 
 /// Strategies that are not those of the spot as it stands: nothing that was measured holds.
 fn stale(why: &str) -> Quality {
     let not_good = vec![NotGood::new(Problem::Stale, "solve it again")];
-    Quality::of(Measured { not_good, ..Known::NotMeasured(format!("the strategies are not those of the spot as it stands: {why}")).into() })
+    Quality::of(Measured {
+        not_good,
+        ..Known::NotMeasured(format!(
+            "the strategies are not those of the spot as it stands: {why}"
+        ))
+        .into()
+    })
 }
 
 /// What a solve of the spot is held against.
@@ -98,32 +119,59 @@ pub(super) fn of_hand(spot: &Spot) -> Quality {
         Some(worst) => Known::Gain(Gain::new(GainOf::Hand, limit, worst.gain_pct)),
         None => Known::NotMeasured("nobody has measured how much a player could still win".into()),
     };
-    Quality::of(Measured { to_do: Some(ToDo::solve_on_to(limit.good())), ..measured(spot, gain, spot.scale) })
+    Quality::of(Measured {
+        to_do: Some(ToDo::solve_on_to(limit.good())),
+        ..measured(spot, gain, spot.scale)
+    })
 }
 
 /// Of a decision; of the whole hand at its first one, and where the line leads to none.
 pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
-    if path == "r:0" || spot.kept.iterations == 0 || spot.kept.stale.is_some() || !matches!(spot.node(path), Ok(NodeKind::Decision { .. })) {
+    if path == "r:0"
+        || spot.kept.iterations == 0
+        || spot.kept.stale.is_some()
+        || !matches!(spot.node(path), Ok(NodeKind::Decision { .. }))
+    {
         return of_hand(spot);
     }
     let here = of_one_solve(spot).and_then(|()| exactness(spot, path));
     spot.engine.release_pool();
     let later = past_the_flop(spot, path);
-    let limit = if later { Limit::TurnOrRiver } else { Limit::Flop };
+    let limit = if later {
+        Limit::TurnOrRiver
+    } else {
+        Limit::Flop
+    };
     let mut m = match &here {
-        Ok(here) => measured(spot, Known::Gain(Gain::new(GainOf::Decision, limit, here.largest_pct())), here.pot_value),
+        Ok(here) => measured(
+            spot,
+            Known::Gain(Gain::new(GainOf::Decision, limit, here.largest_pct())),
+            here.pot_value,
+        ),
         Err(why) => measured(spot, Known::NotMeasured(why.to_string()), spot.scale),
     };
-    m.not_good.extend(here.ok().and_then(|h| h.mark).map(|mark| {
-        let what = match mark {
-            Mark::NotSolvedYet => Problem::Decision,
-            Mark::RareLine => Problem::RareLine,
-        };
-        NotGood { line: Some(path.into()), ..NotGood::new(what, mark.says(HARDLY_WORKED_ON)) }
-    }));
+    m.not_good
+        .extend(here.ok().and_then(|h| h.mark).map(|mark| {
+            let what = match mark {
+                Mark::NotSolvedYet => Problem::Decision,
+                Mark::RareLine => Problem::RareLine,
+            };
+            NotGood {
+                line: Some(path.into()),
+                ..NotGood::new(what, mark.says(HARDLY_WORKED_ON))
+            }
+        }));
     let accuracy = from_here::DEFAULT_ACCURACY_PCT;
     m.to_do = Some(match later {
-        true => ToDo { what: Help::SolveSpot, text: format!("Solve on from this decision, to {} of the pot here", pct(accuracy)), accuracy: Some(accuracy), iterations: None },
+        true => ToDo {
+            what: Help::SolveSpot,
+            text: format!(
+                "Solve on from this decision, to {} of the pot here",
+                pct(accuracy)
+            ),
+            accuracy: Some(accuracy),
+            iterations: None,
+        },
         // (A decision on the flop is nearly the whole hand.)
         false => ToDo::solve_on_to(limit.good()),
     });

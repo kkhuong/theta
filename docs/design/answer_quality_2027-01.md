@@ -66,7 +66,7 @@ Rules that hold everywhere:
 | `ROUGH_GAIN_PCT` | 2 % | after the flop 6.4 points on average, 9.4 at worst: which hands bet, not how often. Above it up to 14 points |
 | `ROUGH_MOVED_PP` | 10 points | sampled, with a gain up to 2 %: 3.1 points on average, 11 for 19 of 20, 23 at worst. Above it up to 55 |
 | `SELDOM` (three players) | 1 % | a decision reached less often was up to 18 points off in a hand that is good, under 0.1 % up to 62. What can be won from one decision on is not measured there, so such a decision is `not_measured` |
-| `rare::SOLVED_VISITS` | 10,000 (was there) | fewer visits at a common decision: not converged, whatever it moved |
+| `rare::SOLVED_VISITS` | the one number of the rare spots, with its measurement beside it | fewer visits at a common decision: not converged, whatever it moved |
 | `ABOUT_EQUAL_TIMES` | 3 times the gain | a play called a mistake because it loses more is none in 3 % of the cases (0 to 6.4 % by spot; `grades.tsv`), at any accuracy. At 5 times it is 2.7 %, at 10 times 1.7 % |
 
 **Measured and good, or not measured: two things, one type.** A gain is `Known::Gain` or `Known::NotMeasured` with the reason; where anything is not measured, `about_equal_ev` is none, and a loss is then

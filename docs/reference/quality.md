@@ -28,7 +28,7 @@ exports, the Library.
 | of a sampled hand before the flop | up to 0.5 | up to 2 |
 | and there: frequencies moved, points | up to 3 | up to 10 |
 
-And a common decision of a sampled hand needs 10,000 deals. At those limits the frequencies of a range were 2 points off on average and 4 at worst after the flop when good, 6 and 9 when rough; before it, sampled, 2 on average and 10 at worst, 3 and 23. **One hand
+And a common decision of a sampled hand needs as many deals as one that is not marked "not solved yet" (`rare::SOLVED_VISITS`). At those limits the frequencies of a range were 2 points off on average and 4 at worst after the flop when good, 6 and 9 when rough; before it, sampled, 2 on average and 10 at worst, 3 and 23. **One hand
 can be further off than its range**: that is what `about_equal_ev` is for. The constants and their reasons
 stand in `crates/theta-runtime/src/quality.rs`, the measurements in [results/answer_quality_2027-01-01](../../results/answer_quality_2027-01-01/README.md), the thinking in
 [design/answer_quality_2027-01.md](../design/answer_quality_2027-01.md).

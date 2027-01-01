@@ -4,7 +4,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_preflop::rare::reached_text;
 use theta_runtime::gains::max64;
-use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, NotGood, Problem, Quality, ToDo};
+use theta_runtime::quality::{
+    Gain, GainOf, Known, Limit, Measured, NotGood, Problem, Quality, ToDo,
+};
 
 /// A decision the hand comes to less often than this is not vouched for by the gain of the hand.
 const SELDOM: f64 = 0.01;
@@ -17,8 +19,16 @@ pub fn of_hand(gains: &[f64], pot: f64, iterations: u64) -> Quality {
 fn measured(gains: &[f64], pot: f64, iterations: u64) -> Measured {
     // (A gain just below 0 is rounding; a NaN stays one.)
     let largest = 100.0 * gains.iter().copied().fold(0.0, max64) / pot;
-    let gain = if iterations == 0 { Known::NotMeasured(NotGood::NOT_SOLVED.into()) } else { Known::Gain(Gain::new(GainOf::Hand, Limit::Multiway, largest)) };
-    Measured { pot_value: Some(pot), to_do: Some(ToDo::solve_on_to(Limit::Multiway.good())), ..gain.into() }
+    let gain = if iterations == 0 {
+        Known::NotMeasured(NotGood::NOT_SOLVED.into())
+    } else {
+        Known::Gain(Gain::new(GainOf::Hand, Limit::Multiway, largest))
+    };
+    Measured {
+        pot_value: Some(pot),
+        to_do: Some(ToDo::solve_on_to(Limit::Multiway.good())),
+        ..gain.into()
+    }
 }
 
 /// What a decision's entry says of its place; a card or the end of the hand has no `reached`.
@@ -32,11 +42,20 @@ struct Entry {
 /// hand hardly ever comes to can be far off while the hand is good.
 pub fn put(nodes: &mut [Value], gains: &[f64], pot: f64, iterations: u64) {
     for node in nodes {
-        let Ok(Entry { path, reached: Some(reached) }) = Entry::deserialize(&*node) else { continue };
+        let Ok(Entry {
+            path,
+            reached: Some(reached),
+        }) = Entry::deserialize(&*node)
+        else {
+            continue;
+        };
         let mut m = measured(gains, pot, iterations);
         if reached < SELDOM {
             let text = format!("the hand comes here {} of the time, and with three players nobody measures how well such a decision is solved", reached_text(reached));
-            m.not_good.push(NotGood { line: Some(path), ..NotGood::new(Problem::Unknown, text) });
+            m.not_good.push(NotGood {
+                line: Some(path),
+                ..NotGood::new(Problem::Unknown, text)
+            });
         }
         node["quality"] = json!(Quality::of(m));
     }
@@ -50,7 +69,25 @@ mod tests {
     #[test]
     fn the_worst_player_counts() {
         let of = |gains: &[f64]| of_hand(gains, 20.0, 10).verdict;
-        assert_eq!([&[0.01, 0.0, 0.03][..], &[0.0, 0.3, 0.0], &[0.0, 0.0, 3.0], &[0.0, f64::NAN, 0.0]].map(of), [Verdict::Good, Verdict::Rough, Verdict::NotConverged, Verdict::NotMeasured]);
-        assert_eq!(of_hand(&[0.0; 3], 20.0, 0).verdict, Verdict::NotMeasured, "nothing was solved");
+        assert_eq!(
+            [
+                &[0.01, 0.0, 0.03][..],
+                &[0.0, 0.3, 0.0],
+                &[0.0, 0.0, 3.0],
+                &[0.0, f64::NAN, 0.0]
+            ]
+            .map(of),
+            [
+                Verdict::Good,
+                Verdict::Rough,
+                Verdict::NotConverged,
+                Verdict::NotMeasured
+            ]
+        );
+        assert_eq!(
+            of_hand(&[0.0; 3], 20.0, 0).verdict,
+            Verdict::NotMeasured,
+            "nothing was solved"
+        );
     }
 }
