@@ -98,6 +98,20 @@ impl From<String> for crate::gpu_fault::DeviceError {
     }
 }
 
+/// For a topic's error type that a crate with texts meets: `?` takes it there too.
+#[macro_export]
+macro_rules! as_text {
+    ($($case:ty),+) => { $(
+        impl From<$case> for String {
+            fn from(e: $case) -> String {
+                $crate::error::Error::from(e).into()
+            }
+        }
+    )+ };
+}
+
+crate::as_text!(crate::stored::FileError);
+
 impl From<crate::gpu_fault::DeviceError> for String {
     fn from(e: crate::gpu_fault::DeviceError) -> String {
         Error::from(e).into()

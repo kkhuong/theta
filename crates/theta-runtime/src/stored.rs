@@ -48,7 +48,9 @@ impl<'de> serde::Deserialize<'de> for Precision {
     }
 }
 
+mod error;
 pub mod header;
+pub use error::FileError;
 
 /// The most a chunk of numbers unpacks to. The writers close one at about 1 MB; a node of the largest preflop abstraction takes some more.
 pub const CHUNK_MAX: u64 = 1 << 30;
@@ -70,32 +72,28 @@ pub fn read_at<R: Read + Seek>(r: &mut R, at: u64, len: u64) -> std::io::Result<
 }
 
 /// A zstd frame that says it unpacks to `size` bytes, `most` at the most.
-pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, Error> {
+pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, FileError> {
     if size > most {
-        return Err(err!("a part of the file says it is {:.0} GB unpacked: the file is damaged", size as f64 / 1e9));
+        return Err(FileError::PartTooLarge { unpacked: size });
     }
-    let damaged = |e: std::io::Error| Error::new("a part of the file is damaged and cannot be unpacked").caused_by(e);
     let out = if size <= AT_ONCE {
-        zstd::bulk::decompress(stored, size as usize).map_err(damaged)?
+        zstd::bulk::decompress(stored, size as usize).map_err(FileError::PartDamaged)?
     } else {
         let mut out = Vec::new();
-        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(damaged)?;
+        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(FileError::PartDamaged)?;
         out
     };
     if out.len() as u64 == size {
         Ok(out)
     } else {
-        Err(err!("a part of the file has the wrong length ({} bytes unpacked, {size} said): the file is damaged", out.len()))
+        Err(FileError::PartLength { unpacked: out.len(), said: size })
     }
 }
 
 /// Refuses a file whose numbers need `need` bytes where the memory limit here is less; `instead`: what can be done with it all the same.
-pub fn fits(need: u64, instead: &str) -> Result<(), Error> {
+pub fn fits(need: u64, instead: &str) -> Result<(), FileError> {
     match crate::resources::file_memory_limit() {
-        Some(limit) if need > limit => {
-            let (need, limit) = (need as f64 / 1e6, limit as f64 / 1e6);
-            Err(crate::fault::said::memory_file(need, limit).error(format!("the file needs about {need:.0} MB of memory, more than the {limit:.0} MB allowed here ({}, or the memory available){instead}", crate::environment::MEMORY_MB.name)))
-        }
+        Some(limit) if need > limit => Err(FileError::Memory { need_mb: need as f64 / 1e6, limit_mb: limit as f64 / 1e6, instead: instead.into() }),
         _ => Ok(()),
     }
 }
@@ -103,7 +101,7 @@ pub fn fits(need: u64, instead: &str) -> Result<(), Error> {
 /// Where the chunks (offset, stored length, raw length) and the records in them (chunk, offset, length; `none`: no record) lie: one behind the other, as
 /// every writer puts them. A file whose records share bytes is made, not damaged: each would be unpacked into a copy of its own, from a few KB to
 /// more than the memory.
-pub fn in_order(chunks: &[(u64, u32, u32)], places: &[(u32, u32, u32)], none: Option<u32>) -> Result<(), Error> {
+pub fn in_order(chunks: &[(u64, u32, u32)], places: &[(u32, u32, u32)], none: Option<u32>) -> Result<(), FileError> {
     let apart = chunks.windows(2).all(|w| w[0].0.checked_add(w[0].1.into()).is_some_and(|end| end <= w[1].0));
     let mut last = (0u32, 0u64);
     let records = places.iter().filter(|p| Some(p.0) != none).all(|&(c, at, len)| {
@@ -113,21 +111,21 @@ pub fn in_order(chunks: &[(u64, u32, u32)], places: &[(u32, u32, u32)], none: Op
     });
     match apart && records {
         true => Ok(()),
-        false => Err(crate::fault::said::file_unreadable("This file").error("the file's parts do not lie one behind the other: it is damaged")),
+        false => Err(FileError::PartsOverlap),
     }
 }
 
 /// The chunks from `from` on that are unpacked side by side: the one after the last of them. As many as keep the threads busy, fewer where the memory
 /// limit is low (they take at most a quarter of it, for the tree is there too): how much a file takes to be read is not a matter of the reader's
 /// threads. Refused only where a single chunk does not fit, by its size in the file, before it is unpacked.
-pub fn together(chunks: &[(u64, u32, u32)], from: usize, threads: usize) -> Result<usize, Error> {
+pub fn together(chunks: &[(u64, u32, u32)], from: usize, threads: usize) -> Result<usize, FileError> {
     together_in(chunks, from, 4 * threads.max(1), crate::resources::file_memory_limit().map_or(u64::MAX, |l| l / 4))
 }
 
-fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) -> Result<usize, Error> {
+fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) -> Result<usize, FileError> {
     // (Unpacked, and as numbers beside that.)
     let need = |c: &(u64, u32, u32)| 2 * u64::from(c.2);
-    let rest = chunks.get(from..).filter(|r| !r.is_empty()).ok_or("a decision points to a missing chunk")?;
+    let rest = chunks.get(from..).filter(|r| !r.is_empty()).ok_or(FileError::NoChunk)?;
     fits(need(&rest[0]), "")?;
     let mut sum = 0;
     let n = rest.iter().take(most).take_while(|c| { sum += need(c); sum <= room }).count();
@@ -199,9 +197,9 @@ fn today() -> String {
 }
 
 /// The summary of a `.theta` file of any kind.
-pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Value, Error> {
+pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Value, FileError> {
     let (_, summary) = header::Header::read(r)?;
-    serde_json::from_slice(&summary).map_err(|e| crate::fault::said::file_unreadable("This file").error(format!("the file's summary: {e}")).caused_by(e))
+    serde_json::from_slice(&summary).map_err(FileError::SummaryUnread)
 }
 
 /// A zstd frame of `raw` with its checksum: a reader finds a flipped bit by itself.
@@ -212,32 +210,31 @@ pub fn pack(raw: &[u8], level: i32) -> Result<Vec<u8>, Error> {
 }
 
 /// The directory of a `.theta` file, unpacked.
-pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, Error> {
+pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, FileError> {
     let (at, len) = header.directory;
-    let stored = read_at(r, at, len).map_err(|e| crate::fault::said::file_unreadable("This file").error(format!("the file ends early: {e}")).caused_by(e))?;
-    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or_else(|| crate::fault::said::file_unreadable("This file").error("the directory is damaged: it has no size"))?;
+    let stored = read_at(r, at, len).map_err(FileError::EndsEarly)?;
+    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or(FileError::DirectoryWithoutSize)?;
     // (Lines of play pack to a thirtieth or so. A made file of 98 KB said 4 GB, and got them where no memory limit is set.)
     if size > (64 << 20) && size / 2000 > stored.len() as u64 {
-        return Err(crate::fault::said::file_unreadable("This file").error(format!("the directory says it is {:.0} MB unpacked, from {} bytes: the file is damaged", size as f64 / 1e6, stored.len())));
+        return Err(FileError::DirectoryTooLarge { unpacked: size, packed: stored.len() });
     }
     if size <= DIRECTORY_MAX {
         // (Its lists take about as much again.)
         fits(size.saturating_mul(2), "")?;
     }
-    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| crate::fault::said::file_unreadable("This file").error(format!("the directory: {e}")).caused_by(e))
+    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| FileError::Directory(Box::new(e)))
 }
 
 /// The words of a directory (their length, a u32, first) and what follows them. As values they are many times larger than as text (a number of two letters
 /// is some seventy bytes, a list in a list more): counted first, and refused where they do not fit the memory.
-pub fn words(directory: &[u8]) -> Result<(serde_json::Value, &[u8]), Error> {
-    let damaged = |why: &str| crate::fault::said::file_unreadable("This file").error(format!("the directory is damaged: {why}"));
+pub fn words(directory: &[u8]) -> Result<(serde_json::Value, &[u8]), FileError> {
     let parts = directory.split_first_chunk::<4>().and_then(|(n, rest)| rest.split_at_checked(u32::from_le_bytes(*n) as usize));
-    let (text, rest) = parts.ok_or_else(|| damaged("it ends early"))?;
+    let (text, rest) = parts.ok_or(FileError::DirectoryEndsEarly)?;
     let bytes = as_values(text);
     if bytes > (16 << 20) {
         fits(bytes, "")?;
     }
-    Ok((serde_json::from_slice(text).map_err(|_| damaged("its words cannot be read"))?, rest))
+    Ok((serde_json::from_slice(text).map_err(FileError::DirectoryWords)?, rest))
 }
 
 /// About how much `text`, JSON, takes as values at most, while its lists grow.
@@ -404,11 +401,11 @@ mod tests {
     #[test]
     fn fewer_chunks_are_read_side_by_side_where_the_memory_is_low() {
         let chunks = [(0, 1, 100); 10];
-        let end = |from, most, room| together_in(&chunks, from, most, room);
-        assert_eq!((end(0, 256, u64::MAX), end(0, 4, u64::MAX), end(8, 4, u64::MAX)), (Ok(10), Ok(4), Ok(10)));
+        let end = |from, most, room| together_in(&chunks, from, most, room).ok();
+        assert_eq!((end(0, 256, u64::MAX), end(0, 4, u64::MAX), end(8, 4, u64::MAX)), (Some(10), Some(4), Some(10)));
         // One at least, whatever the threads.
-        assert_eq!((end(0, 256, 650), end(3, 256, 650), end(3, 256, 1)), (Ok(3), Ok(6), Ok(4)));
-        assert!(end(10, 4, u64::MAX).is_err());
+        assert_eq!((end(0, 256, 650), end(3, 256, 650), end(3, 256, 1)), (Some(3), Some(6), Some(4)));
+        assert!(end(10, 4, u64::MAX).is_none());
     }
 
     #[test]

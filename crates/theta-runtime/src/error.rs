@@ -5,25 +5,28 @@
 //! (the stable [`Code`], the field, a plain sentence, the way out); the contexts it passed through (which file, flop, player), each with
 //! its place in the program; the foreign error behind it; and where it was made. It is one box: a `Result<(), Error>` is a pointer.
 //!
-//! **Making one.** `err!("board {b}: ...")`, or `said::board(..).error(text)` where a person needs a sentence of their own. A text says WHAT was
-//! wrong, WHERE (the argument, file, player, flop), the value found and what was expected.
+//! **A topic with cases has a type of its own**: an enum whose variants hold the values of the case, each with its text beside it, that implements
+//! [`Case`] (`stored::FileError`; theta-postflop's `NoDeal`, `TreeError`, `NoNode`, `NoLine`, `LockError`, `OtherGame`; theta-play's `NotAllowed`). The
+//! signature then says what can go wrong, and a new case is one variant and one text. A function that can fail in several topics returns
+//! [`Error`], which any of them becomes by `?`; [`Error::case`] gives the case back. No enum only wraps a text, none repeats [`Code`].
+//! **An error that stands alone** is `err!("gpu_share {s}: between 0 and 1")`, or `said::gpu().error(text)` where a person needs a sentence. A
+//! text says WHAT was wrong, WHERE (the argument, file, player, flop), the value found and what was expected.
 //! **Context** is added one way, everywhere: `.context(path.display())?` on the `Result` ([`Context`]). It stands before the text with ": ", and
 //! is only written out when there is an error.
 //! **A foreign error** (io, serde, zip) becomes the cause and lends its text: `?` and `.context(..)` do that for io and JSON,
-//! [`Error::from_cause`] for any other, and `err!(..).caused_by(e)` where the text is ours.
+//! [`Error::from_cause`] for any other, and `err!(..).caused_by(e)` where the text is ours; in a variant it is the `source`.
 //! A `Deserialize` of ours gives its error to [`for_serde`], and who reads by it asks [`through_serde`] (`words` does).
-//! **A decision** asks [`Error::is`] or [`Error::fault`], never the text. A module has an enum of its own only where a caller goes on
-//! differently by it and no [`Code`] says it (`gpu_fault::DeviceError`, theta-cards' `NoBoard`); it holds an `Error` and turns into one.
+//! **A decision** is a `match` on the topic's type, or asks [`Error::is`] or [`Error::case`]; never the text.
 //!
 //! **Printing.** `{e}`: the contexts and the text, as a user reads them. [`Error::json`]: `error`, and `code`, `field`, `plain`, `fix` of the
 //! fault. `{e:?}` and [`Error::log`] (stderr, with `THETA_DEBUG`): the whole chain with file and line. The chain never goes into an answer.
 //!
-//! **Why one struct and not an enum in each crate** (thiserror's way):
-//! 1. An enum in each crate wraps those below it: one new error is a variant, a text and a conversion in every crate above.
-//! 2. Of about 2,700 places, callers decide by fewer than twenty, and nearly all of those by a `Code`: the variants would be read by nobody.
-//! 3. Contexts, causes and places would be written again in each enum; here they are written once.
-//! 4. What an enum does better, a `match` the compiler holds complete, is kept where it is needed: see "A decision".
-//! 5. A new `Code` stays one line and its sentence in `fault::said`; nothing between the source and the edge changes.
+//! **Why types by topic under one struct, and not an enum for each crate that wraps those below it** (thiserror's usual way):
+//! 1. A crate's enum names crates, not what went wrong; most of ours fail in several topics at once (a file, its tree, its deals).
+//! 2. With wrapping, a new case is a variant and a conversion in every crate above; here nothing between the source and the edge changes.
+//! 3. Contexts, causes, places and the answer's fields would be written again in each enum; here they are written once.
+//! 4. Most of about 2,700 places are one sentence nobody tells apart: a variant for each would be a list nobody reads.
+//! 5. Where cases belong together, the `match` the compiler holds complete is worth its lines: there is the topic's type.
 //!
 //! **The way across.** Crates that still answer `Result<_, String>` go through [`bridge`], and only there. It goes away with the last of them
 //! (scripts/check-repeats.sh counts what is left, `string-error`).
@@ -32,6 +35,7 @@ pub mod bridge;
 
 use crate::fault::{Code, Fault};
 use serde_json::{json, Value};
+use std::any::Any;
 use std::fmt::{self, Display};
 use std::panic::Location;
 use std::sync::Arc;
@@ -41,6 +45,14 @@ use std::sync::Arc;
 pub struct Error(Box<Inner>);
 
 type Cause = Arc<dyn std::error::Error + Send + Sync>;
+
+/// An error type of one topic (reading a file, dealing hands, a nodelock): an enum whose variants hold the values of their case, with the text of
+/// each in its `Display`. A foreign error in a variant is its `source`. `?` and `.context(..)` make an [`Error`] of it, which keeps the case
+/// ([`Error::case`]): context, printing and the answer's fields are written once, here.
+pub trait Case: std::error::Error + Any + Send + Sync {
+    /// What it means to a person; None: its text is all there is.
+    fn fault(&self) -> Option<Fault>;
+}
 type Place = &'static Location<'static>;
 
 #[derive(Clone)]
@@ -53,6 +65,7 @@ struct Inner {
     /// The first of `passed` that the text says already ([`Error::reworded`]).
     reworded: usize,
     cause: Option<Cause>,
+    case: Option<Arc<dyn Case>>,
 }
 
 /// An [`Error`] with a text made as by `format!`.
@@ -64,7 +77,7 @@ macro_rules! err {
 impl Error {
     #[track_caller]
     pub fn new(text: impl Into<String>) -> Error {
-        Error(Box::new(Inner { text: text.into(), fault: None, made: Location::caller(), passed: vec![], reworded: 0, cause: None }))
+        Error(Box::new(Inner { text: text.into(), fault: None, made: Location::caller(), passed: vec![], reworded: 0, cause: None, case: None }))
     }
 
     /// The error `cause` of another library, with its text.
@@ -123,6 +136,18 @@ impl Error {
         self.fault().is_some_and(|f| f.code == code)
     }
 
+    /// The case of the topic's own type it was made from, if it was one of `C`: for a caller that goes on by more than the code.
+    pub fn case<C: Case>(&self) -> Option<&C> {
+        let case: &dyn Any = self.0.case.as_deref()?;
+        case.downcast_ref()
+    }
+
+    /// The foreign error behind it: its own, or the one its case holds.
+    fn behind(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        let own = self.0.cause.as_deref().map(|c| c as &dyn std::error::Error);
+        own.or_else(|| self.0.case.as_deref()?.source())
+    }
+
     /// `"error"`, and the fault's fields beside it.
     pub fn json(&self) -> Value {
         let mut out = json!({});
@@ -178,7 +203,7 @@ impl fmt::Debug for Error {
             write!(f, "\n  {at}: in {context}")?;
         }
         write!(f, "\n  {}: made here: {}", self.0.made, self.0.text)?;
-        let mut cause = self.0.cause.as_deref().map(|c| c as &dyn std::error::Error);
+        let mut cause = self.behind();
         while let Some(c) = cause {
             if let Some(ours) = c.downcast_ref::<Error>() {
                 return write!(f, "\n  because: {ours:?}");
@@ -192,7 +217,17 @@ impl fmt::Debug for Error {
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.0.cause.as_deref().map(|c| c as &dyn std::error::Error)
+        self.behind()
+    }
+}
+
+impl<C: Case> From<C> for Error {
+    #[track_caller]
+    fn from(case: C) -> Error {
+        let mut e = Error::new(case.to_string());
+        e.0.fault = case.fault();
+        e.0.case = Some(Arc::new(case));
+        e.known()
     }
 }
 
@@ -345,6 +380,49 @@ mod tests {
         assert_eq!(through_serde(|| serde_json::from_str::<Pot>("true")).unwrap_err().fault(), None);
         assert_eq!(through_serde(|| serde_json::from_str::<Either>("1")).unwrap_err().fault(), None);
         assert!(matches!(through_serde(|| serde_json::from_str::<Either>("\"x\"")), Ok(Either::Word(_))));
+    }
+
+    #[derive(Debug)]
+    enum Reading {
+        Gone { path: String, why: std::io::Error },
+        Short { bytes: usize },
+    }
+
+    impl Display for Reading {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            match self {
+                Reading::Gone { path, why } => write!(f, "test 7: {path}: {why}"),
+                Reading::Short { bytes } => write!(f, "test 7: {bytes} bytes"),
+            }
+        }
+    }
+
+    impl std::error::Error for Reading {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            match self {
+                Reading::Gone { why, .. } => Some(why),
+                Reading::Short { .. } => None,
+            }
+        }
+    }
+
+    impl Case for Reading {
+        fn fault(&self) -> Option<Fault> {
+            matches!(self, Reading::Short { .. }).then(|| said::file_unreadable("a.theta"))
+        }
+    }
+
+    /// A topic's own type goes up as any other error, and whoever needs the case has it back with its values.
+    #[test]
+    fn a_topics_case_stays_in_the_error() {
+        let up = |case: Reading| -> Result<(), Error> { Err(case).context("a report") };
+        let short = up(Reading::Short { bytes: 7 }).unwrap_err();
+        assert_eq!((short.to_string().as_str(), short.is(Code::FileUnreadable)), ("a report: test 7: 7 bytes", true));
+        assert!(matches!(short.case(), Some(Reading::Short { bytes: 7 })));
+        let gone = up(Reading::Gone { path: "b".into(), why: std::io::ErrorKind::NotFound.into() }).unwrap_err();
+        assert!(gone.fault().is_none() && std::error::Error::source(&gone).unwrap().is::<std::io::Error>());
+        assert!(format!("{gone:?}").contains("because: "), "{gone:?}");
+        assert!(err!("test 7").case::<Reading>().is_none());
     }
 
     #[test]

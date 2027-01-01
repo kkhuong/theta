@@ -11,6 +11,7 @@
 
 use crate::error::Error;
 use crate::err;
+use crate::stored::FileError;
 use serde_json::{json, Map, Value};
 
 /// Entries kept of each list: the newest.
@@ -158,7 +159,7 @@ pub fn needs(meta: &Value) -> Result<(), Error> {
     };
     match list.iter().find(|n| !n.as_str().is_some_and(|n| HAS.contains(&n))) {
         None => Ok(()),
-        Some(n) => Err(crate::fault::said::file_version(Some(true)).error(format!("the file needs something this Theta does not have ({}): update Theta", reason(n.as_str().unwrap_or("?"))))),
+        Some(n) => Err(FileError::Needs(reason(n.as_str().unwrap_or("?"))).into()),
     }
 }
 
@@ -312,11 +313,11 @@ impl Notes {
     }
 
     /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.
-    pub fn may_solve_on(&self, again: &str) -> Result<(), Error> {
+    pub fn may_solve_on(&self, again: &str) -> Result<(), FileError> {
         if !self.strategy_only {
             return Ok(());
         }
-        Err(crate::fault::said::strategy_only().error(format!("this file holds the strategies only (contents \"strategy\"), without the regrets a solve goes on from: {again}")))
+        Err(FileError::StrategiesOnly { again: again.into() })
     }
 
     /// For the answer of whatever opens a file and shows its details (`file_info`): what there is.
@@ -354,11 +355,11 @@ pub fn newer_writer(meta: &Value) -> Option<String> {
 
 /// A setting `name` in a file that this Theta does not know. The file may list it under `may_be_passed_over` (its writer knows that it changes no
 /// answer; nothing is on the list today): what to say of it then. Anything else could change the answer: refused.
-pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, Error> {
+pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, FileError> {
     if meta["may_be_passed_over"].as_array().is_some_and(|l| l.iter().any(|x| x == name)) {
         return Ok(format!("the file has a setting this Theta does not know, {name}, which changes no answer: passed over"));
     }
-    Err(crate::fault::said::file_version(Some(true)).error(format!("the file has a setting this Theta does not know ({name}): a newer version made it, update Theta")))
+    Err(FileError::UnknownSetting(name.into()))
 }
 
 /// The `settings` of a file as a `T` ([`crate::words`]), and what there is to say of them: `typed`, their part with what the user typed, may have names
@@ -384,7 +385,7 @@ pub fn settings<T: serde::de::DeserializeOwned + serde::Serialize>(settings: &Va
             }
             // (Inside another setting: nothing there can be passed over.)
             Some(k) => {
-                let newer = unknown_setting(&Value::Null, &k).unwrap_err();
+                let newer = Error::from(FileError::UnknownSetting(k));
                 return Err(newer.reworded(|newer| format!("settings.{e}. {newer}")).caused_by(e));
             }
             None => return Err(e.reworded(|e| format!("settings.{e}"))),

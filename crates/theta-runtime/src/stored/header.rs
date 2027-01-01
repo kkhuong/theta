@@ -11,7 +11,7 @@
 //! Little-endian. The zeros are for what comes: a reader that finds anything else there does not know the file. Every zstd frame has its own checksum.
 
 use crate::error::{Context, Error};
-use super::{read_at, unpack, SUMMARY_MAX};
+use super::{read_at, unpack, FileError, SUMMARY_MAX};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -70,11 +70,6 @@ pub struct Header {
     remarks: (u64, u32),
 }
 
-#[track_caller]
-fn damaged(why: &str) -> Error {
-    crate::fault::said::file_unreadable("This file").error(why)
-}
-
 impl Header {
     fn bytes(&self, summary: &[u8]) -> [u8; LEN] {
         let mut b = [0; LEN];
@@ -92,38 +87,38 @@ impl Header {
     }
 
     /// The header and the summary behind it, both whole.
-    pub fn read<R: Read + Seek>(r: &mut R) -> Result<(Header, Vec<u8>), Error> {
-        let early = |e: std::io::Error| damaged(&format!("the file ends early: {e}")).caused_by(e);
+    pub fn read<R: Read + Seek>(r: &mut R) -> Result<(Header, Vec<u8>), FileError> {
+        let early = FileError::EndsEarly;
         let start = read_at(r, 0, 12).map_err(early)?;
         if &start[..8] != MAGIC {
-            return Err(damaged("not a .theta file"));
+            return Err(FileError::NotTheta);
         }
         match u16::from_le_bytes([start[8], start[9]]) {
             VERSION => {}
             // (A flipped bit in the version is damage, not another day's file: with ours in its place the checksum fits.)
-            _ if with_our_version(r) => return Err(damaged("the start of the file is damaged (its version)")),
-            v if v > VERSION => return Err(crate::fault::said::file_version(Some(true)).error(format!("a .theta file of a newer version ({v}; this Theta reads version {VERSION}): update Theta"))),
-            _ => return Err(crate::fault::said::file_version(Some(false)).error("saved by a Theta from before the first release: solve the spot again")),
+            _ if with_our_version(r) => return Err(FileError::VersionDamaged),
+            version if version > VERSION => return Err(FileError::Newer { version }),
+            _ => return Err(FileError::BeforeTheFirstRelease),
         }
         let b = read_at(r, 0, LEN as u64).map_err(early)?;
         let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
         let short = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
         let h = Header { kind: u16::from_le_bytes([b[10], b[11]]), summary: short(12), directory: (word(16), word(24)), remarks: (word(32), short(40)) };
         if u64::from(h.summary) > SUMMARY_MAX {
-            return Err(damaged("the file's summary is damaged"));
+            return Err(FileError::SummaryLength(h.summary));
         }
         let summary = read_at(r, LEN as u64, h.summary.into()).map_err(early)?;
         if short(60) != checksum(&b, &summary) {
-            return Err(damaged("the start of the file is damaged (its checksum does not fit)"));
+            return Err(FileError::StartDamaged);
         }
         if b[44..60].iter().any(|x| *x != 0) {
-            return Err(crate::fault::said::file_version(Some(true)).error("the file has something this Theta does not know: update Theta"));
+            return Err(FileError::SomethingNew);
         }
         Ok((h, summary))
     }
 
     /// Refuses a file of another kind than `want`, with what it is and where it opens.
-    pub fn expect(&self, want: u16) -> Result<(), Error> {
+    pub fn expect(&self, want: u16) -> Result<(), FileError> {
         let name = |k: u16| match k {
             PREFLOP => Some(("a hand solved from preflop", Some("Preflop"))),
             TWO_PLAYERS => Some(("a postflop spot with two players", Some("Postflop"))),
@@ -134,10 +129,10 @@ impl Header {
         if self.kind == want {
             return Ok(());
         }
-        let Some((what, page)) = name(self.kind) else {
-            return Err(crate::fault::said::file_version(Some(true)).error("a kind of file this Theta does not know: update Theta"));
+        let Some((is, page)) = name(self.kind) else {
+            return Err(FileError::UnknownKind(self.kind));
         };
-        Err(crate::fault::said::file_kind(what, page).error(format!("a .theta file of {what}, not of {}", name(want).map_or("this kind", |n| n.0))))
+        Err(FileError::OtherKind { is, page, want: name(want).map_or("this kind", |n| n.0) })
     }
 
     /// The user's remarks. Damaged ones do not close the file: none, and why.
@@ -146,7 +141,7 @@ impl Header {
             return Ok(Remarks::default());
         }
         let frame = (u64::from(self.remarks.1) <= REMARKS_MAX).then(|| read_at(r, self.remarks.0, self.remarks.1.into()).ok()).flatten();
-        frame.and_then(|f| Remarks::unpack(&f)).ok_or_else(|| damaged("the notes in the file are damaged and cannot be read; the solve is not touched by it"))
+        frame.and_then(|f| Remarks::unpack(&f)).ok_or_else(|| FileError::NotesDamaged.into())
     }
 }
 
