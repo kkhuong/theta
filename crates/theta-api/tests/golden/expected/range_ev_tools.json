@@ -268,7 +268,7 @@
     },
     {
       "op": "ev_graph",
-      "error": "ev: 2 values, expected one per hand class (169)"
+      "error": "ev must have at least 169 entries, not 2"
     }
   ]
 }

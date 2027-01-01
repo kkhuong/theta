@@ -212,7 +212,7 @@ async function autosaveRun(run) {
   const { autosave } = await import('./files.js');
   const path = await autosave({
     kind: 'preflop', name: run.spot.name || 'Hand', path: run.autosaved || null,
-    write: (p) => live.save(run.session, { path: p }),
+    write: (p) => live.save(run.session, { path: p, overwrite: true }),
   });
   if (!path || run !== current) return;
   run.autosaved = path;
@@ -542,21 +542,21 @@ const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] || '').toLowerCase();
 
 /**
  * Writes the hand to `path` (an enumerated one: a .theta): theta's format for .theta (or no extension), HRC's for
- * .hrcz. `precision` "strategy16" (a .theta only) keeps the average strategies in 16 bits.
+ * .hrcz. `overwrite`: a file that is there is replaced without a question. `precision` "strategy16" (a .theta only) keeps the average strategies in 16 bits.
  */
-export async function saveHand(path, { precision = null } = {}) {
+export async function saveHand(path, { precision = null, overwrite = false } = {}) {
   const run = current;
   const small = precision === 'strategy16';
   if (!run?.session && run?.file) {
     // Shown from its file and not changed: the file is the hand, copied or converted.
     if (path === run.file) return;
-    if (extOf(path) === extOf(run.file) && !small) await call('duplicate_hand', { path: run.file, to: path, overwrite: true });
-    else await call('convert', { input: run.file, output: path, ...(small ? { precision } : {}) });
+    if (extOf(path) === extOf(run.file) && !small) await call('duplicate_hand', { path: run.file, to: path, overwrite });
+    else await call('convert', { input: run.file, output: path, overwrite, ...(small ? { precision } : {}) });
     run.spot.file = path;
     return;
   }
   if (!run?.session) throw new Error('Nothing to save.');
-  await live.save(run.session, { path, ...(small ? { precision } : {}) });
+  await live.save(run.session, { path, overwrite, ...(small ? { precision } : {}) });
   run.spot.file = path;
   run.saved = true;
 }

@@ -89,10 +89,32 @@ export interface JobStatus<Name extends Operation = Operation> extends Partial<R
   job: number;
   operation: string;
   state: 'running' | 'done' | 'failed';
+  /** Told to stop, and still at work. */
+  stopping: boolean;
   progress: Progress | null;
   /** Once it is done. */
   result?: Answers[Name];
   text?: string;
+}
+
+/** A line of `GET /api/jobs`: what works or waits to, whoever keeps it. */
+export interface Work {
+  kind: 'job' | 'live' | 'report';
+  id: number | string;
+  operation: string;
+  state: 'waiting' | 'running' | 'idle' | 'done' | 'failed';
+  stopping: boolean;
+  /** ms since 1970; null: it waits. */
+  started: number | null;
+  /** Somebody waits for its answer, and it ends when they go. */
+  caller_waits: boolean;
+  progress: Progress | null;
+}
+
+/** What a job or a live hand was asked: `GET /api/jobs/<id>/arguments`, `GET /api/live/<id>/arguments`. */
+export interface Question {
+  operation: string;
+  arguments: Record<string, unknown>;
 }
 
 export interface LiveStatus extends Partial<Omit<Refusal, 'error'>> {

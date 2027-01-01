@@ -1527,7 +1527,7 @@ export function postflopPage() {
   async function saveTree() {
     if (!handle) { toast('Solve or open a spot first.'); return; }
     const write = async (target) => {
-      const r = await run('postflop_save', { handle, save: target.path, ...(target.precision ? { precision: target.precision } : {}) });
+      const r = await run('postflop_save', { handle, save: target.path, overwrite: target.overwrite, ...(target.precision ? { precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
@@ -1704,7 +1704,7 @@ export function postflopPage() {
     const h0 = handle;
     if (!h0 || !desktop.isDesktop()) return;
     const board = String(solveInfo?.board || f.board || '').replace(/\s+/g, '');
-    const p = await autosave({ kind: 'postflop', name: `Postflop ${board}`.trim(), path: treeAuto, write: (path) => run('postflop_save', { handle: h0, save: path }) });
+    const p = await autosave({ kind: 'postflop', name: `Postflop ${board}`.trim(), path: treeAuto, write: (path) => run('postflop_save', { handle: h0, save: path, overwrite: true }) });
     if (!p || handle !== h0) return;
     treeAuto = p;
     if (!treeFile) treeFile = p;
@@ -1715,7 +1715,7 @@ export function postflopPage() {
     if (!handle || job) { await saveTree(); return; }
     if (!treeFile) { await saveTree(); return; }
     try {
-      await run('postflop_save', { handle, save: treeFile });
+      await run('postflop_save', { handle, save: treeFile, overwrite: true });
       recent.add({ path: treeFile, kind: 'postflop', format: 'theta' });
       markTree(false);
       toast(`Saved ${treeFile}`);

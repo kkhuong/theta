@@ -148,7 +148,7 @@ export function requestOf(form) {
   // Under tournament payouts the solver runs every iteration: its accuracy is not a share of the pot.
   if (acc > 0 && !equity) args.target_exploitability = acc;
   if (f.threads > 0) args.threads = Math.round(f.threads);
-  if (rake) args.rake = rake;
+  if (rake) args.rake = { fraction: rake.fraction, cap: rake.cap ?? undefined };
   if (caps) args.caps = caps;
   if (equity) {
     args.equity = equity;

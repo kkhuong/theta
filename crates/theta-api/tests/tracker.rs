@@ -18,8 +18,10 @@ fn tracker_import_matches_hrc() {
         let hand = |(hand, dates): (&Value, &Value)| {
             let t = &hand["tournament"];
             let stacks: Vec<i64> = hand["players"].as_array().unwrap().iter().map(|p| (p["stack"].as_f64().unwrap() * 100.0).round() as i64).collect();
+            // (Winamax: table, hand of the table, time. HRC keeps the time, which hands of two tables can share.)
+            let id = hand["id"].as_str().map(|id| if hand["site"] == "winamax" { id.rsplit('-').next().unwrap_or(id) } else { id });
             json!({
-                "id": hand["id"], "date": dates["date"], "stacks": stacks, "hero": hand["hero"].as_i64().unwrap_or(-1),
+                "id": id, "date": dates["date"], "stacks": stacks, "hero": hand["hero"].as_i64().unwrap_or(-1),
                 "tournament": {"id": t["id"], "first": dates["first"], "last": dates["last"], "buyIn": t["buy_in"], "fee": t["fee"], "runners": t["entrants"]},
             })
         };

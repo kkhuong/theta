@@ -166,13 +166,20 @@ pub fn nothing_read(text: &str) -> Error {
     theta_runtime::fault::said::no_hands(crate::cash_hands(text) > 0).error("no hand could be read from the text")
 }
 
+/// The largest file of hands read at once: reading one takes three times its size in memory.
+const LARGEST: u64 = 512 << 20;
+
 /// The hand-history text of a request: `text` itself, or the contents of the file `path`.
 pub fn source(text: Option<String>, path: Option<&str>) -> Result<String, String> {
     match (text, path) {
         (Some(text), None) => Ok(text),
         (None, Some(path)) => {
-            let bytes =
-                std::fs::read(path).map_err(|e| format!("path: cannot read {path}: {e}"))?;
+            let unreadable = |e: std::io::Error| format!("path: cannot read {path}: {e}");
+            let size = std::fs::metadata(path).map_err(unreadable)?.len();
+            if size > LARGEST {
+                return Err(format!("path: {path} has {} MB; at most {} MB of hands are read at once: split the file", size >> 20, LARGEST >> 20));
+            }
+            let bytes = std::fs::read(path).map_err(unreadable)?;
             // Hand histories of some sites are Latin-1 (player names); every byte is a character there.
             Ok(String::from_utf8(bytes)
                 .unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect()))

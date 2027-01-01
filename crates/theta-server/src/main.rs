@@ -32,6 +32,7 @@ HTTP API:
   GET  /api/operations             operations and the JSON schema of their arguments
   POST /api/<operation>            JSON arguments in, {\"result\": .., \"text\": ..} or {\"error\": ..} out
   POST /api/jobs/<operation>       the same in the background: {\"job\": n}; GET /api/jobs/<n>, POST /api/jobs/<n>/cancel
+  GET  /api/jobs                   what runs: every job, and every operation somebody waits for the answer of
   POST /api/live                   a hand kept in memory: {\"session\": id}; GET /api/live/<id>, POST /api/live/<id>/steps
                                    (enumerated) or /run and /save (Monte Carlo), /result, /cancel, DELETE /api/live/<id>.
                                    At most THETA_LIVE_SESSIONS (8) are kept, each for THETA_LIVE_IDLE_SECONDS (3600) after
@@ -192,6 +193,8 @@ fn http(
         },
     )
     .context(format_args!("cannot listen on {addr}"))?;
+    // The reports that waited when the server ended go on.
+    theta_api::resume();
     // Restarted by an update only where the update's build replaces this program (else the banner asks for it).
     let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from);
     let rebuilt = |exe: &std::path::PathBuf| {

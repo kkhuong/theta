@@ -11,7 +11,7 @@ pub fn no_number(text: &str) -> String {
 
 /// The number as it is written here: a comma before every three digits stands between thousands, as in American amounts, and is left out; any other one
 /// comma was meant as the decimal point.
-fn how_to_write(text: &str) -> Option<String> {
+pub fn how_to_write(text: &str) -> Option<String> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let (whole, part) = text.split_once('.').map_or((text, None), |(whole, part)| (whole, Some(part)));
     if part.is_some_and(|p| !digits(p)) {

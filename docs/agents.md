@@ -109,7 +109,9 @@ What to know about the tools:
 | `GET /api/operations/<name>`, `GET /api/operations/<name>.<argument>` | one operation or one argument: `{"result": {name, schema}, "text": ".."}`, as `theta ops <name>` |
 | `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
+| `GET /api/jobs` | what runs or waits: `{"jobs": [..]}`, newest first, each `kind` (`job`, `live`, `report`), `id`, `operation`, `state` (`waiting`, `running`, `idle`, `done`, `failed`), `stopping`, `started` (ms since 1970), `progress` and `caller_waits` (a plain `POST /api/<operation>`: it ends by itself when its caller goes away) |
+| `GET /api/jobs/<n>/arguments`, `GET /api/live/<id>/arguments` | `{"operation", "arguments"}`: what it was asked |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `stopping` (it was told to stop and has not yet), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
@@ -256,7 +258,7 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 
 ```json
 {"seats": ["BTN", "SB", "BB"],
- "start_equity": [37.795, 35.307, 26.898], "ev": [38.216, 35.333, 26.451],
+ "start_equity": [37.795, 35.307, 26.898], "ev": [38.211, 35.332, 26.457],
  "exploitability": [2.5e-06, 3.9e-06, 4.3e-06], "iterations": 300,
  "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BTN",
             "actions": [{"action": "F", "frequency": 0.638, "range": "K8o-K2o, Q5s-Q2s, .."},

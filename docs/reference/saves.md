@@ -181,7 +181,7 @@ draws and is not in `theta-api/tests/seeds_sources.txt`.
 
 | What draws | In the file | Going on from it |
 |---|---|---|
-| Monte Carlo before the flop | `settings.method`: `seed` (the call's) and `updates` (of all decisions; each one's own count is in single precision) | every call starts a generator from the seed mixed with the updates, in an open session too: a file deals what the session's next call would have dealt, never the same hands again. A call's `seed` or `rng_state` wins for that call; the hand keeps its own. Several steps of one call on one thread draw from one generator: closing between them deals other hands. On several threads the hands depend on how the threads share them |
+| Monte Carlo before the flop | `settings.method`: `seed` (the call's) and `updates` (of all decisions; each one's own count is in single precision) | every call starts a generator from the seed mixed with the updates, in an open session too, and keeps it for all of its deals, in however many parts they are dealt: a file deals what the session's next call would have dealt, never the same hands again. A call's `seed` or `rng_state` wins for that call; the hand keeps its own. Several steps of one call on one thread draw from one generator: closing between them deals other hands. On several threads the hands depend on how the threads share them |
 | Monte Carlo below one decision | the same (`solve_branch`, `add_branch`) | the same; on several threads mixed with that decision's own count |
 | Monte Carlo on the GPU | the same | the same generator of keys, from the same mix (by the code, not compared here) |
 | rounds of a realization or a leaf net | nothing: such a hand is not dealt on | refused; from the start it is a new solve with the call's seed |

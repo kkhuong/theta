@@ -1,7 +1,7 @@
 // theta app: small DOM helpers, number formats, toasts, a dialog, jobs with progress.
 // Plain ES module, no dependencies outside web/.
 
-import { jobs } from './api.js';
+import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
 import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
 import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
@@ -432,6 +432,10 @@ export function dialog({ title, body, buttons = CLOSE, width = 520, tall = false
   });
 }
 
+/** The one question before a file is replaced. `there`: what is there ("a.theta exists already."). @param {string} there @param {string} [no] the button that leaves it */
+export const askToReplace = async (there, no = 'Cancel') => !!await dialog({ title: 'Replace the file?', body: h('p', null, `${there} Replacing it cannot be undone.`), buttons: [[no, null], ['Replace', true, 'danger']] });
+askBeforeReplacing(askToReplace);
+
 // A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (the owner, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
 // Escape from closing it (a run in progress) stays open. Only a press and a release both outside the dialog's box
@@ -517,8 +521,8 @@ export function runJob(op, args, onProgress) {
   let started = null;
   let cancelled = false;
   /** @returns {Promise<Answers[Name]>} */
-  const work = async () => {
-    const id = await jobs.start(op, args);
+  const work = async (/** @type {Arguments[Name]} */ asked) => {
+    const id = await jobs.start(op, asked);
     started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
@@ -532,7 +536,7 @@ export function runJob(op, args, onProgress) {
     }
   };
   return {
-    promise: work(),
+    promise: askingToReplace(args, work),
     cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
   };

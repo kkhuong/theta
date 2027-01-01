@@ -763,7 +763,9 @@ back, with the same numbers, the next time their handle is used.
   `results/2way_bunching_baseline_2026-12-24`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
 
-**Read any node** (`postflop_node`): by action line or Pio path.
+**Read any node** (`postflop_node`): by action line or Pio path. (A solved spot is open in the program that solved it. The examples here and below that
+name one, `pf1`, are for a running server: `POST /api/<operation>` with the same arguments, `"handle": "pf1"` given to the solve. On the command line
+each `theta call` is a program of its own: give the solve a `save` and the next call its `file`, or use `theta postflop`.)
 
     theta --json call postflop_node '{"handle":"pf1","line":"check, bet 50, call, Ah"}'
     theta postflop node turn.theta --line "x, x, Ah, bet 75"
@@ -976,7 +978,7 @@ at the node, before and after):
   Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
-`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
+`crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-study/src/spots/leak.rs`): "what if this player
 over-folds by 5, 10, 20 points?", the node-locking method of the coaching notes (`../poker-coach/tools/NODELOCK.md`) in
 one call:
 
@@ -2855,7 +2857,7 @@ reason). Results and the first baseline: `results/quality_suite_2026-12-22/`.
 ## 16. Versions and updates
 
     theta version                    # the version this program was built from
-    theta update                     # check for a newer release; `theta update --help` to install it
+    theta update check               # check for a newer release; `theta update --help` to install it
 
 Releases are published from the public repository; an installed copy updates itself with `git pull` and a rebuild.
 Reference: [updates](reference/updates.md).

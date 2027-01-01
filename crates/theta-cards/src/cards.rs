@@ -303,6 +303,11 @@ pub fn parse_board(s: &str) -> Result<Vec<Card>, NoBoard> {
     Ok(out)
 }
 
+/// A board as Theta writes it, in a file and everywhere else: `Kh7d2c`, however it was typed. (What is no board stays as it is.)
+pub fn board_as_written(typed: &str) -> String {
+    parse_board(typed).map_or_else(|_| typed.into(), |cards| board_str(&cards))
+}
+
 pub fn board_str(b: &[Card]) -> String {
     b.iter().map(|&c| card_str(c)).collect()
 }
