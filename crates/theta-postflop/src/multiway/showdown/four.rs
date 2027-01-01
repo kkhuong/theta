@@ -41,7 +41,10 @@ impl Passes {
     fn of(passes: &[Pass]) -> Passes {
         let mut all = [Pass::default(); SETS];
         all[..passes.len()].copy_from_slice(passes);
-        Passes { all, n: passes.len() }
+        Passes {
+            all,
+            n: passes.len(),
+        }
     }
 
     fn iter(&self) -> impl Iterator<Item = &Pass> {
@@ -52,25 +55,43 @@ impl Passes {
     /// `share[S] = sum over the passes of weight x product over S of tie[i]`.
     fn new(share: &[f64; SETS], tied: Set) -> Passes {
         let passes = match tied.count_ones() {
-            0 => Some(Passes::of(&[Pass { weight: share[0], tie: [0.0; OPPONENTS] }])),
+            0 => Some(Passes::of(&[Pass {
+                weight: share[0],
+                tie: [0.0; OPPONENTS],
+            }])),
             1 => Passes::one_tie(share, tied),
             2 => Passes::two_ties(share, tied),
             _ => Passes::three_ties(share),
         };
         let size = share.iter().fold(0f64, |m, x| m.max(x.abs()));
-        passes.filter(|p| p.give(share, tied, 1e-14 * size)).unwrap_or_else(|| Passes::by_set(share, tied))
+        passes
+            .filter(|p| p.give(share, tied, 1e-14 * size))
+            .unwrap_or_else(|| Passes::by_set(share, tied))
     }
 
     /// Whether these passes give `share`, to `within` (never where a weight is not a number).
     fn give(&self, share: &[f64; SETS], tied: Set, within: f64) -> bool {
-        let of = |s: Set| self.iter().map(|p| (0..OPPONENTS).filter(|&i| has(s, i)).fold(p.weight, |w, i| w * p.tie[i])).sum::<f64>();
-        (0..SETS).filter(|s| s & !tied == 0).all(|s| (of(s) - share[s]).abs() <= within)
+        let of = |s: Set| {
+            self.iter()
+                .map(|p| {
+                    (0..OPPONENTS)
+                        .filter(|&i| has(s, i))
+                        .fold(p.weight, |w, i| w * p.tie[i])
+                })
+                .sum::<f64>()
+        };
+        (0..SETS)
+            .filter(|s| s & !tied == 0)
+            .all(|s| (of(s) - share[s]).abs() <= within)
     }
 
     fn one_tie(share: &[f64; SETS], tied: Set) -> Option<Passes> {
         let mut tie = [0.0; OPPONENTS];
         tie[tied.trailing_zeros() as usize] = share[tied] / share[0];
-        Some(Passes::of(&[Pass { weight: share[0], tie }]))
+        Some(Passes::of(&[Pass {
+            weight: share[0],
+            tie,
+        }]))
     }
 
     /// The 2 x 2 table of the shares less a constant table that leaves it rank one: that constant is a pass in which
@@ -83,7 +104,16 @@ impl Passes {
         let mut tie = [0.0; OPPONENTS];
         tie[i] = (a - full) / (none - full);
         tie[other.trailing_zeros() as usize] = (b - full) / (none - full);
-        Some(Passes::of(&[Pass { weight: none - full, tie }, Pass { weight: full, tie: [1.0; OPPONENTS] }]))
+        Some(Passes::of(&[
+            Pass {
+                weight: none - full,
+                tie,
+            },
+            Pass {
+                weight: full,
+                tie: [1.0; OPPONENTS],
+            },
+        ]))
     }
 
     /// The 2 x 2 x 2 table of the shares as the sum of two of rank one: with `G0` and `G1` its halves (the third opponent
@@ -99,10 +129,16 @@ impl Passes {
         let t = [(b - root) / (2.0 * a), (b + root) / (2.0 * a)];
         let pass = |t: f64, other: f64| {
             let m = g(other);
-            Pass { weight: m[0] / (t - other), tie: [m[1] / m[0], m[2] / m[0], t] }
+            Pass {
+                weight: m[0] / (t - other),
+                tie: [m[1] / m[0], m[2] / m[0], t],
+            }
         };
         let passes = [pass(t[0], t[1]), pass(t[1], t[0])];
-        passes.iter().all(|p| p.weight.is_finite()).then(|| Passes::of(&passes))
+        passes
+            .iter()
+            .all(|p| p.weight.is_finite())
+            .then(|| Passes::of(&passes))
     }
 
     /// Any rule: a pass for each set C of tied opponents, whose ties count in full and the others' not at all, with the
@@ -110,9 +146,21 @@ impl Passes {
     fn by_set(share: &[f64; SETS], tied: Set) -> Passes {
         let mut passes = Passes::of(&[]);
         for c in (0..SETS).filter(|c| c & !tied == 0) {
-            let sign = |s: Set| if (s & !c).count_ones() % 2 == 0 { 1.0 } else { -1.0 };
-            let weight = (0..SETS).filter(|s| s & !tied == 0 && s & c == c).map(|s| sign(s) * share[s]).sum();
-            passes.all[passes.n] = Pass { weight, tie: std::array::from_fn(|i| if has(c, i) { 1.0 } else { 0.0 }) };
+            let sign = |s: Set| {
+                if (s & !c).count_ones() % 2 == 0 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            };
+            let weight = (0..SETS)
+                .filter(|s| s & !tied == 0 && s & c == c)
+                .map(|s| sign(s) * share[s])
+                .sum();
+            passes.all[passes.n] = Pass {
+                weight,
+                tie: std::array::from_fn(|i| if has(c, i) { 1.0 } else { 0.0 }),
+            };
             passes.n += 1;
         }
         passes
@@ -140,13 +188,21 @@ fn prizes(u: &ByClass) -> (f64, Vec<Prize>) {
             (0..SETS)
                 .filter(|s| s & !against == 0)
                 .map(|s| {
-                    let class = std::array::from_fn(|i| if !has(s, i) { 2 } else { has(tie, i) as usize });
-                    if (against & !s).count_ones() % 2 == 0 { cell(class) } else { -cell(class) }
+                    let class =
+                        std::array::from_fn(|i| if !has(s, i) { 2 } else { has(tie, i) as usize });
+                    if (against & !s).count_ones() % 2 == 0 {
+                        cell(class)
+                    } else {
+                        -cell(class)
+                    }
                 })
                 .sum()
         });
         if share.iter().any(|&x| x != 0.0) {
-            out.push(Prize { against, passes: std::array::from_fn(|tied| Passes::new(&share, tied & against)) });
+            out.push(Prize {
+                against,
+                passes: std::array::from_fn(|tied| Passes::new(&share, tied & against)),
+            });
         }
     }
     (cell([2; OPPONENTS]), out)
@@ -179,16 +235,33 @@ impl Terminal<'_> {
         SWEEP.with_borrow_mut(|buffers| self.sweep_four_in(buffers, u, emit));
     }
 
-    fn sweep_four_in(&self, Sweep { triples, held, mine, total }: &mut Sweep, u: &ByClass, emit: impl FnMut(usize, f64)) {
+    fn sweep_four_in(
+        &self,
+        Sweep {
+            triples,
+            held,
+            mine,
+            total,
+        }: &mut Sweep,
+        u: &ByClass,
+        emit: impl FnMut(usize, f64),
+    ) {
         let cards = combo_cards_table();
         let hands = &self.hands[self.trav];
         let strength = |h: u32| self.strength[hands[h as usize] as usize];
         for (held, &p) in held.iter_mut().zip(self.opponents().iter()) {
             held.clear();
             self.each_by_strength(p, |h| {
-                let (c, reach) = (self.hands[p][h as usize] as usize, self.reach[p][h as usize] as f64);
+                let (c, reach) = (
+                    self.hands[p][h as usize] as usize,
+                    self.reach[p][h as usize] as f64,
+                );
                 if reach != 0.0 {
-                    held.push(Held { cards: cards[c], strength: self.strength[c], reach });
+                    held.push(Held {
+                        cards: cards[c],
+                        strength: self.strength[c],
+                        reach,
+                    });
                 }
             });
         }
@@ -199,20 +272,37 @@ impl Terminal<'_> {
 
         let (base, prizes) = prizes(u);
         // `base` is for every deal: the last sweep ends with all of them in.
-        let last = Prize { against: 0, passes: [Passes::of(&[]); SETS] };
-        let sweeps = if prizes.is_empty() { std::slice::from_ref(&last) } else { &prizes[..] };
+        let last = Prize {
+            against: 0,
+            passes: [Passes::of(&[]); SETS],
+        };
+        let sweeps = if prizes.is_empty() {
+            std::slice::from_ref(&last)
+        } else {
+            &prizes[..]
+        };
         for (at, prize) in sweeps.iter().enumerate() {
-            triples.start(std::array::from_fn(|i| (!has(prize.against, i)).then(|| held[i].iter().map(|h| (h.cards, h.reach)))));
+            triples.start(std::array::from_fn(|i| {
+                (!has(prize.against, i)).then(|| held[i].iter().map(|h| (h.cards, h.reach)))
+            }));
             // By opponent: the hands still to come.
-            let mut rest: [&[Held]; OPPONENTS] = std::array::from_fn(|i| if has(prize.against, i) { &held[i][..] } else { &[] });
+            let mut rest: [&[Held]; OPPONENTS] = std::array::from_fn(|i| {
+                if has(prize.against, i) {
+                    &held[i][..]
+                } else {
+                    &[]
+                }
+            });
             for group in mine.chunk_by(|&a, &b| strength(a) == strength(b)) {
                 let s = strength(group[0]);
                 let mut ties: [&[Held]; OPPONENTS] = [&[]; OPPONENTS];
                 let mut tied = 0;
                 for i in 0..OPPONENTS {
-                    let (weaker, from) = rest[i].split_at(rest[i].iter().take_while(|h| h.strength < s).count());
+                    let (weaker, from) =
+                        rest[i].split_at(rest[i].iter().take_while(|h| h.strength < s).count());
                     weaker.iter().for_each(|h| triples.add(i, h.cards, h.reach));
-                    (ties[i], rest[i]) = from.split_at(from.iter().take_while(|h| h.strength == s).count());
+                    (ties[i], rest[i]) =
+                        from.split_at(from.iter().take_while(|h| h.strength == s).count());
                     tied |= Set::from(!ties[i].is_empty()) << i;
                 }
                 // The part of the tied hands' reach that is in.
@@ -220,7 +310,9 @@ impl Terminal<'_> {
                 let mut count_ties = |triples: &mut Triples, to: [f64; OPPONENTS]| {
                     for (i, (part, to)) in part.iter_mut().zip(to).enumerate() {
                         if *part != to {
-                            ties[i].iter().for_each(|h| triples.add(i, h.cards, (to - *part) * h.reach));
+                            ties[i]
+                                .iter()
+                                .for_each(|h| triples.add(i, h.cards, (to - *part) * h.reach));
                             *part = to;
                         }
                     }
@@ -231,7 +323,8 @@ impl Terminal<'_> {
                         continue;
                     }
                     for &h in group {
-                        total[h as usize] += pass.weight * triples.beside(cards[hands[h as usize] as usize]);
+                        total[h as usize] +=
+                            pass.weight * triples.beside(cards[hands[h as usize] as usize]);
                     }
                 }
                 count_ties(triples, [1.0; OPPONENTS]);
@@ -250,7 +343,12 @@ impl Terminal<'_> {
 
     /// The values, with what is noise next to the terminal's scale as exactly 0 (`SNAP`).
     pub(super) fn emit_snapped(&self, total: &[f64], mut emit: impl FnMut(usize, f64)) {
-        let size = self.table.iter().skip(self.trav).step_by(self.n()).fold(0f64, |m, x| m.max(x.abs() as f64));
+        let size = self
+            .table
+            .iter()
+            .skip(self.trav)
+            .step_by(self.n())
+            .fold(0f64, |m, x| m.max(x.abs() as f64));
         let mass = |p: &usize| self.reach[*p].iter().map(|&x| x as f64).sum::<f64>();
         let within = SNAP * size * self.opponents().iter().map(mass).product::<f64>();
         for (h, &v) in total.iter().enumerate() {

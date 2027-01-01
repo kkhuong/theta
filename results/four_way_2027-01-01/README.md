@@ -12,11 +12,12 @@ on the river; flops check or all-in on the flop only. ICM: stacks 20 / 35 / 50 /
 
 | Spot | Iterations | Threads | Before | After | |
 |---|---|---|---|---|---|
-| River, wide, chips | 2 | 4 | 8.29 s (3 runs) | 0.090 s | 93x |
+| River, wide, chips | 2 | 4 | 8.29 s (3 runs) | 0.074 s | 113x |
+| River, wide, chips | 2 | 1 | 33.0 s (1 run) | 0.255 s | 129x |
 | River, narrow, chips | 50 | 1 | 1.51 s | 0.567 s | 2.7x |
-| River, narrow, chips | 50 | 4 | 0.597 s | 0.171 s | 3.5x |
-| River, narrow, ICM | 1 | 4 | 4.82 s | 0.013 s (50 iterations: 0.663 s) | about 360x |
-| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.419 s | 7.0x |
+| River, narrow, chips | 50 | 4 | 0.597 s | 0.175 s | 3.4x |
+| River, narrow, ICM | 1 | 4 | 4.82 s | 0.014 s (50 iterations: 0.676 s) | about 350x |
+| Turn, narrow, chips | 2 | 4 | 2.93 s | 0.426 s | 6.9x |
 | Flop, narrow, chips | 1 | 4 | 8.42 s | 1.35 s | 6.2x |
 
 The largest gain of a player after these iterations is the same before and after to every digit printed: the same answers.
@@ -26,9 +27,9 @@ The largest gain of a player after these iterations is the same before and after
 | Spot | Iterations | Threads | Time | Largest gain |
 |---|---|---|---|---|
 | River, wide, chips | 50 | 1 | 4.54 s | 0.90 % of the pot |
-| River, wide, chips | 50 | 4 | 1.21 s | 0.90 % |
-| River, narrow, chips | 50 | 4 | 0.171 s | 0.99 % |
-| River, wide, ICM | 10 | 4 | 3.94 s | (prize money, not converged) |
+| River, wide, chips | 50 | 4 | 1.22 s | 0.90 % |
+| River, narrow, chips | 50 | 4 | 0.175 s | 0.99 % |
+| River, wide, ICM | 10 | 4 | 4.03 s | (prize money, not converged) |
 | Turn, wide, chips | 2 | 4 | 3.90 s | not converged |
 | Turn, narrow, chips | 20 | 4 | 5.56 s | 6.1 % |
 | Turn, narrow, ICM | 5 | 4 | 3.01 s | not converged |
@@ -39,7 +40,7 @@ another session and another spot; they cannot be set beside these numbers.
 
 ## Cores
 
-A river uses them: 1 to 4 threads is 3.8x with wide ranges, 3.3x with narrow ones, 3.6x under ICM. The walk shares a street's bets since before; what it
+A river uses them: 1 to 4 threads is 3.7x with wide ranges, 3.2x with narrow ones, 3.5x under ICM. The walk shares a street's bets since before; what it
 thinks a four-player showdown costs was too little for narrow ranges, and was set anew.
 
 ## Where the time goes now

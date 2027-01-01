@@ -522,7 +522,7 @@ compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`r
 - ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
   plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
 - 4-way: a turn tree costs ~45x a river. Under ICM and bounties the time grows with the square of the ranges: a river with
-  350-560 combos a player takes about 14x as long as for chips, one with 50 about 5x (`results/four_way_2027-01-01`). On the CPU only.
+  350-560 combos a player takes about 16x as long as for chips, one with 50 about 4x (`results/four_way_2027-01-01`). On the CPU only.
 
 ## Tests (`tests/correctness.rs`, `tests/save.rs`)
 

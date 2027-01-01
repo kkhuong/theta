@@ -37,14 +37,49 @@ fn end(s: &mut u64, value: Arc<dyn EndValue>) -> (Vec<f32>, Vec<bool>) {
     let mut folded: Vec<bool> = (0..PLAYERS).map(|_| rng(s) >> 20 & 3 == 0).collect();
     folded[(rng(s) >> 20) as usize % PLAYERS] = false;
     // Who stays calls the bet with all he has or less; who folded has put in some of it.
-    let invested = (0..PLAYERS).map(|p| if folded[p] { bet.min(behind[p]) / 2 } else { bet.min(behind[p]) }).collect();
-    let rake = (rng(s) >> 20 & 1 == 0).then_some(RakeRule { fraction: 0.05, cap: 1 + fee / 4 });
-    let model = PayoffModel::new(value, (0..PLAYERS).collect(), behind, pot, Before::default(), rake, 1).unwrap();
-    (model.table(&EndKey { invested, folded: folded.clone() }, &mut Default::default()).unwrap(), folded)
+    let invested = (0..PLAYERS)
+        .map(|p| {
+            if folded[p] {
+                bet.min(behind[p]) / 2
+            } else {
+                bet.min(behind[p])
+            }
+        })
+        .collect();
+    let rake = (rng(s) >> 20 & 1 == 0).then_some(RakeRule {
+        fraction: 0.05,
+        cap: 1 + fee / 4,
+    });
+    let model = PayoffModel::new(
+        value,
+        (0..PLAYERS).collect(),
+        behind,
+        pot,
+        Before::default(),
+        rake,
+        1,
+    )
+    .unwrap();
+    (
+        model
+            .table(
+                &EndKey {
+                    invested,
+                    folded: folded.clone(),
+                },
+                &mut Default::default(),
+            )
+            .unwrap(),
+        folded,
+    )
 }
 
 /// `check(terminal, whether its payoff is one by class, kernel's values, counted values, scale)` on random ends under `value`.
-fn judge(cases: usize, value: Arc<dyn EndValue>, mut check: impl FnMut(&Terminal, bool, &[f64], &[f64], f64)) {
+fn judge(
+    cases: usize,
+    value: Arc<dyn EndValue>,
+    mut check: impl FnMut(&Terminal, bool, &[f64], &[f64], f64),
+) {
     let cards = combo_cards_table();
     let mut s = 0x2027_0101_u64;
     for case in 0..cases {
@@ -54,7 +89,9 @@ fn judge(cases: usize, value: Arc<dyn EndValue>, mut check: impl FnMut(&Terminal
             1 => vec![28, 29, 12, 13, 3],
             _ => {
                 let mut deck: Vec<u8> = (0..52).collect();
-                (0..5).map(|_| deck.swap_remove((rng(&mut s) >> 20) as usize % deck.len())).collect()
+                (0..5)
+                    .map(|_| deck.swap_remove((rng(&mut s) >> 20) as usize % deck.len()))
+                    .collect()
             }
         };
         let mask = board.iter().fold(0u64, |m, &c| m | 1 << c);
@@ -63,8 +100,12 @@ fn judge(cases: usize, value: Arc<dyn EndValue>, mut check: impl FnMut(&Terminal
         let deck = pick(&mut s, &[10, 14, 30, 52]);
         let among = rng(&mut s) | rng(&mut s) << 32;
         let free: Vec<u8> = (0..52).filter(|c| mask >> c & 1 == 0).collect();
-        let used: Vec<u8> = (0..deck.min(free.len())).map(|i| free[(i + among as usize % free.len()) % free.len()]).collect();
-        let combos: Vec<u16> = (0..1326).filter(|&c| used.contains(&cards[c as usize].0) && used.contains(&cards[c as usize].1)).collect();
+        let used: Vec<u8> = (0..deck.min(free.len()))
+            .map(|i| free[(i + among as usize % free.len()) % free.len()])
+            .collect();
+        let combos: Vec<u16> = (0..1326)
+            .filter(|&c| used.contains(&cards[c as usize].0) && used.contains(&cards[c as usize].1))
+            .collect();
         let hands: Vec<Vec<u16>> = (0..PLAYERS)
             .map(|_| {
                 let n = pick(&mut s, &[1, 6, 14]);
@@ -76,14 +117,35 @@ fn judge(cases: usize, value: Arc<dyn EndValue>, mut check: impl FnMut(&Terminal
             .collect();
         let reach: Vec<Vec<f32>> = hands
             .iter()
-            .map(|h| h.iter().map(|_| pick(&mut s, &[0.0, 1.0, 0.5, 1e-6, 0.3]) * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32)).collect())
+            .map(|h| {
+                h.iter()
+                    .map(|_| {
+                        pick(&mut s, &[0.0, 1.0, 0.5, 1e-6, 0.3])
+                            * ((rng(&mut s) >> 40) as f32 / (1 << 24) as f32)
+                    })
+                    .collect()
+            })
             .collect();
         let reach: Vec<&[f32]> = reach.iter().map(|r| &r[..]).collect();
         let (table, folded) = end(&mut s, value.clone());
         let showdown = folded.iter().filter(|f| !**f).count() > 1;
-        let (strength, n_strength) = if showdown { (strength, n_strength) } else { (vec![0; 1326], 1) };
+        let (strength, n_strength) = if showdown {
+            (strength, n_strength)
+        } else {
+            (vec![0; 1326], 1)
+        };
         for trav in 0..PLAYERS {
-            let t = Terminal { trav, hands: &hands, strength: &strength, n_strength, reach: &reach, table: &table, folded: &folded, board: mask, order: None };
+            let t = Terminal {
+                trav,
+                hands: &hands,
+                strength: &strength,
+                n_strength,
+                reach: &reach,
+                table: &table,
+                folded: &folded,
+                board: mask,
+                order: None,
+            };
             let (mut got, mut want) = (vec![0.0; hands[trav].len()], vec![0.0; hands[trav].len()]);
             let by_class = match t.route(Kind::Fast) {
                 Route::Four { u } => {
@@ -98,7 +160,11 @@ fn judge(cases: usize, value: Arc<dyn EndValue>, mut check: impl FnMut(&Terminal
             };
             t.brute_values(|h, v| want[h] = v);
             let size = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
-            let scale = size * (0..PLAYERS).filter(|&p| p != trav).map(|p| reach[p].iter().map(|&x| x as f64).sum::<f64>()).product::<f64>();
+            let scale = size
+                * (0..PLAYERS)
+                    .filter(|&p| p != trav)
+                    .map(|p| reach[p].iter().map(|&x| x as f64).sum::<f64>())
+                    .product::<f64>();
             check(&t, by_class, &got, &want, scale);
         }
     }
@@ -111,7 +177,11 @@ impl EndValue for Prizes {
     fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
         let weight = |s: i64| (s as f64).sqrt();
         let all = end.stacks.iter().map(|&s| weight(s)).sum::<f64>();
-        let mut value: Vec<f64> = end.stacks.iter().map(|&s| 100.0 * weight(s) / all).collect();
+        let mut value: Vec<f64> = end
+            .stacks
+            .iter()
+            .map(|&s| 100.0 * weight(s) / all)
+            .collect();
         for by in end.busted_by.iter().flatten() {
             by.iter().for_each(|&p| value[p] += 7.0 / by.len() as f64);
         }
@@ -125,17 +195,21 @@ impl EndValue for Prizes {
 /// Every value within `WITHIN` of the count, and exactly 0 where the count is; at least `by_pairs` of them by `ordered.rs`.
 fn counted_deal_by_deal(cases: usize, value: Arc<dyn EndValue>, by_pairs: usize) {
     let (mut worst, mut blocked, mut seen) = (0f64, 0, [0; 2]);
-    judge(if cfg!(miri) { 4 } else { cases }, value, |t, by_class, got, want, scale| {
-        for (h, (&g, &w)) in got.iter().zip(want).enumerate() {
-            assert!((g - w).abs() <= WITHIN * scale, "hand {h}, folded {:?}, traverser {}, by class {by_class}: {g} against {w}, scale {scale}", t.folded, t.trav);
-            worst = worst.max((g - w).abs() / scale.max(f64::MIN_POSITIVE));
-            if w == 0.0 {
-                assert_eq!(g, 0.0, "a hand without a deal is worth exactly 0");
-                blocked += 1;
+    judge(
+        if cfg!(miri) { 4 } else { cases },
+        value,
+        |t, by_class, got, want, scale| {
+            for (h, (&g, &w)) in got.iter().zip(want).enumerate() {
+                assert!((g - w).abs() <= WITHIN * scale, "hand {h}, folded {:?}, traverser {}, by class {by_class}: {g} against {w}, scale {scale}", t.folded, t.trav);
+                worst = worst.max((g - w).abs() / scale.max(f64::MIN_POSITIVE));
+                if w == 0.0 {
+                    assert_eq!(g, 0.0, "a hand without a deal is worth exactly 0");
+                    blocked += 1;
+                }
+                seen[by_class as usize] += 1;
             }
-            seen[by_class as usize] += 1;
-        }
-    });
+        },
+    );
     println!("values by pairs and by class {seen:?}, {blocked} exactly 0, worst {worst:.1e} of the scale");
     assert!(cfg!(miri) || blocked > 100 && seen[0] > by_pairs && seen[1] > 1_000);
 }
@@ -157,16 +231,37 @@ fn four_players_with_bunching_weights() {
     use crate::multiway::bunching::{eval, BoardWeights, Weights};
     for value in [Arc::new(Chips) as Arc<dyn EndValue>, Arc::new(Prizes)] {
         let mut s = 0xb04c_u64;
-        judge(if cfg!(miri) { 2 } else { 100 }, value, |t, _, _, _, scale| {
-            let q = t.hands.iter().map(|h| h.iter().map(|_| (rng(&mut s) >> 40) as f32 / (1 << 23) as f32).collect()).collect();
-            let weights = Weights { boards: [(t.board, BoardWeights { rb: 0.5, q })].into(), folded: 2 };
-            let (mut got, mut want) = (vec![0f32; t.hands[t.trav].len()], vec![0f32; t.hands[t.trav].len()]);
-            eval(Some(&weights), t, Kind::Fast, &mut got);
-            eval(Some(&weights), t, Kind::Brute, &mut want);
-            for (g, w) in got.iter().zip(&want) {
-                // (f32 results; the weights are at most 2 a player.)
-                assert!((g - w).abs() as f64 <= 1e-6 * scale + 1e-6 * w.abs() as f64, "{g} against {w}");
-            }
-        });
+        judge(
+            if cfg!(miri) { 2 } else { 100 },
+            value,
+            |t, _, _, _, scale| {
+                let q = t
+                    .hands
+                    .iter()
+                    .map(|h| {
+                        h.iter()
+                            .map(|_| (rng(&mut s) >> 40) as f32 / (1 << 23) as f32)
+                            .collect()
+                    })
+                    .collect();
+                let weights = Weights {
+                    boards: [(t.board, BoardWeights { rb: 0.5, q })].into(),
+                    folded: 2,
+                };
+                let (mut got, mut want) = (
+                    vec![0f32; t.hands[t.trav].len()],
+                    vec![0f32; t.hands[t.trav].len()],
+                );
+                eval(Some(&weights), t, Kind::Fast, &mut got);
+                eval(Some(&weights), t, Kind::Brute, &mut want);
+                for (g, w) in got.iter().zip(&want) {
+                    // (f32 results; the weights are at most 2 a player.)
+                    assert!(
+                        (g - w).abs() as f64 <= 1e-6 * scale + 1e-6 * w.abs() as f64,
+                        "{g} against {w}"
+                    );
+                }
+            },
+        );
     }
 }

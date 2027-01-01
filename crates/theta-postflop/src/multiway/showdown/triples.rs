@@ -133,10 +133,34 @@ pub(super) struct Triples {
 impl Triples {
     pub(super) fn new() -> Triples {
         Triples {
-            side: std::array::from_fn(|_| Side { hand: grid(), with: [0; CARDS], card: ZERO, all: 0.0, along: [ZERO; N] }),
-            couple: std::array::from_fn(|_| Couple { same: grid(), same_card: ZERO, rest: 0.0 }),
+            side: std::array::from_fn(|_| Side {
+                hand: grid(),
+                with: [0; CARDS],
+                card: ZERO,
+                all: 0.0,
+                along: [ZERO; N],
+            }),
+            couple: std::array::from_fn(|_| Couple {
+                same: grid(),
+                same_card: ZERO,
+                rest: 0.0,
+            }),
             all: 0.0,
-            of_card: Box::new([OfCard { c: 0, on: OnCard { card: NOTHING, same: NOTHING, to_next: NOTHING, to_prev: NOTHING, blocked: NOTHING }, held: 0.0, linked: [ZERO; N], through: [ZERO; N] }; CARDS]),
+            of_card: Box::new(
+                [OfCard {
+                    c: 0,
+                    on: OnCard {
+                        card: NOTHING,
+                        same: NOTHING,
+                        to_next: NOTHING,
+                        to_prev: NOTHING,
+                        blocked: NOTHING,
+                    },
+                    held: 0.0,
+                    linked: [ZERO; N],
+                    through: [ZERO; N],
+                }; CARDS],
+            ),
             known: 0,
         }
     }
@@ -144,7 +168,12 @@ impl Triples {
     fn clear(&mut self) {
         let mut held = 0;
         for side in &mut self.side {
-            for (c, with) in side.with.iter_mut().enumerate().filter(|(_, with)| **with != 0) {
+            for (c, with) in side
+                .with
+                .iter_mut()
+                .enumerate()
+                .filter(|(_, with)| **with != 0)
+            {
                 side.hand[c] = ZERO;
                 *with = 0;
                 held |= 1u64 << c;
@@ -154,7 +183,9 @@ impl Triples {
             side.along = [ZERO; N];
         }
         for couple in &mut self.couple {
-            (0..CARDS).filter(|c| held >> c & 1 != 0).for_each(|c| couple.same[c] = ZERO);
+            (0..CARDS)
+                .filter(|c| held >> c & 1 != 0)
+                .for_each(|c| couple.same[c] = ZERO);
             couple.same_card = ZERO;
             couple.rest = 0.0;
         }
@@ -165,7 +196,9 @@ impl Triples {
     pub(super) fn start<H: Iterator<Item = ((u8, u8), f64)>>(&mut self, hands: [Option<H>; N]) {
         self.clear();
         for (i, mine) in hands.into_iter().enumerate() {
-            mine.into_iter().flatten().for_each(|(cards, w)| self.add(i, cards, w));
+            mine.into_iter()
+                .flatten()
+                .for_each(|(cards, w)| self.add(i, cards, w));
         }
     }
 
@@ -178,11 +211,18 @@ impl Triples {
     pub(super) fn add(&mut self, i: usize, (p, q): (u8, u8), w: f64) {
         self.known = 0;
         let (p, q) = (p as usize, q as usize);
-        let Ok([mine, x, y]) = self.side.get_disjoint_mut([i, next(i), prev(i)]) else { unreachable!("three opponents") };
+        let Ok([mine, x, y]) = self.side.get_disjoint_mut([i, next(i), prev(i)]) else {
+            unreachable!("three opponents")
+        };
         // What i's hand changes for the two others, and (A_x A_y)[p][q] + (A_x A_y)[q][p].
         let mut linked = splat(0.0);
         for g in 0..CARDS / LANES {
-            let (xp, xq, yp, yq) = (x.hand[p].0[g], x.hand[q].0[g], y.hand[p].0[g], y.hand[q].0[g]);
+            let (xp, xq, yp, yq) = (
+                x.hand[p].0[g],
+                x.hand[q].0[g],
+                y.hand[p].0[g],
+                y.hand[q].0[g],
+            );
             x.along[i].0[g] = add(x.along[i].0[g], mul(splat(w), add(xp, xq)));
             y.along[i].0[g] = add(y.along[i].0[g], mul(splat(w), add(yp, yq)));
             linked = add(linked, add(mul(xp, yq), mul(xq, yp)));
@@ -233,11 +273,25 @@ impl Triples {
     #[inline(always)]
     fn pairs(&self, p: &OnCard, q: &OnCard, both: Each, linked: Each) -> Each {
         let (x, y) = (of_next(both), of_prev(both));
-        let (xp, xq, yp, yq) = (of_next(p.card), of_next(q.card), of_prev(p.card), of_prev(q.card));
+        let (xp, xq, yp, yq) = (
+            of_next(p.card),
+            of_next(q.card),
+            of_prev(p.card),
+            of_prev(q.card),
+        );
         let all = each(|i| self.side[i].all);
-        let free = mul(add(sub(sub(of_next(all), xp), xq), x), add(sub(sub(of_prev(all), yp), yq), y));
-        let hit = sub(add(add(each(|i| self.couple[i].rest), p.blocked), q.blocked), linked);
-        let back = add(mul(x, y), add(mul(sub(xp, x), sub(yp, y)), mul(sub(xq, x), sub(yq, y))));
+        let free = mul(
+            add(sub(sub(of_next(all), xp), xq), x),
+            add(sub(sub(of_prev(all), yp), yq), y),
+        );
+        let hit = sub(
+            add(add(each(|i| self.couple[i].rest), p.blocked), q.blocked),
+            linked,
+        );
+        let back = add(
+            mul(x, y),
+            add(mul(sub(xp, x), sub(yp, y)), mul(sub(xq, x), sub(yq, y))),
+        );
         add(add(free, hit), back)
     }
 
@@ -262,12 +316,21 @@ impl Triples {
             let (x, y) = (&side[next(j)], &side[prev(j)]);
             Row(std::array::from_fn(|g| {
                 let (xc, yc) = (x.hand[c].0[g], y.hand[c].0[g]);
-                let once = sub(add(mul(xc, sub(y.card.0[g], yc)), mul(yc, x.card.0[g])), mul(yc, xc));
+                let once = sub(
+                    add(mul(xc, sub(y.card.0[g], yc)), mul(yc, x.card.0[g])),
+                    mul(yc, xc),
+                );
                 add(linked[next(j)].0[g], add(once, once))
             }))
         });
         let on = self.on(c);
-        OfCard { c, held: self.held(c, &on, &linked), on, linked, through }
+        OfCard {
+            c,
+            held: self.held(c, &on, &linked),
+            on,
+            linked,
+            through,
+        }
     }
 
     /// The mass of the deals in which an opponent holds the card c: `pairs(i, c, d)` by opponent i's other card d.
@@ -284,16 +347,29 @@ impl Triples {
             let (xc, yc) = (splat(xc), splat(yc));
             for g in 0..CARDS / LANES {
                 let mine = self.side[i].hand[c].0[g];
-                let (xcd, ycd, xd, yd, same) = (x.hand[c].0[g], y.hand[c].0[g], x.card.0[g], y.card.0[g], couple.same_card.0[g]);
+                let (xcd, ycd, xd, yd, same) = (
+                    x.hand[c].0[g],
+                    y.hand[c].0[g],
+                    x.card.0[g],
+                    y.card.0[g],
+                    couple.same_card.0[g],
+                );
                 let free = mul(add(sub(x_left, xd), xcd), add(sub(y_left, yd), ycd));
                 let hit = sub(add(x.along[k].0[g], y.along[j].0[g]), add(same, same));
-                let back = add(mul(xcd, ycd), add(mul(sub(xc, xcd), sub(yc, ycd)), mul(sub(xd, xcd), sub(yd, ycd))));
+                let back = add(
+                    mul(xcd, ycd),
+                    add(
+                        mul(sub(xc, xcd), sub(yc, ycd)),
+                        mul(sub(xd, xcd), sub(yd, ycd)),
+                    ),
+                );
                 total[i] = add(total[i], mul(mine, add(add(free, fixed), add(hit, back))));
                 // (A_i A_j A_k)[c][c]: it stands for both directions in which each of the three hands can be the first.
                 around[i] = add(around[i], mul(linked[i].0[g], ycd));
             }
         }
-        sum(add(add(total[0], total[1]), total[2])) - 2.0 * sum(add(add(around[0], around[1]), around[2]))
+        sum(add(add(total[0], total[1]), total[2]))
+            - 2.0 * sum(add(add(around[0], around[1]), around[2]))
     }
 
     /// The mass of the deals in which the opponents hold both of two cards: one of them both, or two of them one each and
@@ -307,16 +383,32 @@ impl Triples {
         for g in 0..CARDS / LANES {
             for i in 0..N {
                 let (ia, ib) = (side[i].hand[a].0[g], side[i].hand[b].0[g]);
-                once[i] = add(once[i], add(mul(of_a.through[i].0[g], ib), mul(ia, of_b.linked[next(i)].0[g])));
+                once[i] = add(
+                    once[i],
+                    add(
+                        mul(of_a.through[i].0[g], ib),
+                        mul(ia, of_b.linked[next(i)].0[g]),
+                    ),
+                );
                 twice[i] = add(twice[i], mul(ia, self.couple[i].same[b].0[g]));
             }
         }
-        let mut total = sum(add(add(once[0], once[1]), once[2])) - 4.0 * sum(add(add(twice[0], twice[1]), twice[2]));
+        let mut total = sum(add(add(once[0], once[1]), once[2]))
+            - 4.0 * sum(add(add(twice[0], twice[1]), twice[2]));
         let both = each(|i| at(&side[i].hand[a], b));
         // (A_i A_next(i))[a][b], and [b][a].
-        let (ab, ba) = (each(|i| at(&of_a.linked[i], b)), each(|i| at(&of_b.linked[i], a)));
-        let one = mul(both, self.pairs(&of_a.on, &of_b.on, both, of_next(add(ab, ba))));
-        let two = add(self.one_each(&of_a.on, &of_b.on, both, ab, ba), self.one_each(&of_b.on, &of_a.on, both, ba, ab));
+        let (ab, ba) = (
+            each(|i| at(&of_a.linked[i], b)),
+            each(|i| at(&of_b.linked[i], a)),
+        );
+        let one = mul(
+            both,
+            self.pairs(&of_a.on, &of_b.on, both, of_next(add(ab, ba))),
+        );
+        let two = add(
+            self.one_each(&of_a.on, &of_b.on, both, ab, ba),
+            self.one_each(&of_b.on, &of_a.on, both, ba, ab),
+        );
         total += sum(add(one, two));
         total
     }
@@ -331,11 +423,20 @@ impl Triples {
         // i's and j's weight on their card without the other one.
         let (i, j) = (sub(x.card, both), sub(of_next(y.card), jb));
         // The same times k's weight on their other card, as far as that is not on x or y.
-        let ik = sub(sub(sub(x.to_prev, same_x), of_prev(yx)), mul(both, sub(ky, kb)));
-        let jk = sub(sub(sub(of_next(y.to_next), same_y), of_next(yx)), mul(jb, sub(kx, kb)));
+        let ik = sub(
+            sub(sub(x.to_prev, same_x), of_prev(yx)),
+            mul(both, sub(ky, kb)),
+        );
+        let jk = sub(
+            sub(sub(of_next(y.to_next), same_y), of_next(yx)),
+            mul(jb, sub(kx, kb)),
+        );
         let left = add(sub(sub(of_prev(each(|i| self.side[i].all)), kx), ky), kb);
         let apart = sub(sub(mul(left, sub(mul(i, j), xy)), mul(ik, j)), mul(i, jk));
-        sub(sub(apart, mul(same_x, jb)), mul(both, sub(same_y, mul(kb, jb))))
+        sub(
+            sub(apart, mul(same_x, jb)),
+            mul(both, sub(same_y, mul(kb, jb))),
+        )
     }
 }
 
