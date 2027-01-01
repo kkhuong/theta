@@ -15,5 +15,3 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: the views keep the order they are written in (the API's JSON).
 serde_json = { version = "1", features = ["preserve_order"] }
 rayon = "1"
-# The blueprint file names (preflop.rs).
-sha2 = "0.10"
