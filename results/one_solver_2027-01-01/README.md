@@ -68,6 +68,20 @@ general solver's and about 63 % of the two-player's: 457 million against about 1
    - Not tried alone: rows are filled with zeros before they are written (13 % of the instructions with the core) and every row is a new allocation (4 %).
      The two-player solver keeps its rows per thread. This would serve three and four players too.
 
+## The two-player walk over a list of opponents
+
+The other way round, and the way the design takes: the two-player walk as it is, with a list of opponents' reaches instead of one
+(`two_player_walk_over_a_list_of_opponents.patch`, an experiment: the update walk of `fast.rs` and `river.rs`, at two players). `cpu_speed hu`, runs of the two in turn:
+
+| Spot, threads, storage | Now, ms a round | With the list | Bits of every row, EV and gain |
+|---|---|---|---|
+| river, 1, f32 | 0.055 | 0.054 | the same |
+| turn, 1, f32 / 16-bit / compact | 16.3 / 33.5 / 23.1 | 15.9 / 33.5 / 23.1 | the same |
+| turn, 4, f32 / 16-bit / compact | 4.14 / 9.03 / 6.32 | 4.11 / 9.09 / 6.11 | the same |
+| flop, 4, f32 | 250 | 259 | the same |
+
+Fastest of 5 runs (one thread, river and flop) or 14 (turn, 4 threads); the medians differ by up to 11 % either way, the list more often ahead. Three players through this walk were **not** tried.
+
 ## Not measured
 
 Graphics cards, ICM and rake, a flop with more bet sizes, a Mac (its vectors are half as wide).

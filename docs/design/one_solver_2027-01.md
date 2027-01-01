@@ -1,12 +1,13 @@
 # One postflop solver for two, three and four players
 
-Design, 1 January 2027; no code yet. The owner: "We shouldn't be having two separate things", and "care must be taken for heads up".
-Measurements: [results/one_solver_2027-01-01](../../results/one_solver_2027-01-01/README.md). "Two-player" is two players left in the pot.
+Design, 1 January 2027, second version; no code yet. The owner: "We shouldn't be having two separate things", then: "please prioritize this. 1 solver loop. Not
+two." Measurements: [results/one_solver_2027-01-01](../../results/one_solver_2027-01-01/README.md).
 
-**In short.** The two solvers hold the same game twice: settings, file, locks and tree differ mostly because they were two programs once. On the same
-two-player spot they need the same memory and nearly the same rounds, and the general one takes 3.2 to 3.8 times as long in f32 on a river or turn, 2.2 to 2.3 times in 16-bit (a flop: 2.6 to 2.9, and 2).
-Three quarters of its work is at the ends of hands. With the two-player showdown core under its loop it is at 1.4 to 1.7 and 1.2 to 1.4 times. So: one game, one
-file, one tree; a showdown core for each number of players; the loop last, and only if the remaining 20 to 70 % go.
+**Words.** A *two-way pot* has two players left, however many were dealt in. A *heads-up game* has two dealt in. Both use the two-player showdown core; section 2 says what differs.
+
+**In short.** The loop that stays is the two-player one, grown from one opponent to a list of opponents. Tried in a throwaway copy, at two players: the same bits in f32, 16-bit and
+compact on a river, turn and flop, and the same time within noise. The other way, heads-up on the general loop, costs 3.2 to 3.8 times the time in f32 today, and 1.4 to 1.7 times even
+with the two-player showdown core under it. Six landings to one loop on the processor, before the release. Each graphics card kernel keeps its own walk: that is not one loop yet.
 
 ## 1. The map
 
@@ -37,22 +38,61 @@ Lines are without test modules. "History" means: no reason in poker or speed was
 | | Has it | The other |
 |---|---|---|
 | dead-card rivers, runout menus, donk sizes, sizes by raise, `allin_commit` | two | gets them with the one tree (the menus with theta-one-bet-menu-0101) |
-| several open spots, `postflop_node`, `postflop_lock` and the other operations on an open spot | two | gets them with one operation (section 2, and question 1) |
-| pruning | two | possible after the loop; not before |
-| exploit, WHY, values against groups of hands | two | against one named opponent at a time; needs the showdown core to take that. After the release |
+| several open spots, `postflop_node`, `postflop_lock` and the other operations on an open spot | two | gets them with one operation (question 1) |
+| pruning | two | comes with the loop, to be tested first |
+| exploit, WHY, values against groups of hands | two | possible against one named opponent at a time; after the release |
 | trust the read, compact storage, exact bunching, CPU + GPU on one solve | two | no: section 5 |
 | nodelocks in 16-bit | more | two players get them with the one lock |
 | own stacks, side pots, a player who is all-in already | more | no use with two: the smaller stack counts |
-| MCCFR, the evaluators `general` and `brute` | more | question 2; the evaluators become tests' referees |
+| MCCFR (question 2), the evaluators `general` and `brute` | more | the evaluators become tests' referees |
 
 ## 2. The target
 
+### A spot
+
+- **Two numbers, never one guessed from the other:** `players` (in the pot, a list in the order they act after the flop) and `dealt_in` (at the table).
+- `players: [{seat, stack, range, bets, invested}]` for two to nine, in calls, answers and files; answers name the seat. Two players without seats are OOP and IP.
+- Seats: a heads-up table is BTN and BB. So SB against BB is always a fuller table.
+
+| | first of the two before the flop | first after it | folded cards, dead money |
+|---|---|---|---|
+| heads-up game: BTN, BB | BTN | BB | none but antes |
+| two-way pot, BTN against BB | BTN | BB | yes |
+| two-way pot, SB against BB | SB | SB | yes |
+
+- **Who acts first is reckoned for a street, in one function:** `acting_order(street, seats, dealt_in, dead_small_blind)` in theta-cards. "In position" is never stored with a player.
+  After the flop the order stays the same to the river, so the solver's list of players is that order and the solver itself asks nobody.
+
+**Who decides it on main today** (read in the code; the two marked * also tried):
+
+| Place | By | Right? |
+|---|---|---|
+| `betting.rs` `first_after_flop`, `postflop_place`, `button` | places and number dealt in | yes, all three cases: this one moves to theta-cards |
+| `tree.rs` `in_position`, `tree/custom.rs` `is_in_position` | the button's place | yes; two more copies |
+| `realize.rs`, My Hands `two_way_flop`, `nash`'s `order_after_flop`, the app's `preflop.js` and `simspre.js` | `postflop_place`, or its answer | yes; nobody was found who carries an order over from before the flop |
+| Play `rules.rs`, `exact.rs`; histories `sites/mod.rs`, `writer.rs` | the button | yes |
+| `icm.rs` `in_order` * | places and number | yes; a wrong order is refused |
+| `positions.rs` `after_flop`, `positions.js` `afterFlop` | the name alone | wrong for a heads-up SB, as their comments say; right once that seat is BTN |
+| `postflopform.js` `potFields`, `potSeats` * | `afterFlop` | a heads-up SB against BB becomes SB first: **wrong** today |
+| `multiway/put_in.rs` `Table::named` * | `after_flop` | players listed in another order than their seats act: **taken and solved as listed**, without a word (BB before SB of 8, SB before BB of 2) |
+| `postflop_solve`'s `seats: {oop, ip}` * | as typed | **BTN as OOP against BB of 8 is solved** without a word; so are both orders heads-up |
+| `gains.rs` | | decides nothing; its comment names the heads-up seats the old way |
+| `spots/bunching.rs` | 8 dealt in where nobody says | SB against BB is then a fuller table: right by the new names |
+
+The one function ends this kind of fault: a call names seats, Theta puts them in order, and an order that contradicts them is refused. The three cases are its tests, and go through
+every way in: a call, an opened file, the app's form, a flop from a preflop solve, a hand history.
+
+### The solver
+
 ```rust
-struct Game { tree: Tree, players: Vec<Player>, ends: Ends, storage: Storage, method: Method, rounds: u32, /* notes, trust .. */ }
+struct Game { tree: Tree, players: Vec<Player>, dealt_in: usize, ends: Ends, storage: Storage, method: Method, rounds: u32 }
 
 enum Node { Decision(Decision), Deal(Deal), End(End) }
 /// Where the hand ends: which row of payoffs, and which river's order of hands (none: all folded but one).
 struct End { payoff: u32, river: Option<RiverId>, still_in: PlayerSet }
+
+/// The reaches of everybody but the player whose values are worked out, in the order they act.
+struct Opponents<'a> { reach: [&'a [f32]; MOST_OPPONENTS], count: usize }
 
 /// Chosen once, when the game is built.
 enum ShowdownCore { TwoPlayers(..), ThreePlayers(..), FourPlayers(..) }
@@ -62,66 +102,67 @@ impl ShowdownCore {
 }
 ```
 
-- **The number of players is known when the program runs.** Measured: fixing it at build time gains nothing outside the kernels. Inside a kernel it is fixed by which kernel it is.
-- **The core takes a list of ends, never one.** Both fast ways share work between ends of a board (several at once; a fold and a call in one sweep).
-  One end at a time is the interface `multiway/showdown.rs` has today, and would keep two players at 1.3 times or worse.
-- **Amounts are whole parts of a chip** in the tree, as the general solver has them and as the two-player betting rules already count inside. A third of a chip stays exact.
-- **Where the heads-up fast path sits:** in `ShowdownCore::TwoPlayers`, in `Storage` (compact and shared rivers exist for two players and say so), and, until the last
-  chapter, in its own walk over the same tree. Its GPU kernels read the same tree through the plan they have.
-- **Features** reach a solved game by `Game::lock_decisions` and `Game::open_decision` (theta-solver-core-0101), with lists by player instead of pairs.
-  Asked of that session; its answer is open.
+- **The loop** is `fast.rs` and `river.rs`: down through the decisions, all ends of a river together, up again. It knows no number of players; `Opponents` is a list.
+- **The number of players is known when the program runs.** Measured: fixing it at build time gains nothing outside the kernels.
+- **The core takes a list of ends, never one.** Both fast ways share work between ends of a board.
+- **Heads-up's fast path** is the two-player core and the two-player storages (compact, shared rivers), which say that they take two.
+- **The ways to update** (DCFR and its kin) are numbers given to the loop. A method that needs a walk of its own goes: question 2.
+- **Features** reach a solved game by `Game::lock_decisions` and `Game::open_decision`, which will take lists by player (agreed with theta-solver-core-0101).
+- **One payoff** settles what is counted twice today: chips in whole parts, an uncalled bet given back, the odd chip, the rake's rounding, a pot won by a fold raked or not.
 
 **One file.** Kind "postflop", `players`: a list, 2 to 9. One list of inputs: the two-player one with `invested`, `sits_out` and stacks by player;
 one record with one set of flags; one `method`; `results.gains` by player; players by seat. Kind "multiway" goes. It must be in before the freeze. The rows of
 the freeze check (`format_freeze_2027-01.md`, branch theta-format-freeze-check-1231) then need doing once.
 
-**One operation.** `postflop_solve` takes `players` (2 to 4, each with seat, stack, range, bets); `postflop_load` opens every file; the two `_multiway` names go.
+**One operation.** `postflop_solve` takes `players`; `postflop_load` opens every file; the two `_multiway` names go.
 - A player learns one page of settings; a third player is a row more, and the page says what changes: no proof of near-equilibrium from a small gain.
 - An agent has one schema and one set of follow-up calls. What a number of players cannot do is refused with the reason (`support.rs` has that list).
-- The app keeps its two pages until the owner goes through them; both call the one operation.
 - The hard part: two-player spots talk to the solver through theta-pio's text commands (`spots/engine.rs`), the general ones directly. A spot has to hold a `Game`; Pio's
   commands stay for Pio's own algorithms.
 
 ## 3. The order
 
-Each about a day, each useful alone. Before any: theta-no-doubles-0101 and theta-one-bet-menu-0101 on main. Lines are what goes, net, estimated.
+First theta-one-bet-menu-0101, theta-multiway-walk-0101 and theta-four-way-0101 land: they change the same files. Each line is one landing.
 
-| # | Landing | Touches | Lines |
+| # | To one loop | Two-player answers | 3 and 4 players |
 |---|---|---|---|
-| 1 | **One method:** one enum of update rules, one `support.rs` question. Both walks translate it | kernel.rs, method.rs, support.rs, multiway/solver.rs, file_words.rs, resolved.rs | -200 |
-| 2 | **One list of inputs** and its settings of a tree, by player | inputs.rs, multiway/inputs.rs, resolved.rs, api multiway/inputs.rs | -350 |
-| 3 | **One record, one file kind**, one `Index`, one reader of words | save.rs, multiway/save.rs, file_words.rs, theta-runtime's list of kinds | -450 |
-| 4 | **One contents:** target, results, locks, what was typed | contents.rs, api multiway/saving.rs, typed.rs | -200 |
-| | *the format can be frozen here* | | |
-| 5 | **One operation** (if the owner says yes), in two landings: a spot holds either game; then the names | spots.rs, engine.rs, api postflop, the app's two calls, skill, docs | -400 |
-| 6 | **One nodelock**, 16-bit too, averages start again in both | tree.rs, multiway/tree.rs, locks.rs, lock_error.rs | -150 |
-| 7 | **One 16-bit row** (`packed_rows.rs`). Hot: timed | tree.rs, multiway/tree.rs | -120 |
-| 8 | **One payoff table:** two players as a case of the general one | payoff.rs, multiway/payoff.rs, fast.rs `Pay` | -250 |
-| 9 | **One tree**, in three landings: whole amounts in the two-player builder; one builder; one `Node` | tree.rs, multiway/tree.rs, every reader: about 1,500 lines name a kind of node, 518 of them in theta-pio | -900 |
-| 10 | **The showdown core** as one interface, with the two-player core in it: the general loop on two players goes from 3.6 to about 1.6 times | showdown.rs, sweep.rs, lanes.rs | 0 |
-| 11 | *After the release:* **the loop.** Ends in batches for two players; rows kept per thread. Lands only at 1.00 within noise; else the two-player walk stays, over the same tree, and the general one is its referee in the tests | fast.rs, river.rs, multiway/solver.rs, multiway/river.rs | up to -2,500 |
+| 1 | **The walk takes a list of opponents** (the experiment, made clean) | to the bit | untouched |
+| 2 | **The showdown core** as one interface over lists of ends, all three cores behind it, both loops calling it | to the bit | to the bit |
+| 3 | **One decision, one deal, one row, one nodelock:** the general tree is built of `tree.rs`'s parts; 16-bit rows and locks once | to the bit | to the bit but for 16-bit rows |
+| 4 | **Ends by a payoff table** for two players too; amounts in whole parts | to the bit for whole chips; else the last digits | to the bit |
+| 5 | **The loop:** three and four players go through the two-player walk; `cfr_node`, `multiway/river.rs`'s walk and the general update go | to the bit | last digits differ: sums are f64 there and f32 here. Recorded again, gains and EVs compared |
+| 6 | **The measuring walks** (accuracy, EVs, best responses) the same way; the rest of `multiway/solver.rs` goes | to the bit | as 5 |
+| | *One loop on the processor. About 3,500 lines gone by 6 (estimated)* | | |
+| 7 | **The one form:** `players` with seats, `dealt_in`, `acting_order`, one list of inputs, one file kind, answers by seat, names of settings once | the same | the same |
+| | *The file format can be frozen here* | | |
+| 8 | **One operation**, in two landings: a spot holds a `Game` without Pio's text commands between; then the names | the same | the same |
+| 9 | One builder of trees; one enum of methods, if not done by 5 | to the bit | to the bit |
 
-1 to 4 before the freeze in mid January. 5 before the release, because people and agents learn the names. 6 to 10 can come before or after it.
-Landings 7 to 10 touch what the 3-way and 4-way sessions change now: after they have landed.
+**How long.** Writing and testing one of these is a matter of hours for me: the experiment behind 1 took under an hour. What sets the pace is two readers, the train and the Mac's run
+for each. At one landing a day, **one loop stands six days after the three neighbours have landed**, and 7 two days later. 7 touches other files than 4 to 6 (`inputs.rs`, `save.rs`,
+theta-study, the app), so a second session could do it beside them, after 3; otherwise the freeze in mid January waits for it.
 
-**The proof, the same for each:** the two-player strategies and gains to the bit (`pinned_answers.rs`, `pinned_trees.rs`, and `cpu_speed`'s fingerprint over river, turn
-and flop in every storage); 3-way and 4-way the same; `one_solver_bench` and `cpu_speed` before and after, 1 and 4 threads, medians within noise. 2 to 4: every stored
-file is recorded again and must give the same answers; the fingerprint of a game may change once, in landing 3. 9: both builders on the 300 random menus of
-`tests/betting_rules.rs` before one of them goes. GPU landings need the Mac's run.
+**The proof for each:** `pinned_answers.rs` and `pinned_trees.rs`; `cpu_speed`'s fingerprint on river, turn and flop in f32, 16-bit, compact and low memory; times before and after, 1 and 4
+threads, in turn; 3 and 4 players no slower; CPU against GPU on both kernel families, and the Mac. The old walk stays in the tests of its landing and goes with the next.
 
-## 4. Risks
+## 4. What could break it
 
-- **A wrong answer without an error.** Where: an amount rounded in another place (9), a lock that no longer starts the averages again (6), a payoff table with winner and
-  tie swapped for one player (8). What notices: the comparisons to the bit, and `reference/`, which shares no code.
-- **Memory.** One `Node` must not be larger than the two-player one: a flop holds millions. Today both take the same memory to 1 %; `pf_mem` before and after 9.
-- **theta-pio reads the two-player tree in 518 places.** Landing 9 keeps a two-player view of a node (`folder`, `pot`, `invested`) so that it does not change with it.
-- **Crowding.** Seven sessions are in these files. No landing here starts before its files are free; each is one branch of one day.
-- **The freeze slips or this does.** 1 to 4 are four days of work with nothing to spare for surprises. If only one fits, it is 3 with 2.
+- **Three players get slower.** Not measured: the two-player walk with the three-player kernel. Their cost is mostly the kernel, which stays. To be tried before 2 lands.
+  If it is slower, the loop lands for two and the reason comes to the owner.
+- **Three players settle elsewhere.** With more than two, a last digit can lead to another strategy of the same quality (no single equilibrium). So 5 compares gains and EVs, not
+  strategies. Suit twins must be kept equal there, or a reduced tree's gain is wrong: the general walk ties them at each update, the two-player one after each round.
+- **16-bit rows** round at random, seeded by the row: 3 has to keep the two-player way; the general one's bits change.
+- **The graphics cards.** Both host plans (two-player and three-player) read the trees that 3 and 4 change. Their kernels are two walks of their own and stay so;
+  one of them for all would be another project. No card here: every one of 2 to 6 needs the Mac.
+- **theta-pio names tree nodes in 518 lines** and has its own walks. 3 and 4 keep a two-player view of an end (`folder`, `pot`, `invested`) for it.
+- **A wrong answer without an error:** a payoff with winner and tie swapped for one seat (4), a lock that no longer starts the averages again (3). The bits and `reference/`, which
+  shares no code, are what notices.
+- **Crowding.** Seven sessions are in these files. If a neighbour is late, 1 can go ahead; 2 and 3 cannot.
 
 ## 5. What stays apart
 
 - **The showdown kernels** for two, three and four players: different mathematics, and where the time goes.
-- **The GPU kernels:** about 21,700 lines, each fast for its showdown. They share the plan's rules, not their code.
+- **The GPU kernels:** about 21,700 lines, each a walk of its own, fast for its showdown. They share the plan's rules, not their code.
 - **Compact storage and shared rivers:** built on one river deal seen by two ranges.
 - **Exact and separable bunching:** weights of pairs of hands; with three players, of triples.
 - **Trust the read:** its promise (a better worst case) is a two-player result. With more players it would be a knob without that meaning.
@@ -132,5 +173,6 @@ file is recorded again and must give the same answers; the fingerprint of a game
 ## 6. For the owner
 
 1. One operation `postflop_solve` for two to four players, and the two `_multiway` names gone before the release? Recommended: yes.
-2. May MCCFR go from the general solver? It samples hands, was behind the normal way beyond a rough answer when measured (December 2026), and has exceptions in
-   the file, the suits, the storage and bunching. Recommended: yes, before the freeze, or its random state is in the format for good.
+2. May the methods go that need a walk of their own: MCCFR (3 and more players) and the scale-invariant one (`iro-prm+`, `ireg-prm+`, which nothing offers)? Neither was better than DCFR when
+   measured in December, beyond MCCFR's first rough answer. Recommended: yes; with them there would be one loop and two more beside it.
+3. Trust the read has two walks of its own, for two players (`rnr_walk.rs`, 530 lines). Recommended: it stays, as a feature's walk, and is not counted as a solver loop.

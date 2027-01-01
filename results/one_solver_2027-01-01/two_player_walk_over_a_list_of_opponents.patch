@@ -1,0 +1,362 @@
+--- a/crates/theta-postflop/src/fast.rs
++++ b/crates/theta-postflop/src/fast.rs
+@@ -248,7 +248,22 @@
+ ///
+ /// Without our own reach either, nothing below changes what any reader sees (the regret discounts leave the regret
+ /// match as it is and the strategy-sum discount scales each row), so the subtree is still skipped.
+-fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>) -> bool {
++/// The reaches of the traverser's opponents, in seat order.
++#[derive(Clone, Copy)]
++pub(crate) struct Opp<'a> { pub n: usize, pub r: [&'a [f32]; 3] }
++impl<'a> Opp<'a> {
++    pub fn one(r: &'a [f32]) -> Self { Opp { n: 1, r: [r, &[], &[]] } }
++    #[inline] pub fn none(&self) -> bool { self.r[..self.n].iter().any(|r| no_reach(r)) }
++    #[inline] pub fn at(&self, p: usize, trav: usize) -> usize { if p < trav { p } else { p - 1 } }
++    #[inline] pub fn seat(&self, trav: usize, i: usize) -> usize { if i < trav { i } else { i + 1 } }
++    #[inline] pub fn with(mut self, p: usize, trav: usize, r: &'a [f32]) -> Self { self.r[self.at(p, trav)] = r; self }
++}
++fn dealt(g: &Tables, p: usize, c: Card, r: &[f32]) -> Buf {
++    let mut r = Buf::copy_of(r);
++    for &h in &g.card_hands[p][c as usize] { r[h as usize] = 0.0; }
++    r
++}
++fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: Opp<'_>, d: Discount, pay: Pay<'_>) -> bool {
+     if no_reach(reach_t) {
+         return true;
+     }
+@@ -281,12 +296,12 @@
+     node: &mut Node,
+     trav: usize,
+     reach_t: &[f32],
+-    reach_o: &[f32],
++    reach_o: Opp<'_>,
+     d: Discount,
+     pay: Pay<'_>,
+     out: &mut [f32],
+ ) {
+-    if river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
++    if river_in_phases(g, node) && !reach_o.none() && river::fits(node) {
+         return river::walk(g, node, trav, reach_t, reach_o, d, pay, out);
+     }
+     walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out)
+@@ -309,7 +324,7 @@
+     node: &mut Node,
+     trav: usize,
+     reach_t: &[f32],
+-    reach_o: &[f32],
++    reach_o: Opp<'_>,
+     d: Discount,
+     pay: Pay<'_>,
+     out: &mut [f32],
+@@ -318,7 +333,7 @@
+     // learn: DCFR discounts their regrets and adds our own reach to their strategy sums whatever the
+     // opponent's reach (`zero_opponent`).
+     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
+-    if pruned && no_reach(reach_o) {
++    if pruned && reach_o.none() {
+         out.fill(0.0);
+         if zero_opponent(g, node, trav, reach_t, reach_o, d, pay) {
+             return;
+@@ -331,7 +346,7 @@
+             invested,
+             ..
+         } => {
+-            fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
++            fold_terminal(g, trav, reach_o.r[0], pay.fold(trav, *folder, *pot, *invested), pay.board, out)
+         }
+         Node::Showdown {
+             pot,
+@@ -340,7 +355,7 @@
+             ..
+         } => {
+             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
+-            showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
++            showdown_terminal(g, table, trav, reach_o.r[0], (cw, cl, cm), pay.board, out)
+         }
+         Node::Chance(ch) => {
+             let ch = &mut **ch;
+@@ -354,11 +369,13 @@
+                 if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                     return;
+                 }
+-                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+-                if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
++                let rt = dealt(g, trav, c, reach_t);
++                let ros: [Option<Buf>; 3] = std::array::from_fn(|i| (i < reach_o.n).then(|| dealt(g, reach_o.seat(trav, i), c, reach_o.r[i])));
++                let ro = Opp { n: reach_o.n, r: std::array::from_fn(|i| ros[i].as_deref().unwrap_or(&[])) };
++                if child.first_player() != Some(trav) && ro.none() && no_reach(&rt) {
+                     row.fill(0.0);
+                 } else {
+-                    child.with(|child| walk(g, child, trav, &rt, &ro, d, pay.deal(c), row));
++                    child.with(|child| walk(g, child, trav, &rt, ro, d, pay.deal(c), row));
+                 }
+                 for &h in &g.card_hands[trav][c as usize] {
+                     row[h as usize] = 0.0;
+@@ -376,7 +393,7 @@
+             let n_act = a.actions.len();
+             let p = a.player;
+             let par = a.board.len() < crate::kernel::split_below();
+-            let mut down = action_down(g, a, trav, reach_t, reach_o);
++            let mut down = action_down(g, a, trav, reach_t, if p == trav { reach_t } else { reach_o.r[reach_o.at(p, trav)] });
+             let mut cfv = Buf::new(n_act * nt);
+             let pair = if p == trav { fold_call(g, &a.children, trav) } else { None };
+             let run = |(i, (row, (child, r))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
+@@ -386,7 +403,7 @@
+                 if p == trav {
+                     walk(g, child, trav, r, reach_o, d, pay, row)
+                 } else {
+-                    walk(g, child, trav, reach_t, r, d, pay, row)
++                    walk(g, child, trav, reach_t, reach_o.with(p, trav, r), d, pay, row)
+                 }
+             };
+             if par && n_act > 1 {
+@@ -401,10 +418,10 @@
+                     .for_each(run);
+             }
+             if let Some(fs) = pair {
+-                fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
++                fold_call_rows(g, &a.children, fs, trav, reach_o.r[0], pay, &mut cfv, nt);
+             }
+             let Down { strat, unpacked, reach } = &mut down;
+-            action_up(g, a, trav, reach_o, d, pay, (strat, unpacked.as_deref_mut(), reach), &mut cfv, out);
++            action_up(g, a, trav, reach_o.r[0], d, pay, (strat, unpacked.as_deref_mut(), reach), &mut cfv, out);
+         }
+     }
+ }
+--- a/crates/theta-postflop/src/river.rs
++++ b/crates/theta-postflop/src/river.rs
+@@ -18,7 +18,7 @@
+ use super::variants::{self, update_k, walk_k_nodes};
+ use super::{
+     action_down_into, action_up, add_incentives, br_own, br_reach, fold_call, fold_into, lanes, no_reach,
+-    played_value, showdown_into, sum_rows, walk_nodes, Buf, Discount, Pay, Tables,
++    played_value, showdown_into, sum_rows, walk_nodes, Buf, Opp, Discount, Pay, Tables,
+ };
+ use crate::simd::v;
+ use crate::tree::{Node, Showdown};
+@@ -48,7 +48,7 @@
+ 
+ /// A terminal to value: the opponent's reach at `reach` in `Scratch::rows`, the values to `out` in `Scratch::vals`.
+ struct Show {
+-    reach: usize,
++    reach: [usize; 3],
+     out: usize,
+     coef: (f64, f64, f64),
+     /// `fold_call`: the traverser folding instead, `(value, its row in vals)`.
+@@ -56,7 +56,7 @@
+ }
+ 
+ struct Fold {
+-    reach: usize,
++    reach: [usize; 3],
+     out: usize,
+     u: f64,
+ }
+@@ -141,7 +141,7 @@
+     node: &mut Node,
+     trav: usize,
+     reach_t: &[f32],
+-    reach_o: &[f32],
++    reach_o: Opp<'_>,
+     d: Discount,
+     pay: Pay<'_>,
+     out: &mut [f32],
+@@ -181,19 +181,19 @@
+         },
+         node,
+         reach_t,
+-        reach_o,
++        Opp::one(reach_o),
+         out,
+     )
+ }
+ 
+-fn phases(c: Ctx<'_>, node: &mut Node, reach_t: &[f32], reach_o: &[f32], out: &mut [f32]) {
++fn phases(c: Ctx<'_>, node: &mut Node, reach_t: &[f32], reach_o: Opp<'_>, out: &mut [f32]) {
+     let mut s = Scratch::cleared();
+-    let (nt, no) = (reach_t.len(), reach_o.len());
++    let nt = reach_t.len();
+     let (mut rows, mut vals, mut dec) = (0, 0, 0);
+     let rt = take(&mut s.rows, &mut rows, nt);
+-    let ro = take(&mut s.rows, &mut rows, no);
++    let ro: [usize; 3] = std::array::from_fn(|i| take(&mut s.rows, &mut rows, reach_o.r[i].len()));
+     s.rows[rt..rt + nt].copy_from_slice(reach_t);
+-    s.rows[ro..ro + no].copy_from_slice(reach_o);
++    for i in 0..reach_o.n { s.rows[ro[i]..ro[i] + reach_o.r[i].len()].copy_from_slice(reach_o.r[i]); }
+     let root = take(&mut s.vals, &mut vals, nt);
+     down(
+         &c,
+@@ -216,22 +216,24 @@
+     s: &mut Scratch,
+     at: (&mut usize, &mut usize, &mut usize),
+     rt: usize,
+-    ro: usize,
++    ro: [usize; 3],
+     out: usize,
+ ) {
+     let &Ctx { g, trav, rule, pay } = c;
+-    let (nt, no) = (g.hands[trav].len(), g.hands[1 - trav].len());
++    let nt = g.hands[trav].len();
++    let n_opp = g.hands.len() - 1;
++    let seat = |i: usize| if i < trav { i } else { i + 1 };
+     let own = matches!(node, Node::Action(a) if a.player == trav);
+-    if !own && no_reach(&s.rows[ro..ro + no]) {
++    if !own && (0..n_opp).any(|i| no_reach(&s.rows[ro[i]..ro[i] + g.hands[seat(i)].len()])) {
+         // `walk_nodes` at an unreached node: worth 0, our decisions below still learn (`zero_opponent`).
+         let (reach_t, reach_o, out) = (
+             &s.rows[rt..rt + nt],
+-            &s.rows[ro..ro + no],
++            Opp { n: n_opp, r: std::array::from_fn(|i| if i < n_opp { &s.rows[ro[i]..ro[i] + g.hands[seat(i)].len()] } else { &[] }) },
+             &mut s.vals[out..out + nt],
+         );
+         match rule {
+             Rule::Dcfr(d) => walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out),
+-            Rule::Step(k) => walk_k_nodes(g, node, None, trav, reach_t, reach_o, k, pay, out),
++            Rule::Step(k) => walk_k_nodes(g, node, None, trav, reach_t, reach_o.r[0], k, pay, out),
+         }
+         s.steps.push(Step::Leaf);
+         return;
+@@ -303,10 +305,10 @@
+                     strat,
+                     dec: dc,
+                     pair,
+-                    reach_o: ro,
++                    reach_o: ro[0],
+                 });
+                 if let Some(p) = pair {
+-                    show_pair(s, &a.children, p, trav, pay, ro, cfv, nt);
++                    show_pair(s, &a.children, p, trav, pay, ro[0], cfv, nt);
+                 }
+                 for (i, child) in a.children.iter_mut().enumerate() {
+                     if !pair.is_some_and(|(f, sh)| i == f || i == sh) {
+@@ -324,6 +326,7 @@
+             } else {
+                 // Their strategy is needed only for the reaches: not kept.
+                 let reach = take(&mut s.rows, rows, n_act * n);
++                let at_p = if a.player < trav { a.player } else { a.player - 1 };
+                 {
+                     let mut st = Buf::new(n_act * n);
+                     let mut un = a.packed.is_some().then(|| Buf::new(n_act * n));
+@@ -331,7 +334,7 @@
+                     action_down_into(
+                         a,
+                         n,
+-                        &above[ro..ro + n],
++                        &above[ro[at_p]..ro[at_p] + n],
+                         un.as_deref_mut(),
+                         &mut st,
+                         &mut here[..n_act * n],
+@@ -345,7 +348,7 @@
+                         s,
+                         (&mut *rows, &mut *vals, &mut *dec),
+                         rt,
+-                        reach + i * n,
++                        { let mut next = ro; next[at_p] = reach + i * n; next },
+                         cfv + i * nt,
+                     );
+                 }
+@@ -398,7 +401,7 @@
+         s,
+         table,
+         Show {
+-            reach,
++            reach: [reach; 3],
+             out: cfv + sh * nt,
+             coef: pay.showdown(trav, *sp, *si),
+             fold: Some((u, cfv + f * nt)),
+@@ -422,7 +425,7 @@
+                         g,
+                         t,
+                         trav,
+-                        &rows[j.reach..j.reach + no],
++                        &rows[j.reach[0]..j.reach[0] + no],
+                         cw,
+                         cl,
+                         cm,
+@@ -444,7 +447,7 @@
+             1 => fold_into(
+                 g,
+                 trav,
+-                &rows[batch[0].reach..batch[0].reach + no],
++                &rows[batch[0].reach[0]..batch[0].reach[0] + no],
+                 batch[0].u,
+                 &mut vals[batch[0].out..batch[0].out + nt],
+             ),
+@@ -469,7 +472,7 @@
+     let (mut r, mut vb) = (Buf::new(K * no), Buf::new(K * nt));
+     let (r, vs) = (r.as_chunks_mut::<K>().0, vb.as_chunks_mut::<K>().0);
+     v::interleave::<K>(
+-        std::array::from_fn(|k| &rows[job(k).reach..job(k).reach + no]),
++        std::array::from_fn(|k| &rows[job(k).reach[0]..job(k).reach[0] + no]),
+         r,
+     );
+     let sums = lanes::showdowns::<K>(g, t, trav, r, std::array::from_fn(|k| job(k).coef), vs);
+@@ -501,7 +504,7 @@
+     let (mut r, mut vb) = (Buf::new(K * no), Buf::new(K * nt));
+     let (r, vs) = (r.as_chunks_mut::<K>().0, vb.as_chunks_mut::<K>().0);
+     v::interleave::<K>(
+-        std::array::from_fn(|k| &rows[job(k).reach..job(k).reach + no]),
++        std::array::from_fn(|k| &rows[job(k).reach[0]..job(k).reach[0] + no]),
+         r,
+     );
+     lanes::folds::<K>(g, trav, r, std::array::from_fn(|k| job(k).u), vs);
+@@ -616,7 +619,7 @@
+             ..
+         } => {
+             s.folds.push(Fold {
+-                reach: ro,
++                reach: [ro; 3],
+                 out,
+                 u: pay.fold(trav, *folder, *pot, *invested),
+             });
+@@ -632,7 +635,7 @@
+                 s,
+                 table,
+                 Show {
+-                    reach: ro,
++                    reach: [ro; 3],
+                     out,
+                     coef: pay.showdown(trav, *pot, *invested),
+                     fold: None,
+--- a/crates/theta-postflop/src/solver.rs
++++ b/crates/theta-postflop/src/solver.rs
+@@ -552,7 +552,7 @@
+                 &mut self.root,
+                 trav,
+                 &self.t.weights[trav],
+-                &self.t.weights[1 - trav],
++                fast::Opp::one(&self.t.weights[1 - trav]),
+                 d,
+                 pay,
+                 &mut out,
+@@ -1861,7 +1861,7 @@
+         };
+         let pay = fast::Pay::new(kind, board);
+         match &self.li {
+-            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
++            None => fast::walk(tables, node, trav, rt, fast::Opp::one(ro), Discount::weighted(t, self.averaging), pay, out),
+             Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
+         }
+     }
+--- a/crates/theta-postflop/src/simultaneous.rs
++++ b/crates/theta-postflop/src/simultaneous.rs
+@@ -74,7 +74,7 @@
+                 swap(&mut self.root, &mut start);
+             }
+             let mut out = vec![0.0f32; self.t.hands[trav].len()];
+-            fast::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], &self.t.weights[1 - trav], d, pay, &mut out);
++            fast::walk(&self.t, &mut self.root, trav, &self.t.weights[trav], fast::Opp::one(&self.t.weights[1 - trav]), d, pay, &mut out);
+         }
+         // OOP's updated regrets back.
+         swap(&mut self.root, &mut start);
+--- a/crates/theta-postflop/src/rnr.rs
++++ b/crates/theta-postflop/src/rnr.rs
+@@ -246,7 +246,7 @@
+                 ro.extend(w.iter().map(|&x| x * (1.0 - p)));
+                 rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, d, pay, &mut out);
+             } else {
+-                fast::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
++                fast::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], fast::Opp::one(&self.t.weights[hero]), d, pay, &mut out);
+                 rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+             }
+         }
