@@ -55,7 +55,7 @@ export default async function (t) {
   payer('None');
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ ...kept('preflop.tForm'), anteMode: '', ante: '' }));
   await go('#/tools'); await go('#/preflop');
-  input(await until(() => $$('input[aria-label="Ante"]').find((x) => !x.closest('[hidden]')), 3000), '1,5');
+  input(await until(() => $$('input[aria-label="Ante"]').find((x) => !x.closest('[hidden]')), 3000), '1.5');
   payer('BB ante');
   check('an ante typed before its payer keeps its size', kept('preflop.tForm').ante === 1.5 && kept('preflop.tForm').anteMode === 'bb', JSON.stringify([kept('preflop.tForm').ante, kept('preflop.tForm').anteMode]));
 

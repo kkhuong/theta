@@ -850,6 +850,9 @@ mtt_stacks.bounties	app	spot.js
 mtt_stacks.other_bounty	app	spot.js
 payout_ladder	app	tourneyform.js#payout_ladder
 payout_ladder.prizes	app	tourneyform.js
+payout_ladder.prizes[].first	app	typed.js#first
+payout_ladder.prizes[].last	app	typed.js#last
+payout_ladder.prizes[].prize	app	typed.js#prize
 payout_ladder.entries	app	tourneyform.js
 payout_ladder.prize_pool	app	tourneyform.js
 payout_ladder.paid_share	app	tourneyform.js

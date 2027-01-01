@@ -5,6 +5,9 @@ export class Node {
   append(...xs) { this.kids.push(...xs); }
   replaceChildren(...xs) { this.kids = xs; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
+  /** The page has no parents: what a field puts beside itself (`listField`) is not drawn. */
+  after() {}
+  remove() {}
   addEventListener(k, f) { (this.on[k] ??= []).push(f); }
   querySelectorAll() { return []; }
   set textContent(v) { this.kids = [String(v)]; }
