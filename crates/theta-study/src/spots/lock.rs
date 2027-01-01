@@ -733,6 +733,12 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 set_listed(&mut spot.kept.locked, t, false);
                 continue;
             }
+            if !a.unlock {
+                let asked = a.shares_asked(&spot.actions(t)?);
+                if let Some(found) = RarelyPlayed::of(&played_by_the_solve(&mut spot, t)?, &asked) {
+                    rare = Some(found.rarer(rare.take()));
+                }
+            }
             edit.remember(&spot, t)?;
             if a.unlock {
                 if spot.fast {
@@ -743,10 +749,6 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 set_listed(&mut spot.kept.locked, t, false);
                 set_listed(&mut spot.kept.held, t, false);
                 continue;
-            }
-            let asked = a.shares_asked(&spot.actions(t)?);
-            if let Some(found) = RarelyPlayed::of(&played_by_the_solve(&mut spot, t)?, &asked) {
-                rare = Some(found.rarer(rare.take()));
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
                 let (strat, named, how) = exploit::least_exploitable(&mut spot, t, &a, &labels)?;
@@ -823,20 +825,26 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if blind > 0 {
         out["rest_without_ev"] = json!(blind);
     }
-    let mut warnings = Vec::new();
-    let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut warnings));
-    warnings.extend(rare.map(|rare| rare.sentence()));
-    warnings.iter().for_each(|warning| text.push_str(&format!("\nwarning: {warning}")));
-    if !warnings.is_empty() {
-        out["warnings"] = json!(warnings);
-    }
+    let missed = fit.or(short).is_some_and(|fit| fit.say(&mut out, &mut text));
     out["run"] = json!(run);
     if missed {
         // (It is no answer to what was asked: nothing goes on as if it had arrived.)
         out["run"]["converged"] = json!(false);
         out["run"]["stopped_by"] = json!(StoppedBy::Iterations);
     }
+    if let Some(rare) = rare {
+        warn(&mut out, &mut text, rare.sentence());
+    }
     Ok(Output { json: out, text })
+}
+
+/// One more of a nodelock's warnings, in the answer's `warnings` and in its text.
+pub(super) fn warn(out: &mut Value, text: &mut String, why: String) {
+    text.push_str(&format!("\nwarning: {why}"));
+    match &mut out["warnings"] {
+        Value::Array(warnings) => warnings.push(json!(why)),
+        none => *none = json!([why]),
+    }
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
