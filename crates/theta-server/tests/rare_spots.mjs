@@ -20,9 +20,10 @@ const rare = (mark) => R.markOf({ mark, mark_text: 'What the server says it mean
 eq('no mark', R.markOf({ reached_text: '12.0%' }, page), null);
 eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'What the server says it means. The hand gets here <0.1% of the time. The solution leaves this line when LJ takes "Call 12.38bb" (1.2% of the hands that get there).']);
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
-const sampled = (gain) => R.markOf({ mark: 'rare_line', mark_text: 'It is solved.', visits: 100000, gain, reached: 0.0001, reached_text: '<0.1%' }, page, '').text;
-eq('a sampled one says its deals and what it could gain, in the page\'s unit', sampled(0.0942), 'It is solved. 100,000 deals came by, and by what they taught, other play would win at least 0.047bb more a hand. The hand gets here <0.1% of the time.');
-eq('next to nothing is no gain', [sampled(0.0009), sampled(undefined)].map((text) => text.includes('at least')), [false, false]);
+const sampled = (more) => R.markOf({ mark: 'rare_line', mark_text: 'It is solved.', visits: 100000, ...more, reached: 0.0001, reached_text: '<0.1%' }, page, '').text;
+eq('a sampled one says its deals and what it could gain, in the page\'s unit', sampled({ gain: 0.0942, gain_text: 'About {gain} more.' }), 'It is solved. 100,000 deals came by. About 0.047bb more. The hand gets here <0.1% of the time.');
+eq('no gain is not spoken of', sampled({}), 'It is solved. 100,000 deals came by. The hand gets here <0.1% of the time.');
+eq('a pass that was stopped', R.passOver({ finished: 7, refused: 0, left: 2, deals_each: 1 }), '7 rare spots solved, 2 left. Those left are as they were: start again to go on.');
 
 // What became of a spot solved when it was opened. The server says UTG for the page's U8, BU for BTN.
 const names = { from: ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BU', 'SB', 'BB'], to: seats };
@@ -38,9 +39,9 @@ const pass = { seed: 1, deals_each: 100000, under_visits: 10000, finished: 140, 
 eq('the pass', [R.passText(null), R.passText(pass), R.passText({ ...pass, finished: 1, refused: 3, left: 2 })], ['', '140 rare spots solved', '1 rare spot solved, 3 impossible, 2 left']);
 
 eq('all solved: nothing to say', R.unsolvedText({ actions: [] }, 'BB'), '');
-eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. Those hands came by here once at most, and the averages leave them out.');
+eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22', why: 'the reason' } }, 'BB'), 'Not solved: 12.5% of BB\'s range (the reason). The averages leave these hands out.');
 eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').startsWith('Not solved: <0.1% of'), true);
-eq('nothing solved', R.unsolvedText({ unsolved: { share: 1 } }, 'BB'), 'Not solved: no hand of BB\'s range came by here more than once.');
+eq('nothing solved', R.unsolvedText({ unsolved: { share: 1, why: 'the reason' } }, 'BB'), 'Not solved: all of BB\'s range (the reason).');
 
 // A decision of two actions: AA (168) solved, KK (154) not. No action has KK in it.
 const k = (name) => CLASS_NAMES.indexOf(name);
@@ -77,7 +78,7 @@ Object.assign(A.live, {
   result: async () => ({ result: { nodes: [], file_info: { contents: 'strategy' } } }),
 });
 await V.solve({ engine: 'monte_carlo', args: { stacks: [1, 1] }, iterations: 10, work: 'w', memoryChecked: true });
-const spot = { path: '[F]', mark: 'not_solved_yet' };
+const spot = { path: '[F]', mark: 'not_solved_yet', solvable: true };
 const asked = () => runs.filter((r) => r.rare_spots).length;
 const open = async () => { V.opened(spot); await new Promise((r) => { setTimeout(r, 20); }); };
 await open(); await open();

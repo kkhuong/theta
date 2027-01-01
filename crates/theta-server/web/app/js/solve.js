@@ -396,6 +396,8 @@ async function finishRareSpots(run, how) {
   run.revision = answer.revision;
   // (The solve itself was done: what a stop left is said with the pass.)
   run.cancelled = false;
+  const pass = answer.result?.rare_spots;
+  if (pass) { run.passed = { ...pass, refused: pass.refused.length }; emit('passed'); }
 }
 
 /**
@@ -479,7 +481,7 @@ export async function solveRareSpot(path) {
 /** A decision came on screen: one that is not solved yet is solved, once. A hand shown from its file has to be read whole before that, which can
  * take a while and much memory: there the note's button asks for it. */
 export function opened(node) {
-  if (node?.mark === 'not_solved_yet' && current?.session && canAim(current) && !current.aimed?.has(node.path)) solveRareSpot(node.path);
+  if (node?.solvable && node.mark === 'not_solved_yet' && current?.session && canAim(current) && !current.aimed?.has(node.path)) solveRareSpot(node.path);
 }
 
 /**

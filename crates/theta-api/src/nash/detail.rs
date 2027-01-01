@@ -565,35 +565,50 @@ use theta_preflop::rare::{line_reach, reached_text, Mark, Step};
 pub(crate) struct Sampled<'a> {
     /// As [`theta_preflop::rare::LineReach::mark`] takes it.
     solved: bool,
+    /// Every hand has a strategy there.
+    whole: bool,
     /// What the player could still gain there ([`theta_preflop::mc::Decision::gain`]), in the unit of the answer's EVs.
     gain: &'a dyn Fn() -> Option<f64>,
 }
 
 impl<'a> Sampled<'a> {
     pub(crate) fn new(d: &Decision, gain: &'a dyn Fn() -> Option<f64>) -> Self {
-        Sampled { solved: d.visited_enough(), gain }
+        Sampled { solved: d.visited_enough(), whole: (0..d.buckets()).all(|bucket| d.solved(bucket)), gain }
     }
 }
 
-/// What the player with `range` could still gain at a decision, in the unit of the answer's EVs.
-pub(crate) fn gain_shown(d: &Decision, range: &[f64], detail: &Detail) -> Option<f64> {
-    d.gain(range).map(|gain| detail.shown(gain))
+/// A gain that is a smaller part of all the players' equity is none: about 0.0005 big blinds where they have 100 together.
+const NEXT_TO_NOTHING: f64 = 5e-6;
+
+/// What the player with `range` could still gain at a decision, in the unit of the answer's EVs; None where it is next to nothing. `table`: all the players' equity.
+pub(crate) fn gain_shown(d: &Decision, range: &[f64], detail: &Detail, table: f64) -> Option<f64> {
+    d.gain(range).map(|gain| detail.shown(gain)).filter(|&gain| gain >= NEXT_TO_NOTHING * table)
 }
 
 /// How a rare line is studied against somebody who plays it: `study.how`. (The pages show these words too; they name the seat and the action themselves.)
 const HOW_TO_STUDY: &str = "To study this line against a player who takes that action, give the seat a player model that takes it there, then solve again: the answer is how to play \
     against that player, not the equilibrium of this game.";
 
-/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `mark_text`, `gain`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
+/// What `gain` means: `gain_text`. Who shows it puts the amount in, in its own unit. (About: it is what the decision learnt itself. Against the exact engine it is too high
+/// at a third of the rare spots, and too low at most of the others.)
+const GAIN_TEXT: &str = "By what the deals here taught, other play would win about {gain} more a hand.";
+
+/// Fills `reached`, `reached_text` and (rare decisions) `mark`, `mark_text`, `gain`, `gain_text`, `led_off` and `study`. `sampled`: None in the enumerated engine, which counts every deal at every decision.
 fn mark_rare(node: &mut Value, steps: &[Step], sampled: Option<Sampled>, seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
     let line = line_reach(steps, players);
     let p = line.reached;
     node["reached"] = json!(p);
     node["reached_text"] = json!(reached_text(p));
-    if let Some(mark) = line.mark(sampled.as_ref().is_none_or(|s| s.solved)) {
+    let mark = line.mark(sampled.as_ref().is_none_or(|s| s.solved));
+    // (Deals can be aimed where somebody gets to, and are of use where something is not solved: `rare_spots`.)
+    if p > 0.0 && sampled.as_ref().is_some_and(|s| mark == Some(Mark::NotSolvedYet) || !s.whole) {
+        node["solvable"] = json!(true);
+    }
+    if let Some(mark) = mark {
         node["mark"] = json!(mark);
         if let Some(gain) = sampled.as_ref().and_then(|s| (s.gain)()) {
             node["gain"] = json!(gain);
+            node["gain_text"] = json!(GAIN_TEXT);
         }
         // (What a mark means is written here only; the pages show it.)
         let means = match mark {
@@ -637,14 +652,14 @@ pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut 
 
 /// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
 /// hand class (a whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, detail: &Detail, nodes: &mut [Value], seats: &[String]) {
+pub(crate) fn mark_rare_mc(solver: &McSolver, lines: &theta_preflop::rare::McLines, detail: &Detail, table: f64, nodes: &mut [Value], seats: &[String]) {
     let players = solver.setup.players();
     let path_of = |i: usize| solver.nodes[i].path_string();
     for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
         let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
         let Some(steps) = lines.line(at) else { return };
         let Some(d) = solver.nodes[at].decision() else { continue };
-        let gain = || gain_shown(d, &lines.range_at(at), detail);
+        let gain = || gain_shown(d, &lines.range_at(at), detail, table);
         mark_rare(node, &steps, Some(Sampled::new(d, &gain)), seats, players, &path_of);
     }
 }
@@ -680,7 +695,7 @@ mod rare_tests {
             s
         };
         let seats = vec!["SB".to_string(), "BB".to_string()];
-        let few = || Some(Sampled { solved: false, gain: &|| Some(0.5) });
+        let few = || Some(Sampled { solved: false, whole: true, gain: &|| Some(0.5) });
         let steps = vec![
             Step { parent: 0, actor: 0, label: "R300".into(), strategy: only_aa(1.0) },
             Step { parent: 1, actor: 1, label: "R900".into(), strategy: vec![0.5; NUM_CLASSES] },

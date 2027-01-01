@@ -1443,6 +1443,7 @@ export interface Answers {
         range: { eq: number; eqr: null | number; ev: null | number; };
       };
       gain?: number;
+      gain_text?: string;
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
       mark?: string;
       mark_text?: string;
@@ -1452,10 +1453,11 @@ export interface Answers {
       reached: number;
       reached_text: string;
       seat: string;
+      solvable?: boolean;
       street?: number;
       study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     plots?: Array<{
@@ -1609,9 +1611,10 @@ export interface Answers {
       reached?: number;
       reached_text?: string;
       seat?: string;
+      solvable?: boolean;
       street?: number;
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     seats?: Array<string>;
@@ -1690,7 +1693,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
-      unsolved?: { hands: string; share: number; };
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     ranges: Array<string>;

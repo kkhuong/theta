@@ -857,6 +857,10 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
     let mut rare_spots = None;
+    if let (Some(path), true, false) = (&a.save, a.rare_spots.is_some(), cancelled) {
+        // (A pass can take longer than the solve, and somebody may end the program in it. Whether the file can be written is said at the end.)
+        drop(write_hand(solver, settings, earlier_ev, path, FileKind::Complete));
+    }
     if !cancelled {
         if let Some((done, stopped)) = rarespots::run(a, solver)? {
             (rare_spots, cancelled) = (Some(done), stopped);
@@ -870,26 +874,41 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     // deals are not in it.)
     let solved = a.samples() || !a.view.steps.is_empty();
     let mut unsaved = None;
-    let write = |path: &String, viewer: bool| {
-        let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
-        // (What the answer shows; `stale` says where they are of earlier strategies.)
-        if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
-            save.set_after(ev);
-        }
-        if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
-    };
-    for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
-        if let Some(Err(e)) = path.as_ref().map(|p| write(p, viewer)) {
+    for (path, kind) in [(&a.more.save_viewer, FileKind::Viewer), (&a.save, FileKind::Complete)] {
+        if let Some(Err(e)) = path.as_ref().map(|p| write_hand(solver, settings, earlier_ev, p, kind)) {
             if !solved {
-                return Err(e);
+                return Err(e.into());
             }
-            unsaved.get_or_insert(e);
+            unsaved.get_or_insert(e.into());
         }
     }
     if a.save.is_some() && unsaved.is_none() {
         warnings.extend(solver.notes.not_carried_over().map(|said| json!({"code": "not_in_the_file", "message": said})));
     }
     Ok((ci, cancelled, warnings, unsaved, rare_spots))
+}
+
+/// What a hand is written as.
+#[derive(Clone, Copy)]
+enum FileKind {
+    /// With all its numbers: it can be solved on.
+    Complete,
+    /// A viewer save: to look at.
+    Viewer,
+}
+
+/// Writes the hand as it is. `earlier_ev`: the players' EVs of the file it was read from, kept where nothing was dealt since.
+fn write_hand(solver: &theta_preflop::mc::McSolver, settings: &Value, earlier_ev: Option<&[f64]>, path: &str, kind: FileKind) -> Result<(), theta_runtime::error::Error> {
+    let mut save = theta_save::Save::of_solver(solver, settings.clone())?;
+    // (What the answer shows; `stale` says where they are of earlier strategies.)
+    if let Some(ev) = earlier_ev.filter(|_| solver.iterations == 0) {
+        save.set_after(ev);
+    }
+    match kind {
+        FileKind::Complete => save.write_file(path)?,
+        FileKind::Viewer => save.viewer().write_file(path)?,
+    }
+    Ok(())
 }
 
 /// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
@@ -1016,7 +1035,7 @@ pub(super) fn report_monte_carlo(
         nodes.extend(value);
     }
     if let Some(lines) = &lines {
-        detail::mark_rare_mc(solver, lines, &detail, &mut nodes, &seats);
+        detail::mark_rare_mc(solver, lines, &detail, start.iter().sum(), &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",

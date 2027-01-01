@@ -279,7 +279,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   GPU or large-game GPU mode for a preflop game. Monte Carlo trees are counted, not built (`estimate_only`);
   enumerated trees are counted with `tree_preview` and priced per node. The Preflop page shows it under the form.
 - **Hands not solved** (Monte Carlo, 2026-12-31): a hand that was dealt once at most at a decision has no strategy there. It is null in
-  `strategy` (`full`) and in no action's `range`; `unsolved` of the decision has the hands and their share of the player's range, and
+  `strategy` (`full`) and in no action's `range`; `unsolved` of the decision has the hands, their share of the player's range and why (`why`), and
   `frequency`, `combos` and the other averages are of the rest (`frequency` null: no hand is solved). The grids hatch it, the exports write
   `n/a` or null, and `line_stats` says how much of the range it is (such a hand is played out with every action equally often). More deals, or
   `solve_branch` on that decision, solve it.
@@ -287,8 +287,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   product over the players of the share of their hands that take their actions on the way; card removal between
   players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it has a `mark`: `"not_solved_yet"` (fewer than
   100,000 deals came by: no strategy, two solves can disagree completely) or `"rare_line"` (solved, but for ranges that
-  hardly ever get here; another solve can have others). With the Monte Carlo engine `gain` says what other play would still win there, a hand, by what the decision
-  learnt: a guess from below. `led_off` names the seat and action that left the solution (and that
+  hardly ever get here; another solve can have others). With the Monte Carlo engine `gain` says about what other play would still win there, a hand, by what the decision
+  learnt: an estimate, too low or too high (`gain_text` has it in words; neither is there when it is next to nothing). `solvable`: aiming deals at the spot can solve it. `led_off` names the seat and action that left the solution (and that
   action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
   action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
   shows "Reached" beside the decision, a note on such spots ("Not solved yet" or "Rare line") and a "How to study this line" button.
@@ -302,8 +302,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **Solve all rare spots** (`rare_spots: "all"`, `theta nash --rare-spots`, "Rare spots" in the Preflop form's Advanced settings;
   off by default): the same for every such decision of the hand after the solve. It can
   take many times as long as the solve: 20 s after 3 for eight players with all in or fold, two minutes after 4 s for six with raises, up to twelve for a satellite of eight
-  with raises (4 cores, `results/rare_spots_2026-12-31`). How long is said when it begins; `rare_spots: "time"` asks for that alone and changes nothing. Stopped, it keeps the
-  spots it finished and leaves the others as they were; started again it does the rest. Under chip EV some spots that were solved before come out a
+  with raises (4 cores, `results/rare_spots_2026-12-31`). How long is said when it begins; `rare_spots: "time"` asks for that alone and changes nothing. Spots that depend on each other are solved as one group. Stopped (Ctrl-C
+  in the command line), it keeps the groups it finished and leaves the others as they were; started again it does the rest. `--save` writes the hand before the pass
+  and again after it; a save asked for in the middle of a group waits until the group is done. Under chip EV some spots that were solved before come out a
   little worse, about 0.04 big blinds a hand, mostly a player's answer to a re-raise. The hand and its
   file keep that it ran (`rare_pass`: the seed, deals each, how many were finished, refused and left), until the regrets are
   reset. They are still rare lines then: solved, for ranges that hardly ever get there.

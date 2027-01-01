@@ -612,6 +612,10 @@ postflop calculation the port made with it.
   AhAd7c, or trips), when Theta made it; it stops with "Unexpected number of
   buckets" (checked with HRC's own loader). Where the counts would be the same the port keeps
   HRC's rule, so HRC never reads such a file with its buckets in another order.
+- **A hand that learnt nothing at a decision** (`mc/view.rs`: `has_played`; tests `unsolved_hands.rs`): HRC shows every action equally often for a hand that no deal, or one
+  only, has brought there, which reads like a mix. Here it has no strategy and no EV: null in JSON, `n/a` in an export, and no part in an average.
+  An action locked as it is played leaves such a hand open. An `.hrcz` has no room for that: there the lock gets what the hand plays by the time the file
+  is written, so opened again the hand counts as nodelocked. A `.theta` file keeps it open.
 - **Sampling below a node updates the node for every deal** (`mc/branch.rs`,
   `branch_sampling.rs`). In HRC's per-player mode (a player who acts below has a range that
   is not all hands) each deal is walked for one player like a side branch of a whole-tree walk,

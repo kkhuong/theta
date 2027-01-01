@@ -71,7 +71,13 @@ fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
             d["visits"]
         );
         assert!(at(&plain, path)["visits"].as_u64().unwrap() < SOLVED_VISITS);
-        assert!(d["gain"].as_f64().unwrap() >= 0.0, "{path}: {}", d["gain"]);
+        // (A gain that is next to nothing is not shown, nor its words.)
+        assert!(
+            d["gain"].is_null() || d["gain"].as_f64().unwrap() > 0.0,
+            "{path}: {}",
+            d["gain"]
+        );
+        assert_eq!(d["gain"].is_null(), d["gain_text"].is_null(), "{path}");
     }
     let mut same = 0;
     for d in decisions(&solved) {

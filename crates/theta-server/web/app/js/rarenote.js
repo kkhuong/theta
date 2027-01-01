@@ -4,7 +4,10 @@
 import * as solver from './solve.js';
 import { button, h, dialog, progressBar, toast } from './ui.js';
 import { isPaused } from './paused.js';
-import { aimedText, markOf, unsolvedText } from './rarespots.js';
+import { aimedText, markOf, passOver, unsolvedText } from './rarespots.js';
+
+// A pass that is over is said on whatever page is open: a phone has no line for it.
+solver.on((/** @type {string} */ what) => { if (what === 'passed' && solver.current?.passed) toast(passOver(solver.current.passed)); });
 
 /** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. @param {string} seat @param {string} taken @param {{ hook: object, how: string }} line the server's `study` */
 async function study(seat, taken, { hook, how }) {
@@ -45,8 +48,8 @@ export function rareNote(node, page) {
   /** @type {import('./rarespots.js').Aimed | undefined} */
   const aimed = run?.aimed?.get(node.path);
   const said = !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
-  // (Once refused, it would be again; and deals that left a hand out once do so for want of its cards.)
-  const again = (mark?.kind === 'not_solved_yet' || (missing && !aimed)) && !aimed?.error && !aimed?.refused?.length && solver.canAim();
+  // (Tried to the end, it would come to the same again.)
+  const again = node.solvable && (!aimed || (aimed.error === undefined && aimed.stopped)) && solver.canAim();
   if (!mark && !missing && !said && !aiming) return null;
   return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
     mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,

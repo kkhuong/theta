@@ -754,6 +754,10 @@ impl Worker {
 
     /// A run: what `load {"path": W, .., "save": W}` does to the working file W.
     fn run_command(&mut self, mut a: LoadArgs) -> Result<Shown, String> {
+        // (A pass over the rare spots can take longer than the solve, and is not saved in the middle: the solve is, before it.)
+        if a.rare_spots.is_some() && self.dirty && !self.autosave.is_zero() && self.work.is_some() {
+            let _ = self.write_idle(None, false, false);
+        }
         let cell = self.hand.clone();
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
@@ -784,14 +788,19 @@ impl Worker {
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
         let (settings, state_now, set_now, told): (&Value, &Value, &Option<AbstractionSet>, &[String]) = (settings, state, set, told);
-        // Between two chunks of deals: those who want to see the hand, and the safety net.
+        // Between two chunks of deals: those who want to see the hand, and the safety net. (A hand in the middle of rare spots cannot be saved: who asks
+        // for that waits until it can, a few seconds.)
+        let mut waiting: VecDeque<Command> = VecDeque::new();
         let mut serve = |solver: &McSolver| {
+            let can_save = !solver.is_half_learnt();
             loop {
-                match self.inbox.try_recv() {
+                let asked = if can_save { waiting.pop_front() } else { None };
+                match asked.map_or_else(|| self.inbox.try_recv(), Ok) {
                     Ok(Command::Mc(McCommand::View(args, check, reply))) => {
                         let answer = look(solver, |solver| view_of(solver, settings, state_now, set_now, told, *args, check, u64::MAX));
                         let _ = reply.send(answer);
                     }
+                    Ok(save @ Command::Mc(McCommand::Save(..))) if !can_save => waiting.push_back(save),
                     Ok(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))) => {
                         let target = path.clone().or_else(|| self.work.clone());
                         let answer = match target {
@@ -819,7 +828,7 @@ impl Worker {
                 }
             }
             // During a long run the working file is written too: the hand as it is between two chunks.
-            if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
+            if can_save && !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
                     let written = look(solver, |solver| write(solver, settings, None, &work, false, false)).is_ok();
                     // (A failed write is tried again after the next interval; the status goes on saying when the last good one was.)
@@ -833,6 +842,7 @@ impl Worker {
         let sampled = crate::control::between_chunks(&mut serve, || {
             crate::control::under(control, || sample_monte_carlo(&options, solver, settings))
         });
+        self.later.extend(waiting);
         let sampled = match sampled {
             Ok(sampled) => sampled,
             Err(error) => {

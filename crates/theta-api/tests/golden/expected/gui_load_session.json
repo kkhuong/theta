@@ -1394,6 +1394,7 @@
             ],
             "unsolved": {
               "share": 1.0,
+              "why": "at most one deal has reached them here",
               "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
             },
             "frequency_lock": {
@@ -1411,7 +1412,8 @@
               ]
             },
             "reached": 1.0,
-            "reached_text": "100.0%"
+            "reached_text": "100.0%",
+            "solvable": true
           },
           {
             "path": "[R250]",

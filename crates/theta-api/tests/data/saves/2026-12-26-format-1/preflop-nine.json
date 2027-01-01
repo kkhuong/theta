@@ -67,10 +67,12 @@
     ],
     "unsolved": {
      "share": 0.007541478129713424,
+     "why": "at most one deal has reached them here",
      "hands": "TT, J5s"
     },
     "reached": 1,
-    "reached_text": "100.0%"
+    "reached_text": "100.0%",
+    "solvable": true
    },
    {
     "path": "[F]",
@@ -93,10 +95,12 @@
     ],
     "unsolved": {
      "share": 0.07541478129713423,
+     "why": "at most one deal has reached them here",
      "hands": "99, 22, AQs, A6s, A2s, K9s, K3s, Q8s, Q6s-Q3s, J9s, J2s, T6s, T3s, 93s, 76s, 72s, 65s, 62s, 53s+, 32s"
     },
     "reached": 0.4717853787338273,
-    "reached_text": "47.2%"
+    "reached_text": "47.2%",
+    "solvable": true
    },
    {
     "path": "[F, F]",
@@ -119,10 +123,12 @@
     ],
     "unsolved": {
      "share": 0.27450980392156865,
+     "why": "at most one deal has reached them here",
      "hands": "KK+, JJ, 99-88, 33, AKs, AJs-A3s, AJo, KTs+, K8s, K6s-K2s, K9o, K3o, QJs, Q9s-Q8s, Q5s-Q4s, Q2s, Q7o, Q3o, J9s+, J6s-J5s, J3s, J2o, T3s+, T6o, 92s+, 86s-82s, 75s-74s, 75o, 63s-62s, 54s, 52s, 42s+, 32s"
     },
     "reached": 0.21135347688568934,
-    "reached_text": "21.1%"
+    "reached_text": "21.1%",
+    "solvable": true
    },
    {
     "path": "[F, F, F]",
@@ -145,10 +151,12 @@
     ],
     "unsolved": {
      "share": 0.5701357466063348,
+     "why": "at most one deal has reached them here",
      "hands": "KK-22, AKs, AJs-ATs, A8s-A6s, A4s-A2s, ATo-A9o, A4o-A2o, KJs+, K9s-K8s, K5s-K2s, K9o, K7o, K5o-K4o, QTs-Q9s, Q7s-Q2s, Q9o+, Q6o, Q2o, J3s+, J9o-J8o, J6o-J3o, T4s+, T2s, T8o-T7o, 98s, 96s-95s, 93s-92s, 97o-93o, 82s+, 87o, 84o, 82o, 72s+, 76o, 72o, 62s+, 63o+, 52s+, 42s+, 32s"
     },
     "reached": 0.10088272038102211,
-    "reached_text": "10.1%"
+    "reached_text": "10.1%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F]",
@@ -171,10 +179,12 @@
     ],
     "unsolved": {
      "share": 0.8672699849170438,
+     "why": "at most one deal has reached them here",
      "hands": "22+, AKs, AJs-A2s, A7o+, A5o, A3o-A2o, K2s+, KJo-K3o, Q2s+, Q8o+, Q6o-Q5o, Q3o-Q2o, J2s+, JTo, J8o-J7o, J5o-J3o, T2s+, T7o-T2o, 94s+, 92s, 92o+, 82s+, 85o-83o, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.046401696923314334,
-    "reached_text": "4.6%"
+    "reached_text": "4.6%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F]",
@@ -197,10 +207,12 @@
     ],
     "unsolved": {
      "share": 0.9638009049773756,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q5o+, Q3o-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 98o, 96o, 94o-92o, 82s+, 83o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.022240607628871496,
-    "reached_text": "2.2%"
+    "reached_text": "2.2%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, F]",
@@ -223,10 +235,12 @@
     ],
     "unsolved": {
      "share": 0.9969834087481146,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 75s-72s, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.010989187769169403,
-    "reached_text": "1.1%"
+    "reached_text": "1.1%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, F, F]",
@@ -249,10 +263,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.005503368854855532,
-    "reached_text": "0.6%"
+    "reached_text": "0.6%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, F, F, R1187.5]",
@@ -275,10 +291,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.002751684427427766,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, F, R1087.5]",
@@ -301,10 +319,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.005485818914313872,
-    "reached_text": "0.5%"
+    "reached_text": "0.5%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, F, R1087.5, F]",
@@ -327,10 +347,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.002742909457156936,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, R1287.5]",
@@ -353,10 +375,12 @@
     ],
     "unsolved": {
      "share": 0.9879336349924586,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A5s+, A3s-A2s, A2o+, K2s+, K8o+, K6o-K2o, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.011251419859702093,
-    "reached_text": "1.1%"
+    "reached_text": "1.1%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, R1287.5, F]",
@@ -379,10 +403,12 @@
     ],
     "unsolved": {
      "share": 0.9909502262443439,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T8o-T2o, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0056502312450394275,
-    "reached_text": "0.6%"
+    "reached_text": "0.6%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, F, R1287.5, F, F]",
@@ -405,10 +431,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0028412629849727915,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, R687.5]",
@@ -431,10 +459,12 @@
     ],
     "unsolved": {
      "share": 0.9562594268476622,
+     "why": "at most one deal has reached them here",
      "hands": "77+, 55-22, A2s+, AQo-A6o, A4o-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, JTo, J8o-J2o, T2s+, T2o+, 97s+, 95s-92s, 97o-92o, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.024161089294442835,
-    "reached_text": "2.4%"
+    "reached_text": "2.4%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, R687.5, F]",
@@ -457,10 +487,12 @@
     ],
     "unsolved": {
      "share": 0.9728506787330317,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T8o-T2o, 92s+, 92o+, 82s+, 85o+, 83o-82o, 72s+, 72o+, 62s+, 65o, 63o-62o, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.011967823482025634,
-    "reached_text": "1.2%"
+    "reached_text": "1.2%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, R687.5, F, F]",
@@ -483,10 +515,12 @@
     ],
     "unsolved": {
      "share": 0.9909502262443439,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J8o+, J6o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0060127074093316545,
-    "reached_text": "0.6%"
+    "reached_text": "0.6%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, F, R687.5, F, F, F]",
@@ -509,10 +543,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0029919500936240423,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, R987.5]",
@@ -535,10 +571,12 @@
     ],
     "unsolved": {
      "share": 0.7843137254901961,
+     "why": "at most one deal has reached them here",
      "hands": "JJ+, 99-22, A2s+, AJo-ATo, A8o-A7o, A4o-A3o, K2s+, K9o+, K7o, K5o-K3o, Q2s+, QJo, Q9o-Q8o, Q6o-Q2o, JTs, J8s-J2s, J9o+, J7o, J5o-J2o, T2s+, T7o+, T5o, T2o, 92s+, 96o+, 93o, 82s+, 85o+, 83o-82o, 72s+, 76o, 74o-72o, 62s+, 62o+, 52s+, 54o, 52o, 42s+, 43o, 32s, 32o"
     },
     "reached": 0.054481023457707764,
-    "reached_text": "5.4%"
+    "reached_text": "5.4%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, R987.5, F]",
@@ -561,10 +599,12 @@
     ],
     "unsolved": {
      "share": 0.9245852187028658,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, KJo-K5o, K3o-K2o, Q2s+, Q9o+, Q7o-Q2o, J2s+, J3o+, T2s+, T2o+, 92s+, 97o-92o, 82s+, 82o+, 74s+, 72s, 74o+, 72o, 62s+, 64o-62o, 52s+, 53o-52o, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.027003007775014454,
-    "reached_text": "2.7%"
+    "reached_text": "2.7%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, R987.5, F, F]",
@@ -587,10 +627,12 @@
     ],
     "unsolved": {
      "share": 0.9849170437405732,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K9s+, K7s-K2s, K2o+, Q2s+, Q3o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 64s+, 62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.013568419166157721,
-    "reached_text": "1.4%"
+    "reached_text": "1.4%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, R987.5, F, F, F]",
@@ -613,10 +655,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0068511560811774005,
-    "reached_text": "0.7%"
+    "reached_text": "0.7%",
+    "solvable": true
    },
    {
     "path": "[F, F, F, R987.5, F, F, F, F]",
@@ -639,10 +683,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0034255780405887002,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5]",
@@ -665,10 +711,12 @@
     ],
     "unsolved": {
      "share": 0.5429864253393665,
+     "why": "at most one deal has reached them here",
      "hands": "AA, QQ-99, 77, 55-22, A9s+, A6s-A4s, A8o, A5o-A4o, K5s+, K3s-K2s, KJo-KTo, K8o, K6o-K5o, K3o-K2o, Q6s+, Q4s-Q2s, Q9o, Q7o, Q4o, J9s+, J7s-J2s, J5o-J4o, J2o, T6s+, T4s-T2s, T8o, T6o-T3o, 98s, 95s, 93s-92s, 96o+, 94o, 85s+, 83s-82s, 85o, 73s+, 75o, 73o, 63s-62s, 65o, 62o, 52s+, 54o, 52o, 42s+, 42o+, 32s"
     },
     "reached": 0.11047075650466724,
-    "reached_text": "11.0%"
+    "reached_text": "11.0%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5, F]",
@@ -691,10 +739,12 @@
     ],
     "unsolved": {
      "share": 0.8190045248868778,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A8o+, A5o-A2o, K2s+, K8o+, K6o, K3o-K2o, Q2s+, QJo, Q9o-Q5o, J9s-J6s, J4s-J2s, J9o-J6o, J4o-J2o, T2s+, T8o+, T6o-T2o, 92s+, 92o+, 86s-82s, 85o+, 83o-82o, 72s+, 75o-74o, 62s+, 62o+, 52s+, 54o, 42s+, 42o, 32s, 32o"
     },
     "reached": 0.05364228714521441,
-    "reached_text": "5.4%"
+    "reached_text": "5.4%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5, F, F]",
@@ -717,10 +767,12 @@
     ],
     "unsolved": {
      "share": 0.951734539969834,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, KQs, KTs-K2s, K3o+, Q2s+, Q5o+, Q3o-Q2o, J3s+, J2o+, T2s+, T8o-T2o, 97s+, 95s-92s, 95o+, 93o-92o, 82s+, 82o+, 72s+, 72o+, 65s, 63s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.02666427777562166,
-    "reached_text": "2.7%"
+    "reached_text": "2.7%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5, F, F, F]",
@@ -743,10 +795,12 @@
     ],
     "unsolved": {
      "share": 0.9819004524886877,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, KJo-K2o, Q2s+, Q2o+, J2s+, J6o+, J4o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.013415071300885715,
-    "reached_text": "1.3%"
+    "reached_text": "1.3%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5, F, F, F, F]",
@@ -769,10 +823,12 @@
     ],
     "unsolved": {
      "share": 0.9909502262443439,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q8o+, Q6o-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.006696614808446844,
-    "reached_text": "0.7%"
+    "reached_text": "0.7%",
+    "solvable": true
    },
    {
     "path": "[F, F, R2087.5, F, F, F, F, F]",
@@ -795,10 +851,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.0033664882589069882,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5]",
@@ -821,10 +879,12 @@
     ],
     "unsolved": {
      "share": 0.13725490196078433,
+     "why": "at most one deal has reached them here",
      "hands": "QQ, TT, 66, AQs-ATs, A6s, AJo, KTs-K8s, K3s-K2s, Q7s, Q2s, JTs, J6s-J2s, T8s, T6s, T2s, T6o, 95s-94s, 87s, 84s, 75s+, 73s-72s, 64s, 52s, 54o, 42s, 32s"
     },
     "reached": 0.2604319018481381,
-    "reached_text": "26.0%"
+    "reached_text": "26.0%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F]",
@@ -847,10 +907,12 @@
     ],
     "unsolved": {
      "share": 0.5339366515837104,
+     "why": "at most one deal has reached them here",
      "hands": "JJ-99, 77, 55, 22, AJs+, A9s-A8s, A6s, A4s-A3s, AJo, A9o, A7o-A3o, KTs+, K8s-K2s, K9o, K7o-K4o, QTs+, Q7s-Q2s, Q9o-Q6o, Q3o, JTs, J8s-J3s, J9o-J8o, J6o-J5o, T2s+, T7o, T3o-T2o, 94s+, 92s, 96o+, 83s+, 85o-84o, 82o, 72s+, 73o, 65s, 63s-62s, 64o, 62o, 52s+, 52o, 42s+, 32s"
     },
     "reached": 0.11987150154583927,
-    "reached_text": "12.0%"
+    "reached_text": "12.0%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F, F]",
@@ -873,10 +935,12 @@
     ],
     "unsolved": {
      "share": 0.7737556561085973,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, AQo, ATo-A8o, A6o-A2o, K8s+, K6s-K2s, K9o+, K6o-K2o, Q2s+, QTo-Q8o, Q4o-Q2o, J9s-J2s, J4o+, J2o, T2s+, T8o+, T6o, T2o, 92s+, 98o, 95o-92o, 84s+, 82s, 87o, 85o-82o, 72s+, 75o+, 73o-72o, 62s+, 64o+, 62o, 52s+, 53o, 42s+, 32s"
     },
     "reached": 0.054763271615413674,
-    "reached_text": "5.5%"
+    "reached_text": "5.5%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F, F, F]",
@@ -899,10 +963,12 @@
     ],
     "unsolved": {
      "share": 0.942684766214178,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, AQo+, ATo-A3o, K9s+, K7s-K2s, K5o+, K2o, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 86o+, 84o-82o, 72s+, 72o+, 62s+, 62o+, 52s+, 53o-52o, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.027546740647984142,
-    "reached_text": "2.8%"
+    "reached_text": "2.8%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F, F, F, F]",
@@ -925,10 +991,12 @@
     ],
     "unsolved": {
      "share": 0.9909502262443439,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 97o-92o, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.013772772847974912,
-    "reached_text": "1.4%"
+    "reached_text": "1.4%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F, F, F, F, F]",
@@ -951,10 +1019,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.00693980377181412,
-    "reached_text": "0.7%"
+    "reached_text": "0.7%",
+    "solvable": true
    },
    {
     "path": "[F, R887.5, F, F, F, F, F, F]",
@@ -977,10 +1047,12 @@
     ],
     "unsolved": {
      "share": 0.9909502262443439,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K4o+, K2o, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.00346990188590706,
-    "reached_text": "0.3%"
+    "reached_text": "0.3%",
+    "solvable": true
    },
    {
     "path": "[R1487.5]",
@@ -1003,10 +1075,12 @@
     ],
     "unsolved": {
      "share": 0.027149321266968326,
+     "why": "at most one deal has reached them here",
      "hands": "AJs, K9s, QTs+, Q6s, JTs, J3s, 76s, 54s"
     },
     "reached": 0.5282146212661722,
-    "reached_text": "52.8%"
+    "reached_text": "52.8%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F]",
@@ -1029,10 +1103,12 @@
     ],
     "unsolved": {
      "share": 0.18401206636500755,
+     "why": "at most one deal has reached them here",
      "hands": "KK, 66, AJs+, A9s, A3s-A2s, AQo+, K8s+, K5s, K3s-K2s, QJs, Q9s-Q7s, Q5s, Q9o, J9s+, J6s-J4s, J2s, T8s-T6s, T3s, 94s+, 92s, 85s-83s, 87o, 76s, 74s-72s, 64s, 53s-52s, 42s"
     },
     "reached": 0.2447259451669743,
-    "reached_text": "24.5%"
+    "reached_text": "24.5%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F]",
@@ -1055,10 +1131,12 @@
     ],
     "unsolved": {
      "share": 0.4660633484162896,
+     "why": "at most one deal has reached them here",
      "hands": "QQ, 99, 66, 44, 22, AJs+, A9s, A7s-A2s, AJo+, A9o, A7o, A2o, K2s+, KTo-K9o, K7o-K6o, Q8s+, Q6s-Q4s, Q2s, Q9o-Q8o, Q6o, Q3o, J9s-J7s, J5s-J4s, J2s, J7o-J6o, T8s-T6s, T4s-T2s, T5o-T4o, 98s, 96s-94s, 96o, 93o, 82s+, 83o, 75s+, 73s, 72o, 62s+, 65o, 53s-52s, 53o-52o, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.1250936417244652,
-    "reached_text": "12.5%"
+    "reached_text": "12.5%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F, F]",
@@ -1081,10 +1159,12 @@
     ],
     "unsolved": {
      "share": 0.751131221719457,
+     "why": "at most one deal has reached them here",
      "hands": "55+, 33-22, A2s+, AKo, AJo-A2o, K2s+, K9o-K8o, K6o-K3o, Q2s+, Q7o+, Q5o-Q4o, Q2o, J9s-J2s, J8o, J6o, J4o, J2o, T2s+, T7o-T6o, T4o, T2o, 98s, 96s-92s, 97o+, 95o, 92o, 82s+, 87o, 84o-82o, 72s+, 75o-74o, 72o, 64s-62s, 65o, 63o-62o, 52s+, 52o+, 42s+, 43o, 32s, 32o"
     },
     "reached": 0.06208009288693996,
-    "reached_text": "6.2%"
+    "reached_text": "6.2%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F, F, F]",
@@ -1107,10 +1187,12 @@
     ],
     "unsolved": {
      "share": 0.918552036199095,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, AQo+, ATo-A5o, A3o-A2o, K2s+, K2o+, Q2s+, Q9o+, Q7o-Q2o, J2s+, J2o+, T2s+, T2o+, 92s+, 98o, 96o-92o, 82s+, 83o+, 72s+, 76o, 73o, 62s+, 62o+, 52s+, 53o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.03143261441250968,
-    "reached_text": "3.1%"
+    "reached_text": "3.1%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F, F, F, F]",
@@ -1133,10 +1215,12 @@
     ],
     "unsolved": {
      "share": 0.9683257918552036,
+     "why": "at most one deal has reached them here",
      "hands": "44+, 22, A2s+, A8o+, A6o-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 53o-52o, 42s+, 42o, 32s, 32o"
     },
     "reached": 0.01587521301365708,
-    "reached_text": "1.6%"
+    "reached_text": "1.6%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F, F, F, F, F]",
@@ -1159,10 +1243,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.007973339046611945,
-    "reached_text": "0.8%"
+    "reached_text": "0.8%",
+    "solvable": true
    },
    {
     "path": "[R1487.5, F, F, F, F, F, F, F]",
@@ -1185,10 +1271,12 @@
     ],
     "unsolved": {
      "share": 1,
+     "why": "at most one deal has reached them here",
      "hands": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
     },
     "reached": 0.003986669523305972,
-    "reached_text": "0.4%"
+    "reached_text": "0.4%",
+    "solvable": true
    }
   ]
  }

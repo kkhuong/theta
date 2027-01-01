@@ -90,6 +90,7 @@
     ],
     "unsolved": {
      "share": 0.25813692480359113,
+     "why": "at most one deal has reached them here",
      "hands": "2h2d, 4h4c, 4s4d, 6s6d, 7s7c, 8s8d, 9h9d, 9s9h, TdTc, ThTd, TsTh, JsJc, JsJd, QdQc, QhQc, QhQd, Ac5c, AcQc, AcKc, Ad3d, Ad6d, Ad7d, AdTd, AdJd, AdQd, Ah8h"
     }
    },
@@ -120,7 +121,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.6038961038961039
+     "share": 0.6038961038961039,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -150,7 +152,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9096774193548387
+     "share": 0.9096774193548387,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -176,7 +179,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9967532467532467
+     "share": 0.9967532467532467,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -198,7 +202,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9989247311827957
+     "share": 0.9989247311827957,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -220,7 +225,8 @@
      }
     ],
     "unsolved": {
-     "share": 1
+     "share": 1,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -246,7 +252,8 @@
      }
     ],
     "unsolved": {
-     "share": 1
+     "share": 1,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -268,7 +275,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9805194805194806
+     "share": 0.9805194805194806,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -290,7 +298,8 @@
      }
     ],
     "unsolved": {
-     "share": 1
+     "share": 1,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -321,6 +330,7 @@
     ],
     "unsolved": {
      "share": 0.60057887294879,
+     "why": "at most one deal has reached them here",
      "hands": "2h2d, 2s2c, 2s2h, 3s3d, 4s4c, 4s4d, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6h6c, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 8d8c, 8h8c, 8h8d, 8s8c, 8s8d, 9s9d, 9s9h, ThTc, ThTd, TsTd, AhKh"
     }
    },
@@ -347,7 +357,8 @@
      }
     ],
     "unsolved": {
-     "share": 1
+     "share": 1,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -369,7 +380,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9967532467532467
+     "share": 0.9967532467532467,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -395,6 +407,7 @@
     ],
     "unsolved": {
      "share": 0.9365025904635185,
+     "why": "at most one deal has reached them here",
      "hands": "2h2c, 2h2d, 2s2h, 3s3c, 4h4c, 4s4d, 5d5c, 6h6d, 6s6c, 6s6d, 7s7c, 8s8d, 9h9d, 9s9d, 9s9h, TdTc, ThTd, TsTd, TsTh, JhJc, JsJc, JsJd, QdQc, QhQc, QhQd, QsQc, KhKd, KsKd, KsKh, Ac5c, AcQc, AcKc, Ad2d, Ad3d, Ad6d, Ad7d, Ad8d, AdTd, AdJd, AdQd, AdKd, Ah2h, Ah6h, Ah8h, AhAc"
     }
    },
@@ -421,6 +434,7 @@
     ],
     "unsolved": {
      "share": 0.7076753547779865,
+     "why": "at most one deal has reached them here",
      "hands": "2d2c, 2h2c, 2h2d, 2s2c, 2s2d, 3s3c, 3s3d, 4s4c, 4s4d, 4s4h, 5d5c, 5s5c, 5s5d, 5s5h, 6d6c, 6h6c, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 7s7d, 8h8c, 8s8c, 8s8h, 9s9d, TsTd, TsTh, AhKh"
     }
    },
@@ -452,6 +466,7 @@
     ],
     "unsolved": {
      "share": 0.42648709315375943,
+     "why": "at most one deal has reached them here",
      "hands": "2d2c, 2h2d, 2s2c, 4d4c, 4h4c, 4s4c, 4s4h, 6d6c, 6h6d, 6s6h, 7s7d, 8d8c, ThTc, TsTc, TsTd, JhJc, JsJc, QhQc, QhQd, QsQh, KdKc, KsKd, Ac2c, Ac3c, Ac4c, Ac7c, Ac8c, AcJc, AcQc, Ad2d, Ad3d, Ad4d, Ad5d, Ad6d, Ad8d, AdTd, AdAc, Ah2h, Ah5h, Ah6h, Ah8h, AhTh, AhKh, AhAd"
     }
    },
@@ -478,7 +493,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.948051948051948
+     "share": 0.948051948051948,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -504,7 +520,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9946236559139785
+     "share": 0.9946236559139785,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -526,7 +543,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9837662337662337
+     "share": 0.9837662337662337,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -548,7 +566,8 @@
      }
     ],
     "unsolved": {
-     "share": 0.9935483870967742
+     "share": 0.9935483870967742,
+     "why": "at most one deal has reached them here"
     }
    },
    {
@@ -574,6 +593,7 @@
     ],
     "unsolved": {
      "share": 0.09908315758025106,
+     "why": "at most one deal has reached them here",
      "hands": "2s2c, 2s2d, 3s3c, 6s6d, 9s9d, ThTc, AhKh"
     }
    },
@@ -600,6 +620,7 @@
     ],
     "unsolved": {
      "share": 0.5387205387205388,
+     "why": "at most one deal has reached them here",
      "hands": "2s2c, 2s2d, 3s3c, 4d4c, 4s4c, 4s4h, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6d6c, 6h6d, 6s6h, 7s7c, 7s7d, 8d8c, 8h8c, 8h8d, 9s9h, TdTc, ThTc, TsTc, TsTd, TsTh, JdJc, JhJc, JsJc, QhQd, QsQd, KdKc, KsKh, Ac5c, Ac6c, Ac8c, AcTc, AcJc, Ad2d, Ad5d, Ad6d, Ad8d, AdTd, AdJd, AdQd, AdKd, Ah2h, Ah4h, Ah8h, AhTh, AhJh, AhQh, AhKh, AhAc, AhAd"
     }
    }

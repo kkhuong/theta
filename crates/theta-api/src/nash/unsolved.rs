@@ -6,6 +6,9 @@
 use super::*;
 use theta_preflop::mc::{share_of, share_of_classes, without_strategy};
 
+/// Why a hand has no strategy: `unsolved.why`, which the pages show.
+const WHY: &str = "at most one deal has reached them here";
+
 /// The part of a decision's range that has no strategy.
 pub(super) struct Unsolved {
     /// Of the player's range at the decision.
@@ -58,11 +61,9 @@ impl Unsolved {
         text.push_str(&format!(
             "  not solved {:>3.1}% of the range  {}\n",
             u.share * 100.0,
-            u.hands
-                .as_deref()
-                .unwrap_or("(buckets that at most one deal has reached)")
+            u.hands.as_deref().unwrap_or("(buckets)")
         ));
-        node["unsolved"] = json!({"share": u.share});
+        node["unsolved"] = json!({"share": u.share, "why": WHY});
         if let Some(hands) = u.hands {
             node["unsolved"]["hands"] = json!(hands);
         }

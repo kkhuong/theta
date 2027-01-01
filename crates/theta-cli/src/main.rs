@@ -878,7 +878,7 @@ struct MoreArgs {
     #[arg(long)]
     solve_branch: Option<String>,
     /// After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how
-    /// long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`.
+    /// long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`. --save writes the solve before it begins, and Ctrl-C stops it and keeps what is finished.
     #[arg(long)]
     rare_spots: bool,
     /// The same for one 'DECISION' and those on the way to it.
@@ -921,18 +921,28 @@ enum Told {
     Everything,
 }
 
-impl Told {
-    fn asked_for(progress: bool) -> Self {
-        if progress { Told::Everything } else { Told::Nothing }
+/// How a long operation is run.
+struct Watch {
+    told: Told,
+    /// It ends with the pass over the rare spots: Ctrl-C stops it as the app's Stop does, and what was solved until then is written and shown.
+    is_pass: bool,
+}
+
+impl Watch {
+    fn told(progress: bool) -> Self {
+        Watch { told: if progress { Told::Everything } else { Told::Nothing }, is_pass: false }
     }
 
     fn of(more: &MoreArgs) -> Self {
-        if more.rare_spots && !more.progress { Told::TimeOfRareSpots } else { Told::asked_for(more.progress) }
+        match more.rare_spots {
+            true if !more.progress => Watch { told: Told::TimeOfRareSpots, is_pass: true },
+            is_pass => Watch { is_pass, ..Watch::told(more.progress) },
+        }
     }
 }
 
 /// Runs an operation, with its progress on standard error as far as it is asked for.
-fn call_watched(told: Told, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
+fn call_watched(Watch { told, is_pass }: Watch, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     if told == Told::Nothing {
         return call(name, args);
     }
@@ -965,6 +975,14 @@ fn call_watched(told: Told, name: &str, args: &Value) -> Result<theta_api::Outpu
         }
     };
     let control = theta_api::control::Control { progress: Some(std::sync::Arc::new(tell)), ..Default::default() };
+    if let Some(stopped) = is_pass.then(|| control.cancel.clone()) {
+        // (A second one ends the program at once.)
+        let stop = move |_| {
+            stopped.store(true, std::sync::atomic::Ordering::Relaxed);
+            eprintln!("stopping: what is solved so far is kept (once more: end at once)");
+        };
+        theta_runtime::os::on_stop(Box::new(stop))?;
+    }
     Ok(theta_api::control::call_with(name, args, control)?)
 }
 
@@ -1640,7 +1658,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
         }
         Command::Icm { stacks, payouts } => call("icm", &json!({"stacks": stacks, "payouts": payouts})),
         Command::Eval { cards } => call("eval", &json!({"cards": cards})),
-        Command::Nash(args) => call_watched(Told::of(&args.more), "nash", &nash_arguments(args)?),
+        Command::Nash(args) => call_watched(Watch::of(&args.more), "nash", &nash_arguments(args)?),
         Command::Structures { file } => {
             call("structures", &json!({"library": file.clone().unwrap_or_else(|| "builtin".into())}))
         }
@@ -1688,7 +1706,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
                 args["node"] = json!(node);
             }
             more_arguments(more, &mut args)?;
-            call_watched(Told::of(more), "load", &args)
+            call_watched(Watch::of(more), "load", &args)
         }
         Command::SubtreeFrom {
             file,
@@ -1922,7 +1940,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             if let Some(p) = pack {
                 args["pack"] = json!(p);
             }
-            call_watched(Told::asked_for(*progress), "fast_pack", &args)
+            call_watched(Watch::told(*progress), "fast_pack", &args)
         }
         Command::Cache { action } => {
             let cache = theta_api::cache::Cache::from_env()
@@ -2141,7 +2159,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
                     args[k] = v;
                 }
             }
-            call_watched(Told::asked_for(*progress), "postflop_solve", &args)
+            call_watched(Watch::told(*progress), "postflop_solve", &args)
         }
         PostflopAction::Node { file, line, hands, resolve } => {
             let handle = open_spot(&json!({"file": file, "resolve": resolve}))?;

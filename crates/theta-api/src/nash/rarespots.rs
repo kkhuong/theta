@@ -3,9 +3,10 @@
 
 use super::*;
 use std::time::{Duration, Instant};
-use theta_preflop::mc::rarespots::{Aim, Progress};
+use theta_preflop::mc::rarespots::{Aim, Aimed, Progress};
 use theta_preflop::mc::McSolver;
 use theta_preflop::rare::{RarePass, AIMED_DEALS, SOLVED_VISITS};
+use theta_runtime::control::Control;
 use theta_runtime::error::Error;
 
 #[derive(Deserialize, Clone)]
@@ -39,8 +40,8 @@ const REFUSED_SHOWN: usize = 5;
 pub(crate) fn schema() -> Value {
     json!({
         "description": format!("Monte Carlo, last: solve rare spots. {{\"node\": …}}: the decision that is looked at, after those on the way to it; \
-            \"all\": every one of the hand (default: none), which can take many times as long as the solve; \"time\": about how long that would be, nothing else \
-            (the answer's rare_spots: spots to solve, decisions that learn for it, seconds). Each decision marked not_solved_yet (reached under 0.1 % of the time, with under \
+            \"all\": every one of the hand (default: none), which can take many times as long as the solve; \"time\": about how long that would be (the answer's rare_spots: spots to solve, \
+            decisions that learn for it, seconds): no strategy is changed, but a hand on a GPU goes on on the CPU, and a live session counts it as a run. Each decision marked not_solved_yet (reached under 0.1 % of the time, with under \
             {SOLVED_VISITS} visits) gets {AIMED_DEALS} deals of its own. The rare decisions of a line learn together, each against what the others \
             play by then, and those that were solved before learn on with them (under chip EV some of these come out a little worse, about 0.04 big blinds a hand: mostly a player's answer to a re-raise). Every decision that is not rare \
             stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. `node` gets them too when it is no rare one \
@@ -118,74 +119,95 @@ pub(super) fn run(a: &McOptions, solver: &mut McSolver) -> Result<Option<(Answer
     if spots.to_solve() > 0 {
         solver.leave_gpu(branch::BRANCH_ON_CPU.into())?;
     }
-    let threads = mc_threads(a).unwrap_or(1);
-    let is_opened = matches!(arg, RareSpotsArg::Opened(_));
-    let needs = if is_opened {
-        Duration::ZERO
-    } else {
-        solver.time_to_learn(&spots, a.seed, threads)
+    let (seed, threads) = (a.seed, mc_threads(a).unwrap_or(1));
+    let control = crate::control::current().unwrap_or_default();
+    let time = match arg {
+        RareSpotsArg::Opened(_) => None,
+        RareSpotsArg::Every(_) => {
+            Some(solver.time_to_learn(&spots, seed, threads, &control.clone().stopped()))
+        }
     };
-    if let RareSpotsArg::Every(Every::Time) = arg {
+    if let (RareSpotsArg::Every(Every::Time), Some(time)) = (arg, time) {
         let needs = Needs {
             spots: spots.to_solve(),
             learn: spots.learners(),
-            seconds: needs.as_secs_f64(),
+            seconds: time.as_secs_f64(),
         };
         return Ok(Some((Answer::Needs(needs), false)));
     }
-    let (control, started) = (crate::control::current(), Instant::now());
-    let mut said: Option<Instant> = None;
-    let mut between = |solver: &McSolver,
-                       Progress {
-                           learners,
-                           done,
-                           next,
-                       }: Progress| {
-        let told = control
-            .as_ref()
-            .and_then(|c| c.progress.as_ref())
-            .filter(|_| said.is_none_or(|last| last.elapsed() >= BETWEEN_WORDS));
-        if let Some(progress) = told {
-            said = Some(Instant::now());
-            let player = solver.nodes[next].decision().map(|d| d.actor);
-            progress(&json!({
-                "phase": "rare_spots", "learn": learners, "fraction": done, "path": solver.nodes[next].path_string(), "player": player,
-                "elapsed_ms": started.elapsed().as_millis() as u64, "status": if is_opened { "Solving this spot".into() } else { status(learners, done, needs, started.elapsed()) }, "done": false, "cancelled": false,
-            }));
-        }
+    let mut teller = Teller {
+        control: control.clone(),
+        started: Instant::now(),
+        last: None,
+        time,
+    };
+    let mut between = |solver: &McSolver, progress: Progress| {
+        teller.tell(solver, progress);
         crate::control::chunk_done(solver);
     };
     let mut aim = Aim {
-        seed: a.seed,
+        seed,
         threads,
-        control: control.clone().unwrap_or_default(),
+        control,
         between: &mut between,
+        evs_are_from_before: SOLVED_SINCE,
     };
-    let aimed = if is_opened {
-        solver.aim_at(spots, &mut aim)
-    } else {
-        solver.finish_rare_spots(spots, &mut aim)
-    };
-    if aimed.learned > 0 {
-        solver.changed_without_deals(SOLVED_SINCE);
+    let aimed = solver.aim_at(spots, &mut aim);
+    let stopped = !aimed.left.is_empty();
+    Ok(Some((Answer::Done(Done::of(aimed, solver)), stopped)))
+}
+
+impl Done {
+    fn of(aimed: Aimed, solver: &McSolver) -> Self {
+        let seats = seat_names(solver.setup.players(), solver.setup.skip_sb);
+        let refused = aimed.refused.into_iter().filter_map(|(at, why)| {
+            let node = &solver.nodes[at];
+            node.decision().map(|d| Refused {
+                path: node.path_string(),
+                seat: seats[d.actor].clone(),
+                why,
+            })
+        });
+        Done {
+            deals_each: AIMED_DEALS,
+            learned: aimed.learned,
+            finished: aimed.finished.len(),
+            refused: refused.collect(),
+            left: aimed.left.len(),
+        }
     }
-    let seats = seat_names(solver.setup.players(), solver.setup.skip_sb);
-    let refused = aimed.refused.into_iter().filter_map(|(at, why)| {
-        let node = &solver.nodes[at];
-        node.decision().map(|d| Refused {
-            path: node.path_string(),
-            seat: seats[d.actor].clone(),
-            why,
-        })
-    });
-    let done = Done {
-        deals_each: AIMED_DEALS,
-        learned: aimed.learned,
-        finished: aimed.finished.len(),
-        refused: refused.collect(),
-        left: aimed.left.len(),
-    };
-    Ok(Some((Answer::Done(done), !aimed.left.is_empty())))
+}
+
+/// Says how far the deals are.
+struct Teller {
+    control: Control,
+    started: Instant,
+    last: Option<Instant>,
+    /// How long all was thought to take. None for a spot that was opened: nobody is told.
+    time: Option<Duration>,
+}
+
+impl Teller {
+    fn tell(&mut self, solver: &McSolver, progress: Progress) {
+        let (Some(tell), Some(next)) = (&self.control.progress, progress.next) else {
+            return;
+        };
+        if self.last.is_some_and(|last| last.elapsed() < BETWEEN_WORDS) {
+            return;
+        }
+        self.last = Some(Instant::now());
+        let passed = self.started.elapsed();
+        let status = match self.time {
+            None => "Solving this spot".into(),
+            Some(time) => status(progress.learners, progress.done, time, passed),
+        };
+        let node = &solver.nodes[next];
+        tell(&json!({
+            "phase": "rare_spots", "learn": progress.learners, "fraction": progress.done, "path": node.path_string(),
+            "player": node.decision().map(|d| d.actor), "elapsed_ms": passed.as_millis() as u64, "status": status,
+            "done": false, "cancelled": false,
+        }));
+    }
 }
 
 /// Progress is told no more often than this: a turn can take a hundredth of a second.

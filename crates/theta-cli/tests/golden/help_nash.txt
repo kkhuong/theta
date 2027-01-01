@@ -175,7 +175,7 @@ Options:
       --solve-branch <SOLVE_BRANCH>
           'DECISION|DEALS': sample only the deals that reach a decision ("Selected Subtree")
       --rare-spots
-          After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`
+          After the solve, aim deals at every rare spot it left unsolved. This can take many times as long as the solve (minutes at a table with raises); about how long is said when it begins, or before by `rare_spots: "time"` of `theta call nash`. --save writes the solve before it begins, and Ctrl-C stops it and keeps what is finished
       --rare-spot <RARE_SPOT>
           The same for one 'DECISION' and those on the way to it
       --target-ci <TARGET_CI>

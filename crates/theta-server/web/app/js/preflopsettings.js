@@ -63,7 +63,7 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
     { key: 'seed', arg: 'seed', group: 'how', label: 'Random seed', kind: 'num', def: '', int: true, min: 0, max: 4294967295, how: true, off: (f) => (f.mc || f.algorithm === 'cfr_plus' ? '' : 'fictitious play draws no random numbers'), defText: () => '1',
       help: 'Another seed deals other hands: solve twice to see the noise' },
     { key: 'rareSpots', arg: 'rare_spots', group: 'how', label: 'Rare spots', kind: 'select', def: 'off', how: true, off: mcOnly,
-      options: [['off', 'When opened', 'A spot hardly any deal comes by is solved when you open it'], ['all', 'All, after the solve', 'Each gets deals of its own before the solve is done: many times the time of the solve at a table with raises. How long is said when it begins; Stop keeps the finished ones']],
+      options: [['off', 'When opened', 'A spot hardly any deal comes by is solved when you open it'], ['all', 'All, after the solve', 'Each gets deals of its own before the solve is done: many times the time of the solve at a table with raises. How long is said when it begins. They are solved in groups of spots that lead to each other: Stop keeps the groups that are finished, and a small table can be one group']],
       help: 'Lines the solution almost never takes. Their ranges stay unlikely ones either way' },
     { key: 'bunching', arg: 'bunching', group: 'how', label: 'Bunching', kind: 'select', def: 'folded', off: (f) => (f.mc ? 'Monte Carlo deals every seat a hand, so it is always in' : ''),
       options: [['folded', 'On', 'The cards of the players who folded leave the deck, as in GTO Wizard'], ['none', 'Off', 'Only the live hands leave the deck, as in HRC']],

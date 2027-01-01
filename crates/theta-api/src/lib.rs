@@ -749,8 +749,10 @@ mod tests {
         for (a, b) in nodes.iter().zip(loaded.json["nodes"].as_array().unwrap()) {
             assert_eq!(a["path"], b["path"]);
             for (x, y) in a["actions"].as_array().unwrap().iter().zip(b["actions"].as_array().unwrap()) {
-                // The file has single precision.
-                assert!((x["frequency"].as_f64().unwrap() - y["frequency"].as_f64().unwrap()).abs() < 1e-4, "{}", a["path"]);
+                // The file has single precision. (No frequency: none of the hands that come here has a strategy.)
+                let (before, after, path) = (x["frequency"].as_f64(), y["frequency"].as_f64(), &a["path"]);
+                let near = before.zip(after).map_or(before == after, |(before, after)| (before - after).abs() < 1e-4);
+                assert!(near, "{path}");
             }
         }
         let more = call("load", &json!({"path": file.to_str().unwrap(), "iterations": 500, "threads": 1})).unwrap();

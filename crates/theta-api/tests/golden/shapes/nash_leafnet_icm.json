@@ -92,6 +92,7 @@
           }
         },
         "gain?": "number",
+        "gain_text?": "string",
         "led_off?": {
           "action": "string",
           "at": "string",
@@ -106,6 +107,7 @@
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
+        "solvable?": "boolean",
         "street": "number",
         "study?": {
           "hook": {
@@ -121,7 +123,8 @@
         "type": "string",
         "unsolved?": {
           "hands": "string",
-          "share": "number"
+          "share": "number",
+          "why": "string"
         },
         "visits": "number"
       }

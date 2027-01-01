@@ -66,7 +66,7 @@ heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--a
     --add-branch '0|R350|100000'              with --engine mc: add or replace an action of a decision, then sample
     --solve-branch 'R250|500000'              with --engine mc: sample only the deals that reach a decision
     --rare-spots | --rare-spot 'R1250, C1000' with --engine mc: after the solve, aim deals at the rare spots it left unsolved (all of them, or one
-                                              and those on the way to it)
+                                              and those on the way to it); Ctrl-C keeps what is finished
     --save-viewer hand.hrcv                   with --engine mc: HRC's viewer save
     --estimate-only                           with --engine mc: the memory the run will need (tree and lookup tables), decisions per street, HRC's own estimate for reference; nothing solved
     --progress                                with --engine mc: the sampling's progress on standard error (with --target-ci HRC's status line and ETA)

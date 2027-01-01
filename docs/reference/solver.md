@@ -1499,8 +1499,8 @@ there is nothing to solve a decision against: `"not_solved_yet"` in either engin
 0.05 big blinds a hand, with 30,000 to 100,000 25 % and 15 %, with 100,000 to 300,000 2 % and 6 %. Measured with three players only.
 
 `gain` of a marked decision of a sampled hand (in the unit of its EVs): what the player would win a hand there by always taking the best action, by the EVs the decision
-learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. It is a number from below: of 228 solved
-spots 17 lost over 20 chips where it read low. Of a
+learnt (`Decision::gain`). After the pass it follows the truth (three players, chip EV: rank correlation about 0.9), and is on average two thirds to five sixths of it. It is an estimate and no bound: of 164 solved
+spots it was above the true loss at 53 (at 36 by more than a tenth), and of 228 solved spots 17 lost over 20 chips where it read low. `gain_text` has it in words; neither is there when it is next to nothing (`NEXT_TO_NOTHING` in `detail.rs`). Of a
 decision that did not learn together with the others it says little: 3 chips where the exact engine has 0.4, or 1 where it has 170.
 
 `led_off`
@@ -1528,13 +1528,14 @@ cards of its own from the call's `seed`.
 
 `"all"` is the pass over every such decision. It is off by default. It takes one family of rare decisions after the other, each whole or not at all: stopped, the one it was at
 is put back to the last bit (in the middle of the rounds a decision that was solved before knows less than it did, against others who are half solved). Started again
-it does the rest, and comes to the same as never having stopped (`mc/rarespots.rs`, tests). `rare_pass` counts what all passes over the hand finished.
+it does the rest, and on one thread comes to the same as never having stopped (`mc/rarespots.rs`, tests). In the middle of a family the hand is half learnt
+(`McSolver::is_half_learnt`): no file is written of it. A live session holds a save back until the family is done, and writes the hand before the pass begins, as `--save` does. `rare_pass` counts what all passes over the hand finished.
 It can take many times as long as the solve, so it first times a few families (about a second; taken back) and says how long it will take; `"time"` says only that. `McSolver::rare_pass` (the answer's and the file's `rare_pass`) says that it ran; resetting the
 regrets of the whole hand takes it back. Spots solved one by one leave no note there: the visits each decision keeps in the file say it, and
 the marks read those.
 
 A lock "as played" (`range: "current"`) on a decision with hands no deal has reached leaves those hands open: they stay unsolved and are learnt by
-later deals. In the file their locked frequency is not a number; an `.hrcz` gets what HRC shows, every action equally often.
+later deals. In a `.theta` file their locked frequency is not a number; an `.hrcz` has no room for that and gets what the hand plays when the file is written.
 
 ## Preflop: memory before a build
 

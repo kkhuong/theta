@@ -60,7 +60,7 @@ as it is.) On the ICM table the ways differed little; bounties and satellite wer
 
 **Solved alone when opened:** opening one spot (seed 1, 12 spots) left it at 0.0 to 20 chips, like the pass.
 
-**`gain`**, what a spot says of itself: rank correlation with the exact loss about 0.9 after the pass, its mean 0.65 to 0.85 of the true one. Before the pass it says little.
+**`gain`**, what a spot says of itself: rank correlation with the exact loss about 0.9 after the pass, its mean 0.65 to 0.85 of the true one; an estimate, no bound: above the true loss at 53 of 164 spots, at 36 by more than a tenth. Before the pass it says little.
 
 ## Settings
 

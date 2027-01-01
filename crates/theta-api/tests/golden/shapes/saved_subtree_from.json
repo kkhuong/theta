@@ -120,7 +120,8 @@
         "type": "string",
         "unsolved?": {
           "hands": "string",
-          "share": "number"
+          "share": "number",
+          "why": "string"
         },
         "visits?": "number"
       }

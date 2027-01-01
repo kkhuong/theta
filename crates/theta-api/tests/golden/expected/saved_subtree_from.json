@@ -129,6 +129,7 @@
             ],
             "unsolved": {
               "share": 0.164072633,
+              "why": "at most one deal has reached them here",
               "hands": "JcTc, QdQc"
             }
           },
@@ -319,6 +320,7 @@
             ],
             "unsolved": {
               "share": 0.346943084,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc"
             }
           },
@@ -472,6 +474,7 @@
             ],
             "unsolved": {
               "share": 1.0,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },
@@ -616,6 +619,7 @@
             ],
             "unsolved": {
               "share": 0.410616579,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
             }
           },
@@ -723,6 +727,7 @@
             ],
             "unsolved": {
               "share": 0.476005188,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, AdAc, AhKh"
             }
           },
@@ -899,6 +904,7 @@
             ],
             "unsolved": {
               "share": 1.0,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },
@@ -1043,6 +1049,7 @@
             ],
             "unsolved": {
               "share": 1.0,
+              "why": "at most one deal has reached them here",
               "hands": "6d5d, 8s7s, JcTc, QdQc, KsKd, AdAc, AhKh"
             }
           },

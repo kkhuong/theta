@@ -13,9 +13,17 @@ struct Row {
     hand: String,
     class: String,
     reach: f64,
-    strategy: f64,
-    played: f64,
+    /// None, and no EV: a combo whose bucket learnt nothing there.
+    strategy: Option<f64>,
+    played: Option<f64>,
     ev: Option<f64>,
+}
+
+impl Row {
+    /// How often the combo comes and takes the action; a combo without a strategy has no part in it.
+    fn taken(&self) -> f64 {
+        self.reach * self.strategy.unwrap_or(0.0)
+    }
 }
 
 fn rows(csv: &str) -> Vec<Row> {
@@ -26,13 +34,14 @@ fn rows(csv: &str) -> Vec<Row> {
             let f: Vec<&str> = line.split(',').collect();
             assert_eq!(f.len(), 6, "{line}");
             let number = |text: &str| text.parse::<f64>().unwrap_or_else(|_| panic!("{line}"));
+            let or_none = |text: &str| (text != "n/a").then(|| number(text));
             Row {
                 hand: f[0].to_string(),
                 class: f[1].to_string(),
                 reach: number(f[2]),
-                strategy: number(f[3]),
-                played: number(f[4]),
-                ev: if f[5] == "n/a" { None } else { Some(number(f[5])) },
+                strategy: or_none(f[3]),
+                played: or_none(f[4]),
+                ev: or_none(f[5]),
             }
         })
         .collect()
@@ -45,7 +54,7 @@ fn class_rows(csv: &str) -> HashMap<String, (f64, f64)> {
     let out: HashMap<String, (f64, f64)> = lines
         .map(|line| {
             let f: Vec<&str> = line.split(',').collect();
-            (f[0].to_string(), (f[1].parse().unwrap(), f[2].parse().unwrap_or(f64::NAN)))
+            (f[0].to_string(), (f[1].parse().unwrap_or(f64::NAN), f[2].parse().unwrap_or(f64::NAN)))
         })
         .collect();
     assert_eq!(out.len(), 169);
@@ -88,8 +97,10 @@ fn check(path: &str, decision: usize, board: Option<&str>) -> (usize, usize) {
         for row in &rows {
             let theirs = hands.get(&row.hand).unwrap_or_else(|| panic!("{} is not in the JSON export", row.hand));
             assert!(close(row.reach, theirs["weight"].as_f64().unwrap()), "reach of {}", row.hand);
-            assert!(close(row.strategy, theirs["played"][action].as_f64().unwrap()), "strategy of {}", row.hand);
-            assert!((row.played - row.reach * row.strategy).abs() <= 0.0011, "played of {}", row.hand);
+            let (strategy, played) = (theirs["played"][action].as_f64(), row.played);
+            assert!(row.strategy.is_none() == strategy.is_none() && played.is_none() == strategy.is_none(), "{}", row.hand);
+            assert!(close(row.strategy.unwrap_or(0.0), strategy.unwrap_or(0.0)), "strategy of {}", row.hand);
+            assert!((played.unwrap_or(0.0) - row.taken()).abs() <= 0.0011, "played of {}", row.hand);
             match (row.ev, theirs.get("evs")) {
                 (Some(ev), Some(evs)) => {
                     assert!(close(ev, evs[action].as_f64().unwrap()), "EV of {}: {ev} and {}", row.hand, evs[action]);
@@ -114,7 +125,11 @@ fn check(path: &str, decision: usize, board: Option<&str>) -> (usize, usize) {
                 assert!(*played == 0.0 && ev.is_nan(), "{class} has no combo on this board");
                 continue;
             };
-            let mean = members.iter().map(|r| r.reach * r.strategy).sum::<f64>() / members.len() as f64;
+            if members.iter().all(|r| r.strategy.is_none()) {
+                assert!(played.is_nan() && ev.is_nan(), "{class} learnt nothing here");
+                continue;
+            }
+            let mean = members.iter().map(|r| r.taken()).sum::<f64>() / members.len() as f64;
             assert!((played - mean).abs() <= 0.002, "{class}: {played} and {mean}");
             let weight: f64 = members.iter().filter(|r| r.ev.is_some()).map(|r| r.reach).sum();
             if weight > 0.05 {
@@ -133,10 +148,10 @@ fn check(path: &str, decision: usize, board: Option<&str>) -> (usize, usize) {
             assert_eq!(page.matches("<td class=").count(), 169);
             for (class, members) in &by_class {
                 let reach: f64 = members.iter().map(|r| r.reach).sum();
-                if reach < 0.5 {
+                if reach < 0.5 || members.iter().all(|r| r.strategy.is_none()) {
                     continue;
                 }
-                let share = members.iter().map(|r| r.reach * r.strategy).sum::<f64>() / reach;
+                let share = members.iter().map(|r| r.taken()).sum::<f64>() / reach;
                 let shown: f64 = {
                     let at = page.find(&format!("</pl><br/>{class}<br/>")).unwrap_or_else(|| panic!("{class} is not on the page"));
                     let cell = &page[..at];

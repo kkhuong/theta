@@ -260,6 +260,7 @@ fn untimed(text: &str) -> String {
 /// 24 random hands of 8 runs each, in four tests of 6 hands (one process each under nextest, so they run side by
 /// side: as one test it was the suite's longest, minutes on a busy Mac). Shard 0 starts from the seed the single test
 /// used; the others from seeds of their own. Each shard is deterministic (one thread, seeded sampling).
+/// (Theta's own files: an `.hrcz` cannot say that a locked action leaves a hand open, `docs/reference/hrc-differences.md`.)
 fn random_runs_equal_the_working_file(shard: u64) {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
@@ -269,7 +270,7 @@ fn random_runs_equal_the_working_file(shard: u64) {
     let (mut hands, mut runs, mut refused) = (0, 0, 0);
     while hands < 6 {
         let hand = random_hand(&mut rng);
-        let work = scratch(&td, &format!("work-{hands}.hrcz"));
+        let work = scratch(&td, &format!("work-{hands}.theta"));
         let work = work.to_str().unwrap().to_string();
         let first = job("nash", &merged(&hand, json!({"save": work, "full": true})));
         let Ok(first) = first else { continue };
@@ -278,7 +279,7 @@ fn random_runs_equal_the_working_file(shard: u64) {
         let id = if hands % 2 == 0 {
             create(&json!({"path": work, "autosave_seconds": 0})).unwrap()
         } else {
-            let other = scratch(&td, &format!("built-{hands}.hrcz"));
+            let other = scratch(&td, &format!("built-{hands}.theta"));
             create(&merged(&hand, json!({"work": other.to_str().unwrap(), "autosave_seconds": 0}))).unwrap()
         };
         let state = wait(&id).unwrap();
@@ -304,7 +305,7 @@ fn random_runs_equal_the_working_file(shard: u64) {
             }
         }
         // Written by the session, the hand reads as the working file does.
-        let copy = scratch(&td, &format!("copy-{hands}.hrcz"));
+        let copy = scratch(&td, &format!("copy-{hands}.theta"));
         let copy = copy.to_str().unwrap();
         save(&id, &json!({"path": copy})).unwrap();
         same(
@@ -427,6 +428,46 @@ fn looks_during_a_run_change_nothing() {
     same(&live, &job("load", &merged(&args, json!({"path": work, "save": work}))), "run with looks");
     let view = json!({"detail": ["evs", "reach", "locks"], "full": true});
     same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work}))), "view after");
+    assert!(close(&id));
+}
+
+/// Who saves in the middle of rare spots that learn together gets a file of whole ones: each decision is as it was, or as the whole pass leaves it.
+#[test]
+fn a_save_in_the_middle_of_rare_spots_waits_for_whole_ones() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
+    let _guard = serial();
+    let hand = json!({"stacks": [4550, 1000, 1250, 367, 740], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "seed": 1,
+                      "equity": {"model": "icm", "payouts": [250, 250, 250]}, "threads": 1, "iterations": 20_000, "tree": {"type": "push_fold"}});
+    let (work, copy) = (scratch(&td, "work.theta"), scratch(&td, "copy.theta"));
+    let solved = job("nash", &merged(&hand, json!({"save": work}))).unwrap();
+    let id = create(&json!({"path": work, "autosave_seconds": 0})).unwrap();
+    wait(&id).unwrap();
+    let done = Arc::new(AtomicBool::new(false));
+    let saver = {
+        let (id, done) = (id.clone(), done.clone());
+        std::thread::spawn(move || {
+            let mut copies = Vec::new();
+            while !done.load(Ordering::Relaxed) {
+                if status(&id).unwrap()["state"] == "running" {
+                    save(&id, &json!({"path": copy})).unwrap();
+                    copies.push(job("load", &json!({"path": copy})).unwrap()["result"].clone());
+                }
+            }
+            copies
+        })
+    };
+    let passed = live_run(&id, &json!({"iterations": 0, "rare_spots": "all", "threads": 1, "seed": 1})).unwrap();
+    done.store(true, Ordering::Relaxed);
+    let copies = saver.join().unwrap();
+    let visits = |answer: &Value| -> Vec<u64> { answer["nodes"].as_array().unwrap().iter().filter_map(|n| n["visits"].as_u64()).collect() };
+    let (before, after) = (visits(&solved["result"]), visits(&passed["result"]));
+    let in_the_pass = copies.iter().filter(|copy| copy["rare_pass"]["left"].as_u64().is_some_and(|left| left > 0)).count();
+    assert!(in_the_pass > 0, "{} copies, none from the middle of the pass", copies.len());
+    for copy in &copies {
+        let now = visits(copy);
+        assert!(now.iter().zip(before.iter().zip(&after)).all(|(now, (before, after))| now == before || now == after));
+        assert_eq!(copy["stale"].is_string(), now != before, "the players' EVs are from before");
+    }
     assert!(close(&id));
 }
 
