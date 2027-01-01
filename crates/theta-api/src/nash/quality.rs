@@ -5,7 +5,7 @@
 
 use super::*;
 use theta_preflop::betting::Position;
-use theta_preflop::mc::{Accuracy, Learnt, McSolver, COMMON};
+use theta_preflop::mc::{Accuracy, Gain as Won, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
 use theta_runtime::error::Error;
 use theta_runtime::quality::{
@@ -96,37 +96,46 @@ const AT_THE_END: &str =
 pub(super) const WHEN_OPENED_WHOLE: &str =
     "Open the whole hand (load without lazy): it is measured then";
 
+/// What the seat that could win most could still win, by what was measured; `pct`: in % of the pot.
+///
+/// Where the hand is played on after its first street the lower bound can be far too small. There only what a bound proves counts: the upper one where it is
+/// within the limits, the lower one where it is beyond them. Between the two more new deals would have to tell, and nobody knows.
+fn gain_of_the_worst_seat(measured: &Accuracy, pct: impl Fn(f64) -> f64) -> Known {
+    let worst = |bound: fn(&Won) -> f64| {
+        let largest = measured
+            .gains
+            .iter()
+            .max_by(|a, b| bound(a).total_cmp(&bound(b)));
+        *largest.expect("a hand has players")
+    };
+    let sampled =
+        |won: &Won| Known::Gain(Gain::sampled(pct(won.at_least.max(0.0)), pct(won.error)));
+    if !measured.plays_on {
+        return sampled(&worst(|won| won.at_least + 2.0 * won.error));
+    }
+    let at_most = pct(worst(|won| won.at_most).at_most);
+    if at_most <= quality::ROUGH_GAIN_PCT {
+        return Known::Gain(Gain::sampled(at_most, 0.0));
+    }
+    let surely = worst(|won| won.at_least - 2.0 * won.error);
+    if pct(surely.at_least - 2.0 * surely.error) > quality::ROUGH_GAIN_PCT {
+        return sampled(&surely);
+    }
+    Known::NotMeasured("with play after the flop, too few hands were dealt to tell how much a player could still win".into())
+}
+
 impl Sampled<'_> {
     /// The largest gain of a player.
     fn gain(&self) -> Known {
-        let most = |a: &Accuracy| {
-            a.gains
-                .iter()
-                .max_by(|a, b| {
-                    (a.at_least + 2.0 * a.error).total_cmp(&(b.at_least + 2.0 * b.error))
-                })
-                .copied()
-        };
         if self.unsolved {
             return Known::NotMeasured(NotGood::NOT_SOLVED.into());
         }
-        let Some((accuracy, worst)) = self.accuracy.and_then(|a| Some((a, most(a)?))) else {
-            return Known::NotMeasured(
-                "nobody has measured how much a player could still win".into(),
-            );
-        };
-        let pct = |x: f64| self.pot.pct(x * self.factor);
-        let surely = pct(worst.at_least - 2.0 * worst.error);
-        // (Few deals can show that such a hand is badly solved, never that it is well solved.)
-        if accuracy.plays_on && surely <= quality::ROUGH_GAIN_PCT {
-            return Known::NotMeasured(
-                "with play after the flop nobody knows how much a player could still win".into(),
-            );
+        match self.accuracy.filter(|a| !a.gains.is_empty()) {
+            Some(a) => gain_of_the_worst_seat(a, |won| self.pot.pct(won * self.factor)),
+            None => {
+                Known::NotMeasured("nobody has measured how much a player could still win".into())
+            }
         }
-        Known::Gain(Gain::sampled(
-            pct(worst.at_least.max(0.0)),
-            pct(worst.error),
-        ))
     }
 
     /// Nothing is left but that nobody knows the gain of a hand with play after the flop: more deals don't tell it.
@@ -434,4 +443,44 @@ pub(super) fn of_enumerated(
             .collect()));
     }
     of(cancelled.then(stopped).into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn told(plays_on: bool, at_least: f64, error: f64, at_most: f64) -> Known {
+        let worst = Won {
+            at_least,
+            error,
+            at_most,
+        };
+        let other = Won {
+            at_least: 0.0,
+            error: 0.0,
+            at_most: 0.0,
+        };
+        let measured = Accuracy {
+            learnt_from: 1,
+            deals_each: 1,
+            plays_on,
+            gains: vec![other, worst],
+            decisions: vec![],
+        };
+        gain_of_the_worst_seat(&measured, |won| won)
+    }
+
+    /// With play after the flop a gain is what a bound proves; the numbers are those of eight players after 20,000 and 10 million new deals.
+    #[test]
+    fn with_play_after_the_flop_only_what_is_proven_counts() {
+        let pct = |known: Known| match known {
+            Known::Gain(g) => Some(g.pct),
+            Known::NotMeasured(_) => None,
+        };
+        assert_eq!(pct(told(true, 0.6, 0.2, 17.4)), None);
+        assert_eq!(pct(told(true, 2.0, 0.01, 2.3)), None);
+        assert_eq!(pct(told(true, 0.3, 0.01, 0.4)), Some(0.4));
+        assert_eq!(pct(told(true, 4.8, 0.5, 43.0)), Some(4.8));
+        assert_eq!(pct(told(false, 0.6, 0.2, 17.4)), Some(0.6));
+    }
 }

@@ -497,6 +497,6 @@ fn a_sampled_hand_played_on_after_the_flop_is_never_good() {
         (Verdict::NotMeasured, None, None),
         "{many:?}"
     );
-    assert!(many.moved.is_some() && many.text.contains("play after the flop"));
+    assert!(many.moved.is_some() && many.text.contains("with play after the flop"));
     assert_eq!(solved(2_000).verdict, Verdict::NotConverged);
 }

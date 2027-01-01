@@ -99,9 +99,9 @@ the seat that could win most, % of the pot:
 | 2 million | 1.7 ± 0.02 | 2.7 | 37 s |
 | 10 million | 2.0 ± 0.01 | 2.3 | 184 s |
 
-Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. So the gain of such a hand is
-`not_measured`, and it is never good; the verdict still goes by how far its frequencies moved, and by the lower bound where that alone is more than a rough solve has. The upper bound is not taken: with 20,000
-deals it calls every hand badly solved, and no further solving would change that.
+Over all seats together 20,000 deals say 0.9 % where 10 million say 9.2 to 9.9 %. It takes **about 10 million new deals for each player** until the two bounds are a tenth apart. So only what a bound proves
+counts for such a hand: the upper one where it is at most 2 % of the pot, the lower one where it is more. Between them the gain is `not_measured`, and so it is never good by the lower one; the verdict then
+goes by how far the frequencies moved. A solve that measures with enough new deals has a gain by the same rule.
 
 | Candidate | Why, or why not |
 |---|---|
