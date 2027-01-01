@@ -74,13 +74,8 @@ impl DrawOne {
 impl Place {
     /// The two players left, the first to act first.
     pub fn two(&self) -> Result<[usize; 2], SolveError> {
-        let hand = &self.hand;
-        let first = hand.actor().ok_or(SolveError::NotADecision)?;
-        let mut others = (0..hand.n()).filter(|&s| s != first && !hand.folded(s));
-        match (others.next(), others.next()) {
-            (Some(other), None) => Ok([first, other]),
-            _ => Err(SolveError::NotADecision),
-        }
+        let two = self.hand.facing().filter(|_| self.live().len() == 2);
+        two.ok_or(SolveError::NotADecision)
     }
 
     /// This spot at the start of a round of betting, as a net is asked.

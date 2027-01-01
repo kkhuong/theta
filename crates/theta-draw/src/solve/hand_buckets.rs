@@ -1,7 +1,9 @@
 //! Hands grouped into buckets: the same live cards (ranks), and the same number of cards thrown by the draw offered
 //! beside standing pat. What the range trainers know about hands is here: how buckets meet, draw and compare.
 
+use super::bucket_rows::{add_to, sample};
 use super::pairs::second_choice;
+use super::tree::Act;
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{par_fill, Rng};
 use crate::hands::{combo_index, combos};
@@ -15,6 +17,9 @@ pub(super) const RANK: usize = 32;
 /// A hand this unlikely is dropped from a range. Kept, its weight would shrink into numbers a processor
 /// handles some thirty times slower.
 pub(super) const NEVER: f32 = 1e-15;
+
+/// How often, at least, each number of cards is tried when the trained player's own draw is sampled.
+const DRAW_FLOOR: f32 = 0.3;
 
 /// A hand as the solvers see it: every hand with the same live cards that is offered the same draws. Weakest first.
 pub(super) type BadugiHandBucket = u16;
@@ -53,6 +58,38 @@ pub(super) struct Met {
 pub(super) struct Run {
     pub buckets: std::ops::Range<usize>,
     pub tied: bool,
+}
+
+/// A walk from one number of cards on, by either trainer.
+pub(super) trait After {
+    type Update;
+    /// What it is worth to every bucket of the trained player.
+    fn walk(&self, rng: &mut Rng, out: &mut Vec<Self::Update>) -> Vec<f32>;
+    /// Notes for later what it was worth, against a range that weighs `weight`.
+    fn learn(&self, worth: &[f32], weight: f32, out: &mut Vec<Self::Update>);
+    /// Adds `times` times what it is expected to be worth.
+    fn guess(&self, to: &mut [f32], times: f32);
+}
+
+/// A trained player's draw.
+pub(super) struct OwnDraw<'a> {
+    /// Draws left, and the most cards of one.
+    pub left: usize,
+    pub most: u8,
+    /// With so many draws left or more one number of cards is tried for all hands at once. 0: never.
+    pub sample_from: u8,
+    /// What the range it plays against weighs, and the chance of each bucket to share no card with it.
+    pub weight: f32,
+    pub clear: &'a [f32],
+    /// How often every bucket stands pat and draws.
+    pub chances: &'a [f32],
+}
+
+/// Neighbouring buckets: their part of a range, and their factors.
+pub(super) struct Part<'a> {
+    pub range: &'a [f32],
+    pub right: &'a [[f32; RANK]],
+    pub left: &'a [[f32; RANK]],
 }
 
 fn runs(key: &[u32]) -> Vec<Run> {
@@ -129,6 +166,13 @@ impl Labels {
         self.labels.len()
     }
 
+    /// How many hands each bucket has.
+    pub fn hands(&self) -> Vec<f64> {
+        let mut hands = vec![0.0; self.len()];
+        self.of.iter().for_each(|&k| hands[k as usize] += 1.0);
+        hands
+    }
+
     /// Changes if any hand gets another bucket.
     pub fn print(&self) -> u64 {
         let bytes: Vec<u8> = self.of.iter().flat_map(|x| x.to_le_bytes()).collect();
@@ -161,34 +205,43 @@ impl BadugiHandBuckets {
         let (mut win, mut tie) = (vec![0f32; self.len()], vec![0f32; self.len()]);
         let m = self.meets();
         let mut w = [0f32; RANK];
-        for run in &self.runs {
-            let at = run.buckets.clone();
-            if run.tied {
-                let gain = total(&r[at.clone()], &m.right[at.clone()]);
-                against_all(&w, &m.left[at.clone()], &mut win[at.clone()]);
-                against_all(&gain, &m.left[at.clone()], &mut tie[at]);
-                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-            } else {
-                climb(
-                    &mut w,
-                    &r[at.clone()],
-                    &m.right[at.clone()],
-                    &m.left[at.clone()],
-                    &mut win[at.clone()],
-                );
+        self.by_strength(r, |at, x, gain| {
+            let Some(gain) = gain else {
+                w = climb(w, &x, &mut win[at.clone()]);
                 // Alone at its strength, a bucket ties with itself.
-                for ((t, r), x) in tie[at.clone()]
-                    .iter_mut()
-                    .zip(&r[at.clone()])
-                    .zip(&m.itself[at])
-                {
+                for ((t, r), x) in tie[at.clone()].iter_mut().zip(x.range).zip(&m.itself[at]) {
                     *t = r * x;
                 }
-            }
-        }
+                return;
+            };
+            against_all(&w, x.left, &mut win[at.clone()]);
+            against_all(&gain, x.left, &mut tie[at]);
+            add_to(&mut w, &gain);
+        });
         let mut all = vec![0f32; self.len()];
         against_all(&w, &m.left, &mut all);
         Met { win, tie, all }
+    }
+
+    /// Goes through a range from weak to strong, neighbours together as in `runs`: where they are, what is known of them, and,
+    /// where they are all of one strength, their factors.
+    #[inline(always)]
+    fn by_strength(
+        &self,
+        range: &[f32],
+        mut see: impl FnMut(std::ops::Range<usize>, Part, Option<[f32; RANK]>),
+    ) {
+        let m = self.meets();
+        for run in &self.runs {
+            let at = run.buckets.clone();
+            let part = Part {
+                range: &range[at.clone()],
+                right: &m.right[at.clone()],
+                left: &m.left[at.clone()],
+            };
+            let gain = run.tied.then(|| total(part.range, part.right));
+            see(at, part, gain);
+        }
     }
 
     /// For every bucket: what it nets against the part `fixed` of a range, whose chips change hands without a
@@ -204,23 +257,15 @@ impl BadugiHandBuckets {
         // Weaker buckets come first: start by losing to everything, and win each strength once passed.
         let mut w = total(shown, &met.right);
         w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
-        for run in &self.runs {
-            let at = run.buckets.clone();
-            if run.tied {
-                let gain = total(&shown[at.clone()], &met.right[at.clone()]);
-                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-                against_all(&w, &met.left[at.clone()], &mut out[at]);
-                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-            } else {
-                sweep(
-                    &mut w,
-                    &shown[at.clone()],
-                    &met.right[at.clone()],
-                    &met.left[at.clone()],
-                    &mut out[at],
-                );
-            }
-        }
+        self.by_strength(shown, |at, x, gain| {
+            let Some(gain) = gain else {
+                w = sweep(w, &x, &mut out[at]);
+                return;
+            };
+            add_to(&mut w, &gain);
+            against_all(&w, x.left, &mut out[at]);
+            add_to(&mut w, &gain);
+        });
         out
     }
 
@@ -228,14 +273,7 @@ impl BadugiHandBuckets {
     /// it against the opponents' cards of now: `clear` is the chance of each bucket to share none with them. The draw
     /// cannot change that chance, as new cards come from a deck without the opponents' cards. So the values are
     /// averaged over the hands such a deck gives.
-    pub fn before_draw(
-        &self,
-        out: &mut [f32],
-        left: usize,
-        count: u8,
-        after: &[f32],
-        clear: &[f32],
-    ) {
+    fn before_draw(&self, out: &mut [f32], left: usize, count: u8, after: &[f32], clear: &[f32]) {
         for (i, o) in out
             .iter_mut()
             .enumerate()
@@ -254,7 +292,28 @@ impl BadugiHandBuckets {
         }
     }
 
-    /// The same when the opponent draws: `before` and `after` are each bucket's chances to share no card with them.
+    /// The worth of standing pat and of drawing, from that `after` each number of cards, none first.
+    #[inline]
+    pub fn draw_choices(
+        &self,
+        left: usize,
+        clear: &[f32],
+        after: impl Iterator<Item = Vec<f32>>,
+    ) -> Vec<f32> {
+        let k = self.len();
+        let mut worth = vec![0f32; 2 * k];
+        let (pat, drawn) = worth.split_at_mut(k);
+        for (count, after) in (0u8..).zip(after) {
+            if count == 0 {
+                pat.copy_from_slice(&after);
+            } else {
+                self.before_draw(drawn, left, count, &after, clear);
+            }
+        }
+        worth
+    }
+
+    /// [`Self::before_draw`] when the opponent draws: `before` and `after` are each bucket's chances to share no card with them.
     pub fn still_held(&self, v: &mut [f32], before: &[f32], after: &[f32]) {
         v.iter_mut()
             .zip(before)
@@ -275,6 +334,61 @@ impl BadugiHandBuckets {
             .zip(&self.count[left])
             .map(|(w, &c)| if c == count { *w } else { 0.0 })
             .collect()
+    }
+
+    /// The part of a range that does `act`, choice `choice` of its decision (`took` as in [`Self::sent`]).
+    pub fn part(&self, took: &[f32], left: usize, choice: usize, act: Act) -> Vec<f32> {
+        let k = self.len();
+        match act {
+            Act::Draw(count) => self.sent(took, left, count),
+            Act::Bet(_) => took[choice * k..(choice + 1) * k].to_vec(),
+        }
+    }
+
+    /// What standing pat and drawing are worth to a trained player. `next`: what follows a number of cards.
+    #[inline]
+    pub fn own_draw<A: After>(
+        &self,
+        draw: &OwnDraw,
+        next: impl Fn(u8) -> A,
+        rng: &mut Rng,
+        out: &mut Vec<A::Update>,
+    ) -> Vec<f32> {
+        let &OwnDraw { left, weight, .. } = draw;
+        let sampled = draw.sample_from > 0 && left >= draw.sample_from as usize;
+        let only = sampled.then(|| self.number_drawn(draw, rng));
+        let after = (0..=draw.most).map(|count| {
+            let next = next(count);
+            let Some((one, often)) = only else {
+                return next.walk(rng, out);
+            };
+            // The guess stands in where a number is not followed and is taken out again where it is, so any guess leaves
+            // the mean right.
+            let mut worth = vec![0f32; self.len()];
+            if count as usize != one {
+                next.guess(&mut worth, weight);
+                return worth;
+            }
+            next.guess(&mut worth, weight - weight / often);
+            let found = next.walk(rng, out);
+            next.learn(&found, weight, out);
+            let all = worth.iter_mut().zip(&found);
+            all.for_each(|(w, g)| *w += g / often);
+            worth
+        });
+        self.draw_choices(left, draw.clear, after)
+    }
+
+    /// One number of cards for all hands at once, as often as a random hand picks it, and its chance.
+    fn number_drawn(&self, draw: &OwnDraw, rng: &mut Rng) -> (usize, f32) {
+        let (pat, drawn) = draw.chances.split_at(self.len());
+        let counts = &self.count[draw.left];
+        let mut mass = [0f32; 5];
+        for (((share, pat), drawn), &count) in self.share.iter().zip(pat).zip(drawn).zip(counts) {
+            mass[0] += share * pat;
+            mass[count as usize] += share * drawn;
+        }
+        sample(rng, &mass[..=draw.most as usize], DRAW_FLOOR)
     }
 
     /// A range that threw `count` cards, after the replacements.
@@ -314,9 +428,7 @@ impl BadugiHandBuckets {
             of_class,
             of,
         } = &*made;
-        let n = labels.len();
-        let mut size = vec![0f64; n];
-        of.iter().for_each(|&k| size[k as usize] += 1.0);
+        let (n, size) = (labels.len(), made.hands());
 
         let draws = [0usize, 1, 2, 3].map(|left| {
             if left == 0 {
@@ -363,9 +475,7 @@ impl Meets {
             of,
             ..
         } = made;
-        let n = labels.len();
-        let mut size = vec![0f64; n];
-        of.iter().for_each(|&k| size[k as usize] += 1.0);
+        let (n, size) = (labels.len(), made.hands());
 
         // Suit twins meet a whole bucket equally often, so one hand per class is enough.
         let meets: Vec<Vec<u32>> = par_fill(cl.count(), Vec::new(), |k| {
@@ -493,8 +603,9 @@ pub(super) fn buckets_with(labels: &Arc<Labels>) -> Arc<BadugiHandBuckets> {
     k
 }
 
-// The loops a walk spends its time in. Time them in a build with one codegen unit, as releases have: with more, the
-// small functions in them are not inlined and a showdown takes many times as long.
+// The loops a walk spends its time in. Time them in a build with one codegen unit, as releases have: with more, small
+// functions in them may not be inlined, and a showdown then takes twice as long. So the innermost loops count
+// and zip nothing, and sum in an array of their own, which nothing else can point to.
 
 /// The factors of a range.
 #[inline(never)]
@@ -512,9 +623,9 @@ pub(super) fn total(r: &[f32], right: &[[f32; RANK]]) -> [f32; RANK] {
 #[inline(always)]
 pub(super) fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
     let mut lanes = [0f32; 8];
-    for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
+    for c in 0..RANK / 8 {
         for l in 0..8 {
-            lanes[l] += a[l] * b[l];
+            lanes[l] += a[c * 8 + l] * b[c * 8 + l];
         }
     }
     lanes.iter().sum()
@@ -526,51 +637,52 @@ pub(super) fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]
     out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
 }
 
-/// Buckets each alone at their strength, weakest first: what each beats.
-#[inline(never)]
-fn climb(
-    w: &mut [f32; RANK],
-    r: &[f32],
-    right: &[[f32; RANK]],
-    left: &[[f32; RANK]],
-    win: &mut [f32],
-) {
-    for (((&r, y), x), o) in r.iter().zip(right).zip(left).zip(win) {
-        *o = dot(x, w);
-        if r != 0.0 {
-            w.iter_mut().zip(y).for_each(|(w, y)| *w += r * y);
-        }
+/// Goes through buckets each alone at their strength, weakest first, with the factors `w`: `pass` gives what one comes to
+/// from how much of it there is and its right and left factors, and takes it into `w`.
+#[inline(always)]
+fn one_by_one(
+    mut w: [f32; RANK],
+    part: &Part,
+    out: &mut [f32],
+    pass: impl Fn(&mut [f32; RANK], f32, &[f32; RANK], &[f32; RANK]) -> f32,
+) -> [f32; RANK] {
+    let all = part.range.iter().zip(part.right).zip(part.left);
+    for (((&r, right), left), o) in all.zip(out) {
+        *o = pass(&mut w, r, right, left);
     }
+    w
 }
 
-/// Buckets each alone at their strength: stop losing to one, take its own value while tied with itself, then start
-/// winning against it.
+/// What each beats.
 #[inline(never)]
-pub(super) fn sweep(
-    w: &mut [f32; RANK],
-    shown: &[f32],
-    right: &[[f32; RANK]],
-    left: &[[f32; RANK]],
-    out: &mut [f32],
-) {
-    for (((&s, r), x), o) in shown.iter().zip(right).zip(left).zip(out) {
-        let mut lanes = [0f32; 8];
-        for ((w, r), x) in w
-            .as_chunks_mut::<8>()
-            .0
-            .iter_mut()
-            .zip(r.as_chunks::<8>().0)
-            .zip(x.as_chunks::<8>().0)
-        {
-            for l in 0..8 {
-                let gain = s * r[l];
-                let tie = w[l] + gain;
-                lanes[l] += x[l] * tie;
-                w[l] = tie + gain;
+fn climb(w: [f32; RANK], part: &Part, win: &mut [f32]) -> [f32; RANK] {
+    one_by_one(w, part, win, |w, r, right, left| {
+        let beaten = dot(left, w);
+        if r != 0.0 {
+            for f in 0..RANK {
+                w[f] += r * right[f];
             }
         }
-        *o = lanes.iter().sum();
-    }
+        beaten
+    })
+}
+
+/// Stop losing to one, take its own value while tied with itself, then start winning against it.
+#[inline(never)]
+pub(super) fn sweep(w: [f32; RANK], shown: &Part, out: &mut [f32]) -> [f32; RANK] {
+    one_by_one(w, shown, out, |w, s, right, left| {
+        let mut lanes = [0f32; 8];
+        for c in 0..RANK / 8 {
+            for l in 0..8 {
+                let f = c * 8 + l;
+                let gain = s * right[f];
+                let tie = w[f] + gain;
+                lanes[l] += left[f] * tie;
+                w[f] = tie + gain;
+            }
+        }
+        lanes.iter().sum()
+    })
 }
 
 #[cfg(test)]

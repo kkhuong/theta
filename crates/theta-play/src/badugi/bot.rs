@@ -1,6 +1,5 @@
 //! What the bot thinks with: one solve of the betting round being played, and how ranges follow what was done.
 
-use std::fmt;
 use std::sync::{Arc, Mutex};
 use theta_draw::hands::draw_value::{DrawTable, Rng, OFF_POLICY};
 use theta_draw::hands::range;
@@ -27,11 +26,7 @@ impl BotKind {
     }
 }
 
-impl fmt::Display for BotKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.word())
-    }
-}
+theta_draw::shown_by_word!(BotKind);
 
 /// How hard the bot thinks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

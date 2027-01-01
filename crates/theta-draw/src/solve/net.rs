@@ -2,7 +2,9 @@
 //! ([`super::draw_two`]) takes seconds. `scripts/badugi/draw_two_net.py` trains it from [`super::lessons`] and describes the
 //! net and its file; what is reckoned here is what is reckoned there, and each file brings an example to prove it.
 
+use super::bucket_rows::add_to;
 use super::hand_buckets::BadugiHandBuckets;
+use super::side_by_side::numbered;
 use std::path::Path;
 use std::sync::Arc;
 use theta_runtime::err;
@@ -33,7 +35,7 @@ pub(super) type Answer = [Vec<f32>; 2];
 
 /// A product with a matrix, and a shift.
 struct Linear {
-    /// Input by input, so that an input of 0 costs nothing, and half of them are.
+    /// Input by input, so that many outputs are added up side by side.
     by_input: Vec<f32>,
     shift: Vec<f32>,
 }
@@ -128,6 +130,25 @@ impl File<'_> {
     }
 }
 
+/// Numbers that are added up side by side.
+const LANES: usize = 16;
+/// Rows a product is taken of at once: with `LANES`, what a processor can hold at hand.
+const ROWS: usize = 4;
+
+/// The sum of `f` of every two, in as many parts side by side as fit: one after the other each would wait for the one before.
+#[inline]
+fn sum(a: &[f32], b: &[f32], f: impl Fn(f32, f32) -> f32) -> f32 {
+    let ((a, rest), (b, rest_b)) = (a.as_chunks::<LANES>(), b.as_chunks::<LANES>());
+    let mut parts = [0f32; LANES];
+    for (a, b) in a.iter().zip(b) {
+        for ((s, a), b) in parts.iter_mut().zip(a).zip(b) {
+            *s += f(*a, *b);
+        }
+    }
+    let rest = rest.iter().zip(rest_b).map(|(a, b)| f(*a, *b));
+    parts.iter().sum::<f32>() + rest.sum::<f32>()
+}
+
 impl Linear {
     fn of(&self, x: &[f32]) -> Vec<f32> {
         let mut out = vec![0.0; self.shift.len()];
@@ -135,50 +156,78 @@ impl Linear {
         out
     }
 
+    /// Adds the product of every row of `x` to that row of `out`.
     fn add(&self, x: &[f32], out: &mut [f32]) {
-        /// Numbers a processor can hold at hand while it goes through the inputs.
-        const AT_HAND: usize = 32;
+        let n = self.shift.len();
+        let inputs = self.by_input.len() / n;
+        if n == 1 {
+            for (x, out) in x.chunks(inputs).zip(out) {
+                *out += self.shift[0] + sum(x, &self.by_input, |x, w| x * w);
+            }
+            return;
+        }
+        let (xs, outs) = (x.chunks(ROWS * inputs), out.chunks_mut(ROWS * n));
+        for (x, out) in xs.zip(outs) {
+            if x.len() == ROWS * inputs && n % LANES == 0 {
+                self.rows(x, out);
+            } else {
+                let each = x.chunks(inputs).zip(out.chunks_mut(n));
+                each.for_each(|(x, out)| self.row(x, out));
+            }
+        }
+    }
+
+    /// One row, some inputs at once over all outputs: what suits a wide product.
+    fn row(&self, x: &[f32], out: &mut [f32]) {
         let n = out.len();
-        let (parts, rest) = out.as_chunks_mut::<AT_HAND>();
-        let shifts = self.shift.as_chunks::<AT_HAND>().0;
-        let whole = parts.len() * AT_HAND;
-        for (c, (part, shift)) in parts.iter_mut().zip(shifts).enumerate() {
-            let mut sum = [0f32; AT_HAND];
-            for (&x, row) in x.iter().zip(self.by_input.chunks_exact(n)) {
-                if x != 0.0 {
-                    let row = row[c * AT_HAND..]
-                        .first_chunk::<AT_HAND>()
-                        .expect("a whole part");
-                    for l in 0..AT_HAND {
-                        sum[l] += x * row[l];
+        add_to(out, &self.shift);
+        let (xs, rest) = x.as_chunks::<ROWS>();
+        let (by_four, by_one) = self.by_input.split_at(xs.len() * ROWS * n);
+        for ([a, b, c, d], w) in xs.iter().zip(by_four.chunks_exact(ROWS * n)) {
+            let (ab, cd) = w.split_at(2 * n);
+            let ((wa, wb), (wc, wd)) = (ab.split_at(n), cd.split_at(n));
+            for ((((o, wa), wb), wc), wd) in out.iter_mut().zip(wa).zip(wb).zip(wc).zip(wd) {
+                *o += (a * wa + b * wb) + (c * wc + d * wd);
+            }
+        }
+        for (x, w) in rest.iter().zip(by_one.chunks_exact(n)) {
+            out.iter_mut().zip(w).for_each(|(o, w)| *o += x * w);
+        }
+    }
+
+    /// `ROWS` rows at once, some outputs after the other.
+    fn rows(&self, x: &[f32], out: &mut [f32]) {
+        let n = self.shift.len();
+        let (ab, cd) = x.split_at(x.len() / 2);
+        let ((a, b), (c, d)) = (ab.split_at(ab.len() / 2), cd.split_at(cd.len() / 2));
+        for at in (0..n).step_by(LANES) {
+            let mut all = [[0f32; LANES]; ROWS];
+            let inputs = a.iter().zip(b).zip(c).zip(d);
+            for ((((a, b), c), d), row) in inputs.zip(self.by_input.chunks_exact(n)) {
+                let row = row[at..].first_chunk::<LANES>().expect("a whole part");
+                let x = [*a, *b, *c, *d];
+                for r in 0..ROWS {
+                    for l in 0..LANES {
+                        all[r][l] += x[r] * row[l];
                     }
                 }
             }
-            for l in 0..AT_HAND {
-                part[l] += sum[l] + shift[l];
-            }
-        }
-        rest.iter_mut()
-            .zip(&self.shift[whole..])
-            .for_each(|(o, s)| *o += s);
-        if !rest.is_empty() {
-            for (&x, row) in x.iter().zip(self.by_input.chunks_exact(n)) {
-                rest.iter_mut()
-                    .zip(&row[whole..])
-                    .for_each(|(o, w)| *o += x * w);
+            for (out, all) in out.chunks_mut(n).zip(&all) {
+                let out = out[at..].iter_mut().zip(&self.shift[at..]);
+                out.zip(all).for_each(|((o, shift), s)| *o += s + shift);
             }
         }
     }
 }
 
 impl Norm {
-    fn of(&self, x: &[f32]) -> Vec<f32> {
+    fn apply(&self, x: &mut [f32]) {
         let n = x.len() as f32;
-        let mean = x.iter().sum::<f32>() / n;
-        let spread = x.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n;
+        let mean = sum(x, x, |x, _| x) / n;
+        let spread = sum(x, x, |x, _| (x - mean) * (x - mean)) / n;
         let by = 1.0 / (spread + NORM_EPS).sqrt();
-        let scaled = x.iter().zip(&self.scale).zip(&self.shift);
-        scaled.map(|((x, a), b)| (x - mean) * by * a + b).collect()
+        let scaled = x.iter_mut().zip(&self.scale).zip(&self.shift);
+        scaled.for_each(|((x, a), b)| *x = (*x - mean) * by * a + b);
     }
 }
 
@@ -232,6 +281,7 @@ impl Net {
             same[TOLD + usize::from(count[i])] = 1.0;
             same[TOLD + DRAWS] = i as f32 / n as f32;
             same.extend(&marks[i * mark..(i + 1) * mark]);
+            same.push(0.0);
             start.add(&same, row);
         }
         let (told, whose) = (
@@ -279,22 +329,14 @@ impl Net {
 
     /// The answers to many questions, side by side.
     pub fn answers(&self, all: &[Question]) -> Vec<Answer> {
-        let part = all.len().div_ceil(threads()).max(1);
-        std::thread::scope(|sc| {
-            let running: Vec<_> = all
-                .chunks(part)
-                .map(|some| sc.spawn(|| some.iter().map(|x| self.one(x)).collect::<Vec<_>>()))
-                .collect();
-            let done = running.into_iter();
-            done.flat_map(|x| x.join().expect("a thread of the net"))
-                .collect()
-        })
+        numbered(all.len(), threads(), |i| self.one(&all[i]))
     }
 
     fn one(&self, x: &Question) -> Answer {
         let stands = [0, 1].map(|p| self.stand(&x.ranges[1 - p]));
         let spot = self.spot(x, &stands);
-        let mut out = [0, 1].map(|p| self.bucket_values(p, x, &stands[p], &spot));
+        let knobs: Vec<_> = self.layers.iter().map(|l| l.knobs.of(&spot)).collect();
+        let mut out = [0, 1].map(|p| self.bucket_values(p, x, &stands[p], &knobs));
         // What the two win together, as often as each bucket is held and can meet the other: one pot.
         let (mut all, mut won) = (0.0, 0.0);
         for ((values, range), stand) in out.iter().zip(&x.ranges).zip(&stands) {
@@ -334,24 +376,27 @@ impl Net {
         }
         let mut now = self.first.of(&seen);
         for step in &self.middle {
-            let mut up = step.up.of(&step.norm.of(&now));
+            let mut up = now.clone();
+            step.norm.apply(&mut up);
+            let mut up = step.up.of(&up);
             up.iter_mut().for_each(|x| *x = x.max(0.0));
             step.down.add(&up, &mut now);
         }
         now
     }
 
-    /// What the spot is worth to every bucket of player `p`, before the two are made to win one pot.
-    fn bucket_values(&self, p: usize, x: &Question, stand: &Stand, spot: &[f32]) -> Vec<f32> {
+    /// What the spot is worth to every bucket of player `p`, before the two are made to win one pot. `knobs`: of every
+    /// layer, as the spot turns them.
+    fn bucket_values(&self, p: usize, x: &Question, stand: &Stand, knobs: &[Vec<f32>]) -> Vec<f32> {
         let (own, other) = (&x.ranges[p], &x.ranges[1 - p]);
         let (held, others) = (self.held(own), self.held(other));
-        let mut y = self.begin.clone();
         let d = self.told.shift.len();
         let (mut weaker, mut others_weaker) = (0.0, 0.0);
-        for (i, row) in y.chunks_mut(d).enumerate() {
+        let mut told = Vec::with_capacity(own.len() * (TOLD + 1));
+        for i in 0..own.len() {
             weaker += own[i];
             others_weaker += other[i];
-            let told = [
+            told.extend([
                 stand.now[i],
                 stand.pat[i],
                 stand.draw[i],
@@ -361,33 +406,40 @@ impl Net {
                 weaker,
                 others_weaker,
                 p as f32,
-            ];
-            self.told.add(&told, row);
+            ]);
         }
-        for layer in &self.layers {
-            let knobs = layer.knobs.of(spot);
+        let mut y = self.begin.clone();
+        self.told.add(&told, &mut y);
+        let (mut turned, mut more) = (vec![0.0; ROWS * d], vec![0.0; ROWS * d]);
+        for (layer, knobs) in self.layers.iter().zip(knobs) {
             let (by, to) = knobs[2 * d * p..2 * d * (p + 1)].split_at(d);
-            let (mut all, mut turned) = (vec![0.0; d], vec![0.0; d]);
-            for (row, r) in y.chunks_mut(d).zip(own) {
-                for (((t, y), by), to) in turned.iter_mut().zip(&*row).zip(by).zip(to) {
-                    *t = y * (1.0 + by) + to;
+            let mut all = vec![0.0; d];
+            for (some, own) in y.chunks_mut(ROWS * d).zip(own.chunks(ROWS)) {
+                let (turned, more) = (&mut turned[..some.len()], &mut more[..some.len()]);
+                for (turned, row) in turned.chunks_mut(d).zip(some.chunks(d)) {
+                    for (((t, y), by), to) in turned.iter_mut().zip(row).zip(by).zip(to) {
+                        *t = y * (1.0 + by) + to;
+                    }
+                    layer.norm.apply(turned);
                 }
-                let more = layer.product.of(&layer.norm.of(&turned));
-                for ((y, more), all) in row.iter_mut().zip(more).zip(&mut all) {
-                    *y += more.max(0.0);
-                    *all += r * *y;
+                more.fill(0.0);
+                layer.product.add(turned, more);
+                for ((row, more), r) in some.chunks_mut(d).zip(more.chunks(d)).zip(own) {
+                    for ((y, more), all) in row.iter_mut().zip(more).zip(&mut all) {
+                        *y += more.max(0.0);
+                        *all += r * *y;
+                    }
                 }
             }
             let all = layer.together.of(&all);
-            for row in y.chunks_mut(d) {
-                row.iter_mut().zip(&all).for_each(|(y, x)| *y += x);
-            }
+            y.chunks_mut(d).for_each(|row| add_to(row, &all));
         }
+        let mut own = vec![0.0; own.len()];
+        self.last.add(&y, &mut own);
         let plain = stand.pat.iter().zip(&stand.draw);
-        let own = y.chunks(d).map(|row| self.last.of(row)[0]);
-        own.zip(plain)
-            .map(|(x, (a, b))| x + (a + b) / 2.0)
-            .collect()
+        let plain = plain.map(|(a, b)| (a + b) / 2.0);
+        own.iter_mut().zip(plain).for_each(|(x, y)| *x += y);
+        own
     }
 
     /// How much of a range each bucket is, where 1 is an even share.
@@ -465,19 +517,19 @@ fn silent_file(b: Arc<BadugiHandBuckets>, example: impl Fn(&Net, &Question) -> A
         pot: 3.0,
         ranges: [b.share.clone(), b.share.clone()],
     };
-    let nothing = |n: usize| Linear {
-        by_input: vec![],
+    let nothing = |inputs: usize, n: usize| Linear {
+        by_input: vec![0.0; inputs * n],
         shift: vec![0.0; n],
     };
     let net = Net {
         parts,
-        digest: nothing(digest),
-        first: nothing(wide),
+        digest: nothing(b.len(), digest),
+        first: nothing(4 * parts + 6 + 2 * digest, wide),
         middle: vec![],
         begin: vec![0.0; n * d],
-        told: nothing(d),
+        told: nothing(TOLD + 1, d),
         layers: vec![],
-        last: nothing(1),
+        last: nothing(d, 1),
         buckets: b,
     };
     let answer = example(&net, &question);

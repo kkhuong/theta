@@ -4,38 +4,8 @@
 //! draw of the round; otherwise it is shuffled with the muck and earlier discards.
 
 use super::RuleError;
+use theta_cards::badugi::Shuffler;
 use theta_cards::cards::Card;
-
-#[derive(Clone, Debug)]
-struct Rng(u64);
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Self(if seed == 0 {
-            0x9E37_79B9_7F4A_7C15
-        } else {
-            seed
-        })
-    }
-    fn next(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.0 = x;
-        x
-    }
-    fn gen_range(&mut self, n: usize) -> usize {
-        (self.next() as usize) % n
-    }
-}
-
-fn shuffle(cards: &mut [Card], rng: &mut Rng) {
-    for i in (1..cards.len()).rev() {
-        let j = rng.gen_range(i + 1);
-        cards.swap(i, j);
-    }
-}
 
 /// The live deck of one hand.
 #[derive(Clone, Debug)]
@@ -46,15 +16,15 @@ pub struct Deck {
     current: Vec<Card>,
     burns: Vec<Card>,
     rng_seed: u64,
-    rng: Rng,
+    rng: Shuffler,
 }
 
 impl Deck {
     /// A shuffled 52-card deck.
     pub fn shuffled(seed: u64) -> Self {
-        let mut rng = Rng::new(seed);
+        let mut rng = Shuffler::new(seed);
         let mut stub: Vec<Card> = (0..52).collect();
-        shuffle(&mut stub, &mut rng);
+        rng.shuffle(&mut stub);
         Self {
             stub,
             muck: Vec::new(),
@@ -125,8 +95,8 @@ impl Deck {
             return Err(RuleError::DeckEmpty);
         }
         // Mix with a fresh stream so the same seed stays repeatable.
-        self.rng_seed = self.rng.next();
-        shuffle(&mut pile, &mut self.rng);
+        self.rng_seed = self.rng.next_u64();
+        self.rng.shuffle(&mut pile);
         self.stub = pile;
         Ok(())
     }

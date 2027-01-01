@@ -31,7 +31,7 @@ See `docs/design/badugi.md`, Development progress.
 ## Think-through (2026-12-29)
 
 1. **Who else uses this?** New crate. Shared files: workspace `Cargo.toml`, `scripts/check-arch.sh`, `docs/ARCHITECTURE.md`. Hold'em Play, `eval`, and `poker.rs` stay as they are.
-2. **Same logic twice?** Ranking is only `theta_cards::badugi`. This crate does not re-rank. Shuffle for a full table lives here; the Tools tryout still uses `theta_cards::badugi::deal`.
+2. **Same logic twice?** Ranking is only `theta_cards::badugi`. This crate does not re-rank. Shuffle for a full table lives here; the Tools tryout still uses `theta_cards::badugi::deal`. (One shuffle since 2027-01-01: `theta_cards::badugi::Shuffler`.)
 3. **Silent wrong:** wrong actor order heads-up vs 6-max; raise cap left on at tournament heads-up, or lifted while other players remain; current-draw discards shuffled back in; a 3-card hand scored as a pat Badugi. Tests pin each of those.
 4. **Must not change:** hold'em answers, hold'em Play, refusing `badugi` in `poker.rs` until a later slice.
 5. **Tests:** `cargo test -p theta-draw` — refuse 9, HU and 6-max order, cap on/off, reshuffle, side pots, A234 beats a king-high pat.
@@ -379,3 +379,10 @@ One round alone, the rest played as trained (120 lines each):
 4. **Lessons come once each.** A review found one in ten repeated, as common lines were made up again and again.
 5. **Silent mistake a second review found before any lesson was made:** players were numbered by seat, and the card took who acts first from the first spot of a batch. With the button in, the higher seat acts first; with it out, the lower. Such a batch was solved as another game, and the share a perfect opponent wins looked fine, as it was counted in that game too. Both tests were of two players, who always sit alike. Now `duel.rs` numbers the players by who acts first, so all spots have one tree, `Batch::new` refuses one that goes another way, the tests mix seats, and `draw_two_lessons ... check` holds a card to the processor on spots as they are made.
 6. **And a third, found by that check on an RTX 4090 before any lesson:** some spots were up to 22% of the pot off. The card added a regret to what the choice is worth and then took off what the strategy is worth, so a regret of 1e-10 in a way all but never taken was lost beside 0.01, and a hand with one choice left played all alike. The gain is now one number before it is added (`card::learn`). The tests' ranges were too even to show it; one spot is now between two of sharp ranges, and fails with the old sum (1.7% of the pot after 20 passes).
+
+## Think-through, no code twice (2027-01-01)
+
+1. **Who else uses this?** Both whole-range trainers, the solver and the grader of a rest, the card, lessons, Study and Play. Trainings on disk go on, and the card makes lessons meanwhile, so no number may move.
+2. **Same logic twice?** Some 26 places. The sums over rows of buckets are now in `bucket_rows`, threads in `side_by_side`, a trained player's own draw in `BadugiHandBuckets::own_draw` (both trainers), the cards of a dealt pair in `Game::fresh`, a file's sum in `checkpoint`, the card's repeated lines in small `#[cube]` functions. `rest.rs` and `duel.rs` still walk apart, as one checks the other; they share what a decision is worth once its choices are known.
+3. **Silent mistakes:** a sum in another order, a random number more or less, a byte of a file. Held before and after, bit for bit: trainings of 2, 3 and 6 players, responders and the older trainers (the bytes of their files), 12 lessons, three rests graded, draw 2 and draw 3 solved in Study's way, and what the card knows after 4, 8 and 12 passes.
+4. **Speed:** the trainers and the solver take as long as before with one codegen unit, as releases are built. With four, whether the compiler joined the innermost loops was luck, and a showdown took up to five times as long. They now count where they zipped, and sum in an array of their own.

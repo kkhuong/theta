@@ -6,7 +6,8 @@ use super::error::StoreError;
 use super::pairs::SamplerSpec;
 use super::ranges::RangeTrainer;
 use crate::hands::draw_value::Rng;
-use std::io::{BufReader, Read, Write};
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"THBDGT01";
@@ -18,6 +19,42 @@ const MOST_ROWS: usize = 32;
 pub(super) struct Sums<F> {
     pub file: F,
     pub sum: u64,
+}
+
+pub(super) type Output<'a> = Sums<&'a mut BufWriter<File>>;
+pub(super) type Input = Sums<BufReader<File>>;
+
+/// Writes a file whose last word is the sum of all before it. The file at `path` is replaced only once the new one is whole.
+pub(super) fn write(
+    path: &Path,
+    fill: impl FnOnce(&mut Output) -> std::io::Result<()>,
+) -> Result<(), StoreError> {
+    theta_runtime::files::write_whole_with(path, true, StoreError::file, |file| {
+        let mut out = Sums { file, sum: 0 };
+        fill(&mut out).map_err(StoreError::file)?;
+        let sum = out.sum.to_le_bytes();
+        out.file.write_all(&sum).map_err(StoreError::file)
+    })
+}
+
+impl Input {
+    pub fn open(path: &Path) -> Result<Input, StoreError> {
+        let file = File::open(path).map_err(StoreError::file)?;
+        Ok(Sums {
+            file: BufReader::with_capacity(1 << 20, file),
+            sum: 0,
+        })
+    }
+
+    /// Reads the last word, and gives the file back if it is the sum of all before it.
+    pub fn end(mut self) -> Result<File, StoreError> {
+        let sum = self.sum;
+        if self.word()? == sum {
+            Ok(self.file.into_inner())
+        } else {
+            Err(StoreError::Damaged)
+        }
+    }
 }
 
 impl<F> Sums<F> {
@@ -32,10 +69,13 @@ impl<F: Write> Sums<F> {
         self.file.write_all(bytes)
     }
 
-    pub fn put_list(&mut self, v: &[f32]) -> std::io::Result<()> {
+    /// A list of numbers, each as its bytes, and before them how many they are.
+    pub fn put_list<const N: usize>(
+        &mut self,
+        v: impl ExactSizeIterator<Item = [u8; N]>,
+    ) -> std::io::Result<()> {
         self.put(&(v.len() as u64).to_le_bytes())?;
-        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-        self.put(&bytes)
+        self.put(&v.flatten().collect::<Vec<u8>>())
     }
 }
 
@@ -54,54 +94,54 @@ impl<F: Read> Sums<F> {
         Ok(u64::from_le_bytes(b))
     }
 
-    pub fn take_list(&mut self, most: usize) -> Result<Vec<f32>, StoreError> {
+    /// `n` numbers of `N` bytes each.
+    pub fn take_row<const N: usize, T>(
+        &mut self,
+        n: usize,
+        of: impl Fn([u8; N]) -> T,
+    ) -> Result<Vec<T>, StoreError> {
+        let mut bytes = vec![0u8; N * n];
+        self.take(&mut bytes)?;
+        Ok(bytes.as_chunks::<N>().0.iter().map(|&b| of(b)).collect())
+    }
+
+    /// What [`Self::put_list`] wrote, of at most `most` numbers.
+    pub fn take_list<const N: usize, T>(
+        &mut self,
+        most: usize,
+        of: impl Fn([u8; N]) -> T,
+    ) -> Result<Vec<T>, StoreError> {
         let n = self.word()? as usize;
         if n > most {
             return Err(StoreError::Damaged);
         }
-        let mut bytes = vec![0u8; 4 * n];
-        self.take(&mut bytes)?;
-        Ok(bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect())
+        self.take_row(n, of)
     }
 }
 
 impl RangeTrainer {
     /// Write everything learned. The file at `path` is replaced only once the new one is whole.
     pub fn save(&self, path: &Path) -> Result<(), StoreError> {
-        theta_runtime::files::write_whole_with(path, true, StoreError::file, |out| {
-            let mut out = Sums { file: out, sum: 0 };
-            (|| {
-                out.put(MAGIC)?;
-                for x in [fingerprint(&self.s.g), self.iters, self.s.rng.state()] {
-                    out.put(&x.to_le_bytes())?;
+        write(path, |out| {
+            out.put(MAGIC)?;
+            for x in [fingerprint(&self.s.g), self.iters, self.s.rng.state()] {
+                out.put(&x.to_le_bytes())?;
+            }
+            for (rows, guess) in self.rows.iter().zip(&self.guess) {
+                out.put_list(rows.iter().map(|x| x.to_le_bytes()))?;
+                for g in guess {
+                    out.put(&u64::from(g.seen).to_le_bytes())?;
+                    out.put_list(g.value.iter().map(|x| x.to_le_bytes()))?;
                 }
-                for (rows, guess) in self.rows.iter().zip(&self.guess) {
-                    out.put_list(rows)?;
-                    for g in guess {
-                        out.put(&u64::from(g.seen).to_le_bytes())?;
-                        out.put_list(&g.value)?;
-                    }
-                }
-                let sum = out.sum;
-                out.file.write_all(&sum.to_le_bytes())
-            })()
-            .map_err(StoreError::file)
+            }
+            Ok(())
         })
     }
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
     pub fn resume(spec: SamplerSpec, path: &Path) -> Result<Self, StoreError> {
         let mut t = RangeTrainer::new(spec)?;
-        let file = std::fs::File::open(path).map_err(StoreError::file)?;
-        let mut file = Sums {
-            file: BufReader::with_capacity(1 << 20, file),
-            sum: 0,
-        };
+        let mut file = Input::open(path)?;
         let mut magic = [0u8; 8];
         file.take(&mut magic)?;
         if &magic != MAGIC {
@@ -114,16 +154,13 @@ impl RangeTrainer {
         t.s.rng = Rng::new(file.word()?);
         let most = MOST_ROWS * t.buckets.len();
         for (rows, guess) in t.rows.iter_mut().zip(&mut t.guess) {
-            *rows = file.take_list(most)?;
+            *rows = file.take_list(most, f32::from_le_bytes)?;
             for g in guess {
                 g.seen = file.word()? as u32;
-                g.value = file.take_list(most)?;
+                g.value = file.take_list(most, f32::from_le_bytes)?;
             }
         }
-        let sum = file.sum;
-        if file.word()? != sum {
-            return Err(StoreError::Damaged);
-        }
+        file.end()?;
         Ok(t)
     }
 }

@@ -1,6 +1,7 @@
 //! One decision of a solved hand, for study: who acts, with what range, and what each hand does.
 
 use super::blueprint::Blueprint;
+use super::bucket_rows::mul_each;
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets};
 use super::pairs::Policy;
@@ -19,6 +20,15 @@ const DRAW_SAMPLES: usize = 12;
 pub enum Choice {
     Bet(BetAction),
     Draw(u8),
+}
+
+impl From<Choice> for Act {
+    fn from(choice: Choice) -> Act {
+        match choice {
+            Choice::Bet(b) => Act::Bet(b),
+            Choice::Draw(n) => Act::Draw(n),
+        }
+    }
 }
 
 /// All hands with the same live cards.
@@ -137,7 +147,22 @@ pub enum Reached {
 }
 
 impl Line {
-    fn spot(self) -> Result<Spot, SolveError> {
+    /// Of `steps` to `h`: the decision there, by its choices, the share of the range training never brought there and its
+    /// rows, or None when the hand is over.
+    pub(super) fn to(
+        h: &Hand,
+        steps: Vec<Step>,
+        at: Option<(Vec<Choice>, f64, Vec<Row>)>,
+    ) -> Result<Line, SolveError> {
+        let reached = match at {
+            Some((choices, unseen, rows)) => Reached::Decision(Spot::at(h, choices, unseen, rows)?),
+            None => Reached::over(h),
+        };
+        Ok(Line { steps, reached })
+    }
+
+    /// The decision it leads to.
+    pub fn spot(self) -> Result<Spot, SolveError> {
         match self.reached {
             Reached::Decision(spot) => Ok(spot),
             Reached::Over { .. } => Err(SolveError::NotADecision),
@@ -204,11 +229,6 @@ impl Spot {
 }
 
 impl Blueprint {
-    /// The decision after `line`, from the deal on.
-    pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
-        self.line(line)?.spot()
-    }
-
     /// Every decision of `line`, from the deal on, and the one it leads to.
     pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
         let mut setup = Setup::heads_up(1);
@@ -242,22 +262,17 @@ impl Blueprint {
             if range[player].iter().sum::<f64>() <= 0.0 {
                 return Err(SolveError::NeverPlayed);
             }
-            let act = match choice {
-                Choice::Draw(n) => Act::Draw(n),
-                Choice::Bet(b) => Act::Bet(b),
-            };
-            node = self.next(node, act).ok_or(SolveError::NoSuchLine)?;
+            node = self
+                .next(node, choice.into())
+                .ok_or(SolveError::NoSuchLine)?;
             h = after;
         }
-        let reached = match self.choices(node) {
-            Some((player, choices)) => {
-                let unseen = self.unseen(node, &range[player]);
-                let rows = self.rows(node, &range[player], &choices);
-                Reached::Decision(Spot::at(&h, choices, unseen, rows)?)
-            }
-            None => Reached::over(&h),
-        };
-        Ok(Line { steps, reached })
+        let at = self.choices(node).map(|(player, choices)| {
+            let unseen = self.unseen(node, &range[player]);
+            let rows = self.rows(node, &range[player], &choices);
+            (choices, unseen, rows)
+        });
+        Line::to(&h, steps, at)
     }
 
     /// Who decides at `node`, and between what. None when the hand is over.
@@ -328,11 +343,6 @@ pub(super) struct Walk {
 }
 
 impl TableStrategy {
-    /// The decision after `line`, from the deal on.
-    pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
-        self.line(line)?.spot()
-    }
-
     /// How much of `line` comes before the betting after a draw (`street`), when two players are left there. None when
     /// more are, or the line does not get there.
     pub fn until<'a>(&self, line: &'a [Choice], street: Street) -> Option<&'a [Choice]> {
@@ -427,7 +437,6 @@ impl TableStrategy {
             ranges: mut range,
             buckets,
         } = from;
-        let k = buckets.len();
         let mut steps = Vec::new();
         for &choice in line {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
@@ -435,17 +444,10 @@ impl TableStrategy {
             apply(&mut after, choice)?;
             let (choices, at) = self.here(&h, &buckets)?;
             let left = h.street().draws_left();
-            let took: Vec<f32> = at
-                .chances
-                .iter()
-                .enumerate()
-                .map(|(x, s)| s * range[seat][x % k])
-                .collect();
+            let mut took = at.chances;
+            mul_each(&mut took, &range[seat]);
             // The part of the range that takes each choice, still holding its cards.
-            let part = |x: usize| match choices[x] {
-                Choice::Bet(_) => took[x * k..(x + 1) * k].to_vec(),
-                Choice::Draw(n) => buckets.sent(&took, left, n),
-            };
+            let part = |x: usize| buckets.part(&took, left, x, choices[x].into());
             let sum = |r: &[f32]| r.iter().map(|&x| x as f64).sum::<f64>();
             let mix = (0..choices.len()).map(|x| sum(&part(x))).collect();
             let step = Step::at(&h, &choices, mix, choice)?;
@@ -556,7 +558,7 @@ mod tests {
 
     #[test]
     fn the_first_spot_has_every_hand_dealt() {
-        let s = small().spot(&[]).unwrap();
+        let s = small().line(&[]).and_then(Line::spot).unwrap();
         assert_eq!(
             (s.actor, &s.players[..]),
             (Seat::Button, &[Seat::BigBlind, Seat::Button][..])
@@ -581,9 +583,10 @@ mod tests {
     #[test]
     fn a_range_narrows_along_the_line() {
         let b = small();
-        let open = b.spot(&[]).unwrap();
+        let open = b.line(&[]).and_then(Line::spot).unwrap();
         let drew = b
-            .spot(&[Choice::Bet(Raise), Choice::Bet(Call), Choice::Draw(1)])
+            .line(&[Choice::Bet(Raise), Choice::Bet(Call), Choice::Draw(1)])
+            .and_then(Line::spot)
             .unwrap();
         assert_eq!(drew.actor, Seat::Button);
         assert_eq!(drew.choices.len(), 4);
@@ -608,19 +611,20 @@ mod tests {
     fn a_line_that_cannot_be_is_refused() {
         let b = small();
         assert!(matches!(
-            b.spot(&[Choice::Bet(Check)]),
+            b.line(&[Choice::Bet(Check)]).and_then(Line::spot),
             Err(SolveError::Rules(RuleError::IllegalBet(Check)))
         ));
         assert!(matches!(
-            b.spot(&[Choice::Draw(1)]),
+            b.line(&[Choice::Draw(1)]).and_then(Line::spot),
             Err(SolveError::Rules(RuleError::NotDrawing))
         ));
         assert!(matches!(
-            b.spot(&[Choice::Bet(Fold)]),
+            b.line(&[Choice::Bet(Fold)]).and_then(Line::spot),
             Err(SolveError::NotADecision)
         ));
         assert!(b
-            .spot(&[Choice::Bet(Call), Choice::Bet(Check), Choice::Draw(4)])
+            .line(&[Choice::Bet(Call), Choice::Bet(Check), Choice::Draw(4)])
+            .and_then(Line::spot)
             .is_err());
     }
 
@@ -629,7 +633,7 @@ mod tests {
         let mut t = TableTrainer::new(TableSpec::whole_hand(3, 400, 1)).unwrap();
         t.train(40, 2);
         let b = t.strategy();
-        let s = b.spot(&[]).unwrap();
+        let s = b.line(&[]).and_then(Line::spot).unwrap();
         assert_eq!(
             (s.actor, &s.players[..]),
             (
@@ -651,7 +655,8 @@ mod tests {
             .all(|r| (r.chances.iter().sum::<f64>() - 1.0).abs() < 1e-5));
         // The button out of it, the blinds draw: the small blind first.
         let s = b
-            .spot(&[Choice::Bet(Fold), Choice::Bet(Call), Choice::Bet(Check)])
+            .line(&[Choice::Bet(Fold), Choice::Bet(Call), Choice::Bet(Check)])
+            .and_then(Line::spot)
             .unwrap();
         assert_eq!((s.actor, s.players.len(), s.pot), (Seat::SmallBlind, 2, 20));
         assert_eq!(s.choices.len(), 4);
@@ -708,7 +713,7 @@ mod tests {
             assert!(matches!(line.reached, Reached::Decision(_)));
         }
         // What a step says of a range is what its own spot says.
-        let first = table.spot(&[]).unwrap();
+        let first = table.line(&[]).and_then(Line::spot).unwrap();
         let raise: f64 = first.rows.iter().map(|r| r.weight * r.chances[2]).sum();
         assert!((table.line(&call).unwrap().steps[0].mix[2] - raise).abs() < 1e-5);
         // Everyone folds: the hand is over, and no decision is left.
@@ -717,6 +722,9 @@ mod tests {
             panic!("the hand goes on");
         };
         assert_eq!((pot, left), (15, vec![Seat::BigBlind]));
-        assert!(matches!(table.spot(&over), Err(SolveError::NotADecision)));
+        assert!(matches!(
+            table.line(&over).and_then(Line::spot),
+            Err(SolveError::NotADecision)
+        ));
     }
 }

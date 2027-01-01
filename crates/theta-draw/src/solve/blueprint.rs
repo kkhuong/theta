@@ -341,19 +341,11 @@ impl Blueprint {
             d.now[h.q] = i as u32;
             d.thrown[h.q] = dead;
             g.open_draw(node, &mut d, &mut rng);
-            let mut fresh = [0u8; 4];
-            if h.nbets == 0 {
-                let mut used = d.used;
-                for f in fresh.iter_mut().take(g.spec.max_draw as usize) {
-                    *f = g.take(&mut rng, &mut used);
-                }
-            }
+            let fresh = g.fresh_at(&h, &mut rng, &d);
             let order = rng.next();
             let mut first = 0.0;
             for (a, x) in sum.iter_mut().enumerate() {
-                let (k, e) = g.step(node, &h, a, &fresh, d);
-                let v = g.play_from([&self.s, &self.s], k, e, order);
-                let v = if h.q == 0 { v } else { -v };
+                let v = g.worth_of(&self.s, &h, a, &fresh, d, order);
                 if a == 0 {
                     first = v;
                 }

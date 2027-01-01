@@ -5,7 +5,7 @@ use super::trainer::{add, OpponentRange, Ranges, Row, To, Update};
 use super::view::{Seen, View};
 use super::*;
 use crate::hands::draw_value::Rng;
-use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
+use crate::rules::{BetAction, Hand, Phase, Setup, Street};
 use crate::solve::blueprint::{checksum, Blueprint};
 use crate::solve::pairs::SamplerSpec;
 use crate::solve::strategy::Method;
@@ -145,10 +145,7 @@ fn pots_are_split_as_the_rules_split_them() {
         clear: Arc::new(kd.clear(&gone)),
     };
     let got = t.settle(&h, 0, &r);
-    let pots = side_pots(
-        &(0..4).map(|s| h.contrib(s)).collect::<Vec<_>>(),
-        &[false, false, false, true],
-    );
+    let pots = h.side_pots();
     for i in [tied, tied + 1, 0, 41, 500, 899, kd.len() - 1] {
         let mut want = 0.0;
         for (x, wx) in a.iter().enumerate().filter(|x| *x.1 > 0.0) {

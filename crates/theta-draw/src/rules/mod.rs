@@ -6,5 +6,4 @@ mod hand;
 
 pub use deck::Deck;
 pub use error::RuleError;
-pub(crate) use hand::side_pots;
 pub use hand::{BetAction, Hand, Phase, Setup, Stakes, Street};

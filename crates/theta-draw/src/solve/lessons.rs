@@ -5,6 +5,7 @@
 //! leads to draw 1, and from there on both players act by rules made up for each lesson ([`question`]). Once there is a net,
 //! it is best taught what it is really asked: the spots met while draw 1 is solved with it ([`Asker`]).
 
+use super::bucket_rows::{mul, times};
 use super::error::SolveError;
 use super::hand_buckets::{buckets_with, BadugiHandBuckets, RANK};
 use super::net::{self, Net};
@@ -135,12 +136,11 @@ impl<'a> Asker<'a> {
         };
         if rng.below(2) == 0 {
             for seat in place.two()? {
-                let some = taste(&place.buckets, rng);
-                let range = place.ranges[seat].iter().zip(&some).map(|(r, s)| r * s);
-                let range: Vec<f32> = range.collect();
-                let all: f32 = range.iter().sum();
+                let mut some = taste(&place.buckets, rng);
+                mul(&mut some, &place.ranges[seat]);
+                let all: f32 = some.iter().sum();
                 if all > 1e-6 {
-                    place.ranges[seat] = range.iter().map(|x| x / all).collect();
+                    place.ranges[seat] = times(&some, 1.0 / all);
                 }
             }
         }

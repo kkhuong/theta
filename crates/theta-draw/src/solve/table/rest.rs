@@ -2,16 +2,17 @@
 //! merged. So a strategy is graded there ([`loss`]). Hands count as their buckets, and a draw has the two choices of the
 //! training.
 
+use super::super::bucket_rows::{add_to, best, mul_each, played};
 use super::super::error::SolveError;
 use super::super::hand_buckets::{BadugiHandBuckets, NEVER};
+use super::super::side_by_side::each;
 use super::super::tree::Act;
-use super::spec::{after, bets};
+use super::spec::{acts, after};
 use super::strategy::TableStrategy;
-use super::trainer::{mul, OpponentRange, Ranges, TableTrainer};
+use super::trainer::{OpponentRange, Ranges, TableTrainer};
 use super::view::View;
 use crate::rules::{Hand, Street};
 use std::sync::Arc;
-use theta_runtime::resources::threads;
 
 /// A point of a hand, and the range of every seat there, by bucket.
 #[derive(Clone)]
@@ -37,7 +38,7 @@ struct Side<'a> {
 }
 
 impl Place {
-    fn live(&self) -> Vec<usize> {
+    pub fn live(&self) -> Vec<usize> {
         (0..self.hand.n())
             .filter(|&s| !self.hand.folded(s))
             .collect()
@@ -67,10 +68,7 @@ pub(in crate::solve) fn loss(
     let gain = |&p: &usize| {
         let r = at.against(p);
         let mut apart = at.ranges[p].clone();
-        r.seats
-            .iter()
-            .flatten()
-            .for_each(|x| mul(&mut apart, x.clear(&at.buckets)));
+        r.still_apart(&mut apart, &at.buckets);
         let of = |play| {
             let side = Side {
                 game: &game,
@@ -88,46 +86,14 @@ pub(in crate::solve) fn loss(
 }
 
 impl Side<'_> {
-    /// What `branch` gives for every action. The numbers of cards of a draw before the last are worked on side by
-    /// side: each leads to a part of the rest as large as the others.
-    fn each(
-        &self,
-        view: &View,
-        acts: &[Act],
-        branch: impl Fn(usize, Act) -> Vec<f32> + Sync,
-    ) -> Vec<Vec<f32>> {
-        let acts = acts.iter().copied().enumerate();
-        if !view.draw || threads() < 2 {
-            return acts.map(|(a, act)| branch(a, act)).collect();
-        }
-        std::thread::scope(|sc| {
-            let branch = &branch;
-            let running: Vec<_> = acts
-                .map(|(a, act)| sc.spawn(move || branch(a, act)))
-                .collect();
-            let done = running
-                .into_iter()
-                .map(|x| x.join().expect("a grading thread"));
-            done.collect()
-        })
-    }
-
     /// Value of every bucket of the player, in net chips of the whole hand, per unit of the opponents' ranges.
     fn walk(&self, h: &Hand, r: &Ranges) -> Vec<f32> {
         let buckets = &*self.game.buckets;
         let (p, k) = (self.player, buckets.len());
-        let Some(view) = View::of(h, self.game.spec()).filter(|_| !h.folded(p)) else {
+        let Some((view, actor)) = self.game.decision(h, p) else {
             return self.game.settle(h, p, r);
         };
-        let actor = h.actor().expect("a view has an actor");
-        let acts: Vec<Act> = if view.draw {
-            (0..=self.game.spec().max_draw).map(Act::Draw).collect()
-        } else {
-            bets(h, self.game.spec())
-                .into_iter()
-                .map(Act::Bet)
-                .collect()
-        };
+        let acts = acts(h, view.draw, self.game.spec());
         let n = if view.draw { 2 } else { acts.len() };
         let sig = match self.play {
             Play::All(s) | Play::PerfectAgainst(s, _) => s.rows_of(&view, n, buckets),
@@ -136,17 +102,11 @@ impl Side<'_> {
             return self.own(h, r, &view, &acts, &sig);
         }
         let range = r.seats[actor].as_ref().expect("the actor has a range");
-        let took: Vec<f32> = sig
-            .iter()
-            .enumerate()
-            .map(|(i, s)| s * range.weight[i % k])
-            .collect();
-        let branch = |a: usize, act: Act| {
+        let mut took = sig;
+        mul_each(&mut took, &range.weight);
+        let branch = |(a, &act): (usize, &Act)| {
             let left = view.left as usize;
-            let part = match act {
-                Act::Draw(c) => buckets.sent(&took, left, c),
-                Act::Bet(_) => took[a * k..(a + 1) * k].to_vec(),
-            };
+            let part = buckets.part(&took, left, a, act);
             if part.iter().sum::<f32>() <= NEVER {
                 return vec![0.0; k];
             }
@@ -163,8 +123,8 @@ impl Side<'_> {
             }
         };
         let mut value = vec![0f32; k];
-        for v in self.each(&view, &acts, branch) {
-            value.iter_mut().zip(v).for_each(|(o, v)| *o += v);
+        for v in each(view.draw, acts.iter().enumerate(), branch) {
+            add_to(&mut value, &v);
         }
         value
     }
@@ -172,38 +132,19 @@ impl Side<'_> {
     /// The player's own decision.
     fn own(&self, h: &Hand, r: &Ranges, view: &View, acts: &[Act], sig: &[f32]) -> Vec<f32> {
         let buckets = &*self.game.buckets;
-        let (k, left) = (buckets.len(), view.left as usize);
-        let mut v = vec![0f32; sig.len()];
-        let mut clear = Vec::new();
-        let worth = self.each(view, acts, |_, act| self.walk(&after(h, act), r));
-        for ((a, &act), w) in acts.iter().enumerate().zip(worth) {
-            match act {
-                Act::Draw(c) if c > 0 => {
-                    if clear.is_empty() {
-                        clear = r.clear.to_vec();
-                        r.seats
-                            .iter()
-                            .flatten()
-                            .for_each(|x| mul(&mut clear, x.clear(buckets)));
-                    }
-                    buckets.before_draw(&mut v[k..], left, c, &w, &clear);
-                }
-                _ => v[a * k..(a + 1) * k].copy_from_slice(&w),
+        let k = buckets.len();
+        let worth = each(view.draw, acts.iter(), |&act| self.walk(&after(h, act), r));
+        let v = if view.draw {
+            let clear = r.apart(buckets);
+            buckets.draw_choices(view.left as usize, &clear, worth.into_iter())
+        } else {
+            worth.concat()
+        };
+        match self.play {
+            Play::PerfectAgainst(_, until) if h.street().index() <= until.index() => {
+                best(&v, k, view.throws(buckets))
             }
+            _ => played(sig, &v, k),
         }
-        let can = |a: usize, i: usize| !view.draw || a == 0 || buckets.count[left][i] > 0;
-        let n = sig.len() / k;
-        let value: Vec<f32> = (0..k)
-            .map(|i| {
-                let of = (0..n).filter(|&a| can(a, i));
-                match self.play {
-                    Play::PerfectAgainst(_, until) if h.street().index() <= until.index() => {
-                        of.map(|a| v[a * k + i]).fold(f32::NEG_INFINITY, f32::max)
-                    }
-                    _ => of.map(|a| sig[a * k + i] * v[a * k + i]).sum(),
-                }
-            })
-            .collect();
-        value
     }
 }

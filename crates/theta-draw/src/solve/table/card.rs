@@ -59,6 +59,97 @@ fn scale(policy: &mut Array<f32>, choices: u32) {
     }
 }
 
+/// A kernel over rows of `buckets` has a thread for each bucket of each row: whether this one has work, its row, and its
+/// bucket.
+#[cube]
+fn is_work(rows: u32, buckets: u32) -> bool {
+    ABSOLUTE_POS < rows as usize * buckets as usize
+}
+#[cube]
+fn row_here(buckets: u32) -> usize {
+    ABSOLUTE_POS / buckets as usize
+}
+#[cube]
+fn bucket_here(buckets: u32) -> usize {
+    ABSOLUTE_POS % buckets as usize
+}
+
+/// Brings `part` of a range down a way to decision `to`, or out of the round, to `at`.
+#[cube]
+fn bring(held: &mut Array<f32>, out: &mut [f32], what: u32, to: usize, at: usize, part: f32) {
+    if what == ON {
+        held[to] = part;
+    }
+    if what == OUT {
+        out[at] = part;
+    }
+}
+
+/// What way `c` of decision `node` is ([`ON`], [`OVER`], [`OUT`]).
+#[cube]
+fn what_is(ways: &[u32], node: usize, c: u32) -> u32 {
+    ways[(node * CHOICES + c as usize) * 2]
+}
+
+/// To which decision, or which way out, it leads.
+#[cube]
+fn leads_to(ways: &[u32], node: usize, c: u32) -> usize {
+    ways[(node * CHOICES + c as usize) * 2 + 1] as usize
+}
+
+/// Where bucket `bucket` of row `row` is, in rows of `buckets`.
+#[cube]
+fn cell(row: usize, buckets: u32, bucket: usize) -> usize {
+    row * buckets as usize + bucket
+}
+
+/// How often a bucket takes each choice of a decision, whose rows start at row `row`: by its regrets when it
+/// learns, and else by its sums.
+#[cube]
+fn chances(
+    policy: &mut Array<f32>,
+    regrets: &[f32],
+    sums: &[f32],
+    row: usize,
+    buckets: u32,
+    bucket: usize,
+    choices: u32,
+    walk: u32,
+) {
+    for c in 0..choices {
+        let at = cell(row + c as usize, buckets, bucket);
+        policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
+    }
+    scale(policy, choices);
+}
+
+/// The factors of `row`'s part from bucket `from` up to `until`, as the processor's `total`.
+#[cube]
+fn total(all: &mut Array<f32>, row: &[f32], right: &[f32], at: usize, from: u32, until: u32) {
+    for f in 0..RANK {
+        all[f] = 0.0f32;
+    }
+    for i in from..until {
+        let j = i as usize;
+        let x = row[at + j];
+        if x != 0.0f32 {
+            for f in 0..RANK {
+                all[f] += x * right[j * RANK + f];
+            }
+        }
+    }
+}
+
+/// Bucket `j` against a set of factors.
+#[cube]
+fn against(left: &[f32], j: usize, with: &Array<f32>) -> f32 {
+    let mut sum = 0.0f32;
+    for f in 0..RANK {
+        sum += left[j * RANK + f] * with[f];
+    }
+    sum
+}
+
 /// A regret after one more pass, in which the choice did better by `gain` than the strategy. `gain` comes as one number: a
 /// small regret added to what the choice is worth would be lost in it, and a hand that had one choice left would play all.
 #[cube]
@@ -89,17 +180,15 @@ fn bet_down(
     walk: u32,
     average: f32,
 ) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < rounds as usize * k {
-        let round = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
+    if is_work(rounds, buckets) {
+        let round = row_here(buckets);
+        let bucket = bucket_here(buckets);
         let mut held = Array::<f32>::new(NODES);
-        let mut policy = Array::<f32>::new(CHOICES);
-        held[0] = reach[round / share as usize * k + bucket];
+        held[0] = reach[cell(round / share as usize, buckets, bucket)];
         for n in 0..nodes {
             let node = n as usize;
             let here = held[node];
-            let first = round * nodes as usize + node;
+            let first = cell(round, nodes, node);
             let choices = actor[NODES + node];
             let mut sure = 0.0f32;
             let mut even = 0.0f32;
@@ -107,45 +196,43 @@ fn bet_down(
                 sure = here;
                 even = here;
                 for c in 0..choices {
-                    let way = node * CHOICES + c as usize;
-                    let to = ways[way * 2 + 1] as usize;
-                    if ways[way * 2] == ON {
-                        held[to] = here;
-                    }
-                    if ways[way * 2] == OUT {
-                        out[(round * outs as usize + to) * k + bucket] = here;
-                    }
+                    let to = leads_to(ways, node, c);
+                    let what = what_is(ways, node, c);
+                    let at = cell(round * outs as usize + to, buckets, bucket);
+                    bring(&mut held, out, what, to, at, here);
                 }
             } else {
+                let mut policy = Array::<f32>::new(CHOICES);
+                let row = first * CHOICES;
+                chances(
+                    &mut policy,
+                    regrets,
+                    &*sums,
+                    row,
+                    buckets,
+                    bucket,
+                    choices,
+                    walk,
+                );
                 for c in 0..choices {
-                    let at = (first * CHOICES + c as usize) * k + bucket;
-                    policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
-                }
-                scale(&mut policy, choices);
-                for c in 0..choices {
-                    let way = node * CHOICES + c as usize;
                     let part = here * policy[c as usize];
-                    let to = ways[way * 2 + 1] as usize;
-                    let what = ways[way * 2];
-                    if what == ON {
-                        held[to] = part;
-                    }
-                    if what == OUT {
-                        out[(round * outs as usize + to) * k + bucket] = part;
-                    }
+                    let to = leads_to(ways, node, c);
+                    let what = what_is(ways, node, c);
+                    let at = cell(round * outs as usize + to, buckets, bucket);
+                    bring(&mut held, out, what, to, at, part);
                     if what == OVER {
                         let pay = (first * CHOICES + c as usize) * 3;
                         sure += part * pays[pay + player as usize];
                         even += part * pays[pay + 2];
                     }
                     if walk == LEARN {
-                        let at = (first * CHOICES + c as usize) * k + bucket;
+                        let at = cell(first * CHOICES + c as usize, buckets, bucket);
                         sums[at] = sums[at] * average + part;
                     }
                 }
             }
-            settled[first * k + bucket] = sure;
-            shown[first * k + bucket] = even;
+            settled[cell(first, buckets, bucket)] = sure;
+            shown[cell(first, buckets, bucket)] = even;
         }
     }
 }
@@ -171,32 +258,29 @@ fn bet_up(
     gains: f32,
     losses: f32,
 ) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < rounds as usize * k {
-        let round = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
+    if is_work(rounds, buckets) {
+        let round = row_here(buckets);
+        let bucket = bucket_here(buckets);
         let mut value = Array::<f32>::new(NODES);
-        let mut policy = Array::<f32>::new(CHOICES);
         let mut each = Array::<f32>::new(CHOICES);
         // From the last decision to the first, by a list. (Mesa's lavapipe crashes on an index counted down.)
         for n in 0..nodes {
             let node = actor[2 * NODES + n as usize] as usize;
-            let first = round * nodes as usize + node;
-            let sure = settled[first * k + bucket];
-            let even = shown[first * k + bucket];
+            let first = cell(round, nodes, node);
+            let sure = settled[cell(first, buckets, bucket)];
+            let even = shown[cell(first, buckets, bucket)];
             let choices = actor[NODES + node];
             let own = actor[node] == player;
             let mut all = 0.0f32;
             for c in 0..choices {
-                let way = node * CHOICES + c as usize;
-                let to = ways[way * 2 + 1] as usize;
-                let what = ways[way * 2];
+                let to = leads_to(ways, node, c);
+                let what = what_is(ways, node, c);
                 let mut v = 0.0f32;
                 if what == ON {
                     v = value[to];
                 }
                 if what == OUT {
-                    v = after[(round * outs as usize + to) * k + bucket];
+                    v = after[cell(round * outs as usize + to, buckets, bucket)];
                 }
                 if what == OVER && own {
                     let pay = (first * CHOICES + c as usize) * 3;
@@ -212,11 +296,18 @@ fn bet_up(
                         all = max(all, each[c as usize]);
                     }
                 } else {
-                    for c in 0..choices {
-                        let at = (first * CHOICES + c as usize) * k + bucket;
-                        policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
-                    }
-                    scale(&mut policy, choices);
+                    let mut policy = Array::<f32>::new(CHOICES);
+                    let row = first * CHOICES;
+                    chances(
+                        &mut policy,
+                        &*regrets,
+                        sums,
+                        row,
+                        buckets,
+                        bucket,
+                        choices,
+                        walk,
+                    );
                     all = 0.0f32;
                     for c in 0..choices {
                         all += policy[c as usize] * each[c as usize];
@@ -224,7 +315,7 @@ fn bet_up(
                 }
                 if walk == LEARN {
                     for c in 0..choices {
-                        let at = (first * CHOICES + c as usize) * k + bucket;
+                        let at = cell(first * CHOICES + c as usize, buckets, bucket);
                         let was = regrets[at];
                         regrets[at] = learn(was, each[c as usize] - all, gains, losses);
                     }
@@ -235,7 +326,7 @@ fn bet_up(
             }
             value[node] = all;
         }
-        worth[round * k + bucket] = value[0];
+        worth[cell(round, buckets, bucket)] = value[0];
     }
 }
 
@@ -256,64 +347,28 @@ fn settle(
     if ABSOLUTE_POS < rows as usize {
         let at = ABSOLUTE_POS * buckets as usize;
         let mut all = Array::<f32>::new(RANK);
-        for f in 0..RANK {
-            all[f] = 0.0f32;
-        }
+        total(&mut all, &*settled, right, at, 0u32, buckets);
         for i in 0..buckets {
-            let j = i as usize;
-            let x = settled[at + j];
-            if x != 0.0f32 {
-                for f in 0..RANK {
-                    all[f] += x * right[j * RANK + f];
-                }
-            }
-        }
-        for i in 0..buckets {
-            let j = i as usize;
-            let mut sum = 0.0f32;
-            for f in 0..RANK {
-                sum += left[j * RANK + f] * all[f];
-            }
-            settled[at + j] = sum;
+            settled[at + i as usize] = against(left, i as usize, &all);
         }
         if showdown == 1u32 {
             // Weaker buckets come first: start by losing to everything, and win each strength once passed.
             let mut won = Array::<f32>::new(RANK);
             let mut gain = Array::<f32>::new(RANK);
+            total(&mut won, &*shown, right, at, 0u32, buckets);
             for f in 0..RANK {
-                won[f] = 0.0f32;
-            }
-            for i in 0..buckets {
-                let j = i as usize;
-                let x = shown[at + j];
-                if x != 0.0f32 {
-                    for f in 0..RANK {
-                        won[f] -= x * right[j * RANK + f];
-                    }
-                }
+                won[f] = -won[f];
             }
             for g in 0..strengths {
                 let from = groups[g as usize];
                 let to = groups[g as usize + 1];
-                for f in 0..RANK {
-                    gain[f] = 0.0f32;
-                }
-                for i in from..to {
-                    let x = shown[at + i as usize];
-                    for f in 0..RANK {
-                        gain[f] += x * right[i as usize * RANK + f];
-                    }
-                }
+                total(&mut gain, &*shown, right, at, from, to);
                 // No longer lost to, then tied with, then won against.
                 for f in 0..RANK {
                     won[f] += gain[f];
                 }
                 for i in from..to {
-                    let mut sum = 0.0f32;
-                    for f in 0..RANK {
-                        sum += left[i as usize * RANK + f] * won[f];
-                    }
-                    shown[at + i as usize] = sum;
+                    shown[at + i as usize] = against(left, i as usize, &won);
                 }
                 for f in 0..RANK {
                     won[f] += gain[f];
@@ -338,20 +393,24 @@ fn draw_other(
     walk: u32,
     average: f32,
 ) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < draws as usize * k {
-        let draw = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
-        let here = reach[draw / share as usize * k + bucket];
+    if is_work(draws, buckets) {
+        let draw = row_here(buckets);
+        let bucket = bucket_here(buckets);
+        let here = reach[cell(draw / share as usize, buckets, bucket)];
         let mut policy = Array::<f32>::new(CHOICES);
         // A hand with nothing to throw has one choice.
         let choices = select(throws[bucket] == 0u32, 1u32, 2u32);
         policy[1] = 0.0f32;
-        for c in 0..choices {
-            let at = (draw * 2 + c as usize) * k + bucket;
-            policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
-        }
-        scale(&mut policy, choices);
+        chances(
+            &mut policy,
+            regrets,
+            &*sums,
+            draw * 2,
+            buckets,
+            bucket,
+            choices,
+            walk,
+        );
         for c in 0..4u32 {
             let mut part = 0.0f32;
             if c == 0u32 {
@@ -359,11 +418,11 @@ fn draw_other(
             } else if c == throws[bucket] {
                 part = here * policy[1];
             }
-            held[(draw * CARDS + c as usize) * k + bucket] = part;
+            held[cell(draw * CARDS + c as usize, buckets, bucket)] = part;
         }
         if walk == LEARN {
             for c in 0..choices {
-                let at = (draw * 2 + c as usize) * k + bucket;
+                let at = cell(draw * 2 + c as usize, buckets, bucket);
                 sums[at] = sums[at] * average + here * policy[c as usize];
             }
         }
@@ -381,16 +440,15 @@ fn arrive(
     draws: u32,
     buckets: u32,
 ) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < draws as usize * CARDS * k {
-        let row = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
+    if is_work(draws * CARDS as u32, buckets) {
+        let row = row_here(buckets);
+        let bucket = bucket_here(buckets);
         let mut sum = 0.0f32;
         if row % CARDS == 0 {
             sum = held[ABSOLUTE_POS];
         } else {
             for e in to[bucket]..to[bucket + 1] {
-                sum += held[row * k + from[e as usize] as usize] * chance[e as usize];
+                sum += held[cell(row, buckets, from[e as usize] as usize)] * chance[e as usize];
             }
         }
         now[ABSOLUTE_POS] = sum;
@@ -410,13 +468,12 @@ fn kept(before: &mut [f32], after: &[f32], cells: u32) {
 /// The other's numbers of cards added up: each row of `worth` times that of `share`.
 #[cube(launch)]
 fn gather(worth: &[f32], share: &[f32], sum: &mut [f32], rows: u32, buckets: u32) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < rows as usize * k {
-        let row = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
+    if is_work(rows, buckets) {
+        let row = row_here(buckets);
+        let bucket = bucket_here(buckets);
         let mut all = 0.0f32;
         for c in 0..4u32 {
-            let at = (row * CARDS + c as usize) * k + bucket;
+            let at = cell(row * CARDS + c as usize, buckets, bucket);
             all += worth[at] * share[at];
         }
         sum[ABSOLUTE_POS] = all;
@@ -442,39 +499,43 @@ fn draw_own(
     gains: f32,
     losses: f32,
 ) {
-    let k = buckets as usize;
-    if ABSOLUTE_POS < draws as usize * k {
-        let draw = ABSOLUTE_POS / k;
-        let bucket = ABSOLUTE_POS % k;
+    if is_work(draws, buckets) {
+        let draw = row_here(buckets);
+        let bucket = bucket_here(buckets);
         let throw = throws[bucket] as usize;
-        let pat = worth[draw * CARDS * k + bucket];
+        let pat = worth[cell(draw * CARDS, buckets, bucket)];
         let mut all = pat;
         if throw > 0 {
             let mut sum = 0.0f32;
             let mut met = 0.0f32;
             for e in to[bucket]..to[bucket + 1] {
                 let j = into[e as usize] as usize;
-                sum += chance[e as usize] * worth[(draw * CARDS + throw) * k + j];
-                met += chance[e as usize] * clear[draw * k + j];
+                sum += chance[e as usize] * worth[cell(draw * CARDS + throw, buckets, j)];
+                met += chance[e as usize] * clear[cell(draw, buckets, j)];
             }
             let drawn = select(
                 met > 0.0f32,
-                sum * clear[draw * k + bucket] / max(met, 1.0e-30f32),
+                sum * clear[cell(draw, buckets, bucket)] / max(met, 1.0e-30f32),
                 0.0f32,
             );
             if walk == BEST {
                 all = max(pat, drawn);
             } else {
                 let mut policy = Array::<f32>::new(CHOICES);
-                for c in 0..2u32 {
-                    let at = (draw * 2 + c as usize) * k + bucket;
-                    policy[c as usize] = if walk == LEARN { regrets[at] } else { sums[at] };
-                }
-                scale(&mut policy, 2u32);
+                chances(
+                    &mut policy,
+                    &*regrets,
+                    sums,
+                    draw * 2,
+                    buckets,
+                    bucket,
+                    2u32,
+                    walk,
+                );
                 all = policy[0] * pat + policy[1] * drawn;
                 if walk == LEARN {
                     for c in 0..2u32 {
-                        let at = (draw * 2 + c as usize) * k + bucket;
+                        let at = cell(draw * 2 + c as usize, buckets, bucket);
                         let was = regrets[at];
                         let gain = select(c == 0u32, pat, drawn) - all;
                         regrets[at] = learn(was, gain, gains, losses);
@@ -558,14 +619,6 @@ struct Batch {
     /// Which player draws first.
     first: usize,
     passes: u32,
-}
-
-fn floats(c: &Client, x: &[f32]) -> CubeBuf {
-    CubeBuf::from_words(c, x.len(), |i| x[i].to_bits())
-}
-
-fn words(c: &Client, x: &[u32]) -> CubeBuf {
-    CubeBuf::from_words(c, x.len(), |i| x[i])
 }
 
 /// Workgroups for `threads`, in two dimensions, as one holds no more than 65,535.
@@ -684,9 +737,9 @@ impl Round {
             nodes: nodes as u32,
             outs,
             showdown: r == 1,
-            actor: words(c, &actor),
-            ways: words(c, &ways),
-            pays: floats(c, &pays),
+            actor: CubeBuf::of_words(c, &actor),
+            ways: CubeBuf::of_words(c, &ways),
+            pays: CubeBuf::of_floats(c, &pays),
             known: Known::nothing(c, cells * CHOICES),
             settled: CubeBuf::empty(c, cells),
             shown: CubeBuf::empty(c, cells),
@@ -733,15 +786,19 @@ impl Tables {
             }
             let all = rows.iter().flatten().map(|&(j, p)| (u32::from(j), p));
             let (who, chance): (Vec<u32>, Vec<f32>) = all.unzip();
-            [words(c, &at), words(c, &who), floats(c, &chance)]
+            [
+                CubeBuf::of_words(c, &at),
+                CubeBuf::of_words(c, &who),
+                CubeBuf::of_floats(c, &chance),
+            ]
         };
         let throws: Vec<u32> = buckets.count[1].iter().map(|&c| u32::from(c)).collect();
         Tables {
-            left: floats(c, &meets.left.concat()),
-            right: floats(c, &meets.right.concat()),
-            groups: words(c, &starts),
+            left: CubeBuf::of_floats(c, &meets.left.concat()),
+            right: CubeBuf::of_floats(c, &meets.right.concat()),
+            groups: CubeBuf::of_words(c, &starts),
             strengths,
-            throws: words(c, &throws),
+            throws: CubeBuf::of_words(c, &throws),
             from: rows(draws),
             into: rows(&back),
         }
@@ -767,7 +824,7 @@ impl Batch {
                 .iter()
                 .flat_map(|d| d.ranges[p].iter().copied())
                 .collect();
-            floats(c, &all)
+            CubeBuf::of_floats(c, &all)
         });
         let outs = draws[0].draws as usize * k;
         Ok(Batch {
@@ -1032,8 +1089,8 @@ impl Batch {
                 sums[cells].copy_from_slice(&known.sums);
             }
             Known {
-                regrets: floats(&self.client, &regrets),
-                sums: floats(&self.client, &sums),
+                regrets: CubeBuf::of_floats(&self.client, &regrets),
+                sums: CubeBuf::of_floats(&self.client, &sums),
             }
         });
         let [one, two, first, second] = parts;
