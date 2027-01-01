@@ -259,6 +259,12 @@ if sum.to_le_bytes() != tail {
 
     /// `range` after its owner was seen to draw `count` cards at `node`.
     pub(crate) fn advance(&self, node: usize, range: &[f64], count: u8) -> Vec<f64> {
+        self.advance_as(node, range, count, OFF_POLICY, 3)
+    }
+
+    /// [`Self::advance`] with `off` of every hand drawing `count` whatever the strategy says. To grade the
+    /// strategy `off` is 0: it is not to blame for hands it never brings. More `samples` make a smoother range.
+    pub(crate) fn advance_as(&self, node: usize, range: &[f64], count: u8, off: f64, samples: usize) -> Vec<f64> {
         let left = self.s.g.tree.shapes[node].left as usize;
         let t = DrawTable::get();
         let mut seen: Map<u32, [f32; 16]> = Map::default();
@@ -273,9 +279,9 @@ if sum.to_le_bytes() != tail {
                 Some(a) => (h.menu[a], sig[a] as f64),
                 None => (t.by_count(i, left).get(count as usize).copied().flatten().unwrap_or_else(|| fallback_mask(combos()[i].cards, count)), 0.0),
             };
-            out[i] = (mask, (1.0 - OFF_POLICY) * p + OFF_POLICY);
+            out[i] = (mask, (1.0 - off) * p + off);
         }
-        advance_with(range, left, 3, |i| out[i])
+        advance_with(range, left, samples, |i| out[i])
     }
 
     /// Estimated net chips of each action at `node` for `hole` against `opp`, with the
@@ -526,7 +532,7 @@ pub(super) mod tests {
                     let a = if h.phase() == crate::hand::Phase::Drawing {
                         k = 0;
                         let c = counts[q];
-                        r[q] = b.advance(node, &r[q], c);
+                        r[q] = b.advance_as(node, &r[q], c, 0.0, 40);
                         h.draw((1 << c) - 1).unwrap();
                         Act::Draw(c)
                     } else {

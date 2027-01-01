@@ -27,3 +27,23 @@ At equal time the new trainer is not more exact. More training helps on average 
 ## Speed
 
 Three quarters of a walk went into showdowns. One showdown is about 31 µs from 76 µs (the first figure in the test build, so part of the gain is the build). Weights below 1e-15 are dropped: near 1e-38 a showdown took 2.8 ms.
+
+# Correction (2027-01-01): the grading above was wrong, and the range trainer is better
+
+The comparison with the exact solver had two faults, both making every strategy look worse than it is:
+
+1. It played one hand per suit class. The representatives favour the same suits, so they block each other more often than real hands do: another game was graded.
+2. It built the ranges with 3% of every hand kept whatever the strategy says, a margin meant for live Play.
+
+The same holds for the last-round tables of `badugi_sampler_2026-12-30`. With all 270,725 hands and no margin (`grade_one_draw`: one draw left, 100 chips, pot 20, no ante, four bets a round, 12 most played last rounds weighted by how often play gets there, 4 threads):
+
+| Training | Mean error, % of the pot |
+|---|---|
+| Ranges, 15 s, lines kept apart | 0.62 |
+| Ranges, 60 s, lines kept apart | 0.33 |
+| Ranges, 60 s, lines merged | 0.83 |
+| Pairs, 60 s, lines kept apart | 0.81 |
+
+Playing all hands of a kind alike costs about 0.29 on the most played of them, so kept apart the trainer is near what 1,145 kinds allow. Merging lines costs about 0.5. Card-clash factors: 32, 128 and 256 graded alike (by the old grading), so 32 stay. One run each; the random numbers move a result by roughly 0.1.
+
+Timings need a build with one codegen unit (releases have it): with more, small functions are not inlined and a showdown takes 59 µs instead of about 10. Faults of this kind slowed every timing above.

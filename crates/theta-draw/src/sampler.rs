@@ -670,6 +670,19 @@ impl Game {
         self.tree.shapes[node].player as usize
     }
 
+    #[cfg(test)]
+    fn bets_at(&self, node: usize) -> &[BetAction] {
+        match &self.tree.nodes[node] {
+            Node::Decide { bets, .. } => bets,
+            Node::End(_) => &[],
+        }
+    }
+
+    #[cfg(test)]
+    fn draw_node(&self, node: usize) -> bool {
+        matches!(&self.tree.nodes[node], Node::Decide { bets, .. } if bets.is_empty())
+    }
+
     fn walk(&self, st: &mut impl Store, rng: &mut Rng, node: usize, p: usize, mut d: Deal, w: f32) -> f32 {
         if let Node::End(pay) = &self.tree.nodes[node] {
             let v = settle(pay, &d) as f32;

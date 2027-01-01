@@ -16,7 +16,7 @@ use crate::draw_solver::par_fill;
 use std::sync::{Arc, Mutex};
 
 /// Factors kept of the table of card clashes. See `few_factors_are_enough`.
-const RANK: usize = 96;
+const RANK: usize = 32;
 
 /// A hand this unlikely is dropped from a range. Kept, its weight would shrink into numbers a processor
 /// handles some thirty times slower.
@@ -28,9 +28,7 @@ pub(crate) struct Kinds {
     pub of: Vec<u16>,
     /// Share of random hands in each kind.
     share: Vec<f32>,
-    key: Vec<u32>,
-    /// Runs of kinds with the same showdown strength, weakest first.
-    equal: Vec<std::ops::Range<usize>>,
+    runs: Vec<Run>,
     /// Cards thrown by the draw beside standing pat, per draws left; 0 when there is none.
     count: [Vec<u8>; 4],
     /// Chance that hands of two kinds share no card, as `RANK` factors per kind: the sum of
@@ -41,6 +39,26 @@ pub(crate) struct Kinds {
     draws: [Vec<Vec<(u16, f32)>>; 4],
 }
 
+/// Neighbouring kinds, weakest first: either all of one showdown strength, or each alone at its own.
+struct Run {
+    kinds: std::ops::Range<usize>,
+    tied: bool,
+}
+
+fn runs(key: &[u32]) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    let mut at = 0;
+    for g in key.chunk_by(|a, b| a == b) {
+        let kinds = at..at + g.len();
+        at = kinds.end;
+        match out.last_mut() {
+            Some(r) if !r.tied && g.len() == 1 => r.kinds.end = at,
+            _ => out.push(Run { kinds, tied: g.len() > 1 }),
+        }
+    }
+    out
+}
+
 impl Kinds {
     #[cfg(test)]
     fn meet(&self, i: usize, j: usize) -> f32 {
@@ -48,7 +66,7 @@ impl Kinds {
     }
 
     pub fn len(&self) -> usize {
-        self.key.len()
+        self.share.len()
     }
 
     pub fn new(max_draw: u8) -> Kinds {
@@ -104,8 +122,7 @@ impl Kinds {
         });
         Kinds {
             share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
-            equal: labels.chunk_by(|a, b| a.0 == b.0).scan(0, |at, g| { *at += g.len(); Some(*at - g.len()..*at) }).collect(),
-            key: labels.iter().map(|l| l.0).collect(),
+            runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
             count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
             of,
             left,
@@ -174,11 +191,26 @@ enum End {
 /// Regrets then strategy sums of one decision, one row of kinds per action.
 type Rows = Vec<f32>;
 
-/// What one walk adds to a decision: to its regrets, or to its strategy sums.
+/// What one walk learns about a node.
 struct Update {
     node: u32,
-    sums: bool,
+    to: To,
     add: Vec<f32>,
+}
+
+#[derive(Clone, Copy)]
+enum To {
+    Regrets,
+    Sums,
+    /// What the node is worth to this player, per unit of the opponent's range.
+    Guess(usize),
+}
+
+/// A running estimate and how often it was corrected.
+#[derive(Clone, Default)]
+struct Guess {
+    value: Vec<f32>,
+    seen: u32,
 }
 
 /// A solve over ranges. [`Trainer::finish`] hands its strategy to an ordinary [`Sampler`].
@@ -186,13 +218,16 @@ pub(crate) struct Trainer {
     s: Sampler,
     kinds: Arc<Kinds>,
     rows: Vec<Rows>,
+    /// Per node, what it was lately worth to each player. A sampled branch only corrects this, so that
+    /// a rare branch does not swing every value when its turn comes. Any guess leaves the mean right.
+    guess: Vec<[Guess; 2]>,
     iters: u64,
 }
 
 impl Trainer {
     pub fn new(mut spec: SamplerSpec) -> Result<Self, String> {
-        if !matches!(spec.deals, Deals::Random) || spec.deck.len() != 52 || spec.menu != Menu::Two || !spec.cuts.share_lines || !spec.tie_twins {
-            return Err("range training needs random deals from the full deck, merged lines and the two-choice menu".into());
+        if !matches!(spec.deals, Deals::Random) || spec.deck.len() != 52 || spec.menu != Menu::Two || !spec.tie_twins {
+            return Err("range training needs random deals from the full deck and the two-choice menu".into());
         }
         let kinds = kinds(spec.max_draw);
         spec.cuts.buckets = kinds.len() as u32;
@@ -200,7 +235,8 @@ impl Trainer {
         let mut s = Sampler::new(spec)?;
         s.g.tree.grow_all()?;
         let rows = vec![Vec::new(); s.g.tree.nodes.len()];
-        Ok(Self { s, kinds, rows, iters: 0 })
+        let guess = vec![Default::default(); rows.len()];
+        Ok(Self { s, kinds, rows, guess, iters: 0 })
     }
 
     fn actions(&self, node: usize) -> usize {
@@ -274,34 +310,25 @@ impl Trainer {
     /// showdown, plus what it nets from the part `shown`, each already times the chips won.
     fn settle(&self, fixed: Option<&[f32]>, shown: Option<&[f32]>) -> Vec<f32> {
         let kd = &self.kinds;
-        let k = kd.len();
-        let total = |r: &[f32]| {
-            let mut t = [0f32; RANK];
-            for (&w, x) in r.iter().zip(&kd.right).filter(|x| *x.0 != 0.0) {
-                t.iter_mut().zip(x).for_each(|(t, x)| *t += w * x);
-            }
-            t
+        let mut out = vec![0f32; kd.len()];
+        let base = fixed.map_or([0f32; RANK], |r| total(r, &kd.right));
+        let Some(shown) = shown else {
+            against_all(&base, &kd.left, &mut out);
+            return out;
         };
-        let times = |i: usize, w: &[f32; RANK]| dot(&kd.left[i], w);
-        let base = fixed.map_or([0f32; RANK], total);
-        let Some(shown) = shown else { return (0..k).map(|i| times(i, &base)).collect() };
         // Weaker kinds come first: start by losing to everything, and win each strength once passed.
-        let mut w = total(shown);
+        let mut w = total(shown, &kd.right);
         w.iter_mut().zip(&base).for_each(|(w, b)| *w = b - *w);
-        let mut out = Vec::with_capacity(k);
-        for tied in &kd.equal {
-            if tied.len() == 1 {
-                let j = tied.start;
-                out.push(pass(&mut w, &kd.right[j], shown[j], &kd.left[j]));
-                continue;
+        for run in &kd.runs {
+            let at = run.kinds.clone();
+            if run.tied {
+                let gain = total(&shown[at.clone()], &kd.right[at.clone()]);
+                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
+                against_all(&w, &kd.left[at.clone()], &mut out[at]);
+                w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
+            } else {
+                sweep(&mut w, &shown[at.clone()], &kd.right[at.clone()], &kd.left[at.clone()], &mut out[at]);
             }
-            let mut gain = [0f32; RANK];
-            for j in tied.clone().filter(|&j| shown[j] != 0.0) {
-                gain.iter_mut().zip(&kd.right[j]).for_each(|(g, x)| *g += shown[j] * x);
-            }
-            w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
-            out.extend(tied.clone().map(|i| times(i, &w)));
-            w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
         }
         out
     }
@@ -311,6 +338,17 @@ impl Trainer {
         let Node::End(pay) = &self.s.g.tree.nodes[node] else { return None };
         let sign = if p == 0 { 1.0 } else { -1.0 };
         Some(if pay[0] == pay[2] { End::Fixed(sign * pay[0] as f32) } else { End::Shown(pay[2] as f32) })
+    }
+
+    /// Add `m` times the guess for `node` to `v`.
+    fn add_guess(&self, v: &mut [f32], node: usize, p: usize, m: f32) {
+        v.iter_mut().zip(&self.guess[node][p].value).for_each(|(v, g)| *v += m * g);
+    }
+
+    fn learn(&self, node: usize, p: usize, v: &[f32], weight: f32, out: &mut Vec<Update>) {
+        if weight > NEVER && self.over(node, p).is_none() {
+            out.push(Update { node: node as u32, to: To::Guess(p), add: times(v, 1.0 / weight) });
+        }
     }
 
     /// Value of every kind of `p` against the range `opp`, in chips times the range's weight.
@@ -342,7 +380,7 @@ impl Trainer {
                     mass[a] = add[a * k..(a + 1) * k].iter().sum();
                 }
             }
-            out.push(Update { node: node as u32, sums: true, add });
+            out.push(Update { node: node as u32, to: To::Sums, add });
             // Answers that end the hand are added up. The others are followed as often as they happen.
             let mut ended = None;
             if draw.is_none() {
@@ -363,19 +401,26 @@ impl Trainer {
                 }
             }
             let (c, q) = sample(rng, &mass, 0.0);
-            if let Some(v) = ended.take_if(|_| c == n || mass[c] <= 0.0) {
-                return v;
+            // The guessed worth of every answer that goes on, before the sampled one corrects it.
+            let mut base = ended.unwrap_or_else(|| vec![0f32; k]);
+            let stops = draw.is_none() && c == n;
+            let on = if draw.is_some() { most + 1 } else { n };
+            for a in (0..on).filter(|&a| mass[a] > 0.0) {
+                let m = mass[a] - if !stops && a == c { mass[a] / q } else { 0.0 };
+                self.add_guess(&mut base, self.child(node, a), p, m);
+            }
+            if stops {
+                return base;
             }
             let mut r = match draw {
                 Some(left) => self.drawn(opp, &sig, left, c as u8),
                 None => opp.iter().zip(&sig[c * k..]).map(|(r, s)| r * s).collect(),
             };
             r.iter_mut().for_each(|x| *x = if *x > NEVER { *x / q } else { 0.0 });
-            let mut v = self.walk(self.child(node, c), p, &r, rng, out);
-            if let Some(e) = ended {
-                v.iter_mut().zip(&e).for_each(|(v, e)| *v += e);
-            }
-            return v;
+            let v = self.walk(self.child(node, c), p, &r, rng, out);
+            self.learn(self.child(node, c), p, &v, mass[c] / q, out);
+            base.iter_mut().zip(&v).for_each(|(b, v)| *b += v);
+            return base;
         }
         let mut v = vec![0f32; n * k];
         if let Some(left) = draw {
@@ -391,19 +436,29 @@ impl Trainer {
                 }
                 only = Some(sample(rng, &mass[..most + 1], 0.3));
             }
+            let weight: f32 = if only.is_some() { opp.iter().sum() } else { 0.0 };
             for c in 0..=most {
-                let scale = match only {
-                    Some((o, q)) if o == c => 1.0 / q,
-                    Some(_) => continue,
-                    None => 1.0,
+                let child = self.child(node, c);
+                let w = match only {
+                    None => self.walk(child, p, opp, rng, out),
+                    Some((o, q)) => {
+                        let hit = o == c;
+                        let mut w = vec![0f32; k];
+                        self.add_guess(&mut w, child, p, if hit { weight - weight / q } else { weight });
+                        if hit {
+                            let got = self.walk(child, p, opp, rng, out);
+                            self.learn(child, p, &got, weight, out);
+                            w.iter_mut().zip(&got).for_each(|(w, g)| *w += g / q);
+                        }
+                        w
+                    }
                 };
-                let w = self.walk(self.child(node, c), p, opp, rng, out);
                 if c == 0 {
-                    v[..k].iter_mut().zip(&w).for_each(|(v, w)| *v = scale * w);
+                    v[..k].iter_mut().zip(&w).for_each(|(v, w)| *v = *w);
                     continue;
                 }
                 for i in (0..k).filter(|&i| counts[i] as usize == c) {
-                    v[k + i] = scale * self.kinds.draws[left][i].iter().map(|&(j, p)| p * w[j as usize]).sum::<f32>();
+                    v[k + i] = self.kinds.draws[left][i].iter().map(|&(j, p)| p * w[j as usize]).sum::<f32>();
                 }
             }
         } else {
@@ -426,7 +481,7 @@ impl Trainer {
         if let Some(left) = draw {
             (0..k).filter(|&i| self.kinds.count[left][i] == 0).for_each(|i| v[k + i] = 0.0);
         }
-        out.push(Update { node: node as u32, sums: false, add: v });
+        out.push(Update { node: node as u32, to: To::Regrets, add: v });
         ev
     }
 
@@ -467,11 +522,20 @@ impl Trainer {
             for (j, updates) in got {
                 let w = (self.iters + j as u64 + 1) as f32;
                 for u in updates {
+                    if let To::Guess(p) = u.to {
+                        let g = &mut self.guess[u.node as usize][p];
+                        g.value.resize(u.add.len(), 0.0);
+                        g.seen += 1;
+                        // The strategy moves, so old values fade.
+                        let rate = (1.0 / g.seen as f32).max(0.1);
+                        g.value.iter_mut().zip(&u.add).for_each(|(g, x)| *g += rate * (x - *g));
+                        continue;
+                    }
                     let row = &mut self.rows[u.node as usize];
                     if row.is_empty() {
                         row.resize(2 * u.add.len(), 0.0);
                     }
-                    let at = if u.sums { u.add.len() } else { 0 };
+                    let at = if matches!(u.to, To::Sums) { u.add.len() } else { 0 };
                     row[at..at + u.add.len()].iter_mut().zip(&u.add).for_each(|(x, y)| *x += w * y);
                 }
             }
@@ -518,8 +582,23 @@ pub(crate) fn kinds(max_draw: u8) -> Arc<Kinds> {
     k
 }
 
-/// The sum of products, in lanes: added one after another, the sum would use one lane of the processor's eight.
-#[inline]
+// The loops a walk spends its time in. Time them in a build with one codegen unit, as releases have: with more, the
+// small functions in them are not inlined and a showdown takes many times as long.
+
+/// The factors of a range.
+#[inline(never)]
+fn total(r: &[f32], right: &[[f32; RANK]]) -> [f32; RANK] {
+    let mut t = [0f32; RANK];
+    for (&w, x) in r.iter().zip(right).filter(|x| *x.0 != 0.0) {
+        for f in 0..RANK {
+            t[f] += w * x[f];
+        }
+    }
+    t
+}
+
+/// The sum of products. In lanes: added one after another, the sum would use one of the processor's eight.
+#[inline(always)]
 fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
     let mut lanes = [0f32; 8];
     for (a, b) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
@@ -530,20 +609,28 @@ fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
     lanes.iter().sum()
 }
 
-/// One kind alone at its strength: stop losing to it, take its own value while tied with itself, then start
+/// Every kind against one set of factors.
+#[inline(never)]
+fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]) {
+    out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
+}
+
+/// Kinds each alone at their strength: stop losing to one, take its own value while tied with itself, then start
 /// winning against it.
-#[inline]
-fn pass(w: &mut [f32; RANK], right: &[f32; RANK], shown: f32, left: &[f32; RANK]) -> f32 {
-    let mut lanes = [0f32; 8];
-    for ((w, r), x) in w.as_chunks_mut::<8>().0.iter_mut().zip(right.as_chunks::<8>().0).zip(left.as_chunks::<8>().0) {
-        for l in 0..8 {
-            let gain = shown * r[l];
-            let tie = w[l] + gain;
-            lanes[l] += x[l] * tie;
-            w[l] = tie + gain;
+#[inline(never)]
+fn sweep(w: &mut [f32; RANK], shown: &[f32], right: &[[f32; RANK]], left: &[[f32; RANK]], out: &mut [f32]) {
+    for (((&s, r), x), o) in shown.iter().zip(right).zip(left).zip(out) {
+        let mut lanes = [0f32; 8];
+        for ((w, r), x) in w.as_chunks_mut::<8>().0.iter_mut().zip(r.as_chunks::<8>().0).zip(x.as_chunks::<8>().0) {
+            for l in 0..8 {
+                let gain = s * r[l];
+                let tie = w[l] + gain;
+                lanes[l] += x[l] * tie;
+                w[l] = tie + gain;
+            }
         }
+        *o = lanes.iter().sum();
     }
-    lanes.iter().sum()
 }
 
 fn times(r: &[f32], x: f32) -> Vec<f32> {
@@ -714,7 +801,8 @@ mod tests {
     #[ignore]
     fn grade() {
         let secs: u64 = std::env::var("SECS").unwrap().parse().unwrap();
-        let spec = SamplerSpec::full_hand(200, 1);
+        let seed = std::env::var("SEED").map_or(1, |x| x.parse().unwrap());
+        let spec = SamplerSpec::full_hand(200, seed);
         let t = Instant::now();
         let s = if std::env::var("PAIRS").is_ok() {
             let mut s = Sampler::new(spec).unwrap();
@@ -732,6 +820,131 @@ mod tests {
         };
         let b = blueprint::Blueprint { s, gain: None };
         blueprint::tests::grade_last_rounds(&b);
+    }
+
+    /// One draw left: every last round against the exact solver, with lines kept apart (APART) or merged. Kept apart,
+    /// nothing is forgotten but thrown cards, so what is left is the trainer's own error. Prints the mean over the
+    /// last rounds, each weighted by how often play gets there.
+    #[test]
+    #[ignore]
+    fn grade_one_draw() {
+        use crate::last_round::{for_hand, Hands};
+        let env = |n: &str, d: u64| std::env::var(n).ok().and_then(|x| x.parse().ok()).unwrap_or(d);
+        let mut spec = SamplerSpec::full_hand(100, env("SEED", 1));
+        spec.draws = env("DRAWS", 1) as u8;
+        spec.cuts.share_lines = env("APART", 0) == 0;
+        let mut start = Setup::heads_up(1);
+        start.stacks = vec![100; 2];
+        let mut start = Hand::start(start).unwrap();
+        skip_to(&mut start, spec.draws).unwrap();
+        let t = Instant::now();
+        let s = if env("PAIRS", 0) == 1 {
+            let mut s = Sampler::new(spec).unwrap();
+            while t.elapsed().as_secs() < env("SECS", 30) {
+                s.iterate_batched(20_000, 20_000, 4).unwrap();
+            }
+            s
+        } else {
+            let mut tr = Trainer::new(spec).unwrap();
+            let t = Instant::now();
+            while t.elapsed().as_secs() < env("SECS", 30) {
+                tr.iterate(4, 4, 4);
+            }
+            eprintln!("O {} walks", tr.iters);
+            tr.finish().unwrap()
+        };
+        let b = blueprint::Blueprint { s, gain: None };
+        // Every hand. One per suit class would be quicker, but the representatives favour the same suits, so they
+        // block each other more often than hands do, and every strategy looks worse than it is.
+        let pick: Vec<usize> = (0..combos().len()).collect();
+        let hands = Hands::all();
+        // Every line to a last round, with both ranges and the chance that play gets there.
+        let ones = vec![1.0; combos().len()];
+        let mut open = vec![(0usize, start, [ones.clone(), ones], 1.0f64, String::new())];
+        let mut ends = vec![];
+        while let Some((node, h, range, chance, name)) = open.pop() {
+            if h.actor().is_none() {
+                continue;
+            }
+            if h.street() == crate::hand::Street::Draw3 {
+                ends.push((node, h, range, chance, name));
+                continue;
+            }
+            let q = h.actor().unwrap();
+            let acts: Vec<Act> = if b.s.g.draw_node(node) { (0..4).map(Act::Draw).collect() } else { b.s.g.bets_at(node).iter().map(|&x| Act::Bet(x)).collect() };
+            let before: f64 = range[q].iter().sum();
+            for a in acts {
+                let (mut h, mut r) = (h.clone(), range.clone());
+                match a {
+                    Act::Draw(c) => {
+                        r[q] = b.advance_as(node, &r[q], c, 0.0, env("SAMPLES", 40) as usize);
+                        h.draw((1 << c) - 1).unwrap();
+                    }
+                    Act::Bet(x) => {
+                        r[q].iter_mut().zip(b.bet_freq(node, x).unwrap()).for_each(|(r, f)| *r *= f);
+                        h.bet(x).unwrap();
+                    }
+                }
+                let share = r[q].iter().sum::<f64>() / before;
+                if share * chance > 1e-3 {
+                    open.push((b.next(node, a).unwrap(), h, r, chance * share, format!("{name} {a:?}")));
+                }
+            }
+        }
+        ends.sort_by(|a, b| b.3.total_cmp(&a.3));
+        let (mut sum, mut all, mut low, mut low_of, mut ends_done) = (0.0, 0.0, 0.0, 0.0, 0);
+        for (node, h, range, chance, name) in ends.into_iter().take(env("SPOTS", 24) as usize) {
+            let sub = [0, 1].map(|q| {
+                let top = range[q].iter().copied().fold(0.0, f64::max);
+                range[q].iter().map(|m| m / top).collect::<Vec<f64>>()
+            });
+            let mut g = for_hand(&h, hands.clone(), None, sub.clone(), Some(4)).unwrap();
+            g.load_strategy(|line, _| {
+                let mut at = node;
+                for &a in line {
+                    at = b.next(at, Act::Bet(a)).ok_or("line")?;
+                }
+                Ok(b.s.g.bets_at(at).iter().map(|&a| (a, { let f = b.bet_freq(at, a).unwrap(); pick.iter().map(|&i| f[i]).collect() })).collect())
+            })
+            .unwrap();
+            let e = 100.0 * g.exploitability() / g.pot();
+            sum += chance * e;
+            all += chance;
+            if ends_done >= env("FLOORS", 0) {
+                continue;
+            }
+            ends_done += 1;
+            // The best a strategy can do that plays all hands of a kind alike: near the exact one, averaged.
+            let mut x = for_hand(&h, hands.clone(), None, sub.clone(), Some(4)).unwrap();
+            x.iterate(100);
+            let kind: Vec<usize> = pick.iter().map(|&i| b.s.g.bucket[0][i] as usize).collect();
+            let mut same = for_hand(&h, hands.clone(), None, sub.clone(), Some(4)).unwrap();
+            same.load_strategy(|line, _| {
+                let mut path = vec![];
+                for a in line {
+                    let here = x.follow(&path)?;
+                    path.push(x.action_names(here).iter().position(|n| *n == a.word()).ok_or("line")?);
+                }
+                let at = x.follow(&path)?;
+                let q = x.actor_at(at).unwrap();
+                Ok(x.action_names(at).iter().enumerate().map(|(a, name)| {
+                    let f = x.action_freq(at, a);
+                    let (mut top, mut all) = (vec![0f64; 1 << 16], vec![0f64; 1 << 16]);
+                    for (i, &k) in kind.iter().enumerate() {
+                        top[k] += sub[q][i] * f[i] as f64;
+                        all[k] += sub[q][i];
+                    }
+                    (BetAction::parse(name).unwrap(), kind.iter().zip(&f).map(|(&k, &f)| if all[k] > 0.0 { top[k] / all[k] } else { f as f64 }).collect())
+                }).collect())
+            })
+            .unwrap();
+            low += chance * 100.0 * same.exploitability() / g.pot();
+            low_of += chance;
+            if env("SHOW", 0) == 1 {
+                eprintln!("O {:.1}% of hands, pot {}: {e:.2}% {name}", 100.0 * chance, g.pot());
+            }
+        }
+        eprintln!("O mean {:.2}% of the pot, kinds alone cost {:.2}%, over {:.0}% of hands", sum / all, low / low_of, 100.0 * all);
     }
 
     /// Where one walk's time goes.
@@ -756,6 +969,17 @@ mod tests {
             }
         }
         eprintln!("W walk {:?}, {} decisions, {} numbers", t.elapsed() / 40, ups / 40, floats / 40);
+        let small = |v: &[[f32; RANK]]| v.iter().flatten().filter(|x| **x != 0.0 && x.abs() < 1e-30).count();
+        eprintln!("W tiny factors {} {}", small(&tr.kinds.left), small(&tr.kinds.right));
+        let mut o = vec![0f32; tr.kinds.len()];
+        let t = Instant::now();
+        for _ in 0..1000 {
+            let mut w = std::hint::black_box([0f32; RANK]);
+            sweep(&mut w, &tr.kinds.share, &tr.kinds.right, &tr.kinds.left, &mut o);
+            std::hint::black_box(&o);
+        }
+        eprintln!("W sweep {:?}", t.elapsed() / 1000);
+        eprintln!("W runs {:?}", tr.kinds.runs.iter().map(|r| r.kinds.len()).collect::<Vec<_>>());
         for scale in [1e-20f32, 1e-30, 1e-38, 1e-41] {
             let tiny = times(&tr.kinds.share, scale);
             let t = Instant::now();
