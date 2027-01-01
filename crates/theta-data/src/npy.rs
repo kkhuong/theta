@@ -6,9 +6,12 @@
 //! `{'descr': '<u4', 'fortran_order': False, 'shape': (14365, 3), }` padded
 //! with spaces to a multiple of 64 bytes, then the values row by row.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
+
 const MAGIC: &[u8] = b"\x93NUMPY\x01\x00";
 
-pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
+pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), Error> {
     let mut header = format!(
         "{{'descr': '<u4', 'fortran_order': False, 'shape': ({}, {columns}), }}",
         values.len() / columns
@@ -24,7 +27,7 @@ pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
     for v in values {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
-    std::fs::write(path, bytes).map_err(|e| format!("{path}: {e}"))?;
+    std::fs::write(path, bytes).context(path)?;
     println!(
         "wrote {path}: {} x {columns} counts",
         values.len() / columns
@@ -32,16 +35,16 @@ pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub fn read(path: &str) -> Result<Vec<u32>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+pub fn read(path: &str) -> Result<Vec<u32>, Error> {
+    let bytes = std::fs::read(path).context(path)?;
     if bytes.len() < 10 || &bytes[..8] != MAGIC {
-        return Err(format!("{path} is not a version 1.0 .npy file"));
+        return Err(err!("{path} is not a version 1.0 .npy file"));
     }
     let header_len = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
     let header = String::from_utf8_lossy(bytes.get(10..10 + header_len).ok_or("truncated header")?)
         .to_string();
     if !header.contains("'<u4'") || !header.contains("'fortran_order': False") {
-        return Err(format!(
+        return Err(err!(
             "{path}: expected little-endian u32 in row order, found {header}"
         ));
     }
@@ -59,14 +62,14 @@ pub fn read(path: &str) -> Result<Vec<u32>, String> {
                 .collect::<Result<Vec<_>, _>>()
         })
         .and_then(Result::ok)
-        .ok_or_else(|| format!("{path}: no shape in the header {header}"))?;
+        .ok_or_else(|| err!("{path}: no shape in the header {header}"))?;
     let count = shape
         .iter()
         .try_fold(1usize, |n, &d| n.checked_mul(d))
-        .ok_or_else(|| format!("{path}: shape too large"))?;
+        .ok_or_else(|| err!("{path}: shape too large"))?;
     let data = &bytes[10 + header_len..];
     if count.checked_mul(4) != Some(data.len()) {
-        return Err(format!("{path}: the header announces {count} values ({shape:?}), the file holds {} bytes of them", data.len()));
+        return Err(err!("{path}: the header announces {count} values ({shape:?}), the file holds {} bytes of them", data.len()));
     }
     Ok(data
         .as_chunks::<4>()
@@ -102,7 +105,7 @@ mod tests {
         for cut in [&bytes[..bytes.len() - 12], &bytes[..bytes.len() - 1]] {
             std::fs::write(path, cut).unwrap();
             assert!(super::read(path)
-                .unwrap_err()
+                .unwrap_err().to_string()
                 .contains("announces 30 values"));
         }
         let mut longer = bytes.clone();
