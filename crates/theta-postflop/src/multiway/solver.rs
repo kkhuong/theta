@@ -864,25 +864,7 @@ impl Game {
 
     /// Total weight of compatible starting deals and each hand's share (for normalisation).
     pub fn norm(&self, p: usize) -> Vec<f64> {
-        let ctx = &self.ctx;
-        let n = ctx.n;
-        let table = vec![1f32; crate::multiway::payoff::codes(n) * n];
-        let folded = vec![true; n];
-        let refs: Vec<&[f32]> = ctx.init.iter().map(|v| v.as_slice()).collect();
-        let term = Terminal {
-            trav: p,
-            hands: &ctx.hands,
-            strength: &ctx.zero_strength,
-            n_strength: 1,
-            reach: &refs,
-            table: &table,
-            folded: &folded,
-            board: ctx.board_mask,
-            order: Some(&ctx.natural),
-        };
-        let mut out = vec![0f32; ctx.hands[p].len()];
-        crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
-        out.iter().map(|&x| if x < LEAST_DEALT { 0.0 } else { x as f64 }).collect()
+        self.compatible(p, &self.ctx.init).into_iter().map(f64::from).collect()
     }
 
     fn root_values(&self, p: usize, mode: Mode) -> Vec<f32> {
@@ -1022,7 +1004,7 @@ impl Game {
         Ok(())
     }
 
-    /// The weight of the other players' hands (`reach`) that each hand of `p` can meet on `board`.
+    /// The weight of the other players' hands (`reach`) that each hand of `p` can meet on `board`; 0 under `LEAST_DEALT`.
     fn compatible_on(&self, p: usize, reach: &[Vec<f32>], board: u64) -> Vec<f32> {
         let ctx = &self.ctx;
         let n = ctx.n;
@@ -1058,20 +1040,17 @@ impl Game {
     /// room for, the weight of every average of these EVs.
     pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64, Vec<f64>) {
         let ctx = &self.ctx;
-        // Each opponent's likeliest hand here counts 1: on a line that hardly anybody takes, the product of three reaches is too small for f32. An EV stays the same.
-        let most: Vec<f32> = reach.iter().enumerate().map(|(q, r)| if q == p { 1.0 } else { r.iter().fold(0.0, |m, &x| x.max(m)) }).collect();
-        let reach: &[Vec<f32>] = &reach.iter().zip(&most).map(|(r, &most)| if most > 0.0 { r.iter().map(|&x| x / most).collect() } else { r.clone() }).collect::<Vec<_>>();
-        let scale: f64 = most.iter().map(|&x| x as f64).product();
+        let (reach, factor) = likeliest_hands_count_one(reach, p);
         let mut v = vec![0f32; ctx.hands[p].len()];
-        values(ctx, node, p, reach, &mut v, Mode::Avg, board);
-        let norm = self.compatible_on(p, reach, board);
+        values(ctx, node, p, &reach, &mut v, Mode::Avg, board);
+        let norm = self.compatible_on(p, &reach, board);
         let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && !reach[p].is_empty() { x as f64 / d as f64 + ctx.add_back[p] } else { 0.0 }).collect();
         let (mut num, mut den) = (0.0, 0.0);
         for h in 0..v.len() {
             num += reach[p][h] as f64 * v[h] as f64;
             den += reach[p][h] as f64 * norm[h] as f64;
         }
-        let dealt = reach[p].iter().zip(&norm).map(|(&r, &d)| r as f64 * d as f64 * scale).collect();
+        let dealt = reach[p].iter().zip(&norm).map(|(&r, &d)| r as f64 * d as f64 * factor).collect();
         (evs, if den > 0.0 { num / den + ctx.add_back[p] } else { 0.0 }, dealt)
     }
 
@@ -1223,6 +1202,21 @@ pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, 
     let term = ctx.terminal(t, trav, reach, board);
     let route = ctx.route(t.pay as usize, trav, &term);
     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
+}
+
+/// Everybody's reach with the likeliest hand of each opponent of `p` at 1, and the factor that takes the product of the opponents' reaches back. On a line that hardly
+/// anybody takes that product is too small for f32; an EV is the same with either.
+fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f64) {
+    let mut factor = 1.0;
+    let scaled = reach.iter().enumerate().map(|(player, hands)| {
+        let likeliest = hands.iter().fold(0f32, |most, &x| most.max(x));
+        if player == p || likeliest == 0.0 {
+            return hands.clone();
+        }
+        factor *= f64::from(likeliest);
+        hands.iter().map(|&x| x / likeliest).collect()
+    });
+    (scaled.collect(), factor)
 }
 
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {

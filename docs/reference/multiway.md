@@ -189,7 +189,7 @@ about 12 MB of tables and code). Wall time on a loaded machine is longer. A real
   dealt cards removed), `range_combos` (each player's range size there), `table` (the chips there, lists in the order of `players`: `pot`, `pot_start` when the
   street began, `behind`, `put` on this street, `folded`; at a decision also `to_call`, `spr` of the street and per action `to`, `all_in`,
   `pct_pot`; a card or an end of the hand has a `table` too), and for nodes at depth <
-  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player,
+  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player (null: the others' hands leave it no deal, or weigh so little beside it, under 1e-32, that no EV can be worked out),
   `classes` per hand class (`{"AKs": {"combos": 3.2, "strategy": [...], "ev": 4.1}}`, weighted the same way) and
   `ev`: each player's expected value from this node on, over its range there, in the units of `players[].ev`
   (chip EV: final stack minus stack at the flop). Each EV costs a traversal of the subtree, so only full
@@ -447,8 +447,8 @@ as long as the count by every third hand did; in ordinary spots it takes nothing
 
 Where the others' hands weigh less than $10^{-32}$ beside a hand it has no EV (null): f32 holds no such values. At a node each opponent's likeliest hand counts 1 before the values are worked out, so how rare the line is does not matter.
 
-A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), with weights down to $10^{-9}$ and likely hands that block
-all others: within $10^{-7}$ of what is left beside the hand asked, $7 \cdot 10^{-9}$ found. Measurements: `results/four_way_2027-01-01`.
+A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), random ends within $10^{-7}$ of what is left beside the hand asked ($3 \cdot 10^{-8}$ found), and likely hands that block
+all others, the rest at weights down to $10^{-11}$: EVs within $10^{-6}$ of the largest payoff ($1.6 \cdot 10^{-7}$ found). Measurements: `results/four_way_2027-01-01`.
 
 *Source.* GTOpen (github.com/MatthewPDingle/GTOpen, by MatthewPDingle, Apache License 2.0, `crates/solver/src/multiway4`, at 9d951cc), whose code was read before this was written. From it are: a pot in one sweep over running
 masses, with ties as a weight between 0 and 1; the three sums for two opponents' pairs, how an entering hand changes them, and four hands asked side by side (`pairs.rs`); going through a short range hand by hand

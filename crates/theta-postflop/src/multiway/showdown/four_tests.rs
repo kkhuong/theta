@@ -180,14 +180,14 @@ fn judge(
             }
             .brute_values(|h, v| scale[h] = v * size);
             match t.route(Kind::Fast) {
-                Route::Four { u, .. } => {
+                Route::Four { u } => {
                     // Every way, whatever the number of hands.
                     for first in WAYS {
                         t.count_exactly(&u, first, Payoff::ByClass, |h, v| got[h] = v);
                         check(&t, true, &got, &want, &scale);
                     }
                 }
-                Route::Ordered { u, .. } => {
+                Route::Ordered { u } => {
                     // By pairs however few the deals, and as the solver does it.
                     for first in WAYS {
                         t.count_exactly(&u, first, Payoff::AnyOrder, |h, v| got[h] = v);
@@ -448,8 +448,8 @@ fn likely_hands_that_block_each_other_are_counted_right() {
                 };
                 let n = hands[trav].len();
                 let (u, payoff) = match t.route(Kind::Fast) {
-                    Route::Four { u, .. } => (u, Payoff::ByClass),
-                    Route::Ordered { u, .. } => (u, Payoff::AnyOrder),
+                    Route::Four { u } => (u, Payoff::ByClass),
+                    Route::Ordered { u } => (u, Payoff::AnyOrder),
                     other => panic!("four players went to {other:?}"),
                 };
                 let (mut got, mut want, mut left) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
