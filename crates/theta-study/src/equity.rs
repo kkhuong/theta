@@ -483,7 +483,7 @@ pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, 
         return Err(said::blinds("big_blind").text("big_blind must be a positive number of chips"));
     }
     if sb > bb {
-        return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
+        return Err(said::small_over_big().text(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})")));
     }
     blind("ante", ante)?;
     amount("splash", splash, grain)?;

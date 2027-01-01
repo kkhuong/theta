@@ -25,6 +25,9 @@ export function parseTrackerJson(text) {
   return { rows, hands };
 }
 
+/** Whether the pages offer it: no, until it has read a real tracker database once. Whoever tests it sets `theta.tracker.offered` to true in the browser's storage. */
+export const trackerOffered = () => store.get('tracker.offered', false) === true;
+
 export async function trackerImportDialog() {
   const saved = { ...DEFAULTS, ...store.get('import.trackerFilter', {}) };
   const s = trackerSettings();

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 export function before(t) {
   globalThis.Element = t.w.Element;
+  localStorage.setItem('theta.tracker.offered', 'true'); // (Hidden until it has read a real database: tracker.js.)
   localStorage.setItem('theta.settings.tracker', JSON.stringify({ type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: 'pt4_db' }));
 }
 

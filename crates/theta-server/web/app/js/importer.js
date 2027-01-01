@@ -15,7 +15,8 @@ import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { settings } from './settings.js';
 import { pickServerFile } from './filebrowser.js';
-import { prizesIn } from './typed.js';
+import { listText, prizesIn } from './typed.js';
+import { trackerImportDialog, trackerOffered } from './tracker.js';
 
 /** The largest text sent in one request (the server takes bodies up to 1 MB; JSON escaping adds). */
 const CHUNK_CHARS = 350_000;
@@ -75,6 +76,19 @@ export function importPage() {
   pb.el.hidden = true;
   const err = h('p', { class: 'err', hidden: true, role: 'alert' });
   const logEl = h('pre', { class: 'mono small im-log', tabindex: 0, 'aria-label': 'Import log' });
+  /** What the last import did not read, for the page to say (the log says it by file). @type {{ cash: number, unread: number, reasons: Map<string, number> }} */
+  let missed = { cash: 0, unread: 0, reasons: new Map() };
+  const missedEl = h('div', { class: 'note', hidden: true, role: 'status' });
+  function sayMissed() {
+    const { cash, unread, reasons } = missed;
+    const lines = [
+      cash ? `${cash} cash hand${cash === 1 ? '' : 's'} left out: only tournament hands are read.` : '',
+      unread > 0 ? `${unread} piece${unread === 1 ? '' : 's'} of text could not be read as a hand: cut short, or not in a form Theta knows.` : '',
+      ...[...reasons].map(([why, n]) => `${n} hand${n === 1 ? '' : 's'} left out: ${why}.`),
+    ].filter(Boolean);
+    clear(missedEl, lines.map((l) => h('p', null, l)));
+    missedEl.hidden = !lines.length;
+  }
   const say = (line) => { log.push(line); logEl.textContent = log.join('\n'); };
   fileInput.addEventListener('change', async () => { const files = [...(fileInput.files || [])]; fileInput.value = ''; await importBrowserFiles(files); });
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -84,7 +98,7 @@ export function importPage() {
     h('div', { class: 'pane-head' }, h('h2', null, 'Import')),
     h('div', { class: 'pane-body' },
       h('div', { class: 'sec' }, drop,
-        h('div', { class: 'row' }, button('Theta folder…', () => pickOnServer(), { kind: 'sm', title: 'Hand histories already in the theta folder' }), button('From a tracker…', () => fromTracker(), { kind: 'sm', title: 'PokerTracker 4 or Hold\'em Manager 2 (theta-tracker)' })),
+        h('div', { class: 'row' }, button('Theta folder…', () => pickOnServer(), { kind: 'sm', title: 'Hand histories already in the theta folder' }), trackerOffered() ? button('From a tracker…', () => fromTracker(), { kind: 'sm', title: 'PokerTracker 4 or Hold\'em Manager 2 (theta-tracker)' }) : null),
         paste, button('Import the pasted text', () => importText(paste.value, 'Pasted text'), { kind: 'sm' }),
         h('p', { class: 'small faint' }, `Reads ${SUPPORTED}.`)),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Quick analyze'),
@@ -125,7 +139,7 @@ export function importPage() {
   pfBox.addEventListener('change', () => { filter.pushFold = pfBox.checked; shown = PAGE; drawHands(); });
   const scopeSeg = segmented([['tournament', 'This tournament'], ['all', 'All hands']], scope, (v) => { scope = v; shown = PAGE; drawHands(); }, { label: 'Hands of', small: true });
   const center = h('section', { class: 'center', 'aria-label': 'Imported hands' }, h('div', { class: 'center-body im-center' },
-    h('div', { class: 'sec' }, summary, h('div', { class: 'im-tours-wrap' }, tourTable)),
+    h('div', { class: 'sec' }, missedEl, summary, h('div', { class: 'im-tours-wrap' }, tourTable)),
     h('div', { class: 'sec' },
       h('div', { class: 'im-filters' }, scopeSeg, textIn, posSel, resSel, maxIn, h('label', { class: 'chk small' }, pfBox, ' Push or fold only'),
         h('span', { class: 'bar-spacer' }),
@@ -142,15 +156,19 @@ export function importPage() {
   function add(result, source, path) {
     for (const x of result.hands || []) hands.push({ ...x, n: hands.length, source, path });
     say(`${source}: ${(result.hands || []).length} hand${(result.hands || []).length === 1 ? '' : 's'} imported`);
-    for (const r of result.rejected || []) say(`  rejected (${r.site || 'unknown site'}): ${r.reason}`);
+    for (const r of result.rejected || []) { say(`  rejected (${r.site || 'unknown site'}): ${r.reason}`); missed.reasons.set(r.reason, (missed.reasons.get(r.reason) ?? 0) + 1); }
+    missed.cash += result.cash_hands || 0;
+    missed.unread += Math.max(0, (result.unrecognized || 0) - (result.cash_hands || 0));
     if (result.not_solvable) say(`  ${result.not_solvable} cannot be solved: the antes follow no rule the solver has`);
     if (result.unrecognized) say(`  ${result.unrecognized} piece${result.unrecognized === 1 ? '' : 's'} of text not recognized as a hand`);
   }
   async function withBusy(label, fn) {
+    missed = { cash: 0, unread: 0, reasons: new Map() };
     err.hidden = true;
     pb.el.hidden = false;
     pb.set(null, label);
     try { await fn(); } catch (e) { showProblem(err, e); say(e.message); } finally { pb.el.hidden = true; }
+    sayMissed();
     group();
     drawAll();
   }
@@ -182,7 +200,6 @@ export function importPage() {
     if (paths?.length) await importPaths(paths);
   }
   async function fromTracker() {
-    const { trackerImportDialog } = await import('./tracker.js');
     const got = await trackerImportDialog();
     if (!got) return;
     await withBusy('Reading the tracker rows…', async () => {
@@ -242,7 +259,7 @@ export function importPage() {
     const s = stats(hands);
     summary.textContent = hands.length
       ? `${hands.length} hands in ${tournaments.length} tournament${tournaments.length === 1 ? '' : 's'}.${s.reviewed ? ` Quick analyze: ${s.reviewed} analyzed, ${s.mistakes} mistakes, ${s.warnings} warnings, EQDiff of the flagged plays ${diffText(s.lost)}.` : ' Not analyzed yet.'}`
-      : 'No hands yet: drop hand-history files on the left, pick them in the theta folder, paste them, or read a tracker.';
+      : 'No hands yet: drop hand-history files on the left, pick them in the theta folder or paste them.';
     clear(tourBody, tournaments.map((t) => {
       const st = stats(t.hands);
       const tr = h('tr', { class: `im-tour${t === current ? ' on' : ''}`, tabindex: 0, 'aria-selected': String(t === current), title: 'Show this tournament\'s hands' },
@@ -399,7 +416,7 @@ export function importPage() {
     if (!x.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
     const s = tournaments.find((t) => t.hands.includes(x))?.settings;
     handoff.spot = spotHandoff(x, s ? { payouts: s.payouts, bounty: s.bounty || 0 } : {});
-    toast(`Hand ${x.id ?? ''}: its stacks and blinds are in the Preflop spot form`);
+    toast(`Hand ${x.id ?? ''}: its stacks and blinds are in the Preflop spot form, ${s ? `with the prizes of the analysis (${listText(s.payouts)})` : 'in chip EV: a hand history does not say the prizes'}`);
     location.hash = '#/preflop';
   }
   function showHistory(x = selected()) {

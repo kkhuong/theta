@@ -3,7 +3,10 @@
 // update line, the leave guards (beforeunload, pieDesktop.requestClose), the desktop download
 // toast, no "Other views" any more, the start page (tools, version, theta folder).
 // jsdom: the harness does not expose Element (menu.js tests instanceof Element).
-export function before(t) { globalThis.Element = t.w.Element; }
+export function before(t) {
+  globalThis.Element = t.w.Element;
+  localStorage.setItem('theta.tracker.offered', 'true'); // (Hidden until it has read a real database: tracker.js.)
+}
 export default async function (t) {
   const { $, $$, text, go, until, check, click, dialog, closeDialogs, key, sleep, w, input } = t;
   check('no Other views button', !t.button('Other views'));

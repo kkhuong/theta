@@ -15,6 +15,7 @@ import { h, clear, field, num, text, select, segmented, button, dialog, toast, s
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
 import { tuneSection } from './tunesection.js';
+import { trackerOffered } from './tracker.js';
 
 export const HRC_FGS_RULES = '2,4,3;5,7,2;2,10,1';
 const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
@@ -187,7 +188,7 @@ export async function openSettings(section = null) {
     tuneSection(),
     fgsSection(saves),
     h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el, simsField()),
-    trackerSection(saves),
+    trackerOffered() ? trackerSection(saves) : null,
     err);
   // The dialog resolves on a button; Save validates first and keeps the dialog open on an error.
   for (;;) {

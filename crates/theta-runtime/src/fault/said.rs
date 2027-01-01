@@ -151,6 +151,20 @@ pub fn min_bet() -> Fault {
     say(Code::Blinds, "The smallest bet is less than a big blind.", "The smallest bet in no-limit hold'em is one big blind: leave it blank, or enter a larger one.").field("caps.min_bet")
 }
 
+/// A hand-history text with no hand in it that is read; `cash`: it has cash hands.
+pub fn no_hands(cash: bool) -> Fault {
+    let (plain, fix) = if cash {
+        ("These are cash hands, and only tournament hands are read.", "Use the hand histories of tournaments.")
+    } else {
+        ("No hand could be read from this text.", "Use whole hand histories, as the poker room writes them. Import says which rooms are read.")
+    };
+    say(Code::BadRequest, plain, fix).field("text")
+}
+
+pub fn small_over_big() -> Fault {
+    say(Code::Blinds, "The small blind is larger than the big blind.", "Enter the small blind first, then the big blind.").field("small_blind")
+}
+
 pub fn blinds(field: &str) -> Fault {
     say(
         Code::Blinds,

@@ -160,6 +160,11 @@ pub fn summary(h: &Hand) -> String {
     )
 }
 
+/// Why a text has no hand in it, for a feature that needs one.
+pub fn nothing_read(text: &str) -> String {
+    theta_runtime::fault::said::no_hands(crate::cash_hands(text) > 0).text("no hand could be read from the text")
+}
+
 /// The hand-history text of a request: `text` itself, or the contents of the file `path`.
 pub fn source(text: Option<String>, path: Option<&str>) -> Result<String, String> {
     match (text, path) {
