@@ -2,7 +2,7 @@
 // The reasons are held to the server by tests/multiway_form.rs.
 import { blindOf, hasMinBet, ownMinBet, shown, stepOf } from './amounts.js';
 import { boardCards } from './boardtext.js';
-import { sizeIn, sizeParts } from './typed.js';
+import { POT_SIZES, sizeAs, sizeParts } from './typed.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -26,10 +26,14 @@ const blank = (x) => String(x ?? '').trim() === '';
  *  @param {unknown} bet @param {unknown} raise @param {string} what */
 export function menuOf(bet, raise, what) {
   if (/\|/.test(`${bet}${raise}`)) throw Object.assign(new Error(`${what}: a 3-way tree has one list of raises, without "|".`), { arg: 'bets' });
-  const parts = [sizeParts(bet), sizeParts(raise)];
-  /** @param {string} x */
-  const num = (x) => { const v = sizeIn(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
-  return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
+  const [bets, raises] = [bet, raise].map((text) => sizeParts(text).map((part) => {
+    const size = sizeAs(part, POT_SIZES);
+    if (!size) throw Object.assign(new Error(`${what}: "${part}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' });
+    return size;
+  }));
+  /** @param {typeof bets} list */
+  const numbers = (list) => list.flatMap((x) => (x.allIn ? [] : [x.size]));
+  return { bet: numbers(bets), raise: numbers(raises), allin: [...bets, ...raises].some((x) => x.allIn) };
 }
 /** The reverse; a menu that does not say all-in has none, as the solver reads it.
  *  @param {{ bet?: number | number[], raise?: number | number[], allin?: boolean } | null | undefined} m */

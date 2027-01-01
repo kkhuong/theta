@@ -21,12 +21,13 @@ import { APP, SOLVER } from './defaults.js';
 import { run } from './api.js';
 import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, CHIPS, toBb } from './spot.js';
 import { seatLabels } from './positions.js';
-import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
+import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS, seatSizes } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
-import { argumentsOf, startOver } from './refusals.js';
+import { argumentsOf, checked, startOver } from './refusals.js';
 import { popupMenu } from './menu.js';
-import { listText, prizesIn } from './typed.js';
+import { whyNotReadBy } from './problem.js';
+import { listText, prizesIn, RAISE_SIZES, readSizes } from './typed.js';
 import { settings } from './settings.js';
 import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
@@ -538,7 +539,14 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const mc = f.engine === 'full';
     const straddle = select([['off', 'No straddle'], ['on', f.thirdBlind ? 'Straddle on top of the third blind' : 'Straddle (2 bb)'], ['button', 'Button straddle (2 bb)']], f.straddle === 'button' ? 'button' : f.straddle ? 'on' : 'off', (v) => { f.straddle = v === 'button' ? 'button' : v === 'on'; saveForms(); }, { label: 'Straddle' });
     const adv = f.adv || (f.adv = {});
-    const advFields = (list) => list.map(([key, label, ph, hint]) => field(label, text(adv[key] ?? '', { placeholder: ph, label, onInput: (v) => { adv[key] = v; saveForms(); } }), hint || null));
+    const advField = (key, label, placeholder, kind) => {
+      const look = { placeholder, label, onInput: (v) => { adv[key] = v ?? ''; saveForms(); } };
+      if (kind === 'count') return num(adv[key], { ...look, int: true, min: 0, max: 9 });
+      if (kind === 'share') return num(adv[key], { ...look, min: 0 });
+      const el = text(adv[key] ?? '', look);
+      return kind === 'seats' ? checked(el, whyNotReadBy((typed) => seatSizes(typed, seatLabels(f.players), '', label))) : listField(el, (typed) => readSizes(typed, RAISE_SIZES));
+    };
+    const advFields = (list) => list.map(([key, label, ph, hint, kind]) => field(label, advField(key, label, ph, kind), hint || null));
     clear(formBody,
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: 'Cash game', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks and blinds from a pasted hand history' }), players)],

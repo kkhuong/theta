@@ -38,6 +38,7 @@
 pub mod bridge;
 
 use crate::fault::{Code, Fault};
+use crate::number_text::{no_number, Asked};
 use serde_json::{json, Value};
 use std::any::Any;
 use std::fmt::{self, Display};
@@ -315,7 +316,12 @@ fn a_text_for_a_number(why: &str) -> Option<String> {
     let (before, rest) = why.split_once("invalid type: string \"")?;
     let (text, expected) = rest.split_once("\", expected ")?;
     let (kind, behind) = expected.split_once(' ').map_or((expected, ""), |(kind, _)| (kind, &expected[kind.len()..]));
-    matches!(kind, "f64" | "f32" | "usize" | "u64" | "u32" | "u16" | "u8" | "i64" | "i32").then(|| format!("{before}{}, without quotes{behind}", crate::number_text::no_number(text)))
+    let asked = match kind {
+        "f64" | "f32" => Asked::Any,
+        "usize" | "u64" | "u32" | "u16" | "u8" | "i64" | "i32" => Asked::Whole,
+        _ => return None,
+    };
+    Some(format!("{before}{}, without quotes{behind}", no_number(text, asked)))
 }
 
 /// Adds the context to the error of a `Result`.
@@ -462,7 +468,7 @@ mod tests {
         assert!(invalid_arguments(said::rake().error("test 5: rake 2")).is(Code::Rake));
         let plain = |why: &'static str| invalid_arguments(why).to_string();
         assert_eq!(plain("invalid type: string \"1,5\", expected f64"), "invalid arguments: \"1,5\" is no number: write 1.5, without quotes");
-        assert_eq!(plain("trust: invalid type: string \"100\", expected u32 at line 1 column 9"), "invalid arguments: trust: \"100\" is no number: write 100, without quotes at line 1 column 9");
+        assert_eq!(plain("trust: invalid type: string \"100\", expected u32 at line 1 column 9"), "invalid arguments: trust: \"100\" is no whole number: write 100, without quotes at line 1 column 9");
         for other in ["invalid type: string \"1,5\", expected a sequence", "invalid type: null, expected f64"] {
             assert_eq!(plain(other), format!("invalid arguments: {other}"));
         }

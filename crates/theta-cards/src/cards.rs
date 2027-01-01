@@ -68,6 +68,11 @@ pub fn parse_card_hrc(s: &str) -> Option<u8> {
     Some(rank_index(r)? * 4 + suit_index(su)?)
 }
 
+/// Whether a step of a line is a dealt card ("Ah", as Theta and Pio write it) and no action ("c", "f", "b33").
+pub fn is_card_name(step: &str) -> bool {
+    !step.starts_with(|c: char| c.is_ascii_lowercase()) && parse_card_hrc(step).is_some()
+}
+
 /// Card index for a two-character card such as `"As"`, `"AS"` or `"as"` (hiros-rs's reading).
 pub fn parse_card(s: &str) -> Option<Card> {
     let mut it = s.chars();
@@ -351,6 +356,12 @@ pub fn combo_str(c: (Card, Card)) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_step_is_a_card_or_an_action() {
+        assert!(["Ah", "Td", "2c"].iter().all(|t| is_card_name(t)));
+        assert!(!["c", "f", "x", "b3", "b33", "r5", "ah", "AH", "10h", "", "1c"].iter().any(|t| is_card_name(t)));
+    }
 
     #[test]
     fn card_indices_match_hrc_layout() {

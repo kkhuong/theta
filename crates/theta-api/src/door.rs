@@ -25,6 +25,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use theta_runtime::error::Error;
 use theta_runtime::fault::{said, Fault};
+use theta_runtime::number_text::{advice, Asked};
 
 /// On a list of prizes: from first place down, none larger than the one before it.
 const PRIZES: &str = "x-prizes";
@@ -184,27 +185,27 @@ struct Refusal {
     leaf: String,
     /// "must be at least 0, not -1".
     what: String,
+    /// It is a text where a number belongs; how to write the number that was meant (": write 1.5, without quotes"), empty where nobody can tell.
+    text_for_a_number: Option<String>,
 }
 
 impl Refusal {
     fn new(place: &Place, what: String) -> Self {
-        Refusal { field: place.field(), leaf: place.leaf(), what }
+        Refusal { field: place.field(), leaf: place.leaf(), what, text_for_a_number: None }
     }
 
     /// A value of another kind than `kinds`.
     fn kind(place: &Place, v: &Value, kinds: String) -> Self {
         // (A list where an object belongs: the sentence every reader of Theta has for it.)
         let what = if v.is_array() && kinds.starts_with(OBJECT) { format!("is no object: {}", theta_runtime::objects::refusal(v)) } else { format!("must be {kinds}, not {}", shown(v)) };
-        let number = v.as_str().filter(|_| kinds.contains("number")).and_then(theta_runtime::number_text::how_to_write);
-        Refusal::new(place, match number {
-            Some(number) => format!("{what}: write {number}, without quotes"),
-            None => what,
-        })
+        let asked = if kinds.contains(Kind::Integer.word()) { Asked::Whole } else { Asked::Any };
+        let text_for_a_number = v.as_str().filter(|_| kinds.contains("number")).map(|text| advice(text, asked).map_or_else(String::new, |number| format!(": write {number}, without quotes")));
+        Refusal { text_for_a_number, ..Refusal::new(place, what) }
     }
 
     fn said(self) -> Error {
         let name = if self.field.is_empty() { "the arguments" } else { &self.field };
-        let text = format!("{name} {}", self.what);
+        let text = format!("{name} {}{}", self.what, self.text_for_a_number.as_deref().unwrap_or_default());
         self.fault().field(self.field).error(text)
     }
 
@@ -223,7 +224,10 @@ impl Refusal {
         ];
         let is = |name: &&str| self.leaf.strip_suffix(*name).is_some_and(|above| above.is_empty() || above.ends_with('.'));
         let name = self.leaf.rsplit('.').next().unwrap_or(&self.leaf);
-        KNOWN.iter().find(|k| k.0.iter().any(is)).map_or_else(|| said::value(name, &self.what), |k| k.1(&self.field))
+        if let Some(advice) = &self.text_for_a_number {
+            return said::value(name, &self.what, advice); // (That the pot is above 0 is no answer to "1,5".)
+        }
+        KNOWN.iter().find(|k| k.0.iter().any(is)).map_or_else(|| said::value(name, &self.what, ""), |k| k.1(&self.field))
     }
 }
 

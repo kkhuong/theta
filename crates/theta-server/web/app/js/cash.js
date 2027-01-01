@@ -8,7 +8,7 @@ import { seatLabels } from './positions.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
 import { Problem } from './problem.js';
-import { amountIn, sizeParts } from './typed.js';
+import { amountIn, RAISE_SIZES, readSizes, sizeAs, sizeParts } from './typed.js';
 
 export const CASH_PRESETS = {
   wa13: {
@@ -86,6 +86,7 @@ export async function argsOf(form, caps) {
 // ---------- the advanced tree ----------
 
 /** The advanced fields: blank keeps the simple settings above them. */
+/** [key, label, example, hint, what it holds]: a list of sizes where nothing else is said; 'count': players; 'share': a number; 'seats': sizes by seat. */
 export const ADVANCED_FIELDS = {
   preflop: [
     ['open', 'Opens (BB)', '3, 5', 'Raise sizes for a first raise, in big blinds; each also adds 1 BB per limper.'],
@@ -94,13 +95,13 @@ export const ADVANCED_FIELDS = {
     ['threeOop', '3-bets out of position (x)', '3.5, 4.5', 'Times the open, from the blinds and other players out of position.'],
     ['four', '4-bets (x)', '2.3', 'Times the 3-bet. Blank: the solver\u2019s default (90% of the pot, or all-in).'],
     ['five', '5-bets (x)', '', 'Times the 4-bet. Blank: the solver\u2019s default.'],
-    ['flatsOpen', 'Calls of an open', '', 'How many players may just call an open (0 to 9). Blank: 1.'],
-    ['flats3', 'Calls of a 3-bet', '', 'How many may call a 3-bet. Blank: 1.'],
-    ['flats4', 'Calls of a 4-bet', '', 'How many may call a 4-bet. Blank: 1.'],
-    ['callers', 'Re-raises add the callers\u2019 money', '1', 'A 3-bet or 4-bet adds this share of what the callers of the raise put in: 3x an open of 3 is 9, over two callers 15 with 1 here. Blank: 0 (no).'],
-    ['seatOpen', 'Opens by seat (BB)', 'CO 2.5, BTN 2.2', 'A seat\u2019s own open sizes (each adds 1 BB per limper); they win over Opens.'],
-    ['seat3', '3-bets by seat (x)', 'SB 4, BB 4.5', 'A seat\u2019s own 3-bet sizes, in and out of position.'],
-    ['seat4', '4-bets by seat (x)', 'BTN 2.2', 'A seat\u2019s own 4-bet (and 5-bet) sizes.'],
+    ['flatsOpen', 'Calls of an open', '', 'How many players may just call an open (0 to 9). Blank: 1.', 'count'],
+    ['flats3', 'Calls of a 3-bet', '', 'How many may call a 3-bet. Blank: 1.', 'count'],
+    ['flats4', 'Calls of a 4-bet', '', 'How many may call a 4-bet. Blank: 1.', 'count'],
+    ['callers', 'Re-raises add the callers\u2019 money', '1', 'A 3-bet or 4-bet adds this share of what the callers of the raise put in: 3x an open of 3 is 9, over two callers 15 with 1 here. Blank: 0 (no).', 'share'],
+    ['seatOpen', 'Opens by seat (BB)', 'CO 2.5, BTN 2.2', 'A seat\u2019s own open sizes (each adds 1 BB per limper); they win over Opens.', 'seats'],
+    ['seat3', '3-bets by seat (x)', 'SB 4, BB 4.5', 'A seat\u2019s own 3-bet sizes, in and out of position.', 'seats'],
+    ['seat4', '4-bets by seat (x)', 'BTN 2.2', 'A seat\u2019s own 4-bet (and 5-bet) sizes.', 'seats'],
   ],
   postflop: [
     ['flopBet', 'Flop bets (% pot)', '33, 75', ''],
@@ -109,21 +110,28 @@ export const ADVANCED_FIELDS = {
     ['turnRaise', 'Turn raises (% pot)', '', 'Blank: the flop raise sizes.'],
     ['riverBet', 'River bets (% pot)', '75, 150', 'Blank: the turn bet sizes.'],
     ['riverRaise', 'River raises (% pot)', '', 'Blank: the turn raise sizes.'],
-    ['allinSpr', 'Add all-in below this stack-to-pot ratio', '1.5', 'Blank: the solver\u2019s default.'],
+    ['allinSpr', 'Add all-in below this stack-to-pot ratio', '1.5', 'Blank: the solver\u2019s default.', 'share'],
   ],
 };
 
 /** "3, 5" -> "3bb + 1.0bb, 5bb + 1.0bb"; tokens with their own unit ("75%", "2.5bb", "3x", "all-in") are kept. */
 function sizeList(text, unit, name, { limper = false } = {}) {
-  const tokens = sizeParts(text).map((t) => t.toLowerCase());
-  if (!tokens.length) return null;
-  return tokens.map((t) => {
-    if (t === 'allin' || t === 'all-in' || t === 'ai') return 'all-in';
-    const own = /(bb|x|%|g|e)?$/.exec(t)[0];
-    const n = amountIn(t.slice(0, t.length - own.length));
-    if (n > 0) return own ? `${n}${own}` : `${n}${unit}${limper ? ' + 1.0bb' : ''}`;
-    throw new Error(`${name}: "${t}" is not a size. Write numbers like 3, 5 (or 2.5bb, 3x, 75%, all-in).`);
-  }).join(', ');
+  const { why } = readSizes(text, RAISE_SIZES);
+  if (why) throw new Error(`${name}: ${why}`);
+  const sizes = sizeParts(text).map((part) => sizeAs(part, RAISE_SIZES));
+  if (!sizes.length) return null;
+  return sizes.map((s) => (s.allIn ? 'all-in' : s.unit ? `${s.size}${s.unit}` : `${s.size}${unit}${limper ? ' + 1.0bb' : ''}`)).join(', ');
+}
+
+/** Sizes by seat: "CO 2.5, BTN 2.2" (several sizes of one seat: "CO 2.5 3"), as [seat, the solver's sizes]. Throws on what is none. */
+export function seatSizes(text, labels, unit, name, opts) {
+  return String(text || '').split(',').map((x) => x.trim()).filter(Boolean).map((part) => {
+    const [who, ...sizes] = part.split(/\s+/);
+    const seat = labels.findIndex((l) => l.toLowerCase() === who.toLowerCase());
+    if (seat < 0) throw new Error(`${name}: "${who}" is not a seat (${labels.join(', ')}).`);
+    if (!sizes.length) throw new Error(`${name}: give ${who} a size.`);
+    return [seat, sizeList(sizes.join(', '), unit, name, opts)];
+  });
 }
 
 function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
@@ -145,20 +153,13 @@ function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
     if (!(c >= 0)) throw new Error('Re-raises add the callers\u2019 money: a share, 0 or more (1: all of it).');
     t.caller_extra = c;
   }
-  // Sizes by seat: "CO 2.5, BTN 2.2" (several sizes of one seat: "CO 2.5 3").
   const labels = seatLabels(form.players);
   const bySeat = (key, field, unit, name, opts) => {
-    const text = String(a[key] || '').trim();
-    if (!text) return;
-    for (const part of text.split(',').map((x) => x.trim()).filter(Boolean)) {
-      const [who, ...sizes] = part.split(/\s+/);
-      const seat = labels.findIndex((l) => l.toLowerCase() === who.toLowerCase());
-      if (seat < 0) throw new Error(`${name}: "${who}" is not a seat (${labels.join(', ')}).`);
-      if (!sizes.length) throw new Error(`${name}: give ${who} a size.`);
+    for (const [seat, sizes] of seatSizes(a[key], labels, unit, name, opts)) {
       t.seat_sizes ??= [];
       let row = t.seat_sizes.find((x) => x.seat === seat);
       if (!row) { row = { seat }; t.seat_sizes.push(row); }
-      row[field] = sizeList(sizes.join(', '), unit, name, opts);
+      row[field] = sizes;
     }
   };
   bySeat('seatOpen', 'open', 'bb', 'Opens by seat', { limper: true });

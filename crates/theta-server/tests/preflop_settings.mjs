@@ -247,7 +247,7 @@ for (const [name, x, want] of [
 // A final table where everyone is paid plays for the higher prizes; nothing is at stake only where all that are left get the same.
 for (const [prizes, left, want] of [[[50, 30, 20], 3, false], [[50, 30, 20], 2, false], [[50, 30, 30], 3, false], [[60, 40], 3, false], [[100], 2, false], [[100, 100, 100], 3, true], [[100, 100, 100], 2, true], [[100, 100], 3, false], [[100, 100, 60], 3, false], [[100, 100, 60], 2, true]]) eq(`at stake: ${prizes}, ${left} left`, I.nothingAtStake(prizes, left), want);
 // The page itself asks that before it refuses, and nothing else.
-const icmPage = readFileSync(path.join(jsDir, 'icm.js'), 'utf8').split('async function calculate()')[1].split('} catch (e) {')[0];
+const icmPage = readFileSync(path.join(jsDir, 'icm.js'), 'utf8').split('function asked()')[1].split('async function calculate()')[0];
 eq('the ICM page refuses', [...icmPage.matchAll(/if \((.*?)\) throw/g)].map((m) => m[1]).filter((x) => /paid|payouts\.length|Stake/.test(x)), ['nothingAtStake(payouts, all.length)']);
 
 // ---------- the rest ----------

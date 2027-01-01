@@ -637,7 +637,7 @@ read by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole, or r
   three (1,000, 12,500, 1,000.50). 12,5 and 1.000,50 are refused: "Use a point for decimals: 12.5." `$1,000` and `2.5K` are read.
 - In a list (`readList`) a comma with a space after it, a space, a semicolon or a new line separates; a bare comma does where it cannot stand between thousands (50,30,20).
   "500,300,200" can be read in two ways and is refused. Where a comma was taken for one between thousands the field says what it read ("Read as 20 · 15,100": `listField`).
-  A list of sizes (`sizesIn`, `sizeParts`: "33,125") never reaches 1,000: every comma separates.
+  A list of sizes (`readSizes`, `sizesIn`: "33,125") never reaches 1,000: every comma separates, and "2,5" says "Read as 2 · 5".
 - A lobby's payouts (`readLobby`: "1  $1,234,567", "10-12  $40,000", "4th-6th  900", "1 | 25%") go to `payout_ladder` as places and prizes.
 - What is typed and not read stays in its field, marked, and nothing starts beside it (`js/refusals.js`). The `value` of a refused number field
   (`num()`) is not to be had: reading it throws the refusal, so `Number(x.value) || 50` never goes by the 50; a preview catches it and says it. A form keeps the last good number of each field, so its

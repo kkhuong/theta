@@ -1914,7 +1914,8 @@ dd.im-v-mistake { color: var(--danger); }
 .ts-leftrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ts-fl { font-size: 13px; }
 .ts-stepper { display: flex; align-items: center; gap: 8px; }
-.ts-step { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #006FCF; background: #FFFFFF; color: #006FCF; font-size: 22px; line-height: 1; cursor: pointer; }
+.ts-stepper input { min-width: 0; }
+.ts-step { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #006FCF; background: #FFFFFF; color: #006FCF; font-size: 22px; line-height: 1; cursor: pointer; }
 .ts-step:hover { background: #EEF4FC; }
 .ts-page input.ts-left { width: 72px; height: 44px; text-align: center; font-size: 20px; }
 .ts-stages { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 100%; }

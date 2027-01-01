@@ -19,7 +19,7 @@ import { Problem } from './problem.js';
 import { othersIn, readLobby } from './typed.js';
 import { run } from './api.js';
 import { h, fmt, field, listField, num, text, select, segmented, button, toast, named } from './ui.js';
-import { argumentsOf, startOver } from './refusals.js';
+import { argumentsOf, Refusal, startOver } from './refusals.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
@@ -136,7 +136,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
         if (seq !== ladderSeq || live?.form !== f) return;
         onChange();
         live.ladderDone();
-      } catch (e) { if (seq === ladderSeq && live?.form === f) live.ladderFailed(e.message); }
+      } catch (e) { if (seq === ladderSeq && live?.form === f) live.ladderFailed(e); }
     }, 250);
   }
   const mode = segmented([['standard', 'Standard ladder'], ['pasted', 'Lobby ladder']], f.flight ? 'standard' : f.payoutMode, (v) => { f.payoutMode = v; onChange(); redraw(); ladderSoon(); }, { small: true, label: 'Payouts' });
@@ -249,7 +249,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     form: f,
     el: ladderInfo,
     ladderDone: () => { ladderInfo.classList.remove('err'); if (f.payoutMode === 'pasted' && !f.flight) poolIn.value = f.prizePool; showLadder(); showStanding(); showModel(); },
-    ladderFailed: (message) => { ladderInfo.textContent = message; ladderInfo.classList.add('err'); },
+    // (What a field refuses stands at the field, once.)
+    ladderFailed: (why) => { ladderInfo.textContent = why instanceof Refusal ? '' : why.message; ladderInfo.classList.add('err'); },
   };
   showStanding(); showLadder(); showField(); showModel();
   if (!(f.payouts || []).length) ladderSoon();

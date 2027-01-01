@@ -17,7 +17,7 @@ import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { asksAnte, isTournament } from './payouts.js';
 import { Problem, asProblem } from './problem.js';
-import { numbersIn } from './typed.js';
+import { numbersIn, POT_SIZES, readSizes } from './typed.js';
 import { POSITIONS, seatOf } from './positions.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
@@ -118,7 +118,7 @@ export function multiwayPage() {
     const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
     for (const st of ['flop', 'turn', 'river']) {
       rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; save(); } }));
+      for (const i of [0, 1]) rows.push(h('div', { class: 'fld' }, listField(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; save(); } }), (typed) => readSizes(typed, POT_SIZES))));
     }
     return h('div', { class: 'sec', 'data-arg': 'bets' }, h('div', { class: 'sec-t' }, 'Bet sizes'), h('div', { class: 'sizes' }, rows),
       field('Bets + raises a street', num(f.cap, { min: 1, step: 1, label: 'Bets and raises a street', onInput: (v) => { f.cap = v; save(); } })),

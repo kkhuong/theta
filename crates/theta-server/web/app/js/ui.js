@@ -165,13 +165,14 @@ export function segmented(options, value, onChange, { label = '', small = false 
   el.append(...buttons);
   /** @param {V} v @param {boolean} fire */
   function set(v, fire) {
+    const chosen = String(v) === String(value); // (Pressed again it changes nothing, and nothing is drawn anew.)
     value = v;
     for (const b of buttons) {
       const on = b.dataset.value === String(v);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
     }
-    if (fire) onChange?.(v);
+    if (fire && !chosen) onChange?.(v);
   }
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -192,16 +193,17 @@ export function field(label, control, hint) {
 
 // ---------- fields ----------
 
-/** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
-export function listField(el) {
+/** A field with a list, of amounts unless `read` reads something else: what is not read is marked, and where a comma could have been meant otherwise the numbers stand under it.
+ *  @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @param {(text: string) => { why?: string, shown?: string }} [read] @returns {E} */
+export function listField(el, read = readList) {
   const note = h('small', { class: 'fld-h list-read', role: 'status' });
   const look = () => {
-    const { shown } = readList(el.value);
+    const { shown } = read(el.value);
     note.textContent = shown ? `Read as ${shown}` : '';
     if (shown && !note.isConnected) el.after(note);
     if (!shown) note.remove();
   };
-  checked(el, (t) => readList(t).why);
+  checked(el, (t) => read(t).why);
   el.addEventListener('input', look);
   queueMicrotask(look);
   return el;

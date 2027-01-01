@@ -4,6 +4,7 @@
 //! The 2-way engine's operations name decisions as Pio does: `r:0:c:b30:c:7h:c:b90`, `c` for check and call, a bet by the player's chips over all streets. [`to_file`] and
 //! [`from_file`] go between the two; the 3+ way engine's own names are the file's.
 
+use crate::cards::is_card_name;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 
@@ -46,10 +47,6 @@ fn number(token: &str) -> Result<f64, Error> {
     token[1..].parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| err!("no bet: {token}"))
 }
 
-fn is_card(token: &str) -> bool {
-    token.len() == 2 && !token.starts_with(['b', 'c', 'f', 'x']) && crate::cards::parse_card(token).is_some()
-}
-
 /// `x` to the last decimal a name has: the engine's name of a bet is of all streets' chips and the file's of this street's, and one has to follow from the
 /// other also where an amount has no end (a third of a blind).
 fn exact(x: f64) -> f64 {
@@ -85,7 +82,7 @@ pub fn to_file(path: &str) -> Result<String, Error> {
                 at.bets(to);
                 format!("b{}", chips(to))
             }
-            _ if is_card(t) => format!("/{t}"),
+            _ if is_card_name(t) => format!("/{t}"),
             _ => return Err(err!("no action: {t}")),
         });
     }
@@ -113,7 +110,7 @@ pub fn from_file(line: &str) -> Result<String, Error> {
                 out.push_str(&format!("b{}", crate::tree::fmt_chips(at.before + to)));
                 at.bets(to);
             }
-            _ => match t.strip_prefix('/').filter(|c| is_card(c)) {
+            _ => match t.strip_prefix('/').filter(|c| is_card_name(c)) {
                 Some(card) => out.push_str(card),
                 None => return Err(err!("{line}: no action or card: {t}")),
             },

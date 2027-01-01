@@ -6530,7 +6530,7 @@
     },
     {
       "op": "postflop_solve",
-      "error": "board \"Ks7s\": set_board board must have 3 to 5 cards"
+      "error": "board \"Ks7s\": set_board board must have 3 to 5 cards. Write the board like Kh7d2c."
     },
     {
       "op": "postflop_close",

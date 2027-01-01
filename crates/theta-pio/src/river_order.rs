@@ -159,12 +159,13 @@ pub fn river_live_order(board: &[Card]) -> Vec<u16> {
 
 /// `river_live_order` and `river_strength_pos` of one river board, computed once per board
 /// (the Pio walks ask for them at every river visit) and shared by every thread.
-struct RiverEntry {
+pub(crate) struct RiverEntry {
     order: Vec<u16>,
-    pos: Box<[u16; theta_postflop::cards::NUM_COMBOS]>,
+    /// Each combo's place by strength; a blocked one's is `u16::MAX`.
+    pub pos: Box<[u16; theta_postflop::cards::NUM_COMBOS]>,
 }
 
-fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
+pub(crate) fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
     use std::collections::HashMap;
     use std::sync::{Arc, OnceLock, RwLock};
     static CACHE: OnceLock<RwLock<HashMap<Vec<Card>, Arc<RiverEntry>>>> = OnceLock::new();

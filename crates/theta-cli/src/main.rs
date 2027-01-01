@@ -2354,13 +2354,18 @@ fn nothing_stays_open(e: Error) -> Error {
 fn refuse_arguments(e: clap::Error) -> ! {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
     use std::error::Error;
+    use theta_runtime::number_text::{no_number, Asked};
     let named = |kind| match e.get(kind) {
         Some(ContextValue::String(text)) => Some(text.as_str()),
         _ => None,
     };
-    let is_number = e.source().is_some_and(|why| why.is::<std::num::ParseFloatError>() || why.is::<std::num::ParseIntError>());
-    if let (ErrorKind::ValueValidation, true, Some(argument), Some(text)) = (e.kind(), is_number, named(ContextKind::InvalidArg), named(ContextKind::InvalidValue)) {
-        eprintln!("error: {argument}: {}", theta_runtime::number_text::no_number(text));
+    let asked = e.source().and_then(|why| match () {
+        () if why.is::<std::num::ParseIntError>() => Some(Asked::Whole),
+        () if why.is::<std::num::ParseFloatError>() => Some(Asked::Any),
+        () => None,
+    });
+    if let (ErrorKind::ValueValidation, Some(asked), Some(argument), Some(text)) = (e.kind(), asked, named(ContextKind::InvalidArg), named(ContextKind::InvalidValue)) {
+        eprintln!("error: {argument}: {}", no_number(text, asked));
         std::process::exit(2);
     }
     e.exit()

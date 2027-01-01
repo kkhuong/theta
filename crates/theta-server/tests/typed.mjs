@@ -112,6 +112,12 @@ for (const { text, ...b } of JSON.parse(fs.readFileSync(new URL('data/blinds.jso
   eq(`written ${text}`, T.blindsOf(b, T.withCommas), text);
   eq(`read ${text}`, T.readBlinds(text), b);
 }
+const sizes = (t, notation = T.POT_SIZES) => T.readSizes(t, notation);
+for (const t of ['', '33,75', '33, 75%, a', '33;75', 'b50', '100 jam', '2.5']) eq(`sizes of the pot "${t}"`, sizes(t), {});
+for (const [t, part] of [['abc', '"abc"'], ['33, 0', '"0"'], ['33 | a', '"|"'], ['2.5bb', '"2.5bb"'], ['-5', '"-5"']]) says(`no sizes of the pot "${t}"`, sizes(t).why, part);
+eq('raises by level', sizes('33,55 | a', T.POT_RAISES), {});
+eq('sizes of a raise', [sizes('3, 2.5bb, 3x, 75%, all-in', T.RAISE_SIZES), T.sizeAs('2.5BB', T.RAISE_SIZES)], [{}, { size: 2.5, unit: 'bb' }]);
+eq('a comma that may be the decimal point is said', [sizes('2,5', T.RAISE_SIZES), sizes('33,5'), sizes('2,25'), sizes('2, 5')], [{ shown: '2 · 5' }, { shown: '33 · 5' }, { shown: '2 · 25' }, {}]);
 eq('whyNoSizes', ['33, b66 a%', '33,75', '', '1,5', '33,0'].map((t) => !!T.whyNoSizes(t)), [true, false, false, false, true]);
 
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }

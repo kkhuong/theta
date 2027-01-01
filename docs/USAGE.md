@@ -905,6 +905,7 @@ at the node, before and after):
   one). Those decisions are listed in `held`.
 - `all_runouts`: the same nodelock (or `unlock`) at this action line under every turn and river card, not only the
   cards of the line (Pio's `lock_line` / `unlock_line`; every runout must have the line). Not with `fit: "exploit"`.
+  With `frequency`, a card on which the player to act has no hand left is left out (`runouts_without_hands`).
 - `unlock_all` removes every nodelock postflop_lock set (and, after `upi` commands on the spot, theirs); a player
   model stays (postflop_play_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
   postflop_incentives call: every decision it changed, earlier play held included), `undo` with `line` that

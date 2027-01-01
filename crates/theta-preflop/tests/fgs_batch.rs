@@ -7,9 +7,8 @@ use theta_preflop::fgs::{self, FgsMode, NextLevel};
 use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
 
 fn solve(setup: &HandSetup, model: &EquityModel, mode: FgsMode) -> (Vec<u64>, Vec<u64>) {
-    let before = fgs::set_mode(Some(mode));
+    let _for_now = fgs::mode_for_now(Some(mode));
     let mut solver = Solver::new(setup.clone(), model.clone(), 3, AlgorithmKind::FictitiousPlay).unwrap();
-    fgs::set_mode(before);
     let mut ends = Vec::new();
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
@@ -101,9 +100,8 @@ fn start_value() {
     let setup = table(&[12.0, 7.5, 20.0, 9.0, 15.0]);
     let model = fgs(&PAYOUTS[..5], 3, None, None);
     let value = |mode| {
-        let before = fgs::set_mode(Some(mode));
+        let _for_now = fgs::mode_for_now(Some(mode));
         let v = theta_preflop::nash::Valuation::new(model.clone(), &setup).unwrap();
-        fgs::set_mode(before);
         v.start(&setup).unwrap().iter().map(|x| x.to_bits()).collect::<Vec<_>>()
     };
     assert_eq!(value(FgsMode::Classic), value(FgsMode::Batched));

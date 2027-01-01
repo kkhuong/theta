@@ -24,6 +24,14 @@ pub fn is_whole(x: f64) -> bool {
     (x - x.round()).abs() < CHIPS_APART
 }
 
+/// Big blinds as the app writes them (js/practicemodel.js `bb`): two decimals under 10 bb, one from 10 bb, no last zeros: "7.25", "3.13", "34.3", "2".
+/// Halves away from zero, as the app's numbers.
+pub fn big_blinds_text(big_blinds: f64) -> String {
+    let (factor, decimals) = if big_blinds.abs() < 10.0 { (100.0, 2) } else { (10.0, 1) };
+    let text = format!("{:.decimals$}", (big_blinds * factor).round() / factor);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 /// Millionths of a chip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Amount(i64);
@@ -165,6 +173,13 @@ impl Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn big_blinds_as_the_app_writes_them() {
+        for (x, text) in [(7.25, "7.25"), (3.125, "3.13"), (2.5, "2.5"), (2.0, "2"), (0.0, "0"), (34.26, "34.3"), (100.0, "100"), (9.999, "10"), (12.0, "12"), (-7.25, "-7.25")] {
+            assert_eq!(big_blinds_text(x), text);
+        }
+    }
 
     #[test]
     fn what_is_typed_comes_back_and_sums_leave_nothing() {
