@@ -146,7 +146,7 @@ fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
         };
         let failing = |skip: u32, fault, device: &str| {
             inject(Some((skip, fault)));
-            let r = solve(&args(device));
+            let r = with_device_warnings(|| solve(&args(device)));
             assert_eq!(inject(None), None, "never reached: {fault:?} after {skip}");
             r.map(|o| o.json)
         };
@@ -160,6 +160,7 @@ fn a_gpu_that_fails_leaves_nothing_in_the_answer() {
                 assert_eq!(r[k], cpu[k], "{fault:?} after {skip}: {k}");
             }
             assert_eq!(run["checks"], cpu["run"]["checks"]);
+            assert!(r["warnings"].to_string().contains("the GPU failed during the solve"), "{fault:?} after {skip}: the user is not warned: {run}");
             close(&json!({"handle": r["handle"]})).unwrap();
         }
         assert!(failing(1, Silent, "gpu_only").unwrap_err().contains("the GPU failed during the solve"));

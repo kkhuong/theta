@@ -80,6 +80,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - what a spot is built from: `theta-study/src/spots/resolved.rs: Inputs`; a hand before the flop: `theta-save/src/inputs.rs: Inputs`, `theta-save/src/setup.rs`
 - progress and Cancel: `theta-runtime/src/control.rs: under, current`; app: `js/ui.js: runJob`; things kept in memory between calls: `theta-runtime/src/registry.rs: Registry`
 - threads and memory of a solve: `theta-runtime/src/resources.rs: threads, threads_for, resolve_threads`; which device: `theta-runtime/src/device.rs: decide`
+- how large the next part of a long job is, by how long the last one took: `theta-runtime/src/part_size.rs: next_size`; a GPU step cut into commands: `theta-postflop/src/gpu_commands.rs: CommandSize, in_commands`
 - environment variables: `theta-runtime/src/environment.rs: TABLE`
 - defaults of a spot: `theta-study/src/defaults.rs: now`; accuracy and iterations: `theta-study/src/mode.rs: default_accuracy_pct, default_max_iterations`; app: `js/defaults.js: SOLVER, APP`
 - a setting that is one of a few words: `theta-runtime/src/choice.rs: Choice`; an argument that is an object: `theta-runtime/src/objects.rs: call, held`

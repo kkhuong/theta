@@ -214,18 +214,33 @@ pub fn with_required_device<R>(f: impl FnOnce() -> R) -> R {
 /// The start of the error of a required device that cannot be used ([`with_required_device`]).
 pub const DEVICE_REFUSED: &str = "device refused: ";
 
-/// Whether this machine has a GPU worth telling the user about: one this build can use, or GPU hardware found
-/// without a GPU API (theta_runtime::sysinfo::gpu_hardware; cached).
-pub(super) fn gpu_present() -> bool {
-    static P: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *P.get_or_init(|| (gpu_ready() && !gpu_identity().is_some_and(|g| g.software)) || !theta_runtime::sysinfo::gpu_hardware().is_empty())
+/// Whether this build can use a GPU here that is a real card: a software GPU ([`GpuIdentity::software`]) is none.
+fn real_gpu_usable() -> bool {
+    gpu_ready() && !gpu_identity().is_some_and(|g| g.software)
+}
+
+/// Whether GPU hardware is in this machine, found without a GPU API (theta_runtime::sysinfo::gpu_hardware; cached).
+fn gpu_hardware_found() -> bool {
+    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FOUND.get_or_init(|| !theta_runtime::sysinfo::gpu_hardware().is_empty())
+}
+
+/// Whether this machine has a GPU worth telling the user about: a real one this build can use, or one it cannot.
+fn gpu_present() -> bool {
+    real_gpu_usable() || gpu_hardware_found()
+}
+
+/// Whether this machine has any GPU, a software one too: what [`with_device_warnings`] tells of.
+pub fn any_gpu() -> bool {
+    gpu_ready() || gpu_hardware_found()
 }
 
 thread_local! {
     static FORCE_WARNINGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Runs `f` with the device warnings on whatever `THETA_DEVICE_WARNINGS` says (tests of the warnings).
+/// Runs `f` with the device warnings on, whatever `THETA_DEVICE_WARNINGS` says and for a software GPU too (tests of the
+/// warnings: the machines they run on have no other).
 pub fn with_device_warnings<R>(f: impl FnOnce() -> R) -> R {
     struct Restore(bool);
     impl Drop for Restore {
@@ -243,10 +258,12 @@ pub(super) fn loud(why: &str) -> Option<String> {
     gpu_worth_telling().then(|| format!("GPU not used, solved on the CPU: {why}"))
 }
 
-/// A GPU is there and the device warnings are on (`THETA_DEVICE_WARNINGS` not `off`, or [`with_device_warnings`]).
+/// A real GPU is there and the device warnings are on (`THETA_DEVICE_WARNINGS` not `off`), or any under [`with_device_warnings`].
 pub(super) fn gpu_worth_telling() -> bool {
-    let on = FORCE_WARNINGS.with(|r| r.get()) || theta_runtime::device::warnings_on();
-    on && gpu_present()
+    if FORCE_WARNINGS.with(|r| r.get()) {
+        return any_gpu();
+    }
+    theta_runtime::device::warnings_on() && gpu_present()
 }
 
 /// Prints a device warning on stderr, once per process.
@@ -477,8 +494,7 @@ pub fn gpu_unused_reason() -> Option<String> {
     static WHY: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     WHY.get_or_init(|| {
         let hw = theta_runtime::sysinfo::gpu_hardware();
-        let usable = gpu_ready() && !gpu_identity().is_some_and(|g| g.software);
-        if usable || hw.is_empty() {
+        if real_gpu_usable() || hw.is_empty() {
             return None;
         }
         let why = if engine::gpu_built() { engine::gpu_unavailable_reason() } else { String::new() };

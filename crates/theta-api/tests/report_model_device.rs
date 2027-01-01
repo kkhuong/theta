@@ -339,9 +339,45 @@ fn a_flop_the_gpu_refuses_goes_back_to_the_cpu_worker() {
     );
 }
 
+/// A flop is solved twice: for itself, then against the model of a player.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stage {
+    Own,
+    VsModel,
+}
+
+/// The report where the GPU fails once in `stage`, at its first command (or copy back) after that stage's first word of
+/// progress. (Not by the number of commands before it: how many a solve has depends on the card's speed.)
+fn report_failing_in(stage: Stage, fault: Fault, args: &Value) -> Value {
+    let injected = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let done = injected.clone();
+    // Only a report shared with the CPU says which of the two a flop is on.
+    let shared = args["device"] == "both";
+    // Progress is reported on the thread that solves, which is where a failure is injected.
+    let progress = Arc::new(move |p: &Value| {
+        let status = p["status"].as_str().unwrap_or("");
+        let now = if status.contains("vs the model") {
+            Stage::VsModel
+        } else {
+            Stage::Own
+        };
+        let on_gpu = !shared || status.contains("(GPU)");
+        if on_gpu && now == stage && !done.swap(true, Ordering::Relaxed) {
+            inject(Some((0, fault)));
+        }
+    });
+    let control = Control {
+        progress: Some(progress),
+        ..Control::default()
+    };
+    let r = call_with("postflop_report", args, control).unwrap().json;
+    let reached = injected.load(Ordering::Relaxed) && inject(None).is_none();
+    assert!(reached, "{fault:?} in {stage:?} was never reached");
+    r
+}
+
 /// The GPU fails in the flop's own solve, or in the solve against the model: the flop goes back to the CPU worker, whose
-/// rows are the CPU report's bit for bit. (40 iterations checked every 20: the first solve is two GPU steps, so the third
-/// and later ones are the solve against the model.)
+/// rows are the CPU report's bit for bit. (40 iterations checked every 20: each solve has a command after its first check.)
 #[test]
 fn a_gpu_that_fails_midway_hands_the_flop_back() {
     if !gpu() {
@@ -358,16 +394,14 @@ fn a_gpu_that_fails_midway_hands_the_flop_back() {
         a
     };
     let cpu = report(&of("cpu"));
-    for (skip, fault, stage) in [
-        (1, Fault::Error, "own"),
-        (2, Fault::Error, "model"),
-        (3, Fault::Silent, "model"),
-        (3, Fault::CopyBack, "model"),
+    for (stage, fault) in [
+        (Stage::Own, Fault::Error),
+        (Stage::VsModel, Fault::Error),
+        (Stage::VsModel, Fault::Silent),
+        (Stage::VsModel, Fault::CopyBack),
     ] {
-        let what = format!("{fault:?} after {skip} steps ({stage})");
-        inject(Some((skip, fault)));
-        let r = report(&of("both"));
-        assert_eq!(inject(None), None, "{what}: the failure was never reached");
+        let what = format!("{fault:?} in {stage:?}");
+        let r = report_failing_in(stage, fault, &of("both"));
         let rd = &r["run_device"];
         assert!(
             rd["gpu_worker_stopped"]
@@ -388,9 +422,7 @@ fn a_gpu_that_fails_midway_hands_the_flop_back() {
         );
     }
     // Device gpu has no CPU worker to hand it to: that solve starts again on the CPU and the row says so.
-    inject(Some((2, Fault::Error)));
-    let r = report(&of("gpu"));
-    assert_eq!(inject(None), None);
+    let r = report_failing_in(Stage::VsModel, Fault::Error, &of("gpu"));
     let row = &rows(&r)[0];
     let again = &row["villain_model"]["solved_again"];
     assert_eq!(
