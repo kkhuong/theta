@@ -1,8 +1,10 @@
-//! Arguments that are objects, held to it: serde reads a list where an object belongs by the order of its fields, so that `"rake": [0.05, 3]` was a rake and
-//! `"river": [33, 75]` a bet of 33 % and a raise of 75 %. A call's arguments are held to it all
-//! the way down by [`held`]; for a part that is read otherwise there is `#[serde(default, deserialize_with = "..")]`.
+//! Arguments and words of a file that are objects, held to it: serde reads a list where an object belongs by the order of its fields, so that
+//! `"rake": [0.05, 3]` was a rake and `"river": [33, 75]` a bet of 33 % and a raise of 75 %. Every call's arguments ([`call`], `words::part`) and
+//! every file's words (`words::read`) are held to it all the way down by [`held`]; for a part that serde keeps aside there is
+//! `#[serde(default, deserialize_with = "..")]`.
 
-use serde::de::value::{MapDeserializer, SeqDeserializer};
+use crate::error::{invalid_arguments, through_serde};
+use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{DeserializeOwned, Error, IntoDeserializer, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -15,12 +17,22 @@ fn read<T: DeserializeOwned, E: Error>(v: Value) -> Result<T, E> {
 }
 
 fn needed<E: Error>(v: &Value) -> E {
-    let text: String = v.to_string().chars().take(60).collect();
-    E::custom(format!("an object with names is needed, not {text}"))
+    E::custom(refusal(v))
 }
 
-/// `v` as a `T`, with no list where a struct belongs, however deep. (Not seen in what serde keeps aside before it reads it: below `flatten`, `untagged` and an
-/// enum's variants.)
+/// What is said of `v` where an object belongs.
+pub(crate) fn refusal(v: &Value) -> String {
+    let text: String = v.to_string().chars().take(60).collect();
+    format!("an object with names is needed, not {text}")
+}
+
+/// An operation's arguments into their type.
+pub fn call<T: DeserializeOwned>(args: &Value) -> Result<T, crate::error::Error> {
+    through_serde(|| held(args)).map_err(invalid_arguments)
+}
+
+/// `v` as a `T`, with no list where a struct belongs, however deep. (Not seen in what serde keeps aside before it reads it: below `flatten`, `untagged` and
+/// `tag`: there each part says it with [`one`], [`maybe`] or [`list`].)
 pub fn held<T: DeserializeOwned>(v: &Value) -> Result<T, serde_json::Error> {
     T::deserialize(Held(v))
 }
@@ -63,11 +75,20 @@ impl<'de> Deserializer<'de> for Held<'de> {
     }
 
     fn deserialize_enum<V: Visitor<'de>>(self, name: &'static str, variants: &'static [&'static str], visitor: V) -> Result<V::Value, Self::Error> {
-        self.0.deserialize_enum(name, variants, visitor)
+        match self.0 {
+            // {"a variant's name": what it holds}: that too is held to it.
+            Value::Object(m) if m.len() == 1 => MapAccessDeserializer::new(MapDeserializer::new(m.iter().map(|(k, v)| (k.as_str(), Held(v))))).deserialize_enum(name, variants, visitor),
+            v => v.deserialize_enum(name, variants, visitor),
+        }
+    }
+
+    /// (A name nobody reads: not walked through.)
+    fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_unit()
     }
 
     serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct seq tuple tuple_struct map identifier ignored_any
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct seq tuple tuple_struct map identifier
     }
 }
 
@@ -113,6 +134,16 @@ mod tests {
         pair: Option<(f64, f64)>,
         #[serde(default)]
         any: Value,
+        #[serde(default)]
+        step: Option<Step>,
+    }
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    enum Step {
+        Stop,
+        Go(Inner),
+        By(f64, f64),
     }
 
     /// Everything serde_json reads is read alike and refused in the same words, but for a list where a struct belongs, at any depth.
@@ -121,26 +152,15 @@ mod tests {
         let inner = json!({"a": 1, "b": null});
         for v in [
             json!({"one": inner}), json!({"one": {"a": 2.5, "b": "x"}, "maybe": null, "many": [inner, inner], "pair": [1, 2], "any": {"x": [1, {"y": 2}]}}),
-            json!({"one": {"b": "x"}}), json!({"one": {"a": "1"}}), json!({"one": {"a": 1, "b": 4}}), json!({"one": inner, "pair": [1]}), json!({"one": 3}), json!(null), json!("x"), json!({}),
+            json!({"one": {"b": "x"}}), json!({"one": {"a": "1"}}), json!({"one": {"a": 1, "b": 4}}), json!({"one": inner, "pair": [1]}), json!({"one": 3}), json!({"one": inner, "step": "stop"}), json!({"one": inner, "step": {"stop": null}}), json!({"one": inner, "step": {"go": inner}}),
+            json!({"one": inner, "step": {"by": [1, 2]}}), json!({"one": inner, "step": {"go": {"a": "1"}}}), json!({"one": inner, "step": {"no": 1}}), json!({"one": inner, "step": {}}),
+            json!({"one": inner, "step": {"go": inner, "stop": null}}), json!({"one": inner, "step": 3}), json!(null), json!("x"), json!({}),
         ] {
             assert_eq!(held::<Outer>(&v).map_err(|e| e.to_string()), serde_json::from_value::<Outer>(v.clone()).map_err(|e| e.to_string()), "{v}");
         }
-        for v in [json!([inner]), json!({"one": [1, null]}), json!({"one": inner, "maybe": [1, null]}), json!({"one": inner, "many": [inner, [1, null]]})] {
+        for v in [json!([inner]), json!({"one": [1, null]}), json!({"one": inner, "maybe": [1, null]}), json!({"one": inner, "many": [inner, [1, null]]}), json!({"one": inner, "step": {"go": [1, null]}})] {
             assert!(serde_json::from_value::<Outer>(v.clone()).is_ok(), "{v}");
             assert!(held::<Outer>(&v).unwrap_err().to_string().starts_with("an object with names is needed, not ["), "{v}");
-        }
-    }
-
-    /// The operations read their arguments so.
-    #[test]
-    fn a_call_is_no_list() {
-        for (name, refused) in [
-            ("postflop_save", crate::spots::save(&json!(["x", "/x.theta"])).err()),
-            ("postflop_close", crate::spots::close(&json!(["x"])).err()),
-            ("report_queue", crate::report_queue::run(&json!(["list", null, null, null, false])).err()),
-            ("postflop_solve", crate::spots::solve(&json!({"board": "Kh7d2c5s9h", "pot": 6, "stack": 7, "ante": 0, "oop_range": "AA", "ip_range": "KK", "caps": [2]})).err()),
-        ] {
-            assert!(refused.as_ref().is_some_and(|e| e.contains("an object with names is needed")), "{name}: {refused:?}");
         }
     }
 }

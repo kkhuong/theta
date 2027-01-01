@@ -197,8 +197,8 @@ pub(super) fn settings_of(call: &Call) -> Result<(Call, Vec<String>), String> {
             Ok(call) => return Ok((call.kept(), notes)),
             Err(e) => e,
         };
-        let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).filter(|k| given.contains_key(*k)).map(String::from);
-        let Some(k) = name else { return Err(e) };
+        let name = e.to_string().split("unknown field `").nth(1).and_then(|r| r.split('`').next()).filter(|k| given.contains_key(*k)).map(String::from);
+        let Some(k) = name else { return Err(e.into()) };
         given.shift_remove(&k);
         notes.push(format!("{k}: no setting of this solve, which did not read it; not in the file"));
     }

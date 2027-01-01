@@ -15,6 +15,7 @@ mod put_in;
 mod suits;
 mod typed;
 
+use theta_runtime::warnings::Warning;
 use serde_json::{json, Map, Value};
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
@@ -60,7 +61,7 @@ impl EndValue for PreflopValue {
 
 /// As `nash`'s `grain_of_call`, for a call of this operation.
 pub(crate) fn grain_of_call(args: &Value) -> Grain {
-    let read = || Call::read(args).and_then(|c| filled_in::counted(&c, &amounts(&c, &c.equity()?)?));
+    let read = || Call::read(args).map_err(String::from).and_then(|c| filled_in::counted(&c, &amounts(&c, &c.equity()?)?));
     read().unwrap_or_default()
 }
 
@@ -71,7 +72,7 @@ pub struct Parsed {
     pub payoff: PayoffModel,
     pub chip_ev: bool,
     /// Amounts that no grain holds, for the answer.
-    pub warnings: Vec<Value>,
+    pub warnings: Vec<Warning>,
     /// The payoff model and the `tournament` block in words for a file (`theta_preflop::named`).
     pub payoffs: Value,
     pub tournament: Value,
@@ -124,6 +125,8 @@ pub struct Beside {
     /// The file whose numbers go in (`postflop_load_multiway`), and what it says: its game, and of the call only the players' names, how it runs and the
     /// locks. What a call that goes on with it does not name of how a solve runs is as the file's was.
     pub file: Option<(String, Contents)>,
+    /// What the file says and this Theta passes over: said first in the answer's notes on it.
+    pub passed_over: Vec<String>,
     /// Who folded, as `bunching` says it, for the list of a call.
     pub folds: Option<Value>,
     /// The call's `seats`: who posted what, for the pots made before the board.
@@ -430,7 +433,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
-        let mut warnings = suits::with_apart(parsed.warnings.clone(), &g);
+        let mut warnings: Vec<Value> = suits::with_apart(parsed.warnings.clone(), &g).iter().map(|w| json!(w)).collect();
         // (Under a tournament model a solve has no target.)
         if low_memory && solves && parsed.chip_ev && target > 0.0 && gain.iter().any(|x| 100.0 * x / pot > target) {
             warnings.push(theta_study::spike_guard::last_iterate_text("low_memory", "f32, or 16bit where f32 does not fit,").into());
@@ -456,6 +459,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         if let Some(index) = loaded {
             out["loaded"] = json!({"file": file, "iteration": index.iteration(), "precision": index.words.precision});
             out["file_info"] = g.notes.told();
+            notes.splice(0..0, beside.passed_over.iter().cloned());
             if !notes.is_empty() {
                 if let Some(note) = notes.iter().find(|n| n.starts_with("solved in storage")) {
                     out["storage_note"] = json!(note);

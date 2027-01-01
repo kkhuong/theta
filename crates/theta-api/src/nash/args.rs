@@ -314,7 +314,7 @@ pub struct NashArgs {
     pub(super) skip_sb: bool,
     #[serde(default)]
     pub(super) moving_button: bool,
-    #[serde(default, deserialize_with = "theta_study::objects::one")]
+    #[serde(default, deserialize_with = "theta_runtime::objects::one")]
     pub(super) equity: EquityArgs,
     #[serde(default)]
     pub(super) engine: EngineArg,
@@ -584,7 +584,7 @@ pub(super) enum TreeArgs {
         #[serde(default)]
         caller_extra: f64,
         /// A seat's own sizes (not in HRC): [`theta_preflop::tree::SeatSizes`].
-        #[serde(default)]
+        #[serde(default, deserialize_with = "theta_runtime::objects::list")]
         seat_sizes: Vec<SeatSizesArg>,
     },
 }
@@ -835,9 +835,9 @@ pub(super) enum PostflopArgs {
         flops: usize,
         #[serde(default = "d_realize_rounds")]
         rounds: usize,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         bets: Option<theta_preflop::realize::Bets>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "theta_runtime::objects::one")]
         caps: FlopCaps,
         #[serde(default = "d_realize_target")]
         target_pct: f64,

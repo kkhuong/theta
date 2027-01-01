@@ -30,6 +30,7 @@
 //! operations that read a saved hand (`line_stats`, `bunching`, the exports) take
 //! `"path": "live:<id>"` and read the session's hand where it is.
 
+use serde::Serialize;
 use theta_runtime::fault::Told;
 use super::*;
 use std::collections::{HashMap, VecDeque};
@@ -172,28 +173,53 @@ struct Shared {
     /// The session was closed by its owner: a Monte Carlo hand is not written to its working file.
     discard: AtomicBool,
     /// The amounts of the hand that were rounded ([`super::rounding_warnings`]): every result says so, as `nash` does.
-    rounded: Vec<Value>,
+    rounded: Vec<Warning>,
 }
 
 impl Shared {
-    fn new(mc: Option<mc::McStatus>, rounded: Vec<Value>) -> Arc<Shared> {
+    fn new(mc: Option<mc::McStatus>, rounded: Vec<Warning>) -> Arc<Shared> {
         Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded })
     }
 
-    /// `{"result", "text"}` with the warnings about rounded amounts.
-    fn say_rounding(&self, mut value: Value) -> Value {
-        if !self.rounded.is_empty() {
-            let mut text = value["text"].as_str().unwrap_or_default().to_string();
-            super::say_rounding(&self.rounded, &mut value["result"], &mut text);
-            value["text"] = json!(text);
-        }
-        value
+    /// The hand as it is shown, with the warnings about rounded amounts.
+    fn said(&self, mut shown: Shown) -> Value {
+        super::say_rounding(&self.rounded, &mut shown.result, &mut shown.text);
+        json!(shown)
+    }
+}
+
+/// What a session shows of its hand: the answer `nash` or `load` gives of it, and where the session stood then (a run's answer has no such part).
+#[derive(Serialize)]
+struct Shown {
+    result: Value,
+    text: String,
+    #[serde(flatten)]
+    at: Option<At>,
+}
+
+#[derive(Serialize)]
+struct At {
+    state: &'static str,
+    revision: u64,
+    iterations: usize,
+    progress: Option<Value>,
+}
+
+impl At {
+    fn of(status: &Status) -> At {
+        At { state: status.state.name(), revision: status.revision, iterations: status.iterations, progress: status.progress.clone() }
+    }
+}
+
+impl From<Output> for Shown {
+    fn from(o: Output) -> Shown {
+        Shown { result: o.json, text: o.text, at: None }
     }
 }
 
 enum Command {
     Steps(Vec<session::Step>),
-    Report(Option<ReportArgs>, Sender<Result<Value, String>>),
+    Report(Option<ReportArgs>, Sender<Result<Shown, String>>),
     /// Writes the hand to a `.theta` file, also in the middle of a run.
     Save(String, Sender<Result<Value, String>>),
     Mc(mc::McCommand),
@@ -516,7 +542,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v));
+        return mc::view(&shared, &commands, view).map(|v| shared.said(v)).and_then(|v| describe_mode(id, v));
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -525,7 +551,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| shared.said(v)).and_then(|v| describe_mode(id, v))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -779,7 +805,7 @@ impl Worker {
         }
     }
 
-    fn report(&mut self, view: Option<ReportArgs>, reply: Sender<Result<Value, String>>) {
+    fn report(&mut self, view: Option<ReportArgs>, reply: Sender<Result<Shown, String>>) {
         let view = view.as_ref().unwrap_or(&self.view);
         // A plot works on the tree and leaves it a little changed: it gets a copy.
         let output = if view.plots.is_empty() {
@@ -792,14 +818,7 @@ impl Worker {
                 output.json["file_info"] = info.clone();
             }
             let status = self.shared.status.lock().unwrap();
-            json!({
-                "result": output.json,
-                "text": output.text,
-                "state": status.state.name(),
-                "revision": status.revision,
-                "iterations": self.solver.iterations,
-                "progress": status.progress,
-            })
+            Shown { at: Some(At { iterations: self.solver.iterations, ..At::of(&status) }), ..output.into() }
         });
         // Nobody may be waiting any more.
         let _ = reply.send(answer);

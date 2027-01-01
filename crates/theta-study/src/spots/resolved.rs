@@ -283,7 +283,7 @@ pub fn two_rakes(rake: (f64, Option<f64>), equity: (f64, Option<f64>)) -> Result
 
 /// Everything the spot of the call `a` is built from. `payoffs`: its table as seated (None: chip EV).
 pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, bunching: Option<&Value>) -> Result<Inputs, String> {
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
+    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(crate::equity::rake_of);
     // nash's chip_ev rake (equity.rake) is the same rake.
     if let (Some(a), Some(b)) = (&a.rake, &equity_rake) {
         two_rakes((a.fraction, a.cap), (b.fraction, b.cap))?;
@@ -410,7 +410,7 @@ impl Inputs {
         if !a.thetas() {
             return Err("the list of a call is of theta's own algorithm".into());
         }
-        if a.bunching.as_ref().is_some_and(|b| b["by_default"] == true && b["method"] != "none") {
+        if a.bunching.as_ref().is_some_and(super::bunching::is_the_programs) {
             return Err("bunching: name the method and the count (a solve that chooses its own may settle on another than the list would say)".into());
         }
         check_amounts(&a)?;

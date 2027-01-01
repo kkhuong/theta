@@ -17,7 +17,7 @@
 use theta_runtime::control::{self, Control};
 use crate::Output;
 use crate::spots::action::{Action, Kind as Taking, Node, Rows, Worth};
-use crate::flop_report::{round, AfterCheck, Averages, ByDevice, ClassTaken, First, OfTheSpot, Played, Report, Row, RunDevice, TakenOnFlop, Texture, Why};
+use crate::flop_report::{round, AfterCheck, Averages, ByDevice, ClassTaken, First, ReportSpot, Played, Report, Row, RunDevice, TakenOnFlop, Texture, Why};
 use crate::named::Named;
 use crate::report_summary::InShort;
 use crate::spots::as_model::{Against, VillainModel};
@@ -1180,7 +1180,7 @@ fn make(args: &Value) -> Result<Made, String> {
         s
     };
 
-    let own = OfTheSpot::of(&spot).map_err(crate::invalid)?;
+    let own = ReportSpot::of(&spot).map_err(theta_runtime::error::invalid_arguments)?;
     let model = VillainModel::of(a.villain_model.as_ref())?;
     let model = model.as_ref();
     if let Some(vm) = model {
@@ -1519,7 +1519,7 @@ fn after_solve(model: Option<&VillainModel>) -> crate::spots::After {
 
 /// Refuses what a report against the player model `vm` cannot do with `spot`, before anything is solved: these came after
 /// the first flop's solve, as the model was put on it.
-fn check_model(vm: &VillainModel, spot: &OfTheSpot) -> Result<(), String> {
+fn check_model(vm: &VillainModel, spot: &ReportSpot) -> Result<(), String> {
     if !spot.thetas() {
         return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
     }
@@ -1535,7 +1535,7 @@ fn check_model(vm: &VillainModel, spot: &OfTheSpot) -> Result<(), String> {
 
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
 /// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
-fn model_storage_refusal(vm: &VillainModel, spot: &OfTheSpot) -> Option<String> {
+fn model_storage_refusal(vm: &VillainModel, spot: &ReportSpot) -> Option<String> {
     use theta_postflop::support::{refusal, Ask, Method, Rows, Solver};
     use theta_runtime::choice::{self, Asked};
     let asked = match spot.storage.as_deref().map(Asked::<Storage>::read).transpose() {

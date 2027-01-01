@@ -5,7 +5,7 @@
 
 use theta_runtime::device::Wanted;
 use super::McOptions;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -292,7 +292,7 @@ pub(super) fn refuse_without_flop_values(settings: &Value) -> Result<(), String>
 
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
 /// Returns the report of every round.
-pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Value, String> {
+pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Realized, String> {
     let deals = r.round_iterations.unwrap_or(a.iterations);
     // The leaf net solves no flop: there is nothing to keep.
     let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
@@ -385,20 +385,28 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
     // flop values (the first at check-down), and without the nodelocks unless `nodelocks_in_rounds`.
     solver.count_from_here();
-    let mut out = json!({
-        "settings": r.settings,
-        "rounds": rounds,
-        "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
-        "text": text,
-    });
-    // Named only when the rounds had nodelocks, so outputs without them stay as they were.
-    if r.nodelocked_rounds(a) {
-        out["nodelocks_in_rounds"] = json!(true);
-    }
-    if let Some(w) = warning {
-        out["warning"] = json!(w);
-    }
-    Ok(out)
+    Ok(Realized {
+        settings: json!(r.settings),
+        rounds,
+        cache: dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
+        text,
+        nodelocks_in_rounds: r.nodelocked_rounds(a).then_some(true),
+        warning,
+    })
+}
+
+/// The rounds of a hand whose flops were valued with equity realization, as its answer has them (`realization`).
+#[derive(Serialize)]
+pub(super) struct Realized {
+    settings: Value,
+    rounds: Vec<Value>,
+    cache: Option<String>,
+    pub text: String,
+    /// Only where the rounds had nodelocks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nodelocks_in_rounds: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    warning: Option<String>,
 }
 
 #[cfg(test)]

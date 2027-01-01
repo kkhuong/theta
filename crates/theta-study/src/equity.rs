@@ -5,6 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
+use theta_runtime::warnings::Warning;
 use theta_preflop::betting::{AnteType, Rake, RakeType};
 use theta_preflop::nash::{Bounty, EquityModel};
 
@@ -12,18 +13,18 @@ use theta_preflop::nash::{Bounty, EquityModel};
 #[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EquityArgs {
     ChipEv {
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         rake: Option<RakeArgs>,
     },
     Icm {
         payouts: Vec<f64>,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         bounty: Option<BountyArgs>,
     },
     MttIcm {
         payouts: Vec<f64>,
         other_stacks: Vec<f64>,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         bounty: Option<BountyArgs>,
         #[serde(default)]
         other_bounty: f64,
@@ -38,11 +39,11 @@ pub enum EquityArgs {
         extra: Vec<f64>,
         #[serde(default)]
         other_stacks: Option<Vec<f64>>,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         bounty: Option<BountyArgs>,
         #[serde(default)]
         other_bounty: f64,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         milestone: Option<MilestoneArgs>,
     },
     Fgs {
@@ -52,9 +53,9 @@ pub enum EquityArgs {
         depth: Option<usize>,
         #[serde(default = "default_depth_3way")]
         depth_3way: usize,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         next_level: Option<NextLevelArgs>,
-        #[serde(default, deserialize_with = "crate::objects::maybe")]
+        #[serde(default, deserialize_with = "theta_runtime::objects::maybe")]
         bounty: Option<BountyArgs>,
         /// HRC's "Auto Depth" with other rules than its own; they win over `depth`.
         #[serde(default)]
@@ -160,6 +161,22 @@ pub fn name_fgs_depth(args: &mut Value) {
     }
 }
 
+/// A call's `equity` for a file, with the FGS depth it is solved with at this table: `stacks`, under the name the call has them.
+pub fn with_fgs_depth(equity: &Option<Value>, (name, stacks): (&str, Value)) -> Option<Value> {
+    let mut args = json!({"equity": equity.as_ref()?, name: stacks});
+    name_fgs_depth(&mut args);
+    args.as_object_mut()?.remove("equity")
+}
+
+/// The rake a call names under `equity`; none where it names none there, or one that its reader refuses.
+pub fn rake_of(equity: &Value) -> Option<crate::spots::RakeArgs> {
+    #[derive(Deserialize)]
+    struct Raked {
+        rake: Option<crate::spots::RakeArgs>,
+    }
+    Raked::deserialize(equity).ok()?.rake
+}
+
 /// Refuses the arguments of a file that do not name the FGS depth it was solved with, as every file does ([`name_fgs_depth`]): today's default would be a guess.
 pub fn saved_fgs_depth(args: &mut Value) -> Result<(), String> {
     let named = |k: &str, equity: &serde_json::Map<String, Value>| equity.get(k).is_some_and(|v| !v.is_null());
@@ -202,7 +219,7 @@ pub fn default_factor() -> f64 {
 impl EquityArgs {
     /// The `equity` argument of a call, by its reader's words.
     pub fn read(v: &Value) -> Result<EquityArgs, String> {
-        crate::objects::one(v).map_err(|e: serde_json::Error| format!("equity: invalid arguments: {e}"))
+        theta_runtime::objects::one(v).map_err(|e: serde_json::Error| format!("equity: invalid arguments: {e}"))
     }
 
     /// Refuses the `equity` of a file that no solve could read, or that leaves its FGS depth to the default of the day.
@@ -474,8 +491,8 @@ pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, 
 }
 
 /// The [`roundings`] as an answer's warnings.
-pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Value> {
-    roundings(amounts, grain).into_iter().map(|message| json!({"code": "amount_rounded", "message": message})).collect()
+pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Warning> {
+    roundings(amounts, grain).into_iter().map(|message| Warning { code: "amount_rounded", message }).collect()
 }
 
 /// A warning for each amount that `grain` cannot hold: the hand is played with the nearest one.

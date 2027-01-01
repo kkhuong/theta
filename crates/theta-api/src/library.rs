@@ -75,15 +75,15 @@ pub fn structures(a: StructuresArgs) -> Result<Output, String> {
     let mut text = String::new();
     for (path, s) in lib.list() {
         let mut d = describe(s).map_err(|e| format!("{path}: {e}"))?;
-        text.push_str(&format!("{path:<40} {}\n", list_text(d["payouts"].as_array().unwrap())));
+        text.push_str(&format!("{path:<40} {}\n", list_text(&s.payouts().map_err(|e| format!("{path}: {e}"))?)));
         d["path"] = json!(path);
         list.push(d);
     }
     Ok(Output { json: json!({"name": lib.name(), "count": list.len(), "structures": list}), text: text.trim_end().to_string() })
 }
 
-fn list_text(values: &[Value]) -> String {
-    values.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")
+fn list_text(values: &[f64]) -> String {
+    values.iter().map(|v| json!(v).to_string()).collect::<Vec<_>>().join(", ")
 }
 
 pub fn structure_schema() -> Value {
@@ -221,7 +221,7 @@ pub fn structure_op(a: StructureArgs) -> Result<Output, String> {
         value["note"] = json!(n);
     }
     let mut text = description.clone();
-    text.push_str(&format!("\npayouts: {}", list_text(value["payouts"].as_array().unwrap())));
+    text.push_str(&format!("\npayouts: {}", list_text(&payouts)));
     if let Some(p) = &problem {
         text.push_str(&format!("\nproblem: {p}"));
     }

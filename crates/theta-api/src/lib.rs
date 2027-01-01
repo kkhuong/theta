@@ -42,6 +42,12 @@ pub mod tune;
 mod viewed;
 
 pub use nash::live;
+
+/// An operation's arguments into their type. (A text until this crate has `Error`.)
+fn parse<T: serde::de::DeserializeOwned>(args: &serde_json::Value) -> Result<T, String> {
+    Ok(theta_runtime::objects::call(args)?)
+}
+
 /// The flop solver theta-api gives theta-preflop's equity realization (`theta_preflop::realize`):
 /// theta-postflop's `realize::solve_flop_evs`. For tools and tests that run realization themselves.
 pub use nash::realize_solve_flop;
@@ -517,13 +523,6 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
     }
-}
-
-fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    if args.is_array() {
-        return Err("invalid arguments: an object of arguments, not a list".into());
-    }
-    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
 }
 
 #[derive(Deserialize)]
