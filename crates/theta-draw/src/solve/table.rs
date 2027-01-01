@@ -36,8 +36,6 @@ const DRAW_FLOOR: f32 = 0.3;
 const APART: f32 = 0.7187;
 /// Chips at limit 10/20 that four bets in each of the four rounds (240) do not use up.
 pub const DEEP_STACK: u32 = 400;
-/// Walks that read the same tables before their updates are added.
-const BATCH: u64 = 4;
 
 /// How closely the pot is looked at where lines are merged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,6 +72,9 @@ pub struct TableSpec {
     pub bettor: bool,
     /// With this many draws left or more, the trained player's own draw is sampled. 0: never.
     pub sample_draws_from: u8,
+    /// Passes that read the same tables before what they learned is added: as many threads can work at once. The
+    /// answer depends on it.
+    pub batch: u64,
     pub seed: u64,
 }
 
@@ -81,7 +82,7 @@ impl TableSpec {
     /// A whole hand for `players`, each with `stack` chips.
     pub fn whole_hand(players: usize, stack: u32, seed: u64) -> Self {
         let setup = Setup { stacks: vec![stack; players], players_left_in_event: players, ..Setup::six_max(seed) };
-        Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, crowd: Crowd::Exact, bettor: true, sample_draws_from: 2, seed }
+        Self { setup, draws: 3, max_draw: 3, max_bets: 4, pots: Pots::Exact, crowd: Crowd::Exact, bettor: true, sample_draws_from: 2, batch: 4, seed }
     }
 
     /// The hand Theta keeps a strategy of for `players`: so deep that nobody is ever all in, which makes it that of
@@ -89,7 +90,7 @@ impl TableSpec {
     pub fn deep(players: usize) -> Self {
         let small = players <= 3;
         let crowd = if small { Crowd::Exact } else { Crowd::Grouped };
-        Self { pots: Pots::Steps(50), crowd, bettor: small, ..Self::whole_hand(players, DEEP_STACK, 1) }
+        Self { pots: Pots::Steps(50), crowd, bettor: small, batch: if small { 4 } else { 8 }, ..Self::whole_hand(players, DEEP_STACK, 1) }
     }
 }
 
@@ -590,7 +591,7 @@ impl TableTrainer {
     pub fn train(&mut self, passes: u64, threads: usize) {
         let end = self.iters + passes;
         while self.iters < end {
-            let b = BATCH.min(end - self.iters) as usize;
+            let b = self.spec.batch.max(1).min(end - self.iters) as usize;
             let seeds: Vec<u64> = (0..b).map(|_| self.rng.next()).collect();
             let this = &*self;
             let one = |j: usize| {
