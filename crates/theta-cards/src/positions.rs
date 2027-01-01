@@ -5,6 +5,8 @@
 //! theta's own preflop tables ([`seat_names`]: BU, and UTG, UTG+1.. counted from the first seat) and HRC's ([`hrc_names`]). GTO Wizard
 //! counts from the first seat too, but its 6-max UTG is our LJ: such a name is read only with the table's size ([`Position::at_table`]).
 
+use std::fmt;
+
 /// Our names in the order they act before the flop.
 pub const NAMES: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 /// The positions that statistics and opponent models tell apart: EP is every seat before the LJ.
@@ -81,13 +83,29 @@ impl Position {
     }
 }
 
+/// Two players listed in another order than their seats act in after the flop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutOfOrder {
+    acts_first: Position,
+    acts_later: Position,
+    heads_up: bool,
+}
+
+impl fmt::Display for OutOfOrder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let table = if self.heads_up { ", with two dealt in" } else { "" };
+        let [first, later] = [self.acts_first, self.acts_later].map(Position::name);
+        write!(f, "{first} acts before {later} after the flop{table}: list them in that order, each with their own range and stack")
+    }
+}
+
+impl std::error::Error for OutOfOrder {}
+
 /// Refuses players listed in another order than their seats act in after the flop (`dealt_in`: [`Position::after_flop`]).
-pub fn check_order(listed: &[Position], dealt_in: Option<usize>) -> Result<(), String> {
-    let wrong = listed.windows(2).find(|two| two[0].after_flop(dealt_in) > two[1].after_flop(dealt_in));
-    wrong.map_or(Ok(()), |two| {
-        let table = if dealt_in == Some(2) { ", with two dealt in" } else { "" };
-        Err(format!("{} acts before {} after the flop{table}: list them in that order, each with their own range and stack", two[1].name(), two[0].name()))
-    })
+pub fn check_order(listed: &[Position], dealt_in: Option<usize>) -> Result<(), OutOfOrder> {
+    let place = |p: Position| p.after_flop(dealt_in);
+    let wrong = listed.windows(2).find(|two| place(two[0]) > place(two[1]));
+    wrong.map_or(Ok(()), |two| Err(OutOfOrder { acts_first: two[1], acts_later: two[0], heads_up: dealt_in == Some(2) }))
 }
 
 /// A name with the button called as we call it (theta's preflop tables and HRC: BU).
