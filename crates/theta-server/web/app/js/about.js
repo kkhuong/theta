@@ -1,5 +1,5 @@
-// theta app: the About dialog (⋯ menu): the version and what the last update check found, the
-// compatibility mode, the server (address, process, cores, uptime), its memory and the machine's,
+// theta app: the About dialog (⋯ menu): the version and what the last update check found,
+// the server (address, process, cores, uptime), its memory and the machine's,
 // the live solves it keeps, the number of API operations, the theta folder.
 
 import { getOperations, fs } from './api.js';
@@ -30,7 +30,6 @@ export async function openAbout() {
   const rows = [
     ['Version', `${s?.release != null ? `release ${s.release}` : 'unknown'}${s?.version ? ` (${s.version})` : ''}`],
     ['Updates', u ? updateSentence(u) : 'unknown'],
-    ['Compatibility', s?.compat === 'hrc' ? 'HRC mode: HRC\'s own bugs are reproduced (theta-website http --compat hrc)' : s?.compat === 'fixed' ? 'fixed: HRC\'s known bugs are fixed (the default)' : 'unknown'],
     ['Server', `${location.host}${s?.pid ? `, process ${s.pid}` : ''}${s?.cores ? `, ${s.cores} cores` : ''}${s?.started ? `, up ${since(s.started)}` : ''}`],
     ['Memory', s?.memory ? `${gb(s.memory.process)} used by theta-website, ${gb(s.memory.available)} free of ${gb(s.memory.total)}` : '–'],
     ['Live solves', s?.live ? `${s.live.count} of at most ${s.live.max_sessions} (${gb(s.live.bytes)} of ${gb(s.live.max_bytes)}); each kept ${Math.round((s.live.idle_seconds || 0) / 60)} min after its last use, a full tree written every ${Math.round((s.live.autosave_seconds || 0) / 60)} min` : '–'],

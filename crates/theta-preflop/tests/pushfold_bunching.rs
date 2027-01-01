@@ -5,7 +5,6 @@
 
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bunching::Bunching;
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::class_index;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
 
@@ -16,7 +15,7 @@ fn chips(x: f64) -> i64 {
 
 /// `stacks` in big blinds of 100 chips; blinds 100/50 and an ante of `ante` chips from every player.
 fn setup(stacks: &[f64], ante: f64) -> HandSetup {
-    HandSetup::new(stacks.iter().map(|s| chips(s * 100.0)).collect(), chips(100.0), chips(50.0), chips(ante)).with_compat(Compat::Fixed)
+    HandSetup::new(stacks.iter().map(|s| chips(s * 100.0)).collect(), chips(100.0), chips(50.0), chips(ante))
 }
 
 fn solver(setup: HandSetup, bunching: Bunching, iterations: usize) -> Solver {

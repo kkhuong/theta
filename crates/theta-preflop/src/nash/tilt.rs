@@ -41,8 +41,8 @@ pub(super) struct Tilt {
 }
 
 impl Tilt {
-    fn new(single: Arc<Hands>, ranges: Vec<Hands>, compat: Compat) -> Self {
-        let (results, p) = (two_way(compat), prior());
+    fn new(single: Arc<Hands>, ranges: Vec<Hands>) -> Self {
+        let (results, p) = (two_way(), prior());
         let ratio = |with: f64, plain: f64| if plain > EPS { with / plain } else { 1.0 };
         let mut class = Vec::with_capacity(ranges.len());
         let mut share = Vec::with_capacity(ranges.len());
@@ -90,7 +90,7 @@ impl Tilt {
     }
 
     /// The tilt of a decision with `n` actions, onto a tape or from it ([`super::state`]): what it was made from.
-    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize, compat: Compat) -> Result<(), String> {
+    pub(super) fn state(of: &mut Option<Arc<Tilt>>, t: &mut dyn state::Tape, n: usize) -> Result<(), String> {
         let mut there = u64::from(of.is_some());
         t.word(&mut there)?;
         if there == 0 {
@@ -104,7 +104,7 @@ impl Tilt {
         t.floats(&mut single)?;
         ranges.iter_mut().try_for_each(|r| t.floats(r))?;
         if !was {
-            *of = Some(Arc::new(Tilt::new(Arc::new(single), ranges, compat)));
+            *of = Some(Arc::new(Tilt::new(Arc::new(single), ranges)));
         }
         Ok(())
     }
@@ -255,9 +255,8 @@ impl Solver {
                 }
             }
         }
-        let compat = self.setup.compat;
         let done = on_threads(&jobs, |(_, single, ranges)| {
-            Arc::new(Tilt::new(single.clone(), ranges.clone(), compat))
+            Arc::new(Tilt::new(single.clone(), ranges.clone()))
         });
         for ((index, ..), tilt) in jobs.iter().zip(done) {
             let NodeKind::Decision(d) = &mut self.nodes[*index].kind else {

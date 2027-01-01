@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use theta_postflop::kernel::CfrVariant;
 use theta_postflop::multiway::{self, solver::Algorithm};
 use theta_postflop::realize::{self, FlopDevice, FlopFull, FullAsk};
+pub use theta_postflop::realize::SolvedWith;
 use theta_postflop::solver::{BuildOptions, Target};
 
 /// The outputs of one solve. Arrays are base64 little-endian f32 (strategies u16 in 1/65,535), one value per combo the board
@@ -72,20 +73,6 @@ pub struct Decision {
     pub actions: Vec<String>,
     pub strategy: String,
     pub action_ev: String,
-}
-
-/// The settings the solved game says it has (`run` says what was asked for).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SolvedWith {
-    pub rules: String,
-    pub algorithm: String,
-    pub averaging: u32,
-    pub storage: String,
-    pub rounding: String,
-    /// Suits left out of the tree as twins of others; river cards solved once for several.
-    pub suits_reduced: bool,
-    pub rivers_merged: bool,
-    pub bunching: String,
 }
 
 /// What the solve gave: the outputs, the device that solved and why the GPU refused when asked for.
@@ -153,15 +140,9 @@ fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
         players,
         decisions,
         solved_with: SolvedWith {
-            rules: theta_runtime::compat::name().into(),
             // The averaging weight has a field of its own.
             algorithm: if ["dcfr-g3", "dcfr-g4", "dcfrg3", "dcfrg4"].contains(&w.algorithm.as_str()) { "dcfr".into() } else { w.algorithm.clone() },
-            averaging: w.averaging,
-            storage: w.storage.clone(),
-            rounding: w.rounding.clone(),
-            suits_reduced: w.suits_reduced,
-            rivers_merged: w.rivers_merged,
-            bunching: w.bunching.clone(),
+            ..w.clone()
         },
         exploitability_pct: f.exploitability * pct,
         curve: f.curve.iter().map(|&(i, e)| (i, e * pct)).collect(),
@@ -190,7 +171,6 @@ pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Optio
     let r = &s.run;
     let gpu = device == "gpu";
     let same = [
-        ("rules (THETA_COMPAT changes them)", s.inputs.rules(), got.rules.as_str()),
         ("algorithm", &r.algorithm, &got.algorithm),
         ("bunching", &v.bunching, &got.bunching),
         ("storage", if gpu { &got.storage } else { &r.storage }, &got.storage),

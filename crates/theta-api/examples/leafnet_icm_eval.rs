@@ -43,7 +43,7 @@ fn main() {
     let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
     let want = truth_settings(n_flops, spr_max, &settings);
     let legacy_ok = envf("LEAFNET_LEGACY_TRUTH", 0.0) > 0.0;
-    let strength = equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
+    let strength = equity_vs(&vec![1.0; NUM_CLASSES]);
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
     let flop_set = flops(n_flops);
@@ -131,16 +131,16 @@ fn main() {
         let features = f64s(&line["icm"]["features"]);
         let preds = [
             vec![vec![0.0; NUM_CLASSES]; 2],
-            chip.predict(&spot, theta_preflop::compat::mode()).delta,
+            chip.predict(&spot).delta,
             match &icm_net {
-                Some(net) => net.predict_icm(&spot, [features[0], features[1]], theta_preflop::compat::mode()).delta,
+                Some(net) => net.predict_icm(&spot, [features[0], features[1]]).delta,
                 None => vec![vec![f64::NAN; NUM_CLASSES]; 2],
             },
             match &tour_net {
                 Some(net) => {
                     let b = f64s(&line["icm"]["behind"]);
                     let tf = tournament_features_icm(pot, [b[0], b[1]], &f64s(&line["icm"]["others"]), &f64s(&line["icm"]["payouts"]));
-                    net.predict_tour(&spot, tf, theta_preflop::compat::mode()).delta
+                    net.predict_tour(&spot, tf).delta
                 }
                 None => vec![vec![f64::NAN; NUM_CLASSES]; 2],
             },

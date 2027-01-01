@@ -19,7 +19,6 @@ fn rfi_raise(out: &Value) -> f64 {
 #[test]
 fn the_solve_cache_knows_the_models_on_seats() {
     let td = TempDir::new("audit-models-cache");
-    std::env::remove_var("THETA_COMPAT");
     std::env::set_var("THETA_CACHE", "on");
     std::env::set_var("THETA_CACHE_DIR", td.file("cache"));
     let (first_dir, second_dir) = (td.file("models"), td.file("models2"));

@@ -14,12 +14,7 @@ fn same(what: &str, ours: &Value, by_hand: &Value) {
     let (a, b) = (ours.as_object().unwrap(), by_hand.as_object().unwrap());
     assert_eq!(a.keys().collect::<std::collections::BTreeSet<_>>(), b.keys().collect(), "{what}");
     for (k, v) in b {
-        // (The rules are the process's, and another test of this crate sets them while this one runs: either, by name.)
-        if k == "rules" {
-            assert!(a[k] == "hrc" || a[k] == "fixed", "{what}: {}", a[k]);
-        } else {
-            assert_eq!(&a[k], v, "{what}: {k}");
-        }
+        assert_eq!(&a[k], v, "{what}: {k}");
     }
     // And a file gives it back, through its text.
     let back = Inputs::parse(&serde_json::from_str(&ours.to_string()).unwrap()).unwrap();
@@ -33,7 +28,7 @@ fn a_call_that_says_nothing_more_is_filled_in_as_written_here() {
     let none = json!({"bet": [], "raise": [], "allin": false});
     let everywhere = json!([none, none, none]);
     same("nothing more", &list(&v), &json!({
-        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": null,
+        "version": 1, "poker_game": "holdem", "betting": "no_limit",
         "small_blind": 0.5, "big_blind": 1.0, "blinds_given": false, "ante": 0.0, "ante_type": null,
         "tree": {"board": "Kh9h5d2d3c", "pot": 12.0, "stacks": [20.0, 35.0, 60.0], "bets": [everywhere, everywhere, everywhere], "bets_and_raises_per_street": 4, "allin_threshold": 0.0,
             "chip_unit": 1.0, "caps": {"max_bet": null, "max_bet_total": null, "max_raises": null, "bet_increment": null, "min_bet": null}, "sits_out": [false, false, false], "parts_of_a_chip": 100},
@@ -54,7 +49,7 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_3way": 1, "bounty": {"type": "knockout", "amount": 7}, "next_level": {"at_depth": 1, "big_blind": 6, "small_blind": 2, "ante": 4}},
         "bunching": {"folded": [{"seat": "HJ", "range": "AA:0.5"}], "method": "marginal", "counting": {"groups": 1}}});
     let by_hand = json!({
-        "version": 1, "poker_game": "holdem", "betting": "no_limit", "rules": null,
+        "version": 1, "poker_game": "holdem", "betting": "no_limit",
         "small_blind": 1.5, "big_blind": 3.0, "blinds_given": true, "ante": 2.0, "ante_type": "big_blind_blind_first",
         "tree": {"board": "Kh9h5d2d", "pot": 30.5, "stacks": [20.0, 35.0, 60.0], "bets": [menus, menus, [own, own, own]], "bets_and_raises_per_street": 2, "allin_threshold": 0.3,
             "chip_unit": 0.25, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises": 1, "bet_increment": 0.5, "min_bet": 3.5}, "sits_out": [false, true, false], "parts_of_a_chip": 100},
@@ -70,12 +65,6 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         changed.iter().for_each(|(at, x)| *by_hand.pointer_mut(at).unwrap() = x.clone());
         let ours = list(&v);
-        // (A third of a chip: in hundredths by HRC's rules, in millionths by the fixed ones.)
-        if more.to_string().contains("3.33") {
-            let parts = &ours["tree"]["parts_of_a_chip"];
-            assert!(*parts == 100 || *parts == 1_000_000, "{parts}");
-            by_hand["tree"]["parts_of_a_chip"] = parts.clone();
-        }
         same(&more.to_string(), &ours, &by_hand);
     };
     let bounties = json!({"type": "progressive", "bounties": [1, 2, 3, 4], "factor": 0.25});
@@ -89,15 +78,6 @@ fn a_call_that_says_everything_is_written_down_as_it_was_said() {
         more[key] = rake;
         with(more, &[("/payoffs", Value::Null), ("/rake", json!({"fraction": 0.05, "cap": third, "on_folds": true}))]);
     }
-}
-
-/// The rules a file's prizes were worked out by are known where there are prizes.
-#[test]
-fn only_prizes_have_rules() {
-    let of = |more: Value| Inputs::of_call(&call(more)).unwrap();
-    assert_eq!(of(json!({})).rules_of_payoffs(), None);
-    let icm = of(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}}));
-    assert_eq!(icm.rules_of_payoffs(), Some(icm.rules()));
 }
 
 /// What a call may say at the very edge, and what it is refused for just past it.

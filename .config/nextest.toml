@@ -1,5 +1,5 @@
 # cargo-nextest settings (https://nexte.st). Each test runs in its own process, so process-wide settings
-# (HRC mode, tuning overrides) cannot leak between tests.
+# (tuning overrides) cannot leak between tests.
 #
 #   cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast
 #   cargo test --profile fast-test --doc --workspace          (doctests: nextest does not run them)

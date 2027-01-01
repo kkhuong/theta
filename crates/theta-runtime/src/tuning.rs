@@ -120,7 +120,6 @@ pub const EXCLUDED: &[(&str, &str)] = &[
     ("bunching method", "exact, separable and marginal bunching are different models"),
     ("16-bit storage, save precision", "16-bit regrets and strategies change the numbers (kernel_2026-12-14: exploitability 0.344 vs 0.282 % pot)"),
     ("abstraction (buckets)", "a coarser card abstraction is a different game"),
-    ("THETA_COMPAT", "HRC's quirks or the fixed behaviour"),
     ("isomorphic", "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"),
     ("memory_mb", "a resource limit, not a speed: it decides what may run"),
     ("solve cache", "on unless THETA_CACHE=off; a cache hit is not a speed option to measure"),

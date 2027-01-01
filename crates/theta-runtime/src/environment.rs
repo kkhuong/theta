@@ -10,7 +10,6 @@
 use crate::err;
 use crate::error::{Context, Error};
 use crate::choice::Choice;
-use crate::compat::Compat;
 use crate::device::Wanted;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
@@ -352,8 +351,7 @@ table! {
     ICM: Way = word(), Measuring, Once, "`batched`", "`classic`: the ICM as first written (the same numbers, slower)";
     ENDS: Way = word(), Measuring, Once, "`batched`", "`classic`: every end of a hand valued by itself (the same numbers, slower)";
     FGS: Way = word(), Measuring, Each, "`batched`", "`classic`: Future Game Simulation as first written (the same numbers, slower)";
-    // The rules, and settings that change an answer's last digits.
-    COMPAT: Compat = word(), User, Each, "`fixed`", "`hrc`: HRC's bugs are reproduced, to compare with it; the first use decides for the process";
+    // Settings that change an answer's last digits.
     DEICM_WINDOW: DeicmWindow = word(), Measuring, Once, "`cut`", "`paper`: DE-ICM integrates over the paper's whole window";
     STOCHASTIC_ROUNDING: Rounding = word(), Measuring, Once, "`strategy`", "what rounds by chance in a 2-way solve at 16 bits: nothing, the strategy sums, or everything";
     MULTIWAY_STOCHASTIC: bool = SWITCH, Measuring, Once, "on", "`off`: a multiway solve at 16 bits rounds to the nearest";
@@ -526,7 +524,6 @@ mod tests {
         assert_eq!(CACHE_MB.read(" 12 "), Ok(Some(12)));
         assert_eq!(MEMORY_MB.read("41.5"), Ok(Some(41.5)));
         assert_eq!(GPU_TIERS.read("3, 4"), Ok(Some((3, 4))));
-        assert_eq!(COMPAT.read("HRC"), Ok(Some(Compat::Hrc)));
         assert_eq!(DEVICE.read("gpu_only"), Ok(Some(Wanted::GpuOnly)));
         assert_eq!(STOCHASTIC_ROUNDING.read("off"), Ok(Some(Rounding::Nearest)));
         assert_eq!(EXACT_DITHER.read(" exact "), Ok(Some(true)));
@@ -542,7 +539,6 @@ mod tests {
             (DATAGEN_USD_PER_HOUR.read("101").map(|_| ()), "from 0 to 100"),
             (GPU_TIERS.read("3").map(|_| ()), "two whole numbers"),
             (DEVICE.read("gpuonly").map(|_| ()), "gpu_only"),
-            (COMPAT.read("hcr").map(|_| ()), "hrc"),
             (GPU_KERNEL.read("vulkan").map(|_| ()), "metal or cubecl"),
         ] {
             assert!(e.as_ref().is_err_and(|e| e.to_string().starts_with("THETA_") && e.to_string().contains(says)), "{e:?}: {says}");

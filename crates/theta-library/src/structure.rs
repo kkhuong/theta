@@ -173,10 +173,20 @@ impl TournamentStructure {
         Gson::Obj(o)
     }
 
-    /// The name HRC shows (`getName`): the stored one through [`sanitize_name`]
-    /// ([`shown_name`] in fixed mode). `None` where HRC fails on a structure without a name.
+    /// The name shown (`getName`, [`shown_name`]). `None` where HRC fails on a structure without a name.
     pub fn name(&self) -> Option<String> {
         self.raw_name.as_deref().map(shown_name)
+    }
+
+    /// The structure as a library files it (HRC's copy constructor): stored under the name it is shown by.
+    pub fn filed(&self) -> Result<Self, String> {
+        let name = self
+            .name()
+            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
+        Ok(TournamentStructure {
+            raw_name: Some(name),
+            ..self.clone()
+        })
     }
 
     pub fn set_name(&mut self, name: &str) {
@@ -254,49 +264,19 @@ pub fn simplify_prizes(prizes: &mut BTreeMap<i32, f64>) {
     });
 }
 
-/// `sanitizeName`: currency signs become letters. HRC then means to drop
-/// every character that is not a letter, digit or one of `_+- ()[]&%;:`, but
-/// its pattern has a stray `]`, so only such a character directly followed by
-/// one or more `]` is dropped, together with them. Reproduced in HRC mode
-/// ([`theta_preflop::compat`]); fixed, every character outside the set is dropped.
+/// `sanitizeName`, for a name that is set: currency signs become letters, and every character
+/// that is not a letter, digit or one of `_+- ()[]&%;:` is dropped.
 pub fn sanitize_name(name: &str) -> String {
-    let s = name
-        .replace('$', "USD")
-        .replace('€', "EUR")
-        .replace('£', "GBP");
     let allowed = |c: char| c.is_ascii_alphanumeric() || "_+- ()[]&%;:".contains(c);
-    if !theta_preflop::compat::hrc() {
-        return s.chars().filter(|&c| allowed(c)).collect();
-    }
-    let chars: Vec<char> = s.chars().collect();
-    let mut out = String::with_capacity(s.len());
-    let mut i = 0;
-    while i < chars.len() {
-        if !allowed(chars[i]) && chars.get(i + 1) == Some(&']') {
-            i += 1;
-            while chars.get(i) == Some(&']') {
-                i += 1;
-            }
-        } else {
-            out.push(chars[i]);
-            i += 1;
-        }
-    }
-    out
+    shown_name(name).chars().filter(|&c| allowed(c)).collect()
 }
 
-/// A stored name as it is shown. HRC passes it through [`sanitize_name`] again, which with
-/// HRC's slip changes almost nothing. Fixed, names are cleaned when they are set, and a stored
-/// name is shown with only the currency signs spelled out: HRC's own structures have names
-/// such as `60/40` that the full cleaning would turn into `6040`.
+/// A stored name as it is shown, with only the currency signs spelled out: HRC's own structures
+/// have names such as `60/40` that [`sanitize_name`] would turn into `6040`.
 pub fn shown_name(name: &str) -> String {
-    if theta_preflop::compat::hrc() {
-        sanitize_name(name)
-    } else {
-        name.replace('$', "USD")
-            .replace('€', "EUR")
-            .replace('£', "GBP")
-    }
+    name.replace('$', "USD")
+        .replace('€', "EUR")
+        .replace('£', "GBP")
 }
 
 /// The structure being edited (`oP`): what HRC's structure dialog holds and
@@ -477,8 +457,6 @@ impl StructureEditor {
             Some(BountyType::None) => String::new(),
             Some(BountyType::Ko) => match self.raw_bounty {
                 Some(b) => format!("\n\t{}$ bounty (KO)", fixed(b, 2, false)),
-                // "%.2f" of null: Java prints "null" cut to the precision (HRC mode).
-                None if theta_preflop::compat::hrc() => "\n\tnu$ bounty (KO)".to_string(),
                 None => "\n\tKO, bounty not set".to_string(),
             },
             Some(BountyType::Pko) => {
@@ -551,7 +529,7 @@ impl StructureFolder {
         }
     }
 
-    /// `getName`: through [`sanitize_name`] ([`shown_name`] in fixed mode).
+    /// `getName`: through [`shown_name`].
     pub fn name(&self) -> Option<String> {
         self.raw_name.as_deref().map(shown_name)
     }
@@ -894,7 +872,7 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(sanitize_name("$10 <b> a.]]b"), "USD10 <b> ab");
+        assert_eq!(sanitize_name("$10 <b> a.]]b"), "USD10 b a]]b");
         assert_eq!(
             name_parts(" MTT / a /Sunday\\180 Man/"),
             vec!["MTT", "Sunday", "180 Man"]

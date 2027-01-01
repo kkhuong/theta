@@ -6,7 +6,6 @@ use theta_preflop::grain::Grain;
 use theta_runtime::tempdir::TempDir;
 
 fn call(op: &str, args: &Value) -> Value {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut args = args.clone();
     if ["nash", "postflop_solve", "postflop_solve_multiway"].contains(&op) {
         args["cache"] = json!(false);

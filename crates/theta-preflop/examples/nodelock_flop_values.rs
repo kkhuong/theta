@@ -18,7 +18,7 @@
 //! every decision reached in 1 % of the deals or more. Env ROUND_DEALS (5,000,000), FINAL_DEALS (20,000,000).
 
 use std::sync::Arc;
-use theta_preflop::betting::{format_path, ActionKind, AnteType, Compat, HandSetup};
+use theta_preflop::betting::{format_path, ActionKind, AnteType, HandSetup};
 use theta_preflop::hands::{combos, NUM_CLASSES};
 use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -35,7 +35,7 @@ fn part(r: &[f64]) -> f64 {
 }
 
 fn range(text: &str) -> Vec<f64> {
-    let v: Vec<f64> = parse_range(text, Compat::Fixed).unwrap_or_else(|| panic!("range {text}")).iter().map(|&x| f64::from(x)).collect();
+    let v: Vec<f64> = parse_range(text).unwrap_or_else(|| panic!("range {text}")).iter().map(|&x| f64::from(x)).collect();
     eprintln!("range {text}: {:.1} % of hands", 100.0 * part(&v));
     v
 }
@@ -101,7 +101,7 @@ fn nodelock(s: &mut McSolver, case: &str) {
 fn forget(s: &mut McSolver, regrets: bool) {
     for node in &mut s.nodes {
         if let NodeKind::Decision(d) = &mut node.kind {
-            d.reset(regrets, Compat::Fixed);
+            d.reset(regrets);
         }
     }
 }
