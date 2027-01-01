@@ -69,11 +69,12 @@ export default async function (t) {
   press($$('.sm-cell').find((b) => b.dataset.cls === 'AA' && !b.disabled) || $$('.sm-cell').find((b) => !b.disabled));
   press($$('.sm-p-insights button').find((b) => b.textContent === 'Fold'));
   const cls = () => $$('.sm-cell').find((b) => b.classList.contains('sm-sel'))?.dataset.cls;
-  const bestTile = () => $$('.sm-fold-tile').find((x) => /Best action/.test(x.textContent))?.querySelector('b')?.textContent;
+  const bestTile = () => text('.sm-fold-facts').match(/Best action\s*(.*?)\s*Fold, call/)?.[1];
   check('Fold view: a best action', await until(() => bestTile() && bestTile() !== '–', 20000), text('.sm-p-insights').slice(0, 200));
   const facing = await fetch(`${t.SERVER}api/postflop_exploit`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: JSON.parse(localStorage.getItem('theta.postflop.handle')), line: 'r:0:b5', hands: false }) }).then((r) => r.json());
   const shortOf = { f: 'Fold', c: 'Call' };
-  const wanted = (facing.result ?? facing).grid?.[cls()]?.best_actions?.map((x) => shortOf[x] ?? 'All-in').join(' or ');
+  const order = ['All-in', 'Call', 'Fold'];
+  const wanted = (facing.result ?? facing).grid?.[cls()]?.best_actions?.map((x) => shortOf[x] ?? 'All-in').sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(', ');
   check('Fold view: it is the server\'s, of all actions', bestTile() === wanted, `${cls()}: ${bestTile()}, not ${wanted}`);
   key('1', {}, document.body);
   check('key 1 plays the first action', await until(() => /HAND OVER|BB/.test(text('.sm-strip .sm-cur')) || $$('.sm-strip .sm-seat').length >= 3, 10000), text('.sm-strip').slice(-120));

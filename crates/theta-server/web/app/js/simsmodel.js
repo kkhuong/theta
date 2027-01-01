@@ -17,6 +17,7 @@
 //   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
 //   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
+import { plain, signOf } from './gridnumber.js';
 import { SOLVER } from './defaults.js';
 import { decorate, inkOn } from './actions.js';
 import { boardCards } from './boardtext.js';
@@ -120,13 +121,13 @@ export const chipsABlind = (spot) => { const x = Number(spot?.big_blind); return
 export function bb(x, unit = unitSuffix()) {
   if (x == null || !Number.isFinite(x)) return '–';
   const a = Math.abs(x);
-  return `${x < 0 ? '−' : ''}${trim(a, a > 0 && a < 1 ? 3 : 2)}${unit}`;
+  const decimals = a > 0 && a < 1 ? 3 : 2;
+  return `${signOf(x, decimals)}${trim(a, decimals)}${unit}`;
 }
 /** An EV with its sign: +1.37bb, −0.27bb, 0bb. @param {Num} x @param {number} [d] */
 export function signed(x, d = 2) {
   if (x == null || !Number.isFinite(x)) return '–';
-  const r = Math.round(x * 10 ** d) / 10 ** d;
-  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(d)}${unitSuffix()}`;
+  return `${plain(x, d, true)}${unitSuffix()}`;
 }
 /** A frequency 0..1 as the strip and the panels write it: "43.5%", "<0.1%", "0%". @param {Num} f @param {number} [d] */
 export function pct(f, d = 1) {
@@ -373,7 +374,7 @@ export function cellView(cell, actions, opts = {}) {
     : [];
   const fill = opts.height === 'range' ? Math.max(6, Math.min(100, (cell.share ?? 1) * 100)) : 100;
   const v = opts.view;
-  const num = v === 'ev' ? (cell.ev == null ? '' : (Math.round(cell.ev * 100) / 100).toFixed(2).replace('-', '−').replace(/^−0\.00$/, '0.00'))
+  const num = v === 'ev' ? (cell.ev == null ? '' : plain(cell.ev, 2))
     : v === 'equity' ? (cell.equity == null ? '' : (cell.equity * 100).toFixed(1))
       : v === 'eqr' ? (cell.eqr == null || !((cell.equity ?? 0) > 0) ? '' : (cell.eqr * 100).toFixed(0))
         : '';

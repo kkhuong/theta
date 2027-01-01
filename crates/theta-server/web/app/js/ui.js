@@ -1,6 +1,7 @@
 // theta app: small DOM helpers, number formats, toasts, a dialog, jobs with progress.
 // Plain ES module, no dependencies outside web/.
 
+import { signOf } from './gridnumber.js';
 import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
 import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
@@ -141,7 +142,7 @@ export const fmt = {
   /** A frequency with one decimal, for tables. @type {(x: Num) => string} */
   pct1: (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`),
   /** @type {(x: Num, d?: number) => string} */
-  signed: (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${numberFormat(d).format(Math.abs(x))}`),
+  signed: (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : `${signOf(x, d, true)}${numberFormat(d).format(Math.abs(x))}`),
   /** @type {(x: Num) => string} */
   combos: (x) => (x == null || !Number.isFinite(x) ? '–' : x >= 100 || Math.abs(x - Math.round(x)) < 0.05 ? numberFormat(0).format(x) : numberFormat(1).format(x)),
   /** @type {(x: Num) => string} */

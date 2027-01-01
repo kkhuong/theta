@@ -309,7 +309,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     const odds = chips ? potOdds(n.pot, n.toCall) : null;
     const need = eqrNeeded(odds, cell?.equity);
     const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
-    const best = (bestTokens || []).map((token) => n.actions.find((a) => a.token === token)).filter(Boolean);
+    const best = n.actions.filter((a) => bestTokens?.includes(a.token)); // (The most aggressive first, as everywhere.)
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
     const num = (x) => (x == null ? '–' : bare(diff(x)));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
@@ -318,9 +318,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
       tile('Call − Fold', v ? diff(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
       tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
       tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
-      tile('Best action', best.map((a) => a.short).join(' or ') || '–', best.length ? `The highest EV of all actions with ${cls}: ${best.map((a) => a.label).join(' or ')}${best.length > 1 ? ' (as good as each other)' : ''}` : ''),
       tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold'));
     const facts = v ? h('div', { class: 'sm-fold-facts' },
+      kvRow('Best action', best.map((a) => a.short).join(', ') || '–', `The highest EV of all actions with ${cls}: ${best.map((a) => a.label).join(', ')}${best.length > 1 ? ' (as good as each other)' : ''}`),
       kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
       kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
       kvRow('EV Fold', evOf(fold) != null ? diff(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? diff(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);

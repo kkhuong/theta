@@ -140,4 +140,7 @@ eq('and in big blinds', [M.bb(25), M.bare(M.bb(25))], ['25bb', '25']);
 const over = (token, after = {}) => M.endText([{ node: { type: 'decision', actor: 'BB', actorKey: 'oop', pot: 10, toCall: 4, behind: { oop: 3, ip: 9 }, stacks: [['BB', 3], ['BTN', 9]], actions: [{ token: 'f', kind: 'fold' }, { token: 'c', kind: 'call' }, { token: 'a', kind: 'allin' }, { token: 'x', kind: 'check' }] }, token }, { node: { type: 'end', ...after }, token: null }], 1);
 eq('the end of a line', [over('f'), over('c'), over('a'), over('x'), over('c', { text: 'BTN wins 3bb' })], ['BTN wins 6bb', 'Showdown for 13bb', 'Showdown for 13bb', 'Showdown for 10bb', 'BTN wins 3bb']);
 
+// What reads as 0 has no sign.
+eq('no minus zero', [M.bb(-0.0001), M.signed(-0.001), M.signed(0.004), M.bb(-0.5), M.signed(-0.27)], ['0bb', '0.00bb', '0.00bb', '−0.5bb', '−0.27bb']);
+
 process.stdout.write(JSON.stringify({ checks }));

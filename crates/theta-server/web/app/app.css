@@ -2010,7 +2010,8 @@ dd.im-v-mistake { color: var(--danger); }
 .sr-lh { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 8px; font-size: 11px; color: #595959; }
 .sr-lh b { font-size: 13px; color: #00175A; }
 .sr-step { display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; border: 1px solid #E2E2E2; border-radius: 10px; background: #FAFBFD; text-align: left; cursor: pointer; }
-.sr-step:hover { border-color: #006FCF; }
+.sr-step:hover:enabled { border-color: #006FCF; }
+.sr-step:disabled { cursor: default; color: inherit; }
 .sr-step-h { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: #595959; }
 .sr-step-c { display: inline-flex; gap: 2px; }
 .sr-step-t { font-size: 11.5px; color: #3D3D3D; }
@@ -2595,7 +2596,7 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-item.here { background: var(--accent-weak); }
 .nl-item-t { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .nl-apply { width: 100%; height: 42px; font-size: 15px; margin-bottom: 8px; justify-content: center; }
-.sm-fold-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.sm-fold-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
 .sm-fold-tile { display: flex; flex-direction: column; padding: 4px 6px; border: 1px solid #E4E4E4; border-radius: 4px; }
 .sm-fold-tile b { font-size: 15px; font-variant-numeric: tabular-nums; }
 .sm-fold-tile span { font-size: 11px; color: #595959; }

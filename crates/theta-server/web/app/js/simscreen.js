@@ -36,10 +36,10 @@
 
 import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
 import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds, endText } from './simsmodel.js';
-import { fitNumbersIn } from './gridnumber.js';
+import { fitNumbersIn, plain } from './gridnumber.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
-export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}${unitSuffix()}`);
+export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${plain(x, 2)}${unitSuffix()}`);
 /** EVs of a spot in another unit than big blinds: prizes have none ("12.40"). */
 export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => (x == null || !Number.isFinite(x) ? '–' : unit === '$' ? bare(ev2(x)).replace(/^(−?)/, (sign) => `${sign}$`) : `${bare(ev2(x))}${unit}`));
 export const pc1 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`);
@@ -502,7 +502,7 @@ export function handPanel(c, { evLabel = 'EV', evTip = null, ev = ev2, equity = 
               const f = x.strategy[a.index] || 0;
               const e = x.actionEv[a.index];
               return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 120 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency${e == null ? '' : `, EV ${ev(e)}`}` },
-                h('span', null, pct(f, 0)), actionEv ? h('span', { class: f > 0 && e === bestX ? 'sm-best' : '', 'data-fit': e }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)) : null);
+                h('span', null, pct(f, 0)), actionEv ? h('span', { class: f > 0 && e === bestX ? 'sm-best' : '', 'data-fit': e }, e == null ? '–' : plain(e, 2)) : null);
             })];
         }))) : null);
 }

@@ -15,6 +15,7 @@
 //   fromStreetCards(kind, first, reply, ctx)  two answers of postflop_turn_cards or postflop_river_cards: OOP first, IP after the check
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
+import { plain } from './gridnumber.js';
 import { unitOf } from './answerunit.js';
 import { bb, orderActions, stopLabel, unitSuffix } from './simsmodel.js';
 import { boardCards } from './boardtext.js';
@@ -286,7 +287,7 @@ export function groupRowsOf(doc, rows) {
 export function metricText(v, metric, model = 'chip', unit = unitSuffix()) {
   if (v == null || !Number.isFinite(v)) return '–';
   // Under a payout model an EV is prize money, which has no unit here.
-  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : unit}`;
+  if (metric === 'ev') return `${plain(v, 2)}${model === 'icm' ? '' : unit}`;
   return `${(v * 100).toFixed(1)}%`;
 }
 /** A frequency in a mix bar: whole percent, "<1%" under one. */
