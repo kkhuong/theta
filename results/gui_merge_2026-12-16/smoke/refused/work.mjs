@@ -44,6 +44,8 @@ export function watchWork({ w, sleep }) {
     watchFrom() { asked = []; },
     /** The operations that were asked since with the good number of a field in them. */
     carriers: () => new Set(asked.filter(({ body }) => numbersIn(body).some((number) => digitsOf(number) === DIGITS)).map(operationOf)),
+    /** Every operation that was asked since beside a refused field; lists of files and of what runs are none, nor is the reading of a range's text. */
+    askedBeside: () => asked.filter((one) => one.beside && /^POST .*\/api\/(?!fs\/|library|model_list|report_queue|gtow_range$)/.test(one.line) && !ABOUT_A_LIST.test(one.body)).map((one) => `${operationOf(one)} ${one.body.slice(0, 160)}`),
     /** What was asked since of these operations beside a refused field, whatever stood in it. @param {Set<string>} operations */
     askedOf: (operations) => asked.filter((one) => one.beside && operations.has(operationOf(one)) && !ABOUT_A_LIST.test(one.body)).map((one) => `${operationOf(one)}${one.during ? ` (${one.during})` : ''} ${one.body.slice(0, 160)}`),
     /** Whether anything was asked that reads, and is no list of files. */

@@ -11,7 +11,7 @@ const MOST_OPTIONS = 12;
 const MENUS_BEHIND = 2;
 
 /** @param {any} t what harness.mjs gives @param {ReturnType<import('./screen.mjs').screenOf>} screen @param {ReturnType<import('./work.mjs').watchWork>} work @param {{ lookAtFields: (where: string) => Promise<Array<[string, number]>>, takesAGoodOne: (key: [string, number], was: string) => boolean }} fieldsTest @param {any} found @param {(name: string) => boolean} mine the buttons and keys of this part */
-export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, screen, work, { lookAtFields, takesAGoodOne }, found, mine) {
+export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, untaken, w, input }, screen, work, { lookAtFields, takesAGoodOne }, found, mine) {
   const { label, kindOf, buttons, views, press, fields, keyOf, at, typedIn, page, shown, isOn } = screen;
   const closeAbove = (below) => { for (const d of $$('dialog')) if (d !== below) { d.close(); d.remove(); } };
   const closeAll = () => { closeDialogs(); for (const d of $$('dialog')) d.remove(); };
@@ -48,10 +48,12 @@ export function buttonsOf({ $$, text, dialog, closeDialogs, sleep, w, input }, s
     work.watchFrom();
     const other = fields().find((x) => x !== at(key) && !screen.isMarked(x));
     if (other) input(other, typedIn(other));
-    const [page, started] = [location.hash, await pressAndSee(name)];
+    const [page, told] = [location.hash, untaken.length];
+    const started = await pressAndSee(name);
     // (A button that takes the form to another page: what is solved there may go by the number that was refused here.)
     if (location.hash !== page) await work.startedBy(() => buttons().find((b) => b.matches('.primary'))?.click());
-    const asked = [...started, ...work.askedWith(DIGITS)];
+    const asked = [...started, ...(starters.has(name) ? work.askedBeside() : work.askedWith(DIGITS))];
+    if (untaken.length > told && !$$('.toast-refusal, .err, .pl-problem').some((x) => shown(x) && text(x))) found.silent.add(`${where}, ${name} beside ${key[0]}: ${untaken.at(-1)}`);
     if (asked.length) found.sent.add(`${where}, ${name} beside ${key[0]}: ${asked[0]}`);
     closeAbove(below);
     await nothingLate(`${where}, ${name} beside ${key[0]}`, () => at(key) && input(at(key), was));

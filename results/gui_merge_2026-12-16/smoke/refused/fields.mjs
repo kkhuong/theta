@@ -9,7 +9,7 @@ const OTHER_GOOD_NUMBERS = ['10', '2', '50', '0.5', '200', '1000'];
 const ASKED_BY_THEN = 600;
 
 /** @param {any} t what harness.mjs gives @param {ReturnType<import('./screen.mjs').screenOf>} screen @param {ReturnType<import('./work.mjs').watchWork>} work @param {any} found what the run found @param {(id: string) => boolean} mine the fields of this part */
-export function fieldsOf({ input }, screen, work, found, mine) {
+export function fieldsOf({ $$, input, text, untaken, w }, screen, work, found, mine) {
   const { at, typedIn, isMarked, isNumber } = screen;
   const wrongFor = (field) => (isNumber(field) ? NO_NUMBER : NO_TEXT);
 
@@ -22,7 +22,9 @@ export function fieldsOf({ input }, screen, work, found, mine) {
       return { what: `${to[1]}: ${to[0]}`, there: () => choiceAt(to)?.click(), back: () => now && choiceAt(now)?.click(), insteadOf: c.closest('[role=radiogroup]')?.dataset.insteadOf };
     });
     const byMenu = screen.menus().filter((menu) => menu.others.length).map(({ name, now, others: [other], set }) => ({ what: `${name}: ${other}`, there: () => set(other), back: () => set(now) }));
-    return [...bySwitch, ...byMenu];
+    // (A row more: "Add rule", "Add player".)
+    const byAdding = screen.buttons().filter((b) => /^Add (?!to )/.test(label(b))).map(label).map((name) => ({ what: name, there: () => screen.press(name)?.click(), back: () => {} }));
+    return [...bySwitch, ...byMenu, ...byAdding];
   }
 
   /** Whether a good number is taken by the number field at `key`; the first that is stays in it. */
@@ -75,6 +77,12 @@ export function fieldsOf({ input }, screen, work, found, mine) {
       // (A name, a path or a search takes any text: no field of this test.)
       if (!number && !says) { found.others.add(id); if (at(key)) input(at(key), was); continue; }
       found.fields.add(id);
+      if (number && says) {
+        const told = untaken.length;
+        at(key).dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await work.quiet();
+        if (untaken.length > told && !$$('.toast-refusal').some(text)) found.silent.add(`${id}, Enter: ${untaken.at(-1)}`);
+      }
       if (says) refused.set(id, { key, was });
       else found.lost.add(`${id}: "${NO_NUMBER}" became ${at(key) ? typedIn(at(key)) : 'nothing'}`);
     }

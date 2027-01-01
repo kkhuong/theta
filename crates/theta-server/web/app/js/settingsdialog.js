@@ -12,7 +12,7 @@ import { run } from './api.js';
 import { settings, stopRule } from './settings.js';
 import { STOP_RULE_HELP, STOP_RULES } from './stoprule.js';
 import { h, clear, field, num, text, select, segmented, button, dialog, toast, showProblem } from './ui.js';
-import { readable } from './refusals.js';
+import { atEveryEdit, numberOf, readable } from './refusals.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
 import { tuneSection } from './tunesection.js';
@@ -56,21 +56,21 @@ function fgsSection(saves) {
     return [...rules.map((r) => `${r.min},${r.max},${r.depth}`), `2,10,${Number(fallback.value) || 0}`].join(';');
   };
   function draw() {
-    clear(body);
-    rules.forEach((rule, i) => {
+    const rows = rules.map((rule, i) => {
       const cell = (key, min, max, label) => {
-        const el = num(rule[key], { min, max, step: 1, label: `${label} of rule ${i + 1}`, width: '64px' });
-        el.addEventListener('input', () => { rule[key] = Number(el.value); describe(); });
+        const el = num(rule[key], { min, max, step: 1, label: `${label} of rule ${i + 1}`, width: '64px', key: `${key} of ${numberOf(rule)}`, onInput: (v) => { rule[key] = v ?? 0; } });
+        atEveryEdit([el], describe);
         return h('td', null, el);
       };
       const move = (by) => { rules.splice(i + by, 0, rules.splice(i, 1)[0]); draw(); };
-      body.append(h('tr', null, cell('min', 2, 10, 'Fewest players'), cell('max', 2, 10, 'Most players'), cell('depth', 0, 20, 'Depth'),
+      return h('tr', null, cell('min', 2, 10, 'Fewest players'), cell('max', 2, 10, 'Most players'), cell('depth', 0, 20, 'Depth'),
         h('td', null, h('span', { class: 'row', style: { gap: '2px' } },
           button('↑', () => move(-1), { kind: 'ghost sm', title: `Move rule ${i + 1} up`, disabled: i === 0 }),
           button('↓', () => move(1), { kind: 'ghost sm', title: `Move rule ${i + 1} down`, disabled: i === rules.length - 1 }),
-          button('Remove', () => { rules.splice(i, 1); draw(); }, { kind: 'ghost sm', title: `Remove rule ${i + 1}` })))));
+          button('Remove', () => { rules.splice(i, 1); draw(); }, { kind: 'ghost sm', title: `Remove rule ${i + 1}` }))));
     });
-    if (!rules.length) body.append(h('tr', null, h('td', { colSpan: 4, class: 'small muted' }, 'No rules: the default depth is used for every number of players.')));
+    // (The rows first: what was refused in one goes back into it, wherever it stands now.)
+    clear(body, rows.length ? rows : h('tr', null, h('td', { colSpan: 4, class: 'small muted' }, 'No rules: the default depth is used for every number of players.')));
     describe();
   }
   let seq = 0;
@@ -83,8 +83,7 @@ function fgsSection(saves) {
       note.textContent = `${enabled.checked ? per[0].rules.map((r) => r.text).join('; ') : 'Rules off'}. Auto depth by players: ${per.map((r, i) => `${i + 2}: ${r.depth}`).join(', ')}.`;
     } catch (e) { if (mine === seq) note.textContent = e.message; }
   }
-  enabled.addEventListener('change', describe);
-  fallback.addEventListener('input', describe);
+  atEveryEdit([enabled, fallback], describe);
   load(now.rules, now.depth);
   saves.push(async () => {
     for (const [i, r] of rules.entries()) {
@@ -132,7 +131,7 @@ function trackerSection(saves) {
   const command = h('pre', { class: 'mono sh-pre', tabindex: 0, 'aria-label': 'theta-tracker command' });
   const read = () => ({ type: type.value, host: host.value.trim() || 'localhost', port: Number(port.value) || 5432, username: user.value.trim() || 'postgres', database: database.value.trim() });
   const drawCmd = () => { try { command.textContent = `theta-tracker databases '${JSON.stringify({ ...read(), password: 'YOUR PASSWORD' })}'`; } catch (e) { command.textContent = e.message; } };
-  for (const el of [type, host, port, user, database]) { el.addEventListener('input', drawCmd); el.addEventListener('change', drawCmd); }
+  atEveryEdit([type, host, port, user, database], drawCmd);
   drawCmd();
   saves.push(() => {
     const p = Number(port.value);

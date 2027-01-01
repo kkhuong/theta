@@ -81,7 +81,9 @@ export async function createPostflopCalc(ctx) {
   let located = 0; // the newest choice: an older one that is answered later says nothing
   async function locate() {
     const mine = ++located;
-    const found = await postflopTarget(ctx, Number(actSel.value));
+    target = null; // (Nothing is made from the action before while this one is looked up.)
+    let found = null;
+    try { found = await postflopTarget(ctx, Number(actSel.value)); } catch (e) { if (mine === located) throw e; }
     if (mine !== located) return;
     target = found;
     if (!target) {

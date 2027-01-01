@@ -147,7 +147,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   const formBody = h('div', { class: 'pane-body' });
   /** Where the form is drawn: here, and as the tournament set-up (simstourney.js), one of them at a time. */
   const places = [formBody];
-  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
+  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { if (v === kind) return; kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
 
   function drawForm(extra) {
     if (extra) extraFn = extra;

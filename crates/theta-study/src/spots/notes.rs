@@ -125,7 +125,7 @@ pub(super) fn of_the_mix(spot: &super::Spot) -> Result<Option<String>, String> {
     }
     let ask = spot.engine.with_game(|g| Ask::of(g))?;
     #[cfg(test)]
-    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: theta_postflop::support::Method::Two(v), ..ask });
+    let ask = PRETEND_UNTESTED.with(|p| p.get()).map_or(ask, |v| Ask { method: v, ..ask });
     Ok(note(&ask))
 }
 

@@ -9,6 +9,7 @@
 
 import { run, fs } from './api.js';
 import { h, field, num, button, dialog, store, toast, copyText, showProblem } from './ui.js';
+import { atEveryEdit } from './refusals.js';
 import { trackerSettings } from './settingsdialog.js';
 import { pickServerFile } from './filebrowser.js';
 
@@ -92,7 +93,7 @@ export async function trackerImportDialog() {
       }
     }, 200);
   };
-  for (const el of [since, until, minBuyin, maxBuyin, effectiveBb, minBb, maxBb, playersMin, playersMax, hero, range, limit, timeOffset, marked]) { el.addEventListener('input', refresh); el.addEventListener('change', refresh); }
+  atEveryEdit([since, until, minBuyin, maxBuyin, effectiveBb, minBb, maxBb, playersMin, playersMax, hero, range, limit, timeOffset, marked], refresh);
   refresh();
   let fromFile = null;
   fileIn.addEventListener('change', async () => { const f = fileIn.files?.[0]; fileIn.value = ''; if (f) { pasted.value = await f.text(); toast(`${f.name} read`); } });

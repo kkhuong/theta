@@ -77,7 +77,7 @@ export function leavePage(main) {
   waiting = new WeakMap();
 }
 /** The form of `scope` begins anew (a preset, another spot): what was refused in it goes. @param {ParentNode} [scope] */
-export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; waiting = new WeakMap(); };
+export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) markUnread(el, null); waiting = new WeakMap(); };
 /** The tooltips of marked fields, to come back. @type {WeakMap<Element, string>} */
 const titles = new WeakMap();
 /** The reason as a line of its own under a field. @param {string} why */
@@ -109,6 +109,12 @@ export const readsTextBy = (el, typed) => { typedTexts.set(el, typed); };
 const typedIn = (el) => typedTexts.get(el)?.() ?? el.value;
 /** Writes a text into a field as if typed: the `value` of a number field takes what is read as a number only. @param {HTMLInputElement | HTMLTextAreaElement} el @param {string} text */
 const writeText = (el, text) => { const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); if (own?.set) own.set.call(el, text); else el.value = text; };
+
+/** The event of a number field whose text is refused: its `input` and `change` are not heard, as they bring no number. */
+export const REFUSED = 'refused';
+/** Calls `look` at every edit of the fields, a refused one too: for what shows an answer to them (a preview, a command to copy), which must not stand beside another text.
+ *  @param {Iterable<EventTarget>} fields @param {() => unknown} look it reads the fields, and shows the refusal it is given */
+export function atEveryEdit(fields, look) { for (const field of fields) for (const kind of ['input', 'change', REFUSED]) field.addEventListener(kind, () => look()); }
 
 /** A form that holds a text which is not read. */
 export class Refusal extends Problem {}
@@ -169,9 +175,9 @@ function guard(e, from) {
     say(why, line, scope);
   }
 }
-/** Whether the last thing done was a press, not typing. */
+/** Whether the last thing done was a press (a click, a pointer put down, Enter), not typing. */
 let pressed = false;
-for (const kind of ['click', 'input', 'change']) globalThis.document?.addEventListener?.(kind, () => { pressed = kind === 'click'; }, true);
+for (const kind of ['click', 'pointerdown', 'input', 'change', 'keydown']) globalThis.document?.addEventListener?.(kind, (e) => { pressed = kind === 'click' || kind === 'pointerdown' || /** @type {KeyboardEvent} */ (e).key === 'Enter'; }, true);
 /** A refusal that nobody took: the edit of one field looked at another that is refused. What was to follow does not, and the mark says why; who pressed something is told.
  *  @param {Event} e @param {unknown} why */
 function untaken(e, why) {

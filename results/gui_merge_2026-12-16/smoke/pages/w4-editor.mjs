@@ -31,6 +31,25 @@ export default async function (t) {
   input(exact, '5');
   exact.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('exact 5%', await until(() => /5\.0% of hands/.test(text('.rv-stats')), 5000), text('.rv-stats'));
+  // (Enter in a field that is refused says so: it is a press.)
+  input(exact, '12,5');
+  exact.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  check('Enter on 12,5 is told how to write it', /Use a point for decimals: 12\.5/.test($$('.toast-refusal').map(text).join()), $$('.toast-refusal').map(text).join());
+  input(exact, '5');
+  // The brush weight that is chosen, pressed again: back from the eraser, and in place of a custom one.
+  const [mode, weight] = ['Mode', 'Brush weight'].map((name) => $(`.seg[aria-label="${name}"]`));
+  const chosen = (seg) => text([...seg.children].find((x) => x.getAttribute('aria-checked') === 'true'));
+  const custom = $('[aria-label="Custom brush weight in percent"]');
+  click('Eraser', mode);
+  click('100%', weight);
+  check('the chosen weight again takes the brush back', chosen(mode) === 'Brush', chosen(mode));
+  input(custom, '1,5');
+  const had = text('.rv-stats');
+  at(12, 12);
+  canvas.dispatchEvent(new w.MouseEvent('pointerup', { bubbles: true }));
+  check('a refused weight paints nothing, and says so', text('.rv-stats') === had && /1\.5/.test($$('.toast-refusal').map(text).join()), text('.rv-stats'));
+  click('100%', weight);
+  check('and takes a refused custom weight away', custom.dataset.unread === undefined && custom.value === '', custom.outerHTML);
   // grow / shrink
   click('Grow / shrink this range');
   const slider = $('input[type=range]');

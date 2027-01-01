@@ -4,7 +4,8 @@
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
-use super::solver::{values, values_both, Algorithm, Game, Mode};
+use crate::method::CfrVariant;
+use super::solver::{values, values_both, Game, Mode};
 use super::tree::Node;
 use crate::realize::{FlopDevice, FlopFull, SolvedWith, StreetNode};
 
@@ -23,7 +24,7 @@ pub struct ManyAsk<'a> {
     pub worth: Option<Vec<[f64; 2]>>,
     /// "none", or how the folded players' cards are counted (the game does not say).
     pub bunching: String,
-    pub algorithm: Algorithm,
+    pub algorithm: CfrVariant,
     /// Stop when every player's best-response gain is within this share (%) of what the pot is worth to that player.
     pub target_pct: f64,
     pub max_iterations: u32,
@@ -141,10 +142,10 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, Error> {
         gpu_refused: None,
         gpu_sums: None,
         with: SolvedWith {
-            algorithm: if g.algorithm == Algorithm::DcfrPlus { "dcfr+".into() } else { format!("{:?}", g.algorithm).to_lowercase() },
+            algorithm: if g.algorithm == CfrVariant::DcfrPlus { "dcfr+".into() } else { format!("{:?}", g.algorithm).to_lowercase() },
             averaging: match g.algorithm {
-                Algorithm::DcfrG3 => 3,
-                Algorithm::DcfrG4 | Algorithm::DcfrPlus => 4,
+                CfrVariant::DcfrG3 => 3,
+                CfrVariant::DcfrG4 | CfrVariant::DcfrPlus => 4,
                 _ => 2,
             },
             storage: if g.packed { "16-bit" } else { "f32" }.into(),
@@ -252,7 +253,7 @@ mod tests {
                 in_chips: &|| game(&cfg, &chips),
                 worth: prizes.then(|| (0..n).map(|p| [won_by((p + 1) % n)[p], won_by(p)[p]]).collect()),
                 bunching: "none".into(),
-                algorithm: Algorithm::Dcfr,
+                algorithm: CfrVariant::Dcfr,
                 target_pct: 2.0,
                 max_iterations: 60,
                 check_every: 20,
@@ -260,9 +261,9 @@ mod tests {
             .unwrap();
             assert_eq!((f.ev.len(), f.gains.len(), f.with.storage.as_str()), (n, n, "f32"), "{what}");
             if prizes {
-                // Prize money of the players in the hand: never more than the pool, back through the record's own units.
+                // Prize money of the players in the hand: never more than the pool (four players share all of it: to f32 rounding), back through the record's own units.
                 let money: f64 = (0..n).map(|p| f.ev_total[p] * f.swing[p] / pot + f.lose[p]).sum();
-                assert!(money > 0.0 && money < 100.0, "{what}: {money}");
+                assert!(money > 0.0 && money < 100.0 + 1e-4, "{what}: {money}");
                 assert!(f.chip_ev.as_ref().unwrap().iter().flatten().all(|x| x.is_finite()));
             } else {
                 for t in [&f.ev_total, &f.checkdown_total] {

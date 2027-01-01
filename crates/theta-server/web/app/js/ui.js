@@ -3,7 +3,7 @@
 
 import { askBeforeReplacing, askingToReplace, jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
-import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
+import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, refusalOf, REFUSED, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
 import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
@@ -165,14 +165,13 @@ export function segmented(options, value, onChange, { label = '', small = false 
   el.append(...buttons);
   /** @param {V} v @param {boolean} fire */
   function set(v, fire) {
-    const chosen = String(v) === String(value); // (Pressed again it changes nothing, and nothing is drawn anew.)
     value = v;
     for (const b of buttons) {
       const on = b.dataset.value === String(v);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
     }
-    if (fire && !chosen) onChange?.(v);
+    if (fire) onChange?.(v);
   }
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -239,7 +238,7 @@ export function num(value, { min, max, above, int = false, needs = false, limits
   });
   if (needs) el.dataset.needs = '';
   if (key) el.dataset.key = key;
-  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) e.stopImmediatePropagation(); });
+  for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) { e.stopImmediatePropagation(); el.dispatchEvent(new Event(REFUSED)); } });
   if (onInput) el.addEventListener('input', () => onInput(amountIn(typed())));
   el.addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;

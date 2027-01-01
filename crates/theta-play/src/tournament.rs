@@ -168,7 +168,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, Error> {
                 .unwrap_or(Some(0))
         };
         let (Some(sb), Some(bb)) = (num(0), num(1)) else {
-            let is_number = |column: &&str| column.trim_start_matches(['-', '$', '.']).starts_with(|c: char| c.is_ascii_digit());
+            let is_number = |column: &&str| column.trim_start_matches(['-', '−', '$', '€', '£', '.']).starts_with(|c: char| c.is_ascii_digit());
             if out.is_empty() && !f.iter().any(is_number) {
                 continue; // a header
             }
@@ -389,7 +389,7 @@ mod tests {
         );
         assert_eq!(l[2].ante_type, AnteType::Regular);
         // (A comma for decimals shifts the columns, and a match has whole chips: refused, never read as other blinds.)
-        for (wrong, why) in [("1,2,0,5", "ante type"), ("1,2,0,5,none", "more than"), ("1.5,3,3,bb", "whole"), ("10,20,0.5,bb", "whole"), ("10,20,0\nx,30,0", "whole"), ("x,200,0\n100,200,0", "whole")] {
+        for (wrong, why) in [("1,2,0,5", "ante type"), ("1,2,0,5,none", "more than"), ("1.5,3,3,bb", "whole"), ("10,20,0.5,bb", "whole"), ("10,20,0\nx,30,0", "whole"), ("x,200,0\n100,200,0", "whole"), ("x,€200,0\n100,200,0", "whole")] {
             assert!(parse_csv(wrong).unwrap_err().to_string().contains(why), "{wrong}");
         }
         let l = parse_csv("10,20,20,bb_ante_first\n10,20,20,bb-blind-first\n").unwrap();

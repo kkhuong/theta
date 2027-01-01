@@ -50,6 +50,7 @@ export function lookingAt(t) {
   const found = {
     fields: new Set(), others: new Set(), // those that refuse a text, and those that take any
     works: new Set(), pressed: new Set(), away: new Set(), // buttons: that start work, that were pressed, that were not there again
+    silent: new Set(), // the presses that did nothing and said nothing
     lost: new Set(), sent: new Set(), // the faults: a refused text that went or was not refused, and work that began beside one
     redraws: 0, beside: 0,
   };
@@ -68,6 +69,7 @@ export function lookingAt(t) {
     check('fields that refuse a text, and redraws, are found', found.fields.size * t.part.of > fields && found.redraws * t.part.of > redraws && found.beside * t.part.of > beside, `${found.fields.size} ${found.redraws} ${found.beside}`);
     check('a refused text stays as typed and marked, through every redraw', !found.lost.size, many(found.lost));
     check('beside a refused text nothing starts work', !found.sent.size, many(found.sent));
+    check('who presses something that is refused is told', !found.silent.size, many(found.silent));
   }
   return { found, screen, work, act, mine, many, report };
 }

@@ -9,6 +9,7 @@
 
 import { run, fs, splitPath } from './api.js';
 import { h, clear, fmt, field, listField, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
+import { atEveryEdit } from './refusals.js';
 import { blindsOf, payerOf } from './typed.js';
 import { POSITIONS, seatLabels } from './positions.js';
 import { CLASS_INDEX } from './range.js';
@@ -451,8 +452,7 @@ export function importPage() {
       try { list = prizesIn(prizes.value, 'Prizes'); knockout = Number(bounty.value) > 0; } catch (e) { label.textContent = e.message; return; }
       label.textContent = list.length ? `${list.length} places paid, ${plain(list.reduce((a, b) => a + b, 0))} in prizes${knockout ? ', KO' : ''}` : 'Enter the prizes.';
     };
-    prizes.addEventListener('input', describe);
-    bounty.addEventListener('input', describe);
+    atEveryEdit([prizes, bounty], describe);
     describe();
     const body = [
       h('p', { class: 'small muted' }, 'Reviews the hero\'s push, call and overcall decisions against the Nash ranges of a push-or-fold game with ICM. The prizes belong to a tournament: analyze one at a time, or all with the same prizes.'),

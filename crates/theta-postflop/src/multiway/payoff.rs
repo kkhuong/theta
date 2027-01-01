@@ -176,7 +176,7 @@ pub fn folds_are_settled(ends: &[EndKey], tables: &[Vec<f32>]) -> bool {
 }
 
 /// Code of a showdown: `strength[p]` (bigger wins) of each player still in, `None` if folded.
-#[inline]
+#[inline(always)]
 pub fn code_of(strength: &[Option<u32>]) -> usize {
     let mut code = 0;
     let mut mul = 1;
