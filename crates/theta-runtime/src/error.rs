@@ -298,7 +298,21 @@ impl Fault {
 /// Arguments an operation does not take, and why.
 #[track_caller]
 pub fn invalid_arguments(why: impl Into<Error>) -> Error {
-    why.into().context("invalid arguments").or_fault(crate::fault::said::bad_request)
+    let why = why.into();
+    let why = match as_number(&why.to_string()) {
+        Some(n) => why.reworded(|e| format!("{e}; write it as a number with a point for decimals: {n}")),
+        None => why,
+    };
+    why.context("invalid arguments").or_fault(crate::fault::said::bad_request)
+}
+
+/// The number somebody meant who wrote it as a text where a number is asked for (`"1,5"`), as JSON writes it.
+fn as_number(why: &str) -> Option<String> {
+    let (text, expected) = why.split_once("invalid type: string \"")?.1.split_once("\", expected ")?;
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let (whole, part) = text.split_once([',', '.']).unwrap_or((text, "0"));
+    let number = matches!(expected.split(' ').next()?, "f64" | "f32" | "usize" | "u64" | "u32" | "u16" | "u8" | "i64" | "i32");
+    (number && digits(whole) && digits(part)).then(|| text.replace(',', "."))
 }
 
 /// Adds the context to the error of a `Result`.
@@ -443,5 +457,11 @@ mod tests {
         let e = invalid_arguments("missing field `x`");
         assert_eq!((e.to_string().as_str(), e.is(Code::BadRequest)), ("invalid arguments: missing field `x`", true));
         assert!(invalid_arguments(said::rake().error("test 5: rake 2")).is(Code::Rake));
+        let how = |why: &'static str| invalid_arguments(why).to_string().split_once("; write it as a number with a point for decimals: ").map(|x| x.1.to_string());
+        assert_eq!(how("invalid type: string \"1,5\", expected f64"), Some("1.5".into()));
+        assert_eq!(how("invalid type: string \"100\", expected u32 at line 1 column 9"), Some("100".into()));
+        for none in ["invalid type: string \"1,5\", expected a sequence", "invalid type: string \"1,000.5\", expected f64", "invalid type: string \"big\", expected f64", "invalid type: null, expected f64"] {
+            assert_eq!(how(none), None, "{none}");
+        }
     }
 }
