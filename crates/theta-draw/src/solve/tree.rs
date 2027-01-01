@@ -36,7 +36,27 @@ pub struct Shape {
     pub acted: [bool; 2],
     /// Cards each player drew on the latest draw; 9 when not drawn yet.
     pub counts: [u8; 2],
+    /// What a [`Memory`] keeps besides; 9 where it keeps nothing or there is nothing.
+    pub kept: Kept,
 }
+
+/// Parts of the line before the present round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Kept {
+    /// The player who bet last in the round before.
+    pub bettor: u8,
+    /// Cards each player drew on the draw before the latest.
+    pub older: [u8; 2],
+}
+
+/// How much of a line is remembered where lines that reach the same chips and latest draws are merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Memory {
+    pub bettor: bool,
+    pub older_draw: bool,
+}
+
+const NOTHING: u8 = 9;
 
 /// The table seats of players 0 and 1. Heads-up these are seats 0 and 1.
 pub fn seats(h: &Hand) -> Result<[usize; 2], SolveError> {
@@ -57,12 +77,12 @@ pub fn dead_money(h: &Hand) -> u32 {
 
 impl Shape {
     /// The shape of a heads-up hand, with seat 0 meaning the button.
-    pub fn of(h: &Hand) -> Option<Shape> {
+    pub fn of(h: &Hand, memory: Memory) -> Option<Shape> {
         let b = h.button();
-        Self::with(h, [b, 1 - b])
+        Self::with(h, [b, 1 - b], memory)
     }
 
-    fn with(h: &Hand, seats: [usize; 2]) -> Option<Shape> {
+    fn with(h: &Hand, seats: [usize; 2], memory: Memory) -> Option<Shape> {
         let player = h.actor()?;
         let seat = |k: usize| seats[k];
         let i = match h.street() {
@@ -82,7 +102,17 @@ impl Shape {
             }
         });
         let put = if draw { [0, 0] } else { [h.street_put(seat(0)), h.street_put(seat(1))] };
+        // At a draw the round just played is the one before; in a round, the round before the draw.
+        let rounds = [Street::PreDraw, Street::Draw1, Street::Draw2, Street::Draw3];
+        let past = if draw { Some(i) } else { i.checked_sub(1) };
+        let bettor = past.filter(|_| memory.bettor).and_then(|r| h.bettor(rounds[r]));
+        let older = (if draw { i.checked_sub(1) } else { i.checked_sub(2) }).filter(|_| memory.older_draw);
+        let kept = Kept {
+            bettor: bettor.map_or(NOTHING, |s| u8::from(s == seats[1])),
+            older: [0, 1].map(|k| older.map_or(NOTHING, |d| h.draw_count(seats[k], d))),
+        };
         Some(Shape {
+            kept,
             left: 3 - i as u8,
             draw,
             player: u8::from(player == seats[1]),
@@ -99,7 +129,7 @@ pub struct Tree {
     pub shapes: Vec<Shape>,
     hands: Vec<Option<Hand>>,
     /// When set, lines that reach the same shape continue in one shared node.
-    merged: Option<std::collections::HashMap<Shape, usize>>,
+    merged: Option<(Memory, std::collections::HashMap<Shape, usize>)>,
     max_draw: u8,
     max_bets: u8,
     seats: [usize; 2],
@@ -163,20 +193,22 @@ impl Tree {
         Ok(())
     }
 
-    /// From now on, merge lines that reach the same [`Shape`].
-    pub fn merge_lines(&mut self) {
+    /// From now on, merge lines that reach the same [`Shape`], which holds what `memory` keeps. Before the tree grows.
+    pub fn merge_lines(&mut self, memory: Memory) {
         let mut m = std::collections::HashMap::new();
         for (i, n) in self.nodes.iter().enumerate() {
             if matches!(n, Node::Decide { .. }) {
+                // Only the start is here, which has no past.
                 m.entry(self.shapes[i]).or_insert(i);
             }
         }
-        self.merged = Some(m);
+        self.merged = Some((memory, m));
     }
 
-    /// The decision node with this shape, in a merged tree.
-    pub fn find(&self, shape: &Shape) -> Option<usize> {
-        self.merged.as_ref()?.get(shape).copied()
+    /// The decision that stands for this hand, in a merged tree.
+    pub fn find(&self, h: &Hand) -> Option<usize> {
+        let (memory, nodes) = self.merged.as_ref()?;
+        nodes.get(&Shape::of(h, *memory)?).copied()
     }
 
     fn push(&mut self, h: Hand) -> usize {
@@ -191,8 +223,9 @@ impl Tree {
             let n = b.len();
             (b, n)
         };
-        let shape = Shape::with(&h, self.seats).unwrap();
-        if let Some(m) = &mut self.merged {
+        let memory = self.merged.as_ref().map_or(Memory::default(), |m| m.0);
+        let shape = Shape::with(&h, self.seats, memory).unwrap();
+        if let Some((_, m)) = &mut self.merged {
             let k = *m.entry(shape).or_insert(self.nodes.len());
             if k != self.nodes.len() {
                 return k;

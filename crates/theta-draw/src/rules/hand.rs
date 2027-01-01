@@ -220,6 +220,8 @@ pub struct Hand {
     cap: bool,
     deck: Deck,
     draw_counts: Vec<[u8; 3]>,
+    /// Who bet or raised last in each round.
+    bettor: [Option<usize>; 4],
     /// Discard mask waiting for replacements. Cards stay in the hand until the round is delivered.
     pending: Vec<Option<u8>>,
     winners: Vec<u32>,
@@ -261,6 +263,7 @@ impl Hand {
             cap: setup.players_left_in_event > 2,
             deck: Deck::shuffled(setup.seed),
             draw_counts: vec![[0; 3]; n],
+            bettor: [None; 4],
             pending: vec![None; n],
             winners: vec![0; n],
         };
@@ -375,6 +378,10 @@ impl Hand {
     }
     pub fn draw_count(&self, seat: usize, draw: usize) -> u8 {
         self.draw_counts[seat][draw]
+    }
+    /// Who bet or raised last in a round. The posted blinds are nobody's bet.
+    pub fn bettor(&self, round: Street) -> Option<usize> {
+        self.bettor[round.index()]
     }
     pub fn cap_on(&self) -> bool {
         self.cap
@@ -491,6 +498,7 @@ impl Hand {
                 let new_to = self.street_put[s] + need;
                 self.put(s, need);
                 self.bet_to = self.bet_to.max(new_to);
+                self.bettor[self.street.index()] = Some(s);
                 // Limit rule: half a bet or more counts as a bet.
                 if 2 * new_to.saturating_sub(self.full_to) >= size {
                     self.full_to += size;

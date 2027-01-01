@@ -17,7 +17,7 @@ use crate::hands::classes::Classes;
 use crate::hands::draw_value::{candidates, DrawTable, Rng};
 use crate::rules::{BetAction, Hand, Setup, Stakes};
 use crate::hands::{combo_index, combos};
-use crate::solve::tree::{draw_masks, skip_to, Act, Node, Tree};
+use crate::solve::tree::{draw_masks, skip_to, Act, Memory, Node, Tree};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use theta_cards::cards::{mask_of, Card};
@@ -71,8 +71,9 @@ pub enum Grouping {
 /// Savings for large games. `Cuts::default()` cuts nothing.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Cuts {
-    /// Lines that reach the same round, pot, betting state and latest draw counts share rows.
-    pub share_lines: bool,
+    /// Lines that reach the same round, pot, betting state and latest draw counts share rows, but for what the
+    /// memory keeps apart. None: every line has its own.
+    pub merge: Option<Memory>,
     /// With this many draws left or more, try one sampled draw choice per visit, weighted by
     /// its chance of being picked. 0 never samples.
     pub sample_draws_from: u8,
@@ -118,7 +119,7 @@ impl SamplerSpec {
             max_draw: 3,
             max_bets: 4,
             menu: Menu::Two,
-            cuts: Cuts { share_lines: true, sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, groups: Grouping::Strength { buckets: 200, by_draw: true } },
+            cuts: Cuts { merge: Some(Memory::default()), sample_draws_from: 2, prune_after: 500_000, prune_below: 5000.0, groups: Grouping::Strength { buckets: 200, by_draw: true } },
             tie_twins: true,
             recall: Recall::Current,
             max_rows: 30_000_000,
@@ -487,8 +488,8 @@ impl Sampler {
             }
         }
         let mut tree = Tree::new(h, spec.max_draw, spec.max_bets)?;
-        if spec.cuts.share_lines {
-            tree.merge_lines();
+        if let Some(memory) = spec.cuts.merge {
+            tree.merge_lines(memory);
         }
         let rng = Rng::new(spec.seed);
         let bucket = match spec.cuts.groups {
@@ -1361,7 +1362,7 @@ mod tests {
         let t = TinySpec::mixed();
         let g = TinyGame::new(&t).unwrap();
         let base = on(&t, Recall::Current, 2).g.spec;
-        let cuts = Cuts { share_lines: true, sample_draws_from: 1, prune_after: 50_000, prune_below: 5000.0, ..Cuts::default() };
+        let cuts = Cuts { merge: Some(Memory::default()), sample_draws_from: 1, prune_after: 50_000, prune_below: 5000.0, ..Cuts::default() };
         let mut s = Sampler::new(SamplerSpec { cuts, ..base }).unwrap();
         s.iterate(300_000).unwrap();
         let e = g.exploitability_of(&graded(&g, &mut s));
@@ -1374,7 +1375,7 @@ mod tests {
         let mut spec = SamplerSpec::full_hand(60, 4);
         spec.cuts.groups = Grouping::Strength { buckets: 20, by_draw: true };
         let mut a = Sampler::new(spec.clone()).unwrap();
-        spec.cuts.share_lines = false;
+        spec.cuts.merge = None;
         let mut b = Sampler::new(spec).unwrap();
         let mut rng = Rng::new(8);
         for _ in 0..3000 {
@@ -1476,7 +1477,7 @@ mod tests {
         let c0 = Cuts::default();
         let cases = [
             ("none", Menu::All, c0),
-            ("share", Menu::All, Cuts { share_lines: true, ..c0 }),
+            ("share", Menu::All, Cuts { merge: Some(Memory::default()), ..c0 }),
             ("sample", Menu::All, Cuts { sample_draws_from: 1, ..c0 }),
             ("prune", Menu::All, Cuts { prune_after: 50_000, prune_below: 5000.0, ..c0 }),
             ("sensible", Menu::Sensible, c0),
@@ -1711,7 +1712,7 @@ mod tests {
         spec.draws = 3;
         match name {
             "base" => {}
-            "share" => spec.cuts.share_lines = false,
+            "share" => spec.cuts.merge = None,
             "sample" => spec.cuts.sample_draws_from = 0,
             "prune" => spec.cuts.prune_after = 0,
             "buckets0" => spec.cuts.groups = Grouping::Every,

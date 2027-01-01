@@ -61,3 +61,9 @@ Card-clash factors by the right grading (45 s, two seeds): 32 give 0.35 and 0.37
 | 151 s | **+1.54 ± 0.05** |
 
 Play's blueprint is trained by ranges from now on (`blueprint-v4`). A finished strategy keeps one byte a chance.
+
+# Merged lines that remember who bet last (2027-01-01)
+
+`grade_one_draw`, 30 s of ranges, the 10 most played last rounds, one run each. LINES 0: merged, nothing remembered: 0.83 % of the pot. LINES 1: merged, who bet last in the round before is remembered: **0.39 %**, at nearly the same speed (26,432 walks against 28,020). Lines kept apart gave 0.33 % after 60 s.
+
+Play's blueprint (20,000 walks, 2 of 4 threads, as the app would): 5 min 5 s, 13.4 MB.

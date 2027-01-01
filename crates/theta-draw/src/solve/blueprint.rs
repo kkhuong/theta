@@ -8,7 +8,6 @@ use super::pairs::{Deal, Grouping, Here, Map, Menu, Policy, Recall, SamplerSpec}
 use super::strategy::{Method, Strategy, Trainer};
 use super::tree::{Act, Node};
 use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
-use super::tree::Shape;
 use crate::hands::{combo_index, combos};
 use crate::rules::{BetAction, Hand};
 use theta_cards::cards::Card;
@@ -104,7 +103,7 @@ fn checksum(bytes: &[u8]) -> u64 {
 
 impl Blueprint {
     fn check(spec: &SamplerSpec) -> Result<(), BlueprintError> {
-        if spec.menu != Menu::Two || spec.cuts.groups == Grouping::Every || !spec.cuts.share_lines || spec.deck.len() != 52 || spec.recall != Recall::Current {
+        if spec.menu != Menu::Two || spec.cuts.groups == Grouping::Every || spec.cuts.merge.is_none() || spec.deck.len() != 52 || spec.recall != Recall::Current {
             return Err(BlueprintError::Unsuited);
         }
         Ok(())
@@ -203,7 +202,7 @@ impl Blueprint {
 
     /// The blueprint decision that matches the table, if there is one with the same actions.
     pub fn find(&self, h: &Hand) -> Option<usize> {
-        let node = self.s.g.tree.find(&Shape::of(h)?)?;
+        let node = self.s.g.tree.find(h)?;
         let Node::Decide { bets, .. } = &self.s.g.tree.nodes[node] else { return None };
         let legal = h.legal_bets();
         (!bets.iter().any(|b| !legal.contains(b))).then_some(node)

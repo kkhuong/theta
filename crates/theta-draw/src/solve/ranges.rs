@@ -691,7 +691,7 @@ fn sample(rng: &mut Rng, mass: &[f32], floor: f32) -> (usize, f32) {
 mod tests {
     use super::super::blueprint;
     use super::super::pairs::Policy;
-    use super::super::tree::{skip_to, Act};
+    use super::super::tree::{skip_to, Act, Memory};
     use super::*;
     use crate::rules::{BetAction, Hand, Setup};
     use std::time::Instant;
@@ -850,7 +850,7 @@ mod tests {
         blueprint::tests::grade_last_rounds(&b);
     }
 
-    /// One draw left: every last round against the exact solver, with lines kept apart (APART) or merged. Kept apart,
+    /// One draw left: every last round against the exact solver, with lines kept apart (LINES=3) or merged, remembering nothing (0), who bet last (1), or the older draw too (2). Kept apart,
     /// nothing is forgotten but thrown cards, so what is left is the trainer's own error. Prints the mean over the
     /// last rounds, each weighted by how often play gets there.
     #[test]
@@ -860,7 +860,12 @@ mod tests {
         let env = |n: &str, d: u64| std::env::var(n).ok().and_then(|x| x.parse().ok()).unwrap_or(d);
         let mut spec = SamplerSpec::full_hand(100, env("SEED", 1));
         spec.draws = env("DRAWS", 1) as u8;
-        spec.cuts.share_lines = env("APART", 0) == 0;
+        spec.cuts.merge = match env("LINES", 0) {
+            0 => Some(Memory::default()),
+            1 => Some(Memory { bettor: true, older_draw: false }),
+            2 => Some(Memory { bettor: true, older_draw: true }),
+            _ => None,
+        };
         let mut start = Setup::heads_up(1);
         start.stacks = vec![100; 2];
         let mut start = Hand::start(start).unwrap();
@@ -1035,6 +1040,28 @@ mod tests {
             }
             eprintln!("W one draw of {c} {:?}", t.elapsed() / 1000);
         }
+    }
+
+    /// What remembering more of the line wins from remembering less, after the same time: LINES as in
+    /// `grade_one_draw`, SECS.
+    #[test]
+    #[ignore]
+    fn memory_head_to_head() {
+        let env = |n: &str, d: u64| std::env::var(n).ok().and_then(|x| x.parse().ok()).unwrap_or(d);
+        let run = |memory: Memory, seed: u64| {
+            let mut spec = SamplerSpec::whole_ranges(200, seed);
+            spec.cuts.merge = Some(memory);
+            let mut tr = RangeTrainer::new(spec).unwrap();
+            let t = Instant::now();
+            while t.elapsed().as_secs() < env("SECS", 120) {
+                tr.iterate(4, 4, 4);
+            }
+            eprintln!("M {memory:?}: {} decisions, {} walks", tr.rows.len(), tr.iters);
+            tr.finish().unwrap()
+        };
+        let mut less = run(Memory::default(), 1);
+        let mut more = run(Memory { bettor: true, older_draw: env("LINES", 1) == 2 }, 2);
+        eprintln!("M more wins {:?}", more.versus(&mut less, 300_000, 9));
     }
 
     /// Chips per hand against the dealt-pair sampler after the same training time. DRAWS, SECS.
