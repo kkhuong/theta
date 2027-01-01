@@ -746,11 +746,7 @@ fn postflop_review(
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 if let Some((name, x)) = &node.hand {
-                    let mut evs = x.action_ev.clone();
-                    // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
-                    if evs.iter().any(|e| e.is_nan()) {
-                        evs = crate::spots::best_values(&handle, &path, name)?;
-                    }
+                    let evs = crate::spots::values_of_hand(&handle, &path, name, &x.action_ev, actions)?;
                     let freqs = &x.strategy;
                     if evs.len() == actions.len() {
                         let g = grade(&evs, freqs, i, 0.5 * bb * rate);

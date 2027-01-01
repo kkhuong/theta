@@ -307,7 +307,7 @@ impl<T: Send> Walk<'_, '_, T> {
 }
 
 /// The suit twins among `player`'s hands on `board`.
-fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
+pub(super) fn twin_class<'t>(t: &'t Tables, player: usize, board: &[u8]) -> &'t Twins {
     t.twins().class(player, &live_pairs(&board[t.root_cards..], &t.sym))
 }
 

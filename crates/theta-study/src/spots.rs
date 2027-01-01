@@ -65,7 +65,8 @@ mod opening;
 mod pace;
 #[cfg(test)]
 use opening::{load_native, own};
-pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub(crate) use lock::values_of_hand;
 use lock::{action_index, LockArgs};
 mod preset;
 /// What a spot is built from, everything filled in: what a file holds.

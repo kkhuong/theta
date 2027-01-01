@@ -325,8 +325,9 @@ fn why_is_measured_as_twins_play() {
         let split = |g: &Game, path: &str, pieces: bool| {
             let a = g.strategy_at(path).unwrap().0;
             let groups = vec![0; g.t.hands[1 - a].len()];
-            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why(path, None, None, &groups) }.unwrap()
+            if pieces { g.why_by_pieces(path, None, None, &groups) } else { g.why_of_own_play(path, None, None, &groups) }.unwrap()
         };
+        let by_best_play = |g: &Game, path: &str| g.why(path, None, None, &vec![0; g.t.hands[1 - g.strategy_at(path).unwrap().0].len()]).unwrap();
         split(&g, "r:0", false);
         assert_eq!(g.left_out_walks(), 0, "{board} {storage}: tied twins are read from each other");
         part(&mut g);
@@ -347,6 +348,11 @@ fn why_is_measured_as_twins_play() {
             }
             let truly = split(&full, path, false);
             let unit = if g.payoff.is_some() { 100.0 } else { g.cfg.pot };
+            // By the best play afterwards too (a hand whose two best plays are worth the same may take another one: the gain is the same).
+            let (best, best_truly) = (by_best_play(&g, path), by_best_play(&full, path));
+            for (x, y) in best.gain.iter().zip(&best_truly.gain).filter(|(_, y)| y.is_finite()) {
+                assert!((x - y).abs() < 1e-4 * unit, "{board} {storage} {path}: by the best play {x}, with every suit written out {y}");
+            }
             let mut checked = 0;
             for h in (0..said.gain.len()).filter(|&h| truly.gain[h].is_finite()) {
                 assert!((said.gain[h] - truly.gain[h]).abs() < 1e-4 * unit, "{board} {storage} {path} hand {h}: gains {}, with every suit written out {}", said.gain[h], truly.gain[h]);
