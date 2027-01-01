@@ -87,8 +87,12 @@ fn main() {
             }
             (best, v.unwrap())
         };
-        let new = (mode != "ref").then(|| time(&|| g.why(line, None, None, &groups).unwrap()));
+        let new = (mode != "ref").then(|| time(&|| g.why_of_own_play(line, None, None, &groups).unwrap()));
         let old = (mode != "new").then(|| time(&|| g.why_by_pieces(line, None, None, &groups).unwrap()));
+        let best = (mode != "ref").then(|| time(&|| g.why(line, None, None, &groups).unwrap()));
+        if let Some((seconds, _)) = &best {
+            eprintln!("{name} {line}: by the best play afterwards {seconds:.3} s");
+        }
         let w = new.as_ref().or(old.as_ref()).unwrap();
         let mut out = format!(
             "{{\"spot\":\"{name}\",\"iterations\":{iters},\"line\":\"{line}\",\"hands\":{},\"pieces\":{}",

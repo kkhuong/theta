@@ -229,16 +229,14 @@ fn reply_paths(spot: &mut Spot, path: &str, player: usize) -> Result<Vec<(String
 
 fn line_text(spot: &mut Spot, path: &str) -> String {
     // A path in words, short: "OOP x, IP b33".
-    let tokens: Vec<&str> = path.split(':').collect();
     let mut words = Vec::new();
-    for end in 2..tokens.len() {
-        let p = tokens[..end].join(":");
-        match spot.node(&p) {
+    for (at, token) in super::steps(path) {
+        match spot.node(&at) {
             Ok(NodeKind::Decision { player, pot, invested, .. }) => {
-                let d = spot.action(&p, tokens[end], player, pot, invested);
+                let d = spot.action(&at, token, player, pot, invested);
                 words.push(format!("{} {}", who(player), short(&d)));
             }
-            _ => words.push(tokens[end].to_string()),
+            _ => words.push(token.to_string()),
         }
     }
     if words.is_empty() {
@@ -411,9 +409,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     // The player's earlier decisions on the line, at their solved strategy.
     let mut earlier = Vec::new();
     if a.earlier_at_theory {
-        let tokens: Vec<&str> = path.split(':').collect();
-        for end in 2..tokens.len() {
-            let p = tokens[..end].join(":");
+        for p in super::decisions_before(&mut spot, &path)? {
             if spot.kept.locked.contains(&p) {
                 continue;
             }

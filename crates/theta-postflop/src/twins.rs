@@ -240,6 +240,14 @@ impl Class {
         rows.chunks_exact(self.hands.max(1)).all(|row| self.pairs.iter().all(|&(h, twin)| row[h as usize] == row[twin as usize]))
     }
 
+    /// What holds for a hand holds only if it does for all its twins.
+    pub(crate) fn all_or_none(&self, holds: &mut [bool]) {
+        for group in &self.groups {
+            let all = group.iter().all(|&h| holds[h as usize]);
+            group.iter().for_each(|&h| holds[h as usize] = all);
+        }
+    }
+
     /// Twins get their mean in each row of `rows`.
     pub fn tie_mean(&self, rows: &mut [f32]) {
         for row in rows.chunks_exact_mut(self.hands.max(1)) {

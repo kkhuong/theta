@@ -18,7 +18,7 @@
 //   r.flop(report?, request?); r.turn(path); r.river(path); r.file(doc); r.setFlop(report, request); r.close(); r.dispose()
 
 import { run } from './api.js';
-import { h, clear, toast } from './ui.js';
+import { h, clear, fmt, toast } from './ui.js';
 import { unitSwitch } from './amountswitch.js';
 import { labelOf, sayAdded, reportUnit, setReportUnit, modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
@@ -401,7 +401,7 @@ export function createReports(o) {
       const p = running.progress || {};
       return [bar, h('div', { class: 'sr-prog' },
         h('span', { class: 'sr-prog-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((p.fraction || 0) * 100)}%` } })),
-        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${secs(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
+        h('span', null, `${p.status || 'starting'}${Number.isFinite(p.remaining_s) ? `, ${fmt.time(p.remaining_s)} left` : ''}${p.settle && p.settle.settled === false && p.settle.movement_pp != null ? `, moving ${p.settle.movement_pp.toFixed(1)} pts` : ''}`),
         h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => stop() }, 'Stop'))];
     }
     return bar;
@@ -529,4 +529,3 @@ export function createReports(o) {
   };
 }
 
-function secs(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)}s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
