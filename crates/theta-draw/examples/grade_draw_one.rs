@@ -2,14 +2,15 @@
 //!
 //!     cargo run --release -p theta-draw --example grade_draw_one -- FILE PLAYERS NET LINES [SEED]
 //!
-//! Every other line is played as the strategy plays, the rest with ever more actions picked blindly. Draw 1 is solved with the
+//! Every other line is played as the strategy plays, the rest with ever more actions picked blindly, and none comes twice. Draw 1 is solved with the
 //! net (200 passes), then all 144 spots after it without the net (200 passes), which says what a perfect opponent really
-//! wins. Seconds a line on a graphics card (feature `gpu-cubecl`), many minutes on a processor.
+//! wins. A minute or two a line on a graphics card (feature `gpu-cubecl`), many minutes on a processor.
 
 use std::path::Path;
 use theta_draw::hands::draw_value::Rng;
 use theta_draw::rules::Street;
 use theta_draw::solve::draw_one::{Grade, Grader};
+use theta_draw::solve::spot::Choice;
 use theta_draw::solve::table::{TableSpec, TableStrategy};
 use theta_draw::solve::SolveError;
 
@@ -25,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let s = TableStrategy::open_filed(TableSpec::kept(players.parse()?), Path::new(file))?;
     let grader = Grader::new(&s, Path::new(net), PASSES)?;
     let mut rng = Rng::new(seed);
-    let mut all: Vec<(bool, Grade)> = Vec::new();
+    let (mut all, mut seen): (Vec<(bool, Grade)>, Vec<Vec<Choice>>) = Default::default();
     println!("% of the pot a perfect opponent wins by leaving the strategy in draw 1");
     while all.len() < lines {
         let usual = all.len() % 2 == 0;
@@ -33,6 +34,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let Some((line, often)) = s.some_line(Street::Draw1, blind, &mut rng) else {
             continue;
         };
+        if seen.contains(&line) {
+            continue;
+        }
+        seen.push(line.clone());
         let x = match grader.grade(&line) {
             Ok(x) => x,
             // Training never was there at all.
