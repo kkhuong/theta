@@ -572,6 +572,11 @@ section 9):
   the `Game`, whose readers then check it. Other terminal kernels, kept as options: the CPU's sequential sweep in 8
   threads per terminal (`set_threadgroup_terminals(false)`, ~20 % slower) and a per-hand n^2 loop
   (`set_direct_terminals(true)`, ~3x slower).
+- **Commands of about half a second** (`gpu_commands.rs`, 2027-01-01): macOS ends a command that takes too long ("GPU Timeout"), and the
+  spot is then solved on the CPU. The first command has one iteration, each later one as many as take half a second by the time of the
+  one before, 50 at most; no cut changes a bit of the answer. On an M3 Pro a turn (4.1 ms an iteration) keeps its 50 iterations in a
+  command, a small flop (about 100 ms) gets 5. Where one iteration alone takes too long there is nothing to cut: the CPU solves, with the reason in
+  the answer. CubeCL's kernel takes the same steps.
 - **theta-check** against postflop-solver with theta solved on the GPU: river_polar, river_srp, turn_srp all PASS
   (turn: 120 iterations in 0.9-1.0 s, value diff 0.012 % pot, per-hand EV diff 0.57 / 0.16 % pot;
   `results/engine2_2026-12-14/check_gpu*.txt`).

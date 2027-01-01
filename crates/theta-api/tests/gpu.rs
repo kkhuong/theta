@@ -421,7 +421,7 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
         s
     };
     for (board, storage, device, per_check) in [
-        // Steps between two checks: one command of 10 iterations, or the split's two passes an iteration.
+        // Commands between two checks: one of 10 iterations at least (more on a slow card), or the split's two passes an iteration.
         ("Ks 7d 2c 5h 9s", "f32", "gpu", 1),
         ("Ks 7d 2c 5h", "f32", "gpu", 1),
         ("Ks 7d 2c 5h 9s", "low_memory", "gpu", 1),
