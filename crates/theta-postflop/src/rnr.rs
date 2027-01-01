@@ -230,10 +230,7 @@ impl Game {
         let d = self.next_discount(self.wanted_averaging());
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
-        let kind = match table.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(rake, self.rake_folds),
-        };
+        let kind = fast::PayKind::of(table.as_deref(), rake, self.rake_folds);
         let pay = fast::Pay::new(kind, &self.cfg.board);
         let mut trust = self.trust.take().expect("trust");
         let (hero, villain, p) = (trust.hero, 1 - trust.hero, trust.p);

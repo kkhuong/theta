@@ -17,6 +17,8 @@ use std::sync::atomic::AtomicU64;
 use super::problem::{attach_below, same_tree, LeftOut};
 use super::{average, fast, Discount, Frame, Game, PathNode};
 use crate::cards::{parse_card, Card};
+use crate::run::{self, Grid, Limits, Solve};
+use crate::settle::{Settle, SettleConfig};
 use crate::tree::{path_tokens, ActionNode, Inside, NoNode, Node, Packed, TreeConfig};
 use theta_runtime::err;
 use theta_runtime::error::Error;
@@ -208,20 +210,19 @@ impl Game {
             return Err("this decision is nodelocked or has a bonus on an action: other sizes have no place in it".into());
         }
         let held = [0, 1].map(|p| held_on(&self.t.hands[p], &self.t.weights[p], &v.board));
-        let mut largest = [0.0f32; 2];
-        let mut ranges = [vec![], vec![]];
-        for p in 0..2 {
+        let [(oop, most_oop), (ip, most_ip)] = [0, 1].map(|p| {
             let here: Vec<f32> = v.reach[p].iter().zip(&held[p]).map(|(r, k)| r * k).collect();
-            largest[p] = here.iter().copied().fold(0.0, f32::max);
-            if largest[p] <= 0.0 {
-                return Err(err!("no hand of the range comes to {path}"));
-            }
-            ranges[p] = here.iter().map(|r| r / largest[p]).collect();
+            let largest = here.iter().copied().fold(0.0, f32::max);
+            (here.iter().map(|r| r / largest).collect(), largest)
+        });
+        let largest = [most_oop, most_ip];
+        if largest.iter().any(|&l| l <= 0.0) {
+            return Err(err!("no hand of the range comes to {path}"));
         }
         let cfg = self.config_from(&v, path, more_sizes)?;
         // Attachments can tell suit twins apart, and folded players' cards rivers that are alike without them.
         let (reduced, dead) = (!attachments, self.t.bunching.is_none());
-        let mut game = Game::of_hands(cfg, self.t.hands.clone(), ranges, false, reduced, Some(reduced && dead && crate::dead_rivers::on_cpu()))?;
+        let mut game = Game::of_hands(cfg, self.t.hands.clone(), [oop, ip], false, reduced, Some(reduced && dead && crate::dead_rivers::on_cpu()))?;
         (game.rake_fraction, game.rake_cap, game.rake_folds) = (self.rake_fraction, self.rake_cap, self.rake_folds);
         game.payoff = self.payoff.clone();
         game.t.bunching = self.t.bunching.clone();
@@ -231,24 +232,28 @@ impl Game {
         attach_below(&mut game.root, v.node, &self.t, frame.as_ref())?;
         let guard = match entrance {
             Entrance::AsTheyCome => None,
-            Entrance::Guarded { player } => {
-                let other = 1 - player;
-                // What he could win at best with each hand in the hand as it stands, against the same range as the cut-out's.
-                let best = self.node_raw_values(&v, other, true, false);
-                let scale = largest[player];
-                let n = best.len();
-                let weights = self.t.weights[other].iter().copied().fold(0.0, f32::max);
-                Some(Guard {
-                    player,
-                    stays: best.iter().map(|x| x / scale).collect(),
-                    most: held[other].iter().zip(&self.t.weights[other]).map(|(k, w)| k * w / weights * GUARD_WEIGHT).collect(),
-                    regrets: [vec![0.0; n], vec![0.0; n]],
-                    came: vec![0.0; n],
-                    counted: 0.0,
-                })
-            }
+            Entrance::Guarded { player } => Some(self.guard_at(&v, player, &held[1 - player], largest[player])),
         };
         Ok(CutOut { game, held, largest, guard })
+    }
+
+    /// What the other player may choose at `v` while the play of `player` is solved: `held`, the other's hands that can be held there; `largest`, the largest
+    /// weight of `player`'s range there, which is 1 in the cut-out.
+    fn guard_at(&self, v: &PathNode<'_>, player: usize, held: &[f32], largest: f32) -> Guard {
+        let other = 1 - player;
+        // What he could win at best with each hand in the hand as it stands, against the same range as the cut-out's.
+        let best = self.node_raw_values(v, other, true, false);
+        let n = best.len();
+        let dealt = &self.t.weights[other];
+        let most_dealt = dealt.iter().copied().fold(0.0, f32::max);
+        Guard {
+            player,
+            stays: best.iter().map(|x| x / largest).collect(),
+            most: held.iter().zip(dealt).map(|(k, w)| k * w / most_dealt * GUARD_WEIGHT).collect(),
+            regrets: [vec![0.0; n], vec![0.0; n]],
+            came: vec![0.0; n],
+            counted: 0.0,
+        }
     }
 
     /// The bytes a cut-out at `path` takes: its numbers and its nodes (every card built, where twins may be told apart).
@@ -276,29 +281,22 @@ impl Game {
 
     /// The numbers from `path` on as [`Self::numbers_from`] found them, whatever was put there since.
     pub fn go_back(&mut self, path: &str, to: Numbers) -> Result<(), Error> {
-        fn give(n: &mut Node, from: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>, Option<Packed>)>) {
-            match n {
-                Node::Action(a) => {
-                    let (regrets, sums, packed) = from.next().expect("the same decisions");
-                    a.regrets.copy_from_slice(&regrets);
-                    a.strat_sum.copy_from_slice(&sums);
-                    if let (Some(now), Some(was)) = (a.packed.as_deref_mut(), packed) {
-                        *now = was;
-                    }
-                    a.children.iter_mut().for_each(|c| give(c, from));
-                }
-                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, from)),
-                _ => {}
+        let mut rows = to.rows.into_iter();
+        crate::tree::find_mut(&mut self.root, path)?.each_decision_mut(&mut |a| {
+            let (regrets, sums, packed) = rows.next().expect("the same decisions");
+            a.regrets.copy_from_slice(&regrets);
+            a.strat_sum.copy_from_slice(&sums);
+            if let (Some(now), Some(was)) = (a.packed.as_deref_mut(), packed) {
+                *now = was;
             }
-        }
-        give(crate::tree::find_mut(&mut self.root, path)?, &mut to.rows.into_iter());
+        });
         self.restarts += 1;
         Ok(())
     }
 
-    /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it, for the players `of`; the rest of the hand
-    /// stays as it is. Solving the whole hand on goes on from them.
-    pub fn put_back(&mut self, path: &str, piece: &CutOut, of: [bool; 2]) -> Result<(), Error> {
+    /// Puts the strategies of a solved cut-out of this hand at `path` ([`Self::own_path`]) into it: the guarded player's, or both players' where they came as
+    /// they come. The rest of the hand stays as it is. Solving the whole hand on goes on from them.
+    pub fn put_back(&mut self, path: &str, piece: &CutOut) -> Result<(), Error> {
         if self.walk_path(path)?.perm.is_some() {
             return Err(err!("{path} is read from its twin in this tree"));
         }
@@ -311,7 +309,8 @@ impl Game {
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let same = same_tree(node, &g.root, &g.t, None, LeftOut::Any);
         if same {
-            let by = crate::warm::Put { hands: [0, 1].map(|p| g.t.hands[p].len()), of, sums, regrets: [piece.largest[1], piece.largest[0]] };
+            let of = [0, 1].map(|p| piece.guard.as_ref().is_none_or(|guard| guard.player == p));
+            let by = crate::warm::WrittenAs { hands: [0, 1].map(|p| g.t.hands[p].len()), of, sums, regrets: [piece.largest[1], piece.largest[0]] };
             crate::warm::put_strategies(node, &g.root, &g.t, None, &by);
         }
         if parked {
@@ -350,10 +349,7 @@ impl CutOut {
             let other = self.range(1 - p, Guard::comes);
             let mut out = vec![0.0f32; self.held[p].len()];
             let g = &mut self.game;
-            let kind = match g.payoff.as_deref() {
-                Some(t) => fast::PayKind::Table(t),
-                None => fast::PayKind::Chips(super::Rake { fraction: g.rake_fraction, cap: g.rake_cap }, g.rake_folds),
-            };
+            let kind = fast::PayKind::of(g.payoff.as_deref(), super::Rake { fraction: g.rake_fraction, cap: g.rake_cap }, g.rake_folds);
             let pay = fast::Pay::new(kind, &g.cfg.board);
             fast::walk(&g.t, &mut g.root, p, &self.held[p], &other, d, pay, &mut out);
             if let Some(guard) = self.guard.as_mut().filter(|guard| guard.player != p) {
@@ -388,23 +384,45 @@ impl CutOut {
         })
     }
 
-    /// Iterates until each player's gain is at most `target` (the payoffs' units), `cap` iterations are done or `stop` says so; looked at every
-    /// `every` iterations. Returns the larger gain.
-    pub fn solve(&mut self, target: f64, cap: u32, every: u32, stop: &dyn Fn() -> bool) -> f64 {
-        loop {
-            let gains = self.gains();
-            let largest = gains[0].max(gains[1]);
-            if largest <= target || self.game.iteration >= cap || stop() {
-                return largest;
-            }
-            for _ in 0..every.min(cap - self.game.iteration) {
-                self.iterate();
-            }
+    /// Iterates until each player's gain is at most `target` (the payoffs' units), `cap` iterations are done or `stop` says so; looked at before the first
+    /// iteration and every `every`. Returns the larger gain.
+    pub fn solve(&mut self, target: f64, cap: u32, every: u32, stop: &dyn Fn() -> bool) -> Result<f64, Error> {
+        let mut part = Solving { part: self, stop };
+        // (The loop looks after iterating only, and what comes here can be solved already.)
+        let now = part.measure()?;
+        if now <= target {
+            return Ok(now);
         }
+        let limits = Limits::new(cap as u64, Some(target), Grid::Multiples(every.max(1) as u64));
+        Ok(run::solve(&mut part, &limits, &mut Settle::new(SettleConfig::OFF))?.reached)
     }
 
     /// The average strategy of a decision of this game (tests and readers of one decision).
     pub fn strategy(&self, a: &ActionNode) -> Vec<f32> {
         average(&a.sums(), a.actions.len(), self.game.t.hands[a.player].len())
+    }
+}
+
+/// A cut-out as the solve loop takes it.
+struct Solving<'a> {
+    part: &'a mut CutOut,
+    stop: &'a dyn Fn() -> bool,
+}
+
+impl Solve for Solving<'_> {
+    type Fault = Error;
+    fn iterations(&self) -> u64 {
+        self.part.iterations() as u64
+    }
+    fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
+        (0..n).for_each(|_| self.part.iterate());
+        Ok(())
+    }
+    /// The larger gain (the payoffs' units).
+    fn measure(&mut self) -> Result<f64, Error> {
+        theta_runtime::gains::worst_gain(&self.part.gains())
+    }
+    fn cancelled(&self) -> bool {
+        (self.stop)()
     }
 }

@@ -1,16 +1,14 @@
 use super::*;
+use crate::spots::solved_turn::solved_turn;
 use crate::spots::{cfr_parked, exploit};
 
 /// A turn spot solved for `iterations`, its handle.
 fn turn(iterations: u64, more: Value) -> String {
-    let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 250, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "ip_range": "55+,A8s+,K9s+,Q9s+,J9s+,T8s+,97s+,ATo+,KJo+",
-        "cap": 2, "bets": {"turn": {"bet": "66", "raise": "60"}, "river": {"bet": "66", "raise": "60"}}, "bunching": "none", "device": "cpu", "threads": 2, "accuracy": 0, "max_iterations": iterations, "settle": false});
-    v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0)
+    solved_turn(None, 0.0, iterations, more)
 }
 
-fn run(operation: fn(&Value) -> Result<Output, String>, args: Value) -> Result<Value, String> {
-    operation(&args).map(|o| o.json)
+fn run(operation: fn(&Value) -> Result<Output, Error>, args: Value) -> Result<Value, String> {
+    operation(&args).map(|o| o.json).map_err(String::from)
 }
 
 fn largest(of: &Value) -> f64 {
@@ -102,6 +100,21 @@ fn what_is_not_solved_on_says_why() {
     assert!(on(RIVER, json!({})).unwrap_err().contains("solve again"));
     exploit::call("postflop_trust", &json!({"handle": h, "hero": "ip", "trust": 0.7, "max_iterations": 20})).unwrap().unwrap();
     assert!(on(RIVER, json!({})).unwrap_err().contains("trusted read"));
+    spots().remove(&h);
+}
+
+/// On a flop the answer says that solving on takes another decision, and solving on says the same.
+#[test]
+fn a_flop_is_measured_and_not_solved_on() {
+    let h = solved_turn(None, 0.0, 1, json!({"board": "Kh9h5d", "oop_range": "AA,KK", "ip_range": "QQ,JJ"}));
+    let takes = |line: &str| {
+        let args = json!({"handle": h, "line": line});
+        (run(accuracy_at, args.clone()).unwrap()["can_solve_on"].as_bool().unwrap(), run(solve_on, args))
+    };
+    let (flop, refused) = takes("");
+    assert!(!flop && refused.unwrap_err().contains("a turn or a river"));
+    let (turn, solved) = takes("check, check, 2d");
+    assert!(turn && solved.is_ok(), "{solved:?}");
     spots().remove(&h);
 }
 

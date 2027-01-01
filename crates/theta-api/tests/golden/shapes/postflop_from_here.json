@@ -1,5 +1,6 @@
 {
   "postflop_accuracy_at": {
+    "can_solve_on": "boolean",
     "handle": "string",
     "here": {
       "comes": {
@@ -521,6 +522,7 @@
         "player": "string"
       }
     },
+    "said": "string",
     "whole_after": {
       "best_response": {
         "ip": "number",

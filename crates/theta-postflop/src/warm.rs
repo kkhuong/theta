@@ -549,7 +549,7 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
 }
 
 /// How [`put_strategies`] writes a decision.
-pub(crate) struct Put {
+pub(crate) struct WrittenAs {
     pub hands: [usize; 2],
     /// The players whose decisions are written.
     pub of: [bool; 2],
@@ -562,7 +562,7 @@ pub(crate) struct Put {
 /// Writes the answer of `from` (tables `g`) into the same decisions of `to`, in `to`'s storage: as its strategy sums, and as regrets that play it, so that
 /// a last iterate shows it too and a solve that goes on starts from it. Both trees have the same decisions; either may leave cards out. `frame`:
 /// `to`'s cards and hands in `from`.
-pub(crate) fn put_strategies(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>, by: &Put) {
+pub(crate) fn put_strategies(to: &mut Node, from: &Node, g: &Tables, frame: Option<&Frame>, by: &WrittenAs) {
     match (to, from) {
         (Node::Action(t), Node::Action(f)) => {
             let n = by.hands[t.player];

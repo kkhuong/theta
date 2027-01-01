@@ -24,18 +24,10 @@ pub fn has_locks(game: &Game) -> bool {
 
 /// Takes every lock of Pio's (`ActionNode::locked`, `ActionNode::frozen`) off the game; Theta's nodelocks and all rows stay.
 pub fn clear_pios(game: &mut Game) {
-    fn walk(n: &mut Node) {
-        match n {
-            Node::Action(a) => {
-                a.locked = false;
-                a.set_frozen(None);
-                a.children.iter_mut().for_each(walk);
-            }
-            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(walk),
-            _ => {}
-        }
-    }
-    walk(&mut game.root);
+    game.root.each_decision_mut(&mut |a| {
+        a.locked = false;
+        a.set_frozen(None);
+    });
 }
 
 /// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, a player model's too).

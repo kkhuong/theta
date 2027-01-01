@@ -2,14 +2,16 @@
 //! answer taken hand by hand, the ends paid by rules written again here. It shares no walk, payout or card count with the solver.
 
 use theta_postflop::bunching::{Bunching, BunchingMethod};
-use theta_postflop::cards::{card_str, combo_index, parse_board, Card};
+use theta_postflop::cards::{card_str, combo_index, Card};
 use theta_postflop::eval::eval;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
-use theta_postflop::tree::{Node, StreetSizes, TreeConfig};
+use theta_postflop::tree::Node;
 use theta_postflop::Game;
 
-const POT: f64 = 100.0;
+#[path = "common/one_menu.rs"]
+mod one_menu;
+use one_menu::{config, POT};
 
 #[derive(Clone, Copy, Default)]
 struct Rules {
@@ -30,14 +32,7 @@ const STACK: f64 = 150.0;
 const RANGES: [&str; 2] = ["AhAd,KcQc,KsQs,9h8h,7c6c:0.5,JhTh,5d5c,A2s:0.3", "AsKs,QhQd,8c8d:0.7,JsTs,7h6h,A5s:0.4,KhJh"];
 
 fn game(r: &Rules) -> Game {
-    let board = parse_board(r.board).unwrap();
-    let mut cfg = TreeConfig { pot: POT, eff_stack: STACK, cap: 2, ..Default::default() };
-    for sizes in &mut cfg.sizes {
-        for street in &mut sizes[board.len() - 3..] {
-            *street = StreetSizes { bet: vec![50.0], raise: vec![60.0], allin: true, ..Default::default() };
-        }
-    }
-    cfg.board = board;
+    let cfg = config(r.board, STACK, &[50.0]);
     let ranges = RANGES.map(|t| Range::parse(t).unwrap());
     let mut g = Game::with_options(cfg, [&ranges[0], &ranges[1]], BuildOptions { compressed: r.small, isomorphic: true }).unwrap();
     if let Some((fraction, cap)) = r.rake {

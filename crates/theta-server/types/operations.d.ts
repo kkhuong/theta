@@ -1447,7 +1447,7 @@ export interface Answers {
         range: { eq: number; eqr: null | number; ev: null | number; };
       };
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-      not_a_strategy?: boolean;
+      mark?: string;
       path: string;
       player: number;
       reach?: Array<number>;
@@ -1457,6 +1457,7 @@ export interface Answers {
       street?: number;
       study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
       type: string;
+      unsolved?: { hands: string; share: number; };
       visits?: number;
     }>;
     plots?: Array<{
@@ -1592,7 +1593,7 @@ export interface Answers {
         combos?: number;
         ev?: Array<number>;
         ev_vs_best?: Array<number>;
-        frequency?: number;
+        frequency?: null | number;
         frequency_reached?: number;
         locked?: boolean;
         range?: string;
@@ -1612,6 +1613,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; };
       visits?: number;
     }>;
     seats?: Array<string>;
@@ -1680,7 +1682,7 @@ export interface Answers {
       total: { bytes: number; size: string; };
     };
     nodes: Array<{
-      actions?: Array<{ action: string; frequency: number; range: string; strategy: Array<number>; }>;
+      actions?: Array<{ action: string; frequency: number; range: string; strategy: Array<null | number>; }>;
       buckets?: number;
       equity?: Array<Array<number>>;
       path: string;
@@ -1690,6 +1692,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; };
       visits?: number;
     }>;
     ranges: Array<string>;
@@ -4337,6 +4340,7 @@ export interface Answers {
     removed?: number;
   };
   postflop_accuracy_at: {
+    can_solve_on: boolean;
     handle: string;
     here: {
       comes: { ip: number; oop: number; };
@@ -4447,6 +4451,7 @@ export interface Answers {
       weaker_side: { gain_pct: number; player: string; };
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
+    said: string;
     whole_after: {
       best_response: { ip: number; oop: number; };
       exploitability_pct: number;
@@ -5742,7 +5747,7 @@ export interface Answers {
       nodes: Array<{
         actions: Array<{ action: string; frequency: number; range: string; }>;
         led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-        not_a_strategy?: boolean;
+        mark?: string;
         path: string;
         player: number;
         reached: number;

@@ -862,7 +862,8 @@
             "oop": 10.8405301,
             "ip": 10.5259779
           }
-        }
+        },
+        "can_solve_on": true
       },
       "text": [
         "r:0: 3.416% of the pot here (weaker side: in position, 4.111%); the betting comes here 100.0% of the time"
@@ -918,7 +919,8 @@
             "oop": 10.8405301,
             "ip": 10.5259779
           }
-        }
+        },
+        "can_solve_on": true
       },
       "text": [
         "r:0:c:c:7c: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time"
@@ -935,6 +937,7 @@
           "7c"
         ],
         "ending": "put_in",
+        "said": "Solved on from here. The rest of the hand is as it was.",
         "accuracy": 0.1,
         "reached": false,
         "ran_out": false,
@@ -1808,7 +1811,7 @@
         }
       },
       "text": [
-        "r:0:c:c:7c: solved on from here; the rest of the hand is as it was",
+        "r:0:c:c:7c: Solved on from here. The rest of the hand is as it was.",
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.416% -> 3.404% of the pot exploitable on average"
@@ -1825,6 +1828,7 @@
           "7c"
         ],
         "ending": "exact_already",
+        "said": "This decision is as exact as that already: nothing to solve.",
         "accuracy": 5.0,
         "reached": true,
         "ran_out": false,
@@ -2698,7 +2702,7 @@
         }
       },
       "text": [
-        "r:0:c:c:7c: as exact as asked already: nothing to solve",
+        "r:0:c:c:7c: This decision is as exact as that already: nothing to solve.",
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.404% -> 3.404% of the pot exploitable on average"
@@ -2735,7 +2739,7 @@
               "token": "c",
               "action": "check",
               "label": "Check",
-              "frequency": 0.595465495,
+              "frequency": 0.595465486,
               "ev": 7.78120041,
               "new": false
             },
@@ -2749,7 +2753,7 @@
               "pct_pot": 50.0,
               "size": "b50",
               "label": "Bet 10 (50%)",
-              "frequency": 0.404534513,
+              "frequency": 0.404534514,
               "ev": 15.2173931,
               "new": false
             }
@@ -2767,7 +2771,7 @@
               "token": "c",
               "action": "check",
               "label": "Check",
-              "frequency": 0.523091737,
+              "frequency": 0.523091743,
               "ev": 7.34250069,
               "new": false
             },
@@ -2781,7 +2785,7 @@
               "pct_pot": 50.0,
               "size": "b50",
               "label": "Bet 10 (50%)",
-              "frequency": 0.00706280548,
+              "frequency": 0.0070628055,
               "ev": 14.746477,
               "new": false
             },
@@ -2809,7 +2813,7 @@
               "pct_pot": 120.0,
               "size": "b120",
               "label": "Bet 24 (120%)",
-              "frequency": 0.356644874,
+              "frequency": 0.356644873,
               "ev": 16.2076794,
               "new": true
             }

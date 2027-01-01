@@ -1730,6 +1730,18 @@ impl Node {
         }
     }
 
+    /// [`Self::each_decision`], writable.
+    pub fn each_decision_mut(&mut self, f: &mut impl FnMut(&mut ActionNode)) {
+        match self {
+            Node::Action(a) => {
+                f(a);
+                a.children.iter_mut().for_each(|c| c.each_decision_mut(f));
+            }
+            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| c.each_decision_mut(f)),
+            _ => {}
+        }
+    }
+
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {

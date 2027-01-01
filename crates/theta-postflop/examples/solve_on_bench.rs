@@ -61,7 +61,7 @@ fn worth(g: &Game, s: &Spot) -> f64 {
 
 fn solved(g: &Game, path: &str, entrance: Entrance, target: f64, cap: u32) -> (CutOut, f64) {
     let mut piece = g.cut_out(path, &[], entrance).unwrap();
-    let left = piece.solve(target, cap, 25, &|| false);
+    let left = piece.solve(target, cap, 25, &|| false).unwrap();
     (piece, left)
 }
 
@@ -70,11 +70,10 @@ fn bet_and_ev(g: &Game, path: &str, token: &str, unit: f64) -> (f64, f64) {
     let (_, rows) = g.strategy_at(path).unwrap();
     let reach = &g.walk_path(path).unwrap().reach[0];
     let at = g.children_at(path).unwrap().iter().position(|t| t == token).unwrap();
-    let all: f64 = reach.iter().map(|&x| x as f64).sum();
-    let bet: f64 = reach.iter().zip(&rows[at * reach.len()..]).map(|(&w, &x)| (w * x) as f64).sum();
+    let bet = theta_postflop::settle::range_frequencies(&rows, reach)[at];
     let (ev, deals) = g.node_hand_evs(path, 0).unwrap();
     let met = || ev.iter().zip(&deals).filter(|(_, &d)| d > 0.0);
-    (100.0 * bet / all, met().map(|(e, d)| e * d).sum::<f64>() / met().map(|(_, d)| d).sum::<f64>() / unit * 100.0)
+    (100.0 * bet, met().map(|(e, d)| e * d).sum::<f64>() / met().map(|(_, d)| d).sum::<f64>() / unit * 100.0)
 }
 
 fn sizes(only: &str, iterations: u32, every: usize) {
@@ -98,7 +97,7 @@ fn sizes(only: &str, iterations: u32, every: usize) {
             if let Some((others, payouts)) = s.icm {
                 part.game.set_icm([s.stack, s.stack], others, payouts).unwrap();
             }
-            part.solve(0.0005 * unit, 2000, 25, &|| false);
+            part.solve(0.0005 * unit, 2000, 25, &|| false).unwrap();
             let token = format!("b{}", theta_postflop::tree::fmt_chips((size * s.pot / 100.0).round()));
             let (tried, ev) = bet_and_ev(&part.game, "r:0", &token, unit);
             let (whole, ev_whole) = bet_and_ev(with, &path, &token, unit);
@@ -139,12 +138,12 @@ fn main() {
                         let t = Instant::now();
                         let target = 0.05 * pot;
                         let list = if guards {
-                            (0..2).map(|p| { let (x, _) = solved(&g, &path, Entrance::Guarded { player: p }, target, 1000); (x, [p == 0, p == 1]) }).collect::<Vec<_>>()
+                            (0..2).map(|p| { let (x, _) = solved(&g, &path, Entrance::Guarded { player: p }, target, 1000); x }).collect::<Vec<_>>()
                         } else {
-                            vec![(solved(&g, &path, Entrance::AsTheyCome, target, 1000).0, [true; 2])]
+                            vec![solved(&g, &path, Entrance::AsTheyCome, target, 1000).0]
                         };
                         ms += t.elapsed().as_secs_f64() * 1e3;
-                        iters += list.iter().map(|x| x.0.iterations()).max().unwrap();
+                        iters += list.iter().map(CutOut::iterations).max().unwrap();
                         (path, list, pot)
                     }).collect();
                     // Each hand's best response, by the share of the other's range it can meet.
@@ -165,9 +164,7 @@ fn main() {
                     };
                     let was: Vec<_> = pieces.iter().map(|(path, ..)| worst(&g, path)).collect();
                     for (path, list, _) in &pieces {
-                        for (piece, of) in list {
-                            g.put_back(path, piece, *of).unwrap();
-                        }
+                        list.iter().for_each(|piece| g.put_back(path, piece).unwrap());
                     }
                     for ((path, _, pot), was) in pieces.iter().zip(&was) {
                         after += g.gains_at(path).unwrap().gain.iter().cloned().fold(0.0, f64::max) / pot;
