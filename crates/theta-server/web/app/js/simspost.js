@@ -15,7 +15,7 @@ import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
+import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
@@ -251,7 +251,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, save, lo
     })).then((res) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
-        const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
+        const v = classWhy(r.classes?.[cls]);
         return v && { ...v, ...v.parts, rare: r.target?.solved === false || r.base?.solved === false };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));

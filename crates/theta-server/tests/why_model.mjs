@@ -43,8 +43,9 @@ const cls = (h) => { const [a, b] = [h.slice(0, 2), h.slice(2)].sort((x, y) => R
 const cells = new Map();
 for (const r of [bet, bigger, raise]) for (const h of r.hands) { const k = `${r.target.label} ${cls(h.hand)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(h); }
 let off = 0; let mixed = 0; let hidden = 0; let split9 = 0;
-for (const rows of cells.values()) {
-  const v = M.classWhy(rows);
+for (const [name, rows] of cells) {
+  const r = [bet, bigger, raise].find((x) => name === `${x.target.label} ${cls(rows[0].hand)}`);
+  const v = M.classWhy(r.classes[cls(rows[0].hand)]);
   if (!v) continue;
   if (Math.abs(Object.values(v.parts).reduce((s, x) => s + x, 0) - v.gain) > 1e-3) off++;
   if (Math.abs(v.parts.split) > 0.005) split9++;
@@ -56,10 +57,11 @@ eq('the rows of every cell add up to its gain', off, 0);
 eq('some cells have a split part (else the check above checks nothing)', split9 > 0, true);
 eq('some cells hold different hands (a flush and none)', mixed > 0, true);
 eq('every kind in a cell is named', hidden, 0);
-const two = [{ weight: 1, gain: 1, kind: 'Flush', bet: 'value bet', parts: { value: 1 } }, { weight: 3, gain: -1, kind: 'Ace high', bet: 'bluff', parts: { bluff: 1, pays: -2 } }, { weight: 0, gain: 9, kind: 'Set', bet: 'none', parts: {} }];
-eq('heading: the most common combos first', M.classHeading('A5s', [{ name: 'b33', v: M.classWhy(two) }]), 'A5s, ace high / flush, bluff / value bet');
-eq('heading: each size its own kind of bet', M.classHeading('A5s', [{ name: 'b33', v: M.classWhy(two.slice(0, 1)) }, { name: 'b100', v: M.classWhy([{ ...two[0], bet: 'none' }]) }]), 'A5s, flush, b33 value bet, b100 no gain');
-eq('heading: not in the range', M.classHeading('72o', [{ name: 'b33', v: M.classWhy([]) }]), '72o, not in range here');
+const cell = (kinds, bets) => M.classWhy({ gain: 1, kinds, bets, parts: { value: 1 } });
+eq('a cell\'s costs are one row', M.classWhy({ gain: -2, kinds: [], bets: [], parts: { bluff: 1, pays: -2, lost: -1 } }).parts.costs, -3);
+eq('heading: the most common combos first', M.classHeading('A5s', [{ name: 'b33', v: cell(['Ace high', 'Flush'], ['bluff', 'value bet']) }]), 'A5s, ace high / flush, bluff / value bet');
+eq('heading: each size its own kind of bet', M.classHeading('A5s', [{ name: 'b33', v: cell(['Flush'], ['value bet']) }, { name: 'b100', v: cell(['Flush'], ['none']) }]), 'A5s, flush, b33 value bet, b100 no gain');
+eq('heading: not in the range', M.classHeading('72o', [{ name: 'b33', v: M.classWhy(undefined) }]), '72o, not in range here');
 
 // ---------- averages of EVs: by how often a hand is dealt ----------
 // Counted here from the opponent's range, card by card, not from the server's ev_weight. `suited`: a range of hearts, so that the combos of a
@@ -76,7 +78,7 @@ const near = (name, got, want) => checks.push({ name, ok: Math.abs(got - want) <
 for (const [name, r] of Object.entries({ wide: { bet, node }, suited })) {
   const theirs = deck.flatMap((x, i) => deck.slice(0, i).map((y) => ({ x, y, w: r.node.players.ip.range[comboIndex(x + y)] }))).filter((o) => o.w > 0);
   const dealt = (x) => { const [a, b] = [x.hand.slice(0, 2), x.hand.slice(2)]; return x.weight * theirs.reduce((s, o) => ([a, b].includes(o.x) || [a, b].includes(o.y) ? s : s + o.w), 0); };
-  const classes = [...new Set(r.bet.hands.map((x) => cls(x.hand)))].map((k) => { const rows = r.bet.hands.filter((x) => cls(x.hand) === k); return { k, got: M.classWhy(rows)?.gain, want: mean(rows, dealt, (x) => x.gain), wrong: mean(rows, reach, (x) => x.gain) }; }).filter((x) => x.want != null);
+  const classes = [...new Set(r.bet.hands.map((x) => cls(x.hand)))].map((k) => { const rows = r.bet.hands.filter((x) => cls(x.hand) === k); return { k, got: M.classWhy(r.bet.classes[k])?.gain, want: mean(rows, dealt, (x) => x.gain), wrong: mean(rows, reach, (x) => x.gain) }; }).filter((x) => x.want != null);
   const off1 = classes.reduce((a, b) => (Math.abs(b.got - b.want) > Math.abs(a.got - a.want) ? b : a));
   near(`${name}: one hand's WHY is its gain over the deals, the worst: ${off1.k}`, off1.got, off1.want);
   if (name === 'suited') eq('by reach it would not be (else the check above checks nothing)', classes.some((x) => Math.abs(x.wrong - x.want) > 0.1), true);

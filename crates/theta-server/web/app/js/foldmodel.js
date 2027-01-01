@@ -13,7 +13,7 @@
 
 import { partWords } from './whymodel.js';
 
-/** What of a postflop_why answer is read here. @typedef {Partial<Pick<Answers['postflop_why'], 'aside' | 'target' | 'check' | 'averages'>>} Why */
+/** What of a postflop_why answer is read here. @typedef {Partial<Pick<Answers['postflop_why'], 'aside' | 'target' | 'check' | 'classes' | 'lines'>>} Why */
 /** @import { Answers } from '#types/operations' */
 /** Of a class or a kind of hand: Call - Fold, how often each is played, and the gain's parts. @typedef {{ combos: number, gain: number, call: number, fold: number, parts: Record<string, number> }} Row */
 
@@ -25,13 +25,13 @@ export const FOLD_PARTS = Object.keys(HEADS).map((key) => ({ key, head: HEADS[ke
 
 const EPS = 0.005;
 
-/** @param {NonNullable<Why['averages']>['classes']} averages @returns {Map<string, Row>} */
-const rowsOf = (averages) => new Map(Object.entries(averages).map(([name, x]) => [name, { combos: x.combos, gain: x.gain, call: x.frequency, fold: x.base_frequency, parts: { ...x.parts } }]));
+/** @param {Pick<Answers['postflop_why']['lines'][number], 'combos' | 'gain' | 'frequency' | 'base_frequency' | 'parts'>} x @returns {Row} */
+const rowOf = (x) => ({ combos: x.combos, gain: x.gain, call: x.frequency, fold: x.base_frequency, parts: { ...x.parts } });
 
 /** why: a postflop_why result with hands (closes: true). @param {Why | null | undefined} why */
 export function foldModel(why) {
-  const classes = rowsOf(why?.averages?.classes ?? {});
-  const kinds = [...rowsOf(why?.averages?.kinds ?? {})].map(([kind, row]) => ({ kind, ...row }));
+  const classes = new Map(Object.entries(why?.classes ?? {}).map(([name, x]) => [name, rowOf(x)]));
+  const kinds = (why?.lines ?? []).map((x) => ({ kind: x.kind, ...rowOf(x) }));
   const rows = [...classes.values()];
   const showChops = rows.some((row) => Math.abs(row.parts.split) >= EPS);
   return {

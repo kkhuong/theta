@@ -92,7 +92,7 @@ const suited = row(2, 0.22, -0.38, { value: 3.86, draw: 0.52, split: 0.11, pays:
 const aces = row(2, 1, 2.41, { value: 3.1, draw: 0, split: 0, pays: -0.41, bloat: -0.28 });
 const why = {
   aside: false, target: { solved: true }, check: { max_parts_minus_gain: 0.002 },
-  averages: { classes: { '98s': suited, AA: aces }, kinds: { 'Sets and better': aces, 'Second pair': suited } },
+  classes: { '98s': suited, AA: aces }, lines: [{ kind: 'Sets and better', ...aces }, { kind: 'Second pair', ...suited }],
 };
 const fm = F.foldModel(why);
 eq('fold: classes', [...fm.classes.keys()], ['98s', 'AA']);
@@ -105,7 +105,7 @@ eq('fold: a column heading is short words', F.FOLD_PARTS.every((p) => p.tip && p
 eq('fold: kinds in the engine order', fm.kinds.map((k) => k.kind), ['Sets and better', 'Second pair']);
 near('fold: kind gain', fm.kinds[0].gain, 2.41);
 near('fold: max abs', fm.maxAbs, 2.41);
-const noChops = F.foldModel({ ...why, averages: { classes: { AA: aces }, kinds: {} } });
+const noChops = F.foldModel({ ...why, classes: { AA: aces }, lines: [] });
 eq('fold: Chops hidden when zero everywhere', noChops.parts.map((p) => p.key), ['value', 'draw', 'pays', 'bloat']);
 eq('fold: aside flag', F.foldModel({ ...why, aside: true }).aside, true);
 eq('fold: nothing read yet', F.foldModel(null).classes.size, 0);

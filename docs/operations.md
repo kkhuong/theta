@@ -16,7 +16,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`range`](#range) | Parse a preflop range in HRC notation (e.g. "22+, A2s+, KTo+, 76s:0.5") and return its size, canonical notation and the frequency of each hand class. |
 | [`equity`](#equity) | Preflop all-in equity of one range against another, or of three ranges (third), with card removal, as HRC's equity view computes it: each player's equity and how often each showdown outcome occurs. |
 | [`icm`](#icm) | Malmuth-Harville ICM equity of each stack for the given prizes. |
-| [`icm_bust_outs`](#icm_bust_outs) | What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to all the others in proportion to their stacks. |
+| [`icm_bust_outs`](#icm_bust_outs) | What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to the others at his table in proportion to their stacks. |
 | [`eval`](#eval) | Strength of a seven-card hand, 1 (worst) to 7462 (royal flush). |
 | [`nash`](#nash) | Solve a hand for a Nash equilibrium. |
 | [`convert`](#convert) | Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats. |
@@ -148,7 +148,7 @@ Malmuth-Harville ICM equity of each stack for the given prizes.
 
 ## icm_bust_outs
 
-What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to all the others in proportion to their stacks.
+What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to the others at his table in proportion to their stacks.
 
 `theta --json call icm_bust_outs '{..}'` · `POST /api/icm_bust_outs` · MCP tool `icm_bust_outs`
 
@@ -157,8 +157,8 @@ What it is worth to a player who folds that somebody else goes out, by ICM, for 
 | `stacks` | array of number | yes |  | Stacks in chips (at most 20). |
 | `payouts` | array of number | yes |  | Prizes from first place down. |
 | `player` | integer | yes |  | Who folds while somebody else goes out: a place in stacks, from 0. |
-| `chips_to` | "biggest" \| "player" \| "others" \| integer |  | `"biggest"` | Who gets the chips of the one who goes out. "biggest": the biggest stack beside him that is not player's (the first of equals). "player": player himself. "others": everybody still in but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out. |
-| `at_table` | integer |  |  | How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others, and "biggest" looks among those who sit with the one who goes out. Default: all at one table. |
+| `chips_to` | "biggest" \| "player" \| "others" \| integer |  | `"biggest"` | Who gets the chips of the one who goes out. "biggest": the biggest stack beside him that is not player's (the first of equals). "player": player himself. "others": everybody who sits with the one who goes out but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out. |
+| `at_table` | integer |  |  | How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others. The chips stay at the table of the one who goes out: with nobody there but player, "biggest" and "others" give them to player. Default: all at one table. |
 
 
 ## eval

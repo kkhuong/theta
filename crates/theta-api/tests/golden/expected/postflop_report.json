@@ -1538,6 +1538,8 @@
                     "draw": false,
                     "combos": 3.0,
                     "frequency": 0.97593,
+                    "base_frequency": 0.02407,
+                    "gain": 0.0033,
                     "parts": {
                       "value": 0.08217,
                       "denial": 0.00342,
@@ -1633,6 +1635,8 @@
                     "draw": false,
                     "combos": 12.0,
                     "frequency": 0.98618,
+                    "base_frequency": 0.01382,
+                    "gain": 0.00658,
                     "parts": {
                       "value": 0.03976,
                       "denial": 0.02336,
@@ -1742,6 +1746,8 @@
                     "draw": false,
                     "combos": 6.0,
                     "frequency": 0.87232,
+                    "base_frequency": 0.12768,
+                    "gain": 0.00034,
                     "parts": {
                       "value": 0.04433,
                       "denial": 0.04998,
@@ -1869,6 +1875,8 @@
                     "draw": false,
                     "combos": 3.0,
                     "frequency": 0.99964,
+                    "base_frequency": 0.00036,
+                    "gain": 0.09525,
                     "parts": {
                       "value": 0.01775,
                       "denial": 0.03348,
@@ -1965,6 +1973,8 @@
                     "draw": true,
                     "combos": 1.0,
                     "frequency": 1.0,
+                    "base_frequency": 0.0,
+                    "gain": 0.08831,
                     "parts": {
                       "value": 0.00233,
                       "denial": 0.05423,
@@ -2080,6 +2090,8 @@
                     "draw": false,
                     "combos": 3.0,
                     "frequency": 0.81303,
+                    "base_frequency": 0.18697,
+                    "gain": 0.02067,
                     "parts": {
                       "value": 0.0,
                       "denial": 0.09623,
@@ -2285,6 +2297,8 @@
                     "draw": false,
                     "combos": 12.0,
                     "frequency": 0.71132,
+                    "base_frequency": 0.0,
+                    "gain": 0.18668,
                     "parts": {
                       "value": 0.18684,
                       "denial": 0.02578,
@@ -2378,6 +2392,8 @@
                     "draw": false,
                     "combos": 3.0,
                     "frequency": 0.3219,
+                    "base_frequency": 0.04494,
+                    "gain": 0.19712,
                     "parts": {
                       "value": 0.23924,
                       "denial": 0.03903,
@@ -2469,6 +2485,8 @@
                     "draw": false,
                     "combos": 12.0,
                     "frequency": 0.06402,
+                    "base_frequency": 0.9276,
+                    "gain": -0.08225,
                     "parts": {
                       "value": 0.0,
                       "denial": 0.06343,
@@ -2568,6 +2586,8 @@
                     "draw": true,
                     "combos": 1.0,
                     "frequency": 0.97276,
+                    "base_frequency": 0.00127,
+                    "gain": 0.18502,
                     "parts": {
                       "value": 0.0,
                       "denial": 0.16107,
@@ -2651,6 +2671,8 @@
                     "draw": false,
                     "combos": 3.0,
                     "frequency": 0.35766,
+                    "base_frequency": 0.30849,
+                    "gain": 0.12823,
                     "parts": {
                       "value": 0.0,
                       "denial": 0.0,

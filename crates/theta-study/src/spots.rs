@@ -63,7 +63,7 @@ pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
 mod painted_lock;
-mod why_averages;
+mod why_classes;
 mod notes;
 mod opening;
 mod pace;

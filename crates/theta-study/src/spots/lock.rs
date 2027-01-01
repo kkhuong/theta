@@ -216,10 +216,22 @@ fn set_listed(list: &mut Vec<String>, path: &str, on: bool) {
 }
 
 /// Whether the combo `hand` ("As4s") holds a card of `board` ("Ks9d5c", spaces or not; any case).
-pub(super) fn blocked(hand: &str, board: &str) -> bool {
+fn blocked(hand: &str, board: &str) -> bool {
     let b = board.replace(' ', "").to_ascii_lowercase();
     let h = hand.to_ascii_lowercase();
     (0..b.len() / 2).any(|i| { let c = &b[2 * i..2 * i + 2]; c == &h[..2] || c == &h[2..] })
+}
+
+/// Whether the hand `name`, named for a nodelock at a decision on `board`, can be there. With `all_runouts` one that the turn or river card blocks
+/// is not, and is set on every other runout; a card of the spot's own board, or of the one decision asked for, is a mistake.
+pub(super) fn is_dealt(spot: &Spot, name: &str, board: &str, all_runouts: bool) -> Result<bool, theta_runtime::error::Error> {
+    if !blocked(name, board) {
+        return Ok(true);
+    }
+    if all_runouts && !blocked(name, &spot.board) {
+        return Ok(false);
+    }
+    Err(theta_runtime::err!("{name} shares a card with the board {board}"))
 }
 
 /// Cards on a board as `NodeKind` gives it ("Ks9d5c", spaces or not): one suit letter each.
@@ -337,6 +349,9 @@ pub(super) fn action_index(actions: &[Action], key: &str) -> Result<usize, Strin
     })
 }
 
+/// How exact a name of one hand is (`hands_named`).
+pub(super) const ONE_HAND: u8 = 2;
+
 /// The hands a key names: "all", a class ("AKs", "AK", "QQ") or a hand ("AhKh").
 pub(super) fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
     if key.eq_ignore_ascii_case("all") || key == "*" {
@@ -437,13 +452,8 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
             if matches.is_empty() {
                 return Err(format!("strategy: \"{key}\" is not \"all\", a hand class or a hand"));
             }
-            if level == 2 && blocked(&spot.hands[matches[0]], &board) {
-                // With all_runouts, a combo the turn or river card blocks is not in the hand on that runout: nothing to
-                // set there (it is set on every other). A card of the spot's own board is a mistake on any runout.
-                if a.all_runouts && !blocked(&spot.hands[matches[0]], &spot.board) {
-                    continue;
-                }
-                return Err(format!("strategy: {key} shares a card with the board {board}"));
+            if level == ONE_HAND && !is_dealt(spot, key, &board, a.all_runouts).map_err(|e| format!("strategy: {e}"))? {
+                continue;
             }
             for i in matches {
                 if set[i].as_ref().is_none_or(|(l, _)| *l <= level) {
@@ -562,7 +572,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         }
     }
     if let Some(painted) = &a.painted {
-        let missed = painted.paint(spot, Canvas { path, player, actions: &actions, labels, strategy: &mut strat, named: &mut named })?;
+        let missed = painted.paint(spot, Canvas { path, player, board: &board, all_runouts: a.all_runouts, actions: &actions, labels, strategy: &mut strat, named: &mut named })?;
         *blind += missed.without_ev;
         *short = missed.fit.or(short.take());
     }

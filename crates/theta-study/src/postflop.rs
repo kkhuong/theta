@@ -1316,7 +1316,7 @@ fn make(args: &Value) -> Result<Made, String> {
             // parts are.
             let pot = root.pot_value.max(crate::tolerances::NOT_ZERO);
             let share = |parts: Named<Option<f64>>| parts.0.into_iter().map(|(p, x)| (p, x.and_then(|x| round(x / pot, 5)))).collect();
-            let lines = why.lines.into_iter().map(|l| WhyLine { parts: share(l.parts), bet_parts: share(l.bet_parts), ..l }).collect();
+            let lines = why.lines.into_iter().map(|l| WhyLine { gain: l.gain.and_then(|x| round(x / pot, 5)), parts: share(l.parts), bet_parts: share(l.bet_parts), ..l }).collect();
             Some(Why { target: why.target.label, lines })
         };
         let [oop, ip] = root.values.each_ref();
@@ -1729,7 +1729,7 @@ mod tests {
     fn aggregate_why_parts_keep_their_order() {
         let parts = ["value", "denial", "bluff", "draw", "lost", "pays", "bloat", "raised", "split"];
         let bet_parts: Named<Option<f64>> = parts.iter().enumerate().map(|(i, p)| (*p, Some(0.01 * (i + 1) as f64))).collect();
-        let line = |kind: &str| WhyLine { kind: kind.into(), draw: false, combos: Some(6.0), frequency: Some(0.5), parts: Named::default(), bet_parts: bet_parts.clone(), from: Default::default() };
+        let line = |kind: &str| WhyLine { kind: kind.into(), draw: false, combos: Some(6.0), frequency: Some(0.5), base_frequency: Some(0.5), gain: Some(0.0), parts: Named::default(), bet_parts: bet_parts.clone(), from: Default::default() };
         let why = Why { target: "Bet".into(), lines: vec![line("Top pair"), line("Flush draw")] };
         let rows = vec![Row { weight: 1.0, oop: First { why: Some(why), ..First::default() }, ..Row::default() }; 3];
         let out = Averages::of(&rows).why.oop.unwrap();

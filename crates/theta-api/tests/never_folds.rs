@@ -180,3 +180,23 @@ fn painting_says_what_the_nuts_did_not_follow() {
     }
     call("postflop_close", json!({"handle": "nf-paint-2"}));
 }
+
+/// A hand that holds a card dealt on the way to the decision is refused, not painted for nothing; painted on every runout, it is left out where the
+/// card blocks it.
+#[test]
+fn a_hand_with_a_card_of_the_turn_cannot_be_painted_there() {
+    call("postflop_solve", json!({
+        "board": "Kh7d2c", "pot": 10, "ante": 0, "stack": 10, "handle": "nf-paint-3", "oop_range": "44,KQs", "ip_range": "44,AKs", "threads": 2, "accuracy": 5, "max_iterations": 10,
+        "bets": {"flop": {"bet": "", "raise": ""}, "turn": {"bet": "50", "raise": ""}, "river": {"bet": "", "raise": ""}}}));
+    let paint = |hand: &str, every_runout: bool| {
+        let painted = json!({"action": "check", "hands": {hand: 0.5}});
+        let lock = json!({"handle": "nf-paint-3", "line": "check, check, 4h", "painted": painted, "all_runouts": every_runout, "max_iterations": 0});
+        theta_api::call("postflop_lock", &lock).map(|_| ())
+    };
+    let refused = paint("4h4c", false).unwrap_err();
+    assert!(refused.contains("4h4c shares a card with the board"), "{refused}");
+    paint("4s4c", false).unwrap();
+    paint("4h4c", true).unwrap();
+    assert!(paint("KhQh", true).unwrap_err().contains("KhQh shares a card"), "the spot's own board");
+    call("postflop_close", json!({"handle": "nf-paint-3"}));
+}

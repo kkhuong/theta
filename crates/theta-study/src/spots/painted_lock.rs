@@ -4,17 +4,15 @@
 use super::action::Action;
 use super::exploit::Fit;
 use super::lock::{
-    action_index, action_values, blocked, fold_of, hands_named, keep_from_folding, share_rest,
+    action_index, action_values, fold_of, hands_named, is_dealt, keep_from_folding, share_rest,
+    ONE_HAND,
 };
 use super::{read_node, row, Spot, NUM_COMBOS};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use theta_postflop::exploit::range_frequencies;
 use theta_runtime::err;
-use theta_runtime::error::Error;
-
-/// How exact a name of one hand is (`hands_named`).
-const ONE_HAND: u8 = 2;
+use theta_runtime::error::{Context, Error};
 
 /// The `painted` argument of postflop_lock.
 #[derive(Deserialize)]
@@ -29,6 +27,9 @@ pub(super) struct Painted {
 pub(super) struct Canvas<'a> {
     pub path: &'a str,
     pub player: usize,
+    /// The cards there, and whether the same is painted on every other runout (`LockArgs::all_runouts`).
+    pub board: &'a str,
+    pub all_runouts: bool,
     pub actions: &'a [Action],
     /// The line in words, as `read_node` takes it.
     pub labels: &'a [String],
@@ -49,7 +50,7 @@ pub(super) struct Missed {
 
 impl Painted {
     /// How often each hand named takes the action; the more exact name wins ("AhKh" over "AKs" over "all").
-    fn weights(&self, spot: &Spot) -> Result<HashMap<usize, f64>, Error> {
+    fn weights(&self, spot: &Spot, on: &Canvas) -> Result<HashMap<usize, f64>, Error> {
         let mut by_hand: HashMap<usize, (u8, f64)> = HashMap::new();
         for (name, &weight) in &self.hands {
             if !(0.0..=1.0).contains(&weight) {
@@ -61,11 +62,10 @@ impl Painted {
                     "painted: \"{name}\" is not \"all\", a hand class or a hand"
                 ));
             }
-            if exactness == ONE_HAND && blocked(name, &spot.board) {
-                return Err(err!(
-                    "painted: {name} shares a card with the board {}",
-                    spot.board
-                ));
+            if exactness == ONE_HAND
+                && !is_dealt(spot, name, on.board, on.all_runouts).context("painted")?
+            {
+                continue;
             }
             for hand in hands {
                 let had = by_hand.entry(hand).or_insert((exactness, weight));
@@ -83,7 +83,7 @@ impl Painted {
     /// Paints the decision. A hand that never folds (`lock::unbeaten_at`) folds only where the fold is what was painted.
     pub(super) fn paint(&self, spot: &mut Spot, on: Canvas) -> Result<Missed, Error> {
         let painted = action_index(on.actions, &self.action)?;
-        let weights = self.weights(spot)?;
+        let weights = self.weights(spot, &on)?;
         let node = read_node(spot, on.path, on.labels.to_vec(), true)?;
         let known = |ev: f64| (!ev.is_nan()).then_some(ev);
         let values: HashMap<usize, Vec<Option<f64>>> =

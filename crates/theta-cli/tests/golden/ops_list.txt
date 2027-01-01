@@ -4,7 +4,7 @@ exit: 0
 range                      Parse a preflop range in HRC notation (e.g. "22+, A2s+, KTo+, 76s:0.5") and return its size, canonical notation and the frequency of each hand class.
 equity                     Preflop all-in equity of one range against another, or of three ranges (third), with card removal, as HRC's equity view computes it: each player's equity and how often each showdown outcome occurs.
 icm                        Malmuth-Harville ICM equity of each stack for the given prizes.
-icm_bust_outs              What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to all the others in proportion to their stacks.
+icm_bust_outs              What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to the others at his table in proportion to their stacks.
 eval                       Strength of a seven-card hand, 1 (worst) to 7462 (royal flush).
 nash                       Solve a hand for a Nash equilibrium.
 convert                    Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats.

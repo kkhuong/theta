@@ -1458,7 +1458,7 @@ export interface Answers {
   equity: { by_hand?: Record<string, number>; equities: Array<number>; equity: number; lose?: number; outcomes: Record<string, number>; tie?: number; win?: number; };
   icm: { equities: Array<number>; };
   icm_bust_outs: {
-    busts: Array<{ chips_to: null | number; chips_to_seat?: string; equity: number; gain: number; player: number; seat?: string; }>;
+    busts: Array<{ chips_to: number; chips_to_seat?: string; equity: number; gain: number; player: number; seat?: string; }>;
     equity: number;
     player: number;
     seat: string;
@@ -3200,6 +3200,7 @@ export interface Answers {
         ev: number;
         why_after_check: {
           lines: Array<{
+            base_frequency: number;
             bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
             combos: number;
             draw: boolean;
@@ -3215,6 +3216,7 @@ export interface Answers {
               split: Array<{ amount: number; kind: string; }>;
               value: Array<{ amount: number; kind: string; }>;
             };
+            gain: number;
             kind: string;
             parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
           }>;
@@ -3230,6 +3232,7 @@ export interface Answers {
         ev: number;
         why: {
           lines: Array<{
+            base_frequency: number;
             bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
             combos: number;
             draw: boolean;
@@ -3245,6 +3248,7 @@ export interface Answers {
               split: Array<{ amount: number; kind: string; }>;
               value: Array<{ amount: number; kind: string; }>;
             };
+            gain: number;
             kind: string;
             parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
           }>;
@@ -4309,24 +4313,17 @@ export interface Answers {
   };
   postflop_why: {
     aside: boolean;
-    averages: {
-      classes: Record<string, {
-        base_frequency: number;
-        combos: number;
-        frequency: number;
-        gain: number;
-        parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
-      }>;
-      kinds: Record<string, {
-        base_frequency: number;
-        combos: number;
-        frequency: number;
-        gain: number;
-        parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
-      }>;
-    };
     base: { index: number; label: string; share: number; solved: boolean; };
     check: { max_parts_minus_gain: number; };
+    classes: Record<string, {
+      base_frequency: number;
+      bets: Array<string>;
+      combos: number;
+      frequency: number;
+      gain: number;
+      kinds: Array<string>;
+      parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
+    }>;
     handle: string;
     hands: Array<{
       base_frequency: number;
@@ -4351,6 +4348,7 @@ export interface Answers {
       };
     }>;
     lines: Array<{
+      base_frequency: number;
       bet_parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
       combos: number;
       draw: boolean;
@@ -4366,6 +4364,7 @@ export interface Answers {
         split: Array<{ amount: number; kind: string; }>;
         value: Array<{ amount: number; kind: string; }>;
       };
+      gain: number;
       kind: string;
       parts: { bloat: number; bluff: number; denial: number; draw: number; lost: number; pays: number; raised: number; split: number; value: number; };
     }>;

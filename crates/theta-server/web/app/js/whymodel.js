@@ -8,13 +8,11 @@
 //   baseOf(label)                  that word for an action's label ("Check", "Call 2", "Bet 4 (33%)")
 //   lineNames(line, part)          the kinds of hand worth naming behind a line's part
 //   handNames(split, part)         the same for one hand's split ({ parts, who })
-//   classWhy(rows)                 a grid cell's combos as one split: the parts, the gain, and what the combos are
+//   classWhy(average)              a grid cell as one split: the parts, the gain, and what the combos are
 //   classHeading(cls, columns)     that cell in words, for one or more bets
 //
 // "Worse" and "better" are the split's own test, all-in equity (docs/USAGE.md `postflop_why`): a flush draw with two
 // overcards can be the favourite against a pair, so the words never say who is ahead "now".
-
-import { dealtOf } from './simsmodel.js';
 
 /** @import { Answers } from '#types/operations' */
 /** @typedef {Answers['postflop_why']} Why */
@@ -99,28 +97,14 @@ export const lineNames = (line, part) => names(line.from?.[part], line.bet_parts
 /** @param {{ who?: From, parts?: Parts }} split @param {string} part */
 export const handNames = (split, part) => names(split.who?.[part], split.parts, part);
 
-/** The combos of a cell (rows of postflop_why's `hands`) as one: weighted parts (four gains, the split, the costs) that
- *  add up to the gain, and every kind of hand and of bet its combos are, the most common first.
- *  @param {Array<Omit<Why['hands'][number], 'who' | 'base_frequency' | 'frequency'>> | null | undefined} hands */
-export function classWhy(hands) {
-  const rows = (hands || []).filter((x) => x.weight > 0);
-  const w = rows.reduce((s, x) => s + x.weight, 0);
-  if (!(w > 0)) return null;
-  // The parts split a difference of EVs: by how often the hand is dealt. What the combos are goes by reach.
-  const d = rows.reduce((s, x) => s + dealtOf(x), 0);
-  /** @param {(x: { gain: number, parts: Parts }) => number} f */
-  const mean = (f) => (d > 0 ? rows.reduce((s, x) => s + dealtOf(x) * f(x), 0) / d : 0);
-  /** @param {string} k */
-  const part = (k) => mean((x) => x.parts?.[k] || 0);
-  /** @param {(x: { kind: string, bet: string }) => string} f */
-  const all = (f) => {
-    const by = new Map();
-    for (const x of rows) if (f(x)) by.set(f(x), (by.get(f(x)) || 0) + x.weight);
-    return [...by].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-  };
-  const parts = Object.fromEntries(REASONS.map((q) => [q.key, part(q.key)]));
-  parts.costs = COSTS.reduce((s, q) => s + part(q.key), 0);
-  return { parts, gain: mean((x) => x.gain || 0), kinds: all((x) => x.kind), bets: all((x) => x.bet) };
+/** A cell of the grid (postflop_why's `classes`) as the view draws it: the costs in one row; null where the class is not in the range.
+ *  @param {Pick<NonNullable<Why['classes']>[string], 'gain' | 'kinds' | 'bets'> & { parts: Parts } | undefined} average */
+export function classWhy(average) {
+  if (!average) return null;
+  /** @type {Parts} */
+  const parts = Object.fromEntries(REASONS.map((q) => [q.key, average.parts[q.key] ?? 0]));
+  parts.costs = COSTS.reduce((s, q) => s + (average.parts[q.key] ?? 0), 0);
+  return { parts, gain: average.gain, kinds: average.kinds, bets: average.bets };
 }
 
 /** "AKs, flush draw / ace high, value bet / bluff"; where the bets of the columns ([{ name, v: classWhy(...) }]) are of

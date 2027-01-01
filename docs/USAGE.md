@@ -103,7 +103,7 @@ Operations: `icm`, `icm_bust_outs` (below), `bubble_factors`, `bubble_export` (C
     theta --json call icm_bust_outs '{"stacks": [10, 10, 10], "payouts": [50, 30, 20], "player": 0}'    # 33.33 now, 36.67 then: +3.33
 
 `chips_to` says who: `"biggest"` (default: the biggest stack beside him that is not `player`'s), a place in `stacks`, `"player"` himself (he busts him: 43.33),
-or `"others"` (everybody still in but `player`, in proportion to their stacks). `at_table`: how many of the stacks, from the first on, sit together; the rest are at
+or `"others"` (everybody at his table but `player`, in proportion to their stacks). The chips stay at his table: with nobody there but `player`, he has them. `at_table`: how many of the stacks, from the first on, sit together; the rest are at
 other tables. Each of `busts` names who went out, who has his chips (null: shared), `equity` and `gain`, with the seats (`seat`, `chips_to_seat`) of those at the table. With a seat as every prize
 (`"payouts": [1, 1]`) the numbers are chances of a seat.
 
@@ -977,8 +977,9 @@ at the node, before and after):
   one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = what the target is worth to the hand over the base, each by the hand's best play afterwards (`postflop_exploit`'s values;
-  `check.max_parts_minus_gain`). `averages` has the same by class (`classes`) and by kind of hand (`kinds`): `combos`, `frequency`,
-  `base_frequency`, `gain` and `parts`, the gain averaged as often as each hand is dealt there, the frequencies by the range. For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
+  `check.max_parts_minus_gain`). With the hands, `classes` has the same by class: `combos`, `frequency`, `base_frequency`,
+  `gain`, `parts`, `kinds` and `bets` (what its hands are, the most common first). There and in `lines` a gain is averaged as often as each hand
+  is dealt there, a frequency by the range. For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
