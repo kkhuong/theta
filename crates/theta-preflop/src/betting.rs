@@ -349,6 +349,8 @@ pub struct BettingState {
     /// Players who checked, called or raised.
     pub acted: u32,
     pub folded: u32,
+    /// Players who raised all-in ([`Self::is_all_in`]).
+    raised_all_in: u32,
     /// 0 preflop, 1 flop, 2 turn, 3 river.
     pub street: u8,
     /// Bets and raises on this street; preflop the blinds count as the first.
@@ -412,7 +414,7 @@ impl BettingState {
             }
             Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
         }
-        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, raised_all_in: 0, street: 0, raises: 1, calls: 0, skip_sb: setup.skip_sb }
     }
 
     pub fn players(&self) -> usize {
@@ -427,13 +429,15 @@ impl BettingState {
         self.acted & (1 << seat) != 0
     }
 
+    /// Whether a player has nothing more to decide: his whole stack is in, or he raised all-in and keeps a rest that nobody left could call
+    /// ([`Position::raise_to`]). Ask here, never whether his stack is 0. (Who only calls, with chips behind, is not all-in.)
     pub fn is_all_in(&self, seat: usize) -> bool {
-        self.stacks[seat] == 0
+        self.stacks[seat] == 0 || self.raised_all_in & (1 << seat) != 0
     }
 
-    /// Players still in the hand who have chips left.
+    /// Players still in the hand who are not all-in.
     pub fn live_players(&self) -> usize {
-        (0..self.players()).filter(|&i| !self.is_folded(i) && self.stacks[i] > 0).count()
+        (0..self.players()).filter(|&i| !self.is_folded(i) && !self.is_all_in(i)).count()
     }
 
     pub fn max_bet(&self) -> i64 {
@@ -505,6 +509,7 @@ impl BettingState {
                 s.acted |= 1 << p;
                 s.raises += 1;
                 s.calls = 0;
+                s.raised_all_in |= u32::from(action.all_in) << p;
             }
         }
         assert!(s.stacks[p] >= 0, "remaining chips below zero");
@@ -1095,6 +1100,54 @@ mod tests {
         assert_eq!(find(&[&new, &old], "R700, F, R1100"), Some(1), "the very name comes first");
         let last = |text: &str| Named::new(text).find(&setup, std::iter::once(Candidate { item: (), before: &old[..2], named: &old[2..] }));
         assert!(last("R900").is_some() && last("R850").is_none());
+    }
+
+    /// Random hands of 2 to 6 players, each played twice: an all-in goes by what can be called, or by the whole stack (as HRC names it). Who acts,
+    /// who is all-in, how many are not, what can be done and what a call costs is the same, and so is the money at the end.
+    #[test]
+    fn who_is_all_in_does_not_depend_on_the_name_of_the_all_in() {
+        let mut seed = 11u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % n
+        };
+        let mut rests = 0;
+        for _ in 0..3_000 {
+            let players = 2 + next(5) as usize;
+            let stacks = (0..players).map(|_| 5_000 + 5_000 * next(40) as i64).collect();
+            let setup = HandSetup::new(stacks, 10_000, 5_000, [0, 1_000][next(2) as usize]);
+            let (mut called, mut whole) = (Position::new(&setup), Position::new(&setup));
+            loop {
+                let facts = |pos: &Position| {
+                    let all_in: Vec<bool> = (0..players).map(|p| pos.state.is_all_in(p)).collect();
+                    let can = pos.actor.map(|_| (pos.can_check(), pos.can_raise(), pos.call().actions.last().unwrap().amount));
+                    (pos.actor, all_in, pos.state.live_players(), can, pos.state.street)
+                };
+                assert_eq!(facts(&called), facts(&whole), "{setup:?} {} {}", format_path(&called.actions), format_path(&whole.actions));
+                if called.actor.is_none() {
+                    if called.state.street == 3 || called.state.unfolded_players().len() < 2 {
+                        break;
+                    }
+                    (called, whole) = (called.next_street(), whole.next_street());
+                    continue;
+                }
+                (called, whole) = match next(6) {
+                    0 if !called.can_check() => (called.fold(), whole.fold()),
+                    1 | 2 if called.can_raise() => {
+                        rests += u32::from(called.max_raise < called.whole_stack());
+                        (called.raise_to(called.max_raise), whole.raise_as_given(whole.whole_stack()))
+                    }
+                    3 if called.can_raise() && called.min_raise < called.max_raise => (called.raise_to(called.min_raise), whole.raise_to(whole.min_raise)),
+                    _ if called.can_check() => (called.check(), whole.check()),
+                    _ => (called.call(), whole.call()),
+                };
+            }
+            // (The tables of a showdown end at three.)
+            if called.state.unfolded_players().len() <= 3 {
+                assert_eq!(end_states(&called, None), end_states(&whole, None), "{setup:?} {}", format_path(&called.actions));
+            }
+        }
+        assert!(rests > 500, "{rests} all-ins with a rest behind");
     }
 
     /// TDA rule 49A (2026): several short all-ins that together make a full raise reopen the betting only for those who face

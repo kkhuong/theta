@@ -180,7 +180,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
             node = parent;
         }
         let state = state_at(tree.setup(), tree.path(node));
-        if state.stacks.iter().any(|&s| s == 0) {
+        if (0..state.players()).any(|p| state.is_all_in(p)) {
             return Err(NOT_EXPORTABLE.into());
         }
         let two_left = state.live_players() == 2;
@@ -236,7 +236,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let setup = tree.setup();
     let n = setup.players();
     let state = state_at(setup, tree.path(node));
-    let mut seats: Vec<usize> = (0..n).filter(|&p| state.stacks[p] != 0 && !state.is_folded(p)).collect();
+    let mut seats: Vec<usize> = (0..n).filter(|&p| !state.is_all_in(p) && !state.is_folded(p)).collect();
     if seats.len() != 2 {
         return Err(NOT_EXPORTABLE.into());
     }
