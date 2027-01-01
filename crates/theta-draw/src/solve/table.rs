@@ -14,12 +14,13 @@ use super::blueprint::in_order;
 use super::error::SolveError;
 use super::kinds::{kinds, Kinds, Met, NEVER};
 use super::pairs::second_choice;
-use super::ranges::sample;
+use super::ranges::{sample, times};
 use super::tree::{skip_to, Act};
 use crate::hands::combo_index;
 use crate::hands::draw_value::Rng;
 use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::MAX_PLAYERS;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -190,10 +191,32 @@ struct Update {
     add: Vec<f32>,
 }
 
+/// An opponent's range, with what every kind makes of it. Much of a walk asks that again and again.
+struct Range {
+    weight: Vec<f32>,
+    clear: OnceCell<Vec<f32>>,
+    met: OnceCell<Met>,
+}
+
+impl Range {
+    fn new(weight: Vec<f32>) -> Rc<Range> {
+        Rc::new(Range { weight, clear: OnceCell::new(), met: OnceCell::new() })
+    }
+
+    /// For each kind, the weight that shares no card with it.
+    fn clear(&self, kinds: &Kinds) -> &[f32] {
+        self.met.get().map_or_else(|| self.clear.get_or_init(|| kinds.clear(&self.weight)), |m| &m.all)
+    }
+
+    fn met(&self, kinds: &Kinds) -> &Met {
+        self.met.get_or_init(|| kinds.against(&self.weight))
+    }
+}
+
 /// The ranges at a point of a walk. Each opponent's weighs 1 in all.
 #[derive(Clone)]
 struct Ranges {
-    seats: [Option<Rc<Vec<f32>>>; MAX_PLAYERS],
+    seats: [Option<Rc<Range>>; MAX_PLAYERS],
     /// For each kind, the chance that it shares no card with the players who folded.
     clear: Rc<Vec<f32>>,
 }
@@ -264,45 +287,41 @@ impl TableTrainer {
 
     /// For every kind of `p`: the chips it nets once `h` is over, or `p` is out of it.
     fn settle(&self, h: &Hand, p: usize, r: &Ranges) -> Vec<f32> {
-        let k = self.kinds.len();
         let paid = h.contrib(p) as f32;
-        let others: Vec<(usize, &Vec<f32>)> = r.seats.iter().enumerate().filter_map(|(s, x)| Some((s, &**x.as_ref()?))).collect();
-        if h.folded(p) || others.is_empty() {
+        let others = || r.seats.iter().enumerate().filter_map(|(s, x)| Some((s, x.as_ref()?)));
+        if h.folded(p) || others().next().is_none() {
             let net = if h.folded(p) { -paid } else { h.pot() as f32 - paid };
-            let mut out: Vec<f32> = r.clear.iter().map(|c| c * net).collect();
-            for (_, x) in others {
-                self.kinds.clear(x).iter().zip(&mut out).for_each(|(c, o)| *o *= c);
-            }
+            let mut out = times(&r.clear, net);
+            others().for_each(|(_, x)| mul(&mut out, x.clear(&self.kinds)));
             return out;
         }
-        let folded: Vec<bool> = (0..h.n()).map(|s| h.folded(s)).collect();
-        let contrib: Vec<u32> = (0..h.n()).map(|s| h.contrib(s)).collect();
-        let pots: Vec<(f32, Vec<usize>)> = side_pots(&contrib, &folded).into_iter().filter(|x| x.1.contains(&p)).map(|(c, w)| (c as f32, w)).collect();
-        let met: Vec<(usize, Met)> = others.iter().map(|(s, x)| (*s, self.kinds.against(x))).collect();
-        (0..k)
-            .map(|i| {
-                let all: f32 = met.iter().map(|(_, m)| m.all[i]).product();
-                let won: f32 = pots
-                    .iter()
-                    .map(|(chips, who)| {
-                        // `ties[j]`: the chance to beat everyone but `j` who tie.
-                        let mut ties = [0f32; MAX_PLAYERS];
-                        ties[0] = 1.0;
-                        for (s, m) in &met {
-                            if who.contains(s) {
-                                for j in (0..MAX_PLAYERS).rev() {
-                                    ties[j] = ties[j] * m.win[i] + if j > 0 { ties[j - 1] * m.tie[i] } else { 0.0 };
-                                }
-                            } else {
-                                ties.iter_mut().for_each(|t| *t *= m.all[i]);
-                            }
-                        }
-                        chips * ties.iter().enumerate().map(|(j, t)| t / (j + 1) as f32).sum::<f32>()
-                    })
-                    .sum();
-                r.clear[i] * (won - paid * all)
-            })
-            .collect()
+        let met: Vec<(usize, &Met)> = others().map(|(s, x)| (s, x.met(&self.kinds))).collect();
+        let mut out = vec![-paid; self.kinds.len()];
+        met.iter().for_each(|(_, m)| mul(&mut out, &m.all));
+        let (contrib, folded): (Vec<u32>, Vec<bool>) = (0..h.n()).map(|s| (h.contrib(s), h.folded(s))).unzip();
+        for (chips, who) in side_pots(&contrib, &folded).into_iter().filter(|x| x.1.contains(&p)) {
+            // `ties[j]`: for each kind, the chance to beat everyone in the pot but `j` who tie.
+            let mut ties = vec![vec![1f32; self.kinds.len()]];
+            for (s, m) in &met {
+                if !who.contains(s) {
+                    ties.iter_mut().for_each(|t| mul(t, &m.all));
+                    continue;
+                }
+                ties.push(vec![0f32; self.kinds.len()]);
+                for j in (0..ties.len()).rev() {
+                    mul(&mut ties[j], &m.win);
+                    if let Some([less, t]) = j.checked_sub(1).and_then(|i| ties.get_mut(i..=j)) {
+                        t.iter_mut().zip(less).zip(&m.tie).for_each(|((t, l), x)| *t += *l * x);
+                    }
+                }
+            }
+            for (j, t) in ties.iter().enumerate() {
+                let share = chips as f32 / (j + 1) as f32;
+                out.iter_mut().zip(t).for_each(|(o, t)| *o += share * t);
+            }
+        }
+        mul(&mut out, &r.clear);
+        out
     }
 
     /// Note what `h` was worth to every kind of `p`.
@@ -339,7 +358,7 @@ impl TableTrainer {
             None => self.policy(&view, n),
         };
         for a in 0..n {
-            took[a * k..(a + 1) * k].iter_mut().zip(&*range).for_each(|(x, r)| *x *= r);
+            took[a * k..(a + 1) * k].iter_mut().zip(&range.weight).for_each(|(x, r)| *x *= r);
         }
         // The next hand and the part of the range that goes there, for each bet or number of cards.
         let parts: Vec<(Hand, Vec<f32>)> = if view.draw {
@@ -356,7 +375,7 @@ impl TableTrainer {
                 next.seats[actor] = None;
                 next.clear = Rc::new(self.kinds.clear(&part).iter().zip(&*r.clear).map(|(a, b)| a * b).collect());
             } else {
-                next.seats[actor] = Some(Rc::new(part));
+                next.seats[actor] = Some(Range::new(part));
             }
             next
         };
@@ -463,7 +482,7 @@ impl TableTrainer {
             let one = |j: usize| {
                 let mut out = Vec::new();
                 let mut rng = Rng::new(seeds[j]);
-                let share = Rc::new(this.kinds.share.clone());
+                let share = Range::new(this.kinds.share.clone());
                 let clear = Rc::new(vec![1f32; this.kinds.len()]);
                 for p in (0..this.start.n()).filter(|&p| this.against.as_ref().is_none_or(|a| a.0 == p)) {
                     let seats = std::array::from_fn(|s| (s < this.start.n() && s != p && !this.start.folded(s)).then(|| share.clone()));
@@ -521,6 +540,10 @@ impl TableTrainer {
         });
         TableStrategy { rows: rows.collect(), kind_of: self.kinds.of.clone(), spec: self.spec.clone(), passes: self.iters }
     }
+}
+
+fn mul(a: &mut [f32], b: &[f32]) {
+    a.iter_mut().zip(b).for_each(|(a, b)| *a *= b);
 }
 
 /// Scale each kind's weights to a strategy; where there are none, every choice alike. At a draw, `count` says which
@@ -714,7 +737,7 @@ mod tests {
         };
         let (a, b, gone) = (range(&[tied, tied + 1, 40, 700]), range(&[tied + 1, 300, 900]), range(&[5, 800]));
         let r = Ranges {
-            seats: std::array::from_fn(|s| match s { 1 => Some(Rc::new(a.clone())), 2 => Some(Rc::new(b.clone())), _ => None }),
+            seats: std::array::from_fn(|s| match s { 1 => Some(Range::new(a.clone())), 2 => Some(Range::new(b.clone())), _ => None }),
             clear: Rc::new(kd.clear(&gone)),
         };
         let got = t.settle(&h, 0, &r);

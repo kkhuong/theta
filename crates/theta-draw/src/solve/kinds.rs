@@ -29,6 +29,8 @@ pub(super) struct Kinds {
     /// `left[i] * right[j]` over the factors.
     pub left: Vec<[f32; RANK]>,
     pub right: Vec<[f32; RANK]>,
+    /// The chance that two hands of the same kind share no card.
+    itself: Vec<f32>,
     /// Per draws left, the kinds that draw leads to, for every kind.
     pub draws: [Vec<Vec<(u16, f32)>>; 4],
 }
@@ -106,14 +108,18 @@ impl Kinds {
         let (mut win, mut tie) = (vec![0f32; self.len()], vec![0f32; self.len()]);
         let mut w = [0f32; RANK];
         for run in &self.runs {
-            // One group of equals, or neighbours that are each alone at their strength.
-            let step = if run.tied { run.kinds.len() } else { 1 };
-            for at in run.kinds.clone().step_by(step) {
-                let at = at..at + step;
+            let at = run.kinds.clone();
+            if run.tied {
                 let gain = total(&r[at.clone()], &self.right[at.clone()]);
                 against_all(&w, &self.left[at.clone()], &mut win[at.clone()]);
                 against_all(&gain, &self.left[at.clone()], &mut tie[at]);
                 w.iter_mut().zip(&gain).for_each(|(w, g)| *w += g);
+            } else {
+                climb(&mut w, &r[at.clone()], &self.right[at.clone()], &self.left[at.clone()], &mut win[at.clone()]);
+                // Alone at its strength, a kind ties with itself.
+                for ((t, r), x) in tie[at.clone()].iter_mut().zip(&r[at.clone()]).zip(&self.itself[at]) {
+                    *t = r * x;
+                }
             }
         }
         let mut all = vec![0f32; self.len()];
@@ -193,6 +199,7 @@ impl Kinds {
             dense.iter().map(|r| r.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(j, &p)| (j as u16, p as f32)).collect()).collect()
         });
         Kinds {
+            itself: left.iter().zip(&right).map(|(x, y)| dot(x, y)).collect(),
             share: size.iter().map(|x| (x / all.len() as f64) as f32).collect(),
             runs: runs(&labels.iter().map(|l| l.0).collect::<Vec<_>>()),
             count: [0, 1, 2, 3].map(|left| labels.iter().map(|l| l.1[left]).collect()),
@@ -298,6 +305,17 @@ pub(super) fn dot(a: &[f32; RANK], b: &[f32; RANK]) -> f32 {
 #[inline(never)]
 pub(super) fn against_all(w: &[f32; RANK], left: &[[f32; RANK]], out: &mut [f32]) {
     out.iter_mut().zip(left).for_each(|(o, l)| *o = dot(l, w));
+}
+
+/// Kinds each alone at their strength, weakest first: what each beats.
+#[inline(never)]
+fn climb(w: &mut [f32; RANK], r: &[f32], right: &[[f32; RANK]], left: &[[f32; RANK]], win: &mut [f32]) {
+    for (((&r, y), x), o) in r.iter().zip(right).zip(left).zip(win) {
+        *o = dot(x, w);
+        if r != 0.0 {
+            w.iter_mut().zip(y).for_each(|(w, y)| *w += r * y);
+        }
+    }
 }
 
 /// Kinds each alone at their strength: stop losing to one, take its own value while tied with itself, then start
