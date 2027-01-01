@@ -316,11 +316,9 @@ fn a_text_for_a_number(why: &str) -> Option<String> {
     let (before, rest) = why.split_once("invalid type: string \"")?;
     let (text, expected) = rest.split_once("\", expected ")?;
     let (kind, behind) = expected.split_once(' ').map_or((expected, ""), |(kind, _)| (kind, &expected[kind.len()..]));
-    let asked = match kind {
-        "f64" | "f32" => Asked::Any,
-        "usize" | "u64" | "u32" | "u16" | "u8" | "i64" | "i32" => Asked::Whole,
-        _ => return None,
-    };
+    /// The numbers serde names, with what is asked for.
+    const NUMBERS: [(&[&str], Asked); 2] = [(&["f64", "f32"], Asked::Any), (&["usize", "u64", "u32", "u16", "u8", "i64", "i32"], Asked::Whole)];
+    let asked = NUMBERS.iter().find(|(kinds, _)| kinds.contains(&kind))?.1;
     Some(format!("{before}{}, without quotes{behind}", no_number(text, asked)))
 }
 
