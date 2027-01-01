@@ -72,13 +72,7 @@ impl<S: Slot> Drop for ForNow<S> {
 
 /// Runs `f` with `switch` on for this thread; afterwards (also when `f` panics) it is as it was before.
 pub fn switched_on<R>(switch: &'static std::thread::LocalKey<Cell<bool>>, f: impl FnOnce() -> R) -> R {
-    struct Restore(&'static std::thread::LocalKey<Cell<bool>>, bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            self.0.set(self.1);
-        }
-    }
-    let _restore = Restore(switch, switch.replace(true));
+    let _for_now = for_now(switch, true);
     f()
 }
 
