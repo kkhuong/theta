@@ -21,7 +21,8 @@ interface Base {
   how?: boolean;
   always?: boolean;
   blank?: string;
-  placeholder?: string;
+  /** An example in an empty field. */
+  placeholder?(f: Form): string;
   /** Of a flop report: counts for Best size only; for both. */
   best?: boolean;
   sweeps?: boolean;

@@ -167,7 +167,7 @@ fn prune(seeds: std::ops::Range<u64>) {
 /// Chip EV, no rake, f32, no nodelocks: the exploitability after 1000, 4000 and 16000 iterations.
 fn variants(seeds: std::ops::Range<u64>, only: &str) {
     use rayon::prelude::*;
-    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    use theta_postflop::kernel::KernelOptions;
     use theta_postflop::reference::fuzz::spot2::{Extra, Money, Spec2, Storage};
     for cards in [5, 4] {
         for variant in theta_postflop::support::variants(theta_postflop::support::Solver::Cpu) {
@@ -209,7 +209,7 @@ fn variants(seeds: std::ops::Range<u64>, only: &str) {
 /// iterations.
 fn twins(seeds: std::ops::Range<u64>, only: &str) {
     use rayon::prelude::*;
-    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    use theta_postflop::kernel::KernelOptions;
     use theta_postflop::reference::fuzz::spot2::{Extra, Spec2, Storage};
     let storages = std::env::var("THETA_FUZZ_STORAGE").unwrap_or_default();
     for storage in [Storage::F32, Storage::Bits16, Storage::LowMemory, Storage::Compact(true), Storage::CompactAvg] {

@@ -148,6 +148,16 @@ pub fn with_nobody_folded(seats: Option<Seats>, bunching: Option<&Value>, in_the
     Some(Seats { players: seats.players.or(Some(in_the_pot)), ..seats })
 }
 
+/// Whether a call says its players by a list, not as `oop_range` and `ip_range`.
+pub fn lists_players(call: &Value) -> bool {
+    #[derive(Deserialize)]
+    struct Listed {
+        #[serde(default)]
+        players: Option<serde::de::IgnoredAny>,
+    }
+    Listed::deserialize(call).is_ok_and(|call| call.players.is_some())
+}
+
 /// Refuses a call of three or more players who cannot sit as it says; nothing else of it is looked at.
 pub fn check(call: &Value) -> Result<(), Error> {
     WhoSits::deserialize(&*as_they_act(call))?.check()

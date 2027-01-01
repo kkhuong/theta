@@ -13,7 +13,10 @@ folds too much, a leak of 10 points) is a feature. To tell them apart, ask: woul
 
 ## How a feature gets at a solved game
 
-- **One decision:** `Game::strategy_at(path)`, `Game::node_best_response`, `Game::lock_strategy` (theta-postflop's README, "Node locks").
+- **One decision, against parts of a range:** `Game::open_decision(path)`. It gives what is known there (`reach`, `strategy`, who acts next) and
+  `values`: what every hand is worth after these actions against each group of the other player's hands you name. WHY is made of it
+  (`theta-study/src/why/split.rs`).
+- **One decision, as a whole:** `Game::strategy_at(path)`, `Game::node_best_response`, `Game::lock_strategy` (theta-postflop's README, "Node locks").
 - **Every decision of a player:** `Game::lock_decisions`. It walks the tree and calls your function at each decision with a `SolvedDecision`:
   the line so far, the board, both players' hands that get there (`reach`, `other_reach`), the average strategy, and what each action is worth
   (`action_values`, asked only where you need it). You answer with a strategy to lock, or `None` to leave the decision as it is; the note beside it

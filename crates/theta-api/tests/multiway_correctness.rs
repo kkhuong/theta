@@ -1085,7 +1085,7 @@ fn four_way_hands_that_can_hardly_be_dealt() {
             let solved = |evaluator: &str| {
                 theta_api::postflop::multiway::solve(json!({
                     "board": board, "pot": pot, "ante": 0, "players": players, "equity": equity, "evaluator": evaluator,
-                    "bets": {"bet": ["a"], "raise": ["a"]}, "cap": 1, "iterations": 40, "check_every": 40, "hand_evs": true,
+                    "bets": {"bet": ["a"], "raise": []}, "cap": 1, "iterations": 40, "check_every": 40, "hand_evs": true,
                 }))
                 .unwrap()
             };
@@ -1128,7 +1128,7 @@ fn four_way_shown_evs_are_those_of_every_deal_counted() {
     for (board, ranges, iterations) in spots {
         for equity in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
             let players: Value = ranges.iter().zip([60, 15, 35, 20]).map(|(range, stack)| json!({"range": range, "stack": stack})).collect();
-            let args = json!({"board": board, "pot": 30, "ante": 0, "players": players, "equity": equity, "bets": {"bet": [50, "a"], "raise": ["a"]}, "cap": 2});
+            let args = json!({"board": board, "pot": 30, "ante": 0, "players": players, "equity": equity, "bets": {"bet": [50, "a"], "raise": []}, "cap": 2});
             let parsed = parse(&args).unwrap();
             let mut game = Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, Kind::Fast, 1 << 32, Some(false)).unwrap();
             (0..iterations).for_each(|_| game.iterate());
@@ -1160,7 +1160,7 @@ fn four_way_shown_evs_are_those_of_every_deal_counted() {
 #[test]
 fn four_way_stop_does_not_wait_for_a_long_first_iteration() {
     let players: Value = (0..4).map(|_| json!({"stack": 60, "range": "AdKc,AdKh,AdQc,AdQh,AdJc,AdJh,AcKd,AcKh,AcQd,AcQh,AcJd,AcJh,22-TT:0.00000000001,76s:0.00000000001,98s:0.00000000001,JTs:0.00000000001,QJs:0.00000000001,KQs:0.00000000001"})).collect();
-    let args = json!({"board": "AsAh7c4d2s", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": [100, "a"]}, "cap": 3});
+    let args = json!({"board": "AsAh7c4d2s", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50, "a"], "raise": [100]}, "cap": 3});
     let parsed = parse(&args).unwrap();
     let mut seconds = vec![];
     for stop_at_once in [false, true] {

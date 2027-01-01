@@ -292,6 +292,7 @@ export interface Arguments {
       three_way?: boolean;
       type: "leafnet";
     };
+    rare_spots?: "all" | "time" | { node: number | string; };
     rng_state?: Array<number>;
     runouts?: number;
     sampling?: "plain" | "explore" | "pruned";
@@ -523,6 +524,7 @@ export interface Arguments {
     nodes?: { depth?: number; open?: Array<string | number>; selected?: string | number; };
     overwrite?: boolean;
     path: string;
+    rare_spots?: "all" | "time" | { node: number | string; };
     raw?: boolean;
     reset?: "none" | "sums" | "all";
     rng_state?: Array<number>;
@@ -1552,17 +1554,22 @@ export interface Answers {
         pot: number;
         range: { eq: number; eqr: null | number; ev: null | number; };
       };
+      gain?: number;
+      gain_text?: string;
       led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-      not_a_strategy?: boolean;
+      mark?: string;
+      mark_text?: string;
       path: string;
       player: number;
       reach?: Array<number>;
       reached: number;
       reached_text: string;
       seat: string;
+      solvable?: boolean;
       street?: number;
-      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+      study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     plots?: Array<{
@@ -1698,7 +1705,7 @@ export interface Answers {
         combos?: number;
         ev?: Array<number>;
         ev_vs_best?: Array<number>;
-        frequency?: number;
+        frequency?: null | number;
         frequency_reached?: number;
         locked?: boolean;
         range?: string;
@@ -1716,8 +1723,10 @@ export interface Answers {
       reached?: number;
       reached_text?: string;
       seat?: string;
+      solvable?: boolean;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     seats?: Array<string>;
@@ -1786,7 +1795,7 @@ export interface Answers {
       total: { bytes: number; size: string; };
     };
     nodes: Array<{
-      actions?: Array<{ action: string; frequency: number; range: string; strategy: Array<number>; }>;
+      actions?: Array<{ action: string; frequency: null | number; range: string; strategy: Array<null | number>; }>;
       buckets?: number;
       equity?: Array<Array<number>>;
       path: string;
@@ -1796,6 +1805,7 @@ export interface Answers {
       seat?: string;
       street?: number;
       type: string;
+      unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
     ranges: Array<string>;
@@ -2440,8 +2450,10 @@ export interface Answers {
         board: string;
         caps: { bet_increment: null; max_bet: null; max_bet_total: null; max_raises: null; min_bet: null; };
         chip_unit: number;
+        parts_of_a_chip: number;
         pot: number;
         runout_rules: Array<never>;
+        sits_out: Array<boolean>;
         stacks: Array<number>;
       };
     };
@@ -5673,13 +5685,14 @@ export interface Answers {
       nodes: Array<{
         actions: Array<{ action: string; frequency: number; range: string; }>;
         led_off?: { action: string; at: string; frequency: number; player: number; seat: string; };
-        not_a_strategy?: boolean;
+        mark?: string;
+        mark_text?: string;
         path: string;
         player: number;
         reached: number;
         reached_text: string;
         seat: string;
-        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; note: string; steps: Array<string>; };
+        study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
       seats: Array<string>;

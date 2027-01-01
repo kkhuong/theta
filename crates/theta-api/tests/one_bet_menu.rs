@@ -305,3 +305,38 @@ fn refusals_are_the_same() {
         "{told}"
     );
 }
+
+/// `runout_bets` names the players as `bets` does: by the seats where the call gives them, and there it says which two when `oop` or `ip` is written.
+#[test]
+fn sizes_by_runout_take_the_same_names() {
+    let solve = |seats: bool, first: &str| {
+        let mut args = json!({"board": "Ks7d2c4h", "pot": 100, "stack": 200, "ante": 0, "bunching": "none", "oop_range": "QQ+", "ip_range": "QQ+", "threads": 1,
+            "bets": {"bet": "50", "raise": ""}, "max_iterations": 10, "accuracy": 0, "runout_bets": [{"street": "river", first: {"bet": "25,125"}}]});
+        if seats {
+            args["seats"] = json!({"oop": "BB", "ip": "BTN"});
+        }
+        theta_api::call("postflop_solve", &args).map(|o| o.json["game_value"].clone())
+    };
+    assert_eq!(solve(true, "BB").unwrap(), solve(false, "oop").unwrap());
+    assert_eq!(solve(true, "BTN").unwrap(), solve(false, "ip").unwrap());
+    let told = solve(true, "ip").unwrap_err();
+    assert!(
+        told.contains("runout_bets[0]: \"ip\": the seats are given here, so name the player: BB acts first after the flop, BTN last"),
+        "{told}"
+    );
+}
+
+/// A name is one player's: with two of one name nobody could say whose sizes `bets` means.
+#[test]
+fn two_players_of_one_name_are_refused() {
+    let seat = |name: &str, range: &str| json!({"name": name, "stack": 50, "range": range});
+    let args = json!({"board": "Kh7d2c5s9h", "pot": 20, "ante": 0, "bunching": "none", "iterations": 1, "bets": {"bet": "50", "raise": "", "A": {"bet": "25"}},
+        "players": [seat("A", "KK"), seat("A", "QQ"), seat("C", "JJ")]});
+    let told = theta_api::call("postflop_solve_multiway", &args)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        told.contains("two of them are called \"A\": give each a name of its own"),
+        "{told}"
+    );
+}

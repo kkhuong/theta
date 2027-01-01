@@ -349,7 +349,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
   suits most tables). *Advanced*
   is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
-  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
+  boards per showdown; the seed; rare spots: solved when they are opened, or all after the solve; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
   settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
   computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
   form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is

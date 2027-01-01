@@ -6,7 +6,7 @@
 use std::io::BufRead;
 
 use serde_json::{json, Value};
-use theta_preflop::rangetools::{self, RankedFiller};
+use theta_study::rangetools::{self, RankedFiller};
 
 fn floats(v: &Value) -> [f32; 169] {
     let list = v.as_array().expect("an array");

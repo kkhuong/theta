@@ -1,6 +1,7 @@
 // theta app: the bet sizes of a spot after the flop, for two players and for more. The fields hold the text as it is typed, and it goes to the solver
 // as it is ("33,75", "33,55 | a"): what it means is the solver's to say (theta-study's spots/bets.rs). The fields themselves: betsizeform.js.
 import { SOLVER } from './defaults.js';
+import { afterFlop, SEATS } from './positions.js';
 
 /** @import { Grid, GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */
@@ -13,9 +14,14 @@ export const STREETS = ['flop', 'turn', 'river'];
 /** `bets` of a request: the form's sizes of the streets that are played, as typed. @param {FormSizes | null | undefined} sizes @param {number} cards on the board */
 export const betsArg = (sizes, cards) => Object.fromEntries(STREETS.slice(cards - 3).map((street) => [street, { bet: String(sizes?.[street]?.[0] ?? ''), raise: String(sizes?.[street]?.[1] ?? '') }]));
 
-/** What two players are called in `bets`: by their seats where a request says them, else out of position and in position.
- *  @param {{ oop?: string, ip?: string } | null | undefined} seats @returns {string[]} */
-export const twoNames = (seats) => (seats?.oop && seats.ip ? [seats.oop, seats.ip] : ['oop', 'ip']);
+/** What two players are called in `bets` and `runout_bets`: by their seats where a request says them, else out of position and in position. As the
+ *  solver reads them (theta-study's spots/bunching.rs `of_two`; tests/one_reading_of_seats.rs holds the two together).
+ *  @param {{ oop?: string | null, ip?: string | null, in_pot?: string[] | null, players?: number | null } | null | undefined} seats @returns {string[]} */
+export function twoNames(seats) {
+  if (seats?.oop && seats.ip) return [seats.oop, seats.ip].map((name) => name.toUpperCase());
+  const two = (seats?.in_pot || []).map((name) => name.toUpperCase());
+  return two.length === 2 && two.every((name) => SEATS.includes(name)) ? two.sort((a, b) => afterFlop(a, seats?.players) - afterFlop(b, seats?.players)) : ['oop', 'ip'];
+}
 
 /** A list of sizes as the solver takes it (text, a number, a list, lists by raise level) as text. @param {unknown} x */
 export function sizeText(x) {
@@ -47,16 +53,17 @@ export function sendOwnSizes(grid, args, names, rows, isDealt) {
   const bets = args.bets ??= {};
   for (const [row, street, text] of cellsText(grid)) {
     const [player, kind] = rows[row] ?? [];
-    if (player === undefined || !names[player] || isDealt(street)) continue;
+    if (player === undefined || !names[player] || isDealt(street) || (kind === 'donk' && player === names.length - 1)) continue;
     ((bets[names[player]] ??= {})[street] ??= {})[kind] = text;
   }
 }
 
-/** The reverse. Donk bets for everybody are those of everybody who can make one. @param {{ bets?: Bets }} args @param {string[]} names @param {OwnRows} rows @returns {GridValue} */
+/** The reverse. Donk bets for everybody are those of everybody who can make one: not of the last to act, behind whom nobody is left. @param {{ bets?: Bets }} args @param {string[]} names @param {OwnRows} rows @returns {GridValue} */
 export function readOwnSizes(args, names, rows) {
   /** @type {GridValue} */
   const grid = {};
   for (const [row, [player, kind]] of Object.entries(rows)) {
+    if (kind === 'donk' && player >= names.length - 1) continue;
     for (const street of STREETS) {
       const own = args.bets?.[names[player]];
       const sizes = ofKind(own?.[street], kind) ?? own?.[kind] ?? (kind === 'donk' ? ofKind(args.bets?.[street], kind) ?? args.bets?.[kind] : null);

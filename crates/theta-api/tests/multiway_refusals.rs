@@ -274,7 +274,7 @@ fn a_short_board_is_refused() {
 fn a_hand_that_cannot_be_dealt_has_no_ev() {
     let player = |name: &str, range: &str| json!({"name": name, "stack": 20, "range": range});
     let spot = json!({"board": "Qh9c5d2s7h", "pot": 9, "players": [player("a", "AsAh,KsKh"), player("b", "AdAc,KdKc"), player("c", "AsKs,AhKd,JJ")],
-        "bets": {"bet": [50, "a"], "raise": ["a"]}, "iterations": 20, "device": "cpu", "threads": 1, "bunching": "none", "hand_evs": true, "detail_depth": 3, "cache": false});
+        "bets": {"bet": [50, "a"], "raise": []}, "iterations": 20, "device": "cpu", "threads": 1, "bunching": "none", "hand_evs": true, "detail_depth": 3, "cache": false});
     let answer = solve(&spot).unwrap();
     let of_c = &answer["players"][2]["hand_evs"];
     assert!(of_c.as_object().unwrap().iter().all(|(hand, ev)| ev.is_null() == (hand == "AsKs")), "{of_c}");

@@ -165,7 +165,7 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
 /// them is no question.
 pub(crate) fn seats_fit(name: &str, args: &Value) -> bool {
     let spot = args.get("spot").filter(|spot| spot.is_object()).unwrap_or(args);
-    !name.starts_with("postflop_") || if name == "postflop_solve_multiway" { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
+    !name.starts_with("postflop_") || if multiway::order::lists_players(spot) { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
 }
 
 /// What a call says of the play before the flop.

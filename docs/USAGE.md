@@ -281,13 +281,37 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
   GPU or large-game GPU mode for a preflop game. Monte Carlo trees are counted, not built (`estimate_only`);
   enumerated trees are counted with `tree_preview` and priced per node. The Preflop page shows it under the form.
+- **Hands not solved** (Monte Carlo, 2026-12-31): a hand that was dealt once at most at a decision has no strategy there. It is null in
+  `strategy` (`full`) and in no action's `range`; `unsolved` of the decision has the hands, their share of the player's range and why (`why`), and
+  `frequency`, `combos` and the other averages are of the rest (`frequency` null: no hand is solved). The grids hatch it, the exports write
+  `n/a` or null, and `line_stats` says how much of the range it is (such a hand is played out with every action equally often). More deals, or
+  `solve_branch` on that decision, solve it.
 - **Lines the solution never plays:** every preflop decision has `reached` (how often the hand gets there: the
   product over the players of the share of their hands that take their actions on the way; card removal between
-  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it is `not_a_strategy`: the solver hardly works on
-  it and two solves can disagree completely. `led_off` names the seat and action that left the solution (and that
+  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it has a `mark`: `"not_solved_yet"` (fewer than
+  100,000 deals came by: no strategy, two solves can disagree completely) or `"rare_line"` (solved, but for ranges that
+  hardly ever get here; another solve can have others). With the Monte Carlo engine `gain` says about what other play would still win there, a hand, by what the decision
+  learnt: an estimate, too low or too high (`gain_text` has it in words; neither is there when it is next to nothing). `solvable`: aiming deals at the spot can solve it. `led_off` names the seat and action that left the solution (and that
   action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
   action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
-  shows "Reached" beside the decision, a note on such spots and a "How to study this line" button.
+  shows "Reached" beside the decision, a note on such spots ("Not solved yet" or "Rare line") and a "How to study this line" button.
+- **Solve a rare spot** (`rare_spots: {"node": "[R1242.5, C987.5]"}` in `nash`, `load` and a live run; Monte Carlo, 2026-12-31): each
+  decision marked `not_solved_yet` on the way to `node`, and `node` itself, gets 400,000 deals of its own. The other rare
+  decisions on the way and below it learn on with them, each against what the others play by then: a spot solved alone is solved against a player who
+  cannot answer. The answer's `rare_spots` says how many decisions `learned`, how many were `finished`, `refused` (with the
+  seat and why: ranges that never fit together, three players on AA) and `left` when it was stopped (the spot is then as it was before). Every decision that is not rare
+  keeps its strategy to the last bit; the players' EVs are from before (`stale`). The Preflop page does it by itself when
+  such a spot is opened, with progress and Stop; for a hand shown from its file, "Solve this spot" does.
+- **Solve all rare spots** (`rare_spots: "all"`, `theta nash --rare-spots`, "Rare spots" in the Preflop form's Advanced settings;
+  off by default): the same for every such decision of the hand after the solve. It can
+  take many times as long as the solve: 20 s after 3 for eight players with all in or fold, two minutes after 4 s for six with raises, up to twelve for a satellite of eight
+  with raises (4 cores, `results/rare_spots_2026-12-31`). How long is said when it begins; `rare_spots: "time"` asks for that alone and changes nothing. Spots that depend on each other are solved as one group. Stopped (Ctrl-C
+  in the command line), it keeps the groups it finished and leaves the others as they were; started again it does the rest. `--save` writes the hand before the pass
+  and again after it; a save asked for in the middle of a group waits until the group is done. Closing the
+  program stops the pass and keeps the solve. `--rare-spot` is stopped the same way. Under chip EV some spots that were solved before come out a
+  little worse, about 0.04 big blinds a hand, mostly a player's answer to a re-raise. The hand and its
+  file keep that it ran (`rare_pass`: the seed, deals each, how many were finished, refused and left), until the regrets are
+  reset. They are still rare lines then: solved, for ranges that hardly ever get there.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
@@ -295,7 +319,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **The table** (`detail: ["table"]`, 2026-12-29; `theta_preflop::table`): at every decision and after every action the stacks behind, the bets in
   front, who folded or is all-in, the pot, what a call costs, who still acts and what comes next, by the engine's own betting; and
   `order_after_flop`. Read it instead of replaying blinds, antes and bets.
-- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_preflop::eqr`): per preflop decision an `eq` object for the
+- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_study::eqr`): per preflop decision an `eq` object for the
   player to act: `opponents` (seats still in the hand), `pot` (chips in the middle: blinds, antes, bets), `eq` (per
   class: all-in equity against the opponents' ranges at the decision, each weighted by how often that player
   arrives with each class; card removal; the exact two-way table heads-up and the three-way table against two
@@ -525,7 +549,7 @@ back, with the same numbers, the next time their handle is used.
 - **Ranges:** Pio text (`"AA,KK:0.5,AhKh"`, or 1326 weights in Pio's hand order), HRC notation (`"22+, A2s+, KTo+,
   76s:0.5"`), `{"gtow": {...}}` (GTO Wizard, section 11) or `{"combos": [1326 weights]}`.
 - **Bet sizes** (`bets`), like Pio's tree builder: per street (`flop`, `turn`, `river`) for both players, and per player
-  (`oop`, `ip`) to override: `bet` (% of the pot), `raise` (% of the pot after calling), `donk` (OOP leading into the
+  to override, under the player's name (`oop` and `ip`; where the call gives `seats`, the two seats instead, as `"BB"` and `"BTN"`): `bet` (% of the pot), `raise` (% of the pot after calling), `donk` (OOP leading into the
   previous street's aggressor); `"a"` adds an all-in, `""` none. Default `bet "33,75"`, `raise "60"`. Also `cap`
   (bets + raises per street), `allin_threshold` (Pio's add-all-in threshold). CLI: `--bet`, `--raise` for every
   street, `--bets JSON` for the rest.
@@ -555,7 +579,7 @@ back, with the same numbers, the next time their handle is used.
   after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
   `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
   or raise named by the bettor's chips since the root, as in `r:0:c:b170:c`; `""` = no action before the street;
-  absent = any line); `oop` / `ip` replace that player's kinds on the street (kinds left out keep `bets`). The
+  absent = any line); `oop` / `ip` (the two seats, as `"BB"` and `"BTN"`, where the call gives `seats`) replace that player's kinds on the street (kinds left out keep `bets`). The
   first matching rule wins; decisions no rule matches keep `bets`. Suit isomorphism mirrors a card only when every menu
   below it matches under the suit swap, and the compact storage gives each river card its own subtree (no shared river
   subtrees), so a per-runout tree can take more memory than the same tree with one menu (`estimate` counts it
@@ -930,7 +954,7 @@ at the node, before and after):
   have no counterpart. A `.theta` keeps every nodelock (and `held`).
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
-`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
+`crates/theta-study/src/spots/exploit.rs` (theta-api lists them), WHY in `crates/theta-study/src/why/`, engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `open_decision.rs`):
 
     theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
     theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%
@@ -2115,7 +2139,7 @@ has already graded every decision against Theta's solves.
   Check, Fold; bets bNN and raises rNN as % of the pot, the raise after calling, with the amount: "b33 (1.95bb)", "r50
   (6.8bb)"), `table` (what you played and its loss), `open` (the spot for Postflop) and `answer` (Theta's mix: each
   choice's frequency and EV in bb against folding now; EQ, EQR and pot odds for a call faced) for `practice_grade`.
-- `practice_grade`: My Hands' grading (`theta_preflop::grade`): Theta's best action, or one it takes at least 10 % of the
+- `practice_grade`: My Hands' grading (`theta_grade::grade`): Theta's best action, or one it takes at least 10 % of the
   time, plays `as_theta` with `loss_bb` 0; otherwise `loss_bb` = best EV − your EV. Also `mix` (frequency, EV and
   `cost_bb` per choice, best and picked marked), `theta_does` in words ("r50 (6.8bb) 27.6% of the time"), the hand's
   `ev_bb` with Theta's mix, `equity`, `eqr`, `pot_odds` and `table`. Grading the action played at the table gives My

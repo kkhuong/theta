@@ -60,7 +60,30 @@ fn files_with_a_list_for_two_players_or_for_more_are_refused_in_plain_words() {
     ] {
         let e = call(op, &json!({"file": folder.join(file)})).unwrap_err();
         let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-        assert!(e.contains("what a spot is built from in another form: solve it again") && plain.contains("older version"), "{file}: {e} / {plain}");
+        assert!(e.contains("one list of inputs for two players and more: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
+}
+
+/// Two players had their own sizes as `oop` and `ip`, whatever seats the spot gave.
+#[test]
+fn a_file_with_own_sizes_beside_seats_by_oop_and_ip_is_refused_in_plain_words() {
+    let dir = theta_runtime::tempdir::TempDir::new("own-sizes");
+    let (good, older) = (dir.path().join("good.theta"), dir.path().join("older.theta"));
+    let args = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "seats": {"oop": "BB", "ip": "BTN"}, "bunching": "none",
+        "bets": {"bet": "50", "raise": "", "BB": {"turn": "33"}}, "runout_bets": [{"street": "river", "BTN": {"bet": "75"}}], "max_iterations": 3, "threads": 1, "save": good});
+    call("postflop_solve", &args).unwrap();
+    call("postflop_load", &json!({"file": good})).unwrap();
+    let bytes = std::fs::read(&good).unwrap();
+    for (place, seat, was) in [("/bets", "BB", "oop"), ("/runout_bets/0", "BTN", "ip")] {
+        let old = |m: &mut Value| {
+            let at = m["settings"]["spot"].pointer_mut(place).unwrap().as_object_mut().unwrap();
+            let own = at.remove(seat).unwrap();
+            at.insert(was.into(), own);
+        };
+        std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, old)).unwrap();
+        let e = call("postflop_load", &json!({"file": older})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("own bet sizes under the player's seat: solve the spot again") && plain.contains("older version"), "{place}: {e} / {plain}");
     }
 }
 
@@ -70,7 +93,7 @@ fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1/preflop-ante-caps.theta");
     let dir = theta_runtime::tempdir::TempDir::new("earlier");
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
-    for k in ["stale", "sha256"] {
+    for k in ["stale", "sha256", "rare_spots"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();
         let e = call("load", &json!({"path": older})).unwrap_err();
         assert!(e.contains("saved by an earlier Theta") && e.contains("solve the hand again, or convert it with that Theta to .hrcz"), "{k}: {e}");

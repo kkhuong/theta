@@ -1,9 +1,10 @@
-//! `Game::why` against a split worked out from its definition, one pair of hands at a time, on random spots: every
+//! `theta_study::why::split` against a split worked out from its definition, one pair of hands at a time, on random spots: every
 //! street, two-tone, monotone, paired and trips flops, turn and river cards that keep or break the flop's suit swaps,
 //! ranges with suits weighed unalike, and nodelocks by class and by combo. Nothing here reads the engine's pieces,
 //! walks or equities: only the strategies along the lines (`strategy_at`), the terminals' chips and this file's own
 //! hand evaluator. The pot is dead money at the root (no ante is modelled).
 
+#[path = "../../theta-postflop/tests/common/mod.rs"]
 mod common;
 
 use theta_runtime::error::{Context, Error};
@@ -12,7 +13,7 @@ use common::Rng;
 use rayon::prelude::*;
 use theta_postflop::cards::{card_str, parse_board};
 use theta_postflop::range::Range;
-use theta_postflop::solver::why::{WhySplit, NP, PARTS, SAME_HAND};
+use theta_study::why::split::{split_of_own_play, WhySplit, NP, PARTS, SAME_HAND};
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
@@ -577,8 +578,7 @@ fn spot(seed: u64) -> Result<Vec<Seen>, Error> {
                 .collect();
             let ng = groups.iter().max().map_or(1, |&x| x as usize + 1);
             for target in 1..na {
-                let w = g
-                    .why_of_own_play(&path, Some(target - 1), Some(target), &groups)
+                let w = split_of_own_play(g, &path, Some(target - 1), Some(target), &groups)
                     .context(format_args!("{text}, {path}"))?;
                 let twins = g.is_isomorphic();
                 let (off, n, what) = worst(
@@ -623,7 +623,7 @@ fn spot(seed: u64) -> Result<Vec<Seen>, Error> {
     Ok(seen)
 }
 
-/// The spots of the everyday run. Each planted error in `why.rs` failed at one of them at least: the flop's grouping
+/// The spots of the everyday run. Each planted error in the split (`why/split.rs`) failed at one of them at least: the flop's grouping
 /// kept below the turn (2, 6), the swaps read off the path's own cards instead of the tree's (120, 135, 158), the
 /// labels too (28), a river raise's gain counted all as bluff (7), the same hand no longer told apart (0, 7).
 /// `WHY_SPOTS=260 WHY_FROM=100` runs that many others (260: 11 minutes on four cores).

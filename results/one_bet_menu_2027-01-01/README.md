@@ -64,7 +64,7 @@ player everywhere. Only the order in which the sizes are listed differs.
 
 ## Met on the way
 
-- An exact realization of 3 players ignored the smallest bet of its spot (`theta-postflop/src/realize3.rs`); it takes it now.
+- An exact realization of 3 players ignored the smallest bet and the donk bets of its spot (`theta-postflop/src/realize3.rs`); it takes both now.
 - A raise lifted to the smallest legal one is not told in the answer; the documents say it.
 - Rake on a pot won by a fold: a call cannot choose it with two players either, and the default is the same. Left to the one solver.
 - The flop solves inside a hand before the flop (`nash.postflop.bets`) still have a form of their own: lists by street beside `allin` and `cap`. Not changed here.
@@ -73,3 +73,8 @@ player everywhere. Only the order in which the sizes are listed differs.
 
 A file of 3 and more players from before is refused in one sentence (solve it again); one stays in `tests/data/saves/before-2027-01-01-menus` for that test. The 12
 samples were recorded again: all 8,050 numbers their writer read from them are as before.
+
+## The step of the chips costs nothing measurable
+
+A flop tree built and 10 iterations, main against this, median of 5, 4 threads (a cloud machine; pot of 7 chips, where whole chips move a bet): 3 players 0.86 and
+83.1 s against 0.69 and 84.0 s, 1,257 MB both (main: steps of 1, here 0.01); 2 players 0.70 and 1.78 s against 0.71 and 1.79 s (the step was the same).

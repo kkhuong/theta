@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 
 /// `allin_commit`, for a schema.
 pub fn allin_commit_schema() -> Value {
+    let share = json!({"type": "number", "description": "A share of the player's chips behind, 0 to 1: 0.65 is 65 %."});
     json!({"type": ["number", "object"], "additionalProperties": false,
-           "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
+           "properties": {"flop": share, "turn": share, "river": share},
            "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."})
 }
 
@@ -36,16 +37,18 @@ pub fn allin_commit(v: Option<&Value>) -> Result<Option<[f64; 3]>, String> {
     })
 }
 
-/// The bets and raises a street may have: `cap`, else the opening bet and the raises the limits of a live game allow after it, else the default.
+/// The bets and raises a street may have by the call: `cap`, else the opening bet and the raises the limits of a live game allow after it.
+pub(super) fn wagers_given(cap: Option<u32>, caps: Option<&CapsArgs>) -> Option<u32> {
+    cap.or_else(|| caps?.max_raises_per_street.map(|raises| raises.saturating_add(1)))
+}
+
+/// [`wagers_given`], else the default.
 pub fn wagers_a_street(cap: Option<u32>, caps: Option<&CapsArgs>) -> u32 {
-    cap.or_else(|| caps?.max_raises_per_street.map(|raises| raises.saturating_add(1))).unwrap_or(crate::defaults::now().cap)
+    wagers_given(cap, caps).unwrap_or(crate::defaults::now().cap)
 }
 
 /// The settings of the call's caps (`caps`) into the engine.
 pub(super) fn apply_caps(e: &mut Engine, a: &SolveArgs) {
-    if let Some(u) = a.chip_unit {
-        e.set_chip_unit(u);
-    }
     if let Ok(Some(share)) = allin_commit(a.allin_commit.as_ref()) {
         e.set_allin_commit(share);
     }

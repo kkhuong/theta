@@ -27,13 +27,18 @@ impl WhoSits {
         self.bunching.as_ref().is_some_and(nobody_folded)
     }
 
+    /// How many were dealt in, as the table or the folds say it ([`super::icm::dealt_in`]).
+    pub fn at_the_table(&self) -> Option<usize> {
+        super::icm::dealt_in(self.table.as_ref(), self.equity.as_ref(), self.bunching.as_ref())
+    }
+
     /// Refuses seats no table has, OOP and IP the wrong way round, and parts that say different tables.
     pub fn check(&self) -> Result<(), Error> {
         let Some(seats) = &self.seats else { return Ok(()) };
         if let Some(dealt_in) = seats.players.filter(|&n| n > IN_THE_POT && self.nobody_folded()) {
             return Err(wrong_seats("players", WrongSeats::SomebodyFolded { in_the_pot: IN_THE_POT, dealt_in }));
         }
-        seats.check(super::icm::dealt_in(self.table.as_ref(), self.equity.as_ref(), self.bunching.as_ref()))?;
+        seats.check(self.at_the_table())?;
         let Some((stacks, places)) = self.table.as_ref().and_then(|t| Some((t.table_stacks.as_ref()?, t.seats?))) else { return Ok(()) };
         let table = Table { dealt_in: Some(stacks.len()), ..seats.table() };
         let names = [&seats.oop, &seats.ip].map(|name| table.named(name.as_deref()?));

@@ -25,8 +25,7 @@
   ],
   "raise": [
    100
-  ],
-  "allin": false
+  ]
  },
  "cap": 2,
  "isomorphism": false,

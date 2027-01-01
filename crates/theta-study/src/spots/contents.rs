@@ -158,6 +158,7 @@ impl Contents {
         }
         if let Some(a) = &mut read.kept.typed {
             board_as_kept(&a.board).map_err(|e| unread(path, &String::from(e)))?;
+            own_sizes_as_kept(a).map_err(|e| unread(path, &String::from(e)))?;
             a.check_words().map_err(|e| unread(path, &format!("settings.spot.{e}")))?;
             a.without_machine();
         }
@@ -183,6 +184,17 @@ fn unread_with(path: &str, at: &str, e: String) -> String {
 pub fn board_as_kept(board: &str) -> Result<(), theta_runtime::error::Error> {
     if board.contains(',') {
         return Err(said::earlier_theta("the board in Theta's own form (Kh7d2c)", "solve the spot again"));
+    }
+    Ok(())
+}
+
+/// Refuses a file that says its seats and has a player's own sizes as `oop` and `ip` all the same, as until 2027-01-01.
+fn own_sizes_as_kept(a: &SolveArgs) -> Result<(), theta_runtime::error::Error> {
+    use super::bets::{two_players, IN_POSITION, OUT_OF_POSITION};
+    let old = |v: &Value| v.as_object().is_some_and(|m| m.contains_key(OUT_OF_POSITION) || m.contains_key(IN_POSITION));
+    let rules = a.runout_bets.as_ref().and_then(|r| super::runout::rules_json(r).ok()).unwrap_or_default();
+    if two_players(a.seats.as_ref(), a.at_the_table())[0] != OUT_OF_POSITION && (a.bets.as_ref().is_some_and(old) || rules.iter().any(old)) {
+        return Err(said::earlier_theta("one player's own bet sizes under the player's seat", "solve the spot again"));
     }
     Ok(())
 }
