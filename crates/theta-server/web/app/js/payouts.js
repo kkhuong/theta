@@ -127,6 +127,9 @@ export function numbersIn(text) {
   const thousands = /;|,\s|[^,\s]\s+[^,\s]/.test(t) || /^\d{1,3}(,\d{3})*,0\d\d(,\d{3})*$/.test(t);
   return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
 }
+/** The bet sizes of a list ("33, 125 200%", "b50"), % of the pot, as they are typed. A comma always stands between two: no size has thousands.
+ *  @param {unknown} text */
+export const sizesIn = (text) => numbersIn(String(text ?? '').replace(/,/g, ' ').replace(/(^|[;\s])b(?=\d)/gi, '$1').replace(/\s*%(?=$|[;\s])/g, ' '));
 /** @param {number} x */
 export const round = (x) => Math.round(x * 1e4) / 1e4;
 /** Chips (or dollars) as big blinds; null for none. @param {number | null | undefined} chips @param {number} bigBlind */

@@ -17,5 +17,6 @@ export const APP = {
   deals: 10_000_000, cashIterations: 150, // (the solver: 1,000,000 and 300)
   cap: 2, blankCap: 3, multiwayRoundTo: 0.01, // bets and raises a street: the form's, and of a field left blank (the solver: 4; 1 chip)
   furtherIterations: 300, exportHands: 100_000, // (the solver: 0 and 100)
+  otherBets: '33, 125', otherRaises: '50, 100', // "Try a size", % of the pot
   open: 2.2, cashOpen: 3, threeBet: 3, // the quick tree: bb and times (the solver: 2.3 and 2.5)
 };

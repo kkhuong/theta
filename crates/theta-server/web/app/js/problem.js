@@ -134,6 +134,14 @@ export function weakerBeside(r, digits = 2) {
   return w ? ` (${w.text})` : '';
 }
 
+/** A share of the pot, in percent: two digits that count. @param {number} x */
+export function potPct(x) {
+  if (!Number.isFinite(x)) return '–';
+  const v = Math.max(0, x);
+  if (v < 0.001) return '<0.001%';
+  return `${v >= 10 ? Math.round(v) : Number(v.toPrecision(2))}%`;
+}
+
 /**
  * How a postflop solve that a person or the clock ended stands: not an error, but how good its strategy is. null for one
  * that reached its accuracy. `r`: the solve's result.
@@ -142,7 +150,7 @@ export function weakerBeside(r, digits = 2) {
 export function stopText(r) {
   const run = r?.run || {};
   const pct = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct;
-  const at = pct != null && Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot on average${weakerBeside(r)}` : 'not measured yet';
+  const at = pct != null && Number.isFinite(pct) ? `accurate to ${potPct(pct)} of the pot on average${weakerBeside(r)}` : 'not measured yet';
   const by = run.stopped_by || r?.accuracy?.stopped_by;
   if (run.cancelled || r?.cancelled) return `Stopped. The strategy so far is ${at}.`;
   if (by === 'time') return `Out of time. The strategy is ${at}.`;

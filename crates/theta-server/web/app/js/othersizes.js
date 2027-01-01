@@ -2,6 +2,7 @@
 // The words and rows: othersizesmodel.js.
 
 import { h, clear, dialog, runJob, problemEl } from './ui.js';
+import { APP } from './defaults.js';
 import { pct } from './simsmodel.js';
 import { typedSizes, sizeRows, worthText } from './othersizesmodel.js';
 
@@ -14,7 +15,7 @@ export async function tryOtherSizes({ handle, node, amount }) {
   let job = null;
   const stop = () => job?.cancel();
   const raise = node.toCall > 0;
-  const input = h('input', { type: 'text', class: 'mono', value: raise ? '50, 100' : '33, 125', 'aria-label': 'Sizes, % of the pot', autocomplete: 'off' });
+  const input = h('input', { type: 'text', class: 'mono', value: raise ? APP.otherRaises : APP.otherBets, 'aria-label': 'Sizes, % of the pot', autocomplete: 'off' });
   const go = h('button', { type: 'submit', class: 'btn primary' }, 'Try');
   const out = h('div', { class: 'os-out', role: 'status' });
 

@@ -229,6 +229,9 @@ export function stopLabel(r) {
   return null;
 }
 
+/** An action of a postflop answer as the lists draw it. `behind`: the player's stack. @param {RawAction} a @param {Num} behind */
+export const drawnAction = (a, behind) => ({ kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, label: postflopLabel(a, behind) });
+
 /**
  * A postflop_node answer (with hands) as the screen draws it.
  * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP) }.
@@ -247,8 +250,7 @@ export function postflopNode(raw, ctx) {
   const otherKey = actorKey === 'oop' ? 'ip' : 'oop';
   const { behind, pot, pot_start: potStart, spr, players } = /** @type {Required<RawNode>} */ (raw); // (a decision has them all)
   const actions = orderActions((raw.actions || []).map((a) => ({
-    kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, token: a.token,
-    label: postflopLabel(a, behind[actorKey]), short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
+    ...drawnAction(a, behind[actorKey]), token: a.token, short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
   })));
   /** @param {Side} k */
   const valuesOf = (k) => ({ ...players?.[k]?.values, combos: players?.[k]?.combos });

@@ -1,14 +1,14 @@
 // theta app: other bet sizes at one decision of a solved 2-way spot, in words and rows. No DOM (crates/theta-server/tests/from_here.mjs).
 // `r`: postflop_other_sizes' answer.
 
-import { orderActions, postflopLabel } from './simsmodel.js';
+import { sizesIn } from './payouts.js';
+import { drawnAction, orderActions } from './simsmodel.js';
 
 /** @typedef {import('../../../types/operations').Answers['postflop_other_sizes']} Tried */
 
 /** The sizes typed ("33, 125 200%"), % of the pot: { sizes } or { problem }. @param {string} text @returns {{ sizes: number[], problem?: undefined } | { sizes?: undefined, problem: string }} */
 export function typedSizes(text) {
-  const parts = String(text).split(/[\s,;]+/).map((t) => t.replace(/^b(?=\d)|%$/gi, '')).filter(Boolean);
-  const sizes = parts.map(Number);
+  const sizes = sizesIn(text);
   if (!sizes.length || sizes.some((x) => !(x > 0) || !Number.isFinite(x))) return { problem: 'Type one or more sizes in % of the pot, such as 33, 125.' };
   return { sizes: [...new Set(sizes)] };
 }
@@ -18,7 +18,7 @@ export function sizeRows(r, behind) {
   const tree = new Map(r.in_tree.actions.map((a) => [a.token, a]));
   const numbers = (/** @type {{ frequency: number, ev: number } | undefined} */ a) => (a ? { freq: a.frequency, ev: a.ev } : null);
   return orderActions(r.with_sizes.actions.map((a) => ({
-    kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, label: postflopLabel(a, behind), isNew: a.new, tree: numbers(tree.get(a.token)), tried: numbers(a),
+    ...drawnAction(a, behind), isNew: a.new, tree: numbers(tree.get(a.token)), tried: numbers(a),
   })));
 }
 

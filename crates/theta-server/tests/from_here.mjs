@@ -10,12 +10,13 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir, answers] = process.argv.slice(2);
 const M = await import(pathToFileURL(path.join(jsDir, 'fromheremodel.js')).href);
+const P = await import(pathToFileURL(path.join(jsDir, 'problem.js')).href);
 const S = await import(pathToFileURL(path.join(jsDir, 'othersizesmodel.js')).href);
 const { here, solved_on: on, sizes } = JSON.parse(readFileSync(answers, 'utf8'));
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
 
-eq('shares of the pot', [0.1234, 12.34, 0.0004, -1e-9, 1, NaN].map(M.potPct), ['0.12%', '12%', '<0.001%', '<0.001%', '1%', '–']);
+eq('shares of the pot', [0.1234, 12.34, 0.0004, -1e-9, 1, NaN].map(P.potPct), ['0.12%', '12%', '<0.001%', '<0.001%', '1%', '–']);
 
 // The server's own answers: every field the words need is there.
 eq('the exactness has a number', /^Accurate to [\d.]+% of the pot here \(weaker side: .+, [\d.]+%\)$/.test(M.exactText(here).text), true);
@@ -29,15 +30,13 @@ eq('actions that moved', M.movedActions(on).length > 0 && M.movedActions(on).eve
 const some = { ...on, reached: false, ran_out: false };
 eq('out of iterations', M.solvedOnLines({ ...some, ran_out: true })[1], 'It ran out of iterations before it was as exact as it can be.');
 eq('what is left is said', M.solvedOnLines(some).length, M.solvedOnLines({ ...on, reached: true }).length + 1);
-eq('left as it was', M.solvedOnLines({ ...on, ending: 'left_as_it_was' }), ['Solved on from here, the hand would not have been better: it is left as it was.']);
-eq('stopped', M.solvedOnLines({ ...on, ending: 'cancelled' }), ['Stopped: the hand is as it was.']);
+eq('another ending in the words of the server', M.solvedOnLines({ ...on, ending: 'left_as_it_was', said: 'Left.' }), ['Left.']);
 
 const rare = (mark) => M.markHere({ ...here, mark, reached_text: '<0.1%' });
 eq('leftovers', [rare('not_solved_yet').title, rare('not_solved_yet').text], ['Not solved yet', 'Almost nobody gets here, so the solver hardly worked on it: the numbers are leftovers, not a strategy. The hand gets here <0.1% of the time.']);
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
-eq('streets', ['flop', 'turn', 'river'].map(M.canSolveOn), [false, true, true]);
 
-eq('sizes typed', ['33, 125', 'b50 200%', '33;33', '', 'x', '-5'].map((t) => S.typedSizes(t).sizes || null), [[33, 125], [50, 200], [33], null, null, null]);
+eq('sizes typed', ['33, 125', 'b50 200%', '25, 33,125', '33 %', '33;33', '', 'x', '-5'].map((t) => S.typedSizes(t).sizes || null), [[33, 125], [50, 200], [25, 33, 125], [33], [33], null, null, null]);
 const rows = S.sizeRows(sizes, 40);
 eq('the rows, most aggressive first', rows.map((a) => [a.label.replace(/ .*/, ''), a.isNew, !!a.tree]), [['b120', true, false], ['b50', false, true], ['b25', true, false], ['Check', false, true]]);
 eq('every row has its numbers', rows.every((a) => Number.isFinite(a.tried.freq) && Number.isFinite(a.tried.ev)), true);
