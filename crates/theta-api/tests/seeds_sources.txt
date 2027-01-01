@@ -3,6 +3,7 @@ theta-preflop/src/mc.rs | Monte Carlo before the flop
 theta-preflop/src/mc/ranges.rs | Monte Carlo before the flop
 theta-preflop/src/mc/runouts.rs | Monte Carlo before the flop
 theta-preflop/src/mc/branch.rs | Monte Carlo below one decision
+theta-preflop/src/mc/rarespots.rs | Monte Carlo below one decision
 theta-preflop/src/mc/gpu.rs | Monte Carlo on the GPU
 theta-preflop/src/mc_gpu/cubecl_backend.rs | Monte Carlo on the GPU
 theta-preflop/src/mc_gpu/mc.metal | Monte Carlo on the GPU

@@ -310,6 +310,7 @@ export function preflopPage() {
   function progressText(run) {
     const p = run.progress;
     if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : 'Building the tree…' };
+    if (run.aiming) return { f: p?.phase === 'rare_spots' ? p.fraction : null, t: 'Solving a rare spot…' };
     if (!p) return { f: null, t: 'Solving…' };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
@@ -409,6 +410,7 @@ export function preflopPage() {
   offs.push(() => window.removeEventListener('theta:player-model', onModelHook));
   offs.push(solver.on((what) => {
     onSolverState(what);
+    if (what === 'state' && last && path && solver.current?.aiming === path) draw();
     if (what === 'result' && solver.current?.state === 'idle') {
       show(path || null, { fresh: true });
       if (tab === 'tree') tree.refresh();
@@ -430,6 +432,7 @@ export function preflopPage() {
       last = view;
       draw();
       ensureBoard();
+      solver.opened(last.nodes.get(path));
     } catch (e) {
       if (solver.lostSession(e)) { emptyState(); return; }
       toast(e, 'error');
@@ -582,7 +585,7 @@ export function preflopPage() {
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, seats, (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, seats, (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token, last.result.seats), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
     if (mc() && isPostflop(node) && warnedAverages !== solver.current) {
       warnedAverages = solver.current;

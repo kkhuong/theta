@@ -292,6 +292,12 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
   action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
   shows "Reached" beside the decision, a note on such spots ("Not solved yet" or "Rare line") and a "How to study this line" button.
+- **Solve a rare spot** (`rare_spots: {"node": "[R1242.5, C987.5]"}` in `nash`, `load` and a live run; Monte Carlo, 2026-12-31): each
+  decision marked `not_solved_yet` on the way to `node`, and `node` itself, gets 100,000 deals of its own, dealt from the
+  ranges that lead to it, from the top down. The answer's `rare_spots` says how many were `finished`, `refused` (with the
+  seat and why: ranges that never fit together, three players on AA) and `left` when it was stopped. Every other decision
+  keeps its strategy to the last bit; the players' EVs are from before (`stale`). The Preflop page does it by itself when
+  such a spot is opened, with progress and Stop; for a hand shown from its file, "Solve this spot" does. Not in HRC mode.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with

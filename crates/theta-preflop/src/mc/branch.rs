@@ -237,8 +237,13 @@ impl McSolver {
     /// action taken at each of the player's decisions on the way. All of
     /// those must be preflop decisions.
     pub fn reach_classes(&self, node: usize, player: usize) -> Vec<f64> {
+        self.reach_along(&self.line_to(node), player)
+    }
+
+    /// [`Self::reach_classes`] at the end of a line ([`Self::line_to`]).
+    fn reach_along(&self, line: &[(usize, usize)], player: usize) -> Vec<f64> {
         let mut range = vec![1.0; NUM_CLASSES];
-        for (parent, action) in self.line_to(node) {
+        for &(parent, action) in line {
             let d = self.nodes[parent].decision().unwrap();
             if d.actor == player {
                 for (r, s) in range.iter_mut().zip(self.action_strategy(parent, action)) {
@@ -303,7 +308,8 @@ impl McSolver {
                 stack.extend(d.children.iter().rev());
             }
         }
-        let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_classes(node, p)).collect();
+        let line = self.line_to(node);
+        let ranges: Vec<Vec<f64>> = (0..n).map(|p| self.reach_along(&line, p)).collect();
         let class = &combos().class;
         let mut samplers = Vec::with_capacity(n);
         for (player, range) in ranges.iter().enumerate() {
@@ -431,7 +437,7 @@ impl McSolver {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let outcome = deal.outcome(end);
-                return end.equity(outcome)[player];
+                return self.equity_at((index, outcome), player, deal);
             }
             NodeKind::Decision(d) => d,
         };

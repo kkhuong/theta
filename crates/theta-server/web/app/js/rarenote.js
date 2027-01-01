@@ -1,8 +1,9 @@
 // theta app: the note above a decision the solver hardly works on, on the Preflop page and the Sims screen: its mark, the hands without a
 // strategy (rarespots.js has the words) and how to study the line.
 
-import { h, dialog, toast } from './ui.js';
-import { markOf, unsolvedText } from './rarespots.js';
+import * as solver from './solve.js';
+import { button, h, dialog, progressBar, toast } from './ui.js';
+import { aimedText, markOf, unsolvedText } from './rarespots.js';
 
 /** The dialog of "How to study this line"; its button raises theta:player-model, which the page that has the models takes. */
 async function study(seat, taken, hook) {
@@ -16,15 +17,37 @@ async function study(seat, taken, hook) {
   if (window.dispatchEvent(asked)) toast(`Player models: give ${seat} a model that takes "${taken}", then solve again`);
 }
 
-/** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action. */
-export function rareNote(node, seats, labelAt) {
+/** The progress of the spot being solved, with Stop. */
+function progressRow() {
+  const pb = progressBar();
+  const row = h('div', { class: 'rare-run' }, pb.el, button('Stop', () => solver.cancel(), { kind: 'ghost sm' }));
+  const draw = () => { const p = solver.current?.progress; pb.set(p?.phase === 'rare_spots' ? p.fraction : null, 'Solving this spot…'); };
+  let shown = false;
+  const off = solver.on(() => {
+    if (row.isConnected) { shown = true; draw(); } else if (shown) off();
+  });
+  draw();
+  return row;
+}
+
+/** The note of `node` (a decision of a view), or null. `seats`: the page's names by the server's seat number; `labelAt(path, token)`: the page's name of an action;
+ *  `named`: the server's names of the seats. */
+export function rareNote(node, seats, labelAt, named) {
   const led = node.led_off;
   const taken = led ? labelAt(led.at, led.action) : '';
   const mark = markOf(node, seats, taken);
   const missing = unsolvedText(node, seats[node.player]);
+  const run = solver.current;
+  const [aiming, aimed] = [run?.aiming === node.path, run?.aimed?.get(node.path)];
+  const said = mark && !aiming ? aimedText(aimed, { from: named, to: seats }) : '';
+  // (Once refused, it would be again.)
+  const again = mark?.kind === 'not_solved_yet' && !aiming && !solver.busy() && !aimed?.error && !aimed?.refused?.length && (run?.session || run?.file);
   if (!mark && !missing) return null;
   return h('div', { class: `rare-note${mark ? ` rare-${mark.kind}` : ''}`, role: 'note' },
     mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
+    aiming ? progressRow() : null,
+    said ? h('p', null, said) : null,
     missing ? h('p', null, missing) : null,
+    again ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => solver.solveRareSpot(node.path) }, 'Solve this spot')) : null,
     mark && led && node.study ? h('p', null, h('button', { type: 'button', class: 'rare-btn', onclick: () => study(seats[led.player], taken, node.study.hook) }, 'How to study this line')) : null);
 }

@@ -1,0 +1,136 @@
+//! `rare_spots` of `nash` and `load`: deals aimed at decisions marked "not solved yet" (`theta_preflop::mc::rarespots`). What it
+//! must not do is change the rest of the hand, and no answer would show that by itself: every other decision is compared with the same
+//! solve without it, as the JSON prints it. The mode is the fixed one, and process-wide.
+
+use serde_json::{json, Value};
+use std::sync::Arc;
+use theta_api::control::{call_with, Control};
+use theta_preflop::compat::{self, Compat};
+use theta_preflop::rare::{AIMED_DEALS, SOLVED_VISITS};
+use theta_runtime::tempdir::TempDir;
+
+/// The satellite of `docs/design/finish_rare_spots_2026-12-29.md` with few deals.
+fn hand(more: Value) -> Value {
+    let mut args = json!({
+        "stacks": [4550, 1000, 1250, 367, 927, 163, 1255, 740], "small_blind": 50, "big_blind": 100, "ante": 12.5, "ante_type": "regular",
+        "equity": {"model": "icm", "payouts": [250, 250, 250, 250]}, "tree": {"type": "push_fold"}, "engine": "monte_carlo",
+        "iterations": 20_000, "seed": 1, "threads": 1, "cache": false, "device": "cpu", "full": true, "detail": ["reach"],
+    });
+    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    args
+}
+
+fn call(op: &str, args: Value) -> Result<Value, String> {
+    compat::set(Compat::Fixed);
+    theta_api::call(op, &args).map(|a| a.json)
+}
+
+fn decisions(answer: &Value) -> impl Iterator<Item = &Value> {
+    answer["nodes"].as_array().unwrap().iter().filter(|n| n["type"] == "decision")
+}
+
+fn at<'a>(answer: &'a Value, path: &str) -> &'a Value {
+    decisions(answer).find(|d| d["path"] == path).unwrap_or_else(|| panic!("no {path}"))
+}
+
+/// Whether decision `path` is `top` or below it (`[R1242.5, C987.5]`).
+fn from(top: &str, path: &str) -> bool {
+    let open = |p: &str| p.trim_end_matches(']').to_string();
+    path == top || path.starts_with(&format!("{},", open(top)))
+}
+
+/// The rare spot furthest down a line with an unsolved one above it, and that one.
+fn two_in_a_row(answer: &Value) -> (String, String) {
+    let unsolved: Vec<&str> = decisions(answer).filter(|d| d["mark"] == "not_solved_yet").map(|d| d["path"].as_str().unwrap()).collect();
+    let above = |p: &str| unsolved.iter().filter(|t| **t != p && from(t, p)).count();
+    let low = unsolved.iter().find(|p| above(p) == 1).expect("a rare spot below another");
+    let top = unsolved.iter().find(|t| *t != low && from(t, low)).unwrap();
+    (top.to_string(), low.to_string())
+}
+
+#[test]
+fn an_opened_spot_is_solved_from_the_top_down_and_nothing_else_moves() {
+    let dir = TempDir::new("rare-spots");
+    let file = dir.file("hand.theta");
+    let plain = call("nash", hand(json!({"save": file}))).unwrap();
+    let (top, low) = two_in_a_row(&plain);
+    let solved = call("nash", hand(json!({"rare_spots": {"node": low}}))).unwrap();
+    assert_eq!(solved["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 2, "refused": [], "left": 0}));
+    for path in [&top, &low] {
+        let d = at(&solved, path);
+        assert_eq!(d["mark"], "rare_line", "{path}");
+        assert!(d["visits"].as_u64().unwrap() >= SOLVED_VISITS, "{path}: {}", d["visits"]);
+        assert!(at(&plain, path)["visits"].as_u64().unwrap() < SOLVED_VISITS);
+    }
+    let mut same = 0;
+    for d in decisions(&solved) {
+        let path = d["path"].as_str().unwrap();
+        if !from(&top, path) {
+            assert_eq!(d, at(&plain, path), "{path} moved");
+            same += 1;
+        }
+    }
+    assert!(same > 100, "{same}");
+    assert_eq!(solved["players"], plain["players"], "the players' EVs are from the deals of the whole hand");
+    assert!(solved["stale"].as_str().is_some_and(|s| s.contains("rare spots")), "{}", solved["stale"]);
+    assert!(plain["stale"].is_null() && plain["rare_spots"].is_null());
+
+    // The same from the file (it goes on with other cards, so only what was done is the same), and there is nothing left to do then.
+    let again = dir.file("again.theta");
+    let loaded = call("load", json!({"path": file, "threads": 1, "rare_spots": {"node": low}, "save": again})).unwrap();
+    assert_eq!(loaded["rare_spots"], solved["rare_spots"]);
+    let done = call("load", json!({"path": again, "rare_spots": {"node": low}})).unwrap();
+    assert_eq!(done["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 0, "refused": [], "left": 0}));
+    assert_eq!(at(&done, &low)["mark"], "rare_line");
+}
+
+/// Three players on aces: no deal fits, however many are drawn.
+#[test]
+fn ranges_that_collide_are_refused_with_the_seats() {
+    let jam = "[R1242.5]";
+    let (call1, call2) = ("[R1242.5, C987.5]", "[R1242.5, C987.5, C1237.5]");
+    let aces = |node: &str, action: &str| json!({"node": node, "action": action, "range": "AA"});
+    let answer = call("nash", hand(json!({"locks": [aces("[]", "R1242.5"), aces(jam, "C987.5"), aces(call1, "C1237.5")], "rare_spots": {"node": call2}}))).unwrap();
+    let done = &answer["rare_spots"];
+    let refused = done["refused"].as_array().unwrap();
+    assert_eq!((refused.len(), &done["left"]), (1, &json!(0)), "{done}");
+    assert_eq!(refused[0]["path"], call2);
+    let why = refused[0]["why"].as_str().unwrap();
+    assert!(why.contains("AA 100%") && why.contains("fit together"), "{why}");
+    assert_eq!(at(&answer, call2)["mark"], "not_solved_yet");
+}
+
+#[test]
+fn stopped_in_the_middle_it_keeps_what_was_dealt_and_says_so() {
+    let plain = call("nash", hand(json!({}))).unwrap();
+    let (_, low) = two_in_a_row(&plain);
+    let control = Control::default();
+    let cancel = control.cancel.clone();
+    let seen: Arc<std::sync::Mutex<Vec<Value>>> = Arc::default();
+    let log = seen.clone();
+    let progress = move |p: &Value| {
+        if p["phase"] == "rare_spots" {
+            let mut log = log.lock().unwrap();
+            log.push(p.clone());
+            // The first word comes before the first deal, the second after a part of them.
+            if log.len() == 2 {
+                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    };
+    let control = Control { progress: Some(Arc::new(progress)), ..control };
+    let answer = call_with("nash", &hand(json!({"rare_spots": {"node": low}})), control).unwrap().json;
+    assert_eq!(answer["rare_spots"], json!({"deals_each": AIMED_DEALS, "finished": 0, "refused": [], "left": 2}));
+    assert_eq!(answer["cancelled"], true);
+    let seen = seen.lock().unwrap();
+    assert_eq!((seen.len(), &seen[0]["spots"], &seen[0]["of"], &seen[0]["fraction"]), (2, &json!(0), &json!(2), &json!(0.0)), "{seen:?}");
+    let was: u64 = decisions(&plain).map(|d| d["visits"].as_u64().unwrap()).sum();
+    assert!(decisions(&answer).map(|d| d["visits"].as_u64().unwrap()).sum::<u64>() > was, "the deals until then are kept");
+}
+
+#[test]
+fn what_it_cannot_do_is_refused_before_the_first_deal() {
+    let exact = hand(json!({"engine": "enumerated", "stacks": [1000, 1000], "ante": 0, "equity": {"model": "chip_ev"}, "iterations": 10, "rare_spots": {"node": 0}}));
+    assert!(call("nash", exact).unwrap_err().contains("rare_spots"));
+    assert!(call("nash", hand(json!({"rare_spots": {"node": "[C7]"}}))).is_err());
+}

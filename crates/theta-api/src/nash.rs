@@ -35,6 +35,7 @@ mod session;
 pub use detail::{load_schema, schema};
 pub(crate) mod saved_line;
 mod lazy;
+mod rarespots;
 mod unsolved;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
@@ -396,6 +397,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
                 a.save_viewer,
                 Some((&called.rules.before, &called.rules.after, a.max_active, called.rules.check)),
             )?,
+            rare_spots: a.rare_spots,
             export: a.export.clone(),
             estimate_only: a.estimate_only.then_some(a.estimate_limit),
             view: detail::ViewOptions { detail: a.detail.clone(), display: a.display.clone(), nodes: a.nodes.clone(), pre_hand: None, steps: a.steps.clone() },
@@ -415,8 +417,8 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     if !a.frequency_locks.is_empty() {
         return Err("frequency_locks need the monte_carlo engine".into());
     }
-    if a.add_branch.is_some() || a.solve_branch.is_some() || a.target_ci.is_some() || a.save_viewer.is_some() {
-        return Err("add_branch, solve_branch, target_ci and save_viewer need the monte_carlo engine".into());
+    if a.add_branch.is_some() || a.solve_branch.is_some() || a.rare_spots.is_some() || a.target_ci.is_some() || a.save_viewer.is_some() {
+        return Err("add_branch, solve_branch, rare_spots, target_ci and save_viewer need the monte_carlo engine".into());
     }
     if a.estimate_only {
         return Err(theta_runtime::fault::said::estimate().text("estimate_only needs the monte_carlo engine"));

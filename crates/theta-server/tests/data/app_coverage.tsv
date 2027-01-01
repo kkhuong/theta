@@ -216,6 +216,8 @@ nash.add_branch.tree.*	as	nash.tree
 nash.add_branch.postflop.*	as	nash.postflop
 nash.solve_branch	out	branches and selected subtrees run on the open hand (branches.js, load)
 nash.solve_branch.*	out	branches and selected subtrees run on the open hand (branches.js, load)
+nash.rare_spots	out	rare spots are solved on the open hand when they are opened (solve.js, load)
+nash.rare_spots.*	out	rare spots are solved on the open hand when they are opened (solve.js, load)
 nash.target_ci	app	solve.js
 nash.ci_interval	app	solve.js
 nash.save_viewer	app	handtools.js
@@ -307,6 +309,8 @@ load.solve_branch	app	solve.js
 load.solve_branch.node	app	handkit.js
 load.solve_branch.iterations	app	solve.js
 load.solve_branch.reset	app	solve.js
+load.rare_spots	app	solve.js
+load.rare_spots.node	app	solve.js
 load.target_ci	app	solve.js
 load.ci_interval	app	solve.js
 load.save_viewer	app	handtools.js

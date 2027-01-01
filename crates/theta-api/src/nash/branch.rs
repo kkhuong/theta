@@ -147,7 +147,7 @@ impl MoreOptions {
 
 /// Index of the decision a selector names: its position among the decisions
 /// in the order they are listed, or its path.
-fn find_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> {
+pub(super) fn find_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> {
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
     match selector {
         Selector::Index(i) => decisions.get(*i).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
@@ -649,6 +649,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         reset: ResetArg::None,
         subtree: None,
         more: MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?,
+        rare_spots: None,
         export: None,
         estimate_only: None,
         view: detail::ViewOptions::default(),
@@ -669,7 +670,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
 pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, String> {
     use theta_save::Body;
     let more = &a.more;
-    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() {
+    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() || a.rare_spots.is_some() {
         return Err("this is a viewer save: it lacks part of the tree and the equities at its ends, \
                     so it can be looked at but not sampled, changed or saved again"
             .into());

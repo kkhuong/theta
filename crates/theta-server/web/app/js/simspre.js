@@ -76,6 +76,7 @@ export function preflopSims({ edit, classic, flop }) {
       scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
     });
     made.shown = node;
+    made.named = view.result?.seats || seats;
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;
     return made;
   }
@@ -157,8 +158,11 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, nd.seats, nd.labelAt) : null),
-    onNode: (nd) => store.set('preflop.simPath', nd.path),
+    note: (nd) => (nd.shown ? rareNote(nd.shown, nd.seats, nd.labelAt, nd.named) : null),
+    onNode: (nd) => {
+      store.set('preflop.simPath', nd.path);
+      if (which() === 'main') solver.opened(nd.shown);
+    },
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
       { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
@@ -265,6 +269,8 @@ export function preflopSims({ edit, classic, flop }) {
   screen.el.classList.add('sp-pre');
   // The chip EV solve finishing (or moving on): show it where it was asked for.
   const off = solver.on((what) => {
+    if (which() === 'main' && what === 'state' && solver.current?.aiming) screen.refresh();
+    if (which() === 'main' && what === 'result') reopen();
     if (what !== 'compare' || mode === 'icm') return;
     if (compareReady() && mode === 'cev' && evLabel() === 'EV') reopen();
     else screen.refresh();

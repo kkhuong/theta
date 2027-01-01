@@ -414,6 +414,9 @@ pub struct NashArgs {
     /// Monte Carlo: then sample below one decision only.
     #[serde(default)]
     pub(super) solve_branch: Option<branch::SolveBranchArgs>,
+    /// Monte Carlo: then deals aimed at rare spots.
+    #[serde(default)]
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Monte Carlo: stop sampling once HRC's convergence indicator is below this.
     #[serde(default)]
     pub(super) target_ci: Option<f64>,

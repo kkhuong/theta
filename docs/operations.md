@@ -205,6 +205,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `json_export` | object |  |  | Enumerated engine: also export the solved hand as HRC's "Export to JSON" does (the json_export operation's settings, without path). A saved Monte Carlo hand is exported by the json_export operation. |
 | `add_branch` | object |  |  | Monte Carlo, after the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The decision itself starts learning anew, the new nodes are empty, the rest of the tree keeps what it has learned. |
 | `solve_branch` | object |  |  | Monte Carlo, last: HRC's "Selected Subtree" sampling. Samples only deals that reach one decision, each player holding the range that gets there, and updates the tree from that decision down. For a decision of a whole-hand calculation whose parent is a preflop decision, as in HRC. |
+| `rare_spots` | object |  |  | Monte Carlo, last: solve a rare spot. Of the decisions on the way to `node` and `node` itself, each one marked not_solved_yet (reached under 0.1 % of the time, with under 10000 visits) gets 100000 deals of its own, from the ranges that lead to it, from the top down. Every other decision stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. One whose ranges never fit together (three players on AA) is refused and said. The answer's rare_spots has what was done. Not in HRC mode. |
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
@@ -533,6 +534,12 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 | `iterations` | integer | yes |  | Deals to sample below it. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before the sampling, from the decision down: HRC's Reset Strategies (sums) or Reset Regret (all). |
 
+#### `rare_spots`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `node` | integer \| string | yes |  | The decision: its position among the decisions or its path. |
+
 #### `steps` (each item): one of
 
 **`{"iterate": ..}`**
@@ -679,6 +686,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `lazy` | boolean |  | `false` | With nodes (decisions named by path) and nothing sampled or changed: read only the decisions shown and the lines to them, through the file's index, instead of the whole hand; in a fraction of a second for any size of file. The result is the same, without memory and with selection.decisions null, and says "lazy": true, with "deals". Where it cannot (a postflop calculation, an old index, raw, sampling, steps, full, ..) an error starting with "lazy:" says why: load it without lazy. |
 | `add_branch` | object |  |  | After the sampling: HRC's "Add or Replace Action". Gives a decision one more action (or replaces an existing one) with a newly built tree below it. The decision itself starts learning anew, the new nodes are empty, the rest of the tree keeps what it has learned. |
 | `solve_branch` | object |  |  | Last: HRC's "Selected Subtree" sampling. Samples only deals that reach one decision, each player holding the range that gets there, and updates the tree from that decision down. For a decision of a whole-hand calculation whose parent is a preflop decision, as in HRC. |
+| `rare_spots` | object |  |  | Monte Carlo, last: solve a rare spot. Of the decisions on the way to `node` and `node` itself, each one marked not_solved_yet (reached under 0.1 % of the time, with under 10000 visits) gets 100000 deals of its own, from the ranges that lead to it, from the top down. Every other decision stays as it is, to the last bit; the players' EVs too, which the answer then calls stale. One whose ranges never fit together (three players on AA) is refused and said. The answer's rare_spots has what was done. Not in HRC mode. |
 | `target_ci` | number |  |  | HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
@@ -708,6 +716,12 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `node` | integer \| string | yes |  | The decision to sample from: position or path. |
 | `iterations` | integer | yes |  | Deals to sample below it. |
 | `reset` | "none" \| "sums" \| "all" |  | `"none"` | Before the sampling, from the decision down: HRC's Reset Strategies (sums) or Reset Regret (all). |
+
+#### `rare_spots`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `node` | integer \| string | yes |  | The decision: its position among the decisions or its path. |
 
 #### `export`: fields
 

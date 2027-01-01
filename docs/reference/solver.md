@@ -1501,6 +1501,13 @@ equilibrium of the game); `study.hook` (`{"flow": "player_model", "seat", "seat_
 player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
+**Solving a rare spot** (`rare_spots`, `crates/theta-preflop/src/mc/rarespots.rs`). More deals of the whole hand hardly help: one in
+thousands gets there. Deals aimed at the decision, from the ranges that lead to it (as `solve_branch`), do: 100,000 of them
+(`rare::AIMED_DEALS`; ten times as many did no better, `docs/design/finish_rare_spots_2026-12-29.md`). A spot is solved for the
+ranges above it, so an unsolved decision above it comes first. Below a rare decision everything is rare, so no common decision
+is touched: its strategy stays the same to the last bit (`theta-api/tests/rare_spots.rs` compares them). Each decision draws
+cards of its own from the call's `seed`.
+
 ## Preflop: memory before a build
 
 `preflop_memory` (prices in `crates/theta-preflop/src/memory.rs`, the operation in `crates/theta-api/src/nash/preview.rs`) answers before anything is built: the RAM the game needs

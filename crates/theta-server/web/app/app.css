@@ -571,6 +571,8 @@ dialog > .toasts { position: absolute; }
 .rare-note.rare-not_solved_yet { border-left-color: var(--warn, #d08a00); background: color-mix(in srgb, var(--warn, #d08a00) 8%, #fff); }
 .rare-note p { margin: 0; }
 .rare-note p + p { margin-top: 4px; }
+.rare-run { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+.rare-run .pb { flex: 1 1 auto; }
 .rare-btn { border: 0; background: none; padding: 0; font: inherit; color: #0066BE; cursor: pointer; text-decoration: underline; }
 .pf-mem { margin: 4px 0; }
 .pf-mem.bad { color: var(--err, #c0392b); }
@@ -1750,6 +1752,8 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-cell.sm-out { background: #F2F2F2; }
 /* A hand without a strategy (rarespots.js): hatched, no action's colour (hatch.js on the canvas grids). */
 .sm-unsolved { background: repeating-linear-gradient(135deg, #EDEDED 0 4px, #BDBDB6 4px 5.5px); }
+/* (Its text asks for no width: the card stays as wide as the grid, and the panels beside it keep theirs.) */
+.sm-spotnote { width: 0; min-width: 100%; }
 .sm-spotnote .rare-note { margin: 0; }
 .sm-cell.sm-sel { outline: 3px solid #00175A; outline-offset: 1px; z-index: 1; }
 .sm-fill { display: flex; width: 100%; }

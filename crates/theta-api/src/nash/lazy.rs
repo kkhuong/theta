@@ -29,6 +29,7 @@ pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
         && a.node.is_none()
         && a.add_branch.is_none()
         && a.solve_branch.is_none()
+        && a.rare_spots.is_none()
         && a.target_ci.is_none()
         && a.save_viewer.is_none();
     if !showing_only {

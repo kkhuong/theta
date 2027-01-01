@@ -1,6 +1,7 @@
 // theta app: what the pages say of a decision the solver hardly works on. No DOM (crates/theta-server/tests/rare_spots.mjs).
 //
 //   markOf(node, seats, taken) the server's mark of a rare decision in words: { kind, title, text }; null: none
+//   aimedText(aimed, { from, to })   what became of a spot that was solved when it was opened (solve.js run.aimed)
 //   unsolvedText(node, seat)   the hands without a strategy, in words; '' when there are none
 //   NOT_SOLVED_HAND            the words for one such hand
 
@@ -19,6 +20,18 @@ export function markOf(node, seats, taken) {
   const l = node.led_off;
   const left = l ? ` The solution leaves this line when ${seats[l.player] || l.seat} takes "${taken}" (${pct(l.frequency)} of the hands that get there).` : '';
   return { kind: node.mark, title: words[0], text: `${words[1]} The hand gets here ${node.reached_text} of the time.${left}` };
+}
+
+/** `from`, `to`: the server's names of the seats in its words, and the page's. '' : nothing was done. */
+export function aimedText(aimed, { from, to }) {
+  if (!aimed) return '';
+  if (aimed.error) return `This spot could not be solved: ${aimed.error}`;
+  const ours = (text) => String(text).replace(/\b[A-Z][A-Z0-9+]*\b/g, (w) => (from.includes(w) ? to[from.indexOf(w)] : w));
+  const no = (aimed.refused || []).map((r) => `${ours(r.seat)}'s decision could not be solved: ${ours(r.why)}`);
+  if (no.length) return no.join(' ');
+  if (aimed.stopped) return 'Stopped early. The deals until then are kept.';
+  const before = aimed.finished - 1;
+  return aimed.finished > 0 ? `Theta solved it with ${aimed.deals_each.toLocaleString('en-US')} deals that all get here${before > 0 ? `, after ${before} unsolved ${before > 1 ? 'decisions' : 'decision'} on the way` : ''}.` : '';
 }
 
 export const NOT_SOLVED_HAND = 'Not solved: no deal has reached this hand here';

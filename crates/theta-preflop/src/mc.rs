@@ -99,6 +99,7 @@ pub mod playout;
 mod prune;
 pub mod realization;
 mod ranges;
+pub mod rarespots;
 mod runouts;
 mod saved;
 mod view;

@@ -60,6 +60,9 @@ pub struct LoadArgs {
     /// Then sample below one decision only.
     #[serde(default)]
     pub(super) solve_branch: Option<branch::SolveBranchArgs>,
+    /// Then deals aimed at rare spots.
+    #[serde(default)]
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Stop sampling once HRC's convergence indicator is below this.
     #[serde(default)]
     pub(super) target_ci: Option<f64>,
@@ -81,7 +84,7 @@ impl LoadArgs {
     pub(super) fn refuse_monte_carlo(&self) -> Result<(), String> {
         let given = [
             ("sampling", self.sampling.is_some()), ("runouts", self.runouts.is_some()), ("rng_state", self.rng_state.is_some()), ("reset", self.reset != ResetArg::None),
-            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("target_ci", self.target_ci.is_some()),
+            ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("rare_spots", self.rare_spots.is_some()), ("target_ci", self.target_ci.is_some()),
             ("save_viewer", self.save_viewer.is_some()),
         ];
         match given.iter().find(|g| g.1) {
@@ -120,6 +123,7 @@ impl LoadArgs {
                 self.save_viewer.take(),
                 None,
             )?,
+            rare_spots: self.rare_spots.take(),
             export: self.export.take(),
             estimate_only: None,
             view: detail::ViewOptions {

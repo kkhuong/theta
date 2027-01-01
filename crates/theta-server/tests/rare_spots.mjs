@@ -20,6 +20,15 @@ eq('not solved yet', [rare('not_solved_yet').title, rare('not_solved_yet').text]
 eq('a rare line', rare('rare_line').title, 'Rare line: depends on unlikely ranges');
 eq('a rare line is solved', rare('rare_line').text.startsWith('This spot is solved, but for ranges that hardly ever get here.'), true);
 
+// What became of a spot solved when it was opened. The server says UTG for the page's U8, BU for BTN.
+const names = { from: ['UTG', 'UTG1', 'LJ', 'HJ', 'CO', 'BU', 'SB', 'BB'], to: seats };
+const done = { deals_each: 100000, finished: 1, refused: [], left: 0, stopped: false };
+eq('nothing done', [R.aimedText(undefined, names), R.aimedText({ ...done, finished: 0 }, names)], ['', '']);
+eq('solved', R.aimedText(done, names), 'Theta solved it with 100,000 deals that all get here.');
+eq('solved with those before it', R.aimedText({ ...done, finished: 3 }, names).endsWith('get here, after 2 unsolved decisions on the way.'), true);
+eq('stopped', R.aimedText({ ...done, finished: 0, left: 1, stopped: true }, names), 'Stopped early. The deals until then are kept.');
+eq('refused, in the page\'s names', R.aimedText({ ...done, finished: 0, refused: [{ seat: 'BB', why: 'the ranges of UTG (AA 97%, KK 3%) and BU (AA 100%) never fit together' }] }, names), 'BB\'s decision could not be solved: the ranges of U8 (AA 97%, KK 3%) and BTN (AA 100%) never fit together');
+
 eq('all solved: nothing to say', R.unsolvedText({ actions: [] }, 'BB'), '');
 eq('a part', R.unsolvedText({ unsolved: { share: 0.125, hands: '22' } }, 'BB'), 'Not solved: 12.5% of BB\'s range. No deal has reached those hands here, and the averages leave them out.');
 eq('next to nothing', R.unsolvedText({ unsolved: { share: 0.0001 } }, 'BB').startsWith('Not solved: <0.1% of'), true);

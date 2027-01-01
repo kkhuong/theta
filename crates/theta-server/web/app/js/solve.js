@@ -316,11 +316,29 @@ async function solveValued(run, work) {
   run.saved = false;
 }
 
+/** The answer of a request on the run's session; until then its progress, each told to `each`. */
+async function follow(run, request, each) {
+  let finished = false;
+  request.then(() => { finished = true; }, () => { finished = true; });
+  let wait = 200;
+  while (!finished) {
+    await Promise.race([request.catch(() => {}), sleep(wait)]);
+    wait = Math.min(wait + 150, 700);
+    if (finished || run !== current) break;
+    const status = await live.status(run.session).catch(() => null);
+    if (status && !finished) {
+      run.progress = status.progress;
+      each?.(status.progress || {});
+      emit('progress');
+    }
+  }
+  return request;
+}
+
 async function sample(run, iterations, targetCi, { reset = null, sampling = null, threads = 0, branch = null } = {}) {
   run.state = 'running';
   run.cancelled = false;
   emit('state');
-  let finished = false;
   const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
   if (reset && reset !== 'none') body.reset = reset;
   // The hand's own Advanced settings, unless this run says otherwise: the server keeps none of them between runs.
@@ -339,33 +357,20 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   run.trimmed = false;
   const started = Date.now();
   if (run.sampledFrom == null) run.sampledFrom = started;
-  const request = live.run(run.session, body);
-  request.then(() => { finished = true; }, () => { finished = true; });
-  let wait = 200;
-  while (!finished) {
-    await Promise.race([request.catch(() => {}), sleep(wait)]);
-    wait = Math.min(wait + 150, 700);
-    if (finished || run !== current) break;
-    const status = await live.status(run.session).catch(() => null);
-    if (status && !finished) {
-      run.progress = status.progress;
-      const p = status.progress || {};
-      // Fewer samples than asked for: stop once they are done.
-      if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
-        run.trimmed = true;
-        live.cancel(run.session).catch(() => {});
-      }
-      // A few seconds of sampling tell how long the rest takes.
-      if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
-        run.planned = true;
-        try {
-          planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
-        } catch (e) { console.error(e); }
-      }
-      emit('progress');
+  const answer = await follow(run, live.run(run.session, body), (p) => {
+    // Fewer samples than asked for: stop once they are done.
+    if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
+      run.trimmed = true;
+      live.cancel(run.session).catch(() => {});
     }
-  }
-  const answer = await request;
+    // A few seconds of sampling tell how long the rest takes.
+    if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
+      run.planned = true;
+      try {
+        planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
+      } catch (e) { console.error(e); }
+    }
+  });
   run.revision = answer.revision;
   run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
   run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
@@ -396,6 +401,60 @@ async function ensureSession(run) {
   }
 }
 
+/** Stopped while the hand was being read: shown from the file again. */
+function backToFile(run) {
+  if (run.session) live.close(run.session);
+  run.session = null;
+  run.state = 'idle';
+  run.cancelled = false;
+  emit('state');
+}
+
+// ---------- rare spots: solved when they are opened ----------
+
+/** Whether deals can be aimed at a spot of the hand on screen now. */
+const canAim = (run) => run?.state === 'idle' && !run.aiming && (run.spot.engine || run.engine) === 'monte_carlo' && !notSampledOn(run.spot.args);
+
+/**
+ * Solves the rare spot at `path` with deals of its own, and first the unsolved ones on the way to it (load's rare_spots: the server knows
+ * which and how many deals). What became of it stays in run.aimed (by path): the server's rare_spots, { stopped }, or { error }.
+ */
+export async function solveRareSpot(path) {
+  const run = current;
+  if (!canAim(run)) return;
+  const wasStopped = run.cancelled;
+  run.aimed ??= new Map();
+  run.aiming = path;
+  run.cancelled = false;
+  try {
+    await ensureSession(run);
+    if (run !== current) return;
+    if (run.cancelled) { backToFile(run); return; }
+    run.state = 'running';
+    run.progress = null;
+    emit('state');
+    const answer = await follow(run, live.run(run.session, { iterations: 0, rare_spots: { node: path }, threads: Number(settings.get('threads')) || 0, wait: true, nodes: { open: [], depth: 0 } }));
+    run.revision = answer.revision;
+    run.aimed.set(path, { ...answer.result.rare_spots, stopped: !!answer.result.cancelled });
+    run.saved = false;
+    remember();
+  } catch (e) {
+    run.aimed.set(path, { error: asProblem(e).message });
+  } finally {
+    run.aiming = null;
+    run.cancelled = wasStopped;
+    if (run.state !== 'failed') run.state = 'idle';
+  }
+  emit('state');
+  emit('result');
+}
+
+/** A decision came on screen: one that is not solved yet is solved, once. A hand shown from its file has to be read whole before that, which can
+ * take a while and much memory: there the note's button asks for it. */
+export function opened(node) {
+  if (node?.mark === 'not_solved_yet' && current?.session && canAim(current) && !current.aimed?.has(node.path)) solveRareSpot(node.path);
+}
+
 /**
  * Monte Carlo: more samples on the hand on screen. opts: { reset: 'none' | 'sums' | 'all',
  * sampling: 'pruned' | 'explore' | 'plain', threads, branch: a decision path (selected subtree) }.
@@ -407,15 +466,7 @@ export async function cont(iterations, targetCi, opts = {}) {
   try {
     await ensureSession(run);
     if (run !== current) return;
-    if (run.cancelled) {
-      // Stopped while the hand was being read: shown from the file again.
-      if (run.session) live.close(run.session);
-      run.session = null;
-      run.state = 'idle';
-      run.cancelled = false;
-      emit('state');
-      return;
-    }
+    if (run.cancelled) { backToFile(run); return; }
     await sample(run, iterations, targetCi, { threads: Number(settings.get('threads')) || 0, ...opts });
     run.state = 'idle';
     run.saved = false;

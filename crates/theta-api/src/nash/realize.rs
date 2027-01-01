@@ -183,6 +183,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         reset,
         // Sampling after the rounds.
         more: _,
+        rare_spots: _,
         // Nothing is bucketed without betting after the flop, and a subtree has no realization.
         abstraction: _,
         subtree: _,

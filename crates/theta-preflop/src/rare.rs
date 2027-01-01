@@ -22,6 +22,8 @@ pub const RARE: f64 = 0.001;
 /// A rare decision with fewer visits than this is not solved yet. (Against GTO Wizard, all in or fold: from here on 0.3 points apart on
 /// average, below it 2 and more; results/gtow_multiway_2026-12-29.)
 pub const SOLVED_VISITS: u64 = 10_000;
+/// Deals aimed at a rare decision to solve it: ten times as many did no better (docs/design/finish_rare_spots_2026-12-29.md).
+pub const AIMED_DEALS: u64 = 100_000;
 
 /// What there is to say of a rare decision. [`LineReach::mark`] decides it, and nothing else does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]

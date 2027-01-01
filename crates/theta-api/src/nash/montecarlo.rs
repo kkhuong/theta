@@ -31,6 +31,8 @@ pub(super) struct McOptions {
     /// What comes after the sampling: a new branch, sampling below a node,
     /// a target for the convergence indicator, a viewer save.
     pub(super) more: branch::MoreOptions,
+    /// Deals aimed at rare spots, after all of it.
+    pub(super) rare_spots: Option<rarespots::RareSpotsArg>,
     /// Export a preflop decision's range as HRC's range view does.
     pub(super) export: Option<crate::library::ExportArgs>,
     /// Return the size of the tree instead of solving it, giving up after
@@ -717,8 +719,8 @@ fn finish_after_locks(
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
-/// stopped, HRC's warnings, and why a file that was asked for is not written (`theta_runtime::unsaved`).
-pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>);
+/// stopped, HRC's warnings, why a file that was asked for is not written (`theta_runtime::unsaved`), and what became of the rare spots.
+pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>, Option<Value>);
 
 /// The part of [`finish_monte_carlo`] that changes the hand: locks, sampling, branches, steps,
 /// and the files asked for.
@@ -726,12 +728,12 @@ impl McOptions {
     /// Whether the run has parts after its first sampling that can still fail (locks, a branch,
     /// steps): a live session then keeps a copy of the hand to go back to.
     pub(crate) fn has_later_parts(&self) -> bool {
-        !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty()
+        !self.locks.is_empty() || !self.frequency_locks.is_empty() || self.more.has_branch() || !self.view.steps.is_empty() || self.rare_spots.is_some()
     }
 
     /// Whether the run deals any hands.
     pub(crate) fn samples(&self) -> bool {
-        self.iterations > 0 || self.more.has_branch() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
+        self.iterations > 0 || self.more.has_branch() || self.rare_spots.is_some() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
     }
 }
 
@@ -778,7 +780,7 @@ fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<s
 fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
     let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
     let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
+    let deals = a.iterations > 0 || a.more.deals() > 0 || a.rare_spots.is_some() || steps || (nodelocks && a.lock_after > 0);
     let asked = a.device.is_some_and(|d| d != Wanted::Auto);
     if !deals && !asked {
         solver.forget_device();
@@ -791,7 +793,7 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
     }
     let why = if a.rng_state.is_some() {
         Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
-    } else if requested == Wanted::GpuOnly && a.more.solves_branch() {
+    } else if requested == Wanted::GpuOnly && (a.more.solves_branch() || a.rare_spots.is_some()) {
         Some(branch::BRANCH_ON_CPU)
     } else {
         None
@@ -844,6 +846,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
     }
+    rarespots::check(a.rare_spots.as_ref(), solver.setup.compat)?;
     let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
@@ -851,9 +854,15 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let (ci, mut cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    let mut rare_spots = None;
+    if !cancelled {
+        if let Some((done, stopped)) = rarespots::run(a, solver)? {
+            (rare_spots, cancelled) = (Some(done), stopped);
+        }
+    }
     if a.samples() {
         note_stretch(a, solver, solver.dealt() - dealt, started.elapsed().as_secs_f64());
     }
@@ -881,7 +890,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if a.save.is_some() && unsaved.is_none() {
         warnings.extend(solver.notes.not_carried_over().map(|said| json!({"code": "not_in_the_file", "message": said})));
     }
-    Ok((ci, cancelled, warnings, unsaved))
+    Ok((ci, cancelled, warnings, unsaved, rare_spots))
 }
 
 /// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
@@ -921,7 +930,7 @@ pub(super) fn report_monte_carlo(
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     iterations_before: u64,
-    (ci, cancelled, warnings, unsaved): Sampled,
+    (ci, cancelled, warnings, unsaved, rare_spots): Sampled,
 ) -> Result<Output, String> {
     use theta_preflop::mc::NodeKind as McNode;
     let n = solver.setup.players();
@@ -1035,6 +1044,7 @@ pub(super) fn report_monte_carlo(
     }
     super::leafnet::describe(settings, &solver.valuation.model, n, &mut value, &mut text);
     session::say_stale(solver.stale.as_deref(), &mut value, &mut text);
+    rarespots::say(rare_spots, &mut value, &mut text);
     if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
         let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
         text.push_str(&format!("warning: {warning}\n"));
