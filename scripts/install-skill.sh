@@ -35,7 +35,7 @@ if [ -e "$SKILL" ] && ! { [ -f "$SKILL/checksums.txt" ] && [ "$(sums "$SKILL")" 
   echo "install-skill.sh: $SKILL is another skill, or a copy of this one that was changed" >&2
   n=1; while [ -e "$TO-kept/theta-$n" ]; do n=$((n + 1)); done
   answer=n
-  if [ -t 0 ]; then printf 'Move it to %s and go on? [y/N] ' "$TO-kept/theta-$n"; read -r answer || answer=n; fi
+  if [ -t 0 ]; then printf 'Move it to %s and go on? [y/N] ' "$TO-kept/theta-$n" >&2; read -r answer || answer=n; fi
   case $answer in
     y|Y|yes|Yes) mkdir -p "$TO-kept"; mv "$SKILL" "$TO-kept/theta-$n" ;;
     *) echo "install-skill.sh: nothing was written; move it away yourself, then run this again" >&2; exit 1 ;;
