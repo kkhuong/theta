@@ -53,7 +53,7 @@ import { ruleWords } from './stoprule.js';
  * The cards of the decision strip.
  * @typedef {{ index: number, status: string }} Placed
  * @typedef {Placed & { kind: 'street', street: string, cards: string[], pot: Num, empty?: boolean, first?: boolean }} StreetCard
- * @typedef {Placed & { kind: 'seat', pos: string, stack: number, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
+ * @typedef {Placed & { kind: 'seat', pos: string, stack: number | null, path: string, locked?: boolean, acts: Array<{ label: string, freq: Num, color: string, token: string, chosen: boolean }> }} SeatCard
  * @typedef {Placed & { kind: 'end', text: string }} EndCard
  * @typedef {{ kind: 'next', status: string, text: string }} NextCard
  * @typedef {Placed & { kind: 'folds', from: string, to: string, count: number, freq: number, cards: SeatCard[] }} FoldsCard

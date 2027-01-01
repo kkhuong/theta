@@ -14,7 +14,8 @@ import { run } from './api.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
-import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
+import { createSimScreen, seg, handPanel, evText, pc1 } from './simscreen.js';
+import { cardChip } from './strip.js';
 import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 

@@ -85,6 +85,11 @@ impl TableStrategy {
         }
     }
 
+    /// The hand it is of.
+    pub fn spec(&self) -> &TableSpec {
+        &self.spec
+    }
+
     pub fn passes(&self) -> u64 {
         self.passes
     }

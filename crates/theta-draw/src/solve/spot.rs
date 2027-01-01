@@ -79,6 +79,84 @@ fn players(h: &Hand) -> Vec<Seat> {
         .collect()
 }
 
+/// A decision on the way to a spot, and what was done there.
+#[derive(Clone, Debug)]
+pub struct Step {
+    pub actor: Seat,
+    pub street: Street,
+    /// Chips in the pot, and behind the actor, before it acts.
+    pub pot: u32,
+    pub stack: u32,
+    pub choices: Vec<Choice>,
+    /// How often the whole range takes each choice.
+    pub mix: Vec<f64>,
+    /// Which one the line takes.
+    pub took: usize,
+}
+
+impl Step {
+    fn at(h: &Hand, choices: &[Choice], mix: Vec<f64>, choice: Choice) -> Result<Step, SolveError> {
+        let seat = h.actor().ok_or(SolveError::NotADecision)?;
+        Ok(Step {
+            actor: Seat::of(h, seat),
+            street: h.street(),
+            pot: h.pot(),
+            stack: h.stacks()[seat],
+            choices: choices.to_vec(),
+            mix,
+            took: choices
+                .iter()
+                .position(|&c| c == choice)
+                .ok_or(SolveError::NoSuchLine)?,
+        })
+    }
+}
+
+/// A line of play: its decisions, and where it leads.
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub steps: Vec<Step>,
+    pub reached: Reached,
+}
+
+/// Where a line leads.
+#[derive(Clone, Debug)]
+pub enum Reached {
+    Decision(Spot),
+    /// The hand is over: one of `left` is there when everyone else folded, more show their hands.
+    Over {
+        pot: u32,
+        left: Vec<Seat>,
+    },
+}
+
+impl Line {
+    fn spot(self) -> Result<Spot, SolveError> {
+        match self.reached {
+            Reached::Decision(spot) => Ok(spot),
+            Reached::Over { .. } => Err(SolveError::NotADecision),
+        }
+    }
+}
+
+impl Reached {
+    fn over(h: &Hand) -> Reached {
+        Reached::Over {
+            pot: h.pot(),
+            left: players(h),
+        }
+    }
+}
+
+/// Does `choice` at `h`. Which cards a draw throws does not matter: only the number is seen.
+fn apply(h: &mut Hand, choice: Choice) -> Result<(), SolveError> {
+    match choice {
+        Choice::Draw(n) => h.draw(((1u16 << n.min(7)) - 1) as u8)?,
+        Choice::Bet(b) => h.bet(b)?,
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug)]
 pub struct Spot {
     pub actor: Seat,
@@ -86,6 +164,8 @@ pub struct Spot {
     pub players: Vec<Seat>,
     pub street: Street,
     pub pot: u32,
+    /// Chips behind the actor.
+    pub stack: u32,
     /// Chips the actor must add to stay in.
     pub to_call: u32,
     pub choices: Vec<Choice>,
@@ -95,60 +175,91 @@ pub struct Spot {
     pub rows: Vec<Row>,
 }
 
+impl Spot {
+    fn at(h: &Hand, choices: Vec<Choice>, unseen: f64, rows: Vec<Row>) -> Result<Spot, SolveError> {
+        let seat = h.actor().ok_or(SolveError::NotADecision)?;
+        Ok(Spot {
+            actor: Seat::of(h, seat),
+            players: players(h),
+            street: h.street(),
+            pot: h.pot(),
+            stack: h.stacks()[seat],
+            to_call: h.bet_to().saturating_sub(h.street_put(seat)),
+            choices,
+            unseen,
+            rows,
+        })
+    }
+}
+
 impl Blueprint {
     /// The decision after `line`, from the deal on.
     pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
+        self.line(line)?.spot()
+    }
+
+    /// Every decision of `line`, from the deal on, and the one it leads to.
+    pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
         let mut setup = Setup::heads_up(1);
         setup.stacks = vec![self.stack(); 2];
         let mut h = Hand::start(setup)?;
         let mut range = [vec![1.0; combos().len()], vec![1.0; combos().len()]];
-        let mut node = 0;
+        let (mut node, mut steps) = (0, Vec::new());
         for &choice in line {
-            let q = self.s.g.actor(node);
-            let act = match choice {
-                Choice::Draw(n) => {
-                    h.draw(((1u16 << n.min(7)) - 1) as u8)?;
-                    Act::Draw(n)
-                }
-                Choice::Bet(b) => {
-                    h.bet(b)?;
-                    Act::Bet(b)
-                }
+            let Some((player, choices)) = self.choices(node) else {
+                return Err(SolveError::NotADecision);
             };
-            range[q] = match choice {
-                Choice::Draw(n) => self.advance_as(node, &range[q], n, 0.0, DRAW_SAMPLES),
+            let mut after = h.clone();
+            apply(&mut after, choice)?;
+            let mut mix = vec![0.0; choices.len()];
+            for row in self.rows(node, &range[player], &choices) {
+                mix.iter_mut()
+                    .zip(&row.chances)
+                    .for_each(|(m, c)| *m += row.weight * c);
+            }
+            steps.push(Step::at(&h, &choices, mix, choice)?);
+            range[player] = match choice {
+                Choice::Draw(n) => self.advance_as(node, &range[player], n, 0.0, DRAW_SAMPLES),
                 Choice::Bet(b) => self
                     .bet_freq(node, b)
                     .ok_or(SolveError::NoSuchLine)?
                     .iter()
-                    .zip(&range[q])
+                    .zip(&range[player])
                     .map(|(f, r)| f * r)
                     .collect(),
             };
-            if range[q].iter().sum::<f64>() <= 0.0 {
+            if range[player].iter().sum::<f64>() <= 0.0 {
                 return Err(SolveError::NeverPlayed);
             }
+            let act = match choice {
+                Choice::Draw(n) => Act::Draw(n),
+                Choice::Bet(b) => Act::Bet(b),
+            };
             node = self.next(node, act).ok_or(SolveError::NoSuchLine)?;
+            h = after;
         }
-        let Node::Decide { player, bets, .. } = &self.s.g.tree.nodes[node] else {
-            return Err(SolveError::NotADecision);
+        let reached = match self.choices(node) {
+            Some((player, choices)) => {
+                let unseen = self.unseen(node, &range[player]);
+                let rows = self.rows(node, &range[player], &choices);
+                Reached::Decision(Spot::at(&h, choices, unseen, rows)?)
+            }
+            None => Reached::over(&h),
         };
-        let choices: Vec<Choice> = if bets.is_empty() {
+        Ok(Line { steps, reached })
+    }
+
+    /// Who decides at `node`, and between what. None when the hand is over.
+    fn choices(&self, node: usize) -> Option<(usize, Vec<Choice>)> {
+        let Node::Decide { player, bets, .. } = &self.s.g.tree.nodes[node] else {
+            return None;
+        };
+        let choices = if bets.is_empty() {
             (0..=self.s.g.spec.max_draw).map(Choice::Draw).collect()
         } else {
             bets.iter().map(|&b| Choice::Bet(b)).collect()
         };
-        let seat = h.actor().ok_or(SolveError::NotADecision)?;
-        Ok(Spot {
-            actor: Seat::of(&h, seat),
-            players: players(&h),
-            street: h.street(),
-            pot: h.pot(),
-            to_call: h.bet_to().saturating_sub(h.street_put(seat)),
-            unseen: self.unseen(node, &range[*player]),
-            rows: self.rows(node, &range[*player], &choices),
-            choices,
-        })
+        Some((*player, choices))
     }
 
     fn unseen(&self, node: usize, range: &[f64]) -> f64 {
@@ -200,74 +311,86 @@ impl Blueprint {
 }
 
 impl TableStrategy {
-    /// The decision after `line`, from the deal on. Ranges are kept by kind, as in training.
+    /// The decision after `line`, from the deal on.
     pub fn spot(&self, line: &[Choice]) -> Result<Spot, SolveError> {
+        self.line(line)?.spot()
+    }
+
+    /// Every decision of `line`, from the deal on, and the one it leads to. Ranges are kept by kind, as in training.
+    pub fn line(&self, line: &[Choice]) -> Result<Line, SolveError> {
         let kinds = kinds_with(&self.labels);
         let k = kinds.len();
         let mut h = Hand::start(self.spec.setup.clone())?;
         let mut range = vec![kinds.share.clone(); h.n()];
+        let mut steps = Vec::new();
         for &choice in line {
             let seat = h.actor().ok_or(SolveError::NotADecision)?;
-            let (choices, At { chances: rows, .. }) = self.here(&h, &kinds)?;
-            let at = choices.iter().position(|&c| c == choice);
-            let took: Vec<f32> = rows
+            let mut after = h.clone();
+            apply(&mut after, choice)?;
+            let (choices, at) = self.here(&h, &kinds)?;
+            let left = h.street().draws_left();
+            let took: Vec<f32> = at
+                .chances
                 .iter()
                 .enumerate()
                 .map(|(x, s)| s * range[seat][x % k])
                 .collect();
-            range[seat] = match choice {
-                Choice::Bet(b) => {
-                    h.bet(b)?;
-                    let a = at.ok_or(SolveError::NoSuchLine)?;
-                    took[a * k..(a + 1) * k].to_vec()
-                }
-                Choice::Draw(n) => {
-                    let left = h.street().draws_left();
-                    h.draw(((1u16 << n.min(7)) - 1) as u8)?;
-                    at.ok_or(SolveError::NoSuchLine)?;
-                    kinds.replaced(&kinds.sent(&took, left, n), left, n)
-                }
+            // The part of the range that takes each choice, still holding its cards.
+            let part = |x: usize| match choices[x] {
+                Choice::Bet(_) => took[x * k..(x + 1) * k].to_vec(),
+                Choice::Draw(n) => kinds.sent(&took, left, n),
             };
-            let sum: f32 = range[seat].iter().sum();
-            if sum <= 0.0 {
+            let sum = |r: &[f32]| r.iter().map(|&x| x as f64).sum::<f64>();
+            let mix = (0..choices.len()).map(|x| sum(&part(x))).collect();
+            let step = Step::at(&h, &choices, mix, choice)?;
+            let mut next = part(step.took);
+            if let Choice::Draw(n) = choice {
+                next = kinds.replaced(&next, left, n);
+            }
+            let total = sum(&next);
+            if total <= 0.0 {
                 return Err(SolveError::NeverPlayed);
             }
-            range[seat].iter_mut().for_each(|x| *x /= sum);
+            next.iter_mut()
+                .for_each(|x| *x = (*x as f64 / total) as f32);
+            range[seat] = next;
+            steps.push(step);
+            h = after;
         }
-        let seat = h.actor().ok_or(SolveError::NotADecision)?;
-        let (
-            choices,
-            At {
-                chances: rows,
-                seen,
-            },
-        ) = self.here(&h, &kinds)?;
+        let reached = match h.actor() {
+            Some(seat) => Reached::Decision(self.spot_at(&h, &kinds, &range[seat])?),
+            None => Reached::over(&h),
+        };
+        Ok(Line { steps, reached })
+    }
+
+    /// The decision at `h` of a player with `range`.
+    fn spot_at(&self, h: &Hand, kinds: &Kinds, range: &[f32]) -> Result<Spot, SolveError> {
+        let k = kinds.len();
+        let (choices, at) = self.here(h, kinds)?;
         let drawing = matches!(choices[0], Choice::Draw(_));
         let counts = &kinds.count[h.street().draws_left()];
         // Kinds of one strength hold the same live cards and differ in the draw they are offered.
         let mut one = vec![0usize; k];
-        kinds
-            .labels
-            .of
-            .iter()
-            .enumerate()
-            .for_each(|(i, &kind)| one[kind as usize] = i);
-        let of: Vec<usize> = (0..k).filter(|&i| range[seat][i] > 0.0).collect();
+        for (i, &kind) in kinds.labels.of.iter().enumerate() {
+            one[kind as usize] = i;
+        }
+        let of: Vec<usize> = (0..k).filter(|&i| range[i] > 0.0).collect();
         let key = |i: usize| combos()[one[i]].key;
         let unseen = of
             .iter()
-            .filter(|&&i| !seen[i])
-            .fold(0.0, |sum, &i| sum + range[seat][i] as f64);
+            .filter(|&&i| !at.seen[i])
+            .fold(0.0, |sum, &i| sum + range[i] as f64);
         let rows = of
             .chunk_by(|&a, &b| key(a) == key(b))
             .map(|same| {
                 let (mut weight, mut chances) = (0.0, vec![0.0; choices.len()]);
                 for &i in same {
-                    let w = range[seat][i] as f64;
+                    let w = range[i] as f64;
                     weight += w;
-                    for a in 0..rows.len() / k {
-                        chances[if drawing { a * counts[i] as usize } else { a }] +=
-                            w * rows[a * k + i] as f64;
+                    for a in 0..at.chances.len() / k {
+                        let to = if drawing { a * counts[i] as usize } else { a };
+                        chances[to] += w * at.chances[a * k + i] as f64;
                     }
                 }
                 chances.iter_mut().for_each(|c| *c /= weight);
@@ -278,16 +401,7 @@ impl TableStrategy {
                 }
             })
             .collect();
-        Ok(Spot {
-            actor: Seat::of(&h, seat),
-            players: players(&h),
-            street: h.street(),
-            pot: h.pot(),
-            to_call: h.bet_to().saturating_sub(h.street_put(seat)),
-            choices,
-            unseen,
-            rows,
-        })
+        Spot::at(h, choices, unseen, rows)
     }
 
     /// The choices of the player to act, and what every kind does: a row of kinds per bet, or for standing pat and
@@ -432,5 +546,59 @@ mod tests {
             (0..6).map(|p| Seat::at(p, 6).word()).collect::<Vec<_>>(),
             ["BTN", "SB", "BB", "LJ", "HJ", "CO"]
         );
+    }
+
+    /// A line names every decision on its way, how the range splits there, and where the hand ends.
+    #[test]
+    fn a_line_keeps_its_steps() {
+        let mut t = TableTrainer::new(TableSpec::whole_hand(3, 400, 1)).unwrap();
+        t.train(40, 2);
+        let table = t.strategy();
+        let call = [
+            Choice::Bet(Fold),
+            Choice::Bet(Call),
+            Choice::Bet(Check),
+            Choice::Draw(1),
+        ];
+        let raised = [Choice::Bet(Raise), Choice::Bet(Call), Choice::Draw(1)];
+        for (line, seats) in [
+            (
+                table.line(&call).unwrap(),
+                &[
+                    Seat::Button,
+                    Seat::SmallBlind,
+                    Seat::BigBlind,
+                    Seat::SmallBlind,
+                ][..],
+            ),
+            (
+                small().line(&raised).unwrap(),
+                &[Seat::Button, Seat::BigBlind, Seat::BigBlind][..],
+            ),
+        ] {
+            assert_eq!(
+                line.steps.iter().map(|s| s.actor).collect::<Vec<_>>(),
+                seats
+            );
+            for step in &line.steps {
+                assert!(
+                    (step.mix.iter().sum::<f64>() - 1.0).abs() < 1e-5,
+                    "{step:?}"
+                );
+                assert!(step.mix[step.took] > 0.0);
+            }
+            assert!(matches!(line.reached, Reached::Decision(_)));
+        }
+        // What a step says of a range is what its own spot says.
+        let first = table.spot(&[]).unwrap();
+        let raise: f64 = first.rows.iter().map(|r| r.weight * r.chances[2]).sum();
+        assert!((table.line(&call).unwrap().steps[0].mix[2] - raise).abs() < 1e-5);
+        // Everyone folds: the hand is over, and no decision is left.
+        let over = [Choice::Bet(Fold), Choice::Bet(Fold)];
+        let Reached::Over { pot, left } = table.line(&over).unwrap().reached else {
+            panic!("the hand goes on");
+        };
+        assert_eq!((pot, left), (15, vec![Seat::BigBlind]));
+        assert!(matches!(table.spot(&over), Err(SolveError::NotADecision)));
     }
 }

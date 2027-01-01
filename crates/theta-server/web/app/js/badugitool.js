@@ -1,5 +1,5 @@
-// theta app: heads-up Badugi. Play vs a bot, last-round solve, and ranking.
-// Play: badugi_play_new / act / draw / next / review / state. Last round: badugi_solve_last_round.
+// theta app: heads-up Badugi. Play vs a bot, draw 3 solve, and ranking.
+// Play: badugi_play_new / act / draw / next / review / state. Draw 3: badugi_solve_last_round.
 // Ranking tryout stays below: badugi_deal, badugi_draw, badugi_showdown.
 
 import { run } from './api.js';
@@ -146,7 +146,7 @@ export function badugiTool() {
     const over = v.phase === 'showdown' || v.phase === 'over';
     const where = v.phase === 'drawing' ? DRAWS[v.street] : STREETS[v.street];
     status.textContent = (over ? `Hand ${v.hand_no} · ${v.log[v.log.length - 1]}` : `Hand ${v.hand_no} · ${where} · pot ${v.pot}`)
-      + (v.last_iterations && v.last_pot ? ` · last-round solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_exploitability / v.last_pot).toFixed(1)}% of the pot` : '');
+      + (v.last_iterations && v.last_pot ? ` · draw 3 solve: ${v.last_iterations} iterations, exploitable for ${(100 * v.last_exploitability / v.last_pot).toFixed(1)}% of the pot` : '');
     logEl.textContent = (v.log || []).join('\n');
     logEl.scrollTop = logEl.scrollHeight;
   }
@@ -174,14 +174,14 @@ export function badugiTool() {
     return send('Preparing the bot. The first start takes a few seconds…', () => run('badugi_play_new', { seed, bot: botKind }));
   }
 
-  const solveCards = text('As2h3d4c', { mono: true, label: 'Last-round hand' });
+  const solveCards = text('As2h3d4c', { mono: true, label: 'Draw 3 hand' });
   const solveOut = h('p', { class: 'bd-result' });
   const solveErr = h('div', { hidden: true });
-  const solveBtn = button('Solve last round', solveLast, { kind: 'primary' });
+  const solveBtn = button('Solve draw 3', solveLast, { kind: 'primary' });
   async function solveLast() {
     clearProblem(solveErr);
     solveBtn.disabled = true;
-    solveOut.textContent = 'Solving the last round on all 270,725 hands…';
+    solveOut.textContent = 'Solving the betting after draw 3 on all 270,725 hands…';
     try {
       const r = await run('badugi_solve_last_round', { cards: solveCards.value, iterations: 40, cap: true });
       solveOut.textContent = `${r.cards} (${r.name}): `
@@ -264,7 +264,7 @@ export function badugiTool() {
     h('p', { class: 'small muted' }, 'Heads-up Badugi against a bot, under WSOP rules. Stacks 200, blinds 5/10, limits 10/20, no raise cap. Both bots solve the betting after the third draw exactly. The blueprint bot plays earlier bets and draws from a solve of the whole hand, which plays hands with the same live cards alike and allows two draw choices each. It trains once in the background, for a few minutes to half an hour depending on your computer; keep Theta open until it is done. Every hand starts with 200 chips each. The quick bot assumes earlier rounds are checked down and never bluffs by standing pat.'),
     h('div', { class: 'row tl-head' }, botPick, startBtn),
     errEl, botStatus, status, table, reviewEl, logEl,
-    h('h3', null, 'Last-round solver'),
+    h('h3', null, 'Draw 3 solver'),
     h('p', { class: 'small muted' }, 'Betting after the third draw: pot 8, bet 2, stacks 20. Both ranges are what three draws from a random deal produce, with no earlier betting. Shows the first action, out of position.'),
     h('div', { class: 'row' }, field('Hand', solveCards), solveBtn),
     solveErr, solveOut,

@@ -152,6 +152,13 @@ impl TableSpec {
         }
     }
 
+    /// Whether no line of play puts anyone all in: two rounds of small bets and two of big ones, all raised to the most.
+    pub fn never_all_in(&self) -> bool {
+        let s = &self.setup.stakes;
+        let most = 2 * u32::from(self.max_bets) * (s.small_bet() + s.big_bet());
+        self.setup.stacks.iter().all(|&x| x > most)
+    }
+
     /// [`Self::kept`] with other stacks, in big blinds, everyone the same.
     pub fn kept_with(players: usize, big_blinds: u32) -> Self {
         let mut spec = Self::kept(players);

@@ -574,3 +574,12 @@ fn views_head_to_head() {
         gains(&spec, &vec![&b as &dyn Player; players], &a, hands)
     );
 }
+
+#[test]
+fn deep_tables_are_never_all_in() {
+    assert!((3..=6).all(|n| TableSpec::kept(n).never_all_in()));
+    assert!(!TableSpec::kept(2).never_all_in());
+    // Four bets in each round come to 240 chips, 24 big blinds.
+    assert!(TableSpec::kept_with(6, 25).never_all_in());
+    assert!(!TableSpec::kept_with(6, 24).never_all_in());
+}

@@ -81,6 +81,7 @@ static ASSETS: &[Asset] = &[
         "text/javascript; charset=utf-8"
     ),
     asset!("app/js/badugitool.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/badugimodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/badugistudy.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/incentives.js", "text/javascript; charset=utf-8"),
@@ -168,6 +169,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/settingsdialog.js", "text/javascript; charset=utf-8"),
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simscreen.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/strip.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simsmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/blockersmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/foldmodel.js", "text/javascript; charset=utf-8"),

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::library;
-use theta_draw::solve::spot::Choice;
+use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
 
 /// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 const NO_BUNCHING: &str = "none";
@@ -89,7 +89,10 @@ pub(crate) fn operations() -> Vec<Operation> {
                           the range (weight) and a chance for each of choices. The first use trains the strategy in the \
                           background for a few minutes to half an hour, depending on the computer, and keeps it; until then \
                           ready is false and status says how far it is. Larger tables are only read: tables lists the sizes this computer has. \
-                          seats are the players still in, in the order they act after a draw. unseen is the share of the range that \
+                          seats are the players still in, in the order they act after a draw. \
+                          history has each decision of line: who acted, pot and stack before it (null where nobody can be all in), \
+                          choices, how often the whole range takes each (mix) and the one line took. When line ends the hand, over is \
+                          true and there are no hands. unseen is the share of the range that \
                           training never brought here; its chances are all alike and mean nothing. bunching: none heads-up; \
                           at larger tables each folded range is held against each hand by itself.",
             input_schema: object(
@@ -424,6 +427,9 @@ fn choice_word(c: &Choice) -> String {
     }
 }
 
+/// The stakes of every strategy: blinds 5/10, limits 10/20.
+const BIG_BLIND: u32 = 10;
+
 /// Places kept of a share or a chance: a millionth of a range is less than one hand.
 fn short(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
@@ -440,16 +446,8 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     if !tables.contains(&two()) {
         tables.insert(0, two());
     }
-    let (s, passes, stacks) = if let Some(b) = library::strategy(a.players) {
-        (
-            b.spot(&line),
-            b.passes(),
-            if a.players == two() {
-                "20 big blinds each"
-            } else {
-                "24 big blinds or more each"
-            },
-        )
+    let (walked, passes, deep) = if let Some(b) = library::strategy(a.players) {
+        (b.line(&line), b.passes(), b.spec().never_all_in())
     } else if a.players == two() {
         let waiting = |status: String| {
             Ok(Output {
@@ -469,55 +467,91 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
             Shared::Missing => return waiting("The strategy is being prepared.".into()),
             Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
         };
-        (b.spot(&line), b.passes(), "20 big blinds each")
+        (b.line(&line), b.passes(), false)
     } else {
         return Err(format!(
             "players: this computer has no strategy for {}; it has {tables:?}",
             a.players
         ));
     };
-    let s = s.map_err(|e| format!("line: {e}"))?;
-    let drawing = matches!(s.choices[0], Choice::Draw(_));
-    let actor = s.actor.word();
+    let walked = walked.map_err(|e| format!("line: {e}"))?;
+    let stacks = if deep {
+        "24 big blinds or more each"
+    } else {
+        "20 big blinds each"
+    };
     let status = format!(
         "{}-max, {stacks}, limit 10/20, no ante. {passes} training passes.",
         a.players
     );
-    let hands: Vec<Value> = s
-        .rows
-        .iter()
-        .map(|r| {
-            let live: String = r.live.iter().map(|&x| theta_cards::badugi::rank_char(x)).collect();
-            json!({"live": live, "weight": short(r.weight), "chances": r.chances.iter().map(|&c| short(c)).collect::<Vec<_>>()})
-        })
-        .collect();
-    let mix: Vec<String> = s
-        .choices
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            format!(
-                "{} {:.1}% of the time",
-                choice_word(c),
-                100.0 * s.rows.iter().map(|r| r.weight * r.chances[i]).sum::<f64>()
+    let mut json = json!({
+        "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "passes": passes, "big_blind": BIG_BLIND,
+        "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
+        "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
+    });
+    let words = |seats: &[Seat]| seats.iter().map(|s| s.word()).collect::<Vec<_>>();
+    let (rest, text) = match &walked.reached {
+        Reached::Over { pot, left } => (
+            json!({"over": true, "pot": pot, "seats": words(left)}),
+            match &left[..] {
+                [one] => format!("the hand is over: {} takes the pot of {pot}", one.word()),
+                _ => format!(
+                    "the hand is over: {} show their hands for {pot}",
+                    words(left).join(", ")
+                ),
+            },
+        ),
+        Reached::Decision(s) => {
+            let mix: Vec<f64> = (0..s.choices.len())
+                .map(|i| s.rows.iter().map(|r| r.weight * r.chances[i]).sum())
+                .collect();
+            let hands: Vec<Value> = s
+                .rows
+                .iter()
+                .map(|r| {
+                    let live: String = r.live.iter().map(|&x| theta_cards::badugi::rank_char(x)).collect();
+                    json!({"live": live, "weight": short(r.weight), "chances": r.chances.iter().map(|&c| short(c)).collect::<Vec<_>>()})
+                })
+                .collect();
+            let said: Vec<String> = s
+                .choices
+                .iter()
+                .zip(&mix)
+                .map(|(c, m)| format!("{} {:.1}% of the time", choice_word(c), 100.0 * m))
+                .collect();
+            (
+                json!({
+                    "over": false, "actor": s.actor.word(), "street": s.street.word(), "drawing": drawing(&s.choices), "pot": s.pot,
+                    "stack": if deep { None } else { Some(s.stack) }, "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(),
+                    "mix": mix.iter().map(|&m| short(m)).collect::<Vec<_>>(), "hands": hands, "unseen": short(s.unseen), "seats": words(&s.players),
+                }),
+                format!(
+                    "{} acts, {}, pot {}, {} to call: {}",
+                    s.actor.word(),
+                    s.street,
+                    s.pot,
+                    s.to_call,
+                    said.join(", ")
+                ),
             )
-        })
-        .collect();
-    let text = format!(
-        "{actor} acts, {}, pot {}, {} to call: {}",
-        s.street,
-        s.pot,
-        s.to_call,
-        mix.join(", ")
-    );
-    Ok(Output {
-        json: json!({
-            "ready": true, "status": status, "line": a.line, "actor": actor, "street": s.street.word(), "drawing": drawing, "pot": s.pot,
-            "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(), "hands": hands, "unseen": short(s.unseen), "passes": passes, "players": a.players, "tables": tables,
-            "seats": s.players.iter().map(|p| p.word()).collect::<Vec<_>>(),
-            "bunching": if a.players == two() { NO_BUNCHING } else { FOLDED_APART },
-        }),
-        text,
+        }
+    };
+    if let (Value::Object(all), Value::Object(rest)) = (&mut json, rest) {
+        all.extend(rest);
+    }
+    Ok(Output { json, text })
+}
+
+fn drawing(choices: &[Choice]) -> bool {
+    matches!(choices.first(), Some(Choice::Draw(_)))
+}
+
+/// A decision on the way to the one asked for. Behind a stack that is never all in, its size means nothing.
+fn step_json(s: &Step, deep: bool) -> Value {
+    json!({
+        "actor": s.actor.word(), "street": s.street.word(), "drawing": drawing(&s.choices), "pot": s.pot,
+        "stack": if deep { None } else { Some(s.stack) }, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(),
+        "mix": s.mix.iter().map(|&m| short(m)).collect::<Vec<_>>(), "took": choice_word(&s.choices[s.took]),
     })
 }
 

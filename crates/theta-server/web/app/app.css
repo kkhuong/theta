@@ -2683,10 +2683,10 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-locked { display: inline-flex; align-items: center; margin-left: 4px; color: #00175A; }
 
 /* Badugi study: squares of hands by their live cards. */
-.bs-line { gap: 4px; flex-wrap: wrap; } .bs-where { margin: 6px 0; font-weight: 600; }
-.bs-acts { gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.bs-act { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--line, #dfe3ec); border-radius: 8px; background: none; font: inherit; font-weight: 600; cursor: pointer; }
-.bs-act i { width: 16px; height: 16px; border-radius: 4px; } .bs-act:disabled { cursor: default; opacity: .7; }
+.bs-strip { container: smpage / inline-size; margin-bottom: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bs-strip button { font-family: inherit; }
+.bs-where { margin: 6px 0; font-weight: 600; }
+.bs-mix { margin-bottom: 14px; } .bs-mix p { margin: 6px 0 0; }
 .bs-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .bs-halves { display: flex; justify-content: space-between; padding: 0 0 6px 20px; font-size: 13px; font-weight: 600; } .bs-low { max-width: 400px; } .bs-grid + .bs-halves { padding-top: 20px; }
 .bs-grid { display: grid; grid-template-columns: 18px repeat(var(--n), minmax(0, 1fr)); gap: 2px; font-size: 12px; }
@@ -2695,8 +2695,6 @@ dd.im-v-mistake { color: var(--danger); }
 .bs-cell.none { opacity: .45; } .bs-cell.sel { outline: 3px solid #10182c; outline-offset: -1px; z-index: 1; } .bs-cell b { position: relative; font-weight: 600; }
 .bs-cell .bs-bar { position: absolute; inset: 0; height: 100%; border-radius: 0; }
 .bs-bar { display: flex; height: 20px; border-radius: 5px; overflow: hidden; background: #f0f2f6; } .bs-bar i { height: 100%; }
-.bs-raise, .bs-bet { background: #c9705f; } .bs-call, .bs-check { background: #a5c9a2; } .bs-fold { background: #6da2c0; }
-.bs-draw0 { background: #8b6fc4; } .bs-draw1 { background: #e0b45c; } .bs-draw2 { background: #ecd49a; } .bs-draw3 { background: #f5ecd2; }
 .bs-tool h3 { margin: 22px 0 8px; } .bs-tool .bd-cards { margin: 10px 0; }
 .bs-list { display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
 .bs-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; } .bs-row > span:last-child { text-align: right; }

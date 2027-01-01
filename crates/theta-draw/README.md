@@ -271,3 +271,10 @@ Not promised: with three or more players no method has to reach an equilibrium. 
 2. **`table.rs` is a folder** by what its parts know: a view knows nothing of training, a strategy nothing of trainers. `BlueprintError` was the error of every kept file and is `StoreError`.
 3. **What could change that should not?** The bytes of files and views: `a_file_says_what_it_is_of`, `views_are_made_as_they_always_were` and the strategies of trainings under way, which still open.
 4. **A strategy stays in its file** in Study (`open_filed`): it is checked whole once, then read a decision at a time. Trainers and matches hold it in memory (`open`).
+
+## Think-through, the strip of actions in Study (2027-01-01)
+
+1. **Who else uses this?** The strip's cards were inside `simscreen.js`; the 2-way, 3-way, preflop and Library pages draw them through it. They are in `strip.js` now and Badugi uses the same ones, so there is no second strip.
+2. **Same logic twice?** `line()` walks a line once and keeps its decisions; `spot()` is its end. Both strategies, the heads-up one and the tables', answer in the same shape.
+3. **Silent mistakes:** a mix beside the wrong action (choices are reordered for the eye, `badugi_model.mjs` checks each keeps its number), a seat or a pot of the decision after instead of before (`a_line_keeps_its_steps`), a stack shown at a table where stacks mean nothing (`never_all_in`, null in the answer).
+4. **What could change that should not?** The Hold'em strip: its model tests, and a river walked in the browser before and after.
