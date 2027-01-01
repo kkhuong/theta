@@ -14,6 +14,7 @@ import { cashGame, capField } from './cashgames.js';
 import { ANTES, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { POSITIONS, SEATS, afterFlop, seatOf } from './positions.js';
 import { formSizes, STREETS, twoNames } from './betsizes.js';
+import { deadSb, playersDealt, seatsArg, seatsAsk } from './seats.js';
 import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS } from './postflopsettings.js';
 export { AVERAGING };
 import { defaultsOf, readSettings } from './advancedmodel.js';
@@ -69,38 +70,6 @@ export const BUNCHING = [
 /** The pots the charts tell apart (seats.pot_type): value, label. */
 export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-bet'], ['limped', 'Limped']];
 
-/** The players dealt in as far as the form says it: chosen, or the tournament's table; null: the charts' (8, or 9 with a U9). */
-function dealtOf(f) {
-  if (Number(f.dealt) > 0) return Number(f.dealt);
-  // Without a small blind there are names for eight; a ninth player's cards stay random.
-  return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(deadSb(f) ? 8 : 9, tableSize(f)) : null;
-}
-/** Nobody sat in the small blind (a tournament's table, by its seats; a 3-way pot, by its positions). */
-const deadSb = (f) => (bySeat(f) || (!!f.live && !isTournament(f))) && !!f.deadSb;
-
-/** Why the positions cannot say who folded, as a request to the user; null when they can. */
-export function seatsAsk(f) {
-  const at = livePositions(f).map((p) => SEATS.indexOf(p));
-  if (f.posGuess) return 'Say where the players of the pot sat';
-  if (at.some((i) => i < 0)) return 'Choose every position';
-  if (new Set(at).size < at.length) return 'Choose different positions';
-  const n = Number(f.dealt);
-  if (n > 2 && Math.min(...at) < SEATS.length - n - (deadSb(f) ? 1 : 0)) return `Choose positions of a ${n}-handed table`;
-  return null;
-}
-
-/** The form's positions as postflop_solve's `seats` (the charts' depth goes by the question's big blind); undefined while they cannot say (seatsAsk). */
-export function seatsArg(f) {
-  if (seatsAsk(f)) return undefined;
-  const n = dealtOf(f);
-  return {
-    ...(f.live ? { in_pot: [...f.live] } : { oop: f.oopPos, ip: f.ipPos }),
-    ...(n ? { players: n } : {}), ...(deadSb(f) ? { dead_sb: true } : {}),
-    ...(Number(f.depth) > 0 ? { depth_bb: Number(f.depth) } : {}),
-    ...(f.potType && f.potType !== 'auto' ? { pot_type: f.potType } : {}),
-  };
-}
-
 /** Where the form's folds come from: 'charts' (by the positions), 'line' (a preflop line's, a hand's), 'file' (a line of a saved
  *  preflop solve) or 'gtow' (of a saved GTO Wizard tree). */
 export const foldsFrom = (f) => (!f.folded ? 'charts' : f.folded.from_preflop ? 'file' : f.folded.from_gtow ? 'gtow' : 'line');
@@ -149,7 +118,7 @@ export function foldsText(f) {
   if (from === 'line' && !b.default) return `Folded: ${(b.folded || []).map((x) => x.seat).join(' ')}. Preflop line${b.read_from?.line ? ` ${b.read_from.line}` : ''}`;
   if (from === 'charts' && seatsAsk(f)) return 'Who folded is not known';
   const pot = [...livePositions(f)].sort((x, y) => SEATS.indexOf(x) - SEATS.indexOf(y));
-  const line = b || { in_pot: pot, players: dealtOf(f), dead_sb: deadSb(f), ...(potKind(f) === '3bet' ? { three_bettor: pot.at(-1) } : {}), limped: potKind(f) === 'limped' };
+  const line = b || { in_pot: pot, players: playersDealt(f), dead_sb: deadSb(f), ...(potKind(f) === '3bet' ? { three_bettor: pot.at(-1) } : {}), limped: potKind(f) === 'limped' };
   if (line.players === 2) return 'Nobody folded: two players dealt in';
   const { n, known, random } = chartSeats(line);
   if (!known.length) return random.length ? `Off: the charts do not know what ${random.join(' ')} folded` : 'Nobody folded';

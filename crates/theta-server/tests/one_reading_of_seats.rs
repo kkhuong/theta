@@ -62,9 +62,9 @@ fn the_app_reads_seats_as_the_solver_does() {
 /// Of a new form, of one that cannot say who sat where, and on a turn: what the empty field shows is solved with what the form sends beside it.
 #[test]
 fn the_example_for_sizes_by_runout_is_solved() {
-    let script = "const P = await import(`${app}/postflopform.js`), { POSTFLOP_SETTINGS } = await import(`${app}/postflopsettings.js`);
+    let script = "const P = await import(`${app}/postflopform.js`), { seatsArg } = await import(`${app}/seats.js`), { POSTFLOP_SETTINGS } = await import(`${app}/postflopsettings.js`);
         const rules = POSTFLOP_SETTINGS.find((s) => s.key === 'runoutBets');
-        console.log(JSON.stringify(given.map((more) => { const f = { ...P.freshForm(), ...more }; return { seats: P.seatsArg(f) ?? null, rules: JSON.parse(rules.placeholder(f)) }; })));";
+        console.log(JSON.stringify(given.map((more) => { const f = { ...P.freshForm(), ...more }; return { seats: seatsArg(f) ?? null, rules: JSON.parse(rules.placeholder(f)) }; })));";
     let forms = json!([{"posGuess": false}, {"posGuess": true}, {"posGuess": false, "oopPos": "SB", "ipPos": "CO", "board": "Kh7d2c5s"}]);
     let Some(shown) = node(script, &forms) else {
         return;

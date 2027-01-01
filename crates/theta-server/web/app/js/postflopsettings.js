@@ -4,7 +4,7 @@
 import { blindOf, shown, stepOf } from './amounts.js';
 import { treeSettings, twoNames } from './betsizes.js';
 import { isTournament } from './payouts.js';
-import { seatsArg } from './postflopform.js';
+import { seatsArg } from './seats.js';
 
 /** @import { GridValue, Setting } from '#types/settings' */
 /** @typedef {import('./amounts.js').Form} Form */

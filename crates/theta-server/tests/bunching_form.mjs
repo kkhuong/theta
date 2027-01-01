@@ -9,6 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
 const P = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const Seats = await import(pathToFileURL(path.join(jsDir, 'seats.js')).href);
 const { sayBlinds } = await import(pathToFileURL(path.join(jsDir, 'amounts.js')).href);
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
@@ -19,11 +20,11 @@ const form = (x) => ({ ...structuredClone(P.DEFAULT_FORM), ...x });
 eq('typed spot', P.foldArgs(form({})), { seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, off', P.foldArgs(form({ bunching: 'none' })), { bunching: 'none', seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, separable', P.foldArgs(form({ bunching: 'separable' })).bunching, { method: 'separable' });
-eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
+eq('players, pot and depth chosen', Seats.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
 // Positions that cannot say who folded: asked for, nothing sent (not even a method alone, an error on the server).
-eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
-eq('no such seat at the table', P.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
-eq('U9 is a seat', P.seatsAsk(form({ ipPos: 'U9' })), null);
+eq('one seat twice', [Seats.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
+eq('no such seat at the table', Seats.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
+eq('U9 is a seat', Seats.seatsAsk(form({ ipPos: 'U9' })), null);
 
 const folds = P.lineFolds([{ seat: 'CO', range: '72o' }, { seat: 'BTN', range: null }, { seat: 'SB', range: '83o' }, { seat: 'BB', range: null }], 'BTN raise, BB call');
 eq('line folds', folds.folded.map((x) => x.seat), ['CO', 'SB']);
@@ -71,7 +72,7 @@ const why = { method: 'none', reason: 'a reason' };
 eq('back: a reason', [back(why), backForm(why).bunching], [why, 'auto']);
 // The form's own solve comes back as the form was: positions, table, pot type, method; its charts follow the positions again.
 const asked = form({ oopPos: 'SB', ipPos: 'CO', dealt: 6, potType: '3bet', depth: 40, bunching: 'separable' });
-const seats = P.seatsArg(asked);
+const seats = Seats.seatsArg(asked);
 const again = backForm({ default: '8max', in_pot: ['CO', 'SB'], depth_bb: 40, read_from: { source: 'seats' }, method: 'separable' }, seats);
 eq('back: the form', [P.foldArgs(again), again.folded], [P.foldArgs(asked), null]);
 eq('back: the form, off', P.foldArgs(backForm('none', seats)), { bunching: 'none', seats });

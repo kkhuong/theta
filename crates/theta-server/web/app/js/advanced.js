@@ -167,7 +167,7 @@ function settingField(s, form, set) {
       const now = row && col ? v?.[row]?.[col] ?? '' : v ?? '';
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
       if (col) i.title = cellOff;
-      if (i instanceof HTMLTextAreaElement) i.placeholder = s.placeholder?.(f) ?? '';
+      if (s.kind === 'json' && 'placeholder' in i) i.placeholder = s.placeholder?.(f) ?? '';
       if (i instanceof HTMLInputElement && !col) i.placeholder = s.blank ?? s.defText?.(f) ?? '';
     }
     let choice = '';

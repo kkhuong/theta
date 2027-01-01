@@ -533,13 +533,13 @@ postflop_solve.caps.bet_increment	app	postflopform.js
 postflop_solve.caps.min_bet	app	postflopform.js
 postflop_solve.bunching	app	postflopform.js
 postflop_solve.seats	app	postflopform.js
-postflop_solve.seats.players	app	postflopform.js
-postflop_solve.seats.depth_bb	app	postflopform.js
-postflop_solve.seats.pot_type	app	postflopform.js
-postflop_solve.seats.dead_sb	app	postflopform.js
-postflop_solve.seats.in_pot	app	postflopform.js
-postflop_solve.seats.oop	app	postflopform.js
-postflop_solve.seats.ip	app	postflopform.js
+postflop_solve.seats.players	app	seats.js
+postflop_solve.seats.depth_bb	app	seats.js
+postflop_solve.seats.pot_type	app	seats.js
+postflop_solve.seats.dead_sb	app	seats.js
+postflop_solve.seats.in_pot	app	seats.js
+postflop_solve.seats.oop	app	seats.js
+postflop_solve.seats.ip	app	seats.js
 postflop_solve.seats.raiser	out	the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand
 postflop_solve.seats.three_bettor	out	the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand
 postflop_solve.seats.left_out	out	the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand
@@ -556,7 +556,7 @@ postflop_solve.bunching.dead_sb	out	a hand's line (My Hands), kept when it is op
 postflop_solve.bunching.reason	out	a reviewed hand's own reason, kept when it is opened and shown
 postflop_solve.bunching.three_bettor	app	postflopform.js
 postflop_solve.bunching.in_pot	app	postflopform.js
-postflop_solve.bunching.depth_bb	app	postflopform.js
+postflop_solve.bunching.depth_bb	app	seats.js
 postflop_solve.bunching.from_gtow	app	bunchingform.js
 postflop_solve.bunching.from_preflop	app	bunchingform.js
 postflop_solve.bunching.by_default	app	postflopform.js
@@ -752,11 +752,11 @@ postflop_solve_multiway.caps.min_bet	app	multiwaysettings.js#'caps.min_bet'
 postflop_solve_multiway.bunching	app	multiwaymodel.js
 postflop_solve_multiway.bunching.*	as	postflop_solve.bunching
 postflop_solve_multiway.seats	app	postflopform.js
-postflop_solve_multiway.seats.players	app	postflopform.js
-postflop_solve_multiway.seats.depth_bb	app	postflopform.js
-postflop_solve_multiway.seats.pot_type	app	postflopform.js
-postflop_solve_multiway.seats.dead_sb	app	postflopform.js
-postflop_solve_multiway.seats.in_pot	app	postflopform.js
+postflop_solve_multiway.seats.players	app	seats.js
+postflop_solve_multiway.seats.depth_bb	app	seats.js
+postflop_solve_multiway.seats.pot_type	app	seats.js
+postflop_solve_multiway.seats.dead_sb	app	seats.js
+postflop_solve_multiway.seats.in_pot	app	seats.js
 postflop_solve_multiway.seats.oop	out	three players are in_pot
 postflop_solve_multiway.seats.ip	out	three players are in_pot
 postflop_solve_multiway.seats.raiser	out	the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand
