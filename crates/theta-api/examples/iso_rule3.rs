@@ -79,7 +79,7 @@ fn main() {
                     {"name": "BB", "stack": 3680, "range": "77-22,A9s-A2s,K9s-K7s,Q9s,J9s,98s,87s,KJo"},
                     {"name": "BTN", "stack": 3780, "range": "AA-99,77,22,AJs+,A5s-A2s,KTs+,QJs,AQo+"},
                 ],
-                "bets": {"flop": {"bet": [33], "raise": []}, "turn": {"bet": [], "raise": []}, "river": {"bet": [75], "raise": []}, "allin": false},
+                "bets": {"flop": {"bet": [33], "raise": []}, "turn": {"bet": [], "raise": []}, "river": {"bet": [75], "raise": []}},
             }))
             .unwrap();
             let mut g = Game::new_with(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 6 << 30, Some(true)).unwrap();

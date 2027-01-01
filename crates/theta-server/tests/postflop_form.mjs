@@ -73,7 +73,8 @@ eq('dead small blind', ['HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => seatOf(p, 4, t
 eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]);
 {
   // A heads-up hand after the flop, chip EV: nobody folded, so two were dealt in, and the spot says so.
-  const { NOBODY, foldArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+  const { foldArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+  const { NOBODY } = await import(pathToFileURL(path.join(jsDir, 'seats.js')).href);
   const { fields } = flopSpotFields({ args: { big_blind: 2, small_blind: 1, equity: { model: 'chip_ev' } }, pot: 12, behind: [294, 294], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'SB', folded: NOBODY });
   eq('heads-up after the flop', foldArgs(spotForm({}, fields)), { bunching: NOBODY, seats: { oop: 'BB', ip: 'BTN', players: 2 } });
 }

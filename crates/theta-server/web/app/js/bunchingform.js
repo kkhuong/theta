@@ -8,7 +8,8 @@
 //   await askFolds(f)                      asks who folded; true: solve (with the folds, or without by choice)
 import { h, clear, field, num, text, select, segmented, button, dialog } from './ui.js';
 import { openDialog } from './files.js';
-import { BUNCHING, NOBODY, POT_TYPES, asksFolds, dealtChoices, depthOf, foldsFrom, foldsText, movePositions, seatsAsk } from './postflopform.js';
+import { BUNCHING, POT_TYPES, asksFolds, depthOf, foldsFrom, foldsText, movePositions } from './postflopform.js';
+import { dealtChoices, NOBODY, seatsAsk } from './seats.js';
 import { POSITIONS } from './positions.js';
 import { bunchingOff } from './postflopsettings.js';
 import { bySeat } from './payouts.js';

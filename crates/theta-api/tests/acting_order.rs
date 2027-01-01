@@ -27,7 +27,7 @@ fn multiway(names: &[&str]) -> Value {
         .map(|name| json!({"name": name, "stack": 20, "range": "QQ,AJs,KQs,TT"}))
         .collect();
     json!({
-        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "ante": 0, "players": players, "bets": {"bet": [75], "raise": [], "allin": true},
+        "board": "Kh7d2c5s9h", "pot": 5, "small_blind": 0.5, "big_blind": 1, "ante": 0, "players": players, "bets": {"bet": [75, "a"], "raise": []},
         "iterations": 2, "bunching": "none",
     })
 }
@@ -332,7 +332,7 @@ fn a_table_that_cannot_be_is_refused() {
 fn players_named_otherwise_act_as_listed() {
     postflop_solve_multiway(8, &["BB", "BTN"]).unwrap();
     let mut spot = json!({
-        "board": "Kh7d2c5s9h", "pot": 5, "iterations": 2, "bunching": "none", "bets": {"bet": [75], "raise": [], "allin": true},
+        "board": "Kh7d2c5s9h", "pot": 5, "iterations": 2, "bunching": "none", "bets": {"bet": [75, "a"], "raise": []},
         "players": [{"name": "Ann", "stack": 20, "range": "QQ"}, {"name": "BB", "stack": 20, "range": "AA"}],
     });
     call("postflop_solve_multiway", &spot).unwrap();
@@ -411,7 +411,7 @@ fn a_heads_up_table_has_no_third_blind() {
     let values = |button: &str| {
         let spot = json!({
             "board": "Kh7d2c5s9h", "pot": 6, "small_blind": 0.5, "big_blind": 1, "iterations": 2, "bunching": "none",
-            "bets": {"bet": [75], "raise": [], "allin": true}, "seats": {"in_pot": [button, "BB"], "players": 2},
+            "bets": {"bet": [75, "a"], "raise": []}, "seats": {"in_pot": [button, "BB"], "players": 2},
             "players": [{"name": "BB", "stack": 0, "range": "QQ", "invested": 3}, {"name": button, "stack": 10, "range": "AA,TT", "invested": 3}],
         });
         let answer = call("postflop_solve_multiway", &spot).unwrap().json;

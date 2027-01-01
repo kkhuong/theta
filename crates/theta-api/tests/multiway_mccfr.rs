@@ -13,7 +13,7 @@ fn players(n: usize) -> Value {
 fn args(n: usize, algorithm: &str, iterations: u32) -> Value {
     json!({
         "board": "Kc Qd 7h 4s 2c", "pot": 40, "ante": 0, "players": players(n),
-        "bets": {"bet": [50], "raise": [], "allin": true},
+        "bets": {"bet": [50, "a"], "raise": []},
         "algorithm": algorithm, "compress": false, "isomorphism": false, "mccfr_samples": 2000,
         "iterations": iterations, "check_every": iterations, "threads": 1,
     })
@@ -81,7 +81,7 @@ fn mccfr_on_the_turn() {
     let turn = |algorithm: &str, iterations: u32| {
         let mut a = args(3, algorithm, iterations);
         a["board"] = json!("Kc Qd 7h 4s");
-        a["bets"] = json!({"bet": [50], "raise": [], "allin": false});
+        a["bets"] = json!({"bet": [50], "raise": []});
         a["mccfr_samples"] = json!(500);
         evs(&solve(a).unwrap(), 3)
     };

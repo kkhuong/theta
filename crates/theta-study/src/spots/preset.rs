@@ -8,7 +8,7 @@
 //! - turn: OOP leads b20 / b50 / all-in; IP bets b20 / b33 / b55 / b83 / b125 / b200 / all-in; raises 33 % / 55 % /
 //!   all-in, then 33 % / 55 % / all-in, then all-in;
 //! - all-in threshold 0.65 on the flop and turn (`allin_commit`: b200 becomes all-in at low SPR, as in GTO Wizard),
-//!   cap 4 (a bet and three raises), no-limit's min-raise (`caps.min_bet` 1 chip);
+//!   cap 4 (a bet and three raises), a smallest bet of 1 chip (`caps.min_bet`);
 //! - river: GTO Wizard picks **one** size per player and runout from b20 / b33 / b50 / b75 / b100. Which one follows
 //!   the river's starting SPR more than the card (Ks7d2c4h, 48 rivers x 26 turn lines read; the six library
 //!   flops' rivers agree): the preset offers the two sizes GTO Wizard uses most in each SPR band (below), so the
@@ -43,23 +43,23 @@ const GTOW_RIVER: [(f64, Option<f64>, &str, &str, &str, &str); 5] = [
 ];
 
 /// The preset's river rules (`runout_bets`).
-pub fn gtow_river_rules() -> Vec<Value> {
+pub fn gtow_river_rules([first, last]: &[String; 2]) -> Vec<Value> {
     GTOW_RIVER
         .iter()
         .map(|&(lo, hi, oop, ip, oop_r, ip_r)| {
             json!({"street": "river", "spr": [lo, hi], "note": "tree_preset gtow_library",
-                   "oop": {"bet": oop, "donk": oop, "raise": oop_r}, "ip": {"bet": ip, "raise": ip_r}})
+                   first: {"bet": oop, "donk": oop, "raise": oop_r}, last: {"bet": ip, "raise": ip_r}})
         })
         .collect()
 }
 
 /// The preset's flop and turn menus (`bets`); the river's are the rules' (these are the menus no rule matches).
-pub fn gtow_bets() -> Value {
+pub fn gtow_bets([first, last]: &[String; 2]) -> Value {
     json!({
-        "oop": {"flop": {"bet": "33,a", "donk": "33,a", "raise": "33,55,a"},
+        first: {"flop": {"bet": "33,a", "donk": "33,a", "raise": "33,55,a"},
                 "turn": {"bet": "20,50,a", "donk": "20,50,a", "raise": "33,55,a | 33,55,a | a"},
                 "river": {"bet": "20,75,a", "donk": "20,75,a", "raise": "33,a | 75,a | a"}},
-        "ip": {"flop": {"bet": "20,33,55,83,125,a", "raise": "a"},
+        last: {"flop": {"bet": "20,33,55,83,125,a", "raise": "a"},
                "turn": {"bet": "20,33,55,83,125,200,a", "raise": "33,55,a | 33,55,a | a"},
                "river": {"bet": "50,100,a", "raise": "75,a | 75,a | a"}}
     })
@@ -90,17 +90,18 @@ pub fn apply(args: &mut Value) -> Result<(), String> {
     if name != "gtow_library" {
         return Err(format!("tree_preset \"{name}\": unknown (presets: {})", NAMES.join(", ")));
     }
+    let players = super::bets::two_players_of(args)?;
     // A river root: no river is dealt, so no rules; the river menus are the band's of the root's own SPR.
     let river_root = given.board.is_some_and(|b| crate::mode::board_cards(&b) == 5);
     if absent(args, "bets") {
-        let mut b = gtow_bets();
+        let mut b = gtow_bets(&players);
         if river_root {
             if let (Some(pot), Some(stack)) = (given.pot, given.stack) {
                 if pot > 0.0 {
                     let spr = stack / pot;
                     if let Some(&(_, _, oop, ip, oop_r, ip_r)) = GTOW_RIVER.iter().find(|x| spr >= x.0 && x.1.is_none_or(|h| spr < h)) {
-                        b["oop"]["river"] = json!({"bet": oop, "donk": oop, "raise": oop_r});
-                        b["ip"]["river"] = json!({"bet": ip, "raise": ip_r});
+                        b[&players[0]]["river"] = json!({"bet": oop, "donk": oop, "raise": oop_r});
+                        b[&players[1]]["river"] = json!({"bet": ip, "raise": ip_r});
                     }
                 }
             }
@@ -116,7 +117,7 @@ pub fn apply(args: &mut Value) -> Result<(), String> {
     crate::cash::fill_in(args, "caps", "min_bet", json!(1));
     let mut rules = given.runout_bets.as_ref().map_or(Ok(vec![]), super::runout::rules_json)?;
     if !river_root {
-        rules.extend(gtow_river_rules());
+        rules.extend(gtow_river_rules(&players));
     }
     if !rules.is_empty() {
         args["runout_bets"] = Value::Array(rules);
@@ -133,7 +134,7 @@ mod tests {
         let mut a = json!({"tree_preset": "gtow_library", "cap": 3, "runout_bets": [{"street": "river", "cards": "9s", "oop": {"bet": "100"}}]});
         apply(&mut a).unwrap();
         assert_eq!(a["cap"], 3, "the call's cap wins");
-        assert_eq!(a["bets"], gtow_bets());
+        assert_eq!(a["bets"], gtow_bets(&super::super::bets::two_players(None)));
         assert_eq!(a["allin_commit"], json!({"flop": 0.65, "turn": 0.65}));
         assert_eq!(a["caps"]["min_bet"], 1);
         let r = a["runout_bets"].as_array().unwrap();

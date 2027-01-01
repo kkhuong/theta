@@ -81,12 +81,12 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 |---|---|
 | `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
 | `inputs.invested` | chips put into the pot before the board that count against each other, which say who can win which part of it (docs/reference/multiway.md): `by_player`, without the ante a big blind pays for the table, and `folded`, what is known of the players who folded. What else is in the pot is the main pot's. There only where a player's stack is 0. A file without it that has such a player, and does not show equal amounts (`payoffs.stacks` less `.behind`), was solved with this player winning the others' side pot too (until 2026-12-29), and is refused |
-| `inputs.tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `allin` |
+| `inputs.tree.bets`, `inputs.tree.allin_commit` | as two players' |
 | `inputs.tree.sits_out` | by player: can only fold at the first decision |
 | `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3) |
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
-| not there | `allin_commit`, `runout_rules`, `reraise`, `donk` |
+| not there | `runout_rules` |
 | `fingerprint` | the poker game, the board, hands and weights, rake, every decision's line, player, pot and actions, and what the list says beside: what the ends pay, who folded |
 | `settings.target` | `accuracy_pct`, `max_iterations`, and `accuracy_of`: "largest gain" (the solve stops when every player's gain is within it; under a tournament model it runs its iterations out); `check_every` (iterations), `spike_guard` and `spike_grace` (more iterations where a last iterate spikes at the end), `mccfr_samples` (deals per iteration and player, for "mccfr"), `evaluator` (how a showdown is counted: one answer). A solve that goes on goes by them where the call names nothing |
 | `settings.results` | `ev`, `mes`, and `largest_gain` |
