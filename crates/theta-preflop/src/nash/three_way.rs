@@ -27,7 +27,7 @@ const MOVED: f64 = 0.05;
 const PLAYED: f64 = 0.02;
 /// The other two players' ranges together (the product of their shares of all hands) below which a player's side is not measured and keeps the plain
 /// table: one deal in 100,000.
-const RARE: f64 = 1e-5;
+const TOO_SELDOM: f64 = 1e-5;
 
 /// A three-way showdown's folders and what they shift.
 #[derive(Debug, Clone)]
@@ -143,7 +143,7 @@ fn measured(jobs: &[&EndShift]) -> Vec<[Option<Arc<Shift>>; 3]> {
     let mut done = on_threads(&sides, |&(j, local)| {
         let ranges = &jobs[j].ranges[jobs[j].folders.len()..];
         let others: f64 = (0..3).filter(|&l| l != local).map(|l| mass(&ranges[l])).product();
-        (others >= RARE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
+        (others >= TOO_SELDOM).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
     })
     .into_iter();
     jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect()

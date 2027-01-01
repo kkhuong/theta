@@ -9,7 +9,7 @@
 # named with one of the features' words (WORDS below), outside tests, comments and texts.
 # What still waits for its move stands in scripts/solver_features_waiting.txt, which may only get shorter: a file that is not on it, or
 # more names than it says, fails; fewer also (lower the number), and so does a list that is longer than main's.
-# What it cannot see: a feature under a name without such a word. A new feature adds its word here.
+# What it cannot see: a feature under a name without such a word (a new feature adds its word here), and one that is only a field or a variant.
 # Exit 1 with one line per fault. Plain bash 3.2 / grep / awk; no cargo.
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -19,6 +19,7 @@ LIST=scripts/solver_features_waiting.txt
 WORDS='
 why            the WHY view: why a hand bets
 trust          trust the read: how far a read of a player is believed
+trusted        the same
 rnr            the same by the name of its method, Restricted Nash Response
 exploit        the exploit view and its tools (exploitability, how exact a solve is, is another word)
 ladder         exploit ladders
@@ -35,6 +36,7 @@ my_hands       My Hands
 line_stats     statistics of the lines a hand takes
 linestats      the same
 rangetools     the range tools page
+rare           lines the solution never plays, and the words for them
 bubble         the bubble factor table
 unbeaten       the hands a tool never folds when it has to reach a frequency
 flop_report    flop reports

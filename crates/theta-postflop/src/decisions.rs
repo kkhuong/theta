@@ -16,7 +16,7 @@
 
 use super::{fast, Game, Tables};
 use crate::lock_error::LockError;
-use crate::tree::{child_id, live_pairs, ActionNode, ChanceNode, Node, NodeLock};
+use crate::tree::{child_id, child_invested, live_pairs, Action, ActionNode, ChanceNode, Node};
 use crate::twins::Class as Twins;
 use rayon::prelude::*;
 use theta_runtime::error::Error;
@@ -27,11 +27,14 @@ pub struct SolvedDecision<'a> {
     pub path: &'a str,
     /// Who acts: 0 out of position, 1 in position.
     pub player: usize,
-    /// The actions, as paths name them: `f` fold, `c` check or call, `b<to>` a bet or raise to that many chips.
-    pub tokens: &'a [String],
-    /// The pot before this street and each player's chips in on this street (as `postflop_node`).
+    /// What the player can do. (A bet's own amount, `Action::Bet`, counts this street only: see `invested_after`.)
+    pub actions: &'a [Action],
+    /// The pot at the start of the tree, and what each player has put in since, on every street so far.
     pub pot: f64,
     pub invested: [f64; 2],
+    /// What the player has put in since the start of the tree once he has taken each action.
+    pub invested_after: &'a [f64],
+    steps: &'a [String],
     /// The cards on the board: 3 on the flop, 4 on the turn, 5 on the river.
     pub board: &'a [u8],
     /// The average strategy: how often each hand takes each action, `actions x hands`, the first action's hands first.
@@ -49,12 +52,18 @@ pub struct SolvedDecision<'a> {
     pub runouts: f64,
 }
 
+impl SolvedDecision<'_> {
+    /// The step an action adds to the path: `f` fold, `c` check or call, `b<chips>` a bet or raise (`invested_after`).
+    pub fn step(&self, action: usize) -> &str {
+        &self.steps[action]
+    }
+}
+
 /// An action on the way to a decision.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PastAction {
     pub player: usize,
-    /// As in [`SolvedDecision::tokens`].
-    pub token: String,
+    pub action: Action,
     /// How many cards were on the board when it was taken.
     pub board_len: usize,
 }
@@ -100,12 +109,12 @@ enum Deals {
 
 impl Game {
     /// Asks `answer` at every decision of `player` that `skip` does not exclude (by its path: the user's own locks, say) and
-    /// locks the strategies it gives (each hand's made to add up to 1 here). Returns the paths locked and the notes.
+    /// locks the strategies it gives (each hand's made to add up to 1 here, as in `lock_strategy`). Returns the paths locked and the notes.
     ///
     /// The subtrees under each deal are walked in parallel (rayon); each decision's rows depend only on that
     /// decision's strategy and the reach the locks above it leave, so the locks, the paths and the notes are the
-    /// same bits as one thread's walk (`serial_and_parallel_lock_the_same_bits`). On an error (rows of the wrong
-    /// length) the first error in walk order is returned; the decisions locked before it stay locked, and other
+    /// same bits as one thread's walk (`serial_and_parallel_lock_the_same_bits`). On an error (rows that don't fit, a hand
+    /// without any frequency) the first error in walk order is returned; the decisions locked before it stay locked, and other
     /// subtrees walked at the same time may be locked too.
     pub fn lock_decisions<N: Send>(
         &mut self,
@@ -293,11 +302,11 @@ impl<N: Send> Walk<'_, N> {
         let mine = a.player == self.player;
         let from = if mine { here.reach } else { here.other };
         let (n_hands, n_actions) = (from.len(), a.actions.len());
-        let tokens: Vec<String> = a.children.iter().map(|c| child_id(a.invested, c)).collect();
+        let steps: Vec<String> = a.children.iter().map(|c| child_id(a.invested, c)).collect();
         // The other player's too: which hands he still has says what can beat the player's.
         let average = self.average_strategy(a, n_hands);
         if mine && n_actions >= 2 && !(self.skip)(&here.path) {
-            self.ask(a, &average, &tokens, &here, line, out)?;
+            self.ask(a, &average, &steps, &here, line, out)?;
         }
         // The strategy that leads on: the lock where there is one.
         let play = match a.strategy_lock() {
@@ -306,7 +315,7 @@ impl<N: Send> Walk<'_, N> {
         };
         let (player, board_len) = (a.player, a.board.len());
         let mut next = Vec::new();
-        for (i, (child, token)) in a.children.iter_mut().zip(tokens).enumerate() {
+        for (i, (child, &action)) in a.children.iter_mut().zip(a.actions.iter()).enumerate() {
             next.clear();
             next.extend((0..n_hands).map(|h| from[h] * play[i * n_hands + h]));
             let (reach, other) = if mine {
@@ -318,11 +327,11 @@ impl<N: Send> Walk<'_, N> {
                 reach,
                 other,
                 runouts: here.runouts,
-                path: format!("{}:{token}", here.path),
+                path: format!("{}:{}", here.path, steps[i]),
             };
             line.push(PastAction {
                 player,
-                token,
+                action,
                 board_len,
             });
             let walked = self.walk(child, below, line, out);
@@ -353,24 +362,31 @@ impl<N: Send> Walk<'_, N> {
         &self,
         a: &mut ActionNode,
         average: &[f32],
-        tokens: &[String],
+        steps: &[String],
         here: &Here<'_>,
         line: &[PastAction],
         out: &mut DecisionLocks<N>,
     ) -> Result<(), Error> {
-        let (n_hands, n_actions) = (here.reach.len(), a.actions.len());
+        let n_hands = here.reach.len();
         // The player's reach, without hands the board blocks.
         let blocked =
             |h: usize| a.board.contains(&self.hands[h].0) || a.board.contains(&self.hands[h].1);
         let reach: Vec<f32> = (0..n_hands)
             .map(|h| if blocked(h) { 0.0 } else { here.reach[h] })
             .collect();
+        let invested_after: Vec<f64> = a
+            .children
+            .iter()
+            .map(|child| child_invested(child)[self.player])
+            .collect();
         let (rows, note) = (self.answer)(&SolvedDecision {
             path: &here.path,
             player: self.player,
-            tokens,
+            actions: &a.actions,
             pot: a.pot,
             invested: a.invested,
+            invested_after: &invested_after,
+            steps,
             board: &a.board,
             strategy: average,
             reach: &reach,
@@ -380,24 +396,12 @@ impl<N: Send> Walk<'_, N> {
             runouts: here.runouts,
         });
         out.notes.push(note);
-        let Some(mut rows) = rows else { return Ok(()) };
-        if rows.len() != n_actions * n_hands {
-            return Err(LockError::Values {
-                path: here.path.clone(),
-                values: rows.len(),
-                actions: n_actions,
-                hands: n_hands,
-            }
-            .into());
+        let Some(rows) = rows else { return Ok(()) };
+        let lock = crate::locks::nodelock(&here.path, rows, vec![true; n_hands], a.actions.len())?;
+        if a.packed.is_none() && a.strat_sum.len() == lock.strategy.len() {
+            a.strat_sum.copy_from_slice(&lock.strategy);
         }
-        add_up_to_one(&mut rows, n_hands);
-        if a.packed.is_none() && a.strat_sum.len() == rows.len() {
-            a.strat_sum.copy_from_slice(&rows);
-        }
-        a.set_strategy_lock(Some(NodeLock {
-            strategy: rows,
-            mask: vec![true; n_hands],
-        }));
+        a.set_strategy_lock(Some(lock));
         out.locked.push(here.path.clone());
         Ok(())
     }
@@ -507,24 +511,6 @@ impl<N: Send> Walk<'_, N> {
             out.notes.extend(part.notes);
         }
         Ok(())
-    }
-}
-
-/// Makes each hand's frequencies (`actions x hands`) add up to 1, negative ones 0; a hand without any takes the first action.
-fn add_up_to_one(rows: &mut [f32], n_hands: usize) {
-    let n_actions = rows.len() / n_hands;
-    for h in 0..n_hands {
-        let sum: f32 = (0..n_actions).map(|i| rows[i * n_hands + h].max(0.0)).sum();
-        for i in 0..n_actions {
-            let x = &mut rows[i * n_hands + h];
-            *x = if sum > 0.0 && sum.is_finite() {
-                x.max(0.0) / sum
-            } else if i == 0 {
-                1.0
-            } else {
-                0.0
-            };
-        }
     }
 }
 

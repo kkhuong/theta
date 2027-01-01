@@ -1571,7 +1571,7 @@ mod tests {
                 if d.board.len() == 5 {
                     return (None, ());
                 }
-                let (k, nh) = (d.tokens.len(), d.reach.len());
+                let (k, nh) = (d.actions.len(), d.reach.len());
                 let mut st = vec![0f32; d.strategy.len()];
                 for h in 0..nh {
                     st[h] += 0.5;

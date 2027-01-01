@@ -22,7 +22,7 @@ use theta_postflop::range::Range;
 use theta_postflop::solver::decisions::{Answer, SolvedDecision};
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetCaps, StreetSizes, TreeConfig};
-use theta_postflop::Game;
+use theta_postflop::{Action, Game};
 
 fn sizes(bet: &[f64], raise: &[f64], allin: bool) -> StreetSizes {
     StreetSizes {
@@ -100,12 +100,12 @@ fn model(free: bool) -> impl Fn(&SolvedDecision) -> Answer<()> + Sync {
         let bets = d
             .line
             .iter()
-            .filter(|x| x.board_len == d.board.len() && x.token.starts_with('b'))
+            .filter(|x| x.board_len == d.board.len() && matches!(x.action, Action::Bet(_)))
             .count();
         if free && bets >= 2 {
             return (None, ());
         }
-        let k = d.tokens.len();
+        let k = d.actions.len();
         let nh = d.reach.len();
         let mut st = d.strategy.to_vec();
         for h in 0..nh {

@@ -16,7 +16,7 @@ use theta_runtime::err;
 
 /// What an action is, for the leaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub enum ActionGroup {
     Fold,
     /// A check or a call.
     Passive,
@@ -60,9 +60,9 @@ impl Leak {
     }
 
     /// The actions the leak takes hands from, and the one it gives them to.
-    pub fn moves(self, kinds: &[Kind]) -> Result<(Vec<usize>, usize), Error> {
-        let of = |k: Kind| -> Vec<usize> { (0..kinds.len()).filter(|&i| kinds[i] == k).collect() };
-        let (fold, passive, aggressive) = (of(Kind::Fold), of(Kind::Passive), of(Kind::Aggressive));
+    pub fn moves(self, kinds: &[ActionGroup]) -> Result<(Vec<usize>, usize), Error> {
+        let of = |k: ActionGroup| -> Vec<usize> { (0..kinds.len()).filter(|&i| kinds[i] == k).collect() };
+        let (fold, passive, aggressive) = (of(ActionGroup::Fold), of(ActionGroup::Passive), of(ActionGroup::Aggressive));
         let need = |v: &[usize], what: &str| -> Result<usize, Error> {
             v.first().copied().ok_or_else(|| err!("{}: this decision has no {what}", self.name()))
         };
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn overfold_moves_the_worst_calls_first_and_keeps_the_rest() {
         let (strat, w) = spot();
-        let kinds = [Kind::Fold, Kind::Passive, Kind::Aggressive];
+        let kinds = [ActionGroup::Fold, ActionGroup::Passive, ActionGroup::Aggressive];
         let (from, to) = Leak::Overfold.moves(&kinds).unwrap();
         assert_eq!((from.clone(), to), (vec![1], 0));
         // Call EV over the fold: combo 2 worst, then 1, then 0.
@@ -195,10 +195,10 @@ mod tests {
 
     #[test]
     fn leaks_need_their_actions() {
-        let check_bet = [Kind::Passive, Kind::Aggressive];
+        let check_bet = [ActionGroup::Passive, ActionGroup::Aggressive];
         assert!(Leak::Overfold.moves(&check_bet).is_err());
         assert_eq!(Leak::Underbluff.moves(&check_bet).unwrap(), (vec![1], 0));
-        let facing = [Kind::Fold, Kind::Passive, Kind::Aggressive, Kind::Aggressive];
+        let facing = [ActionGroup::Fold, ActionGroup::Passive, ActionGroup::Aggressive, ActionGroup::Aggressive];
         assert_eq!(Leak::Underbluff.moves(&facing).unwrap(), (vec![2, 3], 0));
         assert_eq!(Leak::Passive.moves(&facing).unwrap(), (vec![2, 3], 1));
         assert_eq!(Leak::Overcall.moves(&facing).unwrap(), (vec![0], 1));

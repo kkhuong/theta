@@ -22,8 +22,8 @@ use theta_postflop::range::Range;
 use theta_postflop::solver::decisions::SolvedDecision;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
-use theta_postflop::Game;
-use theta_study::models::postflop::{fit, fit_ev, fit_folds, Decision};
+use theta_postflop::{Action, Game};
+use theta_study::models::postflop::{fit, fit_ev, fit_folds, group_of, Decision};
 
 fn env(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -105,7 +105,7 @@ fn fitted(
     let (avg, reach) = (d.strategy, d.reach);
     let folds = env("FOLD", -1.0);
     if folds >= 0.0 {
-        let groups: Vec<u8> = d.tokens.iter().map(|t| match t.as_str() { "f" => 2, "c" => 1, _ => 0 }).collect();
+        let groups: Vec<u8> = d.actions.iter().map(group_of).collect();
         if !groups.contains(&2) {
             return None;
         }
@@ -117,24 +117,12 @@ fn fitted(
     }
     if d.line
         .iter()
-        .any(|x| x.board_len == d.board.len() && x.token.starts_with('b'))
+        .any(|x| x.board_len == d.board.len() && matches!(x.action, Action::Bet(_)))
     {
         return None;
     }
     let nh = reach.len();
-    let groups: Vec<u8> = d
-        .tokens
-        .iter()
-        .map(|t| {
-            if t == "f" {
-                2
-            } else if t == "c" {
-                1
-            } else {
-                0
-            }
-        })
-        .collect();
+    let groups: Vec<u8> = d.actions.iter().map(group_of).collect();
     let bets: Vec<usize> = (0..groups.len()).filter(|&i| groups[i] == 0).collect();
     let total: f64 = reach.iter().map(|&x| x as f64).sum();
     let share = |rows: &[f32], i: usize| {
@@ -189,7 +177,7 @@ fn fitted(
         .enumerate()
         .map(|(k, &i)| {
             (
-                (d.tokens[i][1..].parse::<f64>().unwrap() - d.invested[d.player]) / base * 100.0,
+                (d.invested_after[i] - d.invested[d.player]) / base * 100.0,
                 solved[k],
                 share(&rows, i) / all,
             )

@@ -2,6 +2,9 @@
 # It may only get shorter: take a line off with the move that empties it, never add one.
 crates/theta-postflop/src/exploit.rs | 5 | arithmetic on answers, to theta-study: after theta-no-doubles-0101
 crates/theta-postflop/src/rnr.rs | 13 | the game with a lock held with a probability stays, trust's names and read-out go: after the branches that change it
+crates/theta-postflop/src/estimate.rs | 1 | with rnr.rs
+crates/theta-postflop/src/file_words.rs | 1 | with rnr.rs: the word a saved game has for it
+crates/theta-postflop/src/save.rs | 1 | with rnr.rs
 crates/theta-postflop/src/rnr_walk.rs | 1 | with rnr.rs
 crates/theta-postflop/src/support.rs | 1 | with rnr.rs
 crates/theta-postflop/src/solver.rs | 1 | the module rnr
@@ -12,3 +15,5 @@ crates/theta-preflop/src/nash/rnr.rs | 11 | as theta-postflop's rnr.rs
 crates/theta-preflop/src/nash.rs | 1 | the module rnr
 crates/theta-preflop/src/fgs/review.rs | 5 | the review of imported hands, paused: moved last
 crates/theta-preflop/src/fgs.rs | 1 | the module review
+crates/theta-preflop/src/rare.rs | 3 | which lines the solution never plays, a reading of its answers: after theta-rare-spots-1231
+crates/theta-preflop/src/lib.rs | 1 | the module rare
