@@ -1,6 +1,6 @@
 //! Range and card-text golden (refactor phase 1, docs/REFACTOR_2026-12.md): every range string found in the
 //! repository's fixtures, test inputs and range libraries is parsed and printed by each range parser theta has
-//! (HRC's 169-class syntax in HRC mode and fixed, HRC's 1326-combo syntax, the Pio / hiros combo syntax), and the
+//! (HRC's 169-class syntax, HRC's 1326-combo syntax, the Pio / hiros combo syntax), and the
 //! card parsers are run on a list of edge cases. The outputs were recorded on the code before the foundation
 //! crates (theta-cards) existed; they must stay identical.
 //!
@@ -93,18 +93,10 @@ fn f64_bits(w: &[f64]) -> String {
 
 /// Everything each parser makes of each text, as one text per input; `None` when no parser accepts it.
 ///
-/// The texts are split over every core. HRC's parsers read the process-wide compat mode, so it is set once per
-/// phase (HRC, fixed, then HRC again for the Pio parsers), before that phase's threads start, and no thread changes
-/// it: each text's output is the same as one thread made (the golden file is unchanged). As one thread this test
-/// was minutes of the suite's slowest tail on a busy Mac.
+/// The texts are split over every core: as one thread this test was minutes of the suite's slowest tail on a busy Mac.
 fn all_outputs(texts: &[String]) -> Vec<Option<String>> {
-    use theta_preflop::compat::{set, Compat};
     let mut parts: Vec<(String, bool)> = vec![(String::new(), false); texts.len()];
-    for mode in [Compat::Hrc, Compat::Fixed] {
-        set(mode);
-        on_every_core(texts, &mut parts, mode_part);
-    }
-    set(Compat::Hrc);
+    on_every_core(texts, &mut parts, hrc_part);
     on_every_core(texts, &mut parts, pio_part);
     parts.into_iter().map(|(o, any)| any.then_some(o)).collect()
 }
@@ -120,19 +112,19 @@ fn on_every_core(texts: &[String], parts: &mut [(String, bool)], f: fn(&str, &mu
     });
 }
 
-/// HRC's two range syntaxes in the process's current compat mode.
-fn mode_part(s: &str, (o, any): &mut (String, bool)) {
+/// HRC's two range syntaxes.
+fn hrc_part(s: &str, (o, any): &mut (String, bool)) {
     use theta_preflop::range::{format_combo_range, format_range, parse_combo_range_checked, parse_range};
-    match parse_range(s, theta_preflop::compat::mode()) {
+    match parse_range(s) {
         Some(r) => {
             *any = true;
             let text = format_range(&r);
-            let back = parse_range(&text, theta_preflop::compat::mode()).map(|b| f32_bits(&b));
-            let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_preflop::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
+            let back = parse_range(&text).map(|b| f32_bits(&b));
+            let _ = write!(o, "hrc={}|{}|{:?};", f32_bits(&r), text, back == Some(f32_bits(&r)));
         }
         None => o.push_str("hrc=none;"),
     }
-    let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s, theta_preflop::compat::mode()));
+    let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s));
     match parse_combo_range_checked(s) {
         Ok(Some(w)) => {
             *any = true;
@@ -196,7 +188,6 @@ fn check(name: &str, got: &str) {
 
 #[test]
 fn range_texts_parse_and_print_as_before() {
-    std::env::remove_var("THETA_COMPAT");
     // The inputs are scanned when recording and read back from the recorded list otherwise, so new files in the
     // repository do not change the test.
     let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/ranges_inputs.json");

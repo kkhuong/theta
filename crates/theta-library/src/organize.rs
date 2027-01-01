@@ -31,10 +31,6 @@ pub trait Folder: Sized + Clone {
     /// `setName(String)`.
     fn rename(&mut self, name: &str);
     fn rename_item(item: &mut Self::Item, name: &str);
-    /// A new item as a library files it.
-    fn copy_item(item: &Self::Item) -> Result<Self::Item, String> {
-        Ok(item.clone())
-    }
     fn parse(text: &str) -> Result<Self, String>;
     fn text(&self) -> String;
     /// Items in this folder and below.
@@ -114,16 +110,6 @@ impl Folder for StructureFolder {
     }
     fn rename_item(item: &mut TournamentStructure, name: &str) {
         item.set_name(name);
-    }
-    /// `TournamentStructure(TournamentStructure)`: stored under the name it is shown by.
-    fn copy_item(item: &TournamentStructure) -> Result<TournamentStructure, String> {
-        let name = item
-            .name()
-            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
-        Ok(TournamentStructure {
-            raw_name: Some(name),
-            ..item.clone()
-        })
     }
     fn parse(text: &str) -> Result<Self, String> {
         parse_structures(text)
@@ -221,7 +207,6 @@ pub fn new_folder<F: Folder>(
     root: &mut F,
     selected: Option<&Address>,
     name: &str,
-    _at_start_for_item: bool,
 ) -> Result<Address, String> {
     if let Some(selected) = selected {
         check(root, selected)?;
@@ -617,7 +602,7 @@ fn filed(folder: StructureFolder) -> Result<StructureFolder, String> {
         structures: folder
             .structures
             .iter()
-            .map(StructureFolder::copy_item)
+            .map(TournamentStructure::filed)
             .collect::<Result<_, _>>()?,
         folders: folder
             .folders
@@ -699,7 +684,7 @@ mod tests {
     fn organise() {
         let mut lib = library();
         assert_eq!(names(&lib), "[top|6max[UTG,empty,BU|deep[x|]],HU[SB|]]");
-        new_folder(&mut lib, Some(&a("1")), "New Category", false).unwrap();
+        new_folder(&mut lib, Some(&a("1")), "New Category").unwrap();
         rename(&mut lib, &a("1.0"), "limps").unwrap();
         rename(&mut lib, &a("0#0"), "UTG open").unwrap();
         assert_eq!(
@@ -770,7 +755,7 @@ mod tests {
         );
         // Imported structures are stored under the names they are shown by.
         assert_eq!(imported.structures[1].raw_name.as_deref(), Some("A USD"));
-        let at = new_folder(&mut lib, Some(&a("0#1")), "New Category", true).unwrap();
+        let at = new_folder(&mut lib, Some(&a("0#1")), "New Category").unwrap();
         assert_eq!(at, a("0.1"));
     }
 }

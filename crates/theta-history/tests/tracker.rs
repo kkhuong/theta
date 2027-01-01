@@ -31,7 +31,7 @@ fn hem2_logs_a_hand_once() {
             pokersite_id: 24,
         },
     ];
-    let read = convert_hem2(&rows, 0).unwrap();
+    let read = convert_hem2(&rows, 0);
     assert_eq!(read.hands.len(), 1);
     // Only the hand nobody read, once.
     assert_eq!(failures(&read), 1);
@@ -55,8 +55,8 @@ fn pt4_time_offset_once() {
     };
     let offset = 2;
     let shift = 2 * 3_600_000;
-    let shifted = convert_pt4(std::slice::from_ref(&row), offset).unwrap();
-    let plain = convert_pt4(std::slice::from_ref(&row), 0).unwrap();
+    let shifted = convert_pt4(std::slice::from_ref(&row), offset);
+    let plain = convert_pt4(std::slice::from_ref(&row), 0);
     let t = shifted.hands[0].tournament.as_ref().unwrap();
     assert_eq!(
         (t.first_hand, t.last_hand),
@@ -94,8 +94,7 @@ fn a_trackers_hands_say_who_posts_the_ante() {
                 pokersite_id: 1,
             }],
             0,
-        )
-        .unwrap();
+        );
         let row = Pt4Row {
             history: text.clone(),
             id_site: 100,
@@ -107,7 +106,7 @@ fn a_trackers_hands_say_who_posts_the_ante() {
             amt_fee: 1.0,
             tourneysize: 9,
         };
-        let pt4 = convert_pt4(&[row], 0).unwrap();
+        let pt4 = convert_pt4(&[row], 0);
         for h in [&hem2.hands[0], &pt4.hands[0]] {
             assert!(!h.ante_unsaid());
             assert_eq!(
@@ -151,7 +150,7 @@ fn hands_without_date_or_tournament_dates() {
     }];
 
     for offset in [0, 2] {
-        let c = convert_hem2(&hem2, offset).unwrap();
+        let c = convert_hem2(&hem2, offset);
         assert_eq!(c.hands.len(), 1);
         let hand = &c.hands[0];
         assert_eq!(hand.date, None);
@@ -161,7 +160,7 @@ fn hands_without_date_or_tournament_dates() {
             (Some("12345678"), None, None)
         );
 
-        let c = convert_pt4(&pt4, offset).unwrap();
+        let c = convert_pt4(&pt4, offset);
         assert_eq!(c.hands.len(), 1);
         assert_eq!(c.hands[0].date, None);
         // PT4's tournament comes from the row and keeps its dates.

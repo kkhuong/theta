@@ -256,7 +256,7 @@ fn whole_hands_are_paid_as_the_preflop_engine_pays_them() {
         let start: Vec<i64> = (0..n).map(|_| if roll(2) == 0 { 5 + 5 * roll(60) as i64 } else { 500 + 5 * roll(2000) as i64 }).collect();
         let (kind, name) = [(AnteType::Regular, "regular"), (AnteType::BigBlindAnteFirst, "bb_ante_first"), (AnteType::BigBlindBlindFirst, "bb_blind_first")][roll(3)];
         let ante = [0, 15, 100][roll(3)];
-        let mut setup = HandSetup::new(start.clone(), 100, 50, ante).with_compat(theta_preflop::compat::Compat::Fixed);
+        let mut setup = HandSetup::new(start.clone(), 100, 50, ante);
         setup.ante_type = kind;
         let mut s = BettingState::new(&setup);
         // Up to four go on; all others fold what they posted.

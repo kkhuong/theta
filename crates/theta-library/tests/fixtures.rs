@@ -25,7 +25,7 @@ fn recorded_cases() {
             // Three-way pots need the three-way table, which a checkout may lack.
             if case["op"] == "hand"
                 && case["stacks"].as_array().unwrap().len() > 2
-                && theta_preflop::preflop3::table(theta_preflop::compat::Compat::Fixed).is_err()
+                && theta_preflop::preflop3::table().is_err()
             {
                 eprintln!("no three-way table: {at} skipped");
                 lines.push(line.to_string());

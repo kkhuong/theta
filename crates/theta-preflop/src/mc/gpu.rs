@@ -255,7 +255,7 @@ impl McSolver {
 
     /// [`Self::use_gpu`] with the bare reason as the error.
     fn start_gpu(&mut self, strict: bool) -> Result<(), String> {
-        if let Some(why) = g::refusal(Compat::Fixed) {
+        if let Some(why) = g::refusal() {
             return Err(why);
         }
         let plan = std::sync::Arc::new(self.gpu_plan().map_err(outside)?);

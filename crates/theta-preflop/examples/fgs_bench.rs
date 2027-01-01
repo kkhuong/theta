@@ -15,7 +15,6 @@
 //! last repeat, one per line (`scripts/bench.sh` compares them within ARCHITECTURE.md principle 8).
 
 use std::time::Instant;
-use theta_preflop::compat::Compat;
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::mtt_de::MttMethod;
@@ -78,8 +77,8 @@ fn main() {
         // Load time of the preflop equity tables (two-way, three-way, FGS's range tables) in a
         // fresh process; peak RSS is read from outside (`/usr/bin/time -l`).
         let start = Instant::now();
-        let _ = theta_preflop::preflop::matchup(0, 1, Compat::Fixed);
-        let three = theta_preflop::preflop3::table(Compat::Fixed).unwrap();
+        let _ = theta_preflop::preflop::matchup(0, 1);
+        let three = theta_preflop::preflop3::table().unwrap();
         let t3 = start.elapsed().as_secs_f64();
         let fgs = theta_preflop::fgs::tables_bytes().unwrap();
         let total = start.elapsed().as_secs_f64();

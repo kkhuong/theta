@@ -18,7 +18,6 @@
 //! he first acts: docs/reference/hrc-differences.md, "Bunching".)
 
 use crate::hands::{class_weight, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_runtime::compat::Compat;
 use theta_runtime::jmath;
 
 /// An action of the line: who takes it (the preflop engine's `betting::Action`).
@@ -130,7 +129,7 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
     /// often each hand class takes it, and the weight of each class in the
     /// player's range after it. For a hand that is not in a solver (a
     /// viewer save, whose nodes HRC's panel reads the same way).
-    pub fn from_line(players: usize, line: Vec<(A, Vec<f64>, Vec<f64>)>, _compat: Compat) -> Self {
+    pub fn from_line(players: usize, line: Vec<(A, Vec<f64>, Vec<f64>)>) -> Self {
         let mut steps = Vec::with_capacity(line.len());
         for (action, strategy, reach) in line {
             // `HandClasses.m1656_a` of the reach, in single precision.

@@ -10,7 +10,7 @@ impl Solver {
     /// refuses this solve (no device, no kernel in this build).
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
         if let Some(why) =
-            crate::nash_gpu::refusal(theta_runtime::compat::Compat::Fixed).or_else(|| self.gpu_refusal())
+            crate::nash_gpu::refusal().or_else(|| self.gpu_refusal())
         {
             return Err(theta_runtime::fault::said::gpu().text(format!(
                 "{}gpu: {why}",
@@ -254,7 +254,6 @@ mod density_tests {
     use crate::nash_gpu::{Batch, Job};
     use std::sync::Arc;
     use std::time::Instant;
-    use theta_runtime::compat::Compat;
 
     /// `tasks` table tasks (or triple tasks), each with `changed` changed classes against `present` present ones.
     fn flush(tasks: usize, changed: usize, present: usize, triple: bool) -> Vec<Task> {
@@ -321,7 +320,7 @@ mod density_tests {
         if crate::nash_gpu::ready().is_err() {
             return;
         }
-        let table = crate::preflop3::table(Compat::Fixed).unwrap();
+        let table = crate::preflop3::table().unwrap();
         let mut backend = crate::nash_gpu::backend().unwrap();
         println!("kind\ttasks\tchanged\tpresent\twork\tops\tcpu_us\tgpu_us\tgpu_over_cpu");
         for triple in [false, true] {

@@ -8,7 +8,6 @@ use std::sync::OnceLock;
 
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::range::Range;
-use theta_runtime::compat::Compat;
 
 /// Position of each class in HRC's `sklansky.range` (`HandRanking.b_intArr`
 /// of the ranking `rF.a()`).
@@ -107,7 +106,7 @@ impl RankedFiller {
     /// weight that makes up the rest. HRC limits the share to 0..1 before;
     /// above 1 its loop runs off the list (`ArrayIndexOutOfBoundsException`),
     /// which is `None` here.
-    pub fn top(&self, share: f32, _compat: Compat) -> Option<Range> {
+    pub fn top(&self, share: f32) -> Option<Range> {
         let mut out = [0.0f32; NUM_CLASSES];
         let target = share * 1326.0f32;
         let mut combos = 0.0f32;

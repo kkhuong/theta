@@ -248,7 +248,7 @@ pub(crate) fn load_uncached() -> Result<Table, String> {
 }
 
 /// The three-way table, loaded on first use.
-pub fn table(_compat: theta_runtime::compat::Compat) -> Result<&'static Table, String> {
+pub fn table() -> Result<&'static Table, String> {
     TABLE.get_or_init(load).as_ref().map_err(Clone::clone)
 }
 
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn frequencies_and_symmetry() {
-        let Ok(t) = table(theta_runtime::compat::Compat::Fixed) else {
+        let Ok(t) = table() else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };

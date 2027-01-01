@@ -68,7 +68,7 @@ fn triple_changes_match_reference() {
 /// The rows of a table task as `preflop3::Table::add_results` adds them up, to the last bit.
 #[test]
 fn table_rows_match_add_results() {
-    let Ok(table) = preflop3::table(Compat::Fixed) else {
+    let Ok(table) = preflop3::table() else {
         eprintln!("3wh.dat not available; skipping");
         return;
     };

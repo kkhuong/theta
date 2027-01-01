@@ -5,7 +5,6 @@
 //! class; a combo range holds one weight per hole-card combo.
 
 use crate::cards::{cards_to_string, rank_index, RANK_CHARS};
-use theta_runtime::compat::Compat;
 use crate::hands::{
     class_index, class_name, class_weight, combos, is_pair, is_suited, NUM_CLASSES, NUM_COMBOS,
 };
@@ -112,7 +111,7 @@ pub fn fraction(range: &Range) -> f32 {
 /// What the parser ignores is listed by [`crate::range_warn::warnings`]. A text that is just a
 /// percentage up to 100, with or without decimals, is that share of all hands, the best first in
 /// the order of `sklansky.range` (as the range editor's percent field fills it).
-pub fn parse_range(input: &str, _compat: Compat) -> Option<Range> {
+pub fn parse_range(input: &str) -> Option<Range> {
     crate::range_warn::note(input);
     if input.starts_with("100.0%") || input.contains("Any Two") || input.contains("ATC") {
         return Some([1.0; NUM_CLASSES]);
@@ -126,7 +125,7 @@ pub fn parse_range(input: &str, _compat: Compat) -> Option<Range> {
         } else if share <= 0.0 {
             [0.0; NUM_CLASSES]
         } else {
-            crate::ranked::RankedFiller::sklansky().top(share as f32, Compat::Fixed).expect("a share below 1")
+            crate::ranked::RankedFiller::sklansky().top(share as f32).expect("a share below 1")
         });
     }
     let cleaned = both_suitings(clean(input)?);
@@ -145,11 +144,11 @@ pub fn parse_range(input: &str, _compat: Compat) -> Option<Range> {
 }
 
 /// [`parse_range`] for a solve: a text with a part it cannot read is refused with that part, not read without it.
-pub fn parse_whole(input: &str, compat: Compat) -> Result<Range, String> {
-    if let Some(part) = crate::range_warn::unread(input, compat) {
+pub fn parse_whole(input: &str) -> Result<Range, String> {
+    if let Some(part) = crate::range_warn::unread(input) {
         return Err(theta_runtime::fault::said::range_part(&part).text(format!("\"{part}\" in the range \"{input}\" is not a hand or a range")));
     }
-    parse_range(input, compat).ok_or_else(|| format!("\"{input}\" is not a valid range"))
+    parse_range(input).ok_or_else(|| format!("\"{input}\" is not a valid range"))
 }
 
 /// A text that is just a percentage (`"100%"`, `" 12.5 %"`), as a share of hands (1 for 100%).
@@ -540,33 +539,33 @@ mod tests {
 
     #[test]
     fn basic_tokens() {
-        assert_eq!(combos_in(&parse_range("AA", Compat::Fixed).unwrap()), 6.0);
-        assert_eq!(combos_in(&parse_range("AK", Compat::Fixed).unwrap()), 16.0);
-        assert_eq!(combos_in(&parse_range("AKs", Compat::Fixed).unwrap()), 4.0);
-        assert_eq!(combos_in(&parse_range("TT+", Compat::Fixed).unwrap()), 30.0);
-        assert_eq!(combos_in(&parse_range("ATs+", Compat::Fixed).unwrap()), 16.0);
-        assert_eq!(combos_in(&parse_range("ATo+", Compat::Fixed).unwrap()), 48.0);
-        assert_eq!(combos_in(&parse_range("AT+", Compat::Fixed).unwrap()), 64.0);
-        assert_eq!(combos_in(&parse_range("99-66", Compat::Fixed).unwrap()), 24.0);
-        assert_eq!(combos_in(&parse_range("A5s-A2s", Compat::Fixed).unwrap()), 16.0);
-        assert_eq!(combos_in(&parse_range("KJo-K9o", Compat::Fixed).unwrap()), 36.0);
+        assert_eq!(combos_in(&parse_range("AA").unwrap()), 6.0);
+        assert_eq!(combos_in(&parse_range("AK").unwrap()), 16.0);
+        assert_eq!(combos_in(&parse_range("AKs").unwrap()), 4.0);
+        assert_eq!(combos_in(&parse_range("TT+").unwrap()), 30.0);
+        assert_eq!(combos_in(&parse_range("ATs+").unwrap()), 16.0);
+        assert_eq!(combos_in(&parse_range("ATo+").unwrap()), 48.0);
+        assert_eq!(combos_in(&parse_range("AT+").unwrap()), 64.0);
+        assert_eq!(combos_in(&parse_range("99-66").unwrap()), 24.0);
+        assert_eq!(combos_in(&parse_range("A5s-A2s").unwrap()), 16.0);
+        assert_eq!(combos_in(&parse_range("KJo-K9o").unwrap()), 36.0);
         // Kx: K2..KQ suited and offsuit, no pair, no AK.
-        assert_eq!(combos_in(&parse_range("Kx", Compat::Fixed).unwrap()), 11.0 * 16.0);
-        assert_eq!(combos_in(&parse_range("Kx+", Compat::Fixed).unwrap()), 23.0 * 16.0);
-        assert_eq!(combos_in(&parse_range("Kx-Qx", Compat::Fixed).unwrap()), 21.0 * 16.0);
+        assert_eq!(combos_in(&parse_range("Kx").unwrap()), 11.0 * 16.0);
+        assert_eq!(combos_in(&parse_range("Kx+").unwrap()), 23.0 * 16.0);
+        assert_eq!(combos_in(&parse_range("Kx-Qx").unwrap()), 21.0 * 16.0);
     }
 
     #[test]
     fn any_two_and_garbage() {
-        assert_eq!(fraction(&parse_range("100.0%, Any two", Compat::Fixed).unwrap()), 1.0);
-        assert!((fraction(&parse_range("22+, 3x+", Compat::Fixed).unwrap()) - 1.0).abs() < 1e-6);
-        assert!(parse_range("hello world, this is not a range", Compat::Fixed).is_none());
-        assert!(parse_range("", Compat::Fixed).is_none());
+        assert_eq!(fraction(&parse_range("100.0%, Any two").unwrap()), 1.0);
+        assert!((fraction(&parse_range("22+, 3x+").unwrap()) - 1.0).abs() < 1e-6);
+        assert!(parse_range("hello world, this is not a range").is_none());
+        assert!(parse_range("").is_none());
     }
 
     #[test]
     fn weights() {
-        let r = parse_range("AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd, AsKh", Compat::Fixed).unwrap();
+        let r = parse_range("AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd, AsKh").unwrap();
         assert_eq!(r[class_index("AKs").unwrap()], 0.5);
         assert_eq!(r[class_index("QQ").unwrap()], 0.25);
         assert_eq!(r[class_index("JJ").unwrap()], 0.5);
@@ -582,7 +581,7 @@ mod tests {
             "TT-77, A5s-A2s, KJo-KTo",
             "AA, AKs:0.500, 72o:0.250",
         ] {
-            assert_eq!(format_range(&parse_range(s, Compat::Fixed).unwrap()), s);
+            assert_eq!(format_range(&parse_range(s).unwrap()), s);
         }
     }
 

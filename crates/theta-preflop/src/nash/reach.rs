@@ -1,7 +1,6 @@
 //! A change of one player's strategy (a nodelock, a player model, a plot) brought to the end nodes below it.
 
 use super::{EndKind, Hands, NodeKind, Solver, N};
-use crate::betting::Compat;
 use crate::preflop3;
 
 impl Solver {
@@ -69,7 +68,7 @@ impl Solver {
                         EndKind::Uncontested => end.update_uncontested(local, delta),
                         EndKind::UncontestedPair => end.update_uncontested_pair(local, delta),
                         EndKind::Showdown2 => end.update_two_way(local, delta)?,
-                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table(Compat::Fixed)?)?,
+                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table()?)?,
                         EndKind::UncontestedTriple => {}
                     }
                 }

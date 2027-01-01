@@ -128,7 +128,6 @@ pub(super) fn nash_schema() -> Value {
                                 pays it; whoever wins the main pot takes it (a walk included), it is raked with the \
                                 pot and the flop pot includes it. Not with the continuation model."
             },
-            "rules": theta_study::rules::schema(),
             "parts_of_a_chip": theta_study::equity::parts_schema(),
             "skip_sb": {"type": "boolean", "default": false, "description": "Dead small blind."},
             "moving_button": {
@@ -222,7 +221,7 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Monte Carlo: boards each showdown is valued over. A showdown after the last decision's street \
                                 (an all-in before the flop, a pot checked down) is averaged over the dealt board and runouts - 1 \
                                 more drawn from the cards nobody holds: the same expectation, less noise. 1 is HRC's sampler; \
-                                HRC mode and postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md)."
+                                postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md)."
             },
             "rng_state": {
                 "type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4,
@@ -253,7 +252,7 @@ pub(super) fn nash_schema() -> Value {
             },
             "bunching": {
                 "enum": ["none", "folded"],
-                "description": "Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of \
+                "description": "Enumerated engine: the bunching effect. folded (the default): the hands of \
                                 the players who folded on the way to a showdown leave the deck, drawn from their fold \
                                 ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every \
                                 seat. none: only the live hands leave the deck (HRC's model). The folders change how often each \

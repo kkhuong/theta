@@ -540,7 +540,7 @@ pub fn kernel_name(device: &str) -> &'static str {
 }
 
 /// Why a solver of this build cannot run its deals on the GPU, apart from what the solver itself refuses.
-pub fn refusal(_compat: theta_runtime::compat::Compat) -> Option<String> {
+pub fn refusal() -> Option<String> {
     if !gpu_built() {
         return Some("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into());
     }
@@ -649,7 +649,7 @@ pub fn decide(
     class: &Class,
     why_not: Option<String>,
 ) -> Result<Decision, String> {
-    let why = refusal(theta_runtime::compat::Compat::Fixed).or(why_not);
+    let why = refusal().or(why_not);
     let cx = Context {
         gpu_worth_telling: theta_runtime::device::warnings_on() && ready().is_ok(),
         gpu_built: gpu_built(),

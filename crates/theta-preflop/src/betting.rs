@@ -15,7 +15,6 @@ use std::fmt;
 use theta_runtime::rules::TDA_RAISES;
 
 pub use crate::grain::Grain;
-pub use theta_runtime::compat::Compat;
 
 /// How antes are posted (`kz`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -62,8 +61,6 @@ pub struct HandSetup {
     pub moving_button: bool,
     /// Bet caps of a live cash game (not in HRC; none by default).
     pub caps: crate::tree::caps::BetCaps,
-    /// The mode other crates keep with a hand (`theta_runtime::compat`). Nothing in this crate goes by it.
-    pub compat: Compat,
     /// How finely this hand's chips are counted ([`crate::grain`]). The play and the strategies do not depend on it; it says
     /// what one of the caller's chips is in the amounts above.
     pub grain: Grain,
@@ -73,7 +70,7 @@ pub struct HandSetup {
 /// they were for every hand that hundredths hold.
 impl fmt::Debug for HandSetup {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = self;
+        let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, grain } = self;
         let mut out = f.debug_struct("HandSetup");
         out.field("stacks", stacks)
             .field("big_blind", big_blind)
@@ -84,8 +81,7 @@ impl fmt::Debug for HandSetup {
             .field("splash", splash)
             .field("skip_sb", skip_sb)
             .field("moving_button", moving_button)
-            .field("caps", caps)
-            .field("compat", compat);
+            .field("caps", caps);
         if *grain != Grain::ONE {
             out.field("grain", grain);
         }
@@ -106,7 +102,6 @@ impl HandSetup {
             skip_sb: false,
             moving_button: false,
             caps: Default::default(),
-            compat: Compat::Fixed,
             grain: Grain::ONE,
         }
     }
@@ -114,12 +109,6 @@ impl HandSetup {
     /// The same amounts counted in `grain`.
     pub fn with_grain(mut self, grain: Grain) -> Self {
         self.grain = grain;
-        self
-    }
-
-    /// The same hand in mode `compat`.
-    pub fn with_compat(mut self, compat: Compat) -> Self {
-        self.compat = compat;
         self
     }
 

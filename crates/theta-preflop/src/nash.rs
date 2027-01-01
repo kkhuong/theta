@@ -22,7 +22,7 @@
 //! reach unscaled, and its weight is taken as "everything not going to the
 //! other children". For a normal node the first child is the fold.
 
-use crate::betting::{end_states, format_path, Action, ActionKind, Compat, EndState, HandSetup, Position, Rake};
+use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
 use crate::grain::Grain;
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
@@ -177,7 +177,7 @@ impl EquityModel {
     pub fn with_method(mut self, setup: &HandSetup) -> Self {
         if let EquityModel::MttIcm { other_stacks, method, .. } = &mut self {
             if *method == MttMethod::Auto {
-                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len(), Compat::Fixed);
+                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len());
             }
         }
         self
@@ -574,7 +574,7 @@ fn two_way() -> &'static [f64] {
         let mut t = Vec::with_capacity(N * N * 3);
         for a in 0..N {
             for b in 0..N {
-                let m = preflop::matchup(a, b, Compat::Fixed);
+                let m = preflop::matchup(a, b);
                 t.extend([m.tie, m.win, m.lose]);
             }
         }
@@ -766,7 +766,7 @@ struct Triple {
 /// `table[first][second * (second + 1) / 2 + third]` with `third <= second` (`ri`).
 pub(crate) fn three_way_frequency() -> Result<&'static [Vec<f64>], String> {
     static T: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    let table = preflop3::table(Compat::Fixed)?;
+    let table = preflop3::table()?;
     Ok(T.get_or_init(|| {
         (0..N)
             .map(|a| {
@@ -2034,7 +2034,7 @@ impl Solver {
         // The tables of the showdowns: the three-way equities, and every end node's starting reach.
         crate::interrupt::phase("equities")?;
         if needs_three_way {
-            preflop3::table(Compat::Fixed)?;
+            preflop3::table()?;
         }
         let kind = if matches!(rules, TreeRules::PushFold) { crate::nash_gpu::TreeKind::PushFold } else { crate::nash_gpu::TreeKind::Raise };
         let mut solver = Self::on(setup, valuation, nodes, algorithm, kind);
@@ -2189,7 +2189,7 @@ impl Solver {
                                     triple.update(local, &ones)?;
                                 }
                             } else {
-                                end.update_three_way(local, &ones, preflop3::table(Compat::Fixed)?)?;
+                                end.update_three_way(local, &ones, preflop3::table()?)?;
                             }
                         }
                     }
@@ -2428,7 +2428,7 @@ impl Solver {
             return Ok(());
         }
         let mut tasks = std::mem::take(&mut self.tasks);
-        let table = preflop3::table(Compat::Fixed)?;
+        let table = preflop3::table()?;
         if !self.flush_on_gpu(&mut tasks)? {
             run_tasks(&mut tasks, table);
         }

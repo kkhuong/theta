@@ -323,7 +323,6 @@ fn orders(m: usize) -> Vec<Vec<u32>> {
 
 /// (`cargo test` runs in HRC's mode, which counts in hundredths of a chip and leaves its faults in.)
 fn by_the_rules() {
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
 }
 
 fn menu(d: &mut Dice) -> Value {

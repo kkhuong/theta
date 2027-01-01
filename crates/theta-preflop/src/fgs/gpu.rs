@@ -444,7 +444,7 @@ fn new_backend() -> Result<Box<dyn Backend>, DeviceError> {
 }
 
 /// Why this build or order of work cannot run FGS on the GPU at all.
-pub fn refusal(_compat: Compat) -> Option<String> {
+pub fn refusal() -> Option<String> {
     if mode() == FgsMode::Classic {
         return Some("THETA_FGS=classic values one hand at a time: no batches for a GPU".into());
     }
@@ -480,7 +480,6 @@ pub fn decide(
     requested: theta_runtime::device::Wanted,
     players: usize,
     depth: usize,
-    compat: Compat,
 ) -> Result<Decision, String> {
     let warnings =
         theta_runtime::device::warnings_on();
@@ -488,7 +487,7 @@ pub fn decide(
         requested,
         players,
         depth,
-        refusal(compat),
+        refusal(),
         warnings,
         ready,
     )

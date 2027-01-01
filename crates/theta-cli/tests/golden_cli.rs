@@ -140,7 +140,7 @@ fn run(case: &Value, base: &Path) -> String {
         .env("THETA_TUNING_FILE", base.join("tuning.json"))
         .env("THETA_REPORT_QUEUE", "off")
         .env("COLUMNS", "100");
-    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_CACHE_DIR"] {
+    for k in ["THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_CACHE_DIR"] {
         c.env_remove(k);
     }
     for k in theta_runtime::environment::strangers() {

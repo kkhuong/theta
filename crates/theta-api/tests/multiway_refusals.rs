@@ -181,7 +181,6 @@ fn a_pot_nobody_said_the_shares_of_came_from_everybody_equally() {
 /// The list of a file has the amounts that were typed, thirds too, and opens as the game that was solved.
 #[test]
 fn a_typed_third_is_in_the_file_as_typed() {
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
     let dir = theta_runtime::tempdir::TempDir::new("theta-thirds");
     let path = dir.path().join("a.theta");
     let third = 100.0 / 3.0;

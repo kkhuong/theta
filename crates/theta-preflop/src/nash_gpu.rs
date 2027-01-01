@@ -460,7 +460,7 @@ pub(crate) trait Backend: Send {
 }
 
 /// Why the GPU cannot run the three-way updates of a solve (None: it can).
-pub fn refusal(_compat: theta_runtime::compat::Compat) -> Option<String> {
+pub fn refusal() -> Option<String> {
     ready().err()
 }
 
@@ -570,7 +570,6 @@ pub const NOT_EXACT: &str = "fictitious play on a raise tree: the GPU's rounding
 pub fn decide(
     requested: theta_runtime::device::Wanted,
     class: &Class,
-    compat: theta_runtime::compat::Compat,
     exact: bool,
     solver_refusal: Option<String>,
 ) -> Result<Decision, String> {
@@ -579,7 +578,7 @@ pub fn decide(
         requested,
         class,
         exact,
-        refusal(compat).or(solver_refusal),
+        refusal().or(solver_refusal),
     )
 }
 

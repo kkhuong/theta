@@ -378,7 +378,6 @@ fn named(game: &Game, caller: &Caller) -> Value {
         // As used, spelled out by the caller (this crate knows the values of a payoff model only).
         "payoffs": caller.payoffs.clone().unwrap_or_else(|| json!({"model": "chip_ev"})),
         "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
-        "mode": caller.mode,
     })
 }
 

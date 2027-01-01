@@ -6,7 +6,6 @@
 use std::io::BufRead;
 
 use serde_json::{json, Value};
-use theta_preflop::compat::Compat;
 use theta_preflop::rangetools::{self, RankedFiller};
 
 fn floats(v: &Value) -> [f32; 169] {
@@ -25,8 +24,8 @@ fn run(case: &Value) -> Result<Value, String> {
                 .map(floats)
                 .collect();
             let outcomes = match ranges.len() {
-                2 => rangetools::two_way(&ranges[0], &ranges[1], Compat::Fixed).to_vec(),
-                _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2], Compat::Fixed)?
+                2 => rangetools::two_way(&ranges[0], &ranges[1]).to_vec(),
+                _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2])?
                     .to_vec(),
             };
             let mut out = json!({"outcomes": number_list(&outcomes), "equities": number_list(&rangetools::equities(&outcomes))});
@@ -37,7 +36,6 @@ fn run(case: &Value) -> Result<Value, String> {
                         class.as_u64().unwrap() as usize,
                         &ranges[1],
                         ranges.get(2),
-                        Compat::Fixed,
                     )?;
                     per.push(e.map_or(Value::Null, |x| json!(x)));
                 }
@@ -50,7 +48,7 @@ fn run(case: &Value) -> Result<Value, String> {
             let share = case["share"].as_f64().unwrap() as f32;
             let slide = filler.slide(share, &floats(&case["range"]));
             let top = filler
-                .top(share, Compat::Fixed)
+                .top(share)
                 .map_or(json!("ERR"), |r| json!(r.to_vec()));
             Ok(json!({"order": filler.order.to_vec(), "slide": slide.to_vec(), "top": top}))
         }

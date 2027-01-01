@@ -5,7 +5,6 @@
 
 mod datagen_common;
 
-use datagen_common::fixed_rules;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use theta_api::datagen::drawn::{floored, Drawn};
@@ -115,7 +114,6 @@ fn short(m: &Mix) -> Mix {
 const BAR: f64 = 1e-5;
 
 fn compare(which: &dyn Fn(&Mix) -> bool, numbers: std::ops::Range<u64>) {
-    fixed_rules();
     let mut bad = Vec::new();
     for m in kinds().iter().filter(|m| which(m)).map(short) {
         // (One spot of a kind that starts on the flop: seconds to a minute each.)
@@ -158,7 +156,6 @@ fn a_record_of_a_four_way_flop_is_what_the_public_operation_says() {
 /// (Another storage moves the EVs by hardly more than f32's rounding: the solve's own word for it is compared instead, below.)
 #[test]
 fn a_lost_setting_is_seen() {
-    fixed_rules();
     let ms = kinds();
     let named = |s: &str| short(ms.iter().find(|m| m.entry.name.ends_with(s)).unwrap_or_else(|| panic!("no kind {s}")));
     type Lose = fn(&mut Drawn, &mut Mix);
@@ -210,7 +207,6 @@ fn a_lost_setting_is_seen() {
 /// the cap. Another target or another gain stops elsewhere.
 #[test]
 fn a_solve_stops_by_the_rule_and_the_target_it_states() {
-    fixed_rules();
     let ms = kinds();
     let mut seen = [false; 2];
     // (A record from before 2026-12-28 of two players for chips says the mean: it is solved again by it. New ones never do.)
@@ -247,7 +243,6 @@ fn a_solve_stops_by_the_rule_and_the_target_it_states() {
 /// on both sides of the comparisons above.
 #[test]
 fn the_list_says_what_was_drawn() {
-    fixed_rules();
     let all = kinds();
     for m in all.iter().chain(mixes::builtin()) {
         for n in 0..40 {
@@ -329,7 +324,6 @@ fn the_list_says_what_was_drawn() {
 /// A list of spots that names less than it needs, or another payoff than it is filed under, is refused in words.
 #[test]
 fn a_valuation_that_leaves_something_out_or_is_of_another_kind_is_refused() {
-    fixed_rules();
     let ms = kinds();
     let refused = |kind: &str, f: &dyn Fn(&mut Drawn)| {
         let m = ms.iter().find(|m| m.entry.name.ends_with(kind)).unwrap();

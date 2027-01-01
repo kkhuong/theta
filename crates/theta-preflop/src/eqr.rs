@@ -17,7 +17,7 @@
 //! Range values average the classes with weights reach x matchups (how many ways the class is dealt
 //! against the opponents' ranges), as the postflop ones do.
 
-use crate::betting::{BettingState, Compat, HandSetup};
+use crate::betting::{BettingState, HandSetup};
 use crate::hands::NUM_CLASSES;
 use crate::preflop;
 use crate::preflop3;
@@ -73,7 +73,7 @@ fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
             let (mut num, mut den) = (0.0, 0.0);
             for (v, &w) in villain.iter().enumerate() {
                 if w != 0.0 {
-                    let m = preflop::matchup(h, v, Compat::Fixed);
+                    let m = preflop::matchup(h, v);
                     num += w as f64 * (m.win + 0.5 * m.tie);
                     den += w as f64 * m.frequency();
                 }
@@ -86,7 +86,7 @@ fn against_one(villain: &Range) -> Vec<(Option<f64>, f64)> {
 /// The same against two ranges at once (exact three-way table): the first player's share of each
 /// outcome, as `rangetools::class_equity` adds them up.
 fn against_two(a: &Range, b: &Range) -> Result<Vec<(Option<f64>, f64)>, String> {
-    let table = preflop3::table(Compat::Fixed)?;
+    let table = preflop3::table()?;
     let first: Vec<usize> = (0..NUM_CLASSES).filter(|&y| a[y] > 0.0).collect();
     let second: Vec<usize> = (0..NUM_CLASSES).filter(|&z| b[z] > 0.0).collect();
     Ok((0..NUM_CLASSES)
@@ -233,9 +233,9 @@ mod tests {
 
     #[test]
     fn heads_up_eq_is_the_two_way_table() {
-        let villain = parse_range("AA-TT,AK,AQs", Compat::Fixed).unwrap();
+        let villain = parse_range("AA-TT,AK,AQs").unwrap();
         let mine = against_one(&villain);
-        let table = preflop::class_equities(&villain, Compat::Fixed);
+        let table = preflop::class_equities(&villain);
         for h in 0..NUM_CLASSES {
             match (mine[h].0, table[h]) {
                 (Some(a), Some(b)) => assert!((a - b).abs() < 1e-12, "{h}: {a} {b}"),
@@ -249,11 +249,11 @@ mod tests {
 
     #[test]
     fn three_way_eq_is_the_three_way_table() {
-        let (a, b) = (parse_range("22+,A2s+,KTs+,ATo+", Compat::Fixed).unwrap(), parse_range("TT+,AQ+", Compat::Fixed).unwrap());
+        let (a, b) = (parse_range("22+,A2s+,KTs+,ATo+").unwrap(), parse_range("TT+,AQ+").unwrap());
         let Ok(mine) = against_two(&a, &b) else { return }; // no three-way table in this build
         for name in ["AA", "72o", "T9s", "AKo"] {
             let h = class_index(name).unwrap();
-            let want = crate::rangetools::class_equity(h, &a, Some(&b), Compat::Fixed).unwrap().unwrap();
+            let want = crate::rangetools::class_equity(h, &a, Some(&b)).unwrap().unwrap();
             assert!((mine[h].0.unwrap() - want).abs() < 1e-9, "{name}: {:?} {want}", mine[h].0);
         }
     }

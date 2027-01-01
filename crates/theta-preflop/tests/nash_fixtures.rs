@@ -10,7 +10,6 @@
 mod common;
 
 use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
-use theta_preflop::compat::Compat;
 use theta_preflop::betting::{format_path, HandSetup};
 use theta_preflop::nash::{AlgorithmKind, EndKind, EquityModel, NodeKind, Solver};
 use theta_preflop::preflop3;
@@ -28,7 +27,7 @@ fn solver_for(input: &Value) -> Solver {
         solver.iterate(input["lockAfter"].as_u64().unwrap_or(0) as usize).unwrap();
         let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
         for lock in locks {
-            let range = theta_preflop::range::parse_range(lock["range"].as_str().unwrap(), Compat::Fixed).unwrap();
+            let range = theta_preflop::range::parse_range(lock["range"].as_str().unwrap()).unwrap();
             let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
             solver.lock(node, lock["action"].as_u64().unwrap() as usize, &target).unwrap();
@@ -46,7 +45,7 @@ fn check(name: &str) {
         .iter()
         .any(|n| matches!(n["type"].as_str(), Some("ShowdownEndNode3Way" | "ShowdownEndNode2WayPlusFolded" | "FoldedEndNode3Way")))
         || expected["input"]["eqmodel"]["id"] == "fgs";
-    if needs_table && preflop3::table(Compat::Fixed).is_err() {
+    if needs_table && preflop3::table().is_err() {
         eprintln!("{name}: 3wh.dat not available; skipping");
         return;
     }

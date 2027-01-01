@@ -14,10 +14,8 @@ Poker calculations ported from HoldemResources Calculator, as a server.
 
 Usage:
   theta-website mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
-  theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME].. [--compat fixed|hrc]
+  theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME]..
                                    HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
-                                   --compat hrc reproduces HRC's own bugs (as THETA_COMPAT=hrc does; README
-                                   \"Known bugs and differences\"); the default is the fixed behaviour.
                                    Every file the server reads or writes is in DIR (default ~/theta; --workspace
                                    is the old name): the file dialogs cannot leave it, requests naming a
                                    file elsewhere are refused, unsaved hands go to DIR/work and temporary
@@ -85,10 +83,6 @@ fn main() -> ExitCode {
         }
         ["http", options @ ..] => match http_options(options) {
             Some(options) => {
-                // Before anything asks for the mode.
-                if let Some(mode) = options.compat {
-                    theta_preflop::compat::set(mode);
-                }
                 if let Err(message) = confine(options.workspace, true) {
                     eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
                     return ExitCode::FAILURE;
@@ -98,7 +92,6 @@ fn main() -> ExitCode {
                     options.addr,
                     options.workspace,
                     options.allow_hosts,
-                    options.compat,
                 )
             }
             None => {
@@ -138,29 +131,19 @@ struct HttpOptions<'a> {
     addr: &'a str,
     workspace: Option<&'a str>,
     allow_hosts: Vec<String>,
-    compat: Option<theta_preflop::compat::Compat>,
 }
 
-/// `--addr ADDR`, `--root DIR` (or its old name `--workspace`), `--compat fixed|hrc` and any number of `--allow-host NAME`,
-/// in any order.
+/// `--addr ADDR`, `--root DIR` (or its old name `--workspace`) and any number of `--allow-host NAME`, in any order.
 fn http_options<'a>(mut options: &[&'a str]) -> Option<HttpOptions<'a>> {
     let mut parsed = HttpOptions {
         addr: DEFAULT_ADDR,
         workspace: None,
         allow_hosts: Vec::new(),
-        compat: None,
     };
     while let [name, value, rest @ ..] = options {
         match *name {
             "--addr" => parsed.addr = value,
             "--root" | "--workspace" => parsed.workspace = Some(*value),
-            "--compat" => {
-                parsed.compat = Some(match value.to_ascii_lowercase().as_str() {
-                    "hrc" => theta_preflop::compat::Compat::Hrc,
-                    "fixed" => theta_preflop::compat::Compat::Fixed,
-                    _ => return None,
-                })
-            }
             "--allow-host" => {
                 // A name that cannot be a host would silently allow nothing.
                 theta_server::http::host_name(value)?;
@@ -197,7 +180,6 @@ fn http(
     addr: &str,
     workspace: Option<&str>,
     allow_hosts: Vec<String>,
-    compat: Option<theta_preflop::compat::Compat>,
 ) -> Result<(), String> {
     // Asked for now: once an update has replaced the file, its path can no longer be asked for.
     let exe = theta_server::update::own_exe();
@@ -228,10 +210,6 @@ fn http(
         }
         for host in &allow_hosts {
             args.extend(["--allow-host".into(), host.into()]);
-        }
-        // The restarted server keeps the mode it was given (THETA_COMPAT is inherited anyway).
-        if compat.is_some() {
-            args.extend(["--compat".into(), theta_preflop::compat::name().into()]);
         }
         theta_server::update::configure(Box::new(move || {
             theta_server::update::reexec(&exe, &args, &[])
@@ -282,15 +260,5 @@ mod tests {
         assert!(http_options(&["--allow-host", "not a host"]).is_none());
         assert!(http_options(&["--allow-host"]).is_none());
         assert!(http_options(&["--port", "1"]).is_none());
-        assert_eq!(
-            http_options(&["--compat", "HRC"]).unwrap().compat,
-            Some(theta_preflop::compat::Compat::Hrc)
-        );
-        assert_eq!(
-            http_options(&["--compat", "fixed"]).unwrap().compat,
-            Some(theta_preflop::compat::Compat::Fixed)
-        );
-        assert_eq!(http_options(&[]).unwrap().compat, None);
-        assert!(http_options(&["--compat", "java"]).is_none());
     }
 }

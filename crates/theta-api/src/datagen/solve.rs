@@ -77,7 +77,6 @@ pub struct Decision {
 /// The settings the solved game says it has (`run` says what was asked for).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SolvedWith {
-    pub rules: String,
     pub algorithm: String,
     pub averaging: u32,
     pub storage: String,
@@ -153,7 +152,6 @@ fn outputs_of(v: &View, f: &FlopFull, seconds: f64) -> Result<Outputs, String> {
         players,
         decisions,
         solved_with: SolvedWith {
-            rules: theta_runtime::compat::name().into(),
             // The averaging weight has a field of its own.
             algorithm: if ["dcfr-g3", "dcfr-g4", "dcfrg3", "dcfrg4"].contains(&w.algorithm.as_str()) { "dcfr".into() } else { w.algorithm.clone() },
             averaging: w.averaging,
@@ -190,7 +188,6 @@ pub fn not_as_asked(s: &Spot, v: &View, got: &SolvedWith, device: &str) -> Optio
     let r = &s.run;
     let gpu = device == "gpu";
     let same = [
-        ("rules (THETA_COMPAT changes them)", s.inputs.rules(), got.rules.as_str()),
         ("algorithm", &r.algorithm, &got.algorithm),
         ("bunching", &v.bunching, &got.bunching),
         ("storage", if gpu { &got.storage } else { &r.storage }, &got.storage),

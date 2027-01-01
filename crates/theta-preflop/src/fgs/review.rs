@@ -25,7 +25,6 @@
 
 use super::{round_half_up, ranking, Calculator, PairTable, ThresholdSolver, TripleTable, N};
 use crate::betting::{ActionKind, HandSetup};
-use theta_runtime::compat::Compat;
 use crate::hands::class_weight;
 use crate::nash::{icm_value, Bounty};
 use crate::{preflop, preflop3};
@@ -468,7 +467,7 @@ fn class_vs_range(class: usize, range: &[f64; N]) -> [f64; 3] {
     let mut out = [0.0; 3];
     for (other, &weight) in range.iter().enumerate() {
         if weight > 0.0 {
-            let m = preflop::matchup(class, other, Compat::Fixed);
+            let m = preflop::matchup(class, other);
             out[0] += weight * m.tie;
             out[1] += weight * m.win;
             out[2] += weight * m.lose;
@@ -556,7 +555,7 @@ impl<'a> Refined<'a> {
                     .collect()
             })
             .collect();
-        Ok(Refined { n, table: preflop3::table(Compat::Fixed)?, push, call, over })
+        Ok(Refined { n, table: preflop3::table()?, push, call, over })
     }
 
     /// EV of `player` when the action is on `seat` with nobody in (`qJ.a(int,int)`).

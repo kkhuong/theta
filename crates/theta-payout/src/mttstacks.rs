@@ -310,8 +310,6 @@ pub struct GeneratorSettings {
     pub shape: Option<f64>,
     /// "Randomize".
     pub randomize: bool,
-    /// Unread; callers still name it.
-    pub compat: crate::Compat,
 }
 
 /// The largest shape of the distribution, typed or estimated.
@@ -347,7 +345,7 @@ impl Generator {
     /// (`jE.setVisible`); the dialog then derives the number of players
     /// (`hS`'s constructor), and so does typing a total (`hS.a(int, Object)`).
     pub fn new(active: &[i64], typed: &GeneratorSettings) -> Result<Self, String> {
-        let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize, compat: _ } = *typed;
+        let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize } = *typed;
         let n = active.len() as i64;
         if n == 0 {
             return Err("the active table has no stacks".into());

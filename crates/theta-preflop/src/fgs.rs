@@ -21,7 +21,6 @@
 //! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
 use crate::betting::{all_in_state, end_states_of, BettingState, EndState, HandSetup};
-use theta_runtime::compat::Compat;
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::nash::{add_bounty_pool, icm_value, settle_finish, settle_hand, settle_start, Bounty};
 use crate::{jmath, preflop, preflop3};
@@ -89,7 +88,7 @@ impl PairTable {
             cumulative[a] = (class_weight(class) / 1326.0f32) as f64 + if a > 0 { cumulative[a - 1] } else { 0.0 };
             let mut run = [0.0f64; 3];
             for b in 0..N {
-                let m = preflop::matchup(class, order[b], Compat::Fixed);
+                let m = preflop::matchup(class, order[b]);
                 for (k, r) in [m.tie, m.win, m.lose].into_iter().enumerate() {
                     run[k] += r;
                 }
@@ -267,7 +266,7 @@ impl TripleTable {
             &TRIPLE_TABLE_VERSION.to_le_bytes(),
         ]);
         let data = crate::native::mapped::cached("fgs3-theta", key, Self::index(N, 0, 0), || {
-            let results = preflop3::table(Compat::Fixed)?;
+            let results = preflop3::table()?;
             match TripleTable::build(results).data.into_heap() {
                 Some(v) => Ok(v),
                 None => Err("the range table was not built in the heap".into()),
@@ -1936,7 +1935,7 @@ mod tests {
     /// built here, bit for bit.
     #[test]
     fn cached_triple_table_is_bit_identical() {
-        let Ok(results) = preflop3::table(Compat::Fixed) else {
+        let Ok(results) = preflop3::table() else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };

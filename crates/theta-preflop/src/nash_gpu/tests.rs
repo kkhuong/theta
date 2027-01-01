@@ -5,7 +5,6 @@
 use super::*;
 use crate::betting::{AnteType, HandSetup};
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
-use theta_runtime::compat::Compat;
 
 /// A push/fold fictitious-play class without bunching (the tests' plain class).
 fn pf_class(players: usize, bytes: usize, icm: bool) -> Class {
@@ -20,7 +19,7 @@ fn pf_class(players: usize, bytes: usize, icm: bool) -> Class {
 }
 
 fn table() -> &'static preflop3::Table {
-    preflop3::table(Compat::Fixed).expect("the three-way table is built into the program")
+    preflop3::table().expect("the three-way table is built into the program")
 }
 
 /// A deterministic generator for test inputs.
@@ -317,20 +316,20 @@ fn refusals_and_gpu_only() {
         "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
     );
     assert!(!matches!(
-        decide(theta_runtime::device::Wanted::Both, &c, Compat::Fixed, true, None)
+        decide(theta_runtime::device::Wanted::Both, &c, true, None)
             .unwrap()
             .choice,
         theta_runtime::device::Choice::Both(_)
     ));
     match ready() {
         Ok(()) => assert_eq!(
-            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap()
                 .choice,
             theta_runtime::device::Choice::Gpu
         ),
         Err(why) => assert!(
-            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap_err()
                 .contains(&why)
         ),
@@ -377,7 +376,7 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
                 "{asked:?}: {d:?}"
             );
             // As this build decides.
-            let d = decide(asked, &c, Compat::Fixed, true, why.clone()).unwrap();
+            let d = decide(asked, &c, true, why.clone()).unwrap();
             assert_eq!(d.choice, Choice::Cpu, "{asked:?}");
         }
         // Without the refusal the tuning file's pick stands: the refusal is what keeps the CPU.
@@ -389,7 +388,7 @@ fn bunched_ends_with_three_way_updates_are_refused_by_the_decision() {
         err.starts_with(DEVICE_REFUSED) && err.contains("bunching"),
         "{err}"
     );
-    assert!(decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, why).is_err());
+    assert!(decide(theta_runtime::device::Wanted::GpuOnly, &c, true, why).is_err());
     // A caller that skipped the decision is refused too.
     assert!(s.use_gpu(false).unwrap_err().starts_with(DEVICE_REFUSED));
     assert!(s.gpu().is_none());
@@ -417,13 +416,13 @@ fn bunching_is_no_refusal() {
     );
     match ready() {
         Ok(()) => assert_eq!(
-            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap()
                 .choice,
             Choice::Gpu
         ),
         Err(why) => assert!(
-            decide(theta_runtime::device::Wanted::GpuOnly, &c, Compat::Fixed, true, None)
+            decide(theta_runtime::device::Wanted::GpuOnly, &c, true, None)
                 .unwrap_err()
                 .contains(&why)
         ),
@@ -520,7 +519,7 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
     );
     let table = serde_json::json!({ fp_raise.key(): "gpu", cfr_raise.key(): "gpu" });
     theta_runtime::tuning::with_override("device", table, || {
-        let d = decide(theta_runtime::device::Wanted::Auto, &fp_raise, Compat::Fixed, false, None).unwrap();
+        let d = decide(theta_runtime::device::Wanted::Auto, &fp_raise, false, None).unwrap();
         assert_eq!(d.choice, Choice::Cpu, "{d:?}");
         // Without the kernel the GPU is refused first (no note in a build without it); with it, the reason is ours.
         if ready().is_ok() {
@@ -529,13 +528,13 @@ fn auto_keeps_inexact_classes_on_the_cpu() {
                 "{d:?}"
             );
             assert_eq!(
-                decide(theta_runtime::device::Wanted::Auto, &cfr_raise, Compat::Fixed, true, None)
+                decide(theta_runtime::device::Wanted::Auto, &cfr_raise, true, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu
             );
             assert_eq!(
-                decide(theta_runtime::device::Wanted::Gpu, &fp_raise, Compat::Fixed, false, None)
+                decide(theta_runtime::device::Wanted::Gpu, &fp_raise, false, None)
                     .unwrap()
                     .choice,
                 Choice::Gpu

@@ -125,7 +125,7 @@ fn a_reset_and_a_file_do_not_bring_a_seed_back() {
     let first = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
     for node in &mut mc.nodes {
         if let NodeKind::Decision(d) = &mut node.kind {
-            d.reset(true, theta_preflop::compat::Compat::Fixed);
+            d.reset(true);
         }
     }
     let after = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));

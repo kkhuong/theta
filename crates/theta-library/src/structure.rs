@@ -178,6 +178,17 @@ impl TournamentStructure {
         self.raw_name.as_deref().map(shown_name)
     }
 
+    /// The structure as a library files it (HRC's copy constructor): stored under the name it is shown by.
+    pub fn filed(&self) -> Result<Self, String> {
+        let name = self
+            .name()
+            .ok_or("a structure without a name cannot be copied (HRC fails there)")?;
+        Ok(TournamentStructure {
+            raw_name: Some(name),
+            ..self.clone()
+        })
+    }
+
     pub fn set_name(&mut self, name: &str) {
         self.raw_name = Some(sanitize_name(name));
     }

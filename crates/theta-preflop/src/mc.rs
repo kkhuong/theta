@@ -26,7 +26,7 @@
 //! the strategy reported for a node is the weighted average of the
 //! strategies played there.
 
-use crate::betting::{end_state, format_path, Action, ActionKind, Compat, HandSetup, Position};
+use crate::betting::{end_state, format_path, Action, ActionKind, HandSetup, Position};
 use crate::eval::evaluate;
 use crate::hands::{combos, NUM_CLASSES};
 use crate::nash::{children, settle, EndSet, EquityModel, Valuation};
@@ -87,7 +87,7 @@ pub mod bunching {
             let child = line.get(i + 1).map_or(node, |&(next, _)| next);
             steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
         }
-        Ok(Bunching::from_line(solver.setup.players(), steps, crate::betting::Compat::Fixed))
+        Ok(Bunching::from_line(solver.setup.players(), steps))
     }
 }
 mod convergence;
@@ -1061,7 +1061,7 @@ impl Decision {
     /// its strategy until new deals come in, others are cleared. Actions
     /// locked to ranges and a frequency lock exclude each other: setting
     /// one removes the other.
-    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64], _compat: Compat) -> Result<(), String> {
+    pub fn set_targets(&mut self, wanted: &[Option<f64>], edge: &[f64]) -> Result<(), String> {
         let n = self.children.len();
         if wanted.len() != n || edge.len() != n {
             return Err(format!("the node has {n} actions"));
@@ -1098,7 +1098,7 @@ impl Decision {
             let (wanted, edge): (Vec<f64>, Vec<f64>) = (wanted.iter().map(single).collect(), edge.iter().map(single).collect());
             store.target = Some(Target::new(&wanted, &edge, origin.code()));
             self.store = store;
-            self.reset(true, Compat::Fixed);
+            self.reset(true);
         } else {
             store.target = Some(Target::new(&wanted, edge, origin.code()));
             self.store = store;
@@ -1161,7 +1161,7 @@ impl Decision {
     /// "reset"): the strategy sums, and with `regrets` the regrets and the
     /// update count too. HRC scales them to almost nothing instead of
     /// clearing them, so the strategy shown stays the same until new deals come in.
-    pub fn reset(&mut self, regrets: bool, _compat: Compat) {
+    pub fn reset(&mut self, regrets: bool) {
         let (n, kind) = (self.children.len(), self.store.kind);
         const TINY: f64 = 1.0e-20;
         let shrink = |range: std::ops::Range<usize>| {
@@ -2654,7 +2654,7 @@ mod tests {
                 let n = d.children.len();
                 let mut wanted = vec![None; n];
                 wanted[0] = Some(0.4);
-                d.set_targets(&wanted, &vec![0.0; n], Compat::Fixed).unwrap();
+                d.set_targets(&wanted, &vec![0.0; n]).unwrap();
             }
             mc.run(15_000);
             mc.run(5_000);

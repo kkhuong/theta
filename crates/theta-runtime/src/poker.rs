@@ -14,7 +14,12 @@ pub fn in_a_fingerprint() -> Vec<u8> {
 
 /// Refuses the list `v` of another game, by its name, before anything else of its file is read: it may be built from what this Theta has no name for. A
 /// field that is missing or no text is left to the list's reader, who names it; the other one is enough to know another game by.
+/// So is a list that names its `rules`: HRC's own, with its bugs, were a second set, and every list said which.
 pub fn solved(v: &Value) -> Result<(), String> {
+    if let Some(rules) = v.get("rules") {
+        let by = if rules == "hrc" { "It was solved by HRC's own rules, its bugs included, which Theta no longer plays by" } else { "It is from an earlier Theta, whose files named their rules" };
+        return Err(said::file_version(Some(false)).text(format!("{by}: solve it again")));
+    }
     let (game, betting) = (v["poker_game"].as_str().unwrap_or(GAME), v["betting"].as_str().unwrap_or(BETTING));
     if (game, betting) == (GAME, BETTING) {
         return Ok(());
@@ -51,6 +56,10 @@ mod tests {
             let e = says(game, betting);
             assert!(e.starts_with(&format!("This Theta does not solve {name}. ")) && !e.contains("damaged"), "{e}");
             assert!(crate::fault::of(&e).unwrap().plain.contains("newer"));
+        }
+        for (rules, says) in [("hrc", "HRC's own rules"), ("fixed", "an earlier Theta")] {
+            let e = solved(&json!({"poker_game": GAME, "betting": BETTING, "rules": rules})).unwrap_err();
+            assert!(e.contains(says) && e.contains("solve it again") && crate::fault::of(&e).unwrap().plain.contains("older version"), "{e}");
         }
         // One of the two is enough.
         assert!(solved(&json!({"poker_game": "badugi"})).unwrap_err().contains("does not solve badugi. ") && solved(&json!({"betting": "limit"})).unwrap_err().contains("limit hold'em. "));

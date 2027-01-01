@@ -6,7 +6,6 @@
 //!   progress function of the operation running on a thread;
 //! - [`registry`]: the resource manager, every in-memory registry with its limits (memory budget, LRU,
 //!   idle expiry);
-//! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`amount`]: chips counted in whole millionths, for every tree;
 //! - [`cache`]: theta's cache directory;
@@ -28,7 +27,6 @@
 pub mod answers;
 pub mod amount;
 pub mod cache;
-pub mod compat;
 #[cfg(feature = "cubecl")]
 pub mod cubecl_device;
 #[cfg(feature = "cubecl")]

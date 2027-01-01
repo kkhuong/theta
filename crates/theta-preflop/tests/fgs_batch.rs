@@ -2,7 +2,6 @@
 //! `theta_preflop::fgs::FgsMode`) against the classic one (`THETA_FGS=classic`): the equities of
 //! every end of the tree and the solved strategies must agree to the last bit.
 
-use theta_preflop::compat::Compat;
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::fgs::{self, FgsMode, NextLevel};
 use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
@@ -28,7 +27,7 @@ fn solve(setup: &HandSetup, model: &EquityModel, mode: FgsMode) -> (Vec<u64>, Ve
 }
 
 fn same(name: &str, setup: HandSetup, model: EquityModel) {
-    if theta_preflop::preflop3::table(Compat::Fixed).is_err() {
+    if theta_preflop::preflop3::table().is_err() {
         eprintln!("3wh.dat not available; skipping");
         return;
     }
@@ -96,7 +95,7 @@ fn eight_and_nine_players() {
 /// The start equity (the value of the stacks one hand on) is the same too.
 #[test]
 fn start_value() {
-    if theta_preflop::preflop3::table(Compat::Fixed).is_err() {
+    if theta_preflop::preflop3::table().is_err() {
         return;
     }
     let setup = table(&[12.0, 7.5, 20.0, 9.0, 15.0]);

@@ -10,7 +10,6 @@
 //! single class (weighted mean absolute), as `leafnet_icm_eval` reports them.
 
 use std::io::BufRead;
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::realize::leafnet::{shipped_icm, tournament_features, LeafNet};
 use theta_preflop::realize::{EndCurve, Spot};
@@ -43,9 +42,9 @@ fn main() {
             let icm_f = f64s(&v["icm_features"]);
             let preds = [
                 vec![vec![0.0; NUM_CLASSES]; 2],
-                icm_net.predict_icm(&spot, [icm_f[0], icm_f[1]], Compat::Fixed).delta,
-                tour.predict_tour(&spot, feats(&fgs), Compat::Fixed).delta,
-                tour.predict_tour(&spot, feats(&icm), Compat::Fixed).delta,
+                icm_net.predict_icm(&spot, [icm_f[0], icm_f[1]]).delta,
+                tour.predict_tour(&spot, feats(&fgs)).delta,
+                tour.predict_tour(&spot, feats(&icm)).delta,
                 (0..2).map(|i| f64s(&v["chip_mapped"][i])).collect(),
             ];
             for i in 0..2 {

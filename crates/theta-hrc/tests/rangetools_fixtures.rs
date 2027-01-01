@@ -6,7 +6,6 @@
 //! classes (`ToolsHarness.java`).
 
 use serde_json::Value;
-use theta_preflop::compat::Compat;
 use theta_preflop::rangetools::{self, RankedFiller};
 
 fn floats(v: &Value) -> [f32; 169] {
@@ -40,7 +39,7 @@ fn same(ours: &[f64], theirs: &[f64], what: &str, line: usize) {
 #[test]
 fn hrc_fixtures() {
     let text = include_str!("data/rangetools.jsonl");
-    let three_way = theta_preflop::preflop3::table(Compat::Fixed).is_ok();
+    let three_way = theta_preflop::preflop3::table().is_ok();
     if !three_way {
         eprintln!("3wh.dat not available; skipping the three-way cases");
     }
@@ -60,8 +59,8 @@ fn hrc_fixtures() {
                     continue;
                 }
                 let outcomes = match ranges.len() {
-                    2 => rangetools::two_way(&ranges[0], &ranges[1], Compat::Fixed).to_vec(),
-                    _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2], Compat::Fixed)
+                    2 => rangetools::two_way(&ranges[0], &ranges[1]).to_vec(),
+                    _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2])
                         .unwrap()
                         .to_vec(),
                 };
@@ -80,7 +79,6 @@ fn hrc_fixtures() {
                                 c.as_u64().unwrap() as usize,
                                 &ranges[1],
                                 ranges.get(2),
-                                Compat::Fixed,
                             )
                             .unwrap()
                             .unwrap_or(f64::NAN)
@@ -106,7 +104,7 @@ fn hrc_fixtures() {
                     floats(&hrc["slide"]),
                     "slider, line {line}"
                 );
-                match filler.top(share, Compat::Fixed) {
+                match filler.top(share) {
                     Some(top) => assert_eq!(top, floats(&hrc["top"]), "percent field, line {line}"),
                     None => assert_eq!(hrc["top"], "ERR", "line {line}"),
                 }

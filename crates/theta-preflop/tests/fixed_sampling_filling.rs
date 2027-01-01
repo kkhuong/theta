@@ -5,7 +5,6 @@
 //!   to those classes, but tests `Math.abs(..) < 0`, never true, so the class at the boundary
 //!   gets a weight of float noise (around 1e-7, or a hair below 1).
 
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::class_weight;
 use theta_preflop::mc::{sample_weighted, Rng};
 use theta_preflop::rangetools::RankedFiller;
@@ -31,12 +30,12 @@ fn sampler_and_percent_field() {
 
     assert_eq!(sample_weighted(&weights, &mut zero_first()), Some(1));
     for share in &shares {
-        let new = filler.top(*share, Compat::Fixed).unwrap();
+        let new = filler.top(*share).unwrap();
         assert!(!noisy(&new), "{share}: {new:?}");
         let combos: f32 = (0..169).map(|c| new[c] * class_weight(c)).sum();
         assert!((combos - share * 1326.0).abs() < 1e-3, "{share}: {combos}");
     }
     // A share that is not a whole number of classes still gets its fraction.
-    let part = filler.top(7.0 / 1326.0, Compat::Fixed).unwrap();
+    let part = filler.top(7.0 / 1326.0).unwrap();
     assert!(noisy(&part));
 }

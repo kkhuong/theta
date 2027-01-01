@@ -12,7 +12,7 @@
 
 use super::ranges::GuideTable;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
-use crate::betting::{Action, ActionKind, Compat, Position};
+use crate::betting::{Action, ActionKind, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
@@ -152,7 +152,7 @@ pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
 /// A reach range (HRC's `lq`) without the hands that the board at a
 /// decision on `street` blocks. A preflop decision, or a board shorter than the street,
 /// leaves it as it is.
-pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet], _compat: Compat) -> Vec<f64> {
+pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet]) -> Vec<f64> {
     match boards.get(street) {
         Some(&board) if street > 0 => super::mask_range(&range, board),
         _ => range,
@@ -651,7 +651,7 @@ impl McSolver {
             // it has not changed), the inserted one has neither.
             let wanted: Vec<Option<f64>> = origin.iter().map(|was| was.and_then(|o| targets[o].0)).collect();
             let edge: Vec<f64> = origin.iter().map(|was| was.map_or(0.0, |o| targets[o].1)).collect();
-            d.set_targets(&wanted, &edge, Compat::Fixed)?;
+            d.set_targets(&wanted, &edge)?;
         }
         link(&mut self.nodes, node, children);
         Ok(added)
@@ -682,7 +682,7 @@ impl McSolver {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
         let street = self.nodes[node].decision().ok_or("not a decision")?.street;
-        Ok(remove_known_board(range, street, boards, Compat::Fixed))
+        Ok(remove_known_board(range, street, boards))
     }
 
     fn reach_combos_on(

@@ -122,7 +122,7 @@ fn new_category_after_a_structure_goes_at_the_end() {
                    "structures":[{"name":"S","prizes":{"1":100.0}}]}],"structures":[]}"#;
     let mut lib = parse_structures(text).unwrap();
     assert_eq!(
-        new_folder(&mut lib, Some(&a("0#0")), "New Category", true).unwrap(),
+        new_folder(&mut lib, Some(&a("0#0")), "New Category").unwrap(),
         a("0.1")
     );
     assert_eq!(structure_names(&lib), "[|A[S|old[|],New Category[|]]]");

@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use theta_hrc::HrcSave;
-use theta_preflop::betting::{Compat, HandSetup};
+use theta_preflop::betting::{HandSetup};
 use theta_preflop::nash::{EquityModel, Valuation};
 use theta_preflop::mc::{live::read_back, ClassBuckets, McSolver, NodeKind, Rng, Sampling};
 use theta_runtime::stored::mangled;
@@ -192,7 +192,7 @@ fn the_way_fgs_values_are_worked_out_has_a_number() {
     }
     // By the fixed rules, with a player all-in from the ante or from the small blind: HRC's have no rule of their own for them.
     for stacks in [vec![90_000, 1_000, 70_000, 80_000], vec![90_000, 70_000, 4_000, 80_000]] {
-        let setup = HandSetup::new(stacks, 10_000, 5_000, 1_250).with_compat(Compat::Fixed);
+        let setup = HandSetup::new(stacks, 10_000, 5_000, 1_250);
         let model = EquityModel::Fgs { payouts: vec![50.0, 30.0, 20.0], bounty: None, depth: 1, depth_3way: 1, next_level: None };
         found.push(Valuation::new(model, &setup).unwrap().start(&setup).unwrap());
     }

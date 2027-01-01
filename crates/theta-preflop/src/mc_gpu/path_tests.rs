@@ -512,7 +512,7 @@ fn a_reset_and_a_file_do_not_bring_a_launchs_key_back() {
         if step == 0 {
             for node in &mut s.nodes {
                 if let crate::mc::NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(true, theta_runtime::compat::Compat::Fixed);
+                    d.reset(true);
                 }
             }
         } else {

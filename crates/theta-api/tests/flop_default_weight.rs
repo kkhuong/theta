@@ -1,17 +1,13 @@
 //! What a 2-way flop solve runs when the call names no averaging weight: t^4 (`dcfr-g4`) with one pot or more behind, t^2
 //! (`dcfr`) with less (`CfrVariant::automatic`; results/averaging_flop_check_2026-12-24), on every path that solves flops:
 //! solve, report, nodelock, trusted read, save, head start, cache, bunching (patterns, bet sizing and My Hands: golden_api, whose
-//! answers name it). theta's own mode, as users get it (`cargo test` sets HRC mode, which keeps t^2: flop_default_weight_hrc.rs). No ante: every spot starts postflop (the pot
+//! answers name it). No ante: every spot starts postflop (the pot
 //! is dead money at the root).
 
 use serde_json::{json, Value};
 
 const OOP: &str = "KK,77,QJs,A5s,98s";
 const IP: &str = "AA,AKs,KQs,T9s";
-
-fn fixed() {
-    theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
-}
 
 mod cfr_inside;
 
@@ -30,7 +26,6 @@ fn with(mut a: Value, more: Value) -> Value {
 
 /// A small flop, pot 100 (no river bets: two runouts of cards make even this 1,000 rivers).
 fn spot(stack: f64, more: Value) -> Value {
-    fixed();
     with(
         json!({"board": "Ks7d2c", "pot": 100, "ante": 0, "stack": stack, "oop_range": OOP, "ip_range": IP,
             "bets": {"flop": {"bet": "50"}, "turn": {"bet": "66"}, "river": {"bet": ""}}, "cap": 1,
@@ -164,7 +159,6 @@ fn fast_mode_and_exact_after_it() {
 #[test]
 fn chosen_sizes_name_the_weight() {
     for (stack, want) in [(99.0, "dcfr"), (100.0, "dcfr-g4")] {
-        fixed();
         let s = json!({"board": "Ks7d2c", "pot": 100, "ante": 0, "stack": stack, "oop_range": "KK,QJs", "ip_range": "AA,KQs", "device": "cpu", "threads": 2,
             "bets": {"turn": {"bet": "66", "raise": ""}, "river": {"bet": "", "raise": ""}}, "cap": 1, "accuracy": 5, "max_iterations": 20});
         let r = call("postflop_auto_sizing", json!({"spot": s, "bets": "33,75", "raises": "a", "allin": "choose", "max_bets": 1, "max_raises": 1, "rounds": 1, "choose_raises": false}));
@@ -174,7 +168,6 @@ fn chosen_sizes_name_the_weight() {
 
 #[test]
 fn a_report_follows_the_spots_depth() {
-    fixed();
     let report = |stack: f64| {
         let mut s = spot(stack, json!({}));
         for k in ["board", "threads", "device", "cache", "check_every"] {
@@ -197,7 +190,6 @@ fn a_report_follows_the_spots_depth() {
 /// (its file names no weight), which the answers then name.
 #[test]
 fn a_saved_flop_goes_on_with_its_weight() {
-    fixed();
     let dir = theta_runtime::tempdir::TempDir::new("flop-weight");
     let lock = |h: &str| call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "accuracy": 0, "max_iterations": 15}));
     for (name, want) in [("auto", "dcfr-g4"), ("dcfr", "dcfr")] {
@@ -235,7 +227,6 @@ fn a_saved_flop_goes_on_with_its_weight() {
 /// answer names no weight that was not recorded, and saving it again does not make one up.
 #[test]
 fn a_cfr_without_a_note_is_solved_with_the_default() {
-    fixed();
     let dir = theta_runtime::tempdir::TempDir::new("cfr-note");
     let turn = json!({"board": "Ks7d2c5h"});
     let river = json!({"board": "Ks7d2c5h9s", "bets": {"river": {"bet": "75"}}});
@@ -292,7 +283,6 @@ fn a_cfr_without_a_note_is_solved_with_the_default() {
 /// opened spot names what its settings name.
 #[test]
 fn a_cfr_of_another_variant_notes_no_weight() {
-    fixed();
     let dir = theta_runtime::tempdir::TempDir::new("cfr-other");
     for (k, more) in [
         json!({"cfr_variant": "pcfr+"}),
@@ -410,7 +400,6 @@ fn a_trusted_read_agrees_with_t2() {
 /// The cache: an answer another build stored is never given for the default, and a hit says which weight it holds.
 #[test]
 fn a_cached_t2_answer_is_not_the_new_default() {
-    fixed();
     let dir = theta_runtime::tempdir::TempDir::new("flop-weight-cache");
     let cache = |build: &str| theta_api::cache::Cache { dir: dir.to_path_buf(), limit_bytes: 1 << 30, version: "1".into(), build: build.into() };
     let mut auto = spot(150.0, json!({}));
@@ -453,7 +442,6 @@ fn compared_at(stack: f64) -> (u32, f64, f64) {
 /// where a t^2 one does, on both sides of the line, and agrees with the CPU.
 #[test]
 fn the_gpu_follows_the_same_rule() {
-    fixed();
     if !theta_study::spots::gpu_ready() {
         assert!(!theta_runtime::environment::GPU_TEST.on(), "THETA_GPU_TEST=1 and no GPU");
         eprintln!("skipped: no GPU in this build or machine");

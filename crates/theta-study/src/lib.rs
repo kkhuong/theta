@@ -54,7 +54,6 @@ pub mod spike_guard;
 /// The settled-root check's argument and JSON (theta-postflop `settle`).
 pub mod settle;
 pub mod review;
-pub mod rules;
 pub mod turn_cards;
 pub mod why;
 pub mod worst_gain;

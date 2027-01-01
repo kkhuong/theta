@@ -9,7 +9,6 @@ fn call(op: &str, args: &Value) -> Value {
 }
 
 fn try_call(op: &str, args: &Value) -> Result<Value, String> {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut args = args.clone();
     if ["nash", "postflop_solve", "postflop_solve_multiway"].contains(&op) {
         args["cache"] = json!(false);

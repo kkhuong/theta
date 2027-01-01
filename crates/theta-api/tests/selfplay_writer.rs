@@ -1,9 +1,8 @@
-//! "Create hand histories" with HRC's writer bugs fixed (`compat::Fixed`): hands played from
+//! "Create hand histories": hands played from
 //! saved calculations are read back with the port's own PokerStars reader, and the books must
 //! balance: what every player put in adds up to the pot, the pots of the showdown are the
 //! pots of the summary, and what is collected is the pot less the rake.
 
-use theta_preflop::compat::{self, Compat};
 use theta_history::{self as history, Event};
 use serde_json::json;
 use std::collections::HashMap;
@@ -93,7 +92,6 @@ fn check_books(hand_text: &str) {
 
 #[test]
 fn written_hands_read_back_and_balance() {
-    compat::set(Compat::Fixed);
     for (name, format) in [("selfplay_3way_pko", "tournament"), ("selfplay_hu_raked_postflop", "cash"), ("mc_hu_simple_tree", "tournament")] {
         let out = theta_api::call(
             "hand_histories",

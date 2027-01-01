@@ -14,7 +14,6 @@
 //! precision. Results are equal to HRC's bit for bit.
 
 
-use crate::betting::Compat;
 use crate::hands::NUM_CLASSES;
 use crate::preflop;
 use crate::preflop3;
@@ -58,14 +57,14 @@ fn normalise(out: &mut [f64]) {
 /// How often each outcome of [`OUTCOMES_2`] occurs when the two ranges are
 /// all-in before the flop, with card removal (`pk.a(float[], float[])`).
 /// All NaN if no hand of one range can be dealt against the other.
-pub fn two_way(a: &Range, b: &Range, _compat: Compat) -> [f64; 3] {
+pub fn two_way(a: &Range, b: &Range) -> [f64; 3] {
     let mut out = [0.0f64; 3];
     let (first, second) = (played(a), played(b));
     for &x in &first {
         for &y in &second {
             let weight = (a[x] * b[y]) as f64;
             if weight != 0.0 {
-                let m = preflop::matchup(x, y, Compat::Fixed);
+                let m = preflop::matchup(x, y);
                 out[0] += weight * m.tie;
                 out[1] += weight * m.win;
                 out[2] += weight * m.lose;
@@ -78,8 +77,8 @@ pub fn two_way(a: &Range, b: &Range, _compat: Compat) -> [f64; 3] {
 
 /// The same for three ranges and [`OUTCOMES_3`] (`pk.a(float[], float[], float[])`).
 /// Needs the three-way table (`3wh.dat`).
-pub fn three_way(a: &Range, b: &Range, c: &Range, _compat: Compat) -> Result<[f64; 13], String> {
-    let table = preflop3::table(Compat::Fixed)?;
+pub fn three_way(a: &Range, b: &Range, c: &Range) -> Result<[f64; 13], String> {
+    let table = preflop3::table()?;
     let mut out = [0.0f64; 13];
     let (first, second, third) = (played(a), played(b), played(c));
     for &x in &first {
@@ -116,12 +115,12 @@ pub fn equities(outcomes: &[f64]) -> Vec<f64> {
 /// Equity of one hand class against one or two ranges, as HRC's "H/C
 /// Distribution" view computes it (`dp`): the class alone as a range.
 /// `None` where the class cannot be dealt against the ranges.
-pub fn class_equity(class: usize, first: &Range, second: Option<&Range>, compat: Compat) -> Result<Option<f64>, String> {
+pub fn class_equity(class: usize, first: &Range, second: Option<&Range>) -> Result<Option<f64>, String> {
     let mut alone = [0.0f32; NUM_CLASSES];
     alone[class] = 1.0;
     let (outcomes, shares): (Vec<f64>, &[f32]) = match second {
-        None => (two_way(&alone, first, compat).to_vec(), &EQUITY_2[0]),
-        Some(second) => (three_way(&alone, first, second, compat)?.to_vec(), &EQUITY_3[0]),
+        None => (two_way(&alone, first).to_vec(), &EQUITY_2[0]),
+        Some(second) => (three_way(&alone, first, second)?.to_vec(), &EQUITY_3[0]),
     };
     let (mut equity, mut total) = (0.0, 0.0);
     for (o, share) in outcomes.iter().zip(shares) {
@@ -141,33 +140,33 @@ mod tests {
 
     #[test]
     fn two_ranges() {
-        let (aa, kk) = (parse_range("AA", Compat::Fixed).unwrap(), parse_range("KK", Compat::Fixed).unwrap());
-        let o = two_way(&aa, &kk, Compat::Fixed);
+        let (aa, kk) = (parse_range("AA").unwrap(), parse_range("KK").unwrap());
+        let o = two_way(&aa, &kk);
         assert!((o.iter().sum::<f64>() - 1.0).abs() < 1e-12);
         let e = equities(&o);
         assert!((e[0] - 0.82).abs() < 0.01 && (e[0] + e[1] - 1.0).abs() < 1e-12, "{e:?}");
         // AA against AA: always a split or a flush; never both aces twice against a third pair.
-        assert!(two_way(&aa, &aa, Compat::Fixed)[0] > 0.95);
+        assert!(two_way(&aa, &aa)[0] > 0.95);
         let none = [0.0f32; NUM_CLASSES];
-        assert!(two_way(&aa, &none, Compat::Fixed)[0].is_nan());
-        let alone = class_equity(class_index("AA").unwrap(), &kk, None, Compat::Fixed).unwrap().unwrap();
+        assert!(two_way(&aa, &none)[0].is_nan());
+        let alone = class_equity(class_index("AA").unwrap(), &kk, None).unwrap().unwrap();
         assert!((alone - e[0]).abs() < 1e-12);
     }
 
     #[test]
     fn three_ranges() {
-        if preflop3::table(Compat::Fixed).is_err() {
+        if preflop3::table().is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }
-        let r = |s| parse_range(s, Compat::Fixed).unwrap();
-        let o = three_way(&r("AA"), &r("KK"), &r("QQ"), Compat::Fixed).unwrap();
+        let r = |s| parse_range(s).unwrap();
+        let o = three_way(&r("AA"), &r("KK"), &r("QQ")).unwrap();
         let e = equities(&o);
         assert!((e.iter().sum::<f64>() - 1.0).abs() < 1e-7, "{e:?}");
         assert!(e[0] > 0.6 && e[1] > e[2], "{e:?}");
         // Three players cannot all hold aces.
-        assert!(three_way(&r("AA"), &r("AA"), &r("AA"), Compat::Fixed).unwrap()[0].is_nan());
-        assert_eq!(class_equity(class_index("AA").unwrap(), &r("AA"), Some(&r("AA")), Compat::Fixed).unwrap(), None);
+        assert!(three_way(&r("AA"), &r("AA"), &r("AA")).unwrap()[0].is_nan());
+        assert_eq!(class_equity(class_index("AA").unwrap(), &r("AA"), Some(&r("AA"))).unwrap(), None);
     }
 
     #[test]
@@ -181,7 +180,7 @@ mod tests {
         let more = filler.slide(7.0 / 1326.0, &empty);
         assert_eq!(more.iter().sum::<f32>(), 2.0);
         // The percent field takes a part of KK instead.
-        let exact = filler.top(7.0 / 1326.0, Compat::Fixed).unwrap();
+        let exact = filler.top(7.0 / 1326.0).unwrap();
         assert!((fraction(&exact) - 7.0 / 1326.0).abs() < 1e-6);
         assert!((exact[class_index("KK").unwrap()] - 1.0 / 6.0).abs() < 1e-5);
         // Shrinking removes from the bottom of the ranking.
@@ -189,8 +188,8 @@ mod tests {
         let half = filler.slide(0.5, &all);
         assert!(fraction(&half) <= 0.5 && half[class_index("AA").unwrap()] == 1.0);
         assert_eq!(filler.slide(0.0, &all), empty);
-        assert_eq!(filler.top(1.0, Compat::Fixed).unwrap(), all);
-        assert!(filler.top(1.5, Compat::Fixed).is_none());
+        assert_eq!(filler.top(1.0).unwrap(), all);
+        assert!(filler.top(1.5).is_none());
         // Values rank before the fallback; ties keep index order.
         let mut values = [f32::NAN; NUM_CLASSES];
         values[5] = 1.0;

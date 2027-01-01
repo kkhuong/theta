@@ -1,11 +1,8 @@
-//! Bunching where a solve knows who folded, without being asked (the owner's default, 2026-12-24), in the mode of the
-//! built programs (`Compat::Fixed`; cargo test's own default is HRC mode, which keeps it off). One process, one mode.
+//! Bunching where a solve knows who folded, without being asked (the owner's default, 2026-12-24).
 
 use serde_json::{json, Value};
-use theta_preflop::compat::{self, Compat};
 
 fn call(op: &str, args: Value) -> Value {
-    compat::set(Compat::Fixed);
     theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
@@ -123,11 +120,9 @@ fn two_typed_ranges_solve_without() {
     assert!(r["run"]["bunching"]["reason"].as_str().unwrap().contains("not known"), "{}", r["run"]["bunching"]);
 }
 
-/// A caller's own default ("by_default": the app's) is on here; HRC mode turns it off (inputs::resolve, below) but never
-/// what the user asked for. Not run in HRC mode here (one process, one mode): the argument's resolution alone.
+/// A caller's own default ("by_default": the app's) is the plain setting.
 #[test]
 fn the_callers_default_is_the_plain_setting() {
-    compat::set(Compat::Fixed);
     let b = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
     let mut by_default = b.clone();
     by_default["by_default"] = json!(true);
@@ -165,7 +160,6 @@ fn my_hands_models_the_players_who_folded() {
 
 /// The folded seats and the bunching a spot is solved with, without solving it.
 fn resolved(spot: Value) -> Result<Value, String> {
-    compat::set(Compat::Fixed);
     theta_study::inputs::resolve("postflop_solve", &spot).map(|s| theta_study::spots::bunching::used_by(&s))
 }
 
@@ -195,7 +189,7 @@ fn seats_turn_bunching_on() {
     };
     assert_eq!(with(json!("none")), json!({"method": "none", "reason": "off (asked for)"}));
     assert_eq!((&with(json!({"method": "separable"}))["method"], &with(json!({"method": "separable"}))["folded"]), (&json!("separable"), &used["folded"]));
-    // Pio's algorithms promise Pio's numbers; HRC mode HRC's (the seats are checked all the same).
+    // Pio's algorithms promise Pio's numbers (the seats are checked all the same).
     let mut pio = typed.clone();
     pio["algorithm"] = json!("original_pio");
     assert!(resolved(pio).unwrap()["reason"].as_str().unwrap().contains("Pio"));
@@ -205,7 +199,6 @@ fn seats_turn_bunching_on() {
 /// one, or with the caller's own `by_default`, it is the program's.
 #[test]
 fn a_method_named_beside_the_seats_stays() {
-    compat::set(Compat::Fixed);
     let with = |b: Value| {
         let mut a = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
         a["bunching"] = b;
@@ -222,10 +215,9 @@ fn a_method_named_beside_the_seats_stays() {
     }
 }
 
-/// Resolving resolved arguments changes nothing, whatever says who folded (HRC mode: tests/postflop_bunching.rs).
+/// Resolving resolved arguments changes nothing, whatever says who folded.
 #[test]
 fn resolving_twice_changes_nothing() {
-    compat::set(Compat::Fixed);
     let file = small_tree();
     let gtow = |line: &str, actor: &str| json!({"gtow": {"file": file.path, "line": line, "actor": actor}});
     let seats = json!({"oop": "BB", "ip": "BTN"});
@@ -291,7 +283,6 @@ fn seats_of_every_table_and_pot() {
         s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         theta_study::inputs::resolve("postflop_solve", &seated(pot, 3900.0, s)).unwrap()["bunching"].clone()
     };
-    compat::set(Compat::Fixed);
     assert_eq!(spot(350.0, json!({}))["limped"], true);
     assert!(spot(550.0, json!({})).get("limped").is_none());
     let weights = |b: Value| {
@@ -401,7 +392,6 @@ fn a_save_keeps_what_was_used() {
 /// Every operation that solves a `spot` follows its seats and says what it did, in the answer and in the text.
 #[test]
 fn every_operation_on_a_spot_follows_the_seats() {
-    compat::set(Compat::Fixed);
     let spot = |seats: bool| {
         let mut s = json!({"pot": 550, "ante": 0, "stack": 600, "oop_range": "AA,KQs,98s,76s,A5s", "ip_range": "QQ,AK,T9s,65s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
             "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}});
@@ -441,7 +431,6 @@ fn every_operation_on_a_spot_follows_the_seats() {
 /// Typed folds that hold cards both players need: every operation over flops names the flops it is unsure of, and quiet ones are not named.
 #[test]
 fn every_operation_over_flops_names_the_doubtful_ones() {
-    compat::set(Compat::Fixed);
     let spot = json!({"pot": 550, "ante": 0, "stack": 600, "oop_range": "AK,88,76s", "ip_range": "KQ,66,A5s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
         "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
     let flops = json!(["Kh7d2c", "Jh7d2c"]);
@@ -473,7 +462,6 @@ fn a_resolve_keeps_the_folds() {
 /// The app sends the seats beside a pack's or a file's own folds: the same solve, the same cache entry; other folds another.
 #[test]
 fn seats_beside_the_folds_are_the_same_cached_solve() {
-    compat::set(Compat::Fixed);
     let print = |b: Value, seats: Value| {
         let mut a = river();
         (a["bunching"], a["seats"]) = (b, seats);
@@ -499,7 +487,7 @@ fn narrow_folds_are_warned_of() {
     };
     let spot = |method: &str| json!({"board": "Kh7d2c5s9h", "pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"river": {"bet": "75", "raise": "a"}},
         "bunching": {"folded": [{"seat": "HJ", "range": "KK"}], "method": method}, "accuracy": 0.05, "threads": 2});
-    let cheap = theta_api::call("postflop_solve", &{ compat::set(Compat::Fixed); spot("marginal") }).unwrap();
+    let cheap = theta_api::call("postflop_solve", &spot("marginal")).unwrap();
     warned(&cheap.json, &cheap.json["run"]["bunching"]);
     assert!(cheap.text.contains("The players who folded often held cards both of you need"), "{}", cheap.text);
     let exact = call("postflop_solve", spot("exact"));

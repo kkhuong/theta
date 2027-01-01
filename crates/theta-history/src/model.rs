@@ -182,8 +182,7 @@ impl Hand {
     /// text does not say who posted its ante has no setup of its own ([`Hand::ante_unsaid`]).
     pub fn setup(&self) -> HandSetup {
         let [big, small, ante] = self.blinds();
-        let mut setup = HandSetup::new(self.stacks(), big, small, ante)
-            .with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(self.stacks(), big, small, ante);
         setup.ante_type = self.ante_type.unwrap_or(AnteType::Regular);
         setup.skip_sb = self.skip_sb;
         setup.moving_button = self.moving_button;

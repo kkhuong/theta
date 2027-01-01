@@ -1,10 +1,7 @@
-//! `add_branch` on a decision with a frequency lock, fixed mode: the lock is removed, the action
-//! added, and the lock set again with the target of every action still there (none for the
-//! inserted one). HRC rebuilds such a node without its targets and fails at the next deal, so HRC
-//! mode refuses.
+//! `add_branch` on a decision with a frequency lock: the lock is removed, the action added, and the lock set again with the target of
+//! every action still there (none for the inserted one).
 
 use theta_runtime::tempdir::TempDir;
-use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 
 fn hand(more: Value) -> Result<Value, String> {
@@ -33,7 +30,6 @@ fn targets(result: &Value) -> Vec<Option<f32>> {
 
 #[test]
 fn a_frequency_lock_is_set_again_after_add_branch() {
-    compat::set(Compat::Fixed);
     let before = hand(json!({})).unwrap();
     assert_eq!(root_actions(&before)[1..], ["C50", "R250"]);
     assert_eq!(targets(&before), [None, Some(0.3), None]);
@@ -50,7 +46,7 @@ fn a_frequency_lock_is_set_again_after_add_branch() {
     let limp = added["nodes"][0]["actions"][1]["frequency"].as_f64().unwrap();
     assert!((limp - 0.3).abs() < 0.05, "{limp}");
 
-    // Saved, loaded and sampled on with the lock (HRC fails at this point).
+    // Saved, loaded and sampled on with the lock.
     let dir = TempDir::new("branch-flock");
     let file = dir.file("flock.hrcz");
     let file = file.as_str();
@@ -62,10 +58,4 @@ fn a_frequency_lock_is_set_again_after_add_branch() {
     let replaced = hand(json!({"add_branch": {"node": 0, "action": "C", "tree": {"type": "push_fold"}, "iterations": 2000}})).unwrap();
     assert_eq!(root_actions(&replaced)[1..], ["C50", "R250"]);
     assert_eq!(targets(&replaced), [None, Some(0.3), None]);
-
-    // HRC mode keeps HRC's refusal.
-    compat::set(Compat::Hrc);
-    let refused = hand(json!({"add_branch": {"node": 0, "action": "R350"}})).unwrap_err();
-    compat::set(Compat::Fixed);
-    assert!(refused.contains("frequency lock"), "{refused}");
 }

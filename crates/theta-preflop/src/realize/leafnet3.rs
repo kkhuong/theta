@@ -24,7 +24,6 @@
 use super::leafnet::{self, LeafNet};
 use super::{equity_vs, features, Solved, Spot};
 use crate::hands::{combos, NUM_CLASSES};
-use theta_runtime::compat::Compat;
 
 /// Inputs per row of the three-player net.
 pub const INPUTS3: usize = 45;
@@ -39,7 +38,7 @@ fn class_share() -> &'static [f64] {
 
 fn strength() -> &'static [f64] {
     static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES], Compat::Fixed))
+    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
 }
 
 /// The 2-way net's value of every class of `own` against `opp` alone (share of the pot), at the two players'
@@ -63,7 +62,7 @@ pub fn rows3(ranges: [&[f64]; 3], behind: [f64; 3], me: usize) -> Vec<Vec<f32>> 
     let own = ranges[me];
     let share = class_share();
     let strength = strength();
-    let (eq_a, eq_b) = (equity_vs(ranges[a], Compat::Fixed), equity_vs(ranges[b], Compat::Fixed));
+    let (eq_a, eq_b) = (equity_vs(ranges[a]), equity_vs(ranges[b]));
     let width = |r: &[f64]| r.iter().zip(share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
     let mean_strength = |r: &[f64]| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / width(r);
     // The class's chance to beat both, if the two fights were independent (a proxy for its three-way equity).

@@ -29,7 +29,7 @@
 pub mod leafnet;
 pub mod leafnet3;
 
-use crate::betting::{Compat, Position};
+use crate::betting::{Position};
 use crate::hands::{class_name, combos, NUM_CLASSES};
 use crate::mc::realization::{EndRealization, Realization};
 use crate::mc::{McSolver, NodeKind};
@@ -172,7 +172,7 @@ pub struct Settings {
     pub flops: usize,
     pub bets: Bets,
     /// The smallest bet of the flop solves, big blinds, and with it no-limit's smallest raise. None: neither, as every solve from before the rule
-    /// (2026-12-30), whose settings do not name it, under HRC's rules, and in what the leaf nets were taught on.
+    /// (2026-12-30), whose settings do not name it, and in what the leaf nets were taught on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_bet: Option<f64>,
     /// Stop a postflop solve at this exploitability (% of the pot) ...
@@ -892,13 +892,13 @@ pub fn solve_heads_up_raked(
 /// Preflop all-in equity of each hand class against a range (per class weights 0-1), with card
 /// removal between the two hands (the two-way table, [`crate::preflop::matchup`]). Classes that cannot meet the range
 /// get 0.5.
-pub fn equity_vs(range: &[f64], _compat: Compat) -> Vec<f64> {
+pub fn equity_vs(range: &[f64]) -> Vec<f64> {
     (0..NUM_CLASSES)
         .map(|h| {
             let (mut win, mut all) = (0.0, 0.0);
             for (v, &w) in range.iter().enumerate() {
                 if w > 0.0 {
-                    let m = crate::preflop::matchup(h, v, Compat::Fixed);
+                    let m = crate::preflop::matchup(h, v);
                     win += w * (m.win + 0.5 * m.tie);
                     all += w * m.frequency();
                 }
@@ -982,11 +982,11 @@ fn least_squares(x: &[Vec<f64>], y: &[f64], w: &[f64]) -> Option<Vec<f64>> {
 /// `fit + (1 - strength) * (delta - fit)` (strength 0: the table unchanged, 1: the fit only).
 /// The flop sample's noise is per class (a class that hits the sampled boards looks better than
 /// it is); the fit keeps what equity and hand shape explain and shrinks the rest.
-pub fn smooth(delta: &[f64], noise: &[f64], own: &[f64], opponent: &[f64], strength: f64, _compat: Compat) -> Vec<f64> {
+pub fn smooth(delta: &[f64], noise: &[f64], own: &[f64], opponent: &[f64], strength: f64) -> Vec<f64> {
     if strength <= 0.0 {
         return delta.to_vec();
     }
-    let eq = equity_vs(opponent, Compat::Fixed);
+    let eq = equity_vs(opponent);
     let share = class_share();
     let x: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| features(c, eq[c])).collect();
     let w: Vec<f64> = (0..NUM_CLASSES).map(|c| share[c] * (own[c] + 0.25)).collect();
@@ -1259,16 +1259,16 @@ pub fn compute(
                     let t = Instant::now();
                     let (mut s, in_prize) = match (icm_net, f) {
                         _ if tour_net.is_some() && tf.is_some() => {
-                            let mut s = tour_net.unwrap().predict_tour(&spots[i], tf.unwrap(), Compat::Fixed);
+                            let mut s = tour_net.unwrap().predict_tour(&spots[i], tf.unwrap());
                             to_end_units(solver, &spots[i], &mut s);
                             (s, true)
                         }
                         (Some(n), Some(f)) => {
-                            let mut s = n.predict_icm(&spots[i], *f, Compat::Fixed);
+                            let mut s = n.predict_icm(&spots[i], *f);
                             to_end_units(solver, &spots[i], &mut s);
                             (s, true)
                         }
-                        _ => (net.predict(&spots[i], Compat::Fixed), false),
+                        _ => (net.predict(&spots[i]), false),
                     };
                     s.seconds = t.elapsed().as_secs_f64();
                     (s, in_prize)
@@ -1433,7 +1433,7 @@ pub fn compute(
             let floored = |r: &Vec<f64>| r.iter().map(|x| x.max(settings.floor)).collect::<Vec<f64>>();
             let noise = &solved[i].as_ref().unwrap().0.noise;
             delta = (0..2)
-                .map(|p| smooth(&delta[p], noise.get(p).map_or(&[][..], |v| &v[..]), &spot.reach[p], &floored(&spot.reach[1 - p]), settings.smooth, Compat::Fixed))
+                .map(|p| smooth(&delta[p], noise.get(p).map_or(&[][..], |v| &v[..]), &spot.reach[p], &floored(&spot.reach[1 - p]), settings.smooth))
                 .collect();
         }
         let prev = previous.get(&spot.path).filter(|p| p.len() == k);
@@ -1742,22 +1742,22 @@ mod tests {
     fn smoothing_keeps_what_the_features_explain() {
         let opponent: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.2 }).collect();
         let own = vec![0.5; NUM_CLASSES];
-        let eq = equity_vs(&opponent, Compat::Fixed);
+        let eq = equity_vs(&opponent);
         let exact: Vec<f64> = (0..NUM_CLASSES).map(|c| { let f = features(c, eq[c]); 0.1 * f[1] - 0.05 * f[4] + 0.02 * f[8] }).collect();
         for strength in [0.0, 0.5, 1.0] {
-            let s = smooth(&exact, &[], &own, &opponent, strength, Compat::Fixed);
+            let s = smooth(&exact, &[], &own, &opponent, strength);
             let err = s.iter().zip(&exact).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
             assert!(err < 1e-6, "strength {strength}: {err}");
         }
         let mut noisy = exact.clone();
         noisy[40] += 0.2;
-        assert_eq!(smooth(&noisy, &[], &own, &opponent, 0.0, Compat::Fixed), noisy);
-        let half = smooth(&noisy, &[], &own, &opponent, 0.5, Compat::Fixed);
+        assert_eq!(smooth(&noisy, &[], &own, &opponent, 0.0), noisy);
+        let half = smooth(&noisy, &[], &own, &opponent, 0.5);
         assert!(half[40] < noisy[40] && half[40] > exact[40], "{} {}", half[40], exact[40]);
         // Per-class noise: only the noisy class is shrunk (much); a class without noise stays.
         let mut noise = vec![0.0; NUM_CLASSES];
         noise[40] = 0.04;
-        let eb = smooth(&noisy, &noise, &own, &opponent, 1.0, Compat::Fixed);
+        let eb = smooth(&noisy, &noise, &own, &opponent, 1.0);
         assert!((eb[40] - exact[40]).abs() < (noisy[40] - exact[40]).abs() * 0.5, "{}", eb[40]);
     }
 

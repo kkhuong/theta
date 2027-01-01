@@ -56,6 +56,9 @@ pub enum Bunching {
 }
 
 impl Bunching {
+    /// What a new solve plays by where nobody says.
+    pub const OF_A_NEW_SOLVE: Self = Bunching::Folded;
+
     /// The option's value as written in arguments and outputs.
     pub fn name(self) -> &'static str {
         match self {
@@ -70,11 +73,6 @@ impl Bunching {
             "folded" => Some(Bunching::Folded),
             _ => None,
         }
-    }
-
-    /// The default of a solve: on.
-    pub fn default_for(_compat: theta_runtime::compat::Compat) -> Self {
-        Bunching::Folded
     }
 }
 
@@ -544,7 +542,7 @@ mod tests {
     fn board_moments_match_the_two_way_table() {
         let board = BoardTable::get().expect("board table built in");
         for (a, b) in [(0, 0), (168, 0), (100, 37), (14 * 8, 12 * 13 + 11), (12 * 14, 12 * 13 + 3)] {
-            let m = preflop::matchup(a, b, theta_runtime::compat::Compat::Fixed);
+            let m = preflop::matchup(a, b);
             let p = [m.tie / m.frequency(), m.win / m.frequency(), m.lose / m.frequency()];
             let moments = board.of(a, b);
             for k in 0..3 {

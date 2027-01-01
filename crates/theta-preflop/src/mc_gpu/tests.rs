@@ -351,7 +351,7 @@ fn a_frequency_target_is_reached_on_the_device() {
         let new = || {
             let mut s = accuracy::spots(true)[1].solver(1, 8);
             accuracy::decision(&mut s, 0)
-                .set_targets(&[None, Some(wanted)], &[0.0; 2], theta_runtime::compat::Compat::Fixed)
+                .set_targets(&[None, Some(wanted)], &[0.0; 2])
                 .unwrap();
             s
         };

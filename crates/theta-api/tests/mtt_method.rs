@@ -1,15 +1,11 @@
 //! How a tournament's ICM is computed when the call leaves it open ("auto"): the same for one tournament before the flop and with two and three players
-//! after it, by the players left in all. The mode is process-wide, so the tests take turns.
+//! after it, by the players left in all.
 
 use serde_json::{json, Value};
-use std::sync::Mutex;
 use theta_hrc::HrcSave;
-use theta_preflop::compat::{self, Compat};
 use theta_preflop::mtt_de::MttMethod;
 use theta_preflop::nash::EquityModel;
 use theta_runtime::tempdir::TempDir;
-
-static MODE: Mutex<()> = Mutex::new(());
 
 fn call(op: &str, args: Value) -> Value {
     std::env::set_var("THETA_CACHE", "off");
@@ -72,7 +68,6 @@ const KINDS: [(&str, Solve); 3] = [("hand.hrcz", preflop), ("two.theta", two_way
 
 #[test]
 fn one_tournament_has_one_method_on_every_street() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
     let d = TempDir::new("mtt-method");
     for (name, solve) in KINDS {
         let file = d.join(name).to_string_lossy().into_owned();
@@ -80,7 +75,6 @@ fn one_tournament_has_one_method_on_every_street() {
             solve(left, method, &file);
             method_in(&file)
         };
-        compat::set(Compat::Fixed);
         // The field changes and changes back: "auto" is decided anew each time, a method by hand stays.
         for (left, used) in [(20, "hrc"), (21, "de"), (120, "de"), (20, "hrc"), (6 + 100, "de")] {
             assert_eq!(named(left, "auto"), [json!(used), json!("auto")], "{name}, {left} left");
@@ -88,20 +82,12 @@ fn one_tournament_has_one_method_on_every_street() {
                 assert_eq!(named(left, method), [json!(method), json!("by_hand")], "{name}, {left} left");
             }
         }
-        compat::set(Compat::Hrc);
-        for left in [20, 21, 130] {
-            // (An HRC file is HRC's own: only a method by hand is in it.)
-            let want = if name == "hand.hrcz" { [Value::Null, Value::Null] } else { [json!("hrc"), json!("auto")] };
-            assert_eq!(named(left, "auto"), want, "{name}, {left} left, HRC mode");
-        }
     }
 }
 
 /// Going on with a solve keeps its file's method, though this Theta's rule would give another.
 #[test]
 fn a_solve_goes_on_by_its_files_method() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     let d = TempDir::new("mtt-goes-on");
     for (name, solve) in KINDS {
         for (left, asked, was) in [(60, "auto", "hrc"), (20, "auto", "de"), (60, "hrc", "hrc")] {
@@ -135,8 +121,6 @@ fn numbers(v: &Value, out: &mut Vec<f64>) {
 /// 21 left: "auto" is "de" to the bit, and no farther from HRC's integral than a millionth of what is at stake.
 #[test]
 fn the_values_stay() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     let d = TempDir::new("mtt-values");
     let file = d.join("x.theta").to_string_lossy().into_owned();
     for left in [21, 40, 60] {
@@ -160,11 +144,9 @@ fn the_values_stay() {
 /// A file that names no method (HRC's, or Theta's from before 2026-12-26) keeps what was automatic then; a new hand from it takes today's.
 #[test]
 fn a_file_without_the_name_keeps_its_method() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
     let d = TempDir::new("mtt-unnamed");
     let file = d.join("x.hrcz").to_string_lossy().into_owned();
     for (left, then) in [(12, MttMethod::AutoHrc), (60, MttMethod::AutoHrc), (105, MttMethod::AutoHrc), (106, MttMethod::AutoDe)] {
-        compat::set(Compat::Fixed);
         preflop(left, "auto", &file);
         let mut settings = theta_save::Save::read_file(&file).unwrap().settings;
         ["thetamethod", "method_chosen"].iter().for_each(|k| drop(settings["eqmodel"].as_object_mut().unwrap().remove(*k).unwrap()));
@@ -175,8 +157,6 @@ fn a_file_without_the_name_keeps_its_method() {
         assert_eq!(method(&settings), then, "{left}");
         let hand = call("hand_config", json!({"settings": settings}));
         assert!(!hand.to_string().contains("\"method\""), "{hand}");
-        compat::set(Compat::Hrc);
-        assert_eq!(method(&settings), MttMethod::Auto, "{left}, HRC mode");
     }
 }
 
@@ -184,8 +164,6 @@ fn a_file_without_the_name_keeps_its_method() {
 /// "auto" would have made.
 #[test]
 fn an_opened_hand_is_automatic_again() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     let d = TempDir::new("mtt-reopened");
     let (file, next) = (d.join("x.hrcz").to_string_lossy().into_owned(), d.join("y.hrcz").to_string_lossy().into_owned());
     for (left, after, asked, then) in [(20, 120, "auto", "de"), (20, 21, "auto", "de"), (120, 20, "auto", "hrc"), (20, 120, "hrc", "hrc"), (60, 20, "de", "de"), (60, 120, "hrc", "hrc")] {
@@ -210,8 +188,6 @@ fn an_opened_hand_is_automatic_again() {
 /// Stacks more than a billion apart are refused in the same words by every operation, automatic or chosen, before anything is solved; HRC's integral takes them.
 #[test]
 fn stacks_a_billion_apart_are_refused_in_plain_words() {
-    let _turn = MODE.lock().unwrap_or_else(|e| e.into_inner());
-    compat::set(Compat::Fixed);
     std::env::set_var("THETA_CACHE", "off");
     // Nine stacks of 160,000,000 at the largest and one of 60,000,000: 1,500,000,000.
     let eq = |crumb: bool, method: &str| {

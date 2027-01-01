@@ -889,7 +889,7 @@ fn small_batches_and_refusals() {
     assert_eq!((of(true), of(false)), (1, hands_that_pay()));
     assert!(hands_that_pay() >= MIN_HANDS_PER_THREAD);
     let before = set_mode(Some(FgsMode::Classic));
-    assert!(refusal(Compat::Fixed).unwrap().contains("classic"));
+    assert!(refusal().unwrap().contains("classic"));
     set_mode(before);
 }
 

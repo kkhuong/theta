@@ -4,7 +4,6 @@
 //! - where folding is offered although checking is free, a locked fold is not played.
 
 use theta_preflop::betting::{ActionKind, HandSetup};
-use theta_preflop::compat::Compat;
 use theta_preflop::hands::NUM_CLASSES;
 use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -25,7 +24,7 @@ fn full_store_reset() -> (u64, u64) {
     mc.run(5_000);
     let NodeKind::Decision(root) = &mut mc.nodes[0].kind else { unreachable!() };
     let before = root.visits();
-    root.reset(false, Compat::Fixed);
+    root.reset(false);
     (before, root.visits())
 }
 

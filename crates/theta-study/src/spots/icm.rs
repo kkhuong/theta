@@ -108,7 +108,7 @@ fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, blinds: Bli
 pub fn grain_of_call(args: &Value) -> Grain {
     let Some((amounts, blinds)) = table_of_call(args) else { return Grain::ONE };
     let given = Counted::deserialize(args).ok().and_then(|c| c.parts_of_a_chip);
-    given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named(), theta_preflop::compat::mode()))
+    given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named()))
 }
 
 /// What a call says itself of how finely it is counted.
@@ -120,7 +120,7 @@ struct Counted {
 
 /// The same by the table's amounts alone: how it was counted before the big blind had a say (2026-12-30).
 pub fn grain_of_amounts(args: &Value) -> Grain {
-    table_of_call(args).map_or(Grain::ONE, |(amounts, _)| crate::equity::grain_of(&amounts, None, theta_preflop::compat::mode()))
+    table_of_call(args).map_or(Grain::ONE, |(amounts, _)| crate::equity::grain_of(&amounts, None))
 }
 
 fn table_of_call(args: &Value) -> Option<(Vec<(String, f64)>, Blinds)> {
@@ -294,7 +294,7 @@ impl Payoffs {
             blinds.for_next_hands(args.raised_ante())?;
         }
         let amounts = amounts_of(&args, table, blinds, stack, pot, chip_unit);
-        let grain = given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named(), theta_preflop::compat::mode()));
+        let grain = given.unwrap_or_else(|| crate::equity::grain_of(&amounts, blinds.big_if_named()));
         if let Some((name, x)) = amounts.iter().find(|a| a.1 > 0.0 && grain.units(a.1) == 0) {
             return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
         }
@@ -308,7 +308,7 @@ impl Payoffs {
             start[s] = units(seating.behind[s] + pot / 2.0);
         }
         let filled = crate::defaults::now();
-        let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+        let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_grain(grain);
         setup.ante_type = blinds.ante_type.unwrap_or_default().into();
         setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         model.check_stacks(&setup, &|at| {
@@ -603,10 +603,9 @@ mod tests {
         let equity = json!({"model": "fgs", "payouts": [60, 40], "depth": 2});
         let new = |table: &TableArgs| ends(&Payoffs::new(&equity, table, BLINDS, 100.0, 1000.0, None).unwrap());
         let got = new(&loose(&[]));
-        let mode = theta_preflop::compat::mode();
-        let hand = HandSetup::new(vec![units(2050.0), units(1050.0)], 10_000, 5_000, 1_000).with_compat(mode);
+        let hand = HandSetup::new(vec![units(2050.0), units(1050.0)], 10_000, 5_000, 1_000);
         assert_eq!(got, preflop(fgs(&[60.0, 40.0], None), &hand, &[2000.0, 1000.0], [1, 0]));
-        let wrong = HandSetup::new(vec![units(1050.0), units(2050.0)], 10_000, 5_000, 1_000).with_compat(mode);
+        let wrong = HandSetup::new(vec![units(1050.0), units(2050.0)], 10_000, 5_000, 1_000);
         let wrong = preflop(fgs(&[60.0, 40.0], None), &wrong, &[1000.0, 2000.0], [0, 1]);
         assert!(got.iter().zip(&wrong).any(|(a, b)| (a[0] - b[0]).abs() > 0.01), "{got:?} {wrong:?}");
         // Empty seats, and the table given in preflop order.
@@ -626,7 +625,7 @@ mod tests {
         let err = Payoffs::new(&equity(Value::Null), &loose(&[1500.0, 500.0]), BLINDS, 100.0, 1000.0, None).err().unwrap();
         assert!(err.contains("table.table_stacks") && err.contains("table.seats"), "{err}");
 
-        let hand = HandSetup::new([1500.0, 2050.0, 500.0, 1050.0].map(units).to_vec(), 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
+        let hand = HandSetup::new([1500.0, 2050.0, 500.0, 1050.0].map(units).to_vec(), 10_000, 5_000, 1_000);
         let heads = vec![1.0, 2.0, 4.0, 8.0];
         for (json_bounty, bounty) in [
             (Value::Null, None),
@@ -710,7 +709,7 @@ mod tests {
             options: theta_preflop::continuation::Options { players: 0, steps, max_active: 0 },
             table: Default::default(),
         };
-        let hand = |stacks: &[f64]| HandSetup::new(stacks.iter().map(|&s| units(s)).collect(), 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
+        let hand = |stacks: &[f64]| HandSetup::new(stacks.iter().map(|&s| units(s)).collect(), 10_000, 5_000, 1_000);
 
         let two = ends(&Payoffs::new(&equity(json!([60, 40]), 40), &loose(&[]), BLINDS, 100.0, 1000.0, None).unwrap());
         assert_eq!(two, preflop(model(&[60.0, 40.0], 40), &hand(&[2050.0, 1050.0]), &[2000.0, 1000.0], [1, 0]));
@@ -729,7 +728,6 @@ mod tests {
         let finer = |more: Value| {
             let mut v = json!({"pot": 100, "stack": 1000, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [1000, 2000], "other_stacks": [500]}});
             v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            // (The tests run in HRC mode, which counts hundredths whatever is asked.)
             let amounts: Vec<f64> = table_of_call(&v).unwrap().0.into_iter().map(|a| a.1).collect();
             Grain::for_hand(&amounts, None) != Grain::ONE
         };

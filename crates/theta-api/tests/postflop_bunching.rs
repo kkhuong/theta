@@ -53,8 +53,7 @@ fn default_table_btn_vs_bb() {
     assert_eq!(r["run"]["bunching"]["method"], "marginal");
     assert_eq!(r["run"]["bunching"]["folded"], info["folded"]);
     assert_eq!(plain["run"]["bunching"]["method"], "none");
-    // (cargo test runs in HRC mode, .cargo/config.toml: bunching_default_fixed.rs has the mode of the built programs.)
-    assert_eq!(plain["run"]["bunching"]["reason"], "HRC mode");
+    assert!(plain["run"]["bunching"]["reason"].as_str().unwrap().contains("not known"), "{}", plain["run"]["bunching"]);
     // Folded hands are weak: the BB's EV moves (results/bunching_2026-12-14.md: +0.04bb = +4 chips).
     let (x, y) = (f(&plain["game_value"]["oop"]), f(&r["game_value"]["oop"]));
     assert!((y - x).abs() > 0.5 && (y - x).abs() < 30.0, "{x} -> {y}");
@@ -302,11 +301,10 @@ fn saves_keep_their_method() {
 }
 
 /// Resolved arguments resolved again are the same arguments, and the same solve (the solve cache, a report and a save resolve them
-/// once more): in HRC mode the second time turned the bunching off (OOP's EV 90.4 for 71.2 with KK folded on Kh7d2c). A flop and a river
+/// once more): off for on is OOP's EV 90.4 for 71.2 with KK folded on Kh7d2c. A flop and a river
 /// solve, and a flop report.
 #[test]
 fn arguments_resolved_twice_keep_the_folds() {
-    assert!(theta_preflop::compat::hrc());
     let folds = json!({"folded": [{"seat": "HJ", "range": "KK"}]});
     let spot = json!({"pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0, "device": "cpu",
         "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": folds});
@@ -328,19 +326,6 @@ fn arguments_resolved_twice_keep_the_folds() {
     }
 }
 
-/// HRC mode promises HRC's kind of numbers: on narrow folds it keeps the fast method and warns, and never takes exact by itself.
-#[test]
-fn hrc_mode_only_warns_on_narrow_folds() {
-    assert!(theta_preflop::compat::hrc());
-    for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
-        let a = json!({"board": board, "pot": 100, "ante": 0, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 20, "accuracy": 0, "device": "cpu",
-            "bets": {"turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
-        let used = call("postflop_solve", a)["run"]["bunching"].clone();
-        assert_eq!(used["method"], "marginal", "{board}");
-        assert!(used["warning"].is_string() && used.get("why_exact").is_none() && used.get("why_not_exact").is_none(), "{board}: {used}");
-    }
-}
-
 /// The solve cache's key holds the method a call is solved with, also when the call leaves it out.
 #[test]
 fn the_resolved_arguments_name_the_method() {
@@ -352,15 +337,11 @@ fn the_resolved_arguments_name_the_method() {
         }
         b
     };
-    // In theta's own mode the program's choice says so (tests/bunching_default_fixed.rs); not in HRC mode, which would turn
-    // bunching off when the resolved arguments are sent again.
-    assert_eq!(r(of(None)), r(of(Some("marginal"))));
+    // The program's choice says so.
+    let mut marked = r(of(Some("marginal")));
+    marked["by_default"] = json!(true);
+    assert_eq!(r(of(None)), marked);
     assert_eq!(r(r(of(None))), r(of(None)));
     assert_ne!(r(of(None)), r(of(Some("separable"))));
     assert_eq!(r(of(Some("none"))), json!("none"));
-    // A calling program's own default gives way to HRC mode (cargo test's).
-    let mut by_default = of(None);
-    by_default["by_default"] = json!(true);
-    assert_eq!(r(by_default.clone()), json!({"method": "none", "reason": "HRC mode"}));
-    assert_eq!(r(r(by_default.clone())), r(by_default));
 }

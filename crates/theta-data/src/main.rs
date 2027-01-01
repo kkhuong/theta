@@ -515,7 +515,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .iter()
                 .zip(&table.counts)
                 .all(|(&d, &c)| d == c as f64 / t);
-            println!("{} entries; decoded in {:.1} ms; HRC mode: {differ} differ from {}; theta mode: count / total {}",
+            println!("{} entries; decoded in {:.1} ms; with HRC's last bits: {differ} differ from {}; count / total: {}",
                      hrc.len(), decoded.as_secs_f64() * 1e3, arg(2)?, if own_ok { "exact" } else { "WRONG" });
             if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() {
                 Ok(())

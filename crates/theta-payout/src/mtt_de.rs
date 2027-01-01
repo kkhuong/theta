@@ -59,7 +59,7 @@ pub const DE_ICM_ABOVE: usize = 20;
 impl MttMethod {
     /// The method used for a hand that starts with `at_table` players with chips and `elsewhere` more at the other tables.
     /// Asked once per hand, of its start: a player who busts in it does not change the method.
-    pub fn resolve(self, at_table: usize, elsewhere: usize, _compat: crate::Compat) -> MttMethod {
+    pub fn resolve(self, at_table: usize, elsewhere: usize) -> MttMethod {
         match self {
             MttMethod::Auto if at_table + elsewhere > DE_ICM_ABOVE => MttMethod::AutoDe,
             MttMethod::Auto => MttMethod::AutoHrc,
@@ -1149,16 +1149,15 @@ mod tests {
 
     #[test]
     fn auto_uses_de_above_20_players_left() {
-        use crate::Compat::Fixed;
         for elsewhere in [12, 90, 100, 500] {
-            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Fixed), MttMethod::AutoDe);
+            assert_eq!(MttMethod::Auto.resolve(9, elsewhere), MttMethod::AutoDe);
         }
         for at_table in 2..=10 {
-            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table, Fixed), MttMethod::AutoHrc);
-            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table, Fixed), MttMethod::AutoDe);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table), MttMethod::AutoHrc);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table), MttMethod::AutoDe);
         }
-        assert_eq!(MttMethod::Hrc.resolve(9, 500, Fixed), MttMethod::Hrc);
-        assert_eq!(MttMethod::De.resolve(2, 3, Fixed), MttMethod::De);
+        assert_eq!(MttMethod::Hrc.resolve(9, 500), MttMethod::Hrc);
+        assert_eq!(MttMethod::De.resolve(2, 3), MttMethod::De);
     }
 
     /// From 21 to 60 players left the default was HRC's integral until 2026-12-26: how far a player's equity is from it, as a

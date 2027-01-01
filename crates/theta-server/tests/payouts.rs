@@ -19,8 +19,6 @@ fn node(args: &[&str]) -> Option<(String, String, bool)> {
 }
 
 fn cases() -> Option<Value> {
-    // As the app runs (a test process starts in HRC mode, which leaves out bunching that is only a default).
-    theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
     let (out, err, ok) = node(&["--cases"])?;
     assert!(ok, "{err}");
     Some(serde_json::from_str(&out).unwrap())

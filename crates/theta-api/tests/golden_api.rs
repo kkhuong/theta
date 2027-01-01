@@ -615,7 +615,7 @@ fn setup_env() -> TempDir {
     std::env::set_var("THETA_MODELS_DIR", base.join("models"));
     std::env::set_var("THETA_TUNING_FILE", base.join("tuning.json"));
     std::env::set_var("THETA_CACHE_DIR", base.join("cache"));
-    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_LIVE_MC_SEED"] {
+    for k in ["THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_LIVE_MC_SEED"] {
         std::env::remove_var(k);
     }
     base

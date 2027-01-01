@@ -1,10 +1,6 @@
-//! A tracker hand without a date or tournament dates (README "HRC bugs fixed"): HRC mode fails
-//! as HRC's import does; otherwise the hand comes through `tracker_import` with those fields
-//! empty, and the review and the hand's own data take it.
-//!
-//! The mode is process-wide, so the whole check runs in one test that sets it itself.
+//! A tracker hand without a date or tournament dates: it comes through `tracker_import` with those fields empty, and the review and the
+//! hand's own data take it. (HRC's import fails.)
 
-use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 
 fn undated_888() -> String {
@@ -20,10 +16,6 @@ fn undated_888() -> String {
 fn blank_date_and_tournament_dates() {
     let args = json!({"tracker": "hem2", "rows": [{"handhistory": undated_888(), "pokersite_id": 12}],
                       "time_offset": 2, "include_text": true, "now": 1_700_000_000_000i64});
-    compat::set(Compat::Hrc);
-    assert!(theta_api::call("tracker_import", &args).unwrap_err().contains("without a date"));
-
-    compat::set(Compat::Fixed);
     let out = theta_api::call("tracker_import", &args).unwrap();
     let hand = &out.json["hands"][0];
     assert_eq!(hand["date"], Value::Null);

@@ -312,8 +312,7 @@ fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
         big_blind,
         small_blind,
         ante,
-    )
-    .with_compat(theta_preflop::compat::mode());
+    );
     setup.skip_sb = hand["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
     payer_named(hand, ante)?;
@@ -778,8 +777,7 @@ mod tests {
 
     #[test]
     fn hands_round_trip() {
-        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000)
-            .with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000);
         setup.ante_type = AnteType::BigBlindBlindFirst;
         setup.straddle = Straddle::Button;
         setup.moving_button = true;

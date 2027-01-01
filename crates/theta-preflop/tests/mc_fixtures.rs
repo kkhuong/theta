@@ -7,7 +7,6 @@ mod common;
 mod abstraction_dump;
 
 use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
-use theta_preflop::compat::Compat;
 use theta_preflop::abstraction::Registry;
 use theta_preflop::betting::{format_path, Position};
 use theta_preflop::cards::Board;
@@ -158,7 +157,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             let wanted: Vec<Option<f64>> = target["wanted"].as_array().unwrap().iter().map(Value::as_f64).collect();
             let edge = target.get("edge").map_or_else(|| vec![0.0; wanted.len()], floats);
-            d.set_targets(&wanted, &edge, Compat::Fixed).unwrap();
+            d.set_targets(&wanted, &edge).unwrap();
         }
         for lock in input["locks"].as_array().into_iter().flatten() {
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
@@ -166,7 +165,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             match lock["range"].as_str() {
                 Some(range) => {
-                    let range = theta_preflop::range::parse_range(range, Compat::Fixed).unwrap();
+                    let range = theta_preflop::range::parse_range(range).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
                 None => d.lock_current(action).unwrap(),
@@ -175,7 +174,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
         if let Some(reset) = input["reset"].as_str() {
             for node in &mut solver.nodes {
                 if let NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(reset == "all", Compat::Fixed);
+                    d.reset(reset == "all");
                 }
             }
         }

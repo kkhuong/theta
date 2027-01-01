@@ -9,7 +9,6 @@
 
 use theta_preflop::betting::{ActionKind, HandSetup, OUTCOMES_3WAY};
 use theta_preflop::bunching::{three_way, Bunching, FolderModel};
-use theta_preflop::compat::Compat;
 use theta_preflop::eval::evaluate;
 use theta_preflop::hands::{class_index, class_of_cards, class_weight, combos, NUM_CLASSES};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
@@ -110,7 +109,7 @@ fn main() {
     ];
     let heroes: Vec<String> = std::env::var("HEROES").unwrap_or_else(|_| "AA,TT,AKo,76s,22,65o,K5o,KTs,A5s,Q8o".into()).split(',').map(String::from).collect();
     let only = std::env::var("ONLY").ok();
-    let three = preflop3::table(Compat::Fixed).unwrap();
+    let three = preflop3::table().unwrap();
     let mut all: Vec<(f64, f64)> = Vec::new();
     for (index, (name, stacks, ante, seats)) in table.iter().enumerate().filter(|(i, _)| only.as_ref().is_none_or(|o| o.split(',').any(|x| x == i.to_string()))) {
         let setup = HandSetup::new(stacks.iter().map(|s| (s * 10_000.0) as i64).collect(), 10_000, 5_000, (ante * 10_000.0) as i64);

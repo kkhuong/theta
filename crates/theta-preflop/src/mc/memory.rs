@@ -170,7 +170,7 @@ pub struct Table {
 /// The abstraction is the one the run was or would be built with, so its
 /// tables are loaded; Future Game Simulation's tables are loaded here if
 /// they are not yet as building the tree would.
-pub fn tables(model: &EquityModel, abstraction: &dyn Buckets, _compat: crate::betting::Compat) -> Result<Vec<Table>, String> {
+pub fn tables(model: &EquityModel, abstraction: &dyn Buckets) -> Result<Vec<Table>, String> {
     let mut tables = vec![
         Table { name: "hand evaluator", bytes: crate::eval::table_bytes() as u64 },
         Table { name: "hand combinations", bytes: crate::hands::combos_bytes() as u64 },
@@ -463,7 +463,7 @@ impl McSolver {
 
     /// The lookup tables this calculation works with ([`tables`]).
     pub fn tables(&self) -> Result<Vec<Table>, String> {
-        tables(&self.valuation.model, &*self.abstraction, crate::betting::Compat::Fixed)
+        tables(&self.valuation.model, &*self.abstraction)
     }
 
     /// [`Self::allocated_bytes`] by street, measured: the capacity of every

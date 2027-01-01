@@ -323,7 +323,7 @@ const HOUR_MS: i64 = 3_600_000;
 /// tournament are shifted. Hands of one tournament (same number) share one
 /// record spanning all of them, as after a file import. A hand without a date or a
 /// tournament is imported with those left empty, as a file import does.
-pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, String> {
+pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Converted {
     let shift = HOUR_MS * i64::from(time_offset);
     let mut state = State::default();
     let mut out = Import::default();
@@ -342,10 +342,10 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
         out.hands.push(hand);
     }
     out.merge_tournaments();
-    Ok(Converted {
+    Converted {
         hands: out.hands,
         log,
-    })
+    }
 }
 
 /// PokerTracker 4 rows to hands (the loop of `C_pR_.m2182_a`). The first
@@ -357,7 +357,7 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
 /// The query already adds the time offset to the tournament's dates, so they
 /// are taken as it gives them; the hand's own date is read from its
 /// text and shifted here. A hand without a date keeps it empty.
-pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, String> {
+pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Converted {
     let shift = HOUR_MS * i64::from(time_offset);
     let mut state = State::default();
     let mut hands = Vec::new();
@@ -392,7 +392,7 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, Strin
             .map(|(_, t)| t.clone());
         hands.push(hand);
     }
-    Ok(Converted { hands, log })
+    Converted { hands, log }
 }
 
 /// The hand of a row's text, by the first of its site's parsers that reads it.

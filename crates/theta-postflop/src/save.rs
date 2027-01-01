@@ -648,7 +648,6 @@ fn in_words(game: &Game, caller: &Caller) -> serde_json::Value {
         "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
         "payoffs": caller.paid().cloned().unwrap_or_else(|| json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }})),
         "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
-        "mode": caller.mode,
     })
 }
 

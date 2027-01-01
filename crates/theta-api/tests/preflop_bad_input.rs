@@ -162,7 +162,6 @@ fn wrong(seen: &Seen, args: &Value) -> Option<String> {
 
 /// Runs every call with every leaf spoilt, on every core; `each` sees every answer.
 fn spoil(each: &(dyn Fn(&str, &Seen, &Value) + Sync)) {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let mut jobs: Vec<(&str, String, Value)> = Vec::new();
     for (name, args) in calls() {
         assert!(theta_api::call(name, &args).is_ok(), "{name} {args}: {:?}", theta_api::call(name, &args).err());
@@ -245,7 +244,6 @@ fn a_list_is_no_object_anywhere() {
 /// The bad calls that were answered (or panicked, or ran for minutes) before 2026-12-24.
 #[test]
 fn refused_with_a_reason() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let hand = |more: Value| {
         let mut a = json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 1, "cache": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -290,7 +288,6 @@ fn refused_with_a_reason() {
 /// is exact (`fine_amounts.rs`; it was played as 0.13 until 2026-12-24).
 #[test]
 fn a_rounded_ante_is_said() {
-    std::env::set_var("THETA_COMPAT", "fixed");
     let solve = |bb: f64, ante: f64| {
         theta_api::call("nash", &json!({"stacks": [10.0 * bb, 10.0 * bb], "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "ante_type": "regular", "iterations": 1, "cache": false})).unwrap().json
     };

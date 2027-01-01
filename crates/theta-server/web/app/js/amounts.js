@@ -4,11 +4,10 @@
 import { setView } from './answerunit.js';
 import { numbersIn } from './payouts.js';
 
-// `rules`: of a file that was solved by other rules than this Theta's; a solve that names them is refused here, with the reason.
 // `parts_of_a_chip`: of a file whose hand was counted finer or coarser than a new one is; it is solved again as it was.
-export const AMOUNTS = { amounts: 'bb', bigBlind: 1, chipsTyped: false, rules: '', parts_of_a_chip: '' };
+export const AMOUNTS = { amounts: 'bb', bigBlind: 1, chipsTyped: false, parts_of_a_chip: '' };
 /** What a form keeps of the file its hand came from, for the next solve: of a form or of a question. */
-export const ofTheFile = (x) => Object.fromEntries(['rules', 'parts_of_a_chip'].filter((k) => x?.[k]).map((k) => [k, x[k]]));
+export const ofTheFile = (x) => (x?.parts_of_a_chip ? { parts_of_a_chip: x.parts_of_a_chip } : {});
 export const blindOf = (f) => (Number(f?.bigBlind) > 0 ? Number(f.bigBlind) : 1);
 export const inChips = (f) => f?.amounts === 'chips';
 export const unitText = (f) => (inChips(f) ? 'chips' : 'bb');
@@ -122,7 +121,7 @@ export function keptAnte(form) {
 
 /** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb). */
 export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1 ? 'bb' : 'chips') {
-  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', rules: args.rules ?? '', parts_of_a_chip: args.parts_of_a_chip ?? '', ...anteFields(args) };
+  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', parts_of_a_chip: args.parts_of_a_chip ?? '', ...anteFields(args) };
 }
 
 /** A cash game's blinds and step into the form: its dollars are the form's from now on. `step`: the page's "Round bets to". */

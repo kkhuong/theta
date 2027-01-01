@@ -24,7 +24,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use theta_preflop::betting::{HandSetup, OUTCOMES_3WAY};
 use theta_preflop::bunching::{self, BoardTable, Bunching, FolderModel};
-use theta_preflop::compat::Compat;
 use theta_preflop::eval::evaluate;
 use theta_preflop::hands::{class_index, class_name, class_of_cards, NUM_CLASSES};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
@@ -268,12 +267,12 @@ fn main() {
     )
     .unwrap();
 
-    let table = preflop3::table(Compat::Fixed).unwrap();
+    let table = preflop3::table().unwrap();
     let models: Vec<FolderModel> = folds.iter().map(|f| FolderModel::new(f)).collect();
     let mut results = vec![0.0; N * N * 3];
     for a in 0..N {
         for b in 0..N {
-            let m = theta_preflop::preflop::matchup(a, b, Compat::Fixed);
+            let m = theta_preflop::preflop::matchup(a, b);
             results[(a * N + b) * 3..(a * N + b) * 3 + 3].copy_from_slice(&[m.tie, m.win, m.lose]);
         }
     }

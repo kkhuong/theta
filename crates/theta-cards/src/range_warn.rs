@@ -14,7 +14,6 @@ use std::cell::RefCell;
 
 use crate::hands::{class_name, NUM_CLASSES};
 use crate::range;
-use theta_runtime::compat::Compat;
 
 /// One remark on a range text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +43,7 @@ pub(crate) fn note(input: &str) {
     if !active || internal(input) {
         return;
     }
-    let found = warnings(input, Compat::Fixed);
+    let found = warnings(input);
     if found.is_empty() {
         return;
     }
@@ -62,7 +61,7 @@ fn internal(input: &str) -> bool {
 
 /// Everything the parser ignores or misreads in `input`, one sentence each; empty if it reads
 /// the whole text as written.
-pub fn warnings(input: &str, _compat: Compat) -> Vec<String> {
+pub fn warnings(input: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(rest) = input.strip_prefix("100.0%") {
         if rest.chars().any(|c| !matches!(c, ',' | ';' | ' ' | '\n' | '\r' | '\t')) {
@@ -186,7 +185,7 @@ pub fn warnings(input: &str, _compat: Compat) -> Vec<String> {
 /// The first part of a range text the parser would leave out or misread, as written: a piece that is no hand, a weight that
 /// is none, a character it drops ("AKS" is read as AK). None when it reads all of it. A hand of weight 0 is read, and so are
 /// quotes around the text.
-pub fn unread(input: &str, _compat: Compat) -> Option<String> {
+pub fn unread(input: &str) -> Option<String> {
     let all = input.starts_with("100.0%") || input.contains("Any Two") || input.contains("ATC");
     let share = range::whole_percentage(input).is_some_and(|s| s <= 1.0);
     if input.trim().is_empty() || all || share {
@@ -278,24 +277,24 @@ mod tests {
     #[test]
     fn the_same_card_twice() {
         for text in ["AsAs", "AsAs:0.5", "AsAs@50", "KK, AsAs"] {
-            let aces = range::parse_range(text, Compat::Fixed).unwrap()[crate::hands::class_index("AA").unwrap()];
+            let aces = range::parse_range(text).unwrap()[crate::hands::class_index("AA").unwrap()];
             assert_eq!(aces, 0.0, "{text}");
-            let said = warnings(text, Compat::Fixed);
+            let said = warnings(text);
             assert!(said.iter().any(|w| w.contains("same card twice")), "{text}: {said:?}");
         }
-        assert!(range::parse_range("AsAh", Compat::Fixed).unwrap().iter().any(|&w| w > 0.0));
+        assert!(range::parse_range("AsAh").unwrap().iter().any(|&w| w > 0.0));
     }
 
     #[test]
     fn clean_ranges_say_nothing() {
         for s in ["22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "100.0%", "Kx-Qx"] {
-            assert!(warnings(s, Compat::Fixed).is_empty(), "{s}: {:?}", warnings(s, Compat::Fixed));
+            assert!(warnings(s).is_empty(), "{s}: {:?}", warnings(s));
         }
     }
 
     #[test]
     fn what_is_not_read() {
-        let part = |s: &str| unread(s, Compat::Fixed);
+        let part = |s: &str| unread(s);
         for s in [
             "", "100%", "12.5 %", "100.0%, Any two", "22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "Kx-Qx, 3x+",
             "AA: 1.0;KK:0.25", "\"AA,KK\"", "AA:0,KK", "AA:0.0,KK", "AA\nKK\r\nQQ", "AA,,KK, ", "99-66,A5s-A2s", "AK-A8", "QQ,[50]KQ-K9[/50],AK-A8:0.5",
@@ -320,7 +319,7 @@ mod tests {
         ] {
             assert_eq!(part(s).as_deref(), Some(want), "{s}");
         }
-        let read = |s: &str| range::parse_range(s, Compat::Fixed).unwrap();
+        let read = |s: &str| range::parse_range(s).unwrap();
         for (short, long) in [
             ("QQ, AK-A8", "QQ, AKs-A8s, AKo-A8o"),
             ("AK-A8:0.5,AK", "AKs-A8s:0.5,AKo-A8o:0.5,AK"),
@@ -342,12 +341,12 @@ mod tests {
 
     #[test]
     fn remarks() {
-        let w = warnings("AA, KQx, AKs:1.5, AK, AKs, AsKd, AsKd", Compat::Fixed);
+        let w = warnings("AA, KQx, AKs:1.5, AK, AKs, AsKd, AsKd");
         assert!(w.iter().any(|m| m.contains("\"KQx\" is not a hand")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("AKs:1.5")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("given by \"AK\" and again by \"AKs\"")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("\"AsKd\" is given twice")), "{w:?}");
-        let w = warnings("QQ@150, [50]JJ[/40]", Compat::Fixed);
+        let w = warnings("QQ@150, [50]JJ[/40]");
         assert!(w.iter().any(|m| m.contains("above 1")), "{w:?}");
         assert!(w.iter().any(|m| m.contains("different weight")), "{w:?}");
     }
@@ -355,14 +354,14 @@ mod tests {
     #[test]
     fn collect_gathers_each_text_once() {
         let (_, w) = collect(|| {
-            range::parse_range("AA, junk1", Compat::Fixed);
-            range::parse_range("AA, junk1", Compat::Fixed);
-            range::parse_range("KK", Compat::Fixed);
+            range::parse_range("AA, junk1");
+            range::parse_range("AA, junk1");
+            range::parse_range("KK");
         });
         assert_eq!(w.len(), 1, "{w:?}");
         assert_eq!(w[0].range, "AA, junk1");
         // Outside collect nothing is kept.
-        range::parse_range("AA, junk2", Compat::Fixed);
+        range::parse_range("AA, junk2");
         let (_, w) = collect(|| ());
         assert!(w.is_empty());
     }
