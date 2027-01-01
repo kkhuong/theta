@@ -52,7 +52,6 @@ import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
 import { seatValueOf } from './payouts.js';
 
-const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 const DISPLAYS = [['table_equity', 'Table equity', 'Percent of the players\' equity before the hand'], ['regular_prizes', 'Regular prizes', 'Percent of the prizes'], ['base', 'Prizes ($)', 'The prizes\' own unit']];
@@ -249,9 +248,9 @@ export function preflopPage() {
     const leftS = (samples - deals) / rate;
     if (leftS < 20) return;
     const done = new Date(Date.now() + leftS * 1000);
-    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${secs((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
+    const options = [[0, `all ${fmt.num(samples / 1e6, 1)}M`], ...[0.5, 0.25, 0.1].map((f) => [Math.round(samples * f), `${fmt.num((samples * f) / 1e6, 1)}M (~${fmt.time((samples * f - deals) / rate)})`]).filter(([n]) => n > deals)];
     const sel = select(options, 0, (v) => { run.stopAt = Number(v) || null; planEl.querySelector('.pf-plan-t').textContent = planText(run.stopAt || samples); }, { label: 'Stop at' });
-    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${secs((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
+    const planText = (n) => `Sampling ${fmt.num(rate / 1000, 0)}k a second: ${fmt.num(n / 1e6, 1)} million take about ${fmt.time((n - deals) / rate)} more (done around ${new Date(Date.now() + ((n - deals) / rate) * 1000).toTimeString().slice(0, 5)}).`;
     clear(planEl, h('span', { class: 'pf-plan-t' }, planText(samples)), h('label', { class: 'row', style: { gap: '4px', alignItems: 'center' } }, h('span', null, 'Stop at'), sel));
     void done;
     planEl.hidden = false;
@@ -316,9 +315,9 @@ export function preflopPage() {
     let t = p.status || `${fmt.pct(f)}`;
     const ci = p.ci ?? null;
     if (ci != null && Number.isFinite(ci)) t += `, CI ${fmt.num(ci, 2)}${run.userTarget && run.spot.targetCi ? ` (target ${fmt.num(run.spot.targetCi, 1)})` : ''}`;
-    t += `, ${secs(elapsed)}`;
-    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${secs((total - p.deals) / p.deals_per_second)} left`;
-    else if (f > 0.02 && f < 1) t += `, ~${secs(elapsed * (1 - f) / f)} left`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (p.deals_per_second > 0 && total > p.deals) t += `, ~${fmt.time((total - p.deals) / p.deals_per_second)} left`;
+    else if (f > 0.02 && f < 1) t += `, ~${fmt.time(elapsed * (1 - f) / f)} left`;
     return { f, t };
   }
 

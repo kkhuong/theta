@@ -27,7 +27,7 @@ import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './proble
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
-import { openTrainer, postflopDeal } from './trainer.js';
+import { openTrainer, postflopDeal, worthOf } from './trainer.js';
 import { openReport, reportHooks } from './report.js';
 import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, autosave } from './files.js';
@@ -271,8 +271,8 @@ export function postflopPage() {
     try {
       const r = await runJob('postflop_solve', { ...args, estimate_only: true }).promise;
       const e = r.estimate || {};
-      const range = Array.isArray(e.est_seconds_range) ? ` (${fmtSec(e.est_seconds_range[0])}–${fmtSec(e.est_seconds_range[1])})` : '';
-      estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
+      const range = Array.isArray(e.est_seconds_range) ? ` (${fmt.time(e.est_seconds_range[0])}–${fmt.time(e.est_seconds_range[1])})` : '';
+      estEl.textContent = `About ${fmt.time(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (err) {
       estEl.hidden = true;
       showProblem(formErr, err, formBody);
@@ -537,7 +537,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, `Fast pack ${name}…`);
-    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmtSec((Date.now() - started) / 1000)}`); });
+    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmt.time((Date.now() - started) / 1000)}`); });
     try {
       const r = await job.promise;
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
@@ -559,8 +559,8 @@ export function postflopPage() {
     let t = p.status || '';
     if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable on average${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
-    t += `, ${fmtSec(elapsed)}`;
-    if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
+    t += `, ${fmt.time(elapsed)}`;
+    if (est?.est_seconds) t += ` of ~${fmt.time(est.est_seconds)}`;
     if (est?.memory_bytes) t += `, ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
@@ -574,7 +574,7 @@ export function postflopPage() {
     pb.set(frac, t);
     const mini = progressBar();
     mini.set(frac, '');
-    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmtSec(elapsed)}`), mini.el);
+    setStatus(h('span', { class: 'small muted' }, `Postflop ${fmt.time(elapsed)}`), mini.el);
   }
   let startPct = null;
 
@@ -1583,7 +1583,7 @@ export function postflopPage() {
   async function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const at = node;
-    const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    const asked = { ...at, hands: worthOf(at.hands || [], await run('postflop_exploit', { handle, line: path }).catch(() => null)) };
     const model = (await run('postflop_locks', { handle }).catch(() => null))?.model;
     if (node !== at) return;
     const deco = decoOf(node);
@@ -1835,4 +1835,3 @@ export async function treeMemory(request) {
 }
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
-function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }

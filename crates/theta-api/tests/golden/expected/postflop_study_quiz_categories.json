@@ -3001,7 +3001,7 @@
           0.0083
         ],
         "action_ev": [
-          27.971,
+          27.978,
           29.697,
           29.172
         ],
@@ -3009,15 +3009,15 @@
           "chosen": 0,
           "frequency": 0.0014,
           "best": 1,
-          "ev_loss": 1.726,
-          "ev_loss_pct_pot": 8.63,
+          "ev_loss": 1.719,
+          "ev_loss_pct_pot": 8.59,
           "mix_ev": 29.69,
           "verdict": "mistake"
         }
       },
       "text": [
         "OOP on Ks9d5c2h2d: KhKd (full_house). Actions: Check, Bet 10 (50%), Bet 20 (100%)",
-        "You: Check -> mistake (solver plays it 0%, EV loss 1.73). Solver: Check 0% (EV 27.97), Bet 10 (50%) 99% (EV 29.70), Bet 20 (100%) 1% (EV 29.17)"
+        "You: Check -> mistake (solver plays it 0%, EV loss 1.72). Solver: Check 0% (EV 27.98), Bet 10 (50%) 99% (EV 29.70), Bet 20 (100%) 1% (EV 29.17)"
       ]
     },
     {
