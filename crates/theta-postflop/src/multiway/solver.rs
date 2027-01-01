@@ -68,9 +68,15 @@ pub struct Ctx {
     pub routes_kind: Kind,
     /// Left-out cards the measuring walks valued on their own so far (`Game::left_out_walks`).
     pub(super) apart: std::sync::atomic::AtomicU64,
+    /// Set while a walk runs whose game is thrown away if it is asked to stop ([`Game::iterate_or_give_up`]).
+    give_up: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Ctx {
+    pub(super) fn given_up(&self) -> bool {
+        self.give_up.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
     /// Every (payoff table, traverser)'s kernel under `kind` (`Ctx::routes`).
     pub fn plan_routes(&mut self, kind: Kind) {
         let n = self.n;
@@ -825,6 +831,7 @@ impl Game {
                 routes: vec![],
                 routes_kind: kind,
                 apart: Default::default(),
+                give_up: None,
             },
             root,
             iterations: 0,
@@ -967,6 +974,16 @@ impl Game {
         }
         go(&mut self.root);
         self.last_iterate = true;
+    }
+
+    /// [`Self::iterate`] that leaves at the next card once `stop` is set, with [`theta_runtime::interrupt::STOPPED`]. The
+    /// game then holds half an iteration and is good for nothing: only for a solve that has no result to lose.
+    pub fn iterate_or_give_up(&mut self, stop: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), Error> {
+        self.ctx.give_up = Some(stop.clone());
+        self.iterate();
+        let given_up = self.ctx.given_up();
+        self.ctx.give_up = None;
+        if given_up { Err(theta_runtime::interrupt::STOPPED.into()) } else { Ok(()) }
     }
 
     /// One DCFR iteration (every player updates once).
@@ -1466,6 +1483,7 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
     }
     match node {
         Node::Terminal(_) => unreachable!("`end_for` has it"),
+        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
@@ -1793,7 +1811,8 @@ pub(super) fn both_own(a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), av
             *o += p * x;
         }
         for (o, &x) in best.iter_mut().zip(vb) {
-            *o = o.max(x);
+            // (As `values`: a value that is not a number stays one.)
+            *o = if o.is_nan() || x.is_nan() { f32::NAN } else { o.max(x) };
         }
     }
     let Some(l) = &a.lock else { return };
@@ -2106,6 +2125,13 @@ mod nan_tests {
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
+        // The walk of the accuracy check, which has both modes at once, neither.
+        for p in 0..3 {
+            let nh = g.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&g.ctx, &g.root, p, &g.ctx.init, &mut avg, &mut best, g.ctx.board_mask);
+            assert!(avg.iter().zip(&best).all(|(a, b)| a.is_nan() == b.is_nan()) && best.iter().any(|x| x.is_nan()), "player {p}");
+        }
     }
 }
 

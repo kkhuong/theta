@@ -22,46 +22,67 @@ impl EndBunch {
     }
 }
 
+/// A bunched showdown counts hands by the plain tables (all three ranges after a third player folded) and values them by the
+/// folders' table. Where the live hands block nearly all of what a folder folds, that table can have nothing for hands that still
+/// count: their value is then the plain table's, for one class ([`End::fill_blocked`]) and for all together ([`End::blocked_outcomes`]).
+/// Without it a value would be 0 / 0, and the best responses above it not a number.
 impl End {
-    /// A bunched showdown counts classes by the plain tables (all three ranges after a third player folded) and values them by
-    /// the folders' table. Where the live hands block nearly all of what a folder folds, that table can have nothing for a
-    /// class that still counts: its value is then the one of the plain table. Without it the player's best response was not a
-    /// number.
+    /// How often each outcome (tie, win, loss of the player at `local`) comes for their class `h` by the plain table.
+    fn plain_row(&self, b: &EndBunch, local: usize, h: usize) -> [f64; 3] {
+        let mut row = [0.0; 3];
+        for (o, reach) in self.reach[1 - local].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
+            for k in 0..3 {
+                row[k] += reach * b.plain[(h * N + o) * 3 + k];
+            }
+        }
+        row
+    }
+
+    /// The outcomes of a bunched two-way showdown over all hands by the plain table, as [`End::outcome_total`] has them by the folders', and
+    /// their sum, where the folders' table has none. `None`: it has, or it is no bunched showdown, or nobody gets here.
+    pub(super) fn blocked_outcomes(&self) -> Option<([f64; 3], f64)> {
+        let b = self.bunch.as_ref().filter(|_| self.total <= EPS)?;
+        let mut outcomes = [0.0; 3];
+        for (h, reach) in self.reach[0].iter().enumerate().filter(|(_, &reach)| reach > 0.0) {
+            for (sum, row) in outcomes.iter_mut().zip(self.plain_row(b, 0, h)) {
+                *sum += reach * row;
+            }
+        }
+        let total: f64 = outcomes.iter().sum();
+        (total > EPS).then_some((outcomes, total))
+    }
+
+    /// The plain table's value for each class that counts and has none.
     pub(super) fn fill_blocked(&self, local: usize, equity: &[f64], evs: &mut HandEvs) {
         let Some(b) = &self.bunch else { return };
         for h in 0..N {
             if evs.weight[h] <= EPS || !evs.ev[h].is_nan() {
                 continue;
             }
-            let (mut sum, mut weight) = (0.0, 0.0);
-            for (o, reach) in self.reach[1 - local].iter().enumerate() {
-                for k in 0..3 {
-                    // From this player's side: tie, win, loss.
-                    let w = reach * b.plain[(h * N + o) * 3 + k];
-                    let outcome = if k == 0 || local == 0 { k } else { 3 - k };
-                    sum += w * equity[outcome];
-                    weight += w;
-                }
-            }
+            let row = self.plain_row(b, local, h);
+            let weight: f64 = row.iter().sum();
             if weight > 0.0 {
-                evs.ev[h] = sum / weight;
+                // `equity` is by the first player's outcomes.
+                let equity = if local == 0 { [equity[0], equity[1], equity[2]] } else { [equity[0], equity[2], equity[1]] };
+                evs.ev[h] = row.iter().zip(equity).map(|(w, e)| w * e).sum::<f64>() / weight;
             }
         }
     }
 }
 
 /// `run` of every job, on [`crate::resources::threads`] threads; each job on one, so the results do not depend on how many.
-pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Vec<T> {
+pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + Sync) -> Result<Vec<T>, theta_runtime::error::Error> {
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(jobs.len());
+    let stopped = crate::interrupt::asker();
     if threads <= 1 {
-        return jobs.iter().map(run).collect();
+        return jobs.iter().map(|job| { crate::interrupt::check()?; Ok(run(job)) }).collect();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<T>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                crate::resources::as_worker(|| loop {
+                crate::resources::as_worker(|| while !stopped() {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
                     *slots[i].lock().unwrap() = Some(run(job));
@@ -71,7 +92,7 @@ pub(super) fn on_threads<J: Sync, T: Send>(jobs: &[J], run: impl Fn(&J) -> T + S
     });
     slots
         .into_iter()
-        .map(|s| s.into_inner().unwrap().expect("every job was run"))
+        .map(|s| s.into_inner().unwrap().ok_or_else(|| crate::interrupt::STOPPED.into()))
         .collect()
 }
 
@@ -82,7 +103,7 @@ fn built_tables<F: std::borrow::Borrow<Vec<Hands>> + Sync>(jobs: &[F]) -> Result
     Ok(on_threads(jobs, |folds| {
         let models: Vec<bunch::FolderModel> = folds.borrow().iter().map(|f| bunch::FolderModel::new(f)).collect();
         Arc::new(bunch::two_way(results, &models, board))
-    }))
+    })?)
 }
 
 impl Solver {
@@ -253,8 +274,8 @@ impl Solver {
             return Ok(());
         }
         self.refresh_tables()?;
-        self.refresh_shifts();
-        self.refresh_tilts(0);
+        self.refresh_shifts()?;
+        self.refresh_tilts(0)?;
         Ok(())
     }
 

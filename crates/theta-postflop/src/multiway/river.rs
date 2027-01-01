@@ -393,6 +393,10 @@ impl Walk<'_> {
         }
         let ctx = self.ctx;
         let nt = self.hands(self.trav);
+        if ctx.given_up() {
+            ends.iter().for_each(|end| vals[end.out..end.out + nt].fill(0.0));
+            return;
+        }
         if let Some(kept) = ctx.kept_on(self.board) {
             let worth = each(ends.iter().collect(), par, |end: &Deal<u32>| {
                 let (pay, mut worth) = (end.node as usize, Buf::uninit(nt));

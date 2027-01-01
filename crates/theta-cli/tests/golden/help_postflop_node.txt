@@ -13,6 +13,7 @@ Options:
       --line <LINE>  [default: ""]
       --hands        
       --no-tune      Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --replace      Replace the files the command writes where there are some; without it an export asks first
       --resolve      Solve again from the saved settings (exact) instead of reading the 16-bit strategies
   -h, --help         Print help
 --- stderr

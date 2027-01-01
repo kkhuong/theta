@@ -56,6 +56,12 @@ Those checks were written by reading the kernels: a position they miss, or a ker
 Done when all five hold and `safety/unsafe_sites.toml` says so for each GPU entry. This covers memory only: right answers are held by
 the comparisons with the CPU. Kani cannot model the driver or the card, so 1 and 3 have to run on real hardware.
 
+**Open: what shorter GPU commands cost on a real Mac** (2027-01-01). macOS ends a GPU command that takes too long, and the spot is then solved again
+from the start on the CPU. So a 2-way solve sizes its commands by time, about half a second each (`theta_postflop::gpu_commands`). To measure: a small
+flop before and after on the owner's Mac. Not done: a look at cancel and the time limit between two commands (the solve loop looks between two checks, at
+most 50 iterations apart); the CPU+GPU split and the 3-way kernel give the card one pass or one iteration at a time; and how CubeCL's runtime groups a
+step's launches on Windows and Linux, where a driver has such a limit too.
+
 **Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a

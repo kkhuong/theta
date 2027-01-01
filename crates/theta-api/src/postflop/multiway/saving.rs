@@ -132,6 +132,7 @@ impl Contents {
         if let Some(i) = said.locks.iter().position(|l| l.strategy.is_empty()) {
             return Err(unread(format!("settings.locks[{i}].strategy: no action (as x, c, f, b50) is named")));
         }
+        theta_study::spots::board_as_kept(&said.spot.board).map_err(|e| unread(e.into()))?;
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
         Ok((said, notes))
     }

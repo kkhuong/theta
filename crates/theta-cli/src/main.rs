@@ -32,6 +32,9 @@ struct Cli {
     /// defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file.
     #[arg(long, global = true)]
     no_tune: bool,
+    /// Replace the files the command writes where there are some; without it an export asks first.
+    #[arg(long, global = true)]
+    replace: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -2039,7 +2042,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
             }
             if b.as_object().is_some_and(|m| m.keys().all(|k| ["flop", "turn", "river"].contains(&k.as_str()))) {
                 // Streets before the board's street are not wanted by the operation: drop them.
-                let cards = board.split_whitespace().collect::<String>().len() / 2;
+                let cards = theta_preflop::cards::parse_board(board).map_or(0, |cards| cards.len());
                 for street in &["flop", "turn", "river"][..cards.saturating_sub(3).min(3)] {
                     b.as_object_mut().unwrap().remove(*street);
                 }
@@ -2358,6 +2361,10 @@ fn main() {
     let cli = Cli::parse();
     if cli.no_tune {
         theta_api::tune::set_auto(false);
+    }
+    theta_runtime::files::refusals_name(theta_runtime::files::WayToReplace::Flag);
+    if cli.replace {
+        theta_api::replace_files();
     }
     match run(&cli) {
         Ok(out) => {

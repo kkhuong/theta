@@ -13,15 +13,20 @@
 //!
 //! The waiting reports and the paces are kept in `report_queue.json` in the solve cache's
 //! directory (`THETA_REPORT_QUEUE`: another file, `off`: memory only; off when `THETA_CACHE` is
-//! off), so a restart picks the queue up where it was.
+//! off), so a restart picks the queue up where it was: a server does as it starts ([`resume`]), any other
+//! program when a report is added. The file is the queue: every change reads it, changes it and writes it in one
+//! turn ([`theta_runtime::files::change`]), so two servers over one file share it, and one of them at a time works on it
+//! ([`Turn`]).
 //!
 //! The behaviour (queue, "Takes about" / "Takes roughly") follows GTOpen's reports
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
 use theta_runtime::control::{self, Control};
+use theta_runtime::files::Turn;
 use crate::Output;
 use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use theta_runtime::running::{Id, Kind, Question, State, Work};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,14 +35,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 const DONE_KEPT: usize = 20;
 const PACES_KEPT: usize = 50;
 
-struct Item {
-    id: u64,
-    label: String,
-    args: Value,
-    added: f64,
+/// What a report is asked of.
+const REPORT: &str = "postflop_report";
+
+/// The report this program is at.
+struct Running {
+    of: Waiting,
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Value>>,
-    started: Option<f64>,
+    started: f64,
 }
 
 struct Done {
@@ -51,12 +57,10 @@ struct Done {
 
 #[derive(Default)]
 struct Queue {
-    running: Option<Item>,
-    waiting: VecDeque<Item>,
+    running: Option<Running>,
+    /// What the file said when it was last looked at; all there is where there is none.
+    stored: Stored,
     done: VecDeque<Done>,
-    /// Newest last.
-    paces: Vec<Pace>,
-    next_id: u64,
     worker: bool,
     loaded: bool,
     /// Where it is kept. None: in memory only.
@@ -77,18 +81,41 @@ struct Pace {
 }
 
 /// The queue's file, read entry by entry ([`read_stored`]).
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Default)]
 struct Stored {
+    /// The last number given to a report.
+    last_id: u64,
+    /// In their order, the one that is solved too until it is done.
     waiting: Vec<Waiting>,
+    /// Newest last.
     paces: Vec<Pace>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 struct Waiting {
+    /// (0: of a file from before reports had theirs in it.)
+    #[serde(default)]
+    id: u64,
     label: String,
     args: Value,
     #[serde(default)]
     added: f64,
+    /// Somebody solves it, or did when their program ended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    begun: bool,
+}
+
+impl Stored {
+    fn number(&mut self) -> u64 {
+        self.last_id += 1;
+        self.last_id
+    }
+
+    fn take_out(&mut self, id: u64) -> bool {
+        let before = self.waiting.len();
+        self.waiting.retain(|w| w.id != id);
+        self.waiting.len() < before
+    }
 }
 
 /// What the queue reads of a report's answer.
@@ -109,22 +136,29 @@ impl Finished {
 /// The queue has nothing running, nothing waiting and no worker (for tests and front ends that wait).
 pub fn is_idle() -> bool {
     let q = queue().lock().unwrap();
-    q.running.is_none() && q.waiting.is_empty() && !q.worker
+    q.running.is_none() && q.stored.waiting.is_empty() && !q.worker
 }
 
 /// The number of the report running now.
 pub fn running_id() -> Option<u64> {
-    queue().lock().unwrap().running.as_ref().map(|r| r.id)
+    queue().lock().unwrap().running.as_ref().map(|r| r.of.id)
+}
+
+/// Goes on with the reports that waited when the program ended. For a program that stays (a server): a report is solved only while its program runs.
+pub fn resume() {
+    let mut q = queue().lock().unwrap();
+    load(&mut q);
+    kick(&mut q);
 }
 
 /// Whether the queue knows the pace (seconds per flop) of any spot yet.
 pub fn knows_paces() -> bool {
-    !queue().lock().unwrap().paces.is_empty()
+    !queue().lock().unwrap().stored.paces.is_empty()
 }
 
 fn queue() -> &'static Mutex<Queue> {
     static Q: OnceLock<Mutex<Queue>> = OnceLock::new();
-    Q.get_or_init(|| Mutex::new(Queue { next_id: 1, ..Default::default() }))
+    Q.get_or_init(|| Mutex::new(Queue::default()))
 }
 
 fn now() -> f64 {
@@ -140,24 +174,35 @@ fn store_path() -> Option<PathBuf> {
     }
 }
 
-fn save(q: &Queue) {
-    let Some(path) = &q.file else { return };
-    let waiting = q.running.iter().chain(&q.waiting).map(|i| Waiting { label: i.label.clone(), args: i.args.clone(), added: i.added }).collect();
-    let stored = Stored { waiting, paces: q.paces.clone() };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let _ = theta_runtime::files::write_whole(path, serde_json::to_vec_pretty(&stored).unwrap_or_default());
+/// Looks at the file as it is now, and has `edit` change it (true: it did).
+fn exchange<R>(q: &mut Queue, edit: impl FnOnce(&mut Stored) -> (bool, R)) -> Result<R, theta_runtime::error::Error> {
+    let Some(path) = q.file.clone() else { return Ok(edit(&mut q.stored).1) };
+    let (stored, trouble, out) = theta_runtime::files::change(&path, |old| {
+        let (mut stored, wrong) = old.map_or_else(Default::default, read_stored);
+        // What of the file cannot be read is never written over: the file as it was is put aside first.
+        let trouble = match old.filter(|_| !wrong.is_empty()) {
+            Some(old) => {
+                let aside = theta_runtime::files::put_aside(&path, old).map_err(|e| format!("{} is left as it is: a part of it cannot be read ({}), and no copy could be made: {e}", path.display(), wrong.join("; ")))?;
+                Some(format!("a part of the report queue's file cannot be read and is not in the queue ({}); the file as it was is now {}", wrong.join("; "), aside.display()))
+            }
+            None => None,
+        };
+        let (changed, out) = edit(&mut stored);
+        let new = (changed || trouble.is_some()).then(|| serde_json::to_vec_pretty(&stored)).transpose().map_err(|e| e.to_string())?;
+        Ok::<_, String>((new, (stored, trouble, out)))
+    })?;
+    q.stored = stored;
+    q.trouble = trouble.or(q.trouble.take());
+    Ok(out)
 }
 
-/// Reads the file once per process: its waiting reports go back in the queue.
+/// Finds the file, once per process.
 fn load(q: &mut Queue) {
-    if q.loaded {
-        return;
-    }
-    q.loaded = true;
-    if let Some(path) = store_path() {
-        open(q, path);
+    if !q.loaded {
+        q.loaded = true;
+        if let Some(path) = store_path() {
+            open(q, path);
+        }
     }
 }
 
@@ -173,53 +218,26 @@ fn read_stored(bytes: &[u8]) -> (Stored, Vec<String>) {
     }
     let mut wrong = vec![];
     let all = serde_json::from_slice(bytes).map_err(|e| wrong.push(e.to_string()));
-    let Ok(all) = all else { return (Stored { waiting: vec![], paces: vec![] }, wrong) };
-    (Stored { waiting: entries(&all, "waiting", &mut wrong), paces: entries(&all, "paces", &mut wrong) }, wrong)
+    let Ok(all) = all else { return (Stored::default(), wrong) };
+    let mut stored = Stored { last_id: 0, waiting: entries(&all, "waiting", &mut wrong), paces: entries(&all, "paces", &mut wrong) };
+    stored.last_id = stored.waiting.iter().map(|w| w.id).chain(all.get("last_id").and_then(Value::as_u64)).max().unwrap_or(0);
+    for at in 0..stored.waiting.len() {
+        if stored.waiting[at].id == 0 {
+            stored.waiting[at].id = stored.number();
+        }
+    }
+    (stored, wrong)
 }
 
-/// Goes on with the file. What of it cannot be read is never written over: the file as it was is put aside first, and where that fails it is left alone.
+/// Goes on with the file. One that cannot be used is left alone, and the queue is kept in memory.
 fn open(q: &mut Queue, path: PathBuf) {
-    let bytes = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            q.file = Some(path);
-            return;
-        }
-        Err(e) => {
-            q.trouble = Some(format!("the report queue's file {} cannot be read ({e}): it is left as it is, and the queue is kept in memory only", path.display()));
-            return;
-        }
-    };
-    let (stored, wrong) = read_stored(&bytes);
-    if wrong.is_empty() {
-        q.file = Some(path);
-    } else {
-        let (aside, wrong) = (theta_runtime::files::beside_unreadable(&path), wrong.join("; "));
-        let kept = match theta_runtime::files::write_whole(&aside, &bytes) {
-            Ok(_) => {
-                q.file = Some(path);
-                format!("the file as it was is now {}", aside.display())
-            }
-            Err(e) => format!("{} is left as it is (no copy could be made: {e}), and the queue is kept in memory only", path.display()),
-        };
-        q.trouble = Some(format!("a part of the report queue's file cannot be read and is not in the queue ({wrong}); {kept}"));
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
     }
-    q.paces = stored.paces;
-    for Waiting { label, args, added } in stored.waiting {
-        let id = q.next_id;
-        q.next_id += 1;
-        q.waiting.push_back(Item {
-            id,
-            label,
-            args,
-            added,
-            cancel: Arc::default(),
-            progress: Arc::default(),
-            started: None,
-        });
-    }
-    if q.trouble.is_some() {
-        save(q);
+    q.file = Some(path);
+    if let Err(e) = exchange(q, |_| (false, ())) {
+        q.file = None;
+        q.trouble = Some(format!("the report queue's file cannot be used ({e}), and the queue is kept in memory only"));
     }
 }
 
@@ -244,8 +262,8 @@ struct Estimate {
 /// "Takes about" (same spot) / "Takes roughly" (any spot) / nothing, for a report's arguments.
 fn estimate_for(q: &Queue, args: &Value) -> Result<Estimate, String> {
     let (key, flops) = spot_key(args)?;
-    let same = q.paces.iter().rev().find(|p| p.spot == key);
-    let (kind, pace) = match (same, q.paces.last()) {
+    let same = q.stored.paces.iter().rev().find(|p| p.spot == key);
+    let (kind, pace) = match (same, q.stored.paces.last()) {
         (Some(p), _) => ("about", p),
         (None, Some(p)) => ("roughly", p),
         (None, None) => return Ok(Estimate { kind: None, flops, seconds: None, seconds_per_flop: None, from_flops: None, text: None }),
@@ -299,7 +317,7 @@ fn label_of(args: &Value) -> Result<String, String> {
 
 /// Starts the worker if it is not running. Called with the lock held.
 fn kick(q: &mut Queue) {
-    if q.worker || q.waiting.is_empty() {
+    if q.worker || q.stored.waiting.is_empty() {
         return;
     }
     q.worker = true;
@@ -309,50 +327,56 @@ fn kick(q: &mut Queue) {
         .expect("a thread for the report queue");
 }
 
+/// Solves the reports one after the other until none waits.
 fn worker() {
+    // One program at a time works on a file's reports: what another began and did not end is left behind by one that is gone.
+    let file = queue().lock().unwrap().file.clone();
+    let _turn = file.map(|f| Turn::at(&f.with_extension("worker")));
     loop {
-        let (args, cancel, progress, started) = {
-            let mut q = queue().lock().unwrap();
-            let Some(mut item) = q.waiting.pop_front() else {
+        let mut q = queue().lock().unwrap();
+        let next = exchange(&mut q, |stored| match stored.waiting.first_mut() {
+            Some(w) => {
+                w.begun = true;
+                (true, Some(w.clone()))
+            }
+            None => (false, None),
+        });
+        let next = match next {
+            Ok(Some(next)) => next,
+            other => {
+                q.trouble = other.err().map(|e| format!("the report queue stopped: {e}")).or(q.trouble.take());
                 q.worker = false;
                 return;
-            };
-            let t = now();
-            item.started = Some(t);
-            let out = (item.args.clone(), item.cancel.clone(), item.progress.clone(), t);
-            q.running = Some(item);
-            save(&q);
-            out
-        };
-        let p = progress.clone();
-        let control = Control {
-            cancel: cancel.clone(),
-            progress: Some(Arc::new(move |v: &Value| {
-                *p.lock().unwrap() = v.clone();
-            })),
-        };
-        let t0 = std::time::Instant::now();
-        let result = control::under(control, || crate::host::call("postflop_report", &args)).map(|o| o.json);
-        let seconds = t0.elapsed().as_secs_f64();
-        let mut q = queue().lock().unwrap();
-        let item = q.running.take().expect("the running report");
-        // (An answer that cannot be read gives no pace; `list` says so.)
-        if let Some(Finished { flops, cached, .. }) = result.as_ref().ok().and_then(|r| Finished::of(r).ok()) {
-            if !cached && !flops.is_empty() {
-                if let Ok((spot, _)) = spot_key(&args) {
-                    q.paces.push(Pace { spot, seconds_per_flop: seconds / flops.len() as f64, flops: flops.len(), at: now() });
-                    let n = q.paces.len();
-                    if n > PACES_KEPT {
-                        q.paces.drain(..n - PACES_KEPT);
-                    }
-                }
             }
-        }
-        let _ = started;
-        let result = result.map_err(theta_runtime::fault::Told::from);
-        q.done.push_front(Done { id: item.id, label: item.label, args: item.args, finished: now(), seconds, result });
+        };
+        let (cancel, progress) = (Arc::<AtomicBool>::default(), Arc::<Mutex<Value>>::default());
+        let args = next.args.clone();
+        q.running = Some(Running { of: next, cancel: cancel.clone(), progress: progress.clone(), started: now() });
+        drop(q);
+        let control = Control { cancel, progress: Some(Arc::new(move |v: &Value| *progress.lock().unwrap() = v.clone())) };
+        let t0 = std::time::Instant::now();
+        let result = control::under(control, || crate::host::call(REPORT, &args)).map(|o| o.json);
+        let seconds = t0.elapsed().as_secs_f64();
+        // (An answer that cannot be read gives no pace; `list` says so.)
+        let solved = result.as_ref().ok().and_then(|r| Finished::of(r).ok()).filter(|f| !f.cached && !f.flops.is_empty());
+        let pace = solved.and_then(|f| Some(Pace { spot: spot_key(&args).ok()?.0, seconds_per_flop: seconds / f.flops.len() as f64, flops: f.flops.len(), at: now() }));
+        let mut q = queue().lock().unwrap();
+        let Running { of, .. } = q.running.take().expect("the running report");
+        let kept = exchange(&mut q, |stored| {
+            stored.take_out(of.id);
+            stored.paces.extend(pace);
+            let old = stored.paces.len().saturating_sub(PACES_KEPT);
+            stored.paces.drain(..old);
+            (true, ())
+        });
+        q.done.push_front(Done { id: of.id, label: of.label, args: of.args, finished: now(), seconds, result: result.map_err(theta_runtime::fault::Told::from) });
         q.done.truncate(DONE_KEPT);
-        save(&q);
+        if let Err(e) = kept {
+            // It would be solved again and again.
+            q.trouble = Some(format!("the report queue stopped: {e}"));
+            q.worker = false;
+            return;
+        }
     }
 }
 
@@ -375,26 +399,59 @@ pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["action"],
         "properties": {
-            "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate"],
-                       "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args)."},
+            "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate", "arguments"],
+                       "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args); arguments: what a report was asked (id)."},
             "args": {"type": "object", "description": "add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...)."},
-            "id": {"type": "integer", "description": "remove, result: the report's number (from add or list)."},
+            "id": {"type": "integer", "description": "remove, result, arguments: the report's number (from add or list). stop: the report meant; refused when another one runs."},
             "label": {"type": "string", "description": "add: a name for the list (default: pot, stack and flops)."},
             "summary": {"type": "boolean", "default": false, "description": "result: leave out the per-flop rows."},
         }
     })
 }
 
-fn item_json(i: &Item, with_progress: bool) -> Value {
-    let mut v = json!({"id": i.id, "label": i.label, "added": i.added, "started": i.started, "stopping": i.cancel.load(Ordering::Relaxed)});
-    if with_progress {
-        let mut p = i.progress.lock().unwrap().clone();
-        if let Some(m) = p.as_object_mut() {
+impl Running {
+    /// Its progress without the rows of the flops done.
+    fn seen(&self) -> Value {
+        let mut progress = self.progress.lock().unwrap().clone();
+        if let Some(m) = progress.as_object_mut() {
             m.remove("partial");
         }
-        v["progress"] = p;
+        progress
     }
-    v
+
+    fn told(&self) -> Value {
+        json!({"id": self.of.id, "label": self.of.label, "added": self.of.added, "started": self.started, "stopping": self.cancel.load(Ordering::Relaxed), "progress": self.seen()})
+    }
+}
+
+/// The reports that run and wait, and those that are over and kept, for the list of what works in this program.
+pub fn works() -> Vec<Work> {
+    let mut q = queue().lock().unwrap();
+    load(&mut q);
+    // (A file that cannot be read is said by `list`; here are then the reports of this program.)
+    let _ = exchange(&mut q, |_| (false, ()));
+    let work = |id: u64, state: State, started: Option<f64>| Work {
+        kind: Kind::Report, id: Id::Number(id), operation: REPORT.into(), state, stopping: false, started: started.map(|s| (s * 1e3) as u64), caller_waits: false, progress: None,
+    };
+    let running = q.running.iter().map(|r| Work { stopping: r.cancel.load(Ordering::Relaxed), progress: Some(r.seen()), ..work(r.of.id, State::Running, Some(r.started)) });
+    let waiting = q.waiting().map(|w| work(w.id, State::Waiting, None));
+    let done = q.done.iter().map(|d| work(d.id, if d.result.is_ok() { State::Done } else { State::Failed }, Some(d.finished - d.seconds)));
+    running.chain(waiting).chain(done).collect()
+}
+
+impl Queue {
+    /// The reports that wait for this program or another one over the same file.
+    fn waiting(&self) -> impl Iterator<Item = &Waiting> {
+        let mine = self.running.as_ref().map(|r| r.of.id);
+        self.stored.waiting.iter().filter(move |w| Some(w.id) != mine)
+    }
+}
+
+impl Waiting {
+    fn told(&self) -> Value {
+        // (`begun`: another program is at it.)
+        json!({"id": self.id, "label": self.label, "added": self.added, "started": null, "stopping": false, "begun": self.begun})
+    }
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
@@ -405,8 +462,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
 }
 
 fn act(q: &mut Queue, a: Args) -> Result<Output, String> {
-    let trouble = q.trouble.clone().filter(|_| matches!(a.action.as_str(), "add" | "list"));
+    let told = matches!(a.action.as_str(), "add" | "list");
+    // (Another program may have changed it.)
+    exchange(q, |_| (false, ()))?;
     let mut out = answer(q, a)?;
+    let trouble = q.trouble.clone().filter(|_| told);
     if let Some(why) = trouble {
         out.text.push_str(&format!("\nwarning: {why}"));
         out.json["warnings"] = json!([why]);
@@ -425,24 +485,24 @@ fn answer(q: &mut Queue, a: Args) -> Result<Output, String> {
             if crate::parse::<Only>(&args)?.estimate_only == Some(true) {
                 return Err("add: a queued report solves; ask estimate for the time".into());
             }
-            spot_key(&args)?;
+            crate::host::check(REPORT, &args)?;
             let estimate = estimate_for(q, &args)?;
-            let id = q.next_id;
-            q.next_id += 1;
             let label = a.label.map_or_else(|| label_of(&args), Ok)?;
-            q.waiting.push_back(Item { id, label: label.clone(), args, added: now(), cancel: Arc::default(), progress: Arc::default(), started: None });
-            let ahead = q.waiting.len() - 1 + usize::from(q.running.is_some());
-            save(q);
+            let (id, ahead) = exchange(q, |stored| {
+                let (id, ahead) = (stored.number(), stored.waiting.len());
+                stored.waiting.push(Waiting { id, label: label.clone(), args, added: now(), begun: false });
+                (true, (id, ahead))
+            })?;
             kick(q);
             let text = format!("Report {id} queued ({label}); {ahead} ahead of it{}", estimate.text.as_ref().map(|t| format!("; {t}")).unwrap_or_default());
             Ok(Output { json: json!({"id": id, "label": label, "ahead": ahead, "estimate": estimate}), text })
         }
         "list" => {
-            let running = q.running.as_ref().map(|i| item_json(i, true));
-            let waiting: Vec<Value> = q.waiting.iter().map(|i| item_json(i, false)).collect();
+            let running = q.running.as_ref().map(Running::told);
+            let waiting: Vec<Value> = q.waiting().map(Waiting::told).collect();
             let mut text = String::new();
-            q.running.iter().for_each(|i| text.push_str(&format!("running: {} {}\n", i.id, i.label)));
-            q.waiting.iter().for_each(|i| text.push_str(&format!("waiting: {} {}\n", i.id, i.label)));
+            q.running.iter().for_each(|i| text.push_str(&format!("running: {} {}\n", i.of.id, i.of.label)));
+            q.waiting().for_each(|i| text.push_str(&format!("waiting: {} {}\n", i.id, i.label)));
             let done: Vec<Value> = q
                 .done
                 .iter()
@@ -462,36 +522,43 @@ fn answer(q: &mut Queue, a: Args) -> Result<Output, String> {
                     v
                 })
                 .collect();
-            Ok(Output { json: json!({"running": running, "waiting": waiting, "done": done, "paces": q.paces.len()}), text: if text.is_empty() { "The queue is empty.".into() } else { text.trim_end().into() } })
+            Ok(Output { json: json!({"running": running, "waiting": waiting, "done": done, "paces": q.stored.paces.len()}), text: if text.is_empty() { "The queue is empty.".into() } else { text.trim_end().into() } })
         }
         "remove" => {
             let id = a.id.ok_or("remove: give id")?;
-            if q.running.as_ref().is_some_and(|r| r.id == id) {
+            if q.running.as_ref().is_some_and(|r| r.of.id == id) {
                 return Err(format!("report {id} is running: stop stops it"));
             }
-            let before = q.waiting.len();
-            q.waiting.retain(|i| i.id != id);
-            if q.waiting.len() == before {
+            if !exchange(q, |stored| {
+                let out = stored.take_out(id);
+                (out, out)
+            })? {
                 return Err(format!("no waiting report {id}"));
             }
-            save(q);
-            Ok(Output { json: json!({"removed": id, "waiting": q.waiting.len()}), text: format!("Report {id} taken out of the queue") })
+            Ok(Output { json: json!({"removed": id, "waiting": q.waiting().count()}), text: format!("Report {id} taken out of the queue") })
+        }
+        "arguments" => {
+            let id = a.id.ok_or("arguments: give id")?;
+            let mut all = q.running.iter().map(|r| &r.of).chain(q.waiting()).map(|w| (w.id, &w.args)).chain(q.done.iter().map(|d| (d.id, &d.args)));
+            let (_, asked) = all.find(|(of, _)| *of == id).ok_or_else(|| format!("no report {id} (the last {DONE_KEPT} finished ones are kept)"))?;
+            Ok(Output { json: json!(Question { operation: REPORT.into(), arguments: asked.clone() }), text: format!("Report {id}: {asked}") })
         }
         "stop" => match &q.running {
+            Some(r) if a.id.is_some_and(|id| id != r.of.id) => Err(format!("report {} is running, not {}", r.of.id, a.id.unwrap_or_default())),
             Some(r) => {
                 r.cancel.store(true, Ordering::Relaxed);
-                let next = q.waiting.front().map(|i| i.id);
-                Ok(Output { json: json!({"stopped": r.id, "next": next}), text: format!("Stopping report {}{}", r.id, next.map(|n| format!("; report {n} starts next")).unwrap_or_default()) })
+                let next = q.waiting().next().map(|i| i.id);
+                Ok(Output { json: json!({"stopped": r.of.id, "next": next}), text: format!("Stopping report {}{}", r.of.id, next.map(|n| format!("; report {n} starts next")).unwrap_or_default()) })
             }
             None => Ok(Output { json: json!({"stopped": null}), text: "No report is running".into() }),
         },
         "result" => {
             let id = a.id.ok_or("result: give id")?;
-            if let Some(r) = q.running.as_ref().filter(|r| r.id == id) {
+            if let Some(r) = q.running.as_ref().filter(|r| r.of.id == id) {
                 let p = r.progress.lock().unwrap().clone();
                 return Ok(Output { json: json!({"id": id, "running": true, "progress": p}), text: format!("Report {id} is running") });
             }
-            if q.waiting.iter().any(|i| i.id == id) {
+            if q.waiting().any(|i| i.id == id) {
                 return Ok(Output { json: json!({"id": id, "waiting": true}), text: format!("Report {id} is waiting") });
             }
             let d = q.done.iter().find(|d| d.id == id).ok_or_else(|| format!("no report {id} (the last {DONE_KEPT} finished ones are kept)"))?;
@@ -534,20 +601,21 @@ mod tests {
         let dir = theta_runtime::tempdir::TempDir::new("report-queue");
         let path = dir.path().join("report_queue.json");
         let stored = Stored {
-            waiting: vec![Waiting { label: "a".into(), args: json!({"spot": {"pot": 5}}), added: 1.5 }],
+            last_id: 1,
+            waiting: vec![Waiting { id: 1, label: "a".into(), args: json!({"spot": {"pot": 5}}), added: 1.5, begun: false }],
             paces: vec![Pace { spot: "s".into(), seconds_per_flop: 2.0, flops: 44, at: 3.0 }],
         };
         let good = json!(stored);
         let opened = |file: &Value| {
             std::fs::write(&path, file.to_string()).unwrap();
-            let mut q = Queue { next_id: 1, ..Default::default() };
+            let mut q = Queue::default();
             open(&mut q, path.clone());
             q
         };
         let now = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
         let mut q = opened(&good);
         assert!(q.trouble.is_none() && ask(&mut q, json!({"action": "list"})).json.get("warnings").is_none() && theta_runtime::files::beside_unreadable(&path).ends_with("report_queue.unreadable-1.json"));
-        save(&q);
+        exchange(&mut q, |_| (true, ())).unwrap();
         assert_eq!(now(), good);
         let with = |list: &str, entry: Value| {
             let mut v = good.clone();
@@ -577,6 +645,37 @@ mod tests {
         let mut q = Queue::default();
         open(&mut q, path.clone());
         assert!(ask(&mut q, json!({"action": "list"})).text.starts_with("The queue is empty.\nwarning: ") && std::fs::read(path.with_extension("unreadable-6.json")).unwrap() == b"{");
+    }
+
+    /// Two servers over one file: what each adds is in it, none has the number of another, and what one takes out is gone for both. A file from before
+    /// the reports had their numbers in it gives them some.
+    #[test]
+    fn two_programs_share_the_queue_of_one_file() {
+        let dir = theta_runtime::tempdir::TempDir::new("report-queue");
+        let path = dir.path().join("report_queue.json");
+        std::fs::write(&path, json!({"waiting": [{"label": "old", "args": {}, "added": 1.0}], "paces": []}).to_string()).unwrap();
+        let [mut a, mut b] = [(); 2].map(|()| {
+            let mut q = Queue::default();
+            open(&mut q, path.clone());
+            q
+        });
+        let add = |q: &mut Queue, label: &str| {
+            exchange(q, |stored| {
+                let id = stored.number();
+                stored.waiting.push(Waiting { id, label: label.into(), args: json!({}), added: 2.0, begun: false });
+                (true, id)
+            })
+            .unwrap()
+        };
+        assert_eq!((add(&mut a, "of a"), add(&mut b, "of b")), (2, 3));
+        let seen = |q: &mut Queue| ask(q, json!({"action": "list"})).json["waiting"].as_array().unwrap().iter().map(|w| (w["id"].as_u64().unwrap(), w["label"].as_str().unwrap().to_string())).collect::<Vec<_>>();
+        let all = [(1, "old".to_string()), (2, "of a".into()), (3, "of b".into())];
+        assert_eq!((seen(&mut a), seen(&mut b)), (all.to_vec(), all.to_vec()));
+        ask(&mut b, json!({"action": "remove", "id": 2}));
+        assert_eq!(seen(&mut a), [all[0].clone(), all[2].clone()]);
+        // A number is not given twice, whatever became of its report.
+        ask(&mut a, json!({"action": "remove", "id": 3}));
+        assert_eq!(add(&mut b, "later"), 4);
     }
 
     /// An answer that cannot be read is said, not one of no flops that was not stopped.

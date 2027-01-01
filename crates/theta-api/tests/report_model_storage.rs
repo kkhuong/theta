@@ -239,8 +239,8 @@ fn a_storage_that_cannot_be_locked_is_refused_before_solving() {
         ),
         (args(json!({"algorithm": "pio_cfr"})), "theta's kernel"),
         (with(json!({"model": "no such model"})), "no such model"),
-        (with(json!({"player": "btn"})), "player \"btn\""),
-        (with(json!({"aggressor": "btn"})), "aggressor \"btn\""),
+        (with(json!({"player": "btn"})), "villain_model.player must be oop or ip"),
+        (with(json!({"aggressor": "btn"})), "villain_model.aggressor must be oop, ip or none"),
         (
             partly(json!({"memory_mb": tight()})),
             "more than the memory limit",

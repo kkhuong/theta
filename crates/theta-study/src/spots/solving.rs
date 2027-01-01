@@ -24,6 +24,7 @@ struct Running<'a> {
     /// In the pot's unit.
     target: f64,
     max: u64,
+    from: u64,
     done: u64,
     gpu: Option<engine::Gpu>,
     both: Option<engine::Both>,
@@ -49,23 +50,20 @@ impl Running<'_> {
         let Some(p) = self.control.as_ref().and_then(|c| c.progress.clone()) else { return };
         let (done, cancelled, finished) = (self.done, ended == Some(Why::Cancelled), ended.is_some());
         let (r, scale) = (&self.results, self.spot.scale);
-        let ms = self.started.elapsed().as_millis() as u64;
         let pct = r.exploitability / scale * 100.0;
-        let mut m = json!({
-            "phase": "postflop", "building": false, "handle": self.handle,
-            "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot"),
-            "deals": done, "total": cap, "fraction": if cap > 0 { (done as f64 / cap as f64).min(1.0) } else { 1.0 },
-            "elapsed_ms": ms, "deals_per_second": if ms > 0 { done as f64 * 1000.0 / ms as f64 } else { 0.0 },
-            "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct,
-            "ev": r.ev, "done": finished, "cancelled": cancelled, "estimate": self.est,
-            // The last 100 checks (all of them are in the result): a report per chunk must stay small.
-            "checks": crate::spike_guard::checked(&checks[checks.len().saturating_sub(100)..], &self.both_gains[self.both_gains.len().saturating_sub(100)..]),
-            "accuracy_of": self.rule,
-            "checks_total": checks.len(),
-        });
         let sides = Sides::of(r.gain, scale, &bunching::two_seats(self.spot.kept.typed.as_deref()));
+        let status = format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", sides.beside(pct, 3));
+        let mut m = crate::progress::Solving { iterations: done, cap, from: self.from, elapsed: self.started.elapsed(), status, done: finished, cancelled }.report();
+        m["handle"] = json!(self.handle);
+        m["estimate"] = json!(self.est);
+        m["accuracy_of"] = json!(self.rule);
+        m["exploitability"] = json!(r.exploitability);
+        m["exploitability_pct"] = json!(pct);
+        m["ev"] = json!(r.ev);
+        // The last 100 checks (all of them are in the result): a report per chunk must stay small.
+        m["checks"] = json!(crate::spike_guard::checked(&checks[checks.len().saturating_sub(100)..], &self.both_gains[self.both_gains.len().saturating_sub(100)..]));
+        m["checks_total"] = json!(checks.len());
         sides.put(&mut m);
-        m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", sides.beside(pct, 3)));
         if let Some(s) = state {
             m["convergence"] = json!(s.name());
         }
@@ -141,8 +139,12 @@ impl Solve for Running<'_> {
         Some(self.tracked.iter().map(|p| decision_frequencies(self.spot, p)).collect())
     }
 
+    fn watched(&self) -> bool {
+        self.control.is_some()
+    }
+
     fn cancelled(&self) -> bool {
-        self.control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed))
+        self.control.as_ref().is_some_and(theta_runtime::control::Control::is_cancelled)
     }
 
     fn progress(&mut self, now: &Now) {
@@ -196,7 +198,7 @@ pub(super) fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Optio
     let grid = |done: u64| pace.check_every.after(done);
     let when = Limits { clock: time_limit, since: started, timing, guard, ..Limits::new(if arrived { start_at } else { max }, Some(accuracy.max(0.0)), Grid::Steps(&grid)) };
     let mut s = Running {
-        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, done: start_at,
+        spot, control: theta_runtime::control::current(), started, handle, memory, est: None, begun: false, rule, target, max, from: start_at, done: start_at,
         gpu, both, brought_back: true, results, fresh: true, both_gains: vec![], timeline: vec![], iterate_ms: 0.0, tracked, target_at: None,
     };
     let theta_postflop::run::Ended { iterations: done, why, guard: gr, .. } = theta_postflop::run::solve(&mut s, &when, &mut settle)?;

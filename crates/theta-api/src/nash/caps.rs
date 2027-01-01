@@ -36,7 +36,6 @@ type Given = (Option<f64>, Option<f64>, Option<u32>, Option<f64>, Option<f64>);
 fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str, grain: Grain) -> Result<StreetCaps, String> {
     let amount = |x: Option<f64>, name: &str| -> Result<Option<i64>, String> {
         match x {
-            Some(x) if !(x.is_finite() && x > 0.0) => Err(format!("{prefix}{name} must be a positive number of chips")),
             Some(x) if grain.units(x) == 0 => Err(format!("{prefix}{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest())),
             x => Ok(x.map(|x| grain.units(x))),
         }
@@ -200,8 +199,6 @@ mod tests {
         let config = with_caps(json!({"mode": "ui", "preflop": {"settings": {}}, "postflop": {"settings": {}}}), &caps, Grain::ONE);
         assert_eq!(config["preflop"]["settings"], json!({"MAX_BET": 300.0, "MAX_RAISES_PER_STREET": 3}));
         assert_eq!(config["postflop"]["settings"], json!({"POSTFLOP_MAX_BET": 300.0, "POSTFLOP_MAX_BET_TOTAL": 1000.0}));
-        let bad: TreeArgs = serde_json::from_value(json!({"type": "general", "max_bet": -1})).unwrap();
-        assert!(of_arguments(&bad, &PostflopArgs::Off, Grain::ONE).unwrap_err().contains("max_bet"));
         assert!(of_arguments(&TreeArgs::PushFold, &PostflopArgs::Off, Grain::ONE).unwrap().is_off());
     }
 

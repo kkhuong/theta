@@ -1,12 +1,14 @@
 # Player models
 
+Paused since January 2027: player models have known faults, and the app hides them for now.
+
 A player model is a saved opponent profile: how often he folds, calls, raises and goes all-in before the flop, by
 position and spot, and his tendencies after the flop, by street. theta uses models three ways: on seats of a preflop
 solve (locked, or with *trust the read*), locked onto one player of a postflop solve (*play as model*), and in
 postflop reports against a model. Task guide: [USAGE.md §19](../USAGE.md#19-player-models). Code:
 `crates/theta-api/src/models/` (profiles, VAULT, preflop), `crates/theta-study/src/models/postflop.rs` and `spots/as_model.rs` (play as model),
-`crates/theta-preflop/src/nash/rnr.rs` (preflop trust the read), `crates/theta-postflop/src/model_lock.rs` (locking every
-decision of a player), GUI `crates/theta-server/web/app/js/models.js`.
+`crates/theta-preflop/src/nash/rnr.rs` (preflop trust the read), `crates/theta-postflop/src/decisions.rs` (the
+solver's part: every decision of a player visited and locked; it knows no model), GUI `crates/theta-server/web/app/js/models.js`.
 
 The behaviour follows GTOpen's player models, evidence labels and "Play as model" (github.com/MatthewPDingle/GTOpen,
 Apache-2.0: docs/using_gtopen.md, docs/model_evidence.md, docs/player_types.md, docs/technical_reference.md). Nothing
@@ -214,7 +216,7 @@ opponent's reach (2-way pots, fold wins, the three-way tables; chip EV and ICM a
 2-way spot of theta's kernel. GUI: Postflop page, Play as model box; the model is the first chip of the locks bar,
 and a click on it drops trust the read down over the grid (× or Esc close it).
 
-- Every decision of `player` (`theta_postflop::solver::model_lock`) is put in its kind (the postflop table above;
+- Every decision of `player` (`theta_postflop::solver::decisions`) is put in its kind (the postflop table above;
   `aggressor` is the preflop raiser, `none`: every first bet is a stab) and gets the model's numbers for that street,
   else `any`.
 - **Fit** (`fit: "folds"`, the default since 2026-12-28; the owner: "yes like fold bad hands first", "but obviously

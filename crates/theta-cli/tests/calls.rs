@@ -32,3 +32,16 @@ fn a_handle_of_an_earlier_call_is_refused_with_the_way_out() {
     let message = String::from_utf8(refused.stderr).unwrap();
     assert!(message.contains("\"save\"") && message.contains("\"file\"") && message.contains("http"), "{message}");
 }
+
+/// A refusal to write over a file names the way this program has, not the API's argument.
+#[test]
+fn a_file_that_is_there_is_replaced_by_this_programs_flag() {
+    let dir = theta_runtime::tempdir::TempDir::new("cli-replace");
+    let file = dir.file("hand.theta");
+    std::fs::write(&file, "mine").unwrap();
+    let hand = ["--stacks", "1000,1000", "--blinds", "100,50,0", "--iterations", "1", "--save", &file];
+    let refused = theta(&[&["nash"], &hand[..]].concat());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains("exists already; give --replace") && !said.contains("overwrite"), "{said}");
+    assert!(theta(&[&["--replace", "nash"], &hand[..]].concat()).status.success());
+}

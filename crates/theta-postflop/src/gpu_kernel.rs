@@ -39,6 +39,7 @@ use crate::gpu::GpuSolver;
 use crate::gpu_cubecl::CubeclSolver;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
+use crate::gpu_commands::CommandSize;
 use theta_runtime::error::Error;
 use theta_runtime::err;
 use crate::Game;
@@ -202,6 +203,10 @@ macro_rules! each {
 pub struct GpuRun {
     inner: Inner,
     note: Option<String>,
+    /// How many iterations the next command gets: it follows the card's speed from step to step.
+    commands: CommandSize,
+    /// Iterations of this run so far.
+    iterations: u32,
     /// Why a step failed (`crate::gpu_fault`): the rows are half updated, every later call returns this.
     failed: Option<Error>,
 }
@@ -362,6 +367,17 @@ pub fn need(run: &crate::gpu_need::Run, game: u64, limit: Option<u64>) -> Option
 }
 
 impl GpuRun {
+    /// A run that has not iterated yet, on the kernel `inner`.
+    fn on(inner: Inner, note: Option<String>) -> GpuRun {
+        GpuRun { inner, note, commands: CommandSize::by_time(), iterations: 0, failed: None }
+    }
+
+    /// The run with its commands cut another way (tests: no cut changes a bit).
+    #[cfg(test)]
+    pub(crate) fn with_commands(self, commands: CommandSize) -> GpuRun {
+        GpuRun { commands, ..self }
+    }
+
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
     /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
     ///
@@ -450,7 +466,7 @@ impl GpuRun {
                 let (client, info) = crate::gpu_cubecl::device()?;
                 let s = CubeclSolver::new(client, game)?;
                 let checks = s.checks();
-                Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
+                Ok(GpuRun::on(Inner::Cubecl(Box::new(s)), Some(format!("{} ({checks})", info.text()))))
             }
             #[allow(unreachable_patterns)]
             f => Err(err!("this theta was built without the {} kernel", f.name())),
@@ -467,7 +483,7 @@ impl GpuRun {
                 Self::start_kernel(game, theta_runtime::device::Kernel::MetalBf)
             }
             (Some(theta_runtime::device::Kernel::MetalSubtree), _) if subtree_unsupported(game).is_none() => {
-                SubtreeSolver::new_within(game, room).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some("subtree GPU kernel (forced: metal-subtree)".into()), failed: None })
+                SubtreeSolver::new_within(game, room).map(|s| GpuRun::on(Inner::Subtree(Box::new(s)), Some("subtree GPU kernel (forced: metal-subtree)".into())))
             }
             (Some(k), _) => Self::start_kernel(game, k),
             (None, None) => Self::start_with_budget(game, [default_budget(), room].into_iter().flatten().min(), room),
@@ -481,7 +497,7 @@ impl GpuRun {
                     return Err("the subtree kernel has f32 terminal sums only for this range (split sums required)".into());
                 }
                 let note = subtree_slower(game).map(|_| "subtree GPU kernel: the breadth-first kernel's working rows were counted over the memory for them".to_string());
-                Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note, failed: None })
+                Ok(GpuRun::on(Inner::Subtree(Box::new(s)), note))
             }
         }
     }
@@ -494,11 +510,11 @@ impl GpuRun {
         let forced = |what: &str| Some(format!("{what} GPU kernel (forced: {})", k.name()));
         match k {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
-            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: forced("breadth-first"), failed: None }),
+            K::MetalBf => GpuSolver::new(game).map(|s| GpuRun::on(Inner::BreadthFirst(Box::new(s)), forced("breadth-first"))),
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             K::MetalSubtree => match subtree_unsupported(game) {
                 Some(why) => Err(Error::new(why)),
-                None => SubtreeSolver::new(game).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: forced("subtree"), failed: None }),
+                None => SubtreeSolver::new(game).map(|s| GpuRun::on(Inner::Subtree(Box::new(s)), forced("subtree"))),
             },
             #[cfg(feature = "gpu-cubecl")]
             K::Cubecl => Self::start_with(game, Family::Cubecl),
@@ -533,7 +549,7 @@ impl GpuRun {
                 Ok(s) if crate::subtree_plan::split_sums_required() && !s.split_sums() => {
                     "the subtree kernel has f32 terminal sums only for this range (split sums required)".to_string()
                 }
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take(), failed: None }),
+                Ok(s) => return Ok(GpuRun::on(Inner::Subtree(Box::new(s)), note.take())),
                 Err(e) => e.to_string(),
             },
             Some(why) => why,
@@ -542,12 +558,12 @@ impl GpuRun {
         // tree was built with the rows lent: only where they are not is it held again.)
         let fits = if crate::subtree_plan::exact_bunching(game) && rows_as_counted(game) { Ok(()) } else { breadth_first_fits(game, room) };
         match fits.and_then(|()| GpuSolver::new(game)) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
+            Ok(s) => Ok(GpuRun::on(Inner::BreadthFirst(Box::new(s)), Some(format!("breadth-first GPU kernel: {why}")))),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && unfit.is_none() {
                     if let Ok(s) = SubtreeSolver::new_within(game, room).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
-                        return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
+                        return Ok(GpuRun::on(Inner::Subtree(Box::new(s)), Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}"))));
                     }
                 }
                 // (Both ask the game alike first: the same words once.)
@@ -574,11 +590,16 @@ impl GpuRun {
         self.note.as_deref()
     }
 
-    /// `count` iterations. An error (the device's, or no trace of the work: `crate::gpu_fault`) ends the run: the game's
-    /// rows may be half updated (they can be the GPU's own buffers), so start it again (`Game::restart_solve`).
+    /// `count` iterations, in commands of about half a second each (`crate::gpu_commands`). An error (the device's, or no trace of the work:
+    /// `crate::gpu_fault`) ends the run: the game's rows may be half updated (they can be the GPU's own buffers), so start it again
+    /// (`Game::restart_solve`).
     pub fn iterate(&mut self, count: u32) -> Result<(), Error> {
         self.usable()?;
-        let done = each!(&mut self.inner, s => s.iterate(count));
+        let done = self.commands.run(count, |n| {
+            self.iterations += n;
+            crate::gpu_fault::step_ends_with(self.iterations);
+            each!(&mut self.inner, s => s.iterate(n))
+        });
         self.failed = done.as_ref().err().cloned();
         done
     }

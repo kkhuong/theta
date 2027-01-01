@@ -58,7 +58,8 @@ fn every_deal_below_a_node_updates_it() {
     // Also on several threads.
     let branch = mc.branch(node).unwrap();
     let before = mc.nodes[node].decision().unwrap().visits();
-    mc.run_branch_parallel(&branch, 4000, 4, 77).unwrap();
+    let mut generators = mc.branch_generators(&branch, 4, 77);
+    mc.run_branch_on(&branch, 4000, &mut generators).unwrap();
     assert_eq!(mc.nodes[node].decision().unwrap().visits() - before, 4000);
 
     // Without pruning too.

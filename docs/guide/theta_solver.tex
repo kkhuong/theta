@@ -2398,7 +2398,7 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 \section{Node locking and exploit ladders}\label{sec:ladder}
-\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-postflop \code{ladder.rs} and theta-study \code{spots/ladder.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
+\glance{study an opponent's leak and how the best reply grows with it.}{locks in theta-study \code{spots/lock.rs}; ladders in theta-study \code{spots/ladder.rs} and \code{spots/leak.rs}.}{a three-step turn ladder in 12.6\,s on the M3 Pro, with replies by hand class.}{a solve per step; locks run on the CPU or the GPU, as the solve did.}{on demand (ladders on branch \code{theta-nodelock-ladder-ui}).}
 
 \paragraph{Node locking.} \emph{Problem:} an equilibrium says how to play against a perfect opponent; a player wants to
 know how to play against \emph{this} opponent, who, say, never bluffs the river. \emph{How it works:} a lock fixes one
@@ -2416,7 +2416,7 @@ points), keeps the player's earlier decisions at theory so the leak does not lea
 \emph{composition}, not only frequency: for an over-fold, calls become folds starting with the lowest call EV. Each step
 is solved in turn, warm-started from the previous one, on a private exact copy of the spot (spilled to a file when
 memory is short); the result lists the reply per hand class, the EVs and the lines that change most on the street.
-Engine: \code{crates/theta-postflop/src/ladder.rs} (the lock of a step); service: theta-study \code{spots/ladder.rs};
+Service: theta-study \code{spots/ladder.rs}, the lock of a step \code{spots/leak.rs};
 operations \code{postflop\_ladder} and \code{postflop\_ladders}; command \code{theta postflop ladder}; in the app a
 fourth grid view, \emph{Ladder}, with one column per step. The method follows a node-locking procedure used with GTO Wizard (lock the whole node, lock the player's earlier node at theory, lock composition, ladders of $+5/+10/+20$).
 
@@ -2469,9 +2469,10 @@ iterations per level; no ante. Half trust keeps 0.41 of the 0.69 exploitative ga
 Theta cuts the opponent's range into pieces (single combos, or suit orbits on an isomorphic tree), walks the values once
 per piece, and assigns each (hand, piece, reply) contribution to one of eight parts by the reply, the sign of the gain,
 and whether the hand is ahead on all-in equity: value, denial, bluff, draw, lost, pays, bloat, raised. The parts sum
-exactly to EV(target) $-$ EV(base) of the average-strategy action EVs, later streets included (checked to $10^{-3}$ for
-every hand). The idea is GTOpen's WHY view; Theta uses the average strategy after each action rather than a fixed best
-reply. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
+exactly to what the target is worth to the hand over the base, later streets included (checked to $10^{-3}$ for every
+hand). The idea is GTOpen's WHY view. After each action a hand keeps its average strategy where that is worth as much as
+the best it can do (to 0.2\pct{} of the pot), and else plays the best reply to the opponent's whole range, one fixed reply
+for all pieces: its own play after an action it never takes was never trained. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
 
 \section{Real-time play with safe re-solving}\label{sec:play}
 \glance{answer an opponent's bet size that is not in the tree, in real time and without being exploitable.}{theta-play (the bot), with theta-postflop for the turn and river re-solves.}{off-tree bets answered at 0.04--0.11\pct{} of the pot of full-game exploitability, against 2.4--7.3\pct{} for translation or unsafe re-solving.}{resolve 50--1,600\,ms; the turn is still re-solved unsafely; the depth-limited flop loses 4--11\pct{} of the pot to a full tree.}{the resolve gadget.}
