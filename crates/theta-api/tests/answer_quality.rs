@@ -3,14 +3,14 @@
 
 use serde_json::{json, Value};
 use theta_api::{call, operations};
-use theta_runtime::quality::{Quality, Verdict, What};
+use theta_runtime::quality::{Problem, Quality, Verdict};
 use theta_runtime::tempdir::TempDir;
 
 /// Operations without a strategy or an EV of a solve of ours in their answers, and why.
 const WITHOUT: &[(&str, &[&str])] = &[
     ("cards, ranges, equities and prizes are counted, not solved", &["range", "equity", "icm", "eval", "filter_by_edge", "ev_graph", "bunching", "bubble_factors", "hand_categories", "saved_ranges", "structures", "structure", "mtt_stacks", "payout_ladder"]),
     ("they read, write or list", &["convert", "subtree_from", "import_hands", "tracker_import", "file_kind", "spot_fingerprint", "postflop_save", "postflop_close", "postflop_locks", "postflop_report_save", "postflop_report_load", "report_queue",
-        "line_stats_control", "rename_hand", "duplicate_hand", "library_edit", "library_mark", "model_list", "model_get", "model_save", "model_copy", "model_delete", "model_from_vault", "postflop_ladders", "practice_score"]),
+        "line_stats_control", "rename_hand", "duplicate_hand", "library_edit", "library_mark", "model_list", "model_get", "model_save", "model_copy", "model_delete", "model_from_vault", "practice_score"]),
     ("settings and trees, nothing solved yet", &["hand_config", "add_postflop_data", "change_abstraction", "fgs_depth", "tree_preview", "sizing_notation", "preflop_memory", "reference", "tune", "play_new", "play_act", "play_state", "play_end", "play_structures"]),
     ("another program's numbers and words", &["gtow_range", "upi", "bubble_export"]),
 ];
@@ -43,7 +43,7 @@ fn hand(more: Value) -> Value {
 fn every_operation_is_on_a_list() {
     let with = ["fast_pack", "nash", "load", "add_branch", "review_hands", "hand_histories", "pio_export", "line_stats", "json_export", "postflop_solve", "postflop_node", "postflop_lock", "postflop_incentives", "postflop_load", "postflop_solve_multiway",
         "postflop_load_multiway", "library_spots", "library_spot", "postflop_study", "postflop_quiz", "postflop_report", "my_hands", "practice_round", "practice_grade", "postflop_best_size", "postflop_auto_sizing", "postflop_patterns",
-        "postflop_turn_cards", "postflop_exploit", "postflop_trust", "postflop_resolve", "postflop_why", "postflop_ladder", "postflop_accuracy_at", "postflop_solve_on", "postflop_other_sizes", "play_review", "preflop_trust", "postflop_play_as_model"];
+        "postflop_turn_cards", "postflop_exploit", "postflop_trust", "postflop_resolve", "postflop_why", "postflop_ladder", "postflop_ladders", "postflop_accuracy_at", "postflop_solve_on", "postflop_other_sizes", "play_review", "preflop_trust", "postflop_play_as_model"];
     let without: Vec<&str> = WITHOUT.iter().flat_map(|(_, names)| names.iter().copied()).collect();
     let missing: Vec<&str> = operations().iter().map(|o| o.name).filter(|n| !with.contains(n) && !without.contains(n)).collect();
     assert!(missing.is_empty(), "say how good their answers are (theta_runtime::quality), or why they need not: {missing:?}");
@@ -62,11 +62,24 @@ fn an_open_spot_says_it_wherever_it_is_shown() {
         ("postflop_other_sizes", json!({"line": "check, check, 2c", "sizes": [33]})),
         ("postflop_accuracy_at", json!({"line": "check"})),
         ("postflop_solve_on", json!({"line": "check, check, 2c"})),
+        ("postflop_incentives", json!({})),
+        ("postflop_ladder", json!({"line": "check, bet 50", "leak": "overfold", "steps": [5], "max_iterations": 40})),
+        ("postflop_ladders", json!({"index": 0})),
     ] {
         let mut args = more;
         args["handle"] = json!("q-good");
         asked(name, args);
     }
+    // The read that is trusted is a nodelock.
+    asked("postflop_lock", json!({"handle": "q-good", "line": "", "frequency": {"action": "check", "frequency": 0.9}, "max_iterations": 40}));
+    asked("postflop_trust", json!({"handle": "q-good", "sweep": [1.0], "max_iterations": 40}));
+    // (A flop is good at 0.05 %, a turn at 0.2 %.)
+    let flop = json!({"board": "QsJd6c", "oop_range": "QQ,AKs", "ip_range": "AA,KJs", "accuracy": 0.1, "handle": "q-flop"});
+    let mut args = spot("q-flop", 0.1, 3000);
+    args.as_object_mut().unwrap().extend(flop.as_object().unwrap().clone());
+    args["bets"] = json!({"flop": "50", "turn": "50", "river": "75"});
+    assert_eq!(asked("postflop_solve", args).1.gain.unwrap().good_pct, 0.05);
+    asked("postflop_turn_cards", json!({"handle": "q-flop", "line": "check, check"}));
 }
 
 /// Stopped early: every answer about the spot says so, first in its text, and what helps.
@@ -76,7 +89,7 @@ fn a_rough_solve_is_said_first() {
     let q = quality("postflop_solve", &out.json);
     assert_eq!(q.verdict, Verdict::NotConverged, "{q:?}");
     assert!(out.text.starts_with("quality: not converged"), "{}", out.text);
-    assert!(q.not_good.iter().any(|n| n.what == What::Stopped) && q.to_do.is_some() && q.gain.unwrap().target_pct == Some(0.2), "{q:?}");
+    assert!(q.to_do.is_some() && q.gain.unwrap().good_pct == 0.2, "{q:?}");
     let node = call("postflop_node", &json!({"handle": "q-rough", "line": "check"})).unwrap();
     assert!(node.text.starts_with("quality: ") && quality("postflop_node", &node.json).verdict > Verdict::Good, "{}", node.text);
 }
@@ -87,14 +100,52 @@ fn a_stale_spot_is_never_good() {
     asked("postflop_solve", spot("q-stale", 0.2, 3000));
     asked("postflop_lock", json!({"handle": "q-stale", "line": "", "frequency": {"action": "check", "frequency": 0.5}, "max_iterations": 0}));
     let (_, q) = asked("postflop_node", json!({"handle": "q-stale", "line": ""}));
-    assert!(q.verdict >= Verdict::NotMeasured && q.not_good.iter().any(|n| n.what == What::Stale), "{q:?}");
+    assert!(q.verdict >= Verdict::NotMeasured && q.not_good.iter().any(|n| n.what == Problem::Stale), "{q:?}");
 }
 
 #[test]
 fn three_players_say_it() {
-    let (_, q) = asked("postflop_solve_multiway", json!({"board": "QsJd6c3h2s", "pot": 20, "ante": 0, "iterations": 300, "target_exploitability": 0.3, "small_blind": 1, "big_blind": 2,
+    let (json, q) = asked("postflop_solve_multiway", json!({"board": "QsJd6c3h2s", "pot": 20, "ante": 0, "iterations": 300, "target_exploitability": 0.3, "small_blind": 1, "big_blind": 2, "bets": {"bet": [50], "raise": [60]}, "cap": 2,
         "players": [{"name": "SB", "stack": 30, "range": "QQ,AKs"}, {"name": "BB", "stack": 30, "range": "JJ,98s"}, {"name": "BTN", "stack": 30, "range": "AA,KTs"}]}));
     assert_eq!(q.verdict, Verdict::Good, "{q:?}");
+    // A decision hardly anybody comes to is not vouched for by the hand's gain.
+    let mut seldom = 0;
+    for n in json["nodes"].as_array().unwrap() {
+        let (here, reached) = (quality("a decision of three", n), n["reached"].as_f64().unwrap());
+        assert_eq!(here.verdict == Verdict::NotMeasured, reached < 0.01, "{n}");
+        seldom += usize::from(reached < 0.01);
+    }
+    assert!(seldom > 0);
+}
+
+/// Against a player model: only the seats that learn are held to what they could win, and how far the EVs are off nobody knows, so it is never good and no
+/// two plays are about equal.
+#[test]
+fn against_a_player_model_nothing_is_claimed() {
+    let hand = json!({"stacks": [2500, 2500], "small_blind": 50, "big_blind": 100, "ante": 0, "iterations": 300, "models": {"seats": {"SB": "maniac"}, "hero": "BB"}});
+    for (name, args) in [("nash", hand.clone()), ("preflop_trust", json!({"hand": hand, "trust": 1.0}))] {
+        let (_, q) = asked(name, args);
+        assert_eq!((q.verdict, q.about_equal_ev), (Verdict::NotMeasured, None), "{name}: {q:?}");
+        assert!(q.gain.unwrap().pct < 0.2 && q.not_good[0].text.contains("maniac") && q.to_do.is_none(), "{name}: {q:?}");
+    }
+}
+
+/// A push-or-fold review has nobody's measure behind it: its mistakes are not "too close to call".
+#[test]
+fn a_loss_nobody_measured_is_not_too_close() {
+    let text = include_str!("data/my_hands.txt");
+    let (json, _) = asked("my_hands", json!({"text": text, "postflop": false}));
+    let decisions: Vec<&Value> = json["decisions"].as_array().unwrap().iter().collect();
+    assert!(decisions.iter().any(|d| d["loss_bb"].as_f64().unwrap_or(0.0) > 0.0), "{json}");
+    let (round, _) = asked("practice_round", json!({"review": json}));
+    let items = round["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "{round}");
+    for item in items {
+        for choice in 0..item["choices"].as_array().unwrap().len() {
+            let (graded, q) = asked("practice_grade", json!({"item": item, "choice": choice}));
+            assert!(q.verdict == Verdict::NotMeasured && graded["too_close"] == json!(false), "{graded}");
+        }
+    }
 }
 
 #[test]

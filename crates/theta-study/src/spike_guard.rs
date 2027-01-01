@@ -3,6 +3,7 @@
 //! `convergence` module; this is only how a call sets them and how an answer shows them.
 
 use crate::spots::Run;
+use theta_runtime::quality::pct;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use theta_postflop::convergence::{AccuracyWarning, Check, Ending, GuardConfig, GuardReport};
@@ -136,15 +137,6 @@ pub fn last_iterate_text(storage: &str, out: &str) -> String {
     format!("stopped above its target: storage {storage} keeps no average strategy, and the last iterate it answers with goes up and down; storage {out} gets nearer")
 }
 
-/// "0.312%" under 1 %, "2.31%" above.
-fn pct(x: f64) -> String {
-    if x < 1.0 {
-        format!("{x:.3}%")
-    } else {
-        format!("{x:.2}%")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,8 +162,8 @@ mod tests {
         assert_eq!(j["limit"], "iterations");
         assert_eq!(json!(extended)["ending"], "grace_exhausted");
         let text = run_text(&Run { accuracy_warning: warned, spike_guard: extended.clone(), ..Run::default() }).unwrap();
-        assert!(text.contains("6.00% of the pot at the end, best 1.11% at iteration 180"), "{text}");
-        assert!(run_text(&Run { spike_guard: extended, ..Run::default() }).unwrap().starts_with("spike guard: 6.00% at the iterations limit (iteration 200), 50 more"));
+        assert!(text.contains("6% of the pot at the end, best 1.1% at iteration 180"), "{text}");
+        assert!(run_text(&Run { spike_guard: extended, ..Run::default() }).unwrap().starts_with("spike guard: 6% at the iterations limit (iteration 200), 50 more"));
         assert!(run_text(&Run::default()).is_none());
         assert_eq!(checked(&r.checks, &[[1.0, 2.0]; 30]).len(), 30);
     }

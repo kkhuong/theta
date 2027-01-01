@@ -102,7 +102,6 @@ fn nash_modes() {
     assert_eq!(quick["iterations"], json!(theta_study::mode::FAST_ENUMERATED_ITERATIONS));
     let acc = &quick["accuracy"];
     // Pot: SB 50 + BB 100 + the BB's ante 100, in chips (chip EV).
-    assert_eq!(acc["pot_value"], json!(250.0));
     let worst = quick["exploitability"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).fold(0.0, f64::max);
     assert!((acc["exploitability_pct"].as_f64().unwrap() - worst / 250.0 * 100.0).abs() < 1e-12);
     // The Fast answer is the same question as that many iterations.

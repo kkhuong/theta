@@ -7,7 +7,7 @@ use super::*;
 use theta_preflop::betting::Position;
 use theta_preflop::mc::{Accuracy, Learnt, McSolver, COMMON};
 use theta_preflop::rare::Mark;
-use theta_runtime::quality::{self, Do, Gain, Measured, NotGood, Of, Quality, ToDo, Verdict, What};
+use theta_runtime::quality::{self, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, Settled, ToDo, Verdict};
 
 /// How many times the deals or iterations so far a rough answer takes to be good, and one that is not converged (results/answer_quality_2027-01-01:
 /// ten times the deals bring a hand at 2 % of the pot under 0.1 %).
@@ -74,20 +74,25 @@ pub(super) const WHEN_OPENED_WHOLE: &str = "Open the whole hand (load without la
 
 impl Sampled<'_> {
     /// The largest gain of a player.
-    fn gain(&self) -> Option<Gain> {
-        let worst = self.accuracy?.gains.iter().max_by(|a, b| (a.at_least + 2.0 * a.error).total_cmp(&(b.at_least + 2.0 * b.error)))?;
+    fn gain(&self) -> Known {
+        let most = |a: &Accuracy| a.gains.iter().max_by(|a, b| (a.at_least + 2.0 * a.error).total_cmp(&(b.at_least + 2.0 * b.error))).copied();
+        if self.unsolved {
+            return Known::NotMeasured(NotGood::NOT_SOLVED.into());
+        }
+        let Some(worst) = self.accuracy.and_then(most) else { return Known::NotMeasured("nobody has measured how much a player could still win".into()) };
         let pct = |x: f64| self.pot.pct(x * self.factor);
-        Some(Gain { error_pct: Some(pct(worst.error)), ..Gain::counted(Of::Hand, pct(worst.at_least.max(0.0))) })
+        Known::Gain(Gain::sampled(pct(worst.at_least.max(0.0)), pct(worst.error)))
     }
 
     fn of(&self, decision: Option<&Learnt>, moved: Option<quality::Moved>, not_good: Vec<NotGood>) -> Quality {
         let noise = decision.and_then(|d| d.moved?.ev_noise).map(|x| x * self.factor);
-        let of = |to_do| Quality::of(Measured { gain: self.gain(), sampled: Some(moved.clone()), pot_value: Some(self.pot.0), ev_noise: noise, not_good: not_good.clone(), to_do });
-        let times = if of(None).verdict == Verdict::NotConverged { MORE_WHEN_NOT_CONVERGED } else { MORE_WHEN_ROUGH };
-        of(Some(match self.accuracy {
+        let known = Measured { gain: self.gain(), settled: moved.map_or(Settled::NotMeasured, Settled::Moved), pot_value: Some(self.pot.0), ev_noise: noise, not_good, to_do: None };
+        let times = if Quality::of(known.clone()).verdict == Verdict::NotConverged { MORE_WHEN_NOT_CONVERGED } else { MORE_WHEN_ROUGH };
+        let to_do = match self.accuracy {
             Some(a) => more(a.learnt_from * times, "deals"),
-            None => ToDo { what: Do::Measure, text: self.measured_when.into(), accuracy: None, iterations: None },
-        }))
+            None => ToDo { what: Help::Measure, text: self.measured_when.into(), accuracy: None, iterations: None },
+        };
+        Quality::of(Measured { to_do: Some(to_do), ..known })
     }
 
     /// Of the whole hand.
@@ -100,13 +105,10 @@ impl Sampled<'_> {
         let mut not_good = vec![];
         if let Some(first) = few.first() {
             let more = if few.len() > 1 { format!(" and {} more", few.len() - 1) } else { String::new() };
-            not_good.push(NotGood { line: Some(first.line.clone()), ..NotGood::new(What::Decision, format!("too few deals came by at {}{more}", named(&first.line))) });
+            not_good.push(NotGood { line: Some(first.line.clone()), ..NotGood::new(Problem::Decision, format!("too few deals came by at {}{more}", named(&first.line))) });
         }
         if self.stopped {
             not_good.push(stopped());
-        }
-        if self.unsolved {
-            not_good.push(NotGood::not_solved());
         }
         self.of(common().next(), moved, not_good)
     }
@@ -118,14 +120,13 @@ impl Sampled<'_> {
         let moved = match here {
             Some(d) => d.moved.map(|m| quality::Moved::at(line, m.points)),
             None if self.accuracy.is_some() => {
-                let (mark, text) = if solved { (Mark::RareLine, "the hand hardly ever comes here: solved for ranges that are no more than a guess") } else { (Mark::NotSolvedYet, "the hand hardly ever comes here, and too few deals did") };
-                not_good.push(marked(mark, text, line));
+                not_good.push(marked(if solved { Mark::RareLine } else { Mark::NotSolvedYet }, line));
                 None
             }
             None => None,
         };
         if here.is_some_and(|d| !d.visited_enough) {
-            not_good.push(NotGood { line: Some(line.into()), ..NotGood::new(What::Decision, "too few deals came by here") });
+            not_good.push(NotGood { line: Some(line.into()), ..NotGood::new(Problem::Decision, "too few deals came by here") });
         }
         self.of(here, moved, not_good)
     }
@@ -135,7 +136,7 @@ impl Sampled<'_> {
         for (entry, node) in decisions(nodes) {
             let quality = match solved(&entry.path) {
                 Some(solved) => self.decision(&entry.path, solved),
-                None => self.of(None, None, vec![NotGood::new(What::Decision, "play on a later street is not measured")]),
+                None => self.of(None, None, vec![NotGood::new(Problem::Decision, "play on a later street is not measured")]),
             };
             node["quality"] = json!(quality);
         }
@@ -147,19 +148,19 @@ fn named(line: &str) -> &str {
 }
 
 fn stopped() -> NotGood {
-    NotGood::new(What::Stopped, "it was stopped")
+    NotGood::new(Problem::Stopped, "it was stopped")
 }
 
-fn marked(mark: Mark, text: &str, line: &str) -> NotGood {
+fn marked(mark: Mark, line: &str) -> NotGood {
     let what = match mark {
-        Mark::NotSolvedYet => What::Decision,
-        Mark::RareLine => What::RareLine,
+        Mark::NotSolvedYet => Problem::Decision,
+        Mark::RareLine => Problem::RareLine,
     };
-    NotGood { line: Some(line.into()), ..NotGood::new(what, text) }
+    NotGood { line: Some(line.into()), ..NotGood::new(what, mark.says("too few deals did")) }
 }
 
 fn more(iterations: u64, unit: &str) -> ToDo {
-    ToDo { what: Do::SolveOn, text: format!("Solve on: about {} more {unit}", rounded(iterations)), accuracy: None, iterations: Some(iterations) }
+    ToDo { what: Help::SolveOn, text: format!("Solve on: about {} more {unit}", rounded(iterations)), accuracy: None, iterations: Some(iterations) }
 }
 
 /// A count as people say it: two digits that count.
@@ -198,22 +199,29 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, String> {
 /// Of a hand of the enumerated engine, its EVs in the engine's own unit.
 pub(crate) fn of_exact(solver: &Solver) -> Result<Quality, String> {
     let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
-    Ok(of_enumerated(&gains, &Pot::of(&solver.setup, &solver.start_equity()?, "", 1.0)?, solver.iterations, false, &mut []))
+    Ok(of_enumerated(solver, &gains, &Pot::of(&solver.setup, &solver.start_equity()?, "", 1.0)?, false, &mut []))
 }
 
 /// Of a hand of the enumerated engine, and of the decisions among `nodes`, whose rare lines are marked already. `gains`: each player's, as shown.
-pub(super) fn of_enumerated(gains: &[f64], pot: &Pot, iterations: usize, cancelled: bool, nodes: &mut [Value]) -> Quality {
+pub(super) fn of_enumerated(solver: &Solver, gains: &[f64], pot: &Pot, cancelled: bool, nodes: &mut [Value]) -> Quality {
+    // A seat that plays a model learns nothing: what it could win by leaving the model is no fault of the solve.
+    let models = theta_study::models::preflop::modelled(solver);
+    let learns = |seat: &usize| models.iter().all(|(m, _)| m != seat);
     // (A gain of a player just below 0 is rounding.)
-    let largest = gains.iter().copied().fold(0.0, theta_runtime::gains::max64);
-    let of = |not_good: Vec<NotGood>| {
-        let of = |to_do| Quality::of(Measured { gain: Some(Gain::counted(Of::Hand, pot.pct(largest))), pot_value: Some(pot.0), not_good: not_good.clone(), to_do, ..Measured::default() });
+    let largest = gains.iter().enumerate().filter(|(seat, _)| learns(seat)).map(|(_, g)| *g).fold(0.0, theta_runtime::gains::max64);
+    let iterations = solver.iterations;
+    let of = |more_of_it: Vec<NotGood>| {
+        let not_good = more_of_it.into_iter().chain(models.iter().map(|(_, name)| NotGood::model(name))).collect();
+        let gain = Gain::new(GainOf::Hand, Limit::Counted, pot.pct(largest));
         // (The gain falls about as the iterations grow.)
-        let times = (pot.pct(largest) / quality::GOOD_GAIN_PCT).ceil().clamp(MORE_WHEN_ROUGH as f64, MORE_WHEN_NOT_CONVERGED as f64) as u64;
-        of(Some(more(iterations.max(1) as u64 * times, "iterations")))
+        let times = (gain.pct / gain.good_pct).ceil().clamp(MORE_WHEN_ROUGH as f64, MORE_WHEN_NOT_CONVERGED as f64) as u64;
+        // (Against a model more iterations help only where the gain itself is not good.)
+        let to_do = (gain.pct > gain.good_pct).then(|| more(iterations.max(1) as u64 * times, "iterations"));
+        let known = if iterations == 0 { Known::NotMeasured(NotGood::NOT_SOLVED.into()) } else { Known::Gain(gain) };
+        Quality::of(Measured { pot_value: Some(pot.0), not_good, to_do, ..known.into() })
     };
     for (entry, node) in decisions(nodes) {
-        let text = "the hand hardly ever comes here: solved for ranges that are no more than a guess";
-        node["quality"] = json!(of(entry.mark.map(|_| marked(Mark::RareLine, text, &entry.path)).into_iter().collect()));
+        node["quality"] = json!(of(entry.mark.map(|_| marked(Mark::RareLine, &entry.path)).into_iter().collect()));
     }
-    of(cancelled.then(stopped).into_iter().chain((iterations == 0).then(NotGood::not_solved)).collect())
+    of(cancelled.then(stopped).into_iter().collect())
 }

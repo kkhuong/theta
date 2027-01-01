@@ -29,6 +29,9 @@ fn main() {
     if a[0] == "moves" {
         return moves(&a[1], number(2, 100_000_000));
     }
+    if a[0] == "hands" {
+        return hands(&a[1], number(2, 100_000_000));
+    }
     if a[0] == "deals" {
         return by_deals(&a[1], number(2, 1_000_000));
     }
@@ -62,7 +65,7 @@ struct Spot {
     setup: HandSetup,
     model: EquityModel,
     rules: TreeRules,
-    /// The blinds and the ante, in the unit of the EVs.
+    /// The blinds and the ante, in the unit of the EVs (chips; amounts are hundredths of them).
     pot: f64,
 }
 
@@ -81,13 +84,15 @@ fn spot(name: &str) -> Spot {
         "hu25r" => hand(&[25.0, 25.0], &[]),
         "p3" | "p3r" => hand(&[20.0, 20.0, 20.0], &[]),
         "p6" | "p6r" => hand(&[if name == "p6" { 12.0 } else { 30.0 }; 6], &[]),
-        "ft3" => hand(&[12.0, 20.0, 15.0], &[50.0, 30.0, 20.0]),
+        "ft3" | "ft3r" => hand(&[12.0, 20.0, 15.0], &[50.0, 30.0, 20.0]),
+        "sat5r" => hand(&[18.0, 9.0, 25.0, 14.0, 21.0], &[20.0, 20.0, 20.0]),
+        "p4r" => hand(&[40.0; 4], &[]),
         "ft6" | "ft6r" => hand(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5], &[50.0, 32.0, 22.0, 16.0, 12.5, 10.0]),
         _ => panic!("no such spot"),
     };
     let rules = if name.ends_with('r') { TreeRules::General(GeneralRules::default()) } else { TreeRules::PushFold };
     let chips: i64 = setup.stacks.iter().sum();
-    let pot = (2 * setup.big_blind + setup.small_blind) as f64 * if prizes > 0.0 { prizes / chips as f64 } else { 1.0 };
+    let pot = (2 * setup.big_blind + setup.small_blind) as f64 * if prizes > 0.0 { prizes / chips as f64 } else { 0.01 };
     Spot { setup, model, rules, pot }
 }
 
@@ -140,6 +145,41 @@ fn apart(now: &Seen, best: &Seen) -> [f64; 6] {
     }
     let mean = play.iter().map(|p| p.0 * p.1).sum::<f64>() / all;
     [range, mean, quantile(play, 0.95), quantile(gap.clone(), 0.5), quantile(gap, 0.95), wrong / all * 100.0]
+}
+
+/// One line for each hand at each common decision: how many of the deals were its own, and what the action it takes most costs it in truth.
+fn hands(name: &str, reference: u64) {
+    let Spot { setup, model, rules, pot } = spot(name);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let solved = |deals: u64, seed: u64| {
+        let mut mc = McSolver::new(setup.clone(), model.clone(), 3, &rules, Sampling::Pruned, Rng::for_worker(seed, 0)).unwrap();
+        mc.run_parallel(deals, threads, seed);
+        mc
+    };
+    let best = seen(&solved(reference, 99), pot);
+    for deals in [300_000, 1_000_000, 3_000_000, 10_000_000] {
+        let mc = solved(deals, 1);
+        let gain = mc.gains(20_000, threads, 1001).unwrap().iter().map(|g| (g.at_least + 2.0 * g.error) / pot * 100.0).fold(0.0, f64::max);
+        let learnt: std::collections::HashMap<String, f64> = mc.learnt().into_iter().filter_map(|l| Some((l.line, l.moved?.points))).collect();
+        for ((now, best), node) in seen(&mc, pot).iter().zip(&best).zip(&mc.nodes) {
+            let (Some(now), Some(best), Some(d)) = (now, best, node.decision()) else { continue };
+            let (range, line) = (apart(now, best)[0], node.path_string());
+            for c in (0..169).filter(|&c| best.reach[c] > 0.01) {
+                let n = best.plays[c].len();
+                let most = |of: &[f64]| (0..n).max_by(|&a, &b| of[a].total_cmp(&of[b])).unwrap();
+                let (main, top) = (most(&now.plays[c]), most(&best.values[c]));
+                let own = d.visits() as f64 * class_weight(c) as f64 / 1326.0;
+                let play = (0..n).map(|a| (now.plays[c][a] - best.plays[c][a]).abs()).sum::<f64>() / 2.0 * 100.0;
+                // By the EVs of this solve: what its best action costs in truth, and how far the gap between its two best is off.
+                let mine = most(&now.values[c]);
+                let second = (0..n).filter(|&a| a != mine).max_by(|&a, &b| now.values[c][a].total_cmp(&now.values[c][b])).unwrap();
+                let off = ((now.values[c][mine] - now.values[c][second]) - (best.values[c][mine] - best.values[c][second])).abs();
+                let by_ev = best.values[c][top] - best.values[c][mine];
+                let gap = { let mut v = now.values[c].clone(); v.sort_by(|a, b| b.total_cmp(a)); v[0] - v[1] };
+                println!("{name}\t{deals}\t{gain:.3}\t{line}\t{range:.1}\t{:.1}\t{c}\t{own:.0}\t{:.3}\t{play:.1}\t{:.3}\t{gap:.3}\t{:.3}\t{off:.4}\t{by_ev:.3}", learnt.get(&line).copied().unwrap_or(f64::NAN), best.reach[c], best.values[c][top] - best.values[c][main], best.plays[c][main]);
+            }
+        }
+    }
 }
 
 fn by_deals(name: &str, solve: u64) {

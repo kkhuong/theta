@@ -294,7 +294,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
                     cancelled = true;
                     break;
                 }
-                let quality = out.quality.unwrap_or_else(|| Quality::of_pct(None));
+                let quality = out.quality.unwrap_or_else(|| Quality::not_measured("the solve does not say it"));
                 qualities.push((s.label.clone(), quality));
                 solved.push(json!({"id": s.id, "label": s.label, "seconds": t0.elapsed().as_secs_f64(),
                                    "exploitability_pct": out.exploitability_pct, "worst_gain": out.worst_gain, "weaker_side": out.weaker_side, "cached": out.cached}));

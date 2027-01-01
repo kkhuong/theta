@@ -10,7 +10,7 @@
 //! here and on the whole. Where that is not enough to tell sizes apart there is no verdict.
 
 use super::action::DecisionAt;
-use super::from_here::{accuracy_asked, exactness, iterations_asked, of_one_solve, place, refuse_if_too_big, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY, SOLVED_PCT};
+use super::from_here::{accuracy_asked, exactness, iterations_asked, of_one_solve, past_the_flop, place, refuse_if_too_big, stopped, Exactness, Whole, DEFAULT_ACCURACY_PCT, DEFAULT_ITERATIONS, LOOK_EVERY};
 use super::*;
 use crate::postflop::{PerPlayer, PLAYERS};
 use theta_postflop::settle::range_frequencies;
@@ -18,7 +18,7 @@ use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
 use theta_preflop::rare::Mark;
-use theta_runtime::quality::{pct, Gain, Measured, NotGood, Of, Quality, What};
+use theta_runtime::quality::{Gain, GainOf, Known, Limit, Measured, Quality, ROUGH_GAIN_PCT};
 
 /// More sizes at once make a tree nobody reads.
 const MOST_SIZES: usize = 8;
@@ -83,7 +83,7 @@ struct OtherSizes {
     /// What the new sizes are worth to the player who acts: his EV with them less his EV without; % of the pot here.
     worth: f64,
     worth_pct: f64,
-    verdict: Verdict,
+    verdict: Sizes,
     /// How exact the hand is at this decision and on the whole, as postflop_accuracy_at has them.
     here: Exactness,
     whole: Whole,
@@ -95,7 +95,7 @@ struct OtherSizes {
 /// What can be said of the new sizes.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-enum Verdict {
+enum Sizes {
     Better,
     Worse,
     /// Less apart than what the two solves are exact to.
@@ -104,17 +104,17 @@ enum Verdict {
     NotSolvedEnough,
 }
 
-impl Verdict {
-    fn of(worth_pct: f64, menus: [&Menu; 2], here: &Exactness, whole: &Whole) -> Verdict {
+impl Sizes {
+    fn of(worth_pct: f64, menus: [&Menu; 2], here: &Exactness, whole: &Whole) -> Sizes {
         let open = menus.map(|m| m.largest_gain_pct);
-        if open.iter().any(|&x| x > SOLVED_PCT) || whole.exploitability_pct > SOLVED_PCT || here.mark == Some(Mark::NotSolvedYet) {
-            Verdict::NotSolvedEnough
+        if open.iter().any(|&x| x > ROUGH_GAIN_PCT) || whole.exploitability_pct > ROUGH_GAIN_PCT || here.mark == Some(Mark::NotSolvedYet) {
+            Sizes::NotSolvedEnough
         } else if worth_pct.abs() <= open[0] + open[1] {
-            Verdict::AboutTheSame
+            Sizes::AboutTheSame
         } else if worth_pct > 0.0 {
-            Verdict::Better
+            Sizes::Better
         } else {
-            Verdict::Worse
+            Sizes::Worse
         }
     }
 }
@@ -133,13 +133,8 @@ fn how_solved(in_tree: &Menu, with_sizes: &Menu, accuracy: f64, here: &Exactness
 }
 
 /// How good the whole of it is: the least good of the hand at this decision and the two solves.
-fn of_the_try(here: Quality, menus: [(&str, &Menu); 2], accuracy: f64, pot_value: f64) -> Quality {
-    let of = |m: &Menu| Quality::of(Measured {
-        gain: Some(Gain { target_pct: Some(accuracy), ..Gain::counted(Of::Decision, m.largest_gain_pct) }),
-        pot_value: Some(pot_value),
-        not_good: m.ran_out.then(|| NotGood::new(What::Stopped, format!("its {} iterations ran out before the {} asked for", m.iterations, pct(accuracy)))).into_iter().collect(),
-        ..Measured::default()
-    });
+fn of_the_try(here: Quality, menus: [(&str, &Menu); 2], limit: Limit, pot_value: f64) -> Quality {
+    let of = |m: &Menu| Quality::of(Measured { pot_value: Some(pot_value), ..Known::Gain(Gain::new(GainOf::Decision, limit, m.largest_gain_pct)).into() });
     Quality::worst_of(menus.map(|(name, m)| (name.to_string(), of(m))).into_iter().chain([("the solved hand".to_string(), here)]))
 }
 
@@ -167,9 +162,9 @@ pub fn run(args: &Value) -> Result<Output, Error> {
     let of = |m: &Menu| m.ev.of(at.player);
     let worth = of(&with_sizes) - of(&in_tree);
     let worth_pct = worth / pot_value * 100.0;
-    let quality = of_the_try(super::quality::at(&mut spot, &path), [("with the sizes of the tree", &in_tree), ("with the new sizes", &with_sizes)], accuracy, pot_value);
+    let quality = of_the_try(super::quality::at(&mut spot, &path), [("with the sizes of the tree", &in_tree), ("with the new sizes", &with_sizes)], if past_the_flop(&spot, &path) { Limit::TurnOrRiver } else { Limit::Flop }, pot_value);
     let done = OtherSizes {
-        verdict: Verdict::of(worth_pct, [&in_tree, &with_sizes], &here, &whole),
+        verdict: Sizes::of(worth_pct, [&in_tree, &with_sizes], &here, &whole),
         solved: how_solved(&in_tree, &with_sizes, accuracy, &here, &whole),
         here,
         whole,
@@ -250,9 +245,9 @@ impl OtherSizes {
         };
         let worth = format!("{:+.3} to {} ({:+.2}% of the pot here)", self.worth, self.player, self.worth_pct);
         let verdict = match self.verdict {
-            Verdict::Better | Verdict::Worse => format!("the new sizes are worth {worth}"),
-            Verdict::AboutTheSame => format!("the new sizes are worth {worth}: no more than the two solves are exact to, so about the same"),
-            Verdict::NotSolvedEnough => format!("no verdict between the sizes: for that the two solves and the hand have to be exact to {SOLVED_PCT}% of the pot, and hands have to come here"),
+            Sizes::Better | Sizes::Worse => format!("the new sizes are worth {worth}"),
+            Sizes::AboutTheSame => format!("the new sizes are worth {worth}: no more than the two solves are exact to, so about the same"),
+            Sizes::NotSolvedEnough => format!("no verdict between the sizes: for that the two solves and the hand have to be exact to {ROUGH_GAIN_PCT}% of the pot, and hands have to come here"),
         };
         format!(
             "{} at {}, pot {}\nwith the sizes of the tree: {}with the new sizes: {}{verdict}\n{}\n{}",

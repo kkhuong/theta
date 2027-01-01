@@ -440,21 +440,21 @@ pub fn create(args: &Value) -> Result<String, String> {
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
     };
     if let Some(m) = mode {
-        modes().lock().unwrap().insert(id.clone(), (m, args.clone()));
+        modes().lock().unwrap().insert(id.clone(), m);
     }
     Ok(id)
 }
 
-/// The study mode a session was created with, and its arguments (for the result's `accuracy`).
-fn modes() -> &'static Mutex<HashMap<String, (theta_study::mode::Mode, Value)>> {
-    static MODES: OnceLock<Mutex<HashMap<String, (theta_study::mode::Mode, Value)>>> = OnceLock::new();
+/// The study mode a session was created with (for the result's `accuracy`).
+fn modes() -> &'static Mutex<HashMap<String, theta_study::mode::Mode>> {
+    static MODES: OnceLock<Mutex<HashMap<String, theta_study::mode::Mode>>> = OnceLock::new();
     MODES.get_or_init(Default::default)
 }
 
 /// Adds `mode` and `accuracy` to a session's result when it was created with a mode.
 fn describe_mode(id: &str, mut value: Value) -> Result<Value, Error> {
-    if let Some((m, args)) = modes().lock().unwrap().get(id).cloned() {
-        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &args, &mut value, &mut String::new()).map_err(Error::Failed)?;
+    if let Some(m) = modes().lock().unwrap().get(id).copied() {
+        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &mut value, &mut String::new()).map_err(Error::Failed)?;
     }
     Ok(value)
 }

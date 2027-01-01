@@ -666,18 +666,18 @@ export async function iterate({ iterations = SOLVER.iterations, reset = false, a
   emit('result');
 }
 
-/**
- * Node commands on the hand: steps of nash (lock, unlock, set_strategy, frequency_lock,
- * best_response, prune, prune_children, reset). Enumerated: live steps, then `iterations` more
- * (0: none). Monte Carlo: a live run with the steps (the hand is loaded first when it is shown from
- * its file), then `iterations` more deals when asked. Resolves to the status, throws on refusal.
- */
 /** Goes on as an answer's quality says would help (qualitynote.js): more deals, or more iterations of the exact engine. */
 export function goOn(todo) {
   const n = todo.iterations || 0;
   return current?.spot.engine === 'monte_carlo' ? cont(n) : iterate({ iterations: n });
 }
 
+/**
+ * Node commands on the hand: steps of nash (lock, unlock, set_strategy, frequency_lock,
+ * best_response, prune, prune_children, reset). Enumerated: live steps, then `iterations` more
+ * (0: none). Monte Carlo: a live run with the steps (the hand is loaded first when it is shown from
+ * its file), then `iterations` more deals when asked. Resolves to the status, throws on refusal.
+ */
 export async function applySteps(steps, { iterations = 0 } = {}) {
   const run = current;
   if (!run) throw new Error('Solve or open a hand first.');

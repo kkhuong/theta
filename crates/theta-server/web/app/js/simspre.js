@@ -163,7 +163,7 @@ export function preflopSims({ edit, classic, flop }) {
       if (!nd.shown) return null;
       const failed = which() === 'main' && solver.current?.state === 'failed' && solver.current.error;
       const help = notSampledOn(args) || which() !== 'main' ? null : solver.goOn;
-      const quality = solver.busy() && which() === 'main' ? solvingOnNote(solver.cancel) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo' });
+      const quality = solver.busy() && which() === 'main' ? solvingOnNote(solver.cancel) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo', marked: !!nd.shown.mark });
       const notes = [failed ? problemEl(failed, { small: true }) : null, quality, rareNote(nd.shown, nd.seats, nd.labelAt)].filter(Boolean);
       return notes.length ? h('div', null, notes) : null;
     },

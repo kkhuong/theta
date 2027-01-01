@@ -418,6 +418,8 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
         for line in call.lines.iter().flatten() {
             lines.push(report(&g, &parsed.names, line, true)?);
         }
+        let (worth, iterations) = (inputs::swing(&parsed)?, g.iterations as u64);
+        [&mut nodes, &mut lines].into_iter().for_each(|list| quality::put(list, &gain, worth, iterations));
         let mut out = json!({
             "players": players,
             "units": if parsed.chip_ev { "chips (net: final stack - stack at the flop; sum = pot - rake)" } else { "equity model value ($)" },
@@ -435,7 +437,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
-        out["quality"] = json!(quality::of_hand(&gain, inputs::swing(&parsed)?, g.iterations as u64, parsed.chip_ev.then_some(target)));
+        out["quality"] = json!(quality::of_hand(&gain, worth, iterations));
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }
@@ -530,6 +532,8 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let chip = g.ctx.cfg.chip;
     let n = g.ctx.n;
     let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
+    // The same without the play: what the cards leave of each range.
+    let mut dealt_in = reach.clone();
     let mut node = &g.root;
     let mut board: Vec<String> = vec![];
     let mut chips = theta_postflop::multiway::tree::LineChips::new(&g.ctx.cfg);
@@ -549,7 +553,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
                 chips.deal();
                 for p in 0..n {
                     for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
-                        reach[p][h as usize] = 0.0;
+                        (reach[p][h as usize], dealt_in[p][h as usize]) = (0.0, 0.0);
                     }
                 }
                 board.push(theta_postflop::cards::card_str(c.cards[i]));
@@ -585,8 +589,11 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let freq: Vec<f64> = (0..na)
         .map(|i| if w > 0.0 { (0..nh).map(|h| avg[i * nh + h] as f64 * reach[p][h]).sum::<f64>() / w } else { 0.0 })
         .collect();
+    // How often the betting comes here, the cards given.
+    let reached: f64 = (0..n).map(|q| reach[q].iter().sum::<f64>() / dealt_in[q].iter().sum::<f64>()).product();
     let mut o = json!({
         "path": line,
+        "reached": reached,
         "player": names[p],
         "pot": fmt_units(a.pot, chip),
         "actions": a.tokens(chip),

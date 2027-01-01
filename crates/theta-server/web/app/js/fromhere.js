@@ -62,8 +62,8 @@ export function createFromHere({ handle, off, onSolved }) {
     const moved = r?.ending === 'put_in' ? movedActions(r) : [];
     // (What was put in says its accuracy itself.)
     clear(el,
-      // (The first decision's is the whole hand's: the page says it. What is rare here is said below.)
-      r || node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, not_good: [], to_do: null }),
+      // (The first decision's is the whole hand's: the page says it. What is rare here and how exact it is stand below.)
+      r || node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, to_do: null }, { marked: !!mark, gain: false }),
       markLine(mark),
       r ? solvedOnLines(r).map((t) => h('p', null, t)) : null,
       r?.ending === 'put_in' ? null : h('p', { title: exact.tip }, exact.text),

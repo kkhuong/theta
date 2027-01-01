@@ -583,7 +583,7 @@ export function preflopPage() {
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
-    const quality = qualityNote(node.quality, { help: solver.busy() || notSampledOn(spot.args) ? null : solver.goOn, sampled: mc() });
+    const quality = qualityNote(node.quality, { help: solver.busy() || notSampledOn(spot.args) ? null : solver.goOn, sampled: mc(), marked: !!node.mark });
     clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, rareNote(node, seats, (at, token) => decisionOf(at)?.acts.find((a) => a.token === token)?.label || token), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
     if (mc() && isPostflop(node) && warnedAverages !== solver.current) {

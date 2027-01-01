@@ -2,10 +2,10 @@
 //! answered: the solve's own, or at a decision what can still be won from there on, which the whole hand's number does not say
 //! (docs/design/answer_quality_2027-01.md).
 
-use super::from_here::{exactness, of_one_solve};
+use super::from_here::{exactness, of_one_solve, past_the_flop, HARDLY_WORKED_ON};
 use super::*;
 use theta_preflop::rare::Mark;
-use theta_runtime::quality::{pct, Do, Gain, Measured, NotGood, Of, Quality, ToDo, What, GOOD_GAIN_PCT, MODEL_EV_PCT};
+use theta_runtime::quality::{pct, Gain, GainOf, Help, Known, Limit, Measured, NotGood, Problem, Quality, ToDo};
 
 /// What an operation's answer shows of its spot.
 #[derive(Clone, Copy, PartialEq)]
@@ -16,14 +16,13 @@ enum Shows {
 }
 
 /// Every operation that answers with strategies or EVs of an open spot.
-const SHOWN: [(&str, Shows); 17] = [
+const SHOWN: [(&str, Shows); 16] = [
     ("postflop_solve", Shows::Hand),
     ("postflop_load", Shows::Hand),
     ("postflop_resolve", Shows::Hand),
     ("postflop_incentives", Shows::Hand),
     ("postflop_trust", Shows::Hand),
     ("postflop_play_as_model", Shows::Hand),
-    ("postflop_ladder", Shows::Hand),
     ("postflop_turn_cards", Shows::Hand),
     ("postflop_auto_sizing", Shows::Hand),
     ("postflop_lock", Shows::Decision),
@@ -70,64 +69,62 @@ pub fn at_decision(handle: &str, path: &str) -> Result<Quality, String> {
     Ok(at(&mut get(handle)?.lock().unwrap(), path))
 }
 
-/// What is not good whatever was measured.
-fn of_any(spot: &Spot) -> Vec<NotGood> {
-    let model = spot.kept.model.as_ref().map(|m| {
-        NotGood::new(What::Model, format!("the EVs against {} are good to about {} of the pot: which of many equally good strategies the model was fitted to moves them so far", m.name, pct(MODEL_EV_PCT)))
-    });
-    let stale = spot.kept.stale.as_ref().map(|why| NotGood::new(What::Stale, format!("the strategies are not those of the spot as it stands: {why}")));
-    stale.into_iter().chain(model).collect()
+fn measured(spot: &Spot, gain: Known, pot_value: f64) -> Measured {
+    let not_good = spot.kept.model.iter().map(|m| NotGood::model(&m.name)).collect();
+    Measured { pot_value: Some(pot_value), not_good, ..gain.into() }
 }
 
-fn measured(spot: &Spot, gain: Option<Gain>, pot_value: f64) -> Measured {
-    let noise = spot.kept.model.as_ref().map(|_| MODEL_EV_PCT / 100.0 * pot_value);
-    Measured { gain, pot_value: Some(pot_value), ev_noise: noise, not_good: of_any(spot), ..Measured::default() }
+/// Strategies that are not those of the spot as it stands: nothing that was measured holds.
+fn stale(why: &str) -> Quality {
+    let not_good = vec![NotGood::new(Problem::Stale, "solve it again")];
+    Quality::of(Measured { not_good, ..Known::NotMeasured(format!("the strategies are not those of the spot as it stands: {why}")).into() })
+}
+
+/// What a solve of the spot is held against.
+pub(super) fn limit_of(spot: &Spot) -> Limit {
+    Limit::of_a_board(crate::mode::board_cards(&spot.board))
 }
 
 /// Of the whole hand as it was solved.
-fn of_hand(spot: &Spot) -> Quality {
-    // (Around a lock of Pio's commands the gains count what the locked hands could win: no measure of how good the solve is.)
-    let counts = spot.kept.iterations > 0 && !(spot.fast && spot.engine.may_edit_locks().is_err());
-    let largest = spot.sides().worst_gain.filter(|_| counts).map(|w| w.gain_pct);
-    let target = Some(spot.kept.target.aim.accuracy).filter(|t| *t > 0.0);
-    let mut m = measured(spot, largest.map(|x| Gain { target_pct: target, ..Gain::counted(Of::Hand, x) }), spot.scale);
-    if spot.kept.iterations == 0 {
-        m.not_good.push(NotGood::not_solved());
+pub(super) fn of_hand(spot: &Spot) -> Quality {
+    if let Some(why) = &spot.kept.stale {
+        return stale(why);
     }
-    if let Some((_, target)) = largest.zip(target).filter(|(x, target)| x > target) {
-        m.not_good.push(NotGood::new(What::Stopped, format!("it was to get to {}, and ended before", pct(target))));
-    }
-    m.to_do = Some(ToDo { what: Do::SolveOn, text: format!("Solve on to {} of the pot", pct(GOOD_GAIN_PCT)), accuracy: Some(GOOD_GAIN_PCT), iterations: None });
-    Quality::of(m)
+    let limit = limit_of(spot);
+    let gain = match spot.sides().worst_gain {
+        _ if spot.kept.iterations == 0 => Known::NotMeasured(NotGood::NOT_SOLVED.into()),
+        _ if spot.fast && spot.engine.may_edit_locks().is_err() => Known::NotMeasured("the nodelocks are PioSolver's: what a player could still win counts what the locked hands could".into()),
+        Some(worst) => Known::Gain(Gain::new(GainOf::Hand, limit, worst.gain_pct)),
+        None => Known::NotMeasured("nobody has measured how much a player could still win".into()),
+    };
+    Quality::of(Measured { to_do: Some(ToDo::solve_on_to(limit.good())), ..measured(spot, gain, spot.scale) })
 }
 
 /// Of a decision; of the whole hand at its first one, and where the line leads to none.
 pub(super) fn at(spot: &mut Spot, path: &str) -> Quality {
-    let first = path == "r:0";
-    if first || spot.kept.iterations == 0 || !matches!(spot.node(path), Ok(NodeKind::Decision { .. })) {
+    if path == "r:0" || spot.kept.iterations == 0 || spot.kept.stale.is_some() || !matches!(spot.node(path), Ok(NodeKind::Decision { .. })) {
         return of_hand(spot);
     }
     let here = of_one_solve(spot).and_then(|()| exactness(spot, path));
     spot.engine.release_pool();
+    let later = past_the_flop(spot, path);
+    let limit = if later { Limit::TurnOrRiver } else { Limit::Flop };
     let mut m = match &here {
-        Ok(here) => measured(spot, Some(Gain::counted(Of::Decision, here.largest_pct())), here.pot_value),
-        Err(why) => {
-            let mut m = measured(spot, None, spot.scale);
-            m.not_good.push(NotGood::new(What::Unknown, why.clone()));
-            m
-        }
+        Ok(here) => measured(spot, Known::Gain(Gain::new(GainOf::Decision, limit, here.largest_pct())), here.pot_value),
+        Err(why) => measured(spot, Known::NotMeasured(why.to_string()), spot.scale),
     };
-    let rare = match here.as_ref().ok().and_then(|h| h.mark) {
-        None => None,
-        Some(Mark::NotSolvedYet) => Some((What::Decision, "hardly any hand comes here, so the solver hardly worked on it")),
-        Some(Mark::RareLine) => Some((What::RareLine, "hardly any hand comes here: solved for ranges that are no more than a guess")),
-    };
-    m.not_good.extend(rare.map(|(what, text)| NotGood { line: Some(path.into()), ..NotGood::new(what, text) }));
-    let later_street = crate::mode::board_cards(&spot.board) > 3 || path.split(':').any(lock::is_card);
-    m.to_do = Some(match later_street {
-        true => ToDo { what: Do::SolveSpot, text: format!("Solve on from this decision, to {} of the pot here", pct(from_here::DEFAULT_ACCURACY_PCT)), accuracy: Some(from_here::DEFAULT_ACCURACY_PCT), iterations: None },
+    m.not_good.extend(here.ok().and_then(|h| h.mark).map(|mark| {
+        let what = match mark {
+            Mark::NotSolvedYet => Problem::Decision,
+            Mark::RareLine => Problem::RareLine,
+        };
+        NotGood { line: Some(path.into()), ..NotGood::new(what, mark.says(HARDLY_WORKED_ON)) }
+    }));
+    let accuracy = from_here::DEFAULT_ACCURACY_PCT;
+    m.to_do = Some(match later {
+        true => ToDo { what: Help::SolveSpot, text: format!("Solve on from this decision, to {} of the pot here", pct(accuracy)), accuracy: Some(accuracy), iterations: None },
         // (A decision on the flop is nearly the whole hand.)
-        false => ToDo { what: Do::SolveOn, text: format!("Solve the hand on to {} of the pot", pct(from_here::DEFAULT_ACCURACY_PCT)), accuracy: Some(from_here::DEFAULT_ACCURACY_PCT), iterations: None },
+        false => ToDo::solve_on_to(limit.good()),
     });
     Quality::of(m)
 }

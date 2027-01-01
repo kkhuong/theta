@@ -1,8 +1,10 @@
 //! How far a sampled hand's strategies still moved over the last half of its deals: what its frequencies and EVs are worth as they stand.
 //!
-//! A gain ([`super::accuracy`]) does not see it: where several plays are worth nearly the same, nobody can win much against any mix of them, and the mix is
-//! still far from where it ends. Measured against solves of many more deals (results/answer_quality_2027-01-01): the EVs of a hand's two best actions moved
-//! about as far as they were off; how often a range takes an action was off by up to 1.6 times as much.
+//! A gain ([`super::accuracy`]) is of the whole hand: one decision, and far more one hand, can still be off. Measured against solves of many more deals
+//! (results/answer_quality_2027-01-01): the gap between the EVs of a hand's two best actions is off by a constant of the decision over the square root of the
+//! deals in which somebody held that hand there. The constant shows in how far the gaps moved ([`Moved::ev_noise`]).
+//!
+//! (`theta_postflop::settle` is the other question: whether a counted solve's first decisions still move, which tells it to go on.)
 //!
 //! The solver remembers its strategies at every power of two of its deals ([`Halves`]), the last two of them. The newest from before the last half is then
 //! from half to a quarter of the deals, so what moved since is given for each doubling: what the last half alone would have moved, whatever the count.
@@ -19,11 +21,14 @@ const FIRST: u64 = 1 << 12;
 const SHORTEST: f64 = 0.8;
 /// A decision the hand comes to at least this often is a common one.
 pub const COMMON: f64 = 0.01;
-/// Of a decision's hands: so many have two best actions whose EVs moved against each other by less than its noise.
+/// The noise of a decision holds for this share of its hands. (Beyond it the better action was the worse one in truth for 0.3 % of the hands of a good
+/// solve, without it for 4.5 %.)
 const NOISE_OF: f64 = 0.95;
 
 /// One decision of the hand's first street as it was.
 struct Was {
+    /// The deals that had come by.
+    visits: f64,
     /// `bucket * actions + action`: how often, and worth how much more than the first action.
     plays: Vec<f32>,
     values: Vec<f32>,
@@ -70,8 +75,8 @@ impl Halves {
 pub struct Moved {
     /// The largest change of how often the range takes an action, points.
     pub points: f64,
-    /// The EVs of a hand's two best actions moved against each other by less than this for nearly all hands; in the unit of the hand's EVs. None: no hand
-    /// has two.
+    /// The gap between the EVs of a hand's two best actions is off by less than this, for the hands with the fewest deals of their own too (a suited one);
+    /// in the unit of the hand's EVs. None: no hand has two.
     pub ev_noise: Option<f64>,
 }
 
@@ -109,7 +114,7 @@ impl McSolver {
         let was = self.nodes.iter().map(|n| {
             let d = n.decision().filter(|d| d.street == street)?;
             let flat = |of: &dyn Fn(usize) -> Vec<f64>| (0..d.buckets()).flat_map(of).map(|x| x as f32).collect();
-            Some(Was { plays: flat(&|b| d.average(b)), values: flat(&|b| d.action_values(b).unwrap_or_else(|| vec![f64::NAN; d.children.len()])) })
+            Some(Was { visits: d.visits() as f64, plays: flat(&|b| d.average(b)), values: flat(&|b| d.action_values(b).unwrap_or_else(|| vec![f64::NAN; d.children.len()])) })
         }).collect();
         self.halves.lock().expect("no panic while it is held").keep(dealt, was);
     }
@@ -145,6 +150,9 @@ impl Decision {
     /// How far the play of `range` moved since `was`, `doublings` of the deals ago.
     fn moved_since(&self, was: &Was, range: &[f64], doublings: f64) -> Moved {
         let (actions, all) = (self.children.len(), range.iter().sum::<f64>());
+        // A mean of n deals is 1 / n as uncertain (squared), and what it moved since n0 of them is 1 / n0 - 1 / n: as if it had been so few deals.
+        let now_visits = self.visits() as f64;
+        let between = 1.0 / was.visits.max(1.0) - 1.0 / now_visits.max(1.0);
         let now: Vec<Vec<f64>> = (0..self.buckets()).map(|b| self.average(b)).collect();
         let change = |a: usize| (0..self.buckets()).map(|b| range[b] * (now[b][a] - f64::from(was.plays[b * actions + a]))).sum::<f64>().abs();
         let points = if all > 0.0 { 100.0 * (0..actions).map(change).fold(0.0, f64::max) / all } else { 0.0 };
@@ -152,12 +160,20 @@ impl Decision {
             let values = self.action_values(b)?;
             let (best, second) = two_best(&values)?;
             let moved = (values[best] - values[second]) - f64::from(was.values[b * actions + best] - was.values[b * actions + second]);
-            moved.is_finite().then_some((moved.abs(), range[b]))
+            (moved.is_finite() && between > 0.0).then(|| (moved.abs() * (self.share_of_deals(b) / between).sqrt(), range[b]))
         }).collect();
         gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
         let (counted, mut so_far) = (gaps.iter().map(|g| g.1).sum::<f64>(), 0.0);
-        let ev_noise = gaps.iter().find(|g| { so_far += g.1; so_far >= NOISE_OF * counted }).map(|g| g.0 / doublings);
+        let of_one_deal = gaps.iter().find(|g| { so_far += g.1; so_far >= NOISE_OF * counted }).map(|g| g.0);
+        let ev_noise = of_one_deal.map(|x| x / (now_visits * (0..self.buckets()).map(|b| self.share_of_deals(b)).fold(1.0, f64::min)).sqrt());
         Moved { points: points / doublings, ev_noise }
+    }
+}
+
+impl Decision {
+    /// How many of the deals that come here somebody holds a hand of `bucket` in.
+    fn share_of_deals(&self, bucket: usize) -> f64 {
+        if self.buckets() == crate::hands::NUM_CLASSES { class_weight(bucket) as f64 / 1326.0 } else { 1.0 / self.buckets() as f64 }
     }
 }
 

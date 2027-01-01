@@ -2,6 +2,9 @@
 //! an older one: what Practice needs has to be in it, by its name; what it only hands on may be missing. (`Option::deserialize`: null is a value, a name that is not there is an error.)
 
 use theta_runtime::quality::Quality;
+
+/// Why nobody knows how good the charts of push or fold are that hands are reviewed with.
+pub const PUSH_OR_FOLD: &str = "the push or fold charts come from a fixed number of steps, as HRC's do, and are not measured (nash solves one such hand and measures it)";
 use super::hand::{Act, Player};
 use crate::equity::AnteKind;
 use serde::de::{Deserializer, Error};
@@ -389,13 +392,13 @@ impl Decision {
         }
     }
 
-    /// How good the solve behind it is. (The push or fold charts are solved by a fixed number of steps, and nobody measures them.)
+    /// How good the solve behind it is.
     pub fn quality(&self) -> Quality {
         match self {
             Decision::Postflop(p) => p.quality.clone(),
             Decision::Preflop(_) => None,
         }
-        .unwrap_or_else(|| Quality::of_pct(None))
+        .unwrap_or_else(|| Quality::not_measured(PUSH_OR_FOLD))
     }
 
     /// EV was lost.

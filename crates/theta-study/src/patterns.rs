@@ -23,7 +23,7 @@
 //! flop's mean, so a flop where the line is rare counts as much as one where it is common); a class's frequencies are
 //! these weighted means. EQR of a class is the ratio of the sums, Σ(EV + invested) / Σ(EQ × pot), as one node's EQR.
 
-use theta_runtime::quality::Quality;
+use theta_runtime::quality::{Limit, Quality};
 use crate::flop_report::{round, ReportSpot, Report, Row, Texture};
 use crate::named::Named;
 use crate::report_summary::{short_key, verb};
@@ -871,7 +871,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<(Value, String), String> 
         if run.bunching.is_some_and(|b| b.doubt.warning.is_some()) {
             narrow.push(flop.clone());
         }
-        qualities.push((flop.clone(), Quality::of_pct(worst_gain.as_ref().map(|w| w.gain_pct))));
+        qualities.push((flop.clone(), Quality::of_gain(Limit::Flop, worst_gain.as_ref().map(|w| w.gain_pct))));
         flops_out.push(Read {
             flop: flop.clone(), weight: *weight, cards: pts.len(), skipped, skip_reason: why, exploitability_pct: exploitability_pct.and_then(|x| round(x, 4)), worst_gain, weaker_side,
             device: run.device, cfr_variant: run.cfr_variant,

@@ -238,6 +238,6 @@ fn trust_op(args: &Value) -> Result<Output, String> {
                      "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"}),
         text: text.trim_end().into(),
     };
-    quality.unwrap_or_else(|| Quality::of_pct(None)).put(&mut out.json, &mut out.text);
+    quality.unwrap_or_else(|| Quality::not_measured("it was stopped before it began")).put(&mut out.json, &mut out.text);
     Ok(out)
 }

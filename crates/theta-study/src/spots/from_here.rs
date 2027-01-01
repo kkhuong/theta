@@ -14,14 +14,16 @@ use crate::postflop::PerPlayer;
 use crate::worst_gain::Sides;
 use theta_runtime::err;
 use theta_runtime::error::Error;
+use theta_runtime::quality::ROUGH_GAIN_PCT;
 use theta_postflop::solver::cut_out::{CutOut, Entrance, GainsAt};
 use theta_preflop::rare::{reached_text, Mark};
 
-/// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
-pub(super) const SOLVED_PCT: f64 = 1.0;
+
 /// What a decision is solved on to, % of the pot there, where the call names nothing.
 pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
 pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
+/// What a decision hardly any hand comes to lacks after the flop.
+pub(super) const HARDLY_WORKED_ON: &str = "the solver hardly worked on it";
 /// Iterations between two looks at how exact it is.
 pub(super) const LOOK_EVERY: u32 = 25;
 /// What a player may win more against the whole hand than before, % of the pot: a rounding.
@@ -51,7 +53,7 @@ impl Exactness {
     fn of(at: &GainsAt, spot: &Spot) -> Exactness {
         let pot_value = spot.worth_of(at.pot);
         let sides = at.gain.map_or(Sides::default(), |gain| Sides::of(gain, pot_value, &bunching::two_seats(spot.kept.typed.as_deref())));
-        let solved = sides.worst_gain.as_ref().is_some_and(|w| w.gain_pct <= SOLVED_PCT);
+        let solved = sides.worst_gain.as_ref().is_some_and(|w| w.gain_pct <= ROUGH_GAIN_PCT);
         let reached = at.reached();
         Exactness {
             gain: at.gain.map(PerPlayer::from),
@@ -83,11 +85,7 @@ impl Exactness {
         let Some(mean) = self.exploitability_pct else {
             return "nobody gets here by the play of the solved hand: the numbers here are leftovers, not a strategy".into();
         };
-        let mark = match self.mark {
-            None => "",
-            Some(Mark::NotSolvedYet) => "; not solved yet: hardly any hand comes here, so the solver hardly worked on it",
-            Some(Mark::RareLine) => "; rare line: solved, for ranges that hardly ever come here",
-        };
+        let mark = self.mark.map_or(String::new(), |m| format!("; {}", m.says(HARDLY_WORKED_ON)));
         format!("{mean:.3}% of the pot here{}; the betting comes here {} of the time{mark}", self.sides.beside(mean, 3), self.reached_text)
     }
 }
@@ -135,7 +133,7 @@ pub(super) fn iterations_asked(most: Option<u32>) -> Result<u32, Error> {
 }
 
 /// Whether the part from `path` on can be solved by itself: on a flop it is nearly the whole hand.
-fn past_the_flop(spot: &Spot, path: &str) -> bool {
+pub(super) fn past_the_flop(spot: &Spot, path: &str) -> bool {
     crate::mode::board_cards(&spot.board) > 3 || path.split(':').any(lock::is_card)
 }
 

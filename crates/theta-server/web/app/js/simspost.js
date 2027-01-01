@@ -10,7 +10,7 @@
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
-import { qualityNote } from './qualitynote.js';
+import { qualityNote, solvingOnNote } from './qualitynote.js';
 import { run } from './api.js';
 import { createFromHere } from './fromhere.js';
 import { tryOtherSizes } from './othersizes.js';
@@ -24,7 +24,7 @@ import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {}, solveOn = null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {}, solveOn = null, solving = () => null }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -74,6 +74,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     }),
     edit,
     note: (n) => {
+      const stopIt = solving();
+      if (stopIt) return solvingOnNote(stopIt);
       // (A decision says it itself, with what can be done there; the first one is the whole hand's.)
       const first = n?.type === 'decision' && n.path === 'r:0' ? qualityNote(n.raw.quality, { help: noSolveOn() ? null : solveOn }) : null;
       const here = fromHere.note(n);

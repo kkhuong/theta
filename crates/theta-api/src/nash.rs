@@ -551,7 +551,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         }
     }
     detail::mark_rare_exact(solver, &mut nodes, &seats);
-    let quality = quality::of_enumerated(&exploit, &pot, solver.iterations, cancelled, &mut nodes);
+    let quality = quality::of_enumerated(solver, &exploit, &pot, cancelled, &mut nodes);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,

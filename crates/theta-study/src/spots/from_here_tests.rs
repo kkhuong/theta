@@ -184,6 +184,6 @@ fn a_decision_hardly_anybody_comes_to_is_marked() {
     let here = at("bet 10");
     assert!(here["reached"].as_f64().unwrap() < 1e-3, "{here}");
     assert_eq!(here["reached_text"], "<0.1%");
-    assert_eq!(here["mark"], if largest(&here) > SOLVED_PCT { "not_solved_yet" } else { "rare_line" }, "{here}");
+    assert_eq!(here["mark"], if largest(&here) > ROUGH_GAIN_PCT { "not_solved_yet" } else { "rare_line" }, "{here}");
     spots().remove(&h);
 }
