@@ -386,7 +386,7 @@ fn view_of(
     if let Some(node) = check {
         let index = decision_named(solver, &node)?;
         let warnings: Vec<Value> = branch::rarely_reached(solver, index)?.into_iter().collect();
-        return Ok(Shown { result: json!({"warnings": warnings}), text: String::new(), at: None });
+        return Ok(Shown { result: json!({"warnings": warnings}), text: String::new(), at: None, of_the_hand: false });
     }
     let earlier = theta_save::after(state);
     let options = a.options(theta_save::before(state))?;

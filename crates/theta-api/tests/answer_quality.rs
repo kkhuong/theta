@@ -2,7 +2,7 @@
 //! put on one of the two lists here.
 
 use serde_json::{json, Value};
-use theta_api::{call, operations};
+use theta_api::{call, live, operations};
 use theta_runtime::quality::{Problem, Quality, Verdict};
 use theta_runtime::tempdir::TempDir;
 
@@ -189,4 +189,27 @@ fn a_lock_before_the_flop_is_no_fault() {
     };
     assert_eq!(locked(json!({"iterations": 300})).verdict, Verdict::Good);
     assert!(locked(json!({"engine": "monte_carlo", "iterations": 3_000_000, "threads": 4})).verdict <= Verdict::Rough);
+}
+
+/// A hand kept open is the app's road to every preflop answer: it says what `nash` says, the study mode's `accuracy` with it.
+#[test]
+fn a_hand_kept_open_says_it_as_nash_does() {
+    for (engine, iterations) in [("enumerated", 300), ("monte_carlo", 200_000)] {
+        for mode in ["default", "fast"] {
+            let args = hand(json!({"engine": engine, "iterations": iterations, "threads": 1, "mode": mode}));
+            let (once, _) = asked("nash", args.clone());
+            let id = live::create(&args).unwrap();
+            live::wait(&id).unwrap();
+            let shown = live::result(&id, None).unwrap_or_else(|e| panic!("{engine}, {mode}: {e}"));
+            let kept = &shown["result"];
+            assert_eq!(quality("a hand kept open", kept).gain, quality("nash", &once).gain, "{engine}, {mode}");
+            assert_eq!((&kept["mode"], &kept["accuracy"]["text"]), (&once["mode"], &once["accuracy"]["text"]), "{engine}, {mode}");
+            assert!(kept["accuracy"]["exploitability_pct"].is_number() && shown["accuracy"].is_null(), "{engine}, {mode}: {shown}");
+            if engine == "monte_carlo" {
+                // The warnings of a run on a branch are no answer about the hand.
+                assert!(live::result(&id, Some(&json!({"check_branch": ""}))).unwrap()["result"]["warnings"].is_array());
+            }
+            live::close(&id);
+        }
+    }
 }

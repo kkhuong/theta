@@ -341,8 +341,8 @@ export function preflopPage() {
     }
     const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
-    // The study mode's accuracy (Fast / Default), as the server words it.
-    const mode = r.accuracy?.text ? `${r.mode === 'fast' ? 'Fast' : 'Default'}: ${r.accuracy.text}, ` : '';
+    // (How good it is stands in the note: sayConvergence.)
+    const mode = r.mode === 'fast' ? 'Fast mode, ' : '';
     if (!Array.isArray(ex) || !ex.length) return mode + its;
     const max = Math.max(...ex);
     return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;

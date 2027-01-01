@@ -2223,7 +2223,7 @@
           "iterations": 150,
           "max_exploitability": 0.0,
           "exploitability_pct": 0.0,
-          "text": "good: a player could still win 0% of the pot by playing otherwise (150 iterations)",
+          "text": "good: a player could still win 0% of the pot by playing otherwise",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2232,7 +2232,7 @@
         }
       },
       "text": [
-        "Fast mode: good: a player could still win 0% of the pot by playing otherwise (150 iterations)",
+        "Fast mode: good: a player could still win 0% of the pot by playing otherwise",
         "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
@@ -2513,7 +2513,7 @@
           "iterations": 300,
           "max_exploitability": 0.0,
           "exploitability_pct": 0.0,
-          "text": "good: a player could still win 0% of the pot by playing otherwise (300 iterations)",
+          "text": "good: a player could still win 0% of the pot by playing otherwise",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2522,7 +2522,7 @@
         }
       },
       "text": [
-        "Default mode: good: a player could still win 0% of the pot by playing otherwise (300 iterations)",
+        "Default mode: good: a player could still win 0% of the pot by playing otherwise",
         "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
         "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",

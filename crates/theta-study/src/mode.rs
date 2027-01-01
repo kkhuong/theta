@@ -378,8 +378,7 @@ fn nash_accuracy(out: Preflop) -> Result<PreflopAccuracy, String> {
     // (A NaN is an error here, not a player left out.)
     let gains = out.exploitability.map(|v| v.into_iter().map(|x| x.unwrap_or(f64::NAN)).collect::<Vec<f64>>());
     let worst = gains.map(|v| theta_runtime::gains::worst_gain(&v)).transpose()?;
-    let said = out.quality.text.strip_prefix("quality: ").unwrap_or(&out.quality.text);
-    let text = format!("{said} ({iterations} {})", if worst.is_some() { "iterations" } else { "dealt hands" });
+    let text = out.quality.text.strip_prefix("quality: ").unwrap_or(&out.quality.text).to_string();
     let exploitability_pct = out.quality.gain.map(|g| g.pct);
     Ok(PreflopAccuracy { iterations, max_exploitability: worst, exploitability_pct, text, target_pct: None, reached: None, stopped_by: StoppedBy::Iterations })
 }
