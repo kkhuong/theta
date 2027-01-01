@@ -564,6 +564,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check-copies.mjs needs the commit where the branch left main
       - uses: dtolnay/rust-toolchain@1.101.0
         with:
           components: rustfmt, clippy
@@ -574,6 +576,11 @@ jobs:
         run: bash scripts/page-tests.sh --self-test
       - name: The app's code under the type checker (scripts/check-app-types.sh)
         run: bash scripts/check-app-types.sh --self-test && bash scripts/check-app-types.sh
+      # Against where the branch left main, or what main was before this push. (check-arch's checkouts have one commit and nothing to compare with.)
+      - name: No code twice (scripts/check-copies.mjs)
+        env:
+          BASE: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.before || 'origin/main' }}
+        run: node scripts/check-copies.mjs --self-test && node scripts/check-copies.mjs --base "$BASE"
       - name: Each kind of branch runs the jobs it should (scripts/ci-jobs.mjs, this file's own conditions evaluated)
         run: node scripts/ci-jobs.mjs
       - name: The home-path check's cases (scripts/path-scan.sh --self-test)

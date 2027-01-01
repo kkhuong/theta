@@ -695,7 +695,7 @@ mod tests {
             if what.starts_with("caps") {
                 v["bets"] = json!({"oop": {"turn": {"bet": "66"}, "river": {"bet": "33,75", "donk": "20"}}, "ip": {"turn": {"bet": "50"}, "river": {"bet": "66"}}});
             }
-            let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
+            let spot = build_and_solve(&crate::parse(&crate::spots::with_cash(&v).unwrap()).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
             assert_eq!(Inputs::of_call(&v).unwrap(), **spot.kept.inputs.as_ref().unwrap(), "{what}");
             // (Through its text, as a file gives it back.)
             let list = Inputs::parse(&serde_json::from_str(&json!(**spot.kept.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
