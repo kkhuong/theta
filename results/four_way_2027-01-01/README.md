@@ -65,6 +65,29 @@ The limit of 50, seconds by the most hands that are gone through (0: never):
 Tried and dropped: a table of the folded players' pairs beside each pairing of the last two hands, kept from end to end (it was made anew too often: 20 to 12 us an end, where going
 through few hands takes 7); everything that hangs on one opponent in one reading at the end (2 %).
 
+### Wide ranges: what an end costs
+
+Cycles of each step where every opponent has many hands (`deals.rs`), by hands a player, one thread:
+
+| | 60 | 160 | 450 | 800 |
+|---|---|---|---|---|
+| A card read, before | 736 | 924 | 1,552 | 2,371 |
+| A card read, now | 350 | 352 | 350 | 350 |
+| A hand enters, before | 129 | 127 | 131 | 134 |
+| A hand enters, now | 178 | 217 | 296 | 389 |
+
+Three changes: products of two opponents' tables are kept up to date, not made anew for each card; what is the same for every card is worked out once; and a hand that enters while another opponent has none in yet changes nothing for him.
+Seconds, 4 threads, medians of 7, before and after in turn:
+
+| Spot | Iterations | Before | Now | |
+|---|---|---|---|---|
+| River, 124-175 hands | 30 | 0.263 | 0.240 | -9 % |
+| River, 350-590 | 10 | 0.237 | 0.199 | -16 % |
+| Turn, 350-590 | 1 | 1.938 | 1.568 | -19 % |
+| River, 350-590, ICM | 2 | 1.025 | 0.981 | -4 % |
+
+Ranges under 50 hands go the other way and take the same time. Half to two thirds of a wide end is now spent on hands that enter.
+
 ### Few deals
 
 Under ICM and bounties, ends with few ways to give everybody a hand are gone through deal by deal. The limit, seconds for 100 iterations of an ICM river on one thread, by hands a player
