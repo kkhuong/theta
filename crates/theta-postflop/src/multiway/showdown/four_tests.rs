@@ -148,9 +148,20 @@ fn judge(
                 order: None,
             };
             let (mut got, mut want) = (vec![0.0; hands[trav].len()], vec![0.0; hands[trav].len()]);
+            t.brute_values(|h, v| want[h] = v);
+            let size = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
+            let scale = size
+                * (0..PLAYERS)
+                    .filter(|&p| p != trav)
+                    .map(|p| reach[p].iter().map(|&x| x as f64).sum::<f64>())
+                    .product::<f64>();
             let by_class = match t.route(Kind::Fast) {
                 Route::Four { u } => {
-                    t.sweep_four(&u, |h, v| got[h] = v);
+                    // Both ways, whatever the number of hands.
+                    let mut many = got.clone();
+                    t.sweep_four_with(&u, usize::MAX, |h, v| got[h] = v);
+                    t.sweep_four_with(&u, 0, |h, v| many[h] = v);
+                    check(&t, true, &many, &want, scale);
                     true
                 }
                 Route::Ordered { u } => {
@@ -159,13 +170,6 @@ fn judge(
                 }
                 other => panic!("four players went to {other:?}"),
             };
-            t.brute_values(|h, v| want[h] = v);
-            let size = table.iter().fold(0f64, |m, x| m.max(x.abs() as f64));
-            let scale = size
-                * (0..PLAYERS)
-                    .filter(|&p| p != trav)
-                    .map(|p| reach[p].iter().map(|&x| x as f64).sum::<f64>())
-                    .product::<f64>();
             check(&t, by_class, &got, &want, scale);
         }
     }

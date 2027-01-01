@@ -52,7 +52,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
 
 ## Equity and values of a solve
-- a showdown with 2 to 4 players, each hand's value with exact cards: `theta-postflop/src/multiway/showdown.rs: route, eval_routed`; the judge, every deal counted: the same file: `brute`; four players: `theta-postflop/src/multiway/showdown/four.rs: sweep_four`, `theta-postflop/src/multiway/showdown/ordered.rs: any_four`
+- a showdown with 2 to 4 players, each hand's value with exact cards: `theta-postflop/src/multiway/showdown.rs: route, eval_routed`; the judge, every deal counted: the same file: `brute`; four players: `theta-postflop/src/multiway/showdown/four.rs: sweep_four` (with `theta-postflop/src/multiway/showdown/deals.rs: Deals` or, for few hands, `theta-postflop/src/multiway/showdown/few_hands.rs: FewHands`), `theta-postflop/src/multiway/showdown/ordered.rs: any_four`
 - in a showdown: a player's hands by strength: `theta-postflop/src/multiway/showdown.rs: by_strength`; the payoff by weaker, tied, stronger: `payoff_by_class`; what counts as 0: `SNAP`
 - equity before the flop: `theta-preflop/src/preflop.rs: range_matchup, class_equities`; three ranges: `theta-preflop/src/rangetools.rs: three_way`
 - equity realised: `theta-postflop/src/eqr.rs: eqr, eqr_pot, values`

@@ -15,12 +15,14 @@ use theta_postflop::multiway::showdown::{Kind, Terminal};
 use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::Node;
 
-const NAMES: [&str; 4] = ["fold (one left)", "showdown, all in", "showdown, opponent folded", "showdown, traverser folded"];
+/// By kind of end; the third and fourth only with four players.
+const NAMES: [&str; 5] =
+    ["fold (one left)", "showdown, all in", "showdown, two opponents in", "showdown, one opponent in", "showdown, traverser folded"];
 
 struct Acc {
-    count: [usize; 4],
-    secs: [f64; 4],
-    hands: [usize; 4],
+    count: [usize; 5],
+    secs: [f64; 5],
+    hands: [usize; 5],
 }
 
 fn walk(g: &Game, node: &Node, trav: usize, reach: &[Vec<f32>], board: u64, acc: &mut Acc, out: &mut Vec<f32>) {
@@ -46,13 +48,15 @@ fn walk(g: &Game, node: &Node, trav: usize, reach: &[Vec<f32>], board: u64, acc:
             } else if live == ctx.n {
                 1
             } else if f[trav] {
-                3
-            } else {
+                4
+            } else if live == 3 {
                 2
+            } else {
+                3
             };
             out.resize(ctx.hands[trav].len(), 0.0);
             let t0 = Instant::now();
-            term.eval(ctx.kind, out);
+            term.eval_routed(&ctx.routes[pay * ctx.n + trav], out);
             acc.secs[k] += t0.elapsed().as_secs_f64();
             acc.count[k] += 1;
             acc.hands[k] += ctx.hands[trav].len();
@@ -155,7 +159,7 @@ fn main() {
         if std::env::args().nth(4).as_deref() == Some("times") {
             return;
         }
-        let mut acc = Acc { count: [0; 4], secs: [0.0; 4], hands: [0; 4] };
+        let mut acc = Acc { count: [0; 5], secs: [0.0; 5], hands: [0; 5] };
         let mut out = vec![];
         let t0 = Instant::now();
         for trav in 0..g.ctx.n {
@@ -166,7 +170,7 @@ fn main() {
         let it = times.iter().cloned().fold(f64::MAX, f64::min);
         println!("| terminal kind | evaluations per iteration | us per evaluation | ns per traverser hand | s per iteration | share of an iteration |");
         println!("|---|---|---|---|---|---|");
-        for (k, name) in NAMES.iter().enumerate().take(4) {
+        for (k, name) in NAMES.iter().enumerate() {
             if acc.count[k] == 0 {
                 continue;
             }

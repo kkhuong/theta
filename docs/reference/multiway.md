@@ -152,7 +152,8 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
 0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
 n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way: 47 x all players' hands at a showdown
-the traverser is in, 15 x elsewhere, and under ICM / bounties 1.3 x n_i x the opponents' hands + 30,000 where their order matters),
+the traverser is in, 15 x elsewhere, both x 0.35 where an opponent has at most
+50 hands, and under ICM / bounties 1.3 x n_i x the opponents' hands + 8,000 more where their order matters),
 plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
 by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
 against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
@@ -376,6 +377,20 @@ What hangs on one card (three rows of products, $V[a]$) is worked out once for a
 $C = 52$ cards, $H$ hands a player and $G$ strengths: $O(C)$ per hand entered, $O(C)$ per hand read, and $O(C \cdot 2H/C)$ for
 each card read at a strength. In all about $O(H C + G\,c\,H)$ with $c$ the cards read at one strength (a few), against
 $O(H \cdot H C)$ before.
+
+**Few hands** (`showdown/few_hands.rs`). Where the opponent with the fewest hands has at most 50, the deals are counted another way: go through his hands
+$\{c,d\}$ one by one, and for each ask what the pairs of the two others weigh beside $\{a,b\}$ and $\{c,d\}$. That is $P_{jk}$ above with four cards out in place of two. With $D$ the four
+cards, and for each of the two ranges `left` the weight of its hands without them and $\text{own}[x]$ the weight of its hands with $x$ and no other card of $D$:
+
+$$ P_{jk}(D) = \text{left}_j\,\text{left}_k + \text{touching} + \sum_{x \in D} \text{card\_out}[x] + \sum_{x<y \in D} \text{both\_out}[x,y] + \sum_{x \in D} \text{own}_j[x]\,\text{own}_k[x]. $$
+
+| In the code | What it holds |
+|---|---|
+| `touching` | $\sum_{c<d} A_j[c,d] A_k[c,d] - \sum_c s_j[c]\,s_k[c]$: what pairs that share a card take from all pairs |
+| `card_out[x]` | $(A_j s_k)[x] + (A_k s_j)[x] - 2 \sum_d A_j[x,d] A_k[x,d]$ |
+| `both_out[x][y]` | $A_j[x,y] A_k[x,y] - (A_j A_k)[x,y] - (A_j A_k)[y,x]$ |
+
+All three change by a few numbers when a hand enters. The sweep, the pots and the ties are the same code for both ways (the trait `Count`).
 
 **Pots and ties** (`showdown/four.rs`). A payoff by class is a number $u[x_0][x_1][x_2]$, $x_i$ whether opponent $i$'s hand is
 weaker, tied or stronger. By inclusion and exclusion it is a base (all stronger) plus, for each set $E$ of opponents, a prize

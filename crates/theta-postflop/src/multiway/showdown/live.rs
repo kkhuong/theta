@@ -58,6 +58,14 @@ impl Terminal<'_> {
 
     /// The values by hand, those that are noise next to the terminal's scale as exactly 0 (`SNAP`).
     pub(super) fn emit_snapped(&self, values: &[f64], mut emit: impl FnMut(usize, f64)) {
+        let noise = self.noise();
+        for (h, &v) in values.iter().enumerate() {
+            emit(h, snap(v, noise));
+        }
+    }
+
+    /// Below this a value is 0 but for the rounding of the sums it is the difference of.
+    pub(super) fn noise(&self) -> f64 {
         let largest = self
             .table
             .iter()
@@ -65,9 +73,6 @@ impl Terminal<'_> {
             .step_by(self.n())
             .fold(0f64, |m, x| m.max(x.abs() as f64));
         let reach = |p: &usize| self.reach[*p].iter().map(|&x| x as f64).sum::<f64>();
-        let noise = SNAP * largest * self.opponents().iter().map(reach).product::<f64>();
-        for (h, &v) in values.iter().enumerate() {
-            emit(h, snap(v, noise));
-        }
+        SNAP * largest * self.opponents().iter().map(reach).product::<f64>()
     }
 }

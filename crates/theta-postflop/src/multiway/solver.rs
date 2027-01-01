@@ -10,7 +10,7 @@ use theta_runtime::err;
 use theta_runtime::choice::{self, Choice};
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
-use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
+use crate::multiway::showdown::{FEW_HANDS, combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
@@ -153,7 +153,9 @@ const FOUR_FLAT: f64 = 15.0;
 /// What the order of the opponents' hands adds under ICM and bounties (`showdown/ordered.rs`): per pair of a hand of the
 /// traverser and an opponent's, and per terminal.
 const FOUR_PAIR: f64 = 1.3;
-const FOUR_PAIRS_FIXED: f64 = 30_000.0;
+const FOUR_PAIRS_FIXED: f64 = 8_000.0;
+/// The cost of the first two where an opponent has few hands (`showdown::FEW_HANDS`), in parts of it.
+const FOUR_FEW: f64 = 0.35;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
@@ -261,7 +263,8 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
                 } else if n >= 4 {
                     let showdown = t.active >= 2;
                     let order = !chip && showdown && (t.active >= 3 || folded[trav]);
-                    total * if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT }
+                    let few = (0..n).any(|p| p != trav && hands[p].len() <= FEW_HANDS);
+                    total * if showdown && !folded[trav] { FOUR_SHOWDOWN } else { FOUR_FLAT } * if few { FOUR_FEW } else { 1.0 }
                         + if order { FOUR_PAIR * nh[trav] * opp + FOUR_PAIRS_FIXED } else { 0.0 }
                 } else {
                     // `showdown::fast` (chip EV, 2 or 3 players). 0.38 x the 2026-12-14 morning model since

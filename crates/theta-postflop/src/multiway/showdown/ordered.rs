@@ -18,6 +18,7 @@
 //! Cutting deals in the middle is GTOpen's method (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! crates/solver/src/multiway4/ordered.rs).
 
+use super::few_hands::cards_of;
 use super::four::{ByClass, OPPONENTS};
 use super::live::{LiveHand, CARDS};
 use super::{combo_table, Terminal};
@@ -113,18 +114,6 @@ type Dense = Box<[[Passed; CARDS]; CARDS]>;
 
 fn dense() -> Dense {
     Box::new([[Passed::default(); CARDS]; CARDS])
-}
-
-/// The cards of a set (bits), lowest first.
-#[inline(always)]
-fn cards_of(mut set: u64) -> impl Iterator<Item = usize> {
-    std::iter::from_fn(move || {
-        let card = set.trailing_zeros() as usize;
-        (set != 0).then(|| {
-            set &= set - 1;
-            card
-        })
-    })
 }
 
 /// The gathered pairs (one hand of each of two opponents, without a common card).

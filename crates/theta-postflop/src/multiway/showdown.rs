@@ -30,8 +30,10 @@
 //!   O(n^2) per terminal.
 
 use crate::multiway::payoff::code_of;
+pub use four::FEW_HANDS;
 
 mod deals;
+mod few_hands;
 mod four;
 #[cfg(test)]
 mod four_tests;

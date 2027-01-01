@@ -18,7 +18,7 @@
 //!
 //! `i`, `next(i)`, `prev(i)` are the three opponents, in a circle.
 
-use super::four::OPPONENTS as N;
+use super::four::{Count, OPPONENTS as N};
 use super::live::{LiveHand, CARDS};
 use crate::simd::v::{add, mul, sub, V};
 
@@ -186,7 +186,7 @@ impl Deals {
         }
     }
 
-    fn clear(&mut self) {
+    fn clear_all(&mut self) {
         let mut deals_with_card = 0;
         for side in &mut self.side {
             for (c, partners) in side
@@ -213,24 +213,12 @@ impl Deals {
         self.total = 0.0;
     }
 
-    /// Only these hands are in, by opponent.
-    pub(super) fn start(&mut self, hands: [&[LiveHand]; N]) {
-        self.clear();
-        for (i, hands) in hands.into_iter().enumerate() {
-            hands.iter().for_each(|h| self.add(i, h, 1.0));
-        }
-    }
-
     /// Whether no deal is in yet (an opponent without a hand).
     pub(super) fn is_empty(&self) -> bool {
         self.side.iter().any(|s| s.all == 0.0)
     }
 
-    /// Opponent `i`'s hand enters, with a part of its reach (tied hands come in parts).
-    pub(super) fn add(&mut self, i: usize, hand: &LiveHand, part: f64) {
-        self.add_weight(i, hand.cards(), part * hand.reach);
-    }
-
+    /// Opponent `i`'s hand {p, q} gains the weight `w`.
     fn add_weight(&mut self, i: usize, (p, q): (usize, usize), w: f64) {
         self.known = 0;
         let Ok([mine, x, y]) = self.side.get_disjoint_mut([i, next(i), prev(i)]) else {
@@ -507,6 +495,24 @@ struct OfCard {
     products: [Row; N],
     /// `[j]`: what opponent j's hands {b, d} are multiplied with, by their side card d, when another opponent holds c.
     through: [Row; N],
+}
+
+impl Count for Deals {
+    fn clear(&mut self) {
+        self.clear_all();
+    }
+
+    fn add(&mut self, opponent: usize, hand: &LiveHand, part: f64) {
+        self.add_weight(opponent, hand.cards(), part * hand.reach);
+    }
+
+    fn add_deals(&mut self, hands: &[LiveHand], pay: f64, values: &mut [f64]) {
+        if !self.is_empty() {
+            for h in hands {
+                values[h.at as usize] += pay * self.beside(h.cards());
+            }
+        }
+    }
 }
 
 #[cfg(test)]
