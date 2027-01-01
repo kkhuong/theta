@@ -51,7 +51,7 @@ struct Place {
 /// Puts `quality` into the answer of operation `name`, if it shows an open spot and has none yet.
 pub fn add(name: &str, args: &Value, out: &mut Output) {
     let Some((_, shows)) = SHOWN.iter().find(|(op, _)| *op == name) else { return };
-    if out.json.get("quality").is_some() {
+    if Quality::said_by(&out.json).is_some() {
         return;
     }
     let of = |v: &Value| Place::deserialize(v).unwrap_or_default();

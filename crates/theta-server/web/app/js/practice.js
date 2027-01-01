@@ -10,6 +10,7 @@
 // After GTOpen 1.60.0's Practice tab (github.com/MatthewPDingle/GTOpen, Apache-2.0, 52f432edd); reimplemented in
 // Theta's design (the Practice board of the redesign canvas).
 
+import { qualityNote } from './qualitynote.js';
 import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
 import * as M from './practicemodel.js';
@@ -205,6 +206,8 @@ export function practicePage() {
     return h('div', { class: 'pr-answer' },
       h('div', { class: 'pr-verdict' }, h('span', { class: `pr-chipv ${v.ok ? 'ok' : 'bad'}` }, v.text), h('span', null, v.line), h('span', { class: 'pr-grow' }),
         h('span', { class: 'small muted', title: 'What you did when you played this hand' }, 'At the table: ', h('b', null, v.table))),
+      graded.too_close ? h('p', { class: 'small muted' }, 'Too close to call: the loss is smaller than what this solve can tell apart.') : null,
+      qualityNote(graded.quality),
       h('div', { class: 'pr-ans-row' },
         h('table', { class: 'tbl pr-mix', 'aria-label': 'Theta\'s strategy for your cards' },
           h('thead', null, h('tr', null, h('th', null, `Theta ${M.cardsText(item.cards)}`), h('th', { class: 'num', title: 'How often Theta takes the action with these two cards' }, 'Frequency'),

@@ -208,7 +208,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
             points.push(pt);
         }
-        quality = Quality::deserialize(&out.json["quality"]).ok();
+        quality = Quality::said_by(&out.json);
         last = out.json;
         last_level = Some(p);
         if cancelled {

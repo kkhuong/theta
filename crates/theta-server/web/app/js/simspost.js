@@ -10,6 +10,7 @@
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
+import { qualityNote } from './qualitynote.js';
 import { run } from './api.js';
 import { createFromHere } from './fromhere.js';
 import { tryOtherSizes } from './othersizes.js';
@@ -23,7 +24,7 @@ import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {} }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null, noSolveOn = () => '', onSolvedOn = () => {}, solveOn = null }) {
   const ctx = { pos };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -72,7 +73,12 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       bunching: bunching(), used,
     }),
     edit,
-    note: (n) => fromHere.note(n),
+    note: (n) => {
+      // (A decision says it itself, with what can be done there; the first one is the whole hand's.)
+      const first = n?.type === 'decision' && n.path === 'r:0' ? qualityNote(n.raw.quality, { help: noSolveOn() ? null : solveOn }) : null;
+      const here = fromHere.note(n);
+      return first ? h('div', null, first, here) : here;
+    },
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },

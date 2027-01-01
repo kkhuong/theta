@@ -39,7 +39,36 @@ pub(super) struct Sampled<'a> {
     pub pot: Pot,
     pub factor: f64,
     pub stopped: bool,
+    /// Where nothing is measured: how it comes to be.
+    pub measured_when: &'static str,
 }
+
+/// What an entry of an answer's `nodes` says of its place.
+#[derive(Deserialize)]
+struct Entry {
+    #[serde(rename = "type")]
+    kind: Kind,
+    path: String,
+    mark: Option<serde::de::IgnoredAny>,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Decision,
+    #[serde(other)]
+    Other,
+}
+
+/// The decisions among `nodes`.
+fn decisions(nodes: &mut [Value]) -> impl Iterator<Item = (Entry, &mut Value)> {
+    nodes.iter_mut().filter_map(|n| Some((Entry::deserialize(&*n).ok().filter(|e| e.kind == Kind::Decision)?, n)))
+}
+
+/// A hand in memory: a look while it is sampled, or its nodelocks changed since.
+const AT_THE_END: &str = "The end of a run measures it: let it finish, or solve on if the hand was changed since";
+/// A file from before the measure, read lazily.
+pub(super) const WHEN_OPENED_WHOLE: &str = "Open the whole hand (load without lazy): it is measured then";
 
 impl Sampled<'_> {
     /// The largest gain of a player.
@@ -55,7 +84,7 @@ impl Sampled<'_> {
         let times = if of(None).verdict == Verdict::NotConverged { MORE_WHEN_NOT_CONVERGED } else { MORE_WHEN_ROUGH };
         of(Some(match self.accuracy {
             Some(a) => more(a.learnt_from * times, "deals"),
-            None => ToDo { what: Do::Measure, text: "Open the whole hand (load without lazy): it is measured then".into(), accuracy: None, iterations: None },
+            None => ToDo { what: Do::Measure, text: self.measured_when.into(), accuracy: None, iterations: None },
         }))
     }
 
@@ -64,7 +93,7 @@ impl Sampled<'_> {
         let common = || self.accuracy.iter().flat_map(|a| &a.decisions).filter(|d| d.reached >= COMMON);
         let farthest = common().filter_map(|d| Some((d, d.moved?.points))).max_by(|a, b| a.1.total_cmp(&b.1));
         let all_moved = common().all(|d| d.moved.is_some());
-        let moved = farthest.filter(|_| all_moved).map(|(d, pp)| quality::Moved { pp, line: d.line.clone() });
+        let moved = farthest.filter(|_| all_moved).map(|(d, pp)| quality::Moved::at(&d.line, pp));
         let few: Vec<&Learnt> = common().filter(|d| !d.visited_enough).collect();
         let mut not_good = vec![];
         if let Some(first) = few.first() {
@@ -82,7 +111,7 @@ impl Sampled<'_> {
         let here = self.accuracy.and_then(|a| a.decisions.iter().find(|d| d.line == line));
         let mut not_good = vec![];
         let moved = match here {
-            Some(d) => d.moved.map(|m| quality::Moved { pp: m.points, line: line.into() }),
+            Some(d) => d.moved.map(|m| quality::Moved::at(line, m.points)),
             None if self.accuracy.is_some() => {
                 let (mark, text) = if solved { (Mark::RareLine, "the hand hardly ever comes here: solved for ranges that are no more than a guess") } else { (Mark::NotSolvedYet, "the hand hardly ever comes here, and too few deals did") };
                 not_good.push(marked(mark, text, line));
@@ -98,14 +127,27 @@ impl Sampled<'_> {
 
     /// Into the entries of decisions. `solved`: whether enough deals came by at one, by its path; None: it is not on the hand's first street.
     pub(super) fn put(&self, nodes: &mut [Value], solved: impl Fn(&str) -> Option<bool>) {
-        for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
-            let Some(line) = node["path"].as_str().map(String::from) else { continue };
-            let quality = match solved(&line) {
-                Some(solved) => self.decision(&line, solved),
+        for (entry, node) in decisions(nodes) {
+            let quality = match solved(&entry.path) {
+                Some(solved) => self.decision(&entry.path, solved),
                 None => self.of(None, None, vec![NotGood::new(What::Decision, "play on a later street is not measured")]),
             };
             node["quality"] = json!(quality);
         }
+    }
+}
+
+/// For tests that hold a session's answer to the one of a run from its file: only the session knows how far the strategies moved.
+#[cfg(test)]
+pub(crate) fn take_out(answer: &mut Value) {
+    match answer {
+        Value::Object(m) => {
+            m.remove("quality");
+            m.remove("quality.json");
+            m.values_mut().for_each(take_out);
+        }
+        Value::Array(list) => list.iter_mut().for_each(take_out),
+        _ => {}
     }
 }
 
@@ -140,7 +182,7 @@ fn rounded(n: u64) -> String {
 
 /// Of a sampled hand in memory, and of the decisions among `nodes`.
 pub(super) fn of_mc(solver: &McSolver, pot: Pot, factor: f64, stopped: bool, nodes: &mut [Value]) -> Quality {
-    let hand = Sampled { accuracy: solver.accuracy.as_ref(), pot, factor, stopped };
+    let hand = Sampled { accuracy: solver.accuracy.as_ref(), pot, factor, stopped, measured_when: AT_THE_END };
     let street = solver.nodes[0].decision().map_or(0, |d| d.street);
     let by_path: std::collections::HashMap<String, bool> =
         solver.nodes.iter().filter_map(|n| Some((n.path_string(), n.decision().filter(|d| d.street == street)?.visited_enough()))).collect();
@@ -159,7 +201,7 @@ pub(crate) fn of_save(save: &theta_save::Save) -> Result<Quality, String> {
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
     let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     let root = save.nodes.first().map(|n| format_path(&n.actions)).unwrap_or_default();
-    Ok(Sampled { accuracy: accuracy.as_ref(), pot: Pot::of(&setup, &save.before(), &root, 1.0)?, factor: 1.0, stopped: false }.hand())
+    Ok(Sampled { accuracy: accuracy.as_ref(), pot: Pot::of(&setup, &save.before(), &root, 1.0)?, factor: 1.0, stopped: false, measured_when: WHEN_OPENED_WHOLE }.hand())
 }
 
 /// Of a hand of the enumerated engine, its EVs in the engine's own unit.
@@ -177,10 +219,9 @@ pub(super) fn of_enumerated(gains: &[f64], pot: &Pot, iterations: usize, cancell
         let times = if of(None).verdict == Verdict::NotConverged { MORE_WHEN_NOT_CONVERGED } else { MORE_WHEN_ROUGH };
         of(Some(more(iterations.max(1) as u64 * times, "iterations")))
     };
-    for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
-        let rare = node.get("mark").is_some();
+    for (entry, node) in decisions(nodes) {
         let text = "the hand hardly ever comes here: solved for ranges that are no more than a guess";
-        node["quality"] = json!(of(if rare { vec![marked(Mark::RareLine, text, node["path"].as_str().unwrap_or_default())] } else { vec![] }));
+        node["quality"] = json!(of(entry.mark.map(|_| marked(Mark::RareLine, text, &entry.path)).into_iter().collect()));
     }
     of(if cancelled { vec![stopped()] } else { vec![] })
 }

@@ -20,7 +20,7 @@ crates/theta-runtime/src/file_notes.rs | 9 | module: the words every file has of
 crates/theta-runtime/src/stored.rs | 9 | module: the summary at a file's start, made from the words of every kind
 crates/theta-save/src/enumerated.rs | 10 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/fingerprint.rs | 1 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
-crates/theta-save/src/inputs.rs | 19 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
+crates/theta-save/src/inputs.rs | 21 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/lib.rs | 8 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-save/src/native.rs | 7 | module: a hand before the flop; its settings in memory lie among HRC's words, by keys nobody outside has
 crates/theta-study/src/report_file.rs | 1 | answer: an operation's answer is given a word

@@ -1762,6 +1762,7 @@ impl McSolver {
     /// generator state this reproduces HRC's sampling loop exactly.
     pub fn run(&mut self, iterations: u64) {
         let n = self.setup.players();
+        self.remember_the_start();
         self.prepare_runouts();
         let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
         worker.runouts = self.runouts_for(&worker.rng);
@@ -1864,6 +1865,7 @@ impl McSolver {
 
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
+        self.remember_the_start();
         // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
         // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
         // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run

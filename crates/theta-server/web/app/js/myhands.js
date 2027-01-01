@@ -17,6 +17,7 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
+import { qualityNote } from './qualitynote.js';
 import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
@@ -184,7 +185,7 @@ export function myHandsPage() {
     else if (tab === 'stats') body = stats();
     else if (tab === 'trend') body = trend();
     else body = mistakes();
-    clear(centerBody, h('div', { class: 'sec' }, head), body, (result.notes || []).length ? h('details', { class: 'small muted' }, h('summary', null, `${result.notes.length} notes`), result.notes.map((n) => h('div', null, n))) : null);
+    clear(centerBody, h('div', { class: 'sec' }, head), qualityNote(result.quality), body, (result.notes || []).length ? h('details', { class: 'small muted' }, h('summary', null, `${result.notes.length} notes`), result.notes.map((n) => h('div', null, n))) : null);
     drawReplay();
   }
 

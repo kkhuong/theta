@@ -118,7 +118,13 @@ fn branch_options() {
     let more = json!({"iterations": 2000, "solve_branch": {"node": "C50", "iterations": 3000}, "save_viewer": viewer.to_str().unwrap()});
     let out = with(more).unwrap();
     let nodes = out.json["nodes"].as_array().unwrap();
-    assert_eq!(nodes[0], plain.json["nodes"][0]);
+    // (How good the whole hand is changes with what was solved below.)
+    let play = |node: &Value| {
+        let mut node = node.clone();
+        node.as_object_mut().unwrap().remove("quality");
+        node
+    };
+    assert_eq!(play(&nodes[0]), play(&plain.json["nodes"][0]));
     let below = nodes.iter().find(|n| n["path"] == "[C50]").unwrap();
     let before = plain.json["nodes"].as_array().unwrap().iter().find(|n| n["path"] == "[C50]").unwrap();
     // Not every deal updates the node: the small blind's turn does not, and pruned sampling skips some.
@@ -131,7 +137,7 @@ fn branch_options() {
     // A target that is reached at once, and one that never is.
     let out = with(json!({"iterations": 50000, "target_ci": 1.0e9, "ci_interval": 1000})).unwrap();
     assert_eq!(out.json["iterations"], 1000);
-    assert!(out.json["ci"].as_f64().unwrap() > 0.0 && out.text.starts_with("CI: "));
+    assert!(out.json["ci"].as_f64().unwrap() > 0.0 && out.text.lines().any(|l| l.starts_with("CI: ")));
     let out = with(json!({"iterations": 3000, "target_ci": 1.0e-9, "ci_interval": 1000})).unwrap();
     assert_eq!(out.json["iterations"], 3000);
     assert!(with(json!({"iterations": 10, "target_ci": 0.0})).is_err());

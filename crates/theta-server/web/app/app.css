@@ -2675,3 +2675,5 @@ dd.im-v-mistake { color: var(--danger); }
 .pt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .pt-all td { font-weight: 600; }
 .sm-locked { display: inline-flex; align-items: center; margin-left: 4px; color: #00175A; }
+.quality-note { border-left-color: var(--warn, #d08a00); background: color-mix(in srgb, var(--warn, #d08a00) 8%, #fff); }
+.quality-note.quality-not_converged { border-left-color: #b0574a; background: color-mix(in srgb, #b0574a 8%, #fff); }

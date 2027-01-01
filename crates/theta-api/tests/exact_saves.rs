@@ -419,7 +419,10 @@ fn what_cannot_be_saved_or_read_says_so() {
     let node = listed["nodes"].as_array().unwrap().iter().find(|n| n.get("error").is_none()).unwrap()["path"].clone();
     let own = call("nash", &with(hand, json!({"json_export": {"scope": "all"}, "pio_export": {"node": node}})));
     let own = own.unwrap();
-    assert_eq!(own["pio_export"], call("pio_export", &json!({"path": path, "node": node})).unwrap());
+    // (On its own the export says how good it is; in a solve's answer the answer does.)
+    let mut alone = call("pio_export", &json!({"path": path, "node": node})).unwrap();
+    assert!(alone.as_object_mut().unwrap().remove("quality").is_some());
+    assert_eq!(own["pio_export"], alone);
     let (a, b) = (&own["json_export"], call("json_export", &json!({"path": path, "scope": "all"})).unwrap());
     if let Some(d) = apart(a, &b, String::new()) {
         panic!("json_export: {d}");

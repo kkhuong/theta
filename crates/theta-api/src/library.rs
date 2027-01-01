@@ -389,16 +389,15 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
 }
 
 /// An export with how good its numbers are over them: the first line of a csv, and of the page an html shows. HRC mode writes what HRC does.
-fn headed(content: String, a: &ExportArgs, quality: &Quality) -> String {
+fn headed(content: String, quality: &Quality) -> String {
     if theta_preflop::compat::mode().is_hrc() {
         return content;
     }
-    match a.format.as_str() {
-        "csv" => format!("# {}\n{content}", quality.text),
-        _ => match content.find("<body").and_then(|at| Some(at + content[at..].find('>')? + 1)) {
-            Some(at) => format!("{}\n<p>{}</p>{}", &content[..at], quality.text, &content[at..]),
-            None => format!("<p>{}</p>\n{content}", quality.text),
-        },
+    match content.find("<body").and_then(|at| Some(at + content[at..].find('>')? + 1)) {
+        Some(at) => format!("{}\n<p>{}</p>{}", &content[..at], quality.text, &content[at..]),
+        // (A page begins with a tag, a table with a column's name.)
+        None if content.trim_start().starts_with('<') => format!("<p>{}</p>\n{content}", quality.text),
+        None => format!("# {}\n{content}", quality.text),
     }
 }
 
@@ -438,7 +437,7 @@ pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, a, quality);
+    let content = headed(content, quality);
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
@@ -593,7 +592,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
-    let content = headed(content, a, quality);
+    let content = headed(content, quality);
     let mut out = json!({"format": a.format, "node": path, "unit": unit.label().trim()});
     if d.street > 0 {
         out["board"] = json!(Board { streets: boards[..=d.street].to_vec() }.to_string_by_street());

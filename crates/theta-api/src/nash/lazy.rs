@@ -236,14 +236,14 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         unsolved::Unsolved::say(unsolved, &mut value, &mut text);
         stored_node(&tree, setup.compat, at, &detail, true, Shown::Editor, &mut value)?;
         if *street == 0 {
-            solved.insert(value["path"].as_str().unwrap_or_default().to_string(), d.visited_enough());
+            solved.insert(file.label(id), d.visited_enough());
             let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
             super::detail::mark_rare_saved(&save, at, d.visited_enough(), &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
         }
         nodes.push(value);
     }
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
-    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false };
+    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
     hand.put(&mut nodes, |line| solved.get(line).copied());
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",

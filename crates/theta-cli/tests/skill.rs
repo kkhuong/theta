@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use theta_runtime::quality::{Do, Verdict, What};
 use theta_runtime::tempdir::TempDir;
 use theta_server::http::HttpServer;
 
@@ -155,6 +156,10 @@ fn every_name_in_the_text_is_one_of_thetas() {
         known.insert(op.name.to_string());
         names(&op.input_schema, &mut known);
     }
+    // What an answer's `quality` can say.
+    names(&serde_json::json!([Verdict::Good, Verdict::Rough, Verdict::NotMeasured, Verdict::NotConverged]), &mut known);
+    names(&serde_json::json!([What::Hand, What::Decision, What::Hands, What::RareLine, What::Model, What::Stale, What::Stopped, What::Unknown]), &mut known);
+    names(&serde_json::json!([Do::SolveOn, Do::SolveSpot, Do::Measure]), &mut known);
     for file in files() {
         for field in read(&file).lines().filter_map(|line| line.strip_prefix("# gives:")).flat_map(str::split_whitespace) {
             known.extend(field.split('.').map(|part| part.trim_end_matches("[]").to_string()));

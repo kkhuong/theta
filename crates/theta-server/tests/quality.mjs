@@ -1,0 +1,33 @@
+// How good an answer is, in the app's words (web/app/js/qualitymodel.js): node crates/theta-server/tests/quality.mjs
+
+import assert from 'node:assert/strict';
+import { qualityWords, helpLabel } from '../web/app/js/qualitymodel.js';
+
+const quality = (more) => ({ verdict: 'rough', text: 'quality: …', gain: { of: 'hand', pct: 1.2 }, about_equal_ev: 0.1, ...more });
+
+// A good answer, and one that says nothing of itself, have no note.
+assert.equal(qualityWords(quality({ verdict: 'good' })), null);
+assert.equal(qualityWords(null), null);
+
+const rough = qualityWords(quality({ not_good: [{ what: 'stopped', text: 'it was stopped' }] }));
+assert.equal(rough.title, 'Rough');
+assert.equal(rough.text, 'This shows which hands do what, not exactly how often. A player could still win 1.2% of the pot by playing differently.');
+assert.deepEqual(rough.more, ['It was stopped.']);
+
+// Sampled: the error is in the number, and what still moves is said.
+const sampled = qualityWords(quality({ verdict: 'not_converged', gain: { of: 'hand', pct: 1, error_pct: 0.5 }, moved: { pp: 22.4, target_pp: 5, line: '[]' } }));
+assert.match(sampled.text, /^Don't go by these numbers yet\. A player could still win about 2% of the pot by playing differently, and some actions were still changing by 22 points\.$/);
+
+// What hardly moves any more is no reason.
+assert.doesNotMatch(qualityWords(quality({ moved: { pp: 1, target_pp: 5, line: '[]' } })).text, /changing/);
+
+// Nothing measured never reads as good.
+const unknown = qualityWords(quality({ verdict: 'not_measured', gain: null }));
+assert.equal(unknown.text, 'Nobody has measured how good these numbers are.');
+
+assert.equal(helpLabel({ do: 'solve_on', text: '', iterations: 27_000_000 }, true), 'Sample 27 million more');
+assert.equal(helpLabel({ do: 'solve_on', text: '', iterations: 600 }), 'Solve 600 more rounds');
+assert.equal(helpLabel({ do: 'solve_on', text: '', accuracy: 0.5 }), 'Solve on to 0.5%');
+assert.equal(helpLabel({ do: 'solve_spot', text: '', accuracy: 0.1 }), 'Solve on from here');
+assert.equal(helpLabel({ do: 'measure', text: '' }), '');
+console.log('quality: ok');

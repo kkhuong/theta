@@ -12,6 +12,8 @@ import * as solver from './solve.js';
 import { handTree, joinPath, describeEntry } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong, unsolvedOf } from './handdata.js';
 import { rareNote } from './rarenote.js';
+import { qualityNote, solvingOnNote } from './qualitynote.js';
+import { notSampledOn } from './preflopsettings.js';
 import { seatLabels } from './positions.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
@@ -157,7 +159,14 @@ export function preflopSims({ edit, classic, flop }) {
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
     spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
-    note: (nd) => (nd.shown ? rareNote(nd.shown, nd.seats, nd.labelAt) : null),
+    note: (nd) => {
+      if (!nd.shown) return null;
+      const failed = which() === 'main' && solver.current?.state === 'failed' && solver.current.error;
+      const help = notSampledOn(args) || which() !== 'main' ? null : solver.goOn;
+      const quality = solver.busy() && which() === 'main' ? solvingOnNote(solver.cancel) : qualityNote(nd.shown.quality, { help, sampled: spot.engine === 'monte_carlo' });
+      const notes = [failed ? problemEl(failed, { small: true }) : null, quality, rareNote(nd.shown, nd.seats, nd.labelAt)].filter(Boolean);
+      return notes.length ? h('div', null, notes) : null;
+    },
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this decision (the full browser: locks, node menu, best response, quiz)', run: () => classic(nd.path, 'grid') },
@@ -263,8 +272,10 @@ export function preflopSims({ edit, classic, flop }) {
 
   const screen = createSimScreen(adapter);
   screen.el.classList.add('sp-pre');
-  // The chip EV solve finishing (or moving on): show it where it was asked for.
+  // The chip EV solve finishing (or moving on): show it where it was asked for. The hand solved on: its new numbers.
   const off = solver.on((what) => {
+    if (what === 'state' && solver.busy()) screen.refresh();
+    if (what === 'result') reopen();
     if (what !== 'compare' || mode === 'icm') return;
     if (compareReady() && mode === 'cev' && evLabel() === 'EV') reopen();
     else screen.refresh();

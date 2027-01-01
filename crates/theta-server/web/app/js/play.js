@@ -7,6 +7,7 @@
 // Study and sparring only. Keys on your move: F fold, C check / call, A all-in size, 1-5 a size chip, B the size
 // field, Enter bet; N or Space the next hand; P pause a match. The model (no DOM) is playmodel.js.
 
+import { qualityNote } from './qualitynote.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { PLAY_SETTINGS } from './pagesettings.js';
 import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow, problemEl } from './ui.js';
@@ -680,7 +681,7 @@ export function playPage() {
         h('b', { class: `pl-verdict v-${v.cls}`, style: { color: v.color }, title: unsettled ? unsettledTip(d) : null }, v.text)),
       legend, grid,
       h('table', { class: 'pl-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Frequency'), h('th', { class: 'num' }, 'EV'))), h('tbody', null, rows)),
-      lossLine,
+      lossLine, qualityNote(d.quality),
       h('div', { class: 'pl-src' }, `theta's ${src}${d.mapped ? ', your size mapped to theta\'s nearest' : ''}, ${d.combo} as dealt`));
   }
 

@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 
 /// The first time the strategies are remembered, deals.
 const FIRST: u64 = 1 << 12;
+/// A stretch tells how far the strategies move when it began at this share of the deals or before.
+const SHORTEST: f64 = 0.8;
 /// A decision the hand comes to at least this often is a common one.
 pub const COMMON: f64 = 0.01;
 /// Of a decision's hands: so many have two best actions whose EVs moved against each other by less than its noise.
@@ -34,6 +36,10 @@ pub(super) struct Halves {
 }
 
 impl Halves {
+    pub(super) fn is_empty(&self) -> bool {
+        self.kept.is_empty()
+    }
+
     /// Whether the strategies are to be remembered somewhere in the deals after `from`, up to `to`.
     pub(super) fn due(from: u64, to: u64) -> bool {
         to >= FIRST && from < 1 << to.ilog2()
@@ -51,9 +57,10 @@ impl Halves {
         self.kept.clear();
     }
 
-    /// The newest from before the last half of `dealt`.
+    /// The newest from before the last half of `dealt`; for a hand that came out of its file and dealt less than it had, where it began.
     fn before_the_last_half(&self, dealt: u64) -> Option<&(u64, Vec<Option<Was>>)> {
-        self.kept.iter().rev().find(|(at, _)| at * 2 <= dealt)
+        let first = || self.kept.first().filter(|(at, _)| *at as f64 <= dealt as f64 * SHORTEST);
+        self.kept.iter().rev().find(|(at, _)| at * 2 <= dealt).or_else(first)
     }
 }
 
@@ -86,6 +93,14 @@ impl McSolver {
     /// The deals the strategies were learnt from, those before the hand came out of its file too: the first decision counts every one.
     pub(super) fn learnt_from(&self) -> u64 {
         self.nodes[0].decision().map_or(0, |d| d.store.visits.load(Ordering::Relaxed))
+    }
+
+    /// Before a run: a hand that has learnt and remembers nothing (out of its file, after a lock) begins here.
+    pub(super) fn remember_the_start(&self) {
+        let learnt = self.learnt_from();
+        if learnt >= FIRST && self.halves.lock().expect("no panic while it is held").is_empty() {
+            self.remember(learnt);
+        }
     }
 
     /// Remembers the strategies as they are after `dealt` deals. (Other threads may go on meanwhile.)

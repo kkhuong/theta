@@ -14,6 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
+import { qualityNote } from './qualitynote.js';
 import { APP, SOLVER } from './defaults.js';
 import { run, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { staleWatch } from './stale.js';
@@ -655,6 +656,7 @@ export function postflopPage() {
         noLock: () => noLock(),
         noSolveOn: () => (job ? 'Another solve is running.' : strategiesAlone() ? 'Opened to study: this file has the strategies only. Solve it again from the start first.' : ''),
         onSolvedOn: (r) => solvedFromHere(r),
+        solveOn: async (todo) => { await resolveAgain(todo.accuracy); showSims(sims?.node?.path || 'r:0'); },
         classic: (q) => { showSetup(); go(q); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
@@ -817,8 +819,10 @@ export function postflopPage() {
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
-    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl), alt.panel);
-    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
+    const onHand = node.quality?.to_do?.do === 'solve_on' && !job && !strategiesAlone();
+    const quality = qualityNote(node.quality, { help: onHand ? (todo) => resolveAgain(todo.accuracy) : null });
+    if (alt?.replace) clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl), alt.panel);
+    else clear(centerBody, h('div', { class: 'rv' }, nodeHead, quality, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
     if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
     study.setNode(node);
     drawSide(deco);
@@ -1096,14 +1100,15 @@ export function postflopPage() {
   const strategiesAlone = () => solveInfo?.file_info?.contents === 'strategy';
   const noLock = () => (strategiesAlone() ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
 
-  async function resolveAgain() {
+  /** `accuracy`: to another one than before, % of the pot. */
+  async function resolveAgain(accuracy = null) {
     if (!handle || job) return;
     const started = Date.now();
     setBusy(true);
     pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
-    job = runJob('postflop_resolve', { handle, ...again(), ...(from_start && { from_start }) }, (p) => progress(p, started));
+    job = runJob('postflop_resolve', { handle, ...again(), ...(accuracy && { accuracy }), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       const r = await job.promise;
       if (from_start) delete solveInfo.file_info;

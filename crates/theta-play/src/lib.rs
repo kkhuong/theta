@@ -945,7 +945,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         "hand": h.number, "big_blind": h.big_blind(), "net_bb": h.result.as_ref().map(|r| r.net_bb), "allin_ev_bb": h.result.as_ref().map(|r| r.allin_ev_bb),
         "ev_loss_bb": h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>(), "your_cards": cards(&h.table.hole[HUMAN])})).collect::<Vec<_>>(),
         "history": hist});
-    let mut t = format!("{}\n{}", serde_json::to_string_pretty(&st).unwrap(), "");
+    let mut t = serde_json::to_string_pretty(&st).unwrap();
     worst_of(&all).put(&mut v, &mut t);
     Ok(Output { text: t, json: v })
 }

@@ -601,6 +601,7 @@ impl McSolver {
         // The seed as every later run of the hand has it; the index is one no CPU thread has.
         let mut keys = Rng::for_worker(self.run_seed(seed), 0x0067_7075);
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
+        self.remember_the_start();
         let learnt = self.learnt_from();
         let mut run = GpuRun::default();
         let mut result = Ok(());

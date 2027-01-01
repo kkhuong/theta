@@ -98,8 +98,16 @@ impl Gain {
 pub struct Moved {
     /// Points of a range's frequency.
     pub pp: f64,
+    /// Up to here it is good ([`GOOD_MOVED_PP`]).
+    pub target_pp: f64,
     /// The decision.
     pub line: String,
+}
+
+impl Moved {
+    pub fn at(line: &str, pp: f64) -> Moved {
+        Moved { pp, target_pp: GOOD_MOVED_PP, line: line.into() }
+    }
 }
 
 /// What of an answer is not good.
@@ -259,6 +267,15 @@ impl Quality {
         Quality { verdict, text, gain, moved, about_equal_ev, not_good, to_do }
     }
 
+    /// What an answer says of itself ([`Quality::put`]); None: nothing.
+    pub fn said_by(answer: &Value) -> Option<Quality> {
+        #[derive(Deserialize)]
+        struct Said {
+            quality: Option<Quality>,
+        }
+        Said::deserialize(answer).ok()?.quality
+    }
+
     /// Of one number somebody else measured, % of the pot.
     pub fn of_pct(pct: Option<f64>) -> Quality {
         Quality::of(Measured { gain: pct.map(|x| Gain::counted(Of::Hand, x)), ..Measured::default() })
@@ -283,9 +300,9 @@ impl Quality {
         self
     }
 
-    /// Whether a loss this large is within what the answer can tell apart.
+    /// Whether a loss this large, if there is one, is within what the answer can tell apart.
     pub fn too_close(&self, loss: f64) -> bool {
-        self.about_equal_ev.is_none_or(|x| loss <= x)
+        loss > 0.0 && self.about_equal_ev.is_none_or(|x| loss <= x)
     }
 
     /// Into an answer: `quality` in its JSON, its line in the text, first where it is not good and last where it is.
@@ -294,8 +311,14 @@ impl Quality {
         self.say(text);
     }
 
-    /// Its line into the text of an answer.
+    /// Its line into the text of an answer. A text that is JSON stays JSON: it has `quality` first.
     pub fn say(&self, text: &mut String) {
+        if let Some(rest) = text.strip_prefix("{\n").filter(|_| serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()) {
+            // (Put in as text: read and written again, a number could change in its last digit.)
+            let own = serde_json::to_string_pretty(self).expect("a plain struct").replace('\n', "\n  ");
+            *text = format!("{{\n  \"quality\": {own},\n{rest}");
+            return;
+        }
         *text = match (self.verdict, text.is_empty()) {
             (_, true) => self.text.clone(),
             (Verdict::Good, _) => format!("{text}\n{}", self.text),
@@ -310,6 +333,16 @@ mod tests {
 
     fn of_gain(pct: f64) -> Quality {
         Quality::of(Measured { gain: Some(Gain::counted(Of::Hand, pct)), pot_value: Some(10.0), ..Measured::default() })
+    }
+
+    /// A text that is JSON can still be read as JSON, its numbers untouched.
+    #[test]
+    fn a_json_text_stays_json() {
+        let mut text = serde_json::to_string_pretty(&json!({"ev": 0.1, "n": [1, 2]})).unwrap();
+        let rest = text[1..].to_string();
+        of_gain(3.0).say(&mut text);
+        assert!(text.ends_with(&rest) && text.starts_with("{\n  \"quality\": {"), "{text}");
+        assert_eq!(Quality::said_by(&serde_json::from_str(&text).unwrap()), Some(of_gain(3.0)));
     }
 
     #[test]
@@ -330,7 +363,7 @@ mod tests {
             assert_eq!((q.verdict, q.gain, q.about_equal_ev), (Verdict::NotMeasured, None, None));
         }
         let sampled = |moved: Option<f64>| {
-            let moved = moved.map(|pp| Moved { pp, line: String::new() });
+            let moved = moved.map(|pp| Moved::at("", pp));
             Quality::of(Measured { gain: Some(Gain::counted(Of::Hand, 0.01)), sampled: Some(moved), ..Measured::default() }).verdict
         };
         assert_eq!([Some(5.0), Some(9.0), Some(20.0), None, Some(f64::NAN)].map(sampled), [Verdict::Good, Verdict::Rough, Verdict::NotConverged, Verdict::NotMeasured, Verdict::NotMeasured]);

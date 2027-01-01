@@ -18,6 +18,7 @@
 //   reportPrefs(), reportArgs(spot, pref, flops)   the saved report settings and a report's arguments from them
 //                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
+import { qualityNote } from './qualitynote.js';
 import { SOLVER } from './defaults.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
@@ -321,6 +322,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     clear(results,
       r.villain_model ? h('p', { class: 'note' }, modelLine(r.villain_model)) : null,
       agg?.in_short ? inShort(agg.in_short, (flop) => { onPick?.(flop); close(); }) : null,
+      qualityNote(r.quality),
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
       agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
         segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Insights']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),

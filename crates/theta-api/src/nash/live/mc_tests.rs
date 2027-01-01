@@ -166,6 +166,7 @@ fn rng_seed() -> u64 {
 fn sessions(answer: &Value) -> Value {
     let mut result = answer["result"].clone();
     result.as_object_mut().map(|m| m.remove("file_info"));
+    super::super::super::quality::take_out(&mut result);
     result
 }
 
@@ -173,11 +174,12 @@ fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) 
     match (live, file) {
         (Ok(live), Ok(file)) => {
             // (What a file says of itself, a session has no file for: `file_info`, and the line that names its nodelocks.)
+            // (A session remembers how far its strategies moved, a run from the file begins anew: `quality`.)
             // (Nor does an .hrcz say that its EVs are of earlier strategies: a session goes on knowing it.)
             let unsaid = file["result"].get("stale").is_none();
             let own = |v: &Value| {
                 let lines = v["text"].as_str().unwrap_or("").lines();
-                lines.filter(|l| !(l.starts_with("nodelocked in the file: ") || unsaid && l.starts_with("stale: "))).collect::<Vec<_>>().join("\n").trim_end().to_string()
+                lines.filter(|l| !(l.starts_with("nodelocked in the file: ") || l.starts_with("quality: ") || unsaid && l.starts_with("stale: "))).collect::<Vec<_>>().join("\n").trim_end().to_string()
             };
             assert_eq!(own(live), own(file), "{what}: text");
             let (mut live, file) = (sessions(live), sessions(file));

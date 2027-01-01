@@ -1218,6 +1218,28 @@ pub(crate) mod tests {
         more
     }
 
+    /// What was measured of the strategies comes back; a file from before it opens as not measured; a Theta from before it meets a name it does not know
+    /// and refuses the file in plain words, whether or not anything was measured.
+    #[test]
+    fn what_was_measured_is_kept_and_an_older_theta_refuses_it() {
+        let gains = vec![theta_preflop::mc::Gain { at_least: 0.1, error: 0.02, at_most: 0.3 }; 2];
+        let measured = Accuracy { learnt_from: 5_000_000, deals_each: 5_000, gains, decisions: vec![] };
+        let state = json!({"eqpre": [1.0, 2.0], "eqpost": [1.5, null]});
+        for accuracy_of_it in [Some(measured), None] {
+            let mut before = settings(json!({}));
+            put_accuracy(&mut before, accuracy_of_it.clone());
+            let file = json!({"settings": to_file(&before, &state).unwrap(), "state": state});
+            let (read, _) = from_file(&mut file.clone()).unwrap();
+            assert_eq!(accuracy(&read).unwrap(), accuracy_of_it);
+            assert!(file["settings"].get(ACCURACY).is_some(), "an older Theta sees the name");
+            let e = theta_runtime::file_notes::unknown_setting(&file, ACCURACY).unwrap_err();
+            assert_eq!(e, "the file has a setting this Theta does not know (accuracy): a newer version made it, update Theta");
+            let mut older = file.clone();
+            older["settings"].as_object_mut().unwrap().shift_remove(ACCURACY);
+            assert_eq!(accuracy(&from_file(&mut older).unwrap().0).unwrap(), None);
+        }
+    }
+
     /// Flop solves by the mean name no rule: Theta from before the setting (2026-12-28), which refuses a name it does not know, opens the file.
     #[test]
     fn flop_values_name_their_rule_only_where_it_is_new() {

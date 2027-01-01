@@ -85,6 +85,13 @@ impl Whole {
 
 /// Checks a part against the whole: same nodes for what it names, same everything else.
 pub(crate) fn agrees(whole: &Value, part: &Value, open: &[String], selected: Option<&str>, depth: usize, what: &str) {
+    let (mut whole, mut part) = (whole.clone(), part.clone());
+    // (A live session beside a run from its file: only the session knows how far the strategies moved.)
+    if whole.get("file_info").is_some() != part.get("file_info").is_some() {
+        super::quality::take_out(&mut whole);
+        super::quality::take_out(&mut part);
+    }
+    let (whole, part) = (&whole, &part);
     let w = Whole::of(whole);
     let expected = w.expected(open, selected, depth);
     let got: Vec<String> = part["nodes"].as_array().unwrap().iter().map(|n| n["path"].as_str().unwrap().to_string()).collect();
@@ -270,6 +277,14 @@ fn names_that_reach_no_decision_are_reported() {
 /// the whole hand shows, and so is a range export on a board after the flop.
 #[test]
 fn lazy_load_equals_load() {
+    // (An .hrcz does not say how good the hand is: loaded whole it is measured, read lazily it is not.)
+    let numbers = |mut answer: Value| {
+        super::quality::take_out(&mut answer);
+        if let Some(content) = answer["export"]["content"].as_str() {
+            answer["export"]["content"] = json!(content.lines().filter(|l| !l.starts_with("# quality")).collect::<Vec<_>>());
+        }
+        answer
+    };
     let td = theta_runtime::tempdir::TempDir::new("selection");
     let mut rng = Random(0x1a2b_0ad5);
     for (h, hand) in hands().into_iter().enumerate() {
@@ -294,8 +309,8 @@ fn lazy_load_equals_load() {
                         *name = json!(decisions[i as usize]);
                     }
                 }
-                let part = call("load", &with(&base, "nodes", arg.clone()));
-                let lazy = call("load", &with(&with(&base, "nodes", arg), "lazy", json!(true)));
+                let part = numbers(call("load", &with(&base, "nodes", arg.clone())));
+                let lazy = numbers(call("load", &with(&with(&base, "nodes", arg), "lazy", json!(true))));
                 let what = format!("hand {h} view {v} round {round}");
                 assert_eq!(lazy["nodes"], part["nodes"], "{what}: nodes");
                 assert_eq!(lazy["selection"]["root"], part["selection"]["root"], "{what}: root");
@@ -312,7 +327,7 @@ fn lazy_load_equals_load() {
                 for action in 0..flop["actions"].as_array().unwrap().len() {
                     let export = json!({"format": "csv", "node": flop["path"], "action": action, "board": "Kh7d2c"});
                     let args = with(&with(&base, "export", export), "nodes", json!({"open": []}));
-                    assert_eq!(call("load", &with(&args, "lazy", json!(true)))["export"], call("load", &args)["export"], "hand {h}: export");
+                    assert_eq!(numbers(call("load", &with(&args, "lazy", json!(true))))["export"], numbers(call("load", &args))["export"], "hand {h}: export");
                 }
             }
         }

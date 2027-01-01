@@ -174,10 +174,13 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     Ok(out)
 }
 
-/// The answer itself, and how good it is.
+/// The answer itself, how good it is first.
 fn text_of(answer: &Value) -> String {
-    let mut text = serde_json::to_string_pretty(answer).unwrap_or_default();
-    if let Ok(quality) = theta_runtime::quality::Quality::deserialize(&answer["quality"]) {
+    let quality = theta_runtime::quality::Quality::said_by(answer);
+    let mut rest = answer.clone();
+    rest.as_object_mut().map(|m| m.shift_remove("quality"));
+    let mut text = serde_json::to_string_pretty(&rest).unwrap_or_default();
+    if let Some(quality) = quality {
         quality.say(&mut text);
     }
     text

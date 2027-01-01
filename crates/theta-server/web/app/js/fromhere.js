@@ -4,6 +4,7 @@
 import { run } from './api.js';
 import { h, clear, runJob, toast, problemEl } from './ui.js';
 import { pct } from './simsmodel.js';
+import { qualityNote } from './qualitynote.js';
 import { exactText, markHere, solvedOnLines, movedActions, canSolveOn } from './fromheremodel.js';
 
 /**
@@ -49,6 +50,8 @@ export function createFromHere({ handle, off, onSolved }) {
     el.className = `rare-note${mark ? ` rare-${mark.kind}` : ''}`;
     const moved = r?.ending === 'put_in' ? movedActions(r) : [];
     clear(el,
+      // (The first decision's is the whole hand's: the page says it. What is rare here is said below.)
+      r || node.path === 'r:0' ? null : qualityNote({ ...node.raw.quality, not_good: [], to_do: null }),
       mark ? h('p', null, h('b', null, `${mark.title}. `), mark.text) : null,
       r ? solvedOnLines(r).map((t) => h('p', null, t)) : h('p', { title: exact.tip }, exact.text),
       moved.length ? h('p', null, `Before and now: ${moved.map((a) => `${a.label} ${pct(a.before)} → ${pct(a.after)}`).join(', ')}.`) : null,
