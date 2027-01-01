@@ -87,6 +87,7 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
         hands: vec![0; players],
         runouts,
         spare: None,
+        weight: 1.0,
     };
     let mut m = Moments::new(layout.len(s.nodes.len()));
     type Frozen<'a> = (usize, &'a Decision, u64, f64, Vec<f64>, Vec<f64>);

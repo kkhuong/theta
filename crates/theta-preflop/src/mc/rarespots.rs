@@ -101,6 +101,7 @@ impl McSolver {
                     continue;
                 }
             };
+            self.deal_tightest_first(&mut branch);
             if let Some(stop) = &aim.stop {
                 branch.stop_when(stop.clone());
             }

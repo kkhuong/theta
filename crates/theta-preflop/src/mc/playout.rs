@@ -127,14 +127,14 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n, solver.setup.compat)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None, weight: 1.0 }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
     /// file, which may be written on another thread).
     pub fn with_rng(&self, rng: Rng) -> SelfPlay<'a> {
         let hands = vec![0; self.worker.hands.len()];
-        SelfPlay { solver: self.solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
+        SelfPlay { solver: self.solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None, weight: 1.0 }, start: self.start, dealing: self.dealing.clone() }
     }
 
     /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).
