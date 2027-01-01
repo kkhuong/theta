@@ -4,6 +4,22 @@
 jobs are read from their logs. "Found alone": a failure on a commit whose whole Linux x86_64 suite had finished and not failed in that test, and
 that lint, theta-check and windows-first had not shown either (what a landing waits for). 54 failed tests are not judged: Linux had not finished on that commit.
 
+## The full run in parts that build only what they run
+
+Run 53091023605 before and 53098957093 after, the same code but for the CI files; minutes of each job. No test lost: the same counts on every system (Linux x86_64 3,098, ARM 3,097, macOS 3,086, Windows 3,081;
+x86-64-v3 1,439 on Linux and 1,437 on Windows), no name twice, and what a system has not of Linux's is written for another system.
+
+| | Before | After |
+|---|---|---|
+| Suite, Windows | 64, 48, 40 | 28, 30, 28, 26 |
+| Suite, macOS ARM | 44, 44, 42 | 38, 41, 32 |
+| Suite, Linux x86_64 | 33, 46, 34 | 33, 27, 33 |
+| Suite, Linux ARM | 31, 30, 30 | 34, 36 |
+| x86-64-v3, Windows | 73 | 20, and its tests 23, 24 |
+| x86-64-v3, Linux | 39 | 15, and its tests 28 |
+| GPU, Linux | 57 | 18, and over 50: in three since |
+| Whole run | 73, of 850 machine minutes | everything but that GPU job 49, of 730 machine minutes |
+
 ## What each job found
 
 | Job | Minutes | Commits with something found alone | What it was |

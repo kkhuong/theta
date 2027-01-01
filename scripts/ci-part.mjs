@@ -27,8 +27,8 @@ const LINK = 4; // seconds to compile and link one test program
 const UNITS_BUILD = 4 * 120; // the crates compiled again as unit tests
 const FIRST = 4 * 240; // part 1 also has the doctests, the docs and architecture checks, the smoke test and the saves
 const ALONE = 60; // a test this slow may be taken out of its program
-// How much longer a build takes than on Linux x86_64 (run 53083711870: the whole suite 19 and 15 minutes, 8 on Linux; the tests are 1.3 and 1.1).
-const BUILD_SLOWER = { 'windows-msvc': 2.4, 'macos-arm64': 2, 'macos-x86_64': 2 };
+// How much longer a build takes than on Linux x86_64 (run 53098957093, parts with and without the unit tests).
+const BUILD_SLOWER = { 'windows-msvc': 1.4, 'macos-arm64': 1.7, 'macos-x86_64': 1.7 };
 // The systems as ci.yml names them, by what node calls them.
 const SYSTEM_OF = { 'linux x64': 'linux-x86_64', 'linux arm64': 'linux-aarch64', 'darwin arm64': 'macos-arm64', 'darwin x64': 'macos-x86_64', 'win32 x64': 'windows-msvc' };
 const SYSTEMS = Object.values(SYSTEM_OF), HERE = SYSTEM_OF[`${process.platform} ${process.arch}`];
@@ -167,7 +167,6 @@ function check(workspace, parts, profile, system) {
   for (const known of [by, {}]) bad.push(...lost(all, divide(all, known, parts, profile, system)));
   // A program left out is noticed.
   const mine = divide(all, by, parts, profile, system), less = divide(all, by, parts, profile, system);
-  mine.forEach((p, i) => { if (!p.items.length) bad.push(`part ${i + 1}/${parts} is empty`); });
   less.find((p) => p.items.length).items.pop();
   if (!lost(all, less).length) bad.push('a program taken out of its part is not noticed');
   return { bad: bad.map((b) => `${profile} on ${system}: ${b}`), says: `ci-part, ${profile} on ${system}: ${all.length} test programs, each in one of ${parts} parts or cut between them (loads ${mine.map((p) => Math.round(p.load)).join(' ')} s)` };
@@ -192,6 +191,8 @@ if (argv[0] === '--times' && SYSTEMS.includes(argv[1]) && argv[2]) {
 } else if (part >= 1 && part <= parts) {
   const list = argv.includes('--list'), profile = argv.slice(1).find((a) => a !== '--list') ?? SUITE;
   const { all, by } = suite(programs(), profile, HERE), mine = divide(all, by, parts, profile, HERE)[part - 1];
+  // (Where the other work of part 1 is longer than a part. --self-test has seen that no test is lost by it.)
+  if (!mine.items.length) { console.log('no test falls to this part'); process.exit(0); }
   // (Every crate of the profile in each part, as features are chosen by what is built together: the cache's dependencies then fit.)
   const crates = [...new Set(all.map((p) => p.pkg))].flatMap((p) => ['-p', p]);
   const run = ['nextest', 'run', '--profile', profile, '--cargo-profile', 'fast-test', '--locked', ...crates, '--no-fail-fast', '--status-level', 'pass', ...args(mine)];

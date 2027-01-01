@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [solves, suites] # the whole solves, and everything else (one job of both took up to 50 minutes)
+        part: [solves, suites, program] # as on Windows below (one job took up to 57 minutes, two up to 52)
     env:
       # lavapipe ran four reduced trees past the step's limit (2026-12-20): two of them.
       THETA_GPU_TEST_SPOTS: medium
@@ -46,11 +46,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: gpu-cubecl-linux-lavapipe
-          save-if: ${{ matrix.part == 'suites' }} # (it builds all of it)
+          shared-key: ${{ matrix.part == 'program' && 'gpu-cubecl-linux-lavapipe-program' || 'gpu-cubecl-linux-lavapipe' }}
+          save-if: ${{ matrix.part != 'solves' }}
       - name: Mesa lavapipe (a Vulkan driver on the CPU)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
       - name: Build the kernel's tests
+        if: matrix.part != 'program'
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
       # Which adapter is taken, what is said of the others, buffers (theta-runtime `cubecl_device`, behind its feature `cubecl`).
       - name: The device choice
@@ -97,7 +98,7 @@ jobs:
       # theta-study with a GPU: saves of every shape opened for every device (docs/reference/saves.md), and a GPU solve counted as the tree it
       # builds.
       - name: Saves and memory counts with a GPU
-        if: matrix.part == 'suites'
+        if: matrix.part == 'program'
         timeout-minutes: 20
         run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized a_gpu_that_fails
       # The answer of a suit-reduced CubeCL solve, written out on the full tree.
@@ -124,7 +125,7 @@ jobs:
         timeout-minutes: 20
         run: THETA_GPU3_DF=0 cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl,reference --lib -- reference::gpu_tests reference::fuzz::gpu --nocapture --test-threads 1
       - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU
-        if: matrix.part == 'suites'
+        if: matrix.part == 'program'
         shell: bash
         run: |
           cargo build --profile fast-test --locked -p theta-cli --features gpu-cubecl
@@ -149,7 +150,7 @@ jobs:
       # The same build: features of several branches together at the operations (reports under FGS on cpu, gpu and both), and the
       # preflop Monte Carlo's device path.
       - name: The API goldens and features together in a GPU build
-        if: matrix.part == 'suites'
+        if: matrix.part == 'program'
         timeout-minutes: 25
         run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu --test gpu_multiway_locks --test saved_without_vulkan
 
