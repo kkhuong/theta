@@ -43,12 +43,12 @@
 //! THETA_PLAY_DIR / THETA_MODELS_DIR / THETA_TUNING_FILE in a temporary directory.
 
 mod shape;
+mod stopping;
 
 use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
@@ -361,60 +361,65 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 /// The recorded form of a case's answers, and their shapes.
-/// Operations whose next answer depends on their last call (a hand that is played on, a list that grows, a spot that is changed): each is told to stop in
-/// a run of its own, after the steps before it and when the case itself is over.
-const GOES_ON: [&str; 13] = [
-    "play_", "model_delete", "rename_hand", "saved_ranges", "library_edit", "structure", "library_mark", "postflop_lock", "postflop_trust", "postflop_play_as_model",
-    "postflop_ladder", "postflop_load", "postflop_why",
-];
-
-/// The whole program's, and nothing is solved in the call.
-const SHARED: [&str; 2] = ["postflop_close", "report_queue"];
-
-/// When an operation is told to stop: before it begins, and when it first says how far it is.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Told {
-    Never,
-    Before,
-    OnTheWay,
-}
-
-const TOLD: [Told; 2] = [Told::Before, Told::OnTheWay];
-
-fn told_to_stop(op: &str, args: &Value, when: Told) -> Result<theta_api::Output, String> {
-    use theta_api::control::{call_with, Control};
-    let mut control = Control::default();
-    control.cancel.store(when == Told::Before, Ordering::Relaxed);
-    let cancel = control.cancel.clone();
-    control.progress = Some(Arc::new(move |_| cancel.store(when != Told::Never, Ordering::Relaxed)));
-    call_with(op, args, control)
-}
-
-fn overwrites(op: &str) -> bool {
-    theta_api::operations().iter().any(|o| o.name == op && o.input_schema["properties"].get("overwrite").is_some())
-}
-
-/// A step's whole answer, and those it gave when it was told to stop (None: [`GOES_ON`], not asked yet).
-struct Stopped {
-    step: usize,
-    op: String,
-    answers: Option<(Value, Vec<(Told, Value)>)>,
-}
-
-/// What a run of a case does beside the steps.
-enum Also<'a> {
-    Nothing,
-    /// Each step is told to stop too.
-    Stop(&'a mut Vec<Stopped>),
-    /// This step is told to stop, and the run ends with its answer.
-    StopAt(usize, Told, &'a mut Option<Value>),
-}
-
 fn run_case(name: &str, case: &Value) -> (Value, shape::Answers) {
-    run_case_as(name, case, Also::Nothing)
+    run_case_with(name, case, &mut stopping::NotTold)
 }
 
-fn run_case_as(name: &str, case: &Value, mut also: Also) -> (Value, shape::Answers) {
+/// A step of a case that is about to be called.
+struct Step<'a> {
+    index: usize,
+    op: &'a str,
+    args: Value,
+    /// Its answer stands for itself: no error is wanted, and nothing is waited for.
+    is_plain_call: bool,
+}
+
+/// Looks on while a case is run.
+trait Onlooker {
+    /// Before the step is called; `plain` is how an answer is compared. `Break`: the run ends here.
+    fn before(&mut self, step: &mut Step, plain: &dyn Fn(&Answer) -> Option<Value>) -> ControlFlow<()>;
+    /// What the step gave.
+    fn after(&mut self, step: &Step, plain: Option<Value>);
+}
+
+type Answer = Result<theta_api::Output, String>;
+
+/// `$copy` {from, to}: a copy of a file (operations that change a file work on a copy, never on a fixture), `$write` {path, text}, `$sqlite` {db, sql}: a
+/// database made by the sqlite3 program from SQL text. Steps of the runner itself; false: an operation.
+fn run_own_step(op: &str, args: &Value, place: &str) -> bool {
+    let text = |k: &str| args[k].as_str().unwrap_or_else(|| panic!("{place}: {op} needs {k}"));
+    match op {
+        "$copy" => {
+            std::fs::copy(text("from"), text("to")).unwrap_or_else(|e| panic!("{place}: $copy: {e}"));
+        }
+        "$write" => std::fs::write(text("path"), text("text")).unwrap(),
+        "$sqlite" => {
+            use std::io::Write;
+            let mut child = std::process::Command::new("sqlite3").arg(text("db")).stdin(std::process::Stdio::piped()).spawn().expect("the sqlite3 program");
+            child.stdin.take().unwrap().write_all(text("sql").as_bytes()).unwrap();
+            assert!(child.wait().unwrap().success(), "{place}: sqlite3 failed");
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The answer of `op`, asked again until it says what `until` waits for.
+fn call_until(op: &str, args: &Value, until: Option<&Value>, place: &str) -> Answer {
+    let start = Instant::now();
+    loop {
+        let answer = theta_api::call(op, args);
+        let Some(until) = until else { return answer };
+        let pointer = until["pointer"].as_str().unwrap();
+        if answer.as_ref().is_ok_and(|o| o.json.pointer(pointer) == Some(&until["equals"])) {
+            return answer;
+        }
+        assert!(start.elapsed() < Duration::from_secs(120), "{place}: {op} never reached {until}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn run_case_with(name: &str, case: &Value, onlooker: &mut dyn Onlooker) -> (Value, shape::Answers) {
     let guard = TempDir::new(&format!("golden-api-{name}"));
     let tmp = theta_runtime::tempdir::canonical(&guard).unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -436,35 +441,13 @@ fn run_case_as(name: &str, case: &Value, mut also: Also) -> (Value, shape::Answe
     let text_mask = strings(case.get("text_mask"));
     let mut out = vec![];
     let mut shapes = shape::Answers::new();
-    let mut background: BTreeMap<String, std::thread::JoinHandle<Result<theta_api::Output, String>>> = BTreeMap::new();
+    let mut background: BTreeMap<String, std::thread::JoinHandle<Answer>> = BTreeMap::new();
     for (i, step) in case["steps"].as_array().expect("steps").iter().enumerate() {
         let op = step["op"].as_str().expect("op");
-        let mut args = ctx.subst(step.get("args").unwrap_or(&json!({})));
-        // Setup steps of the runner itself, not operations: "$copy" {from, to} copies a file
-        // (operations that change a file work on a copy, never on a fixture), "$write" {path, text},
-        // "$sqlite" {db, sql}: a database made by the sqlite3 program from SQL text.
-        let a = |k: &str| args[k].as_str().unwrap_or_else(|| panic!("{name} step {i}: {op} needs {k}")).to_string();
-        match op {
-            "$copy" => {
-                std::fs::copy(a("from"), a("to")).unwrap_or_else(|e| panic!("{name}: $copy: {e}"));
-                continue;
-            }
-            "$write" => {
-                std::fs::write(a("path"), a("text")).unwrap();
-                continue;
-            }
-            "$sqlite" => {
-                use std::io::Write;
-                let mut child = std::process::Command::new("sqlite3")
-                    .arg(a("db"))
-                    .stdin(std::process::Stdio::piped())
-                    .spawn()
-                    .expect("the sqlite3 program");
-                child.stdin.take().unwrap().write_all(a("sql").as_bytes()).unwrap();
-                assert!(child.wait().unwrap().success(), "{name}: sqlite3 failed");
-                continue;
-            }
-            _ => {}
+        let args = ctx.subst(step.get("args").unwrap_or(&json!({})));
+        let place = format!("{name} step {i}");
+        if run_own_step(op, &args, &place) {
+            continue;
         }
         let mut step_mask = mask.clone();
         step_mask.extend(strings(step.get("mask")));
@@ -473,44 +456,22 @@ fn run_case_as(name: &str, case: &Value, mut also: Also) -> (Value, shape::Answe
             background.insert(name.to_string(), std::thread::spawn(move || theta_api::call(&op, &args)));
             continue;
         }
-        let until = step.get("until");
         // An answer as it is compared; None: refused, or it says that it was stopped.
-        let plain = |r: &Result<theta_api::Output, String>| r.as_ref().ok().filter(|o| !o.was_stopped()).map(|o| normalise(&o.json, &ctx, &step_mask, ""));
-        if !matches!(also, Also::Nothing) && overwrites(op) && step["error"] != true {
-            args["overwrite"] = json!(true);
-        }
-        let mut stopped = None;
-        match &mut also {
-            Also::StopAt(at, when, answer) if *at == i => {
-                **answer = plain(&told_to_stop(op, &args, *when));
-                return (json!(out), shapes);
-            }
-            Also::Stop(_) if until.is_none() && step.get("join").is_none() && step["error"] != true && !SHARED.contains(&op) => {
-                let now = !GOES_ON.iter().any(|o| op.starts_with(o));
-                stopped = Some(now.then(|| TOLD.into_iter().filter_map(|when| Some((when, plain(&told_to_stop(op, &args, when))?))).collect()));
-            }
-            _ => {}
+        let plain = |answer: &Answer| answer.as_ref().ok().filter(|o| !o.was_stopped()).map(|o| normalise(&o.json, &ctx, &step_mask, ""));
+        let is_plain_call = step.get("until").is_none() && step.get("join").is_none() && step["error"] != true;
+        let mut asked = Step { index: i, op, args, is_plain_call };
+        if onlooker.before(&mut asked, &plain).is_break() {
+            return (json!(out), shapes);
         }
         let start = Instant::now();
-        let joined = step.get("join").and_then(Value::as_str).map(|j| background.remove(j).expect("join: no such background step").join().unwrap());
-        let res = if let Some(r) = joined { r } else { loop {
-            let r = theta_api::call(op, &args);
-            let Some(u) = until else { break r };
-            let p = u["pointer"].as_str().unwrap();
-            if let Ok(o) = &r {
-                if o.json.pointer(p) == Some(&u["equals"]) {
-                    break r;
-                }
-            }
-            assert!(start.elapsed() < Duration::from_secs(120), "{name} step {i}: {op} never reached {u}");
-            std::thread::sleep(Duration::from_millis(50));
-        } };
+        let res = match step.get("join").and_then(Value::as_str) {
+            Some(j) => background.remove(j).expect("join: no such background step").join().unwrap(),
+            None => call_until(op, &asked.args, step.get("until"), &place),
+        };
         if start.elapsed() > Duration::from_secs(2) {
             eprintln!("  slow step: {name} step {i} ({op}) {:.1} s", start.elapsed().as_secs_f64());
         }
-        if let (Also::Stop(all), Some(whole), Some(answers)) = (&mut also, plain(&res), stopped) {
-            all.push(Stopped { step: i, op: op.into(), answers: answers.map(|a| (whole, a)) });
-        }
+        onlooker.after(&asked, plain(&res));
         let quiet = step.get("quiet").and_then(Value::as_bool).unwrap_or(false);
         let want_error = step.get("error").and_then(Value::as_bool).unwrap_or(false);
         match res {
@@ -977,30 +938,14 @@ fn the_shards_hold_every_case_once() {
     assert_eq!(all, case_names());
 }
 
-/// Every operation has a golden case: a step of some case calls it (the runner's own `$` steps are not operations).
-/// An operation that is told to stop says so, or gives what it gives when nobody stops it: never a part as if it were all. Every operation is asked, in
-/// each of its cases.
+/// Every operation is told to stop in each of its cases ([`stopping`]).
 fn stopped_operations_say_so(shard: usize) {
     let _alone = ONE_SHARD.lock().unwrap_or_else(|e| e.into_inner());
     let _env = setup_env();
     let mut unsaid = Vec::new();
     let filter = std::env::var("GOLDEN_FILTER").unwrap_or_default();
     for name in shard_names(shard).into_iter().filter(|name| name.contains(&filter)) {
-        let (case, mut steps) = (read_case(&name), Vec::new());
-        run_case_as(&name, &case, Also::Stop(&mut steps));
-        for Stopped { step, op, answers } in steps {
-            let alone = |when| {
-                let mut answer = None;
-                theta_api::call("postflop_close", &json!({"handle": "all"})).unwrap();
-                run_case_as(&name, &case, Also::StopAt(step, when, &mut answer));
-                Some((when, answer?))
-            };
-            let Some((whole, answers)) = answers.or_else(|| Some((alone(Told::Never)?.1, TOLD.into_iter().filter_map(alone).collect()))) else { continue };
-            for (when, answer) in answers {
-                let first = all_diffs(&answer, &whole, &GpuNotes::default()).into_iter().next();
-                unsaid.extend(first.map(|d| format!("{name} step {step}: {op}, told to stop {when:?}: {d}")));
-            }
-        }
+        unsaid.extend(stopping::unsaid(&name, &read_case(&name)));
     }
     assert!(unsaid.is_empty(), "{} answers:\n{}", unsaid.len(), unsaid.join("\n"));
 }
@@ -1025,6 +970,7 @@ fn stopped_operations_say_so_3() {
     stopped_operations_say_so(3);
 }
 
+/// Every operation has a golden case: a step of some case calls it (the runner's own `$` steps are not operations).
 #[test]
 fn every_operation_has_a_golden_case() {
     let covered: std::collections::BTreeSet<String> = case_names()
