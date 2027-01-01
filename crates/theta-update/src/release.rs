@@ -56,13 +56,13 @@ mod release_dir_tests {
     /// (A process of its own: the variable is the whole program's.)
     #[test]
     fn an_empty_home_is_no_place_for_a_release() {
-        if std::env::var_os("THETA_TEST_EMPTY_HOME").is_some() {
+        if std::env::var_os("RELEASE_DIR_TEST_CHILD").is_some() {
             assert!(super::release_dir().is_err(), "{:?}", super::release_dir());
             return;
         }
         let run = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "release::release_dir_tests::an_empty_home_is_no_place_for_a_release"])
-            .env("THETA_TEST_EMPTY_HOME", "1").env("HOME", "").env_remove("USERPROFILE").env_remove("THETA_RELEASE_DIR")
+            .env("RELEASE_DIR_TEST_CHILD", "1").env("HOME", "").env_remove("USERPROFILE").env_remove("THETA_RELEASE_DIR")
             .output().unwrap();
         assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
     }
