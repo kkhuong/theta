@@ -1,10 +1,12 @@
 //! Who acts first after the flop, wherever a player's seat comes in: the button last and the blinds first, and heads-up (two dealt in) the big
 //! blind first, as the button posts the small blind. A wrong order, or seats the table does not have, would be another game without a word.
 
-use serde_json::{Value, json};
+mod alone;
+
+use serde_json::{json, Value};
 use theta_api::call;
 use theta_preflop::betting::postflop_place;
-use theta_preflop::positions::{Position, Table, check_places};
+use theta_preflop::positions::{check_places, Position, Table};
 
 /// Players dealt in, the two in the pot as they act after the flop.
 const CASES: [(usize, [&str; 2]); 3] = [(2, ["BB", "BTN"]), (8, ["BB", "BTN"]), (8, ["SB", "BB"])];
@@ -140,11 +142,34 @@ fn names_and_places_of_one_call_agree() {
         )
     };
     two("BB", "BTN").unwrap();
+    assert!(two("BB", "CO")
+        .unwrap_err()
+        .contains("a player called CO is in seat 3, which is the BTN"));
+}
+
+/// The cache's question has no seats in it, which change no answer: a call refused for them finds none either.
+#[test]
+fn the_cache_answers_no_call_that_is_refused() {
+    let folder = theta_runtime::tempdir::TempDir::new("acting-order-cache");
+    if !alone::alone("the_cache_answers_no_call_that_is_refused", |program| {
+        program
+            .env("THETA_CACHE_DIR", folder.path())
+            .env_remove("THETA_CACHE");
+    }) {
+        return;
+    }
+    let two = |oop: &str, ip: &str| {
+        two_players(json!({"bunching": "none", "seats": {"oop": oop, "ip": ip, "players": 8}}))
+    };
+    two("BB", "BTN").unwrap();
     assert!(
-        two("BB", "CO")
-            .unwrap_err()
-            .contains("a player called CO is in seat 3, which is the BTN")
+        !two("BB", "CO").unwrap()["cached"].is_null(),
+        "this test needs the answer in the cache"
     );
+    assert!(two("BTN", "BB").unwrap_err().contains("BB acts before BTN"));
+    postflop_solve_multiway(2, &["BB", "SB"]).unwrap();
+    assert!(!postflop_solve_multiway(2, &["BB", "SB"]).unwrap()["cached"].is_null());
+    assert!(call("postflop_solve_multiway", &multiway(&["BB", "SB"])).is_err());
 }
 
 /// A file whose words have the players in another order is refused as the call is.

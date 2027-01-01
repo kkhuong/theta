@@ -319,6 +319,11 @@ impl Call {
         self.others()?;
         self.table_stacks()?;
         self.bunching.as_ref().map_or(Ok(()), crate::postflop_bunching::check).map_err(|e| format!("bunching: {e}"))?;
+        self.check_seats()
+    }
+
+    /// `super::order::check` of what the call says itself.
+    pub fn check_seats(&self) -> Result<(), String> {
         let seats = super::order::with_nobody_folded(self.seats.clone(), self.bunching.as_ref(), self.players.len());
         super::order::check(&self.players, seats.as_ref(), self.table_stacks()?.len())?;
         Ok(())

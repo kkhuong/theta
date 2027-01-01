@@ -111,6 +111,9 @@ impl Cache {
 
     /// The answer kept under `key`, or one of the other rule that is as exact as asked ([`serves`]), and the key it is kept under.
     pub(super) fn find(&self, name: &str, key: &str, plan: &Plan) -> Option<(Output, String)> {
+        if !crate::postflop::seats_fit(name, &plan.args) {
+            return None;
+        }
         if let Some(hit) = self.lookup(name, key, plan, None) {
             return Some((hit, key.to_string()));
         }

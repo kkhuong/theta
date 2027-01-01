@@ -161,6 +161,15 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
     Ok((multiway::Call::read(&with_cash(&given)?)?, given))
 }
 
+/// Whether a solve would take who sits where in this call: words that the solve cache's question leaves out, and a call refused for them is no question.
+pub(crate) fn seats_fit(name: &str, args: &Value) -> bool {
+    match name {
+        "postflop_solve" => hu::check_call(args).is_ok(),
+        "postflop_solve_multiway" => read_call(args).is_ok_and(|(call, _)| call.check_seats().is_ok()),
+        _ => true,
+    }
+}
+
 /// What a call says of the play before the flop.
 struct Before {
     /// `bunching` as asked.

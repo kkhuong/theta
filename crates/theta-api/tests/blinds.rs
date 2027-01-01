@@ -23,7 +23,7 @@ fn two() -> Value {
 }
 
 fn three() -> Value {
-    let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "CO", "stack": 90, "range": "TT,22"}]);
+    let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "BTN", "stack": 90, "range": "TT,22"}]);
     json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"})
 }
 

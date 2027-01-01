@@ -975,6 +975,11 @@ pub fn solve_schema() -> Value {
     s
 }
 
+/// Refuses a `postflop_solve` call that its solve could not read, or whose seats cannot be.
+pub fn check_call(args: &Value) -> Result<(), String> {
+    read_call(args).map(drop)
+}
+
 /// The arguments of a `postflop_solve` call as its solve reads them.
 fn read_call(args: &Value) -> Result<SolveArgs, String> {
     let call: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
