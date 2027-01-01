@@ -4,6 +4,9 @@ use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+/// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
+const NO_BUNCHING: &str = "none";
+
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
@@ -255,8 +258,8 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
     json!({
         "session": session,
         "hand_no": v.hand_no,
-        "street": v.street,
-        "phase": v.phase,
+        "street": v.street.word(),
+        "phase": v.phase.word(),
         "pot": v.pot,
         "stacks": v.stacks,
         "button": v.button,
@@ -264,7 +267,7 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
         "actor": v.actor,
         "hero": {"cards": v.hero.cards, "name": v.hero.name, "size": v.hero.size, "live": v.hero.live},
         "bot": v.bot.as_ref().map(|b| json!({"cards": b.cards, "name": b.name, "size": b.size, "live": b.live})),
-        "legal": v.legal,
+        "legal": v.legal.iter().map(|a| a.word()).collect::<Vec<_>>(),
         "drawing": v.drawing,
         "draw_hint": v.draw_hint,
         "your_turn": v.your_turn,
@@ -274,9 +277,9 @@ fn play_view_json(session: u64, v: &theta_play::badugi::PlayView) -> Value {
         "last_exploitability": v.last_exploitability,
         "last_pot": v.last_pot,
         "draws_done": v.draws_done,
-        "bunching": v.bunching,
+        "bunching": NO_BUNCHING,
         "cap": v.cap,
-        "bot_kind": v.bot_kind,
+        "bot_kind": v.bot_kind.word(),
         "bot_status": v.bot_status,
     })
 }
@@ -308,15 +311,15 @@ fn yes() -> bool {
 
 fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
-    let r = theta_draw::solve::last_round::solve_last_round_hand(cards, a.iterations, a.cap)?;
-    let mix: Vec<Value> = r.actions.iter().map(|(act, p)| json!({"action": act, "freq": p})).collect();
+    let r = theta_draw::solve::last_round::solve_last_round_hand(cards, a.iterations, a.cap).map_err(|e| e.to_string())?;
+    let mix: Vec<Value> = r.actions.iter().map(|(act, p)| json!({"action": act.word(), "freq": p})).collect();
     let text = format!(
         "{} {} · {} iterations · exploitability {:.4} · bunching: {}\n{}",
         r.cards,
         r.name,
         r.iterations,
         r.exploitability,
-        r.bunching,
+        NO_BUNCHING,
         r.actions.iter().map(|(a, p)| format!("{a} {:.1}%", p * 100.0)).collect::<Vec<_>>().join(" · ")
     );
     Ok(Output {
@@ -327,7 +330,7 @@ fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> 
             "exploitability": r.exploitability,
             "pot": r.pot,
             "hands": r.hands,
-            "bunching": r.bunching,
+            "bunching": NO_BUNCHING,
             "strategy": mix,
         }),
         text,
@@ -351,9 +354,10 @@ enum Bot {
 
 fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
     let game = match a.bot.unwrap_or(Bot::Quick) {
-        Bot::Quick => theta_play::badugi::HuPlay::new(a.seed)?,
-        Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed)?,
-    };
+        Bot::Quick => theta_play::badugi::HuPlay::new(a.seed),
+        Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed),
+    }
+    .map_err(|e| e.to_string())?;
     let id = badugi_next_session();
     let view = game.view();
     let mut sessions = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
@@ -377,10 +381,10 @@ fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, String> {
     theta_draw::rules::BetAction::parse(s).ok_or_else(|| format!("unknown action {s}"))
 }
 
-fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, String>) -> Result<T, String> {
+fn with_play<T>(session: u64, f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, theta_play::badugi::PlayError>) -> Result<T, String> {
     let mut g = badugi_sessions().lock().unwrap_or_else(|e| e.into_inner());
     let game = g.get_mut(&session).ok_or_else(|| format!("no Badugi Play session {session}"))?;
-    f(game)
+    f(game).map_err(|e| e.to_string())
 }
 
 fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, String> {
@@ -433,8 +437,8 @@ fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
         .iter()
         .map(|x| {
             json!({
-                "street": x.street, "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source,
-                "loss": x.loss, "error": x.error, "verdict": x.verdict,
+                "street": x.street.word(), "draw": x.draw, "cards": x.cards, "action": x.action, "source": x.source.word(),
+                "loss": x.loss, "error": x.error, "verdict": x.verdict.word(),
                 "options": x.options.iter().map(|(a, f, v)| json!({"action": a, "freq": f, "value": v})).collect::<Vec<_>>(),
             })
         })

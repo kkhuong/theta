@@ -6,11 +6,13 @@
 //! - [`view`]: what to show.
 
 mod bot;
+mod error;
 mod review;
 mod session;
 mod view;
 
-pub use bot::Budget;
-pub use review::Reviewed;
+pub use bot::{BotKind, Budget};
+pub use error::PlayError;
+pub use review::{JudgedBy, Reviewed, Verdict};
 pub use session::HuPlay;
 pub use view::{HandView, PlayView};

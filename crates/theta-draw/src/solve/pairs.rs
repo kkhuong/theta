@@ -11,9 +11,10 @@
 //! Discards stay out of the deck. Games where the deck could run out are refused, so the
 //! reshuffle rule never applies. `bunching: none`.
 
+use super::error::SolveError;
 use crate::hands::classes::Classes;
 use crate::hands::draw_value::{candidates, DrawTable, Rng};
-use crate::rules::{BetAction, Hand, Setup};
+use crate::rules::{BetAction, Hand, Setup, Stakes};
 use crate::hands::{combo_index, combos};
 use crate::solve::tree::{draw_masks, skip_to, Act, Node, Tree};
 use std::collections::HashMap;
@@ -78,8 +79,9 @@ pub struct Cuts {
 pub struct SamplerSpec {
     pub deck: Vec<Card>,
     pub deals: Deals,
-    /// Chips each player starts with. Blinds 5/10, limits 10/20, seat 0 on the button.
+    /// Chips each player starts with. Seat 0 has the button.
     pub stack: u32,
+    pub stakes: Stakes,
     /// Draws still to come, 0 to 3. Earlier rounds are played passively.
     pub draws: u8,
     pub max_draw: u8,
@@ -103,6 +105,7 @@ impl SamplerSpec {
             deck: (0..52).collect(),
             deals: Deals::Random,
             stack,
+            stakes: Stakes::TEN_TWENTY,
             draws: 3,
             max_draw: 3,
             max_bets: 4,
@@ -362,12 +365,14 @@ pub(crate) fn make_buckets(k: u32, split: bool) -> Vec<Vec<u16>> {
 }
 
 impl Sampler {
-    pub fn new(spec: SamplerSpec) -> Result<Self, String> {
-        if spec.stack < 10 {
-            return Err("at most four cards per draw and at least 10 chips".into());
+    pub fn new(spec: SamplerSpec) -> Result<Self, SolveError> {
+        let least = spec.stakes.big_blind();
+        if spec.stack < least {
+            return Err(SolveError::StackTooShort { stack: spec.stack, least });
         }
         let mut setup = Setup::heads_up(1);
         setup.stacks = vec![spec.stack; 2];
+        setup.stakes = spec.stakes;
         let mut h = Hand::start(setup)?;
         skip_to(&mut h, spec.draws)?;
         Self::from_hand(spec, h)
@@ -376,7 +381,7 @@ impl Sampler {
     /// Solve the rest of `h`, which must have two players left. `spec.stack` and
     /// `spec.draws` are ignored. On a larger table player 1 acts first after the draw, and
     /// values leave out half the folded chips ([`Sampler::dead_share`]). `bunching: none`.
-    pub fn from_hand(mut spec: SamplerSpec, h: Hand) -> Result<Self, String> {
+    pub fn from_hand(mut spec: SamplerSpec, h: Hand) -> Result<Self, SolveError> {
         let seats = crate::solve::tree::seats(&h)?;
         spec.draws = match h.street() {
             crate::rules::Street::PreDraw => 3,
@@ -388,14 +393,14 @@ impl Sampler {
         let dead_share = crate::solve::tree::dead_money(&h) as f64 / 2.0;
         let deck = mask_of(&spec.deck);
         if deck.count_ones() as usize != spec.deck.len() {
-            return Err("a card is in the deck twice".into());
+            return Err(SolveError::CardTwice);
         }
-        if spec.max_draw > 4 || spec.stack < 10 {
-            return Err("at most four cards per draw and at least 10 chips".into());
+        if spec.max_draw > 4 {
+            return Err(SolveError::DrawLimit(spec.max_draw));
         }
         let need = 8 + spec.draws as usize * (1 + 2 * spec.max_draw as usize);
         if spec.deck.len() < need {
-            return Err(format!("{need} cards are needed so the deck cannot run out"));
+            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need });
         }
         let even = match &spec.deals {
             Deals::Random => true,
@@ -403,32 +408,35 @@ impl Sampler {
             Deals::Ranges(r) => r.iter().all(|r| r.len() == combos().len() && symmetric(r)),
         };
         if spec.tie_twins && (spec.deck.len() != 52 || !even || spec.recall == Recall::Full) {
-            return Err("suit twins can be tied only on random deals or suit-symmetric ranges from the full deck".into());
+            return Err(SolveError::TwinsNotAlike);
         }
         if spec.cuts.buckets > 0 && (!matches!(spec.menu, Menu::Two | Menu::Near) || spec.cuts.buckets > 60_000) {
-            return Err("buckets need the two-choice or neighbouring draw menu".into());
+            return Err(SolveError::GroupsNeedShortMenu);
         }
         let mut cum = Vec::new();
         let mut cum1 = Vec::new();
         if let Deals::Ranges(r) = &spec.deals {
             if spec.deck.len() != 52 {
-                return Err("ranges need the full deck".into());
+                return Err(SolveError::NeedsFullDeck);
             }
             for (r, c) in r.iter().zip([&mut cum, &mut cum1]) {
-                if r.len() != combos().len() || r.iter().any(|w| !w.is_finite() || *w < 0.0) {
-                    return Err("a range needs one weight, zero or more, per hand".into());
+                if r.len() != combos().len() {
+                    return Err(SolveError::RangeLength { found: r.len(), want: combos().len() });
+                }
+                if r.iter().any(|w| !w.is_finite() || *w < 0.0) {
+                    return Err(SolveError::RangeWeight);
                 }
                 let mut acc = 0.0;
                 *c = r.iter().map(|w| { acc += w; acc }).collect();
                 if acc <= 0.0 {
-                    return Err("an empty range".into());
+                    return Err(SolveError::RangeEmpty);
                 }
             }
             let first = combos().iter().zip(&r[0]).filter(|x| *x.1 > 0.0).fold(u64::MAX, |m, x| m & x.0.mask);
             let fits = |m: u64| combos().iter().zip(&r[1]).any(|(c, &w)| w > 0.0 && c.mask & m == 0);
             let some = combos().iter().zip(&r[0]).filter(|x| *x.1 > 0.0).take(64).any(|x| fits(x.0.mask));
             if !some && !fits(first) {
-                return Err("the two ranges share cards in every pair".into());
+                return Err(SolveError::RangesClash);
             }
         }
         if let Deals::List(l) = &spec.deals {
@@ -436,13 +444,13 @@ impl Sampler {
             for &(a, b, w) in l {
                 let (ma, mb) = (mask_of(&a), mask_of(&b));
                 if ma & mb != 0 || (ma | mb) & !deck != 0 {
-                    return Err("a deal repeats a card or uses one outside the deck".into());
+                    return Err(SolveError::BadDeal);
                 }
                 acc += w;
                 cum.push(acc);
             }
             if acc <= 0.0 {
-                return Err("no deals".into());
+                return Err(SolveError::NoDeals);
             }
         }
         let mut tree = Tree::new(h, spec.max_draw, spec.max_bets)?;
@@ -809,15 +817,15 @@ impl Sampler {
         self.g.tree.nodes.len()
     }
 
-    fn check_rows(&self) -> Result<(), String> {
+    fn check_rows(&self) -> Result<(), SolveError> {
         if self.rows() > self.g.spec.max_rows {
-            return Err(format!("stopped at {} rows after {} iterations: over the limit of {}", self.rows(), self.iters, self.g.spec.max_rows));
+            return Err(SolveError::TooManyRows { rows: self.rows(), limit: self.g.spec.max_rows, iterations: self.iters });
         }
         Ok(())
     }
 
     /// Run `times` iterations on this thread. Each trains both players once.
-    pub fn iterate(&mut self, times: u64) -> Result<(), String> {
+    pub fn iterate(&mut self, times: u64) -> Result<(), SolveError> {
         self.g.tree.grow_all()?;
         for _ in 0..times {
             self.check_rows()?;
@@ -834,7 +842,7 @@ impl Sampler {
     /// Run `times` iterations on `threads` threads, in batches of `batch`. Every walk in a
     /// batch reads the table as it was before the batch. The result depends on `batch` and
     /// not on `threads`.
-    pub fn iterate_batched(&mut self, times: u64, batch: u64, threads: usize) -> Result<(), String> {
+    pub fn iterate_batched(&mut self, times: u64, batch: u64, threads: usize) -> Result<(), SolveError> {
         self.g.tree.grow_all()?;
         let mut done = 0;
         while done < times {
@@ -853,7 +861,7 @@ impl Sampler {
     /// responder for each seat trains `times` iterations against the frozen average
     /// strategy, then its gain is measured on `deals` fresh deals. The responder is limited
     /// to this solver's own draw menu and buckets.
-    pub fn response_gain(&mut self, times: u64, batch: u64, deals: usize, threads: usize, seed: u64) -> Result<(f64, f64), String> {
+    pub fn response_gain(&mut self, times: u64, batch: u64, deals: usize, threads: usize, seed: u64) -> Result<(f64, f64), SolveError> {
         self.g.tree.grow_all()?;
         let mut rng = Rng::new(seed);
         // The responder starts from the strategy it answers, so rows it rarely sees stay sane.
@@ -975,10 +983,10 @@ impl Sampler {
     /// standard errors. The opponent's hands are weighted by how often the strategy plays
     /// `line` with them, and both players follow the strategy afterwards. `line` must end
     /// before this player's first draw.
-    pub fn action_values(&mut self, line: &[Act], now: [Card; 4], samples: usize, seed: u64) -> Result<Vec<(Act, f64, f64)>, String> {
+    pub fn action_values(&mut self, line: &[Act], now: [Card; 4], samples: usize, seed: u64) -> Result<Vec<(Act, f64, f64)>, SolveError> {
         self.g.tree.grow_all()?;
-        let node = self.follow(line).ok_or("no such line")?;
-        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else { return Err("the hand is over".into()) };
+        let node = self.follow(line).ok_or(SolveError::NoSuchLine)?;
+        let Node::Decide { bets, .. } = &self.g.tree.nodes[node] else { return Err(SolveError::NotADecision) };
         let me = self.g.actor(node);
         let mine = combo_index(now) as u32;
         let mask = combos()[mine as usize].mask;
@@ -989,7 +997,7 @@ impl Sampler {
             let q = self.g.actor(at);
             let c = self.g.choice(at, a).unwrap();
             if q == me && matches!(a, Act::Draw(_)) {
-                return Err("values are only estimated before the player's first draw".into());
+                return Err(SolveError::AfterOwnDraw);
             }
             path.push((at, q, c));
             at = self.g.next(at, a).unwrap();
@@ -1066,7 +1074,7 @@ impl Sampler {
             }
         }
         if wsum <= 0.0 {
-            return Err("the strategy never plays this line".into());
+            return Err(SolveError::NeverPlayed);
         }
         Ok((0..h.n)
             .map(|a| {
@@ -1143,6 +1151,7 @@ mod tests {
             deck: t.deck.clone(),
             deals: Deals::List(t.deals.clone()),
             stack: t.stack,
+            stakes: Stakes::TEN_TWENTY,
             draws: (t.max_draw > 0) as u8,
             max_draw: t.max_draw,
             max_bets: u8::MAX,
@@ -1218,6 +1227,7 @@ mod tests {
             deck: deck(&["As2h3dKd", "5s6h7d8c", "4c9dTdJd", "QsKh2c3c"]),
             deals: Deals::List(vec![(h("5s6h7d8c"), h("As2h3dKd"), 1.0)]),
             stack: 10,
+            stakes: Stakes::TEN_TWENTY,
             draws: 2,
             max_draw: 1,
             max_bets: 0,
@@ -1362,7 +1372,7 @@ mod tests {
     fn limits_are_refused() {
         let mut spec = SamplerSpec::full_hand(40, 1);
         spec.max_rows = 100;
-        assert!(Sampler::new(spec).unwrap().iterate(1000).unwrap_err().contains("limit"));
+        assert!(matches!(Sampler::new(spec).unwrap().iterate(1000), Err(SolveError::TooManyRows { .. })));
         let mut spec = SamplerSpec::full_hand(40, 1);
         spec.deck.truncate(20);
         assert!(Sampler::new(spec).is_err());
@@ -1535,7 +1545,7 @@ mod tests {
         spec.cuts = Cuts::default();
         spec.menu = Menu::Sensible;
         spec.deals = Deals::Ranges(Box::new([range("As2h3d4c"), range("5s6h7d8c")]));
-        assert!(Sampler::from_hand(spec.clone(), t.clone()).err().unwrap().contains("suit"));
+        assert!(matches!(Sampler::from_hand(spec.clone(), t.clone()), Err(SolveError::TwinsNotAlike)));
         spec.tie_twins = false;
         let mut g = Sampler::from_hand(spec, t).unwrap();
         assert_eq!(g.dead_share(), 7.5);

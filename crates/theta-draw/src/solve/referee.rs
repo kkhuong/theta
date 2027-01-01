@@ -8,6 +8,7 @@
 //! and draws first. Each player remembers the hand they were dealt, so recall is perfect.
 //! Payoffs are net chips for the whole hand, the same convention as [`crate::LastRound`].
 
+use super::error::SolveError;
 use crate::hands::draw_value::Rng;
 use crate::rules::{BetAction, Hand, Phase, Setup};
 use crate::solve::tree::{self, draw_masks, skip_to, Tree};
@@ -190,21 +191,21 @@ fn subsets(stub: &[Card], k: usize) -> Vec<Vec<Card>> {
 }
 
 impl TinyGame {
-    pub fn new(spec: &TinySpec) -> Result<Self, String> {
+    pub fn new(spec: &TinySpec) -> Result<Self, SolveError> {
         let deck = mask_of(&spec.deck);
         if deck.count_ones() as usize != spec.deck.len() {
-            return Err("a card is in the deck twice".into());
+            return Err(SolveError::CardTwice);
         }
         let burns = usize::from(spec.max_draw > 0);
         if spec.max_draw > 4 || spec.deck.len() < 8 + burns + 2 * spec.max_draw as usize {
-            return Err("the deck is too short for both players' draws".into());
+            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need: 8 + burns + 2 * spec.max_draw as usize });
         }
         if spec.stack < 10 {
-            return Err("each stack needs at least 10 chips".into());
+            return Err(SolveError::StackTooShort { stack: spec.stack, least: 10 });
         }
         let total: f64 = spec.deals.iter().map(|d| d.2).sum();
         if spec.deals.is_empty() || total <= 0.0 {
-            return Err("no deals".into());
+            return Err(SolveError::NoDeals);
         }
         let mut g = TinyGame { combos: vec![], nodes: vec![], lines: vec![], stages: vec![], info: vec![], train: RefCell::default(), iters: 0 };
         let mut index: HashMap<u64, u16> = HashMap::new();
@@ -218,7 +219,7 @@ impl TinyGame {
         for &(a, b, w) in &spec.deals {
             let (ma, mb) = (mask_of(&a), mask_of(&b));
             if ma & mb != 0 || (ma | mb) & !deck != 0 {
-                return Err("a deal repeats a card or uses one outside the deck".into());
+                return Err(SolveError::BadDeal);
             }
             let s = [id(&mut g, a), id(&mut g, b)];
             root.push(Hist { start: s, now: s, dead: ma | mb, parent: 0, act: 0, w: w / total, outs: 1 });
@@ -359,7 +360,7 @@ impl TinyGame {
     }
 
     /// Fill a profile from an outside strategy. `f` returns one weight per action.
-    pub fn profile_from(&self, mut f: impl FnMut(&Decision) -> Vec<f64>) -> Result<Profile, String> {
+    pub fn profile_from(&self, mut f: impl FnMut(&Decision) -> Vec<f64>) -> Result<Profile, SolveError> {
         let mut p = vec![0.0; self.train.borrow().sum.len()];
         for (n, node) in self.nodes.iter().enumerate() {
             let Node::Decide { player, .. } = node else { continue };
@@ -368,7 +369,7 @@ impl TinyGame {
                 let d = Decision { line: &self.lines[n], player: *player, dealt: self.combos[s as usize].cards, now: self.combos[c as usize].cards, actions: self.actions(n, i) };
                 let w = f(&d);
                 if w.len() != d.actions.len() || w.iter().any(|x| !x.is_finite() || *x < 0.0) || w.iter().sum::<f64>() <= 0.0 {
-                    return Err(format!("bad strategy at {:?}", d.line));
+                    return Err(SolveError::OtherActions(format!("at {:?}", d.line)));
                 }
                 normalise(&w, &mut p[info.off[i]..info.off[i + 1]]);
             }
@@ -708,13 +709,6 @@ mod tests {
         assert!((got - want).abs() < 0.05, "{got} vs {want}");
 
         // Carry the other solver's strategy over and grade it here.
-        let word = |a: BetAction| match a {
-            BetAction::Fold => "fold",
-            BetAction::Check => "check",
-            BetAction::Call => "call",
-            BetAction::Bet => "bet",
-            BetAction::Raise => "raise",
-        };
         let prof = g
             .profile_from(|d| {
                 assert_eq!(d.dealt, d.now);
@@ -726,13 +720,13 @@ mod tests {
                 let mut node = lr.root();
                 for &s in d.line {
                     let Bet(x) = s else { unreachable!() };
-                    path.push(lr.action_index(node, word(x)).unwrap());
+                    path.push(lr.action_index(node, x).unwrap());
                     node = lr.follow(&path).unwrap();
                 }
                 let s = lr.strategy_for(node, d.now).unwrap();
                 d.actions.iter().map(|&x| {
                     let Bet(x) = x else { unreachable!() };
-                    s.iter().find(|y| y.0 == word(x)).unwrap().1
+                    s.iter().find(|y| y.0 == x).unwrap().1
                 }).collect()
             })
             .unwrap();

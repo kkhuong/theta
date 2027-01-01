@@ -2,7 +2,8 @@
 
 use theta_cards::badugi::{evaluate, hand_text};
 use theta_cards::cards::Card;
-use theta_draw::rules::{Phase, Street};
+use super::bot::BotKind;
+use theta_draw::rules::{BetAction, Phase, Street};
 
 #[derive(Clone, Debug)]
 pub struct HandView {
@@ -20,8 +21,8 @@ pub(super) fn cards_view(cards: [Card; 4]) -> HandView {
 #[derive(Clone, Debug)]
 pub struct PlayView {
     pub hand_no: u32,
-    pub street: &'static str,
-    pub phase: &'static str,
+    pub street: Street,
+    pub phase: Phase,
     pub pot: u32,
     pub stacks: [u32; 2],
     pub button: usize,
@@ -29,7 +30,7 @@ pub struct PlayView {
     pub actor: Option<usize>,
     pub hero: HandView,
     pub bot: Option<HandView>,
-    pub legal: Vec<&'static str>,
+    pub legal: Vec<BetAction>,
     pub drawing: bool,
     pub draw_hint: Option<String>,
     pub your_turn: bool,
@@ -41,28 +42,8 @@ pub struct PlayView {
     pub last_pot: f64,
     /// How many of `draw_counts` have happened.
     pub draws_done: [usize; 2],
-    pub bunching: &'static str,
     pub cap: bool,
-    /// "blueprint" or "quick": the bot playing this hand.
-    pub bot_kind: &'static str,
+    /// The bot playing this hand.
+    pub bot_kind: BotKind,
     pub bot_status: String,
 }
-
-pub(super) fn street_name(s: Street) -> &'static str {
-    match s {
-        Street::PreDraw => "pre-draw",
-        Street::Draw1 => "draw 1",
-        Street::Draw2 => "draw 2",
-        Street::Draw3 => "draw 3",
-    }
-}
-
-pub(super) fn phase_name(p: Phase) -> &'static str {
-    match p {
-        Phase::Betting => "betting",
-        Phase::Drawing => "drawing",
-        Phase::Showdown => "showdown",
-        Phase::Over => "over",
-    }
-}
-

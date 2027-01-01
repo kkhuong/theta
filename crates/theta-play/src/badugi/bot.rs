@@ -1,5 +1,6 @@
 //! What the bot thinks with: one solve of the betting round being played, and how ranges follow what was done.
 
+use std::fmt;
 use std::sync::{Arc, Mutex};
 use theta_draw::hands::draw_value::{DrawTable, Rng, OFF_POLICY};
 use theta_draw::hands::range;
@@ -7,6 +8,30 @@ use theta_draw::rules::Street;
 use theta_draw::solve::last_round::LastRound;
 use theta_draw::solve::showdown::Kernel;
 use theta_draw::solve::tree::Act;
+
+/// Who the human plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BotKind {
+    /// Solves each betting round as it comes.
+    Quick,
+    /// Follows a strategy for the whole hand, and solves the last round.
+    Blueprint,
+}
+
+impl BotKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            BotKind::Quick => "quick",
+            BotKind::Blueprint => "blueprint",
+        }
+    }
+}
+
+impl fmt::Display for BotKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
+    }
+}
 
 /// How hard the bot thinks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,17 +78,8 @@ impl Solved {
     }
 }
 
-pub(super) fn draws_left(s: Street) -> usize {
-    match s {
-        Street::PreDraw => 3,
-        Street::Draw1 => 2,
-        Street::Draw2 => 1,
-        Street::Draw3 => 0,
-    }
-}
-
 pub(super) fn leaf_for(s: Street) -> Option<Kernel> {
-    let left = draws_left(s);
+    let left = s.draws_left();
     (left > 0).then(|| DrawTable::get().leaf(left))
 }
 

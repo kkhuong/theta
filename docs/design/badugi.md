@@ -23,7 +23,7 @@ flowchart LR
 
 ## Development progress
 
-Updated 2026-12-30. Work lives on branch `theta-badugi` in the slot `~/code-wt-theta-badugi`.
+Updated 2026-12-30. Work lives on branch `badugi-solver`.
 
 | Slice | State | What exists |
 |---|---|---|
@@ -139,34 +139,23 @@ Confirm the 2026 bracelet opening blinds and limits from the official structure 
 
 ## Architecture
 
-Keep the December refactor shape: foundations, engine, service, thin API.
+Set 2027-01-01 (the owner: Play and the solvers are separate code, Play may call a solver; enums, error types, nothing typed in by hand).
 
-- `crates/theta-cards`: reuse `Card` and `CardSet`. Add a Badugi evaluator and 4-card hand index. There are C(52,4) = 270,725 four-card hands. Do not reuse the 1326 hold'em combo index or the 5-7 card evaluator.
-- New layer-1 engine `theta-draw`: WSOP Badugi rules, dealing, draws, reshuffle, limit betting, raise cap, showdown, side pots, and the solver. Register it in `Cargo.toml` and `scripts/check-arch.sh`. Engines still do not depend on each other.
-- `crates/theta-payout`: reuse ICM, bounties, satellites. No second payout implementation.
-- `crates/theta-runtime/src/poker.rs`: today only `holdem` + `no_limit` is solved. Add `badugi` + `limit`. Keep refusing unknown games by name.
-- `crates/theta-study`: study spots for Badugi solves, save/load, node EVs.
-- `crates/theta-play`: add Badugi beside the current heads-up no-limit hold'em path in `crates/theta-play/src/rules.rs` and `crates/theta-play/src/session.rs`. Existing hold'em Play stays the default and bit-identical.
-- `crates/theta-api`: thin operations only. No CFR in the API.
+| Where | What | Knows |
+|---|---|---|
+| `theta-cards` `badugi` | ranking, parsing | cards |
+| `theta-draw` `rules` | one hand: dealing, `Stakes`, limit betting, draws, pots, 2 to 8 players | ranking |
+| `theta-draw` `hands` | hands by number, suit twins, what a hand is worth to draw to | rules of ranking only |
+| `theta-draw` `solve` | the public tree, read off the rules; the solvers; a saved strategy | rules, hands |
+| `theta-play` `badugi` | a sitting: the bot, the review, what to show | the public face of `theta-draw` |
+| `theta-api` `badugi_ops` | operations: names, schemas, JSON | `theta-play`, `theta-draw` |
 
-```mermaid
-flowchart TD
-  api[theta-api operations]
-  study[theta-study Badugi spots]
-  play[theta-play HU Badugi]
-  draw[theta-draw engine]
-  cards[theta-cards Badugi eval]
-  payout[theta-payout ICM]
-  runtime[theta-runtime poker_game]
-  api --> study
-  api --> play
-  study --> draw
-  play --> draw
-  draw --> cards
-  draw --> payout
-  study --> runtime
-  play --> runtime
-```
+- A solver does not know who asks. Play, a study page and tests read the same strategy by the same functions.
+- Errors are an enum for each topic, whose cases hold their values: `RuleError`, `SolveError`, `BlueprintError`, `PlayError`. Only the API turns one into text. When the one error type of branch `theta-error-type-1231` is on main, each gets its `Case`.
+- A choice is an enum (`BotKind`, `Verdict`, `JudgedBy`, `Street`, `BetAction`); its word is written once, in `word()`.
+- The chips of a game are one value, `Stakes`: blinds and bets that do not fit together cannot be built.
+
+Still to do: sessions in `theta-runtime`'s registry, as the other long-lived things are; an error type for `theta-cards` `badugi`.
 
 ## What this change touches
 

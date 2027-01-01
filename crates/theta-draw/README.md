@@ -2,14 +2,11 @@
 
 WSOP Badugi engine (layer 1). Rules first: deal, blinds, limit betting, raise cap, draws, reshuffle, showdown, side pots. Ranking stays in `theta-cards` (`badugi`). Hold'em engines stay hold'em.
 
-- `hand.rs`, `deck.rs`: the rules.
-- `showdown.rs`, `last_round.rs`: exact card removal and discounted CFR for one heads-up betting round on all 270,725 hands.
-- `classes.rs`, `draw_solver.rs`: expected showdown value of every hand with draws left, worked out per suit class, and the draw choice.
-- `referee.rs`: a tiny exact game with betting and one draw, used in tests to grade sampled solvers.
-- `tree.rs`, `sampler.rs`: the public tree read off the rules, and a sampled solver for up to three draws. Checked on the tiny game. A full hand on 52 cards runs with cuts, including 200 strength buckets split by draw count. `Sampler::from_hand` also solves a larger table once two players remain.
-- `multiway.rs`: an early sampled solver for three players, with batched threads and a best-response estimate.
-- `blueprint.rs`: a trained full-hand strategy saved to the cache and read by Play.
-- `play.rs`: heads-up Play against a bot, with a review of each finished hand. The last round is exact. Earlier rounds come from the blueprint when asked for; otherwise they end in an approximate check-down value. `bunching: none`.
+- `rules/`: one hand, dealt and played by the rules.
+- `hands/`: hands by number, suit twins (`classes`), what a hand is worth to draw to (`draw_value`), ranges.
+- `solve/`: the public tree (`tree`), the exact last round (`last_round`, `showdown`), a whole hand by dealt pairs (`pairs`) or by whole ranges (`ranges`), three players (`multiway`), a saved strategy (`blueprint`), and a tiny game solved exactly to grade them (`referee`, tests only).
+
+Play against a bot is `theta-play`'s `badugi`. File names in the notes below are those of their day.
 
 See `docs/design/badugi.md`, Development progress.
 

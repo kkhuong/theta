@@ -11,6 +11,7 @@
 
 #![cfg_attr(not(test), allow(dead_code))] // Nothing trains with it until it passes the checks in results/badugi_ranges_2026-12-31.
 
+use super::error::SolveError;
 use super::pairs::{pick, second_choice, Deals, Menu, Sampler, SamplerSpec};
 use super::tree::Node;
 use crate::hands::classes::Classes;
@@ -230,9 +231,9 @@ pub(crate) struct Trainer {
 }
 
 impl Trainer {
-    pub fn new(mut spec: SamplerSpec) -> Result<Self, String> {
+    pub fn new(mut spec: SamplerSpec) -> Result<Self, SolveError> {
         if !matches!(spec.deals, Deals::Random) || spec.deck.len() != 52 || spec.menu != Menu::Two || !spec.tie_twins {
-            return Err("range training needs random deals from the full deck and the two-choice menu".into());
+            return Err(SolveError::RangeTrainingNeeds);
         }
         let kinds = kinds(spec.max_draw);
         spec.cuts.buckets = kinds.len() as u32;
@@ -550,7 +551,7 @@ impl Trainer {
     }
 
     /// The average strategy as an ordinary [`Sampler`], for matches, grading, saving and Play.
-    pub fn finish(&self) -> Result<Sampler, String> {
+    pub fn finish(&self) -> Result<Sampler, SolveError> {
         let k = self.kinds.len();
         let mut s = Sampler::new(self.s.g.spec.clone())?;
         s.g.tree.grow_all()?;
@@ -911,7 +912,7 @@ mod tests {
             g.load_strategy(|line, _| {
                 let mut at = node;
                 for &a in line {
-                    at = b.next(at, Act::Bet(a)).ok_or("line")?;
+                    at = b.next(at, Act::Bet(a)).ok_or(SolveError::NoSuchLine)?;
                 }
                 Ok(b.s.g.bets_at(at).iter().map(|&a| (a, { let f = b.bet_freq(at, a).unwrap(); pick.iter().map(|&i| f[i]).collect() })).collect())
             })
@@ -932,18 +933,18 @@ mod tests {
                 let mut path = vec![];
                 for a in line {
                     let here = x.follow(&path)?;
-                    path.push(x.action_names(here).iter().position(|n| *n == a.word()).ok_or("line")?);
+                    path.push(x.action_index(here, *a).ok_or(SolveError::NoSuchLine)?);
                 }
                 let at = x.follow(&path)?;
                 let q = x.actor_at(at).unwrap();
-                Ok(x.action_names(at).iter().enumerate().map(|(a, name)| {
+                Ok(x.actions(at).iter().enumerate().map(|(a, &name)| {
                     let f = x.action_freq(at, a);
                     let (mut top, mut all) = (vec![0f64; 1 << 16], vec![0f64; 1 << 16]);
                     for (i, &k) in kind.iter().enumerate() {
                         top[k] += sub[q][i] * f[i] as f64;
                         all[k] += sub[q][i];
                     }
-                    (BetAction::parse(name).unwrap(), kind.iter().zip(&f).map(|(&k, &f)| if all[k] > 0.0 { top[k] / all[k] } else { f as f64 }).collect())
+                    (name, kind.iter().zip(&f).map(|(&k, &f)| if all[k] > 0.0 { top[k] / all[k] } else { f as f64 }).collect())
                 }).collect())
             })
             .unwrap();

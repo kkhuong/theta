@@ -7,6 +7,7 @@
 //! acting player's node the sums are mixed by that hand's strategy; at the other player's node
 //! they are added, because the opponent's reach is already inside them.
 
+use super::error::SolveError;
 use crate::hands::draw_value::DrawTable;
 use crate::hands::{combo_index, range, Combo};
 use crate::solve::showdown::Kernel;
@@ -118,7 +119,7 @@ impl LastRound {
     }
 
     /// Same tree, with `first` (0 or 1) acting first.
-    pub fn new_first(combos: Vec<Combo>, spot: LastRoundSpot, first: usize) -> Result<Self, String> {
+    pub fn new_first(combos: Vec<Combo>, spot: LastRoundSpot, first: usize) -> Result<Self, SolveError> {
         let hands = Hands::new(combos);
         let ones = vec![1.0; hands.len()];
         Self::build(hands, None, spot, first, [0.0, 0.0], [ones.clone(), ones])
@@ -133,13 +134,13 @@ impl LastRound {
         first: usize,
         blinds: [f64; 2],
         reach: [Vec<f64>; 2],
-    ) -> Result<Self, String> {
+    ) -> Result<Self, SolveError> {
         if first > 1 {
-            return Err("first actor must be 0 or 1".into());
+            return Err(SolveError::FirstActor(first));
         }
         let n = hands.len();
-        if reach[0].len() != n || reach[1].len() != n {
-            return Err("range length does not match the hand list".into());
+        if let Some(r) = reach.iter().find(|r| r.len() != n) {
+            return Err(SolveError::RangeLength { found: r.len(), want: n });
         }
         let avail = (blinds[0] + spot.stack0).min(blinds[1] + spot.stack1);
         let put = [blinds[0].min(avail), blinds[1].min(avail)];
@@ -250,24 +251,24 @@ impl LastRound {
     }
 
     /// Follow a public action line of action indices from the root.
-    pub fn follow(&self, line: &[usize]) -> Result<usize, String> {
+    pub fn follow(&self, line: &[usize]) -> Result<usize, SolveError> {
         let mut node = self.root;
         for (step, &ai) in line.iter().enumerate() {
             match &self.nodes[node] {
                 Node::Decision { children, actions, .. } => {
                     if ai >= children.len() {
-                        return Err(format!("action {ai} is not legal at step {step} ({})", actions.len()));
+                        return Err(SolveError::IllegalStep { step, action: ai, choices: actions.len() });
                     }
                     node = children[ai];
                 }
-                _ => return Err(format!("line continues after the hand ended at step {step}")),
+                _ => return Err(SolveError::LineTooLong { step }),
             }
         }
         Ok(node)
     }
 
     /// Both ranges after `line`, under the average strategy.
-    pub fn reach_after(&self, line: &[usize]) -> Result<[Vec<f64>; 2], String> {
+    pub fn reach_after(&self, line: &[usize]) -> Result<[Vec<f64>; 2], SolveError> {
         self.follow(line)?;
         let n = self.hands.len();
         let mut r = self.reach.clone();
@@ -287,7 +288,7 @@ impl LastRound {
     /// How often every hand takes action `ai` at `node`.
     pub fn action_freq(&self, node: usize, ai: usize) -> Vec<f32> {
         let n = self.hands.len();
-        let a = self.action_names(node).len();
+        let a = self.actions(node).len();
         self.strategy(node, a, true)[ai * n..(ai + 1) * n].to_vec()
     }
 
@@ -298,31 +299,29 @@ impl LastRound {
         }
     }
 
-    pub fn action_names(&self, node: usize) -> Vec<&'static str> {
+    /// The actions of a decision, in the order of its rows. None where the hand is over.
+    pub fn actions(&self, node: usize) -> &[Action] {
         match &self.nodes[node] {
-            Node::Decision { actions, .. } => actions.iter().map(|a| a.word()).collect(),
-            _ => Vec::new(),
+            Node::Decision { actions, .. } => actions,
+            _ => &[],
         }
     }
 
-    pub fn action_index(&self, node: usize, name: &str) -> Option<usize> {
-        match &self.nodes[node] {
-            Node::Decision { actions, .. } => actions.iter().position(|a| a.word() == name),
-            _ => None,
-        }
+    pub fn action_index(&self, node: usize, action: Action) -> Option<usize> {
+        self.actions(node).iter().position(|&a| a == action)
     }
 
     /// Replace the average strategy everywhere with an outside one. `f` gets the line from
     /// the root and the actor, and returns how often each hand takes each action, by name.
     /// An action `f` leaves out is never taken.
-    pub fn load_strategy(&mut self, mut f: impl FnMut(&[Action], usize) -> Result<Vec<(Action, Vec<f64>)>, String>) -> Result<(), String> {
+    pub fn load_strategy(&mut self, mut f: impl FnMut(&[Action], usize) -> Result<Vec<(Action, Vec<f64>)>, SolveError>) -> Result<(), SolveError> {
         let n = self.hands.len();
         let mut todo = vec![(self.root, Vec::new())];
         while let Some((node, line)) = todo.pop() {
             let Node::Decision { player, actions, children } = &self.nodes[node] else { continue };
             let given = f(&line, *player)?;
             if let Some((a, _)) = given.iter().find(|(a, v)| !actions.contains(a) && v.iter().any(|&x| x > 1e-6)) {
-                return Err(format!("{} is not an action after {line:?}", a.word()));
+                return Err(SolveError::OtherActions(format!("{} after {line:?}", a.word())));
             }
             let st = self.stores[node].get_mut().unwrap();
             st.sum.fill(0.0);
@@ -330,7 +329,7 @@ impl LastRound {
             for (ai, &a) in actions.iter().enumerate() {
                 if let Some((_, v)) = given.iter().find(|g| g.0 == a) {
                     if v.len() != n {
-                        return Err("strategy length does not match the hand list".into());
+                        return Err(SolveError::RangeLength { found: v.len(), want: n });
                     }
                     for (x, &y) in st.sum[ai * n..(ai + 1) * n].iter_mut().zip(v) {
                         *x = y as f32;
@@ -345,56 +344,56 @@ impl LastRound {
     }
 
     /// Average strategy for one 4-card hand at `node`.
-    pub fn strategy_for(&self, node: usize, cards: [u8; 4]) -> Result<Vec<(&'static str, f64)>, String> {
+    pub fn strategy_for(&self, node: usize, cards: [u8; 4]) -> Result<Vec<(Action, f64)>, SolveError> {
         let hand = self.index(cards)?;
         match &self.nodes[node] {
             Node::Decision { actions, .. } => {
                 let sig = self.average(node, hand);
-                Ok(actions.iter().zip(sig).map(|(a, p)| (a.word(), p)).collect())
+                Ok(actions.iter().copied().zip(sig).collect())
             }
-            _ => Err("not a decision".into()),
+            _ => Err(SolveError::NotADecision),
         }
     }
 
     /// Net chips of each action after `line` for the actor holding `cards`, against the
     /// opponent range `opp` that reaches that decision. Both follow the average strategy after.
-    pub fn action_values(&self, line: &[usize], cards: [u8; 4], opp: &[f64]) -> Result<Vec<(&'static str, f64)>, String> {
+    pub fn action_values(&self, line: &[usize], cards: [u8; 4], opp: &[f64]) -> Result<Vec<(Action, f64)>, SolveError> {
         let node = self.follow(line)?;
         let hand = self.index(cards)?;
-        let Node::Decision { player, actions, children } = &self.nodes[node] else { return Err("not a decision".into()) };
+        let Node::Decision { player, actions, children } = &self.nodes[node] else { return Err(SolveError::NotADecision) };
         let n = self.hands.len();
         if opp.len() != n {
-            return Err("range length does not match the hand list".into());
+            return Err(SolveError::RangeLength { found: opp.len(), want: n });
         }
         let mine = self.hands.combos[hand].mask;
         let mass: f64 = self.hands.combos.iter().zip(opp).filter(|(c, _)| c.mask & mine == 0).map(|(_, w)| w).sum();
         if mass <= 0.0 {
-            return Err("the opponent has no hands here".into());
+            return Err(SolveError::RangeEmpty);
         }
         let own = vec![1.0; n];
         let step = Step { pos: 1.0, neg: 1.0, avg: 1.0, scale: 1.0, prune: 0.0 };
         let threads = if n > 20_000 { theta_runtime::resources::threads().min(8) } else { 1 };
-        Ok(actions.iter().zip(children).map(|(a, &c)| (a.word(), self.walk(c, *player, &own, opp, Mode::Average, step, threads)[hand] / mass)).collect())
+        Ok(actions.iter().zip(children).map(|(&a, &c)| (a, self.walk(c, *player, &own, opp, Mode::Average, step, threads)[hand] / mass)).collect())
     }
 
-    fn index(&self, cards: [u8; 4]) -> Result<usize, String> {
+    fn index(&self, cards: [u8; 4]) -> Result<usize, SolveError> {
         let mut sorted = cards;
         sorted.sort_unstable();
         let combos = &self.hands.combos;
         Ok(if combos.len() == theta_cards::badugi::NUM_HANDS {
             let i = combo_index(sorted);
             if combos[i].cards != sorted {
-                return Err("hand index does not match the combo list".into());
+                return Err(SolveError::HandNotInSolve);
             }
             i
         } else {
-            combos.iter().position(|h| h.cards == sorted).ok_or("hand is not in this solve")?
+            combos.iter().position(|h| h.cards == sorted).ok_or(SolveError::HandNotInSolve)?
         })
     }
 
     fn average(&self, node: usize, hand: usize) -> Vec<f64> {
         let n = self.hands.len();
-        let a = self.action_names(node).len();
+        let a = self.actions(node).len();
         let st = self.stores[node].lock().unwrap();
         let pick = |src: &[f32]| -> Option<Vec<f64>> {
             let v: Vec<f64> = (0..a).map(|i| src[i * n + hand].max(0.0) as f64).collect();
@@ -603,21 +602,21 @@ pub fn for_hand(
     leaf: Option<Kernel>,
     reach: [Vec<f64>; 2],
     max_bets: Option<u8>,
-) -> Result<LastRound, String> {
-    use crate::rules::{Phase, Street};
+) -> Result<LastRound, SolveError> {
+    use crate::rules::Phase;
     if h.n() != 2 {
-        return Err("the solver is heads-up only".into());
+        return Err(SolveError::PlayersLeft { found: h.n(), want: 2 });
     }
-    if reach[0].len() != hands.len() || reach[1].len() != hands.len() {
-        return Err("range length does not match the hand list".into());
+    if let Some(r) = reach.iter().find(|r| r.len() != hands.len()) {
+        return Err(SolveError::RangeLength { found: r.len(), want: hands.len() });
     }
     let first = match (h.phase(), h.actor()) {
         (Phase::Betting, Some(a)) => a,
-        _ => return Err("no betting to solve".into()),
+        _ => return Err(SolveError::NotADecision),
     };
     let put = [h.street_put(0) as f64, h.street_put(1) as f64];
     let before = (h.contrib(0) - h.street_put(0)) as f64 * 2.0;
-    let bet = if matches!(h.street(), Street::PreDraw | Street::Draw1) { h.small_bet() } else { h.big_bet() };
+    let bet = h.stakes().bet(h.street());
     let mut spot = LastRoundSpot::play(before, bet as f64, h.stacks()[0] as f64, h.stacks()[1] as f64, h.cap_on());
     if let Some(m) = max_bets {
         spot.cap = Some(spot.cap.map_or(m, |c| c.min(m)));
@@ -640,7 +639,7 @@ pub fn sample_combos(n: usize) -> Vec<Combo> {
 
 /// Solve the last round between two ranges that drew three times from a random deal, and
 /// return the strategy of one hand at the first action.
-pub fn solve_last_round_hand(cards: [Card; 4], iterations: usize, cap: bool) -> Result<LastRoundReport, String> {
+pub fn solve_last_round_hand(cards: [Card; 4], iterations: usize, cap: bool) -> Result<LastRoundReport, SolveError> {
     let spot = if cap { LastRoundSpot::small() } else { LastRoundSpot::play(8.0, 2.0, 20.0, 20.0, false) };
     let mut r = DrawTable::get().final_range().to_vec();
     range::scale(&mut r);
@@ -653,8 +652,7 @@ pub fn solve_last_round_hand(cards: [Card; 4], iterations: usize, cap: bool) -> 
         iterations: lr.iterations(),
         exploitability: lr.exploitability(),
         pot: lr.pot(),
-        actions: strat.into_iter().map(|(a, p)| (a.to_string(), p)).collect(),
-        bunching: "none",
+        actions: strat,
         hands: lr.hands(),
     })
 }
@@ -666,8 +664,7 @@ pub struct LastRoundReport {
     pub iterations: usize,
     pub exploitability: f64,
     pub pot: f64,
-    pub actions: Vec<(String, f64)>,
-    pub bunching: &'static str,
+    pub actions: Vec<(Action, f64)>,
     pub hands: usize,
 }
 
@@ -695,9 +692,9 @@ mod tests {
             let mut game = LastRound::build(Hands::new(combos.clone()), None, spot, first, [0.0; 2], reach).unwrap();
             game.iterate(2000);
             let root = game.root();
-            let bet = game.action_index(root, "bet").unwrap();
+            let bet = game.action_index(root, Action::Bet).unwrap();
             let node = game.follow(&[bet]).unwrap();
-            let call = game.action_index(node, "call").unwrap();
+            let call = game.action_index(node, Action::Call).unwrap();
             let value = game.average(root, 0)[bet];
             let bluff = game.average(root, 1)[bet];
             let catch = game.average(node, 2)[call];
@@ -719,7 +716,7 @@ mod tests {
             let mut node = g.root();
             for a in line {
                 let Node::Decision { children, .. } = &g.nodes[node] else { panic!() };
-                node = children[g.action_index(node, a.word()).unwrap()];
+                node = children[g.action_index(node, *a).unwrap()];
             }
             let Node::Decision { player, actions, .. } = &g.nodes[node] else { panic!() };
             assert_eq!(*player, p);
@@ -741,7 +738,7 @@ mod tests {
             let mixed: f64 = v.iter().zip(g.average(g.root(), i)).map(|(x, p)| x.1 * p).sum();
             assert!((mixed - ev[i]).abs() < 1e-6, "{mixed} vs {}", ev[i]);
             let v = g.action_values(&[1], c.cards, &opp).unwrap();
-            assert_eq!(v[0].0, "fold");
+            assert_eq!(v[0].0, Action::Fold);
             assert!((v[0].1 + 4.0).abs() < 1e-9);
         }
     }
@@ -940,7 +937,7 @@ mod tests {
     fn nuts_folds_less_than_trash_facing_a_bet() {
         let mut game = LastRound::new(sample_combos(2000), LastRoundSpot::small());
         game.iterate(60);
-        let bet = game.action_index(game.root(), "bet").unwrap();
+        let bet = game.action_index(game.root(), Action::Bet).unwrap();
         let node = game.follow(&[bet]).unwrap();
         let mut order: Vec<usize> = (0..game.hands()).collect();
         order.sort_by_key(|&i| game.hands.combos[i].key);

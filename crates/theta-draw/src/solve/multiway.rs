@@ -4,6 +4,7 @@
 //! engine. With three players there is no guarantee of an equilibrium, so results are
 //! approximate. Players remember only the cards they hold. `bunching: none`.
 
+use super::error::SolveError;
 use crate::hands::draw_value::Rng;
 use crate::rules::{side_pots, BetAction, Hand, Phase, Setup, Street};
 use crate::hands::{combo_index, combos};
@@ -83,7 +84,7 @@ fn left_of(s: Street) -> u8 {
     }
 }
 
-fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: &MultiwaySpec) -> Result<usize, String> {
+fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: &MultiwaySpec) -> Result<usize, SolveError> {
     let each = |f: &dyn Fn(usize) -> u32| [f(0), f(1), f(2)];
     let Some(player) = h.actor() else {
         let folded: Vec<bool> = (0..N).map(|s| h.folded(s)).collect();
@@ -109,7 +110,7 @@ fn grow(nodes: &mut Vec<Node>, seen: &mut HashMap<Shape, usize>, h: Hand, spec: 
         return Ok(k);
     }
     if nodes.len() > 2_000_000 {
-        return Err("the public tree is too large; limit bets or draws".into());
+        return Err(SolveError::TreeTooLarge);
     }
     let mut bets = h.legal_bets();
     if h.bets_made() >= spec.max_bets {
@@ -220,24 +221,24 @@ fn swap_in(hand: u32, mask: u8, fresh: &[Card]) -> u32 {
 }
 
 impl Multiway {
-    pub fn new(spec: MultiwaySpec) -> Result<Self, String> {
+    pub fn new(spec: MultiwaySpec) -> Result<Self, SolveError> {
         if spec.setup.stacks.len() != N {
-            return Err(format!("this solver takes three players, not {}", spec.setup.stacks.len()));
+            return Err(SolveError::PlayersLeft { found: spec.setup.stacks.len(), want: N });
         }
         let deck = mask_of(&spec.deck);
         let need = 4 * N + spec.draws as usize * (1 + N * spec.max_draw as usize);
         if spec.max_draw > 4 || spec.deck.len() < need {
-            return Err(format!("{need} cards are needed so the deck cannot run out"));
+            return Err(SolveError::DeckTooShort { cards: spec.deck.len(), need });
         }
         if spec.buckets > 0 && spec.deck.len() != 52 {
-            return Err("buckets need the full deck".into());
+            return Err(SolveError::NeedsFullDeck);
         }
         let mut cum = Vec::new();
         let mut acc = 0.0;
         for (d, w) in &spec.deals {
             let m = d.map(|x| mask_of(&x));
             if (m[0] | m[1] | m[2]).count_ones() != 12 || (m[0] | m[1] | m[2]) & !deck != 0 {
-                return Err("a deal repeats a card or uses one outside the deck".into());
+                return Err(SolveError::BadDeal);
             }
             acc += w;
             cum.push(acc);
@@ -793,7 +794,7 @@ mod tests {
     fn other_table_sizes_are_refused() {
         let mut spec = MultiwaySpec::full_hand(100, 1);
         spec.setup.stacks = vec![100; 4];
-        assert!(Multiway::new(spec).err().unwrap().contains("three players"));
+        assert!(matches!(Multiway::new(spec), Err(SolveError::PlayersLeft { want: N, .. })));
     }
 
     #[test]

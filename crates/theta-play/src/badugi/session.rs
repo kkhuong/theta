@@ -9,14 +9,15 @@
 //! full-hand strategy, and ranges follow it. The last round is still solved exactly. When the
 //! line leaves the blueprint's tree, the rest of the hand uses the per-round solves.
 
-use super::bot::{draws_left, leaf_for, sample, weigh, Budget, Solved, PREDRAW};
+use super::bot::{leaf_for, sample, weigh, BotKind, Budget, Solved, PREDRAW};
+use super::error::PlayError;
 use super::review::{review_one, Judge, Reviewed, Taken};
-use super::view::{cards_view, phase_name, street_name, PlayView};
+use super::view::{cards_view, PlayView};
 use std::sync::Arc;
 use theta_cards::badugi::{evaluate, hand_text};
 use theta_draw::hands::{combos, range};
 use theta_draw::hands::draw_value::{choose_draw, discard_text, Continuation, DrawTable, Rng};
-use theta_draw::rules::{BetAction, Hand, Phase, Setup, Street};
+use theta_draw::rules::{BetAction, Hand, Phase, RuleError, Setup, Street};
 use theta_draw::solve::blueprint::{shared, Blueprint, Shared};
 use theta_draw::solve::last_round::{for_hand, Hands};
 use theta_draw::solve::tree::Act;
@@ -61,29 +62,29 @@ pub struct HuPlay {
     reduced: bool,
 }
 
-fn deal(seed: u64, hand_no: u32, stacks: [u32; 2], button: usize) -> Result<Hand, String> {
+fn deal(seed: u64, hand_no: u32, stacks: [u32; 2], button: usize) -> Result<Hand, PlayError> {
     let mut setup = Setup::heads_up(Rng::new(seed ^ ((hand_no as u64) << 32)).next());
     setup.stacks = stacks.to_vec();
     setup.button = button;
-    Hand::start(setup)
+    Ok(Hand::start(setup)?)
 }
 
 impl HuPlay {
-    pub fn new(seed: u64) -> Result<Self, String> {
+    pub fn new(seed: u64) -> Result<Self, PlayError> {
         Self::with_budget(seed, Budget::default())
     }
 
-    pub fn with_budget(seed: u64, budget: Budget) -> Result<Self, String> {
+    pub fn with_budget(seed: u64, budget: Budget) -> Result<Self, PlayError> {
         Self::open(seed, budget, Source::Quick)
     }
 
     /// Play against the shared blueprint. While it is still training, hands use the
     /// per-round solves; the first hand dealt after it is ready uses it.
-    pub fn with_blueprint(seed: u64) -> Result<Self, String> {
+    pub fn with_blueprint(seed: u64) -> Result<Self, PlayError> {
         Self::open(seed, Budget::default(), Source::Shared)
     }
 
-    fn open(seed: u64, budget: Budget, source: Source) -> Result<Self, String> {
+    fn open(seed: u64, budget: Budget, source: Source) -> Result<Self, PlayError> {
         let ones = vec![1.0; combos().len()];
         let mut s = Self {
             seed,
@@ -145,7 +146,8 @@ impl HuPlay {
             _ => Judge::None,
         };
         let opp = if matches!(judge, Judge::None) { vec![] } else { self.range[self.bot].iter().map(|&x| x as f32).collect() };
-        let street = if matches!(act, Act::Draw(_)) { ["", "draw 3", "draw 2", "draw 1"][draws_left(self.hand.street())] } else { street_name(self.hand.street()) };
+        // A draw is named by the round it leads to.
+        let street = if matches!(act, Act::Draw(_)) { self.hand.street().next().unwrap_or(Street::Draw3) } else { self.hand.street() };
         self.taken.push(Taken { street, hole: self.hand.hole(self.human), dead: self.dead[self.human], act, judge, opp });
     }
 
@@ -156,9 +158,9 @@ impl HuPlay {
         }
     }
 
-    pub fn deal_next(&mut self) -> Result<(), String> {
+    pub fn deal_next(&mut self) -> Result<(), PlayError> {
         if !matches!(self.hand.phase(), Phase::Over | Phase::Showdown) {
-            return Err("finish this hand first".into());
+            return Err(PlayError::HandNotOver);
         }
         // Every hand starts with the stacks the blueprint was solved for.
         self.won += self.hand.stacks()[self.human] as i64 - START as i64;
@@ -178,12 +180,12 @@ impl HuPlay {
         self.advance()
     }
 
-    pub fn human_bet(&mut self, action: BetAction) -> Result<(), String> {
+    pub fn human_bet(&mut self, action: BetAction) -> Result<(), PlayError> {
         if self.hand.actor() != Some(self.human) || self.hand.phase() != Phase::Betting {
-            return Err("not your betting turn".into());
+            return Err(PlayError::NotYourBet);
         }
         if !self.hand.legal_bets().contains(&action) {
-            return Err(format!("{} is not legal now", action.word()));
+            return Err(RuleError::IllegalBet(action).into());
         }
         self.keep(Act::Bet(action));
         self.bet(action)?;
@@ -191,28 +193,28 @@ impl HuPlay {
     }
 
     /// Throw the named cards of the human's current hole cards. Empty stands pat.
-    pub fn human_discard(&mut self, discard: &str) -> Result<(), String> {
+    pub fn human_discard(&mut self, discard: &str) -> Result<(), PlayError> {
         let hole = self.hand.hole(self.human);
         let mut mask = 0u8;
         let chars: Vec<char> = discard.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
         if chars.len() % 2 != 0 {
-            return Err("discard cards come in rank-suit pairs".into());
+            return Err(PlayError::DiscardText);
         }
         for pair in chars.chunks(2) {
             let name: String = pair.iter().collect();
-            let card = theta_cards::cards::parse_card(&name).ok_or_else(|| format!("could not parse card {name}"))?;
-            let slot = hole.iter().position(|&c| c == card).ok_or_else(|| format!("{name} is not in your hand"))?;
+            let card = theta_cards::cards::parse_card(&name).ok_or_else(|| PlayError::NotACard(name.clone()))?;
+            let slot = hole.iter().position(|&c| c == card).ok_or_else(|| PlayError::NotHeld(name.clone()))?;
             if mask & (1 << slot) != 0 {
-                return Err(format!("{name} is named twice"));
+                return Err(PlayError::NamedTwice(name));
             }
             mask |= 1 << slot;
         }
         self.human_draw(mask)
     }
 
-    pub fn human_draw(&mut self, mask: u8) -> Result<(), String> {
+    pub fn human_draw(&mut self, mask: u8) -> Result<(), PlayError> {
         if self.hand.actor() != Some(self.human) || self.hand.phase() != Phase::Drawing {
-            return Err("not your draw turn".into());
+            return Err(PlayError::NotYourDraw);
         }
         if mask <= 15 {
             self.keep(Act::Draw(mask));
@@ -229,8 +231,8 @@ impl HuPlay {
         }
     }
 
-    fn bet(&mut self, action: BetAction) -> Result<(), String> {
-        let seat = self.hand.actor().ok_or("nobody to act")?;
+    fn bet(&mut self, action: BetAction) -> Result<(), PlayError> {
+        let seat = self.hand.actor().ok_or(PlayError::OutOfStep)?;
         self.hand.bet(action)?;
         self.log.push(format!("{}: {}.", self.who(seat), action.word()));
         if let (None, Some((b, n))) = (&self.solved, self.on_tree()) {
@@ -241,7 +243,7 @@ impl HuPlay {
         self.step_tree(Act::Bet(action));
         if let Some(s) = &mut self.solved {
             let node = s.game.follow(&s.line)?;
-            match s.game.action_index(node, action.word()) {
+            match s.game.action_index(node, action) {
                 Some(ai) if s.game.actor_at(node) == Some(seat) => {
                     s.line.push(ai);
                     let freq = s.freq(node, ai);
@@ -256,10 +258,10 @@ impl HuPlay {
         Ok(())
     }
 
-    fn draw(&mut self, mask: u8) -> Result<(), String> {
-        let seat = self.hand.actor().ok_or("nobody to act")?;
+    fn draw(&mut self, mask: u8) -> Result<(), PlayError> {
+        let seat = self.hand.actor().ok_or(PlayError::OutOfStep)?;
         let hole = self.hand.hole(seat);
-        let left = draws_left(self.hand.street());
+        let left = self.hand.street().draws_left();
         self.hand.draw(mask)?;
         for i in 0..4 {
             if mask & (1 << i) != 0 {
@@ -287,7 +289,7 @@ impl HuPlay {
         }
         let seed = self.rng.next();
         let table = DrawTable::get();
-        let left = draws_left(self.hand.street());
+        let left = self.hand.street().draws_left();
         let (hole, dead) = (self.hand.hole(seat), self.dead[seat]);
         if left > 1 {
             return choose_draw(table, hole, left as u8, dead, None, seed).best;
@@ -299,7 +301,7 @@ impl HuPlay {
         choose_draw(table, hole, 1, dead, Some(&Continuation { ev: &ev }), seed).best
     }
 
-    fn ensure_solved(&mut self) -> Result<(), String> {
+    fn ensure_solved(&mut self) -> Result<(), PlayError> {
         let street = self.hand.street();
         if self.solved.as_ref().is_some_and(|s| s.street == street) {
             return Ok(());
@@ -327,7 +329,7 @@ impl HuPlay {
                 let m = cl.mean(&self.range[p]);
                 ids.iter().enumerate().map(|(j, &i)| if j < cl.len() { m[j] * cl.size[j] as f64 } else { self.range[p][i] }).collect()
             });
-            let left = draws_left(street);
+            let left = street.draws_left();
             let leaf = (left > 0).then(|| DrawTable::get().leaf_on(left, &ids));
             let hands = Hands::new(ids.iter().map(|&i| combos()[i]).collect());
             let mut game = for_hand(&self.hand, hands, leaf, reach, Some(limit))?;
@@ -365,16 +367,16 @@ impl HuPlay {
         Ok(())
     }
 
-    fn bot_bet(&mut self) -> Result<BetAction, String> {
+    fn bot_bet(&mut self) -> Result<BetAction, PlayError> {
         let legal = self.hand.legal_bets();
-        let s = self.solved.as_ref().ok_or("no solve")?;
+        let s = self.solved.as_ref().ok_or(PlayError::OutOfStep)?;
         let node = s.game.follow(&s.line)?;
         if s.game.actor_at(node) != Some(self.bot) {
-            return Err("solver tree and table disagree on who acts".into());
+            return Err(PlayError::OutOfStep);
         }
         let strat = s.game.strategy_for(node, self.hand.hole(self.bot))?;
         let options: Vec<(BetAction, f64)> =
-            strat.iter().filter_map(|(a, p)| BetAction::parse(a).filter(|b| legal.contains(b)).map(|b| (b, *p))).collect();
+            strat.into_iter().filter(|(a, _)| legal.contains(a)).collect();
         let total: f64 = options.iter().map(|o| o.1).sum();
         if total <= 0.0 {
             return Ok(legal[0]);
@@ -389,7 +391,7 @@ impl HuPlay {
         Ok(options[options.len() - 1].0)
     }
 
-    fn advance(&mut self) -> Result<(), String> {
+    fn advance(&mut self) -> Result<(), PlayError> {
         self.hint = None;
         loop {
             match self.hand.phase() {
@@ -431,9 +433,9 @@ impl HuPlay {
     }
 
     /// Review of the human's decisions in the hand just finished.
-    pub fn review(&mut self) -> Result<Vec<Reviewed>, String> {
+    pub fn review(&mut self) -> Result<Vec<Reviewed>, PlayError> {
         if !matches!(self.hand.phase(), Phase::Over | Phase::Showdown) {
-            return Err("finish this hand first".into());
+            return Err(PlayError::HandNotOver);
         }
         if let Some(r) = &self.reviewed {
             return Ok(r.clone());
@@ -476,7 +478,7 @@ impl HuPlay {
     }
 
     fn draws_done(&self, seat: usize) -> usize {
-        let before = 3 - draws_left(self.hand.street());
+        let before = 3 - self.hand.street().draws_left();
         before + usize::from(self.hand.phase() == Phase::Drawing && self.hand.has_acted(seat))
     }
 
@@ -488,8 +490,8 @@ impl HuPlay {
         let counts = |s| [self.hand.draw_count(s, 0), self.hand.draw_count(s, 1), self.hand.draw_count(s, 2)];
         PlayView {
             hand_no: self.hand_no,
-            street: street_name(self.hand.street()),
-            phase: phase_name(phase),
+            street: self.hand.street(),
+            phase,
             pot: if over { 0 } else { self.hand.pot() },
             stacks: [self.hand.stacks()[0], self.hand.stacks()[1]],
             button: self.hand.button(),
@@ -497,7 +499,7 @@ impl HuPlay {
             actor,
             hero: cards_view(hole),
             bot: (phase == Phase::Showdown).then(|| cards_view(self.hand.hole(self.bot))),
-            legal: self.hand.legal_bets().into_iter().map(BetAction::word).collect(),
+            legal: self.hand.legal_bets(),
             drawing: phase == Phase::Drawing && actor == Some(self.human),
             draw_hint: self.hint.map(|m| if m == 0 { "stand pat".into() } else { format!("throw {}", discard_text(hole, m)) }),
             your_turn: actor == Some(self.human),
@@ -507,9 +509,8 @@ impl HuPlay {
             last_exploitability: self.last_expl,
             last_pot: self.last_pot,
             draws_done: [self.draws_done(0), self.draws_done(1)],
-            bunching: "none",
             cap: self.hand.cap_on(),
-            bot_kind: if self.blue.is_some() { "blueprint" } else { "quick" },
+            bot_kind: if self.blue.is_some() { BotKind::Blueprint } else { BotKind::Quick },
             bot_status: self.bot_status(),
         }
     }

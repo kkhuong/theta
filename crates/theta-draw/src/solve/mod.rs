@@ -7,6 +7,7 @@
 //! - [`blueprint`]: a finished strategy, saved and read.
 
 pub mod blueprint;
+mod error;
 pub mod last_round;
 pub mod multiway;
 pub mod pairs;
@@ -15,3 +16,5 @@ pub(crate) mod ranges;
 mod referee;
 pub mod showdown;
 pub mod tree;
+
+pub use error::SolveError;

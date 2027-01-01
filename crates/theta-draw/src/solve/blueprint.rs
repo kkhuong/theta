@@ -3,6 +3,7 @@
 //! Seat 0 of a blueprint is the button. Decisions are found by their [`Shape`], so a table
 //! with other stacks still matches while the chips in play and the actions are the same.
 
+use super::error::SolveError;
 use super::pairs::{Deal, Here, Key, Map, Menu, Recall, Sampler, SamplerSpec};
 use super::tree::{Act, Node};
 use crate::hands::draw_value::{DrawTable, Rng, advance_with, fallback_mask, unsort, OFF_POLICY};
@@ -10,8 +11,64 @@ use super::tree::Shape;
 use crate::hands::{combo_index, combos};
 use crate::rules::{BetAction, Hand};
 use theta_cards::cards::Card;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+/// Why a blueprint is not trained, saved or read.
+#[derive(Clone, Debug)]
+pub enum BlueprintError {
+    Solve(SolveError),
+    /// Settings that no blueprint can be kept of.
+    Unsuited,
+    NotOne,
+    EndsEarly,
+    Damaged,
+    OtherGame,
+    Misfit,
+    File(Arc<std::io::Error>),
+    /// The training panicked.
+    Fault,
+}
+
+impl BlueprintError {
+    fn file(e: std::io::Error) -> Self {
+        Self::File(Arc::new(e))
+    }
+}
+
+impl fmt::Display for BlueprintError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use BlueprintError::*;
+        match self {
+            Solve(e) => e.fmt(f),
+            Unsuited => f.write_str("a blueprint needs the full deck, groups of hands, merged lines and the two-choice menu"),
+            NotOne => f.write_str("not a Badugi blueprint"),
+            EndsEarly => f.write_str("the blueprint file ends early"),
+            Damaged => f.write_str("the blueprint file is damaged"),
+            OtherGame => f.write_str("the blueprint was made for another game"),
+            Misfit => f.write_str("a row of the blueprint does not fit the tree"),
+            File(e) => write!(f, "the blueprint file: {e}"),
+            Fault => f.write_str("training stopped on a fault"),
+        }
+    }
+}
+
+impl std::error::Error for BlueprintError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            BlueprintError::Solve(e) => Some(e),
+            BlueprintError::File(e) => Some(&**e),
+            _ => None,
+        }
+    }
+}
+
+impl From<SolveError> for BlueprintError {
+    fn from(e: SolveError) -> Self {
+        Self::Solve(e)
+    }
+}
 
 const MAGIC: &[u8; 8] = b"THBDG001";
 /// Bumped when training changes in a way the fingerprint does not see.
@@ -46,32 +103,32 @@ fn checksum(bytes: &[u8]) -> u64 {
 
 struct Reader<'a>(&'a [u8]);
 impl Reader<'_> {
-    fn take<const N: usize>(&mut self) -> Result<[u8; N], String> {
+    fn take<const N: usize>(&mut self) -> Result<[u8; N], BlueprintError> {
         if self.0.len() < N {
-            return Err("blueprint file is cut short".into());
+            return Err(BlueprintError::EndsEarly);
         }
         let (a, b) = self.0.split_at(N);
         self.0 = b;
         Ok(a.try_into().unwrap())
     }
-    fn u64(&mut self) -> Result<u64, String> {
+    fn u64(&mut self) -> Result<u64, BlueprintError> {
         self.take().map(u64::from_le_bytes)
     }
-    fn u32(&mut self) -> Result<u32, String> {
+    fn u32(&mut self) -> Result<u32, BlueprintError> {
         self.take().map(u32::from_le_bytes)
     }
 }
 
 impl Blueprint {
-    fn check(spec: &SamplerSpec) -> Result<(), String> {
+    fn check(spec: &SamplerSpec) -> Result<(), BlueprintError> {
         if spec.menu != Menu::Two || spec.cuts.buckets == 0 || !spec.cuts.share_lines || spec.deck.len() != 52 || spec.recall != Recall::Current {
-            return Err("a blueprint needs the full deck, buckets, merged lines and the two-choice menu".into());
+            return Err(BlueprintError::Unsuited);
         }
         Ok(())
     }
 
     /// Train a blueprint. `progress` hears the iterations done so far.
-    pub fn train(spec: SamplerSpec, iters: u64, threads: usize, mut progress: impl FnMut(u64)) -> Result<Self, String> {
+    pub fn train(spec: SamplerSpec, iters: u64, threads: usize, mut progress: impl FnMut(u64)) -> Result<Self, BlueprintError> {
         Self::check(&spec)?;
         let mut s = Sampler::new(spec)?;
         let batch = BATCH.min((iters / 20).max(1));
@@ -83,7 +140,7 @@ impl Blueprint {
     }
 
     /// Measure and keep a lower bound on exploitability.
-    pub fn measure(&mut self, iters: u64, deals: usize, threads: usize) -> Result<(f64, f64), String> {
+    pub fn measure(&mut self, iters: u64, deals: usize, threads: usize) -> Result<(f64, f64), BlueprintError> {
         let g = self.s.response_gain(iters, BATCH.min((iters / 20).max(1)), deals, threads, 5)?;
         self.gain = Some(g);
         Ok(g)
@@ -152,21 +209,21 @@ impl Blueprint {
     }
 
     /// Read a blueprint of `spec`. A file from another game, tree or bucketing is refused.
-    pub fn from_bytes(spec: SamplerSpec, bytes: &[u8]) -> Result<Self, String> {
+    pub fn from_bytes(spec: SamplerSpec, bytes: &[u8]) -> Result<Self, BlueprintError> {
         Self::check(&spec)?;
         if bytes.len() < 64 || &bytes[..8] != MAGIC {
-            return Err("not a Badugi blueprint".into());
+            return Err(BlueprintError::NotOne);
         }
         let (body, tail) = bytes.split_at(bytes.len() - 8);
         let sum = checksum(body);
 if sum.to_le_bytes() != tail {
-            return Err("blueprint file is damaged".into());
+            return Err(BlueprintError::Damaged);
         }
         let mut r = Reader(&body[8..]);
         let mut s = Sampler::new(spec)?;
         s.g.tree.grow_all()?;
         if r.u64()? != Self::fingerprint(&s) {
-            return Err("blueprint was made for another game".into());
+            return Err(BlueprintError::OtherGame);
         }
         s.iters = r.u64()?;
         s.rng = Rng::new(r.u64()?);
@@ -180,7 +237,7 @@ if sum.to_le_bytes() != tail {
                 _ => false,
             };
             if !fits {
-                return Err("blueprint row does not fit the tree".into());
+                return Err(BlueprintError::Misfit);
             }
             for x in s.t.row((node, hk, 0), n) {
                 *x = f32::from_le_bytes(r.take()?);
@@ -189,11 +246,11 @@ if sum.to_le_bytes() != tail {
         Ok(Self { s, gain: (!g.is_nan()).then_some((g, e)) })
     }
 
-    pub fn save(&self, path: &Path) -> Result<(), String> {
+    pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
         if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(d).map_err(BlueprintError::file)?;
         }
-        theta_runtime::files::write_whole(path, self.to_bytes()).map_err(|e| e.to_string())
+        theta_runtime::files::write_whole(path, self.to_bytes()).map_err(BlueprintError::file)
     }
 
     /// The blueprint decision that matches the table, if there is one with the same actions.
@@ -359,7 +416,7 @@ pub enum Shared {
     Missing,
     Training { done: u64, of: u64 },
     Ready(Arc<Blueprint>),
-    Failed(String),
+    Failed(BlueprintError),
 }
 
 static SHARED: Mutex<Shared> = Mutex::new(Shared::Missing);
@@ -391,7 +448,7 @@ pub fn shared(stack: u32) -> Shared {
                         Ok(b)
                     };
                     // A fault here would otherwise show "training" for ever.
-                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or_else(|_| Err("training stopped on a fault".to_string()));
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(train)).unwrap_or_else(|_| Err(BlueprintError::Fault));
                     match made {
                         Ok(b) => {
                             if let Some(f) = &file {
@@ -436,13 +493,13 @@ pub(super) mod tests {
         assert_eq!(c.to_bytes(), bytes);
         let mut other = spec.clone();
         other.cuts.buckets = 21;
-        assert!(Blueprint::from_bytes(other, &bytes).err().unwrap().contains("another game"));
+        assert!(matches!(Blueprint::from_bytes(other, &bytes), Err(BlueprintError::OtherGame)));
         let mut unsplit = spec.clone();
         unsplit.cuts.split = false;
-        assert!(Blueprint::from_bytes(unsplit, &bytes).err().unwrap().contains("another game"));
+        assert!(matches!(Blueprint::from_bytes(unsplit, &bytes), Err(BlueprintError::OtherGame)));
         let mut bad = bytes.clone();
         bad[200] ^= 1;
-        assert!(Blueprint::from_bytes(spec, &bad).err().unwrap().contains("damaged"));
+        assert!(matches!(Blueprint::from_bytes(spec, &bad), Err(BlueprintError::Damaged)));
     }
 
     #[test]
@@ -563,7 +620,7 @@ pub(super) mod tests {
                 g.load_strategy(|line, _| {
                     let mut at = node;
                     for &a in line {
-                        at = b.next(at, Act::Bet(a)).ok_or("line")?;
+                        at = b.next(at, Act::Bet(a)).ok_or(SolveError::NoSuchLine)?;
                     }
                     Ok(b.bets(at).iter().map(|&a| {
                         let f = b.bet_freq(at, a).unwrap();

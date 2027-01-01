@@ -1,3 +1,4 @@
+use super::super::review::{JudgedBy, Verdict};
 use super::*;
 use theta_draw::solve::pairs::SamplerSpec;
 
@@ -26,11 +27,11 @@ fn a_review_judges_by_value() {
     let taken = |act, dead, opp: Vec<f32>| {
         let ones = vec![1.0; combos().len()];
         let g = for_hand(&hand, Hands::all(), None, [ones.clone(), ones], Some(4)).unwrap();
-        Taken { street: "draw 3", hole, dead, act: Act::Bet(act), judge: Judge::Round(Arc::new(g), vec![]), opp }
+        Taken { street: Street::Draw3, hole, dead, act: Act::Bet(act), judge: Judge::Round(Arc::new(g), vec![]), opp }
     };
     let fold = review_one(&taken(BetAction::Fold, 0, vec![1.0; combos().len()]), 1, 1);
     assert!(fold.options[0].1 > 0.1, "{fold:?}");
-    assert_eq!(fold.verdict, "mistake");
+    assert_eq!(fold.verdict, Verdict::Mistake);
     assert!(fold.loss.unwrap() > 15.0);
     // The only hand that ties is ruled out by a thrown card, so a call wins the whole pot.
     let mut opp = vec![0f32; combos().len()];
@@ -57,7 +58,7 @@ fn blueprint_bot_plays_its_strategy_from_both_seats() {
         if hand > 0 {
             g.deal_next().unwrap();
         }
-        assert_eq!(g.view().bot_kind, "blueprint");
+        assert_eq!(g.view().bot_kind, BotKind::Blueprint);
         let mut k = 0;
         while g.view().your_turn {
             let v = g.view();
@@ -74,9 +75,9 @@ fn blueprint_bot_plays_its_strategy_from_both_seats() {
         }
         let r = g.review().unwrap();
         assert_eq!(r.len(), k);
-        assert_eq!(r[0].source, "blueprint");
+        assert_eq!(r[0].source, JudgedBy::Blueprint);
         for x in &r {
-            if x.source != "none" {
+            if x.source != JudgedBy::Nothing {
                 assert!(x.loss.unwrap() >= 0.0, "{x:?}");
                 assert!((x.options.iter().map(|o| o.1).sum::<f64>() - 1.0).abs() < 1e-4);
             }
@@ -111,8 +112,8 @@ fn leaving_the_blueprint_tree_falls_back() {
     assert!(g.view().bot_status.contains("outside its tree"));
     finish(&mut g);
     let r = g.review().unwrap();
-    assert_eq!(r[1].verdict, "outside the solver's choices");
-    assert_eq!(r[2].source, "check-down");
+    assert_eq!(r[1].verdict, Verdict::OutsideChoices);
+    assert_eq!(r[2].source, JudgedBy::CheckDown);
 }
 
 #[test]
@@ -137,7 +138,7 @@ fn review_marks_a_folded_monster() {
     g.human_bet(BetAction::Fold).unwrap();
     let r = g.review().unwrap();
     assert_eq!(r[0].options[0].2, -5.0);
-    assert_eq!(r[0].verdict, "mistake");
+    assert_eq!(r[0].verdict, Verdict::Mistake);
 }
 
 fn passive(g: &mut HuPlay) {
@@ -146,14 +147,14 @@ fn passive(g: &mut HuPlay) {
         let m = g.hint.unwrap();
         g.human_draw(m).unwrap();
     } else {
-        g.human_bet(if v.legal.contains(&"check") { BetAction::Check } else { BetAction::Call }).unwrap();
+        g.human_bet(if v.legal.contains(&BetAction::Check) { BetAction::Check } else { BetAction::Call }).unwrap();
     }
 }
 
 fn finish(g: &mut HuPlay) {
     for _ in 0..100 {
         let v = g.view();
-        if v.phase == "showdown" || v.phase == "over" {
+        if v.phase == Phase::Showdown || v.phase == Phase::Over {
             return;
         }
         assert!(v.your_turn);
@@ -187,19 +188,19 @@ fn the_human_keeps_the_seat_and_every_hand_starts_alike() {
 fn bot_answers_the_action_taken() {
     let mut g = HuPlay::with_budget(2, QUICK).unwrap();
     let s = g.solved.as_ref().unwrap();
-    assert_eq!(s.game.action_names(s.game.root()), ["fold", "call", "raise"]);
+    assert_eq!(s.game.actions(s.game.root()), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
     g.bet(BetAction::Raise).unwrap();
     let s = g.solved.as_ref().unwrap();
     let node = s.game.follow(&s.line).unwrap();
     assert_eq!(s.game.actor_at(node), Some(1));
-    assert_eq!(s.game.action_names(node), ["fold", "call", "raise"]);
+    assert_eq!(s.game.actions(node), [BetAction::Fold, BetAction::Call, BetAction::Raise]);
 }
 
 #[test]
 fn whole_hands_play_out_and_raises_past_the_tree_are_answered() {
     let mut g = HuPlay::with_budget(3, QUICK).unwrap();
     for _ in 0..6 {
-        if g.view().legal.contains(&"raise") {
+        if g.view().legal.contains(&BetAction::Raise) {
             g.human_bet(BetAction::Raise).unwrap();
         }
     }

@@ -3,6 +3,7 @@
 //! Current-draw discards stay out unless nothing else is left. The last stub card is used if it can finish every remaining
 //! draw of the round; otherwise it is shuffled with the muck and earlier discards.
 
+use super::RuleError;
 use theta_cards::cards::Card;
 
 #[derive(Clone, Debug)]
@@ -65,14 +66,14 @@ impl Deck {
 
     /// Burn one card. Burns stay out of the reshuffle. `still_needed` counts this burn and
     /// every replacement still to come this round.
-    pub fn burn(&mut self, still_needed: usize) -> Result<Card, String> {
+    pub fn burn(&mut self, still_needed: usize) -> Result<Card, RuleError> {
         let c = self.take(still_needed)?;
         self.burns.push(c);
         Ok(c)
     }
 
     /// Deal one card. `still_needed` is how many cards this draw round still needs, including this one.
-    pub fn take(&mut self, still_needed: usize) -> Result<Card, String> {
+    pub fn take(&mut self, still_needed: usize) -> Result<Card, RuleError> {
         if self.stub.len() > 1 {
             return Ok(self.stub.pop().unwrap());
         }
@@ -80,7 +81,7 @@ impl Deck {
             return Ok(self.stub.pop().unwrap());
         }
         self.reshuffle()?;
-        self.stub.pop().ok_or_else(|| "no card left to draw".into())
+        self.stub.pop().ok_or(RuleError::DeckEmpty)
     }
 
     /// Folded cards go to the muck.
@@ -98,7 +99,7 @@ impl Deck {
         self.earlier.append(&mut self.current);
     }
 
-    fn reshuffle(&mut self) -> Result<(), String> {
+    fn reshuffle(&mut self) -> Result<(), RuleError> {
         let mut pile = Vec::new();
         pile.append(&mut self.stub);
         pile.append(&mut self.muck);
@@ -109,7 +110,7 @@ impl Deck {
             pile.append(&mut self.current);
         }
         if pile.is_empty() {
-            return Err("reshuffle found no cards".into());
+            return Err(RuleError::DeckEmpty);
         }
         // Mix with a fresh stream so the same seed stays repeatable.
         self.rng_seed = self.rng.next();

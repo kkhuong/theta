@@ -5,6 +5,7 @@
 //! player 1 is the one who acts first after the draw, and half the folded players' chips
 //! are taken off, so the two players' payoffs still sum to zero.
 
+use super::error::SolveError;
 use crate::rules::{BetAction, Hand, Phase, Street};
 
 /// One action. In a public line a draw holds the number of cards drawn; in a decision it
@@ -38,14 +39,14 @@ pub struct Shape {
 }
 
 /// The table seats of players 0 and 1. Heads-up these are seats 0 and 1.
-pub fn seats(h: &Hand) -> Result<[usize; 2], String> {
+pub fn seats(h: &Hand) -> Result<[usize; 2], SolveError> {
     if h.n() == 2 {
         return Ok([0, 1]);
     }
     let live: Vec<usize> = (1..=h.n()).map(|k| (h.button() + k) % h.n()).filter(|&s| !h.folded(s)).collect();
     match live[..] {
         [oop, ip] => Ok([ip, oop]),
-        _ => Err(format!("the solver needs two players left in the hand, not {}", live.len())),
+        _ => Err(SolveError::PlayersLeft { found: live.len(), want: 2 }),
     }
 }
 
@@ -113,8 +114,8 @@ fn passive(h: &mut Hand) {
 }
 
 /// Play `h` passively up to the betting round that has `draws` draws after it.
-pub fn skip_to(h: &mut Hand, draws: u8) -> Result<(), String> {
-    let target = *[Street::Draw3, Street::Draw2, Street::Draw1, Street::PreDraw].get(draws as usize).ok_or("0 to 3 draws")?;
+pub fn skip_to(h: &mut Hand, draws: u8) -> Result<(), SolveError> {
+    let target = *[Street::Draw3, Street::Draw2, Street::Draw1, Street::PreDraw].get(draws as usize).ok_or(SolveError::Draws(draws))?;
     while h.street() != target {
         if h.phase() == Phase::Betting {
             passive(h);
@@ -133,10 +134,10 @@ pub fn draw_masks(max: u8) -> Vec<u8> {
 }
 
 impl Tree {
-    pub fn new(h: Hand, max_draw: u8, max_bets: u8) -> Result<Self, String> {
+    pub fn new(h: Hand, max_draw: u8, max_bets: u8) -> Result<Self, SolveError> {
         let seats = seats(&h)?;
         if h.actor().is_none() {
-            return Err("no decisions in this game".into());
+            return Err(SolveError::NoDecision);
         }
         let dead = dead_money(&h) as f64;
         let mut t = Tree { nodes: vec![], shapes: vec![], hands: vec![], merged: None, max_draw, max_bets, seats, dead };
@@ -145,7 +146,7 @@ impl Tree {
     }
 
     /// Grow every line. Refused past two million nodes.
-    pub fn grow_all(&mut self) -> Result<(), String> {
+    pub fn grow_all(&mut self) -> Result<(), SolveError> {
         let mut n = 0;
         while n < self.nodes.len() {
             if let Node::Decide { children, .. } = &self.nodes[n] {
@@ -155,7 +156,7 @@ impl Tree {
                 self.hands[n] = None;
             }
             if self.nodes.len() > 2_000_000 {
-                return Err("the public tree is too large; merge lines or limit bets".into());
+                return Err(SolveError::TreeTooLarge);
             }
             n += 1;
         }
@@ -312,7 +313,7 @@ mod tests {
         let mut s = Setup::six_max(1);
         s.stacks = vec![45; 6];
         let mut h = Hand::start(s).unwrap();
-        assert!(Tree::new(h.clone(), 1, 3).err().unwrap().contains("not 6"));
+        assert!(matches!(Tree::new(h.clone(), 1, 3), Err(SolveError::PlayersLeft { found: 6, want: 2 })));
         h.bet(BetAction::Raise).unwrap();
         while seats(&h).is_err() {
             h.bet(BetAction::Fold).unwrap();

@@ -1,7 +1,9 @@
 //! One Badugi hand: blinds, limit betting, draws, showdown, side pots.
 
 use super::deck::Deck;
+use super::RuleError;
 use crate::{MAX_PLAYERS, MIN_PLAYERS};
+use std::fmt;
 use theta_cards::badugi::evaluate;
 use theta_cards::cards::Card;
 
@@ -23,13 +25,58 @@ impl Street {
             Street::Draw3 => 3,
         }
     }
-    fn next(self) -> Option<Street> {
+    pub fn next(self) -> Option<Street> {
         match self {
             Street::PreDraw => Some(Street::Draw1),
             Street::Draw1 => Some(Street::Draw2),
             Street::Draw2 => Some(Street::Draw3),
             Street::Draw3 => None,
         }
+    }
+}
+
+impl Street {
+    /// Draws still to come.
+    pub fn draws_left(self) -> usize {
+        3 - self.index()
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Street::PreDraw => "pre-draw",
+            Street::Draw1 => "draw 1",
+            Street::Draw2 => "draw 2",
+            Street::Draw3 => "draw 3",
+        }
+    }
+}
+
+impl Phase {
+    pub fn word(self) -> &'static str {
+        match self {
+            Phase::Betting => "betting",
+            Phase::Drawing => "drawing",
+            Phase::Showdown => "showdown",
+            Phase::Over => "over",
+        }
+    }
+}
+
+impl fmt::Display for Street {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
+    }
+}
+
+impl fmt::Display for Phase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
+    }
+}
+
+impl fmt::Display for BetAction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
     }
 }
 
@@ -70,15 +117,55 @@ impl BetAction {
     }
 }
 
+/// The chips of a fixed-limit game. One number sets them all: the big blind is a small bet, the small blind half of it,
+/// and the bets of the last two rounds are twice as large.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Stakes {
+    small_bet: u32,
+}
+
+impl Stakes {
+    /// Limit 10/20, blinds 5/10.
+    pub const TEN_TWENTY: Stakes = Stakes { small_bet: 10 };
+
+    pub fn new(small_bet: u32) -> Result<Stakes, RuleError> {
+        if small_bet == 0 || small_bet % 2 != 0 {
+            return Err(RuleError::OddStakes(small_bet));
+        }
+        Ok(Stakes { small_bet })
+    }
+
+    pub fn small_blind(self) -> u32 {
+        self.small_bet / 2
+    }
+
+    pub fn big_blind(self) -> u32 {
+        self.small_bet
+    }
+
+    pub fn small_bet(self) -> u32 {
+        self.small_bet
+    }
+
+    pub fn big_bet(self) -> u32 {
+        2 * self.small_bet
+    }
+
+    /// The bet of a round.
+    pub fn bet(self, street: Street) -> u32 {
+        match street {
+            Street::PreDraw | Street::Draw1 => self.small_bet(),
+            Street::Draw2 | Street::Draw3 => self.big_bet(),
+        }
+    }
+}
+
 /// How to start a hand.
 #[derive(Clone, Debug)]
 pub struct Setup {
     pub stacks: Vec<u32>,
     pub button: usize,
-    pub small_blind: u32,
-    pub big_blind: u32,
-    pub small_bet: u32,
-    pub big_bet: u32,
+    pub stakes: Stakes,
     /// Players still in the tournament, including those not in this hand. Cap uses this.
     pub players_left_in_event: usize,
     pub seed: u64,
@@ -90,10 +177,7 @@ impl Setup {
         Self {
             stacks: vec![1000, 1000],
             button: 0,
-            small_blind: 5,
-            big_blind: 10,
-            small_bet: 10,
-            big_bet: 20,
+            stakes: Stakes::TEN_TWENTY,
             players_left_in_event: 2,
             seed,
         }
@@ -104,10 +188,7 @@ impl Setup {
         Self {
             stacks: vec![1000; 6],
             button: 0,
-            small_blind: 5,
-            big_blind: 10,
-            small_bet: 10,
-            big_bet: 20,
+            stakes: Stakes::TEN_TWENTY,
             players_left_in_event: 6,
             seed,
         }
@@ -135,8 +216,7 @@ pub struct Hand {
     raises: u8,
     /// The bet of this round in whole bets. An all-in of less than half a bet does not move it.
     full_to: u32,
-    small_bet: u32,
-    big_bet: u32,
+    stakes: Stakes,
     cap: bool,
     deck: Deck,
     draw_counts: Vec<[u8; 3]>,
@@ -147,28 +227,16 @@ pub struct Hand {
 
 impl Hand {
     /// Deal and post blinds.
-    pub fn start(setup: Setup) -> Result<Self, String> {
+    pub fn start(setup: Setup) -> Result<Self, RuleError> {
         let n = setup.stacks.len();
         if !(MIN_PLAYERS..=MAX_PLAYERS).contains(&n) {
-            return Err(format!("Badugi takes 2 to 8 players, not {n}"));
+            return Err(RuleError::Players(n));
         }
         if setup.button >= n {
-            return Err("button is not a seat".into());
-        }
-        if setup.big_blind == 0 || setup.big_blind % 2 != 0 {
-            return Err("big blind must be even so the small blind is half".into());
-        }
-        if setup.small_blind != setup.big_blind / 2 {
-            return Err("small blind must be half the big blind".into());
-        }
-        if setup.small_bet != setup.big_blind {
-            return Err("big blind must equal the small bet".into());
-        }
-        if setup.big_bet != setup.small_bet * 2 {
-            return Err("big bet must be twice the small bet".into());
+            return Err(RuleError::NoSuchButton(setup.button));
         }
         if setup.players_left_in_event < n {
-            return Err("players left in the event cannot be fewer than this hand".into());
+            return Err(RuleError::EventTooSmall { left: setup.players_left_in_event, seated: n });
         }
         let (sb, bb) = if n == 2 { (setup.button, (setup.button + 1) % n) } else { ((setup.button + 1) % n, (setup.button + 2) % n) };
         let mut hand = Hand {
@@ -186,19 +254,18 @@ impl Hand {
             street: Street::PreDraw,
             phase: Phase::Betting,
             to_act: 0,
-            bet_to: setup.big_blind,
+            bet_to: setup.stakes.big_blind(),
             raises: 1,
-            full_to: setup.big_blind,
-            small_bet: setup.small_bet,
-            big_bet: setup.big_bet,
+            full_to: setup.stakes.big_blind(),
+            stakes: setup.stakes,
             cap: setup.players_left_in_event > 2,
             deck: Deck::shuffled(setup.seed),
             draw_counts: vec![[0; 3]; n],
             pending: vec![None; n],
             winners: vec![0; n],
         };
-        hand.post(sb, setup.small_blind)?;
-        hand.post(bb, setup.big_blind)?;
+        hand.post(sb, setup.stakes.small_blind())?;
+        hand.post(bb, setup.stakes.big_blind())?;
         deal_fixed(&mut hand)?;
         hand.to_act = hand.first_to_act();
         if hand.live_count() < 2 {
@@ -211,10 +278,10 @@ impl Hand {
         Ok(hand)
     }
 
-    fn post(&mut self, seat: usize, amount: u32) -> Result<(), String> {
+    fn post(&mut self, seat: usize, amount: u32) -> Result<(), RuleError> {
         let put = amount.min(self.stacks[seat]);
         if put == 0 {
-            return Err(format!("seat {seat} has no chips to post"));
+            return Err(RuleError::NothingToPost { seat });
         }
         self.stacks[seat] -= put;
         self.contrib[seat] += put;
@@ -226,11 +293,7 @@ impl Hand {
     }
 
     fn bet_size(&self) -> u32 {
-        if self.street.index() < 2 {
-            self.small_bet
-        } else {
-            self.big_bet
-        }
+        self.stakes.bet(self.street)
     }
 
     fn live(&self, seat: usize) -> bool {
@@ -350,11 +413,8 @@ impl Hand {
     pub fn contrib(&self, seat: usize) -> u32 {
         self.contrib[seat]
     }
-    pub fn big_bet(&self) -> u32 {
-        self.big_bet
-    }
-    pub fn small_bet(&self) -> u32 {
-        self.small_bet
+    pub fn stakes(&self) -> Stakes {
+        self.stakes
     }
 
     /// Legal betting actions for the actor.
@@ -406,12 +466,12 @@ impl Hand {
     }
 
     /// Apply a betting action.
-    pub fn bet(&mut self, action: BetAction) -> Result<(), String> {
+    pub fn bet(&mut self, action: BetAction) -> Result<(), RuleError> {
         if self.phase != Phase::Betting {
-            return Err("not a betting turn".into());
+            return Err(RuleError::NotBetting);
         }
         if !self.legal_bets().contains(&action) {
-            return Err(format!("{action:?} is not legal"));
+            return Err(RuleError::IllegalBet(action));
         }
         let s = self.to_act;
         match action {
@@ -473,7 +533,7 @@ impl Hand {
         actors.iter().all(|&s| self.acted[s] && self.street_put[s] == self.bet_to)
     }
 
-    fn advance_betting(&mut self) -> Result<(), String> {
+    fn advance_betting(&mut self) -> Result<(), RuleError> {
         if self.live_count() < 2 {
             self.finish_uncontested();
             return Ok(());
@@ -492,7 +552,7 @@ impl Hand {
         self.close_street()
     }
 
-    fn close_street(&mut self) -> Result<(), String> {
+    fn close_street(&mut self) -> Result<(), RuleError> {
         if self.street == Street::Draw3 || self.live_count() < 2 {
             self.showdown();
             return Ok(());
@@ -524,7 +584,7 @@ impl Hand {
         self.button
     }
 
-    fn finish_draws_for_all_in(&mut self) -> Result<(), String> {
+    fn finish_draws_for_all_in(&mut self) -> Result<(), RuleError> {
         // Live players still draw even when all-in; they choose pat if we auto-pat? They must still choose.
         // If no one can act betting, drawing still happens. If to_act cannot draw, find next.
         if self.phase != Phase::Drawing {
@@ -538,12 +598,12 @@ impl Hand {
 
     /// Discard cards by mask: bit i throws hole card i. 0 stands pat.
     /// Replacements wait until every live player has discarded or stood pat.
-    pub fn draw(&mut self, mask: u8) -> Result<(), String> {
+    pub fn draw(&mut self, mask: u8) -> Result<(), RuleError> {
         if self.phase != Phase::Drawing {
-            return Err("not a draw turn".into());
+            return Err(RuleError::NotDrawing);
         }
         if mask > 15 {
-            return Err("draw mask is 0 to 15".into());
+            return Err(RuleError::DiscardMask(mask));
         }
         let s = self.to_act;
         let mut count = 0u8;
@@ -557,7 +617,7 @@ impl Hand {
             Street::PreDraw => 0,
             Street::Draw1 => 1,
             Street::Draw2 => 2,
-            Street::Draw3 => return Err("no draw after the last betting round".into()),
+            Street::Draw3 => return Err(RuleError::NoDrawLeft),
         };
         self.draw_counts[s][di] = count;
         self.pending[s] = Some(mask);
@@ -566,7 +626,7 @@ impl Hand {
     }
 
     /// Burn one card, then deal replacements in draw order. A pat round still burns.
-    fn deliver_draws(&mut self) -> Result<(), String> {
+    fn deliver_draws(&mut self) -> Result<(), RuleError> {
         let mut order = Vec::new();
         let mut s = self.first_drawer();
         for _ in 0..self.n {
@@ -590,7 +650,7 @@ impl Hand {
         Ok(())
     }
 
-    fn advance_draw(&mut self) -> Result<(), String> {
+    fn advance_draw(&mut self) -> Result<(), RuleError> {
         let mut s = self.next_from(self.to_act);
         for _ in 0..self.n {
             if self.can_draw(s) && !self.acted[s] {
@@ -601,7 +661,7 @@ impl Hand {
         }
         self.deliver_draws()?;
         self.deck.end_draw_round();
-        let next = self.street.next().ok_or("no street after last draw")?;
+        let next = self.street.next().ok_or(RuleError::NoDrawLeft)?;
         self.street = next;
         self.phase = Phase::Betting;
         self.street_put = vec![0; self.n];
@@ -690,7 +750,7 @@ pub(crate) fn side_pots(contrib: &[u32], folded: &[bool]) -> Vec<(u32, Vec<usize
 }
 
 /// Deal one card at a time, four orbits, starting at the small blind.
-fn deal_fixed(hand: &mut Hand) -> Result<(), String> {
+fn deal_fixed(hand: &mut Hand) -> Result<(), RuleError> {
     hand.hole = vec![[255; 4]; hand.n];
     for orbit in 0..4 {
         let mut seat = hand.sb;
@@ -865,7 +925,7 @@ mod tests {
         let mut s = Setup::six_max(1);
         s.stacks = vec![1000; 9];
         s.players_left_in_event = 9;
-        assert!(Hand::start(s).unwrap_err().contains("2 to 8"));
+        assert_eq!(Hand::start(s).unwrap_err(), RuleError::Players(9));
     }
 
     #[test]
