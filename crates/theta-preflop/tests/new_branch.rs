@@ -1,4 +1,4 @@
-//! A new branch and its parent decision (README "HRC bugs fixed"): HRC's "Add or Replace
+//! A new branch and its parent decision (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC's "Add or Replace
 //! Action" starts the decision over (regrets, strategy sums and locks dropped); the port keeps
 //! what the other actions learned and every lock.
 

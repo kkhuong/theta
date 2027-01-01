@@ -1,4 +1,4 @@
-//! "Auto Shape" of the MTT stack generator (README "HRC bugs fixed"): HRC takes the estimate
+//! "Auto Shape" of the MTT stack generator (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC takes the estimate
 //! from the active table as it is, also above 2, the limit of a shape typed in; the port holds
 //! it to 2.
 

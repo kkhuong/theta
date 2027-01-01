@@ -1,4 +1,4 @@
-//! Geometric sizing hints that are not a positive pot fraction (README "HRC bugs fixed"): HRC
+//! Geometric sizing hints that are not a positive pot fraction (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC
 //! gives the minimum raise (below -50% through `Math.max(1.0, NaN)`), or the all-in at exactly
 //! -50%; the port refuses the tree settings with an error.
 

@@ -1,4 +1,4 @@
-//! The range parser and percentages (README "HRC bugs fixed"): HRC reads a share of hands only
+//! The range parser and percentages (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC reads a share of hands only
 //! as a text starting with "100.0%", so "100%" is the empty range; here a text that
 //! is just a percentage is that share of all hands. And the warnings of what the parser
 //! ignores, which do not change what it reads.

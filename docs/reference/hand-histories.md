@@ -271,7 +271,7 @@ set-up, worker loop and text on HRC's own counters, range sampler, `ReachRanges`
 thread from a fixed generator state, and the text must be equal for every player and every scope.
 60 random cases (`--fuzz`: whole hands with 2 to 4 players and postflop calculations from flop, turn and river, chip EV with and without rake, ICM and knockouts, a random decision anywhere in the tree, with and without board cards, both display units), 1500 hands each, 569 texts: all equal. So are hands with HRC's precomputed abstractions and with frequency-locked decisions.
 `crates/theta-api/tests/linestats.rs` replays two samples, one on a file HRC saved;
-`crates/theta-preflop/tests/linestats_fixed.rs` checks the fixed definitions on made-up lines.
+`crates/theta-preflop/tests/line_stats.rs` checks the fixed definitions on made-up lines.
 
 ## Bunching
 

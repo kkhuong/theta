@@ -438,7 +438,7 @@ HRC's own bugs that Theta does not have: what HRC does, and what Theta ("the por
   none, and the first pass failed. The port starts a player who checked by choice before the
   last decision like any player who chose (the first pass brings in his range). HRC has no
   answer for these hands; the results add up, converge with both algorithms to the same
-  equities, and agree with the Monte Carlo engine on the same tree (`fixed_enumerated.rs`).
+  equities, and agree with the Monte Carlo engine on the same tree (`equal_blinds.rs`).
   Hands with four players all-in from the antes still fail, in HRC too ("Unsupported end node
   configuration"; the port: "a hand ending with 4 players left .. is not supported").
 - **Free checks, short all-ins and check nodes `plain`** (enumerated engine; random search of 2026-12-24,
@@ -512,7 +512,7 @@ postflop calculation the port made with it.
   text so far); the all-in raise is written as the whole stack, the part nobody can call coming
   back as an uncalled bet. The written files read back with Theta's PokerStars reader with
   their stacks and actions, and their books balance.
-- **Line statistics** (`mc/linestats.rs`, `linestats_fixed.rs`). HRC: "PFR" and "VPIP" count
+- **Line statistics** (`mc/linestats.rs`, `line_stats.rs`). HRC: "PFR" and "VPIP" count
   raises and calls on every street; "WTSD" calls it a showdown when two players who acted did not
   fold, whether or not the river was reached, and ignores players without a decision (all-in from
   the blinds); the action at the sampled decision is drawn by a different rule than every later
@@ -560,7 +560,7 @@ postflop calculation the port made with it.
   is imported with those fields empty, as a file import
   does, and the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by
   its number).
-- **The range parser and percentages** (`range.rs`, `fixed_range_parser.rs`). HRC: only a text
+- **The range parser and percentages** (`range.rs`, `range_parser.rs`). HRC: only a text
   starting with `"100.0%"` is read as a share of hands (all of them), so `"100%"`, `"50%"` and
   `"50.0%"` are the empty range. Theta: a text that is just a percentage up to 100, with or without
   decimals, is that share of all hands, the best first in the order of `sklansky.range` and the
@@ -589,7 +589,7 @@ postflop calculation the port made with it.
   negative stacks. Theta: the estimate is held to 2, and such a total is refused ("Total Chips is too small").
 - **Tournament ICM** (`theta-payout/src/mtt_de.rs`). HRC integrates exactly up to 99 players at other tables and approximates
   from 100. Theta's "auto" is HRC's integral up to 20 players left in all and DE-ICM, exact at any size, above; `method` chooses by hand.
-- **"Relaxed" river abstraction** (`abstraction/rules.rs`, `fixed_river_relaxed.rs`,
+- **"Relaxed" river abstraction** (`abstraction/rules.rs`, `river_relaxed.rs`,
   `theta-api/tests/river_suits.rs`). HRC's key for a hand on the river keeps the runout in
   canonical suits but adds the river card's suit as dealt (`card % 4`), so in a calculation that
   starts on the flop, runouts that are the same up to suits get different buckets: on AhAd7c,
@@ -612,7 +612,7 @@ postflop calculation the port made with it.
   buckets" (checked with HRC's own loader). Where the counts would be the same the port keeps
   HRC's rule, so HRC never reads such a file with its buckets in another order.
 - **Sampling below a node updates the node for every deal** (`mc/branch.rs`,
-  `fixed_branch_sampling.rs`). In HRC's per-player mode (a player who acts below has a range that
+  `branch_sampling.rs`). In HRC's per-player mode (a player who acts below has a range that
   is not all hands) each deal is walked for one player like a side branch of a whole-tree walk,
   and pruned sampling skips the player's first decision half the time: 3000 deals below a
   decision added about 1500 updates to it. Now the player's decisions on the sampled line are

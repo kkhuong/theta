@@ -1,9 +1,9 @@
-//! Hands HRC's enumerated engine cannot solve (README "HRC bugs fixed"): with a small blind as
+//! Hands HRC's enumerated engine cannot solve (docs/reference/hrc-differences.md, "HRC bugs fixed"): with a small blind as
 //! big as the big blind, the small blind may check, and HRC starts every showdown after that
 //! check with all his hands, while the fold beside it starts with none, so the first pass fails
 //! with "children outweigh the node". Here the check counts as the choice it is.
 //!
-//! HRC has no answer for these hands, so the fixed results are checked for sense: the chips add
+//! HRC has no answer for these hands, so the results are checked for sense: the chips add
 //! up, the solver converges, both algorithms agree, and the Monte Carlo engine, which builds the
 //! same tree and solves it by sampling, finds the same equities. Heads-up HRC does solve the hand, and its answer is the same.
 

@@ -1,5 +1,5 @@
-//! HRC bug fixed: the "relaxed" river abstraction of a postflop calculation
-//! that starts before the river names the river card's suit as dealt, while
+//! The "relaxed" river abstraction of a postflop calculation that starts
+//! before the river (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC names the river card's suit as dealt, while
 //! the rest of its key is in canonical suits, so runouts that are the same
 //! up to suits (flop AhAd7c: turn 2h river 9h, turn 2d river 9d) get
 //! different buckets. [`Rule::RiverRelaxedCanonical`] names it in canonical

@@ -1,4 +1,4 @@
-//! Reach ranges and the board (README "HRC bugs fixed"): HRC's `lq` removes from a range only
+//! Reach ranges and the board (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC's `lq` removes from a range only
 //! the cards of the street of the player's last decision (only the flop below a preflop
 //! decision), so the turn card stays in a range at a turn decision that follows the player's own
 //! flop decision. The port removes every card of the node's board.

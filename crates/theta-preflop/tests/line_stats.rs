@@ -35,18 +35,18 @@ fn pfr_and_vpip_count_preflop_only() {
         a(3, 2, Check),
         a(3, 1, Check),
     ];
-    let fixed = shares(3, &[line]);
+    let seats = shares(3, &[line]);
     // Seat 1 did not raise before the flop; seat 2 did not put money in voluntarily before it.
-    assert_eq!((fixed[1].0, fixed[1].1), (0.0, 1.0));
-    assert_eq!((fixed[2].0, fixed[2].1), (0.0, 0.0));
+    assert_eq!((seats[1].0, seats[1].1), (0.0, 1.0));
+    assert_eq!((seats[2].0, seats[2].1), (0.0, 0.0));
 }
 
 #[test]
 fn postflop_lines_have_no_pfr() {
     // A line of a postflop calculation has no preflop decisions.
     let line = vec![a(1, 0, Raise), a(1, 1, Fold)];
-    let fixed = shares(2, &[line]);
-    assert!(fixed[0].0.is_nan() && fixed[0].1.is_nan());
+    let seats = shares(2, &[line]);
+    assert!(seats[0].0.is_nan() && seats[0].1.is_nan());
 }
 
 #[test]
@@ -56,10 +56,10 @@ fn wtsd_is_showdown_given_the_flop() {
     let shove = vec![a(0, 0, Raise), a(0, 1, Fold)];
     // Seat 0 bets the flop, seat 1 folds: seat 1 saw the flop, no showdown.
     let flop_fold = vec![a(0, 0, Call), a(0, 1, Check), a(1, 1, Check), a(1, 0, Raise), a(1, 1, Fold)];
-    let fixed = shares(3, &[shove, flop_fold]);
+    let seats = shares(3, &[shove, flop_fold]);
     // Seat 0: two flops, two showdowns (against the all-in seat 2 in both). Seat 1: one flop,
     // no showdown. Seat 2, all-in without a decision: two flops, two showdowns.
-    assert_eq!(fixed[0].2, 1.0);
-    assert_eq!(fixed[1].2, 0.0);
-    assert_eq!(fixed[2].2, 1.0);
+    assert_eq!(seats[0].2, 1.0);
+    assert_eq!(seats[1].2, 0.0);
+    assert_eq!(seats[2].2, 1.0);
 }

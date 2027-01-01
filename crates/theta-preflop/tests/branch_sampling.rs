@@ -1,5 +1,5 @@
-//! HRC bug fixed: sampling below a node in the per-player mode (a player who acts below has
-//! a range that is not all hands) walks each deal with the pruned walk of a side branch, so
+//! Sampling below a node in the per-player mode (a player who acts below has
+//! a range that is not all hands): HRC walks each deal with the pruned walk of a side branch, so
 //! the player's first decision, the node itself for the player who acts there, is skipped
 //! half the time: 3000 deals below a decision add about 1500 updates to it. Here
 //! the player's decisions on the sampled line are always updated, as a walk over the whole

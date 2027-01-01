@@ -1,4 +1,4 @@
-//! Rake on uncalled chips (README "HRC bugs fixed"): HRC rakes a bet nobody called as part of
+//! Rake on uncalled chips (docs/reference/hrc-differences.md, "HRC bugs fixed"): HRC rakes a bet nobody called as part of
 //! the pot; the port rakes only the contested pot.
 
 use theta_preflop::betting::{end_states, HandSetup, Position, Rake, RakeType};
