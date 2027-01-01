@@ -20,16 +20,17 @@ use theta_preflop::compat::Compat;
 use theta_preflop::hands::combo_index;
 use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
+use theta_runtime::error::Error;
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
 /// ("AsKd") or anything theta's class parser reads ("AA", "AKs", "KQo+", "22-55"), with an
 /// optional ":weight". A later item overrides an earlier one for the combos it names. HRC's notation is read too. What cannot be read is an error that names it.
 pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
-    read_range(text).map(|(weights, _)| weights)
+    Ok(read_range(text)?.0)
 }
 
 /// The same, with what a person should know of it: hands whose weight a later item changes (a single combo after its hand is meant so, and not said).
-pub fn read_range(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
+pub fn read_range(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
     let text = &in_letters(text);
     from_items(text).or_else(|why| from_whole(text).map(|w| (w, None)).ok_or(why))
 }
@@ -53,13 +54,13 @@ fn from_whole(text: &str) -> Option<Vec<f64>> {
     weights.iter().any(|w| *w > 0.0).then_some(weights)
 }
 
-fn unread(item: &str) -> String {
-    theta_runtime::fault::said::range_part(item).text(format!("not a hand or range: {item:?}"))
+fn unread(item: &str) -> Error {
+    theta_runtime::fault::said::range_part(item).error(format!("not a hand or range: {item:?}"))
 }
 
 /// "AKs", "AKs:0.5" or "AKs@50%" (`whole`: with its group around it, for the refusal).
-fn hand_and_weight<'a>(item: &'a str, whole: &str) -> Result<(&'a str, f64), String> {
-    let bad = |what: &str| theta_runtime::fault::said::range_part(item).text(format!("{what} in {item:?}"));
+fn hand_and_weight<'a>(item: &'a str, whole: &str) -> Result<(&'a str, f64), Error> {
+    let bad = |what: &str| theta_runtime::fault::said::range_part(item).error(format!("{what} in {item:?}"));
     let (hand, weight) = if let Some((hand, percent)) = item.split_once('@') {
         (hand, percent.trim_end_matches('%').parse::<f64>().map_err(|_| unread(whole))? / 100.0)
     } else if let Some((hand, weight)) = item.rsplit_once(':') {
@@ -70,7 +71,7 @@ fn hand_and_weight<'a>(item: &'a str, whole: &str) -> Result<(&'a str, f64), Str
     if (0.0..=1.0).contains(&weight) { Ok((hand, weight)) } else { Err(bad("weight out of 0..1")) }
 }
 
-fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
+fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), Error> {
     let mut out = vec![0.0; NUM_COMBOS];
     let mut given = vec![false; NUM_COMBOS];
     let mut note = None;
@@ -117,7 +118,7 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
         let small = hand.len() == 3 && hand.ends_with(['S', 'O']) && !hand.starts_with(|c: char| c.is_ascii_lowercase());
         let hand = &if small { format!("{}{}", &hand[..2], hand[2..].to_lowercase()) } else { hand.to_string() };
         if let Some(part) = theta_preflop::range_warn::unread(hand, Compat::Fixed) {
-            return Err(theta_runtime::fault::said::range_part(&part).text(format!("not a hand or range: {hand:?}")));
+            return Err(theta_runtime::fault::said::range_part(&part).error(format!("not a hand or range: {hand:?}")));
         }
         let classes = parse_range(hand, Compat::Fixed)
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
@@ -134,7 +135,7 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
         return Err(unread(&format!("[{share}]")));
     }
     if !any {
-        return Err(format!("not a range: {text:?}"));
+        return Err(theta_runtime::err!("not a range: {text:?}"));
     }
     Ok((out, note))
 }

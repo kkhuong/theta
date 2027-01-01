@@ -19,8 +19,8 @@ use super::notes::file_info;
 use super::*;
 
 /// A saved spot's file, to be read from its start.
-pub(super) fn save_file(path: &str) -> Result<std::io::BufReader<std::fs::File>, String> {
-    let file = std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
+pub(super) fn save_file(path: &str) -> Result<std::io::BufReader<std::fs::File>, theta_runtime::error::Error> {
+    let file = std::fs::File::open(path).map_err(|e| said::file(path, &e).error(format!("{path}: {e}")).caused_by(e))?;
     Ok(std::io::BufReader::new(file))
 }
 

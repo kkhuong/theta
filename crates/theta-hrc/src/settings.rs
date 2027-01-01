@@ -490,10 +490,11 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
             };
             Some(SubtreeConfig {
                 street: s["street"].as_u64().ok_or("the subtree has no street")? as usize,
+                // (Theta's own way from here on; one that is not read is refused by its text.)
                 board: s["board"]
                     .as_str()
-                    .ok_or("the subtree has no board")?
-                    .to_string(),
+                    .map(|text| board_of_file(text).map_or(text.to_string(), |b| b.to_string_by_street()))
+                    .ok_or("the subtree has no board")?,
                 players: (0..players.len()).map(player).collect::<Result<_, _>>()?,
                 river_suits: match s[RIVER_SUITS_KEY].as_str() {
                     Some("canonical") => RiverSuits::Canonical,
@@ -772,6 +773,19 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HRC's files may have commas between the cards of a board; nothing else of Theta's reads them.
+    #[test]
+    fn a_board_with_commas_is_read_from_an_hrc_file() {
+        let of = |board: &str| {
+            let player = serde_json::json!({"active": true, "range": "AA"});
+            let settings = serde_json::json!({"engine": {"configuration": {"abstractions": []}}, "subtree": {"street": 1, "board": board, "players": {"0": player, "1": player}}});
+            (subtree_of(&settings, 2).unwrap().unwrap().boards, abstraction_config(&settings).unwrap().unwrap().subtree.unwrap().parse().unwrap().boards)
+        };
+        let plain = of("AsKd2c");
+        assert_eq!(plain.0, plain.1);
+        assert_eq!((of("As, Kd, 2c"), of("As,Kd,2c")), (plain.clone(), plain));
+    }
 
     /// An ante, now or at the raised level, that the file does not say who posts is refused by the field's name; without an ante nothing is missing.
     #[test]
