@@ -1,5 +1,5 @@
 //! Writing over a file is asked for, by one rule for every operation: a file that is there is replaced only with `"overwrite": true` beside the field that
-//! names it. A solve may be saved over any saved solve without it (to save again is that), but over nothing else. Asked before anything is solved.
+//! names it. A solve may be saved over any saved solve without it (to save again is that), but over nothing else, and not with `"overwrite": false`. Asked before anything is solved.
 //!
 //! Not here: a library of ranges or structures, the favourites and the like, which are added to (`theta_runtime::files::change`), and the operations
 //! whose target is not in their arguments as it stands (`rename_hand`, `duplicate_hand`, `library_edit`): they ask by the same words
@@ -76,7 +76,7 @@ pub(super) fn document(operation: &str, schema: &mut Value) {
         let properties = properties.unwrap_or_else(|| panic!("{operation} has no {name} to write to"));
         let what = match writes {
             Export => "Replace the file if there is one; without it that is refused.",
-            Save => "Replace the file also if it is no saved solve; without it that is refused.",
+            Save => "true: replace whatever file is there. false: refuse to replace any. Left out: a saved solve is replaced, any other file is refused.",
         };
         properties.insert(OVERWRITE.into(), json!({"type": "boolean", "description": what}));
     }
@@ -111,26 +111,32 @@ pub(crate) fn replace_all() {
     REPLACE.store(true, Ordering::Relaxed);
 }
 
-/// Refuses a call that would write over a file without saying so.
+/// Refuses a call that would write over a file without saying so. Files that share one `overwrite` are refused together: whoever says yes has seen them all.
 pub(super) fn ask(operation: &str, args: &Value) -> Result<(), Error> {
+    let mut there: Vec<(Option<&str>, &str, &Path)> = Vec::new();
     for (inside, name, writes) in of(operation) {
         let object = object(args, inside);
-        let Some(path) = object[name].as_str().filter(|p| !p.is_empty()) else { continue };
-        let root = Place::root();
-        let inside = inside.map(|inside| root.at(inside));
-        may_write(Path::new(path), object[OVERWRITE] == true, writes, inside.as_ref().unwrap_or(&root).at(name).field().as_ref())?;
+        let Some(path) = object[name].as_str().filter(|p| !p.is_empty()).map(Path::new) else { continue };
+        if !may_replace(path, object[OVERWRITE].as_bool(), writes) && theta_runtime::files::is_there(path) {
+            there.push((inside, name, path));
+        }
     }
-    Ok(())
+    let Some(&(inside, name, _)) = there.first() else { return Ok(()) };
+    let together: Vec<&Path> = there.iter().filter(|file| file.0 == inside).map(|file| file.2).collect();
+    let root = Place::root();
+    let object = inside.map(|inside| root.at(inside));
+    Err(theta_runtime::files::there_already(&together, object.as_ref().unwrap_or(&root).at(name).field().as_ref()))
 }
 
 /// The same question for a save that is no operation's argument: the hand of a live session.
-pub(crate) fn ask_to_save(path: &str, overwrite: bool) -> Result<(), Error> {
-    may_write(Path::new(path), overwrite, Save, "path")
+pub(crate) fn ask_to_save(path: &str, overwrite: Option<bool>) -> Result<(), Error> {
+    let path = Path::new(path);
+    theta_runtime::files::ask_before(path, may_replace(path, overwrite, Save), "path")
 }
 
-fn may_write(path: &Path, overwrite: bool, writes: Writes, field: &str) -> Result<(), Error> {
-    let given = overwrite || REPLACE.load(Ordering::Relaxed) || writes == Save && is_a_save(path);
-    theta_runtime::files::ask_before(path, given, field)
+/// Whether a file at `path` may go: as the call says, a no too; where it says nothing, a save replaces a save.
+fn may_replace(path: &Path, overwrite: Option<bool>, writes: Writes) -> bool {
+    overwrite.unwrap_or_else(|| REPLACE.load(Ordering::Relaxed) || writes == Save && is_a_save(path))
 }
 
 /// A file of Theta's or HRC's that holds a solve: known by how it begins.
