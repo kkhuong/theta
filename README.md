@@ -54,6 +54,35 @@ are in `target-native/release/` (a build tuned for your processor, used only whe
 `--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
 CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
+## Your first solve
+
+1. Start the app: `theta-website` from the folder the install named (`target-native/release/theta-website`), and open
+   http://127.0.0.1:8787/ in your browser. Keep the terminal open: closing it ends the app.
+2. **Tournament spot**: type the blinds as the room writes them (`1000/2000/2000` is a big blind ante), the players left and the stacks
+   in big blinds. Press **Solve**: a push/fold spot takes seconds.
+3. The grid shows who does what with each hand. Click an action on a card at the top to follow the hand; click a hand for its numbers.
+4. **Save** on the first card keeps the solve; **Files** has it again. A solve that runs is in the top bar on every page.
+
+## On the command line
+
+The programs are in the folder the install named; put it on your `PATH` to type `theta` alone.
+
+    theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
+    theta nash --stacks 1500,1200,490 --blinds 100,50,0 --icm 50,30,20     # push/fold ranges under ICM
+    theta nash ... --fgs                                                 # the same with FGS (automatic depth; --fgs 2 sets it)
+    theta nash ... --engine mc --iterations 100000000                    # any preflop tree, any number of players
+    theta nash ... --cash wa-1-3                                         # a live cash game (rake, bet caps)
+    theta range "22+, A2s+, KTo+"                                        # range size and notation
+    theta postflop --help                                                # 2-way postflop solves
+    theta play --stack 100 --ante live                                   # play heads-up against Theta Solver
+    theta-website                                                         # the web app at http://127.0.0.1:8787/
+
+The app (desktop or web) has preflop and postflop study with node locking, a range editor, Play, My Hands, player
+models and tools (ICM, bubble factors, equity, structures). How to use it: [docs/USAGE.md](docs/USAGE.md).
+
+Solves are saved: asking the same question again answers instantly. Theta Solver measures your machine on first use and
+uses all cores; it refuses a solve that would not fit in memory before starting it.
+
 ## CPU or GPU: what runs where, and which is faster
 
 Every solve works on the CPU. The GPU is Metal on a Mac, CUDA on NVIDIA cards, Vulkan on others. `device: auto` takes the
@@ -162,24 +191,6 @@ Together rather than apart: exact bunching with 16-bit storage runs on the CPU o
 none on the river (8-bit rows); on a GPU a suited board is written out in full with exact bunching only;
 nodelocks do not run on CPU and GPU together (`device: both`, a Mac's 2-way turns and flops). Every combination, the reasons and how to decide for a new
 feature: [docs/DEVICES.md](docs/DEVICES.md). The measurements: [results/device_choice_2026-12-25](results/device_choice_2026-12-25/README.md).
-
-## Quick start
-
-    theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
-    theta nash --stacks 1500,1200,490 --blinds 100,50,0 --icm 50,30,20     # push/fold ranges under ICM
-    theta nash ... --fgs                                                 # the same with FGS (automatic depth; --fgs 2 sets it)
-    theta nash ... --engine mc --iterations 100000000                    # any preflop tree, any number of players
-    theta nash ... --cash wa-1-3                                         # a live cash game (rake, bet caps)
-    theta range "22+, A2s+, KTo+"                                        # range size and notation
-    theta postflop --help                                                # 2-way postflop solves
-    theta play --stack 100 --ante live                                   # play heads-up against Theta Solver
-    theta-website                                                         # the web app at http://127.0.0.1:8787/
-
-The app (desktop or web) has preflop and postflop study with node locking, a range editor, Play, My Hands, player
-models and tools (ICM, bubble factors, equity, structures). How to use it: [docs/USAGE.md](docs/USAGE.md).
-
-Solves are saved: asking the same question again answers instantly. Theta Solver measures your machine on first use and
-uses all cores; it refuses a solve that would not fit in memory before starting it.
 
 ## For PioSOLVER users and AI agents
 

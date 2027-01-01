@@ -10,12 +10,13 @@ use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const USAGE: &str = "\
-Poker calculations ported from HoldemResources Calculator, as a server.
+Theta, the poker solver, as a web page on this computer.
 
 Usage:
+  theta-website                      the app: prints its address (http://127.0.0.1:8787/) to open in a browser
   theta-website mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
   theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME].. [--compat fixed|hrc]
-                                   HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
+                                   the same with options: the app and its HTTP/JSON API (default 127.0.0.1:8787; port 0 picks a free one).
                                    --compat hrc reproduces HRC's own bugs (as THETA_COMPAT=hrc does; README
                                    \"Known bugs and differences\"); the default is the fixed behaviour.
                                    Every file the server reads or writes is in DIR (default ~/theta; --workspace
@@ -83,7 +84,8 @@ fn main() -> ExitCode {
                     .map_err(|e| e.to_string())
             })
         }
-        ["http", options @ ..] => match http_options(options) {
+        // Without a word, and with an option first, it is the app.
+        [] | ["http" | "--addr" | "--root" | "--workspace" | "--allow-host" | "--compat", ..] => match http_options(args.strip_prefix(&["http"]).unwrap_or(&args)) {
             Some(options) => {
                 // Before anything asks for the mode.
                 if let Some(mode) = options.compat {
