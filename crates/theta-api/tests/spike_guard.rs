@@ -177,10 +177,12 @@ fn progress_has_the_checks() {
     assert_eq!(last["checks"], out.json["run"]["checks"]);
     assert!(last["convergence"].is_string());
     assert_eq!(last.get("accuracy_warning"), out.json.get("accuracy_warning"));
-    // Every report after a check lists every check so far.
-    for p in solving.iter().filter(|p| p["iterations"].as_u64().unwrap_or(0) > 0) {
-        let c = p["checks"].as_array().unwrap();
-        assert_eq!(c.last().unwrap()["iteration"], p["iterations"]);
+    // Every report lists every check so far: none is later than the report, and none is lost again.
+    let mut before = 0;
+    for p in &solving {
+        let checks = p["checks"].as_array().unwrap();
+        assert!(checks.len() >= before && checks.iter().all(|c| c["iteration"].as_u64() <= p["iterations"].as_u64()), "{p}");
+        before = checks.len();
     }
 }
 

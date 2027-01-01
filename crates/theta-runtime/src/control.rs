@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Called with the progress of the work, a JSON object (the operation decides its fields).
 pub type ProgressFn = Arc<dyn Fn(&Value) + Send + Sync>;
@@ -26,9 +27,53 @@ pub struct Control {
 }
 
 impl Control {
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
     /// Whether the work was told to stop, as a question a sampler can keep and ask from any thread.
     pub fn stopped(self) -> Arc<dyn Fn() -> bool + Send + Sync> {
         Arc::new(move || self.cancel.load(Ordering::Relaxed))
+    }
+}
+
+/// Whether the work of this thread was told to stop. (A loop that builds its result piece by piece asks between two pieces.)
+pub fn cancelled() -> bool {
+    CURRENT.with(|c| c.borrow().as_ref().is_some_and(Control::is_cancelled))
+}
+
+/// Writes into an operation's answer that it was told to stop, where it was: the answer is what it had by then.
+pub fn mark_stopped(answer: &mut Value, stopped: bool) {
+    if stopped {
+        answer[STOPPED] = json!(true);
+    }
+}
+
+/// Whether an answer says that its operation was told to stop. (A solve says it in its `run`.)
+pub fn was_stopped(answer: &Value) -> bool {
+    answer[STOPPED] == true || answer["run"][STOPPED] == true
+}
+
+const STOPPED: &str = "cancelled";
+
+/// How long work goes on between two looks at whether it was told to stop. (One iteration of a large tree can take longer: that is the least.)
+pub const LOOK: Duration = Duration::from_millis(400);
+
+/// The iterations that fit into a [`LOOK`], by how long the last stretch of them took.
+#[derive(Default)]
+pub struct Pace {
+    /// Seconds an iteration.
+    each: Option<f64>,
+}
+
+impl Pace {
+    pub fn stretch(&self) -> u64 {
+        // (Nothing known yet: one iteration says it.)
+        self.each.map_or(1, |each| (LOOK.as_secs_f64() / each.max(1e-9)) as u64).max(1)
+    }
+
+    pub fn took(&mut self, iterations: u64, time: Duration) {
+        self.each = Some(time.as_secs_f64() / iterations.max(1) as f64);
     }
 }
 
@@ -48,6 +93,20 @@ impl Drop for Installed {
 pub fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
     let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
     f()
+}
+
+/// `f` for another thread (a pool's), with this thread's control and its watch of what is being built ([`building`]).
+pub fn carry<R>(f: impl FnOnce() -> R) -> impl FnOnce() -> R {
+    let (control, watch) = (current(), crate::interrupt::current());
+    move || {
+        let before = crate::interrupt::set(watch);
+        let out = match control {
+            Some(control) => under(control, f),
+            None => f(),
+        };
+        crate::interrupt::set(before);
+        out
+    }
 }
 
 /// The control of the work running on this thread.
@@ -91,6 +150,7 @@ pub fn building() -> Building {
             let status = match name {
                 "tree" => "Building the tree",
                 "equities" => "Calculating the equity tables",
+                "equilibrium" => "Solving the hand without the models first",
                 "loading" => "Loading",
                 "results" => "Preparing the results",
                 other => other,

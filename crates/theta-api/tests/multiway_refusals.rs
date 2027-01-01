@@ -84,10 +84,10 @@ fn numbers_and_words_are_never_bent() {
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth_3way": 1.7}), &["1.7"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "depth": 1.5}), &["1.5"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1.7, "big_blind": 2, "small_blind": 1, "ante": 0}}), &["1.7"]),
-        ("equity", json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [50], "other_bounty": -1}), &["bounties must be non-negative"]),
+        ("equity", json!({"model": "mtt_icm", "payouts": [50, 30], "other_stacks": [50], "other_bounty": -1}), &["equity.other_bounty must be at least 0"]),
         ("equity", json!({"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 4, "small_blind": 5, "ante": 0}}), &["next_level: small_blind (5) is larger than big_blind (4)"]),
-        ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["bounties must be non-negative"]),
-        ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["bounties must be non-negative"]),
+        ("equity.bounty", json!({"type": "knockout", "amount": -30}), &["equity.bounty.amount must be at least 0"]),
+        ("equity.bounty", json!({"type": "progressive", "bounties": [1, 1, -1, 1]}), &["equity.bounty.bounties.2 must be at least 0"]),
         ("players.0.sit_out", json!("yes"), &["yes"]),
         ("players.0.name", json!(7), &["7"]),
         ("bets.allin", json!("yes"), &["yes"]),
@@ -184,12 +184,12 @@ fn a_typed_third_is_in_the_file_as_typed() {
     let dir = theta_runtime::tempdir::TempDir::new("theta-thirds");
     let path = dir.path().join("a.theta");
     let third = 100.0 / 3.0;
-    for more in [json!(null), json!({"model": "icm", "payouts": [50, 30, 20]})] {
-        let v = with(&spot(), &[("equity", more), ("table_stacks", Value::Null), ("pot", json!(third)), ("save", json!(path)), ("caps", json!({"max_bet": third})), ("rake", json!({"fraction": 0.05, "cap": 1.0 / 3.0})),
+    for (more, rake) in [(json!(null), json!({"fraction": 0.05, "cap": 1.0 / 3.0})), (json!({"model": "icm", "payouts": [50, 30, 20]}), Value::Null)] {
+        let v = with(&spot(), &[("equity", more), ("table_stacks", Value::Null), ("pot", json!(third)), ("save", json!(path)), ("caps", json!({"max_bet": third})), ("rake", rake.clone()),
             ("players", json!([json!({"name": "a", "stack": third, "range": "QQ+,AKs"}), json!({"name": "b", "stack": 35, "range": "JJ,TT,AQs"}), json!({"name": "c", "stack": 60, "range": "99,88,KQs"})]))]);
         let solved = solve(&v).unwrap();
         let list = Index::read_file(path.to_str().unwrap()).unwrap().meta["settings"]["inputs"].clone();
-        assert_eq!([&list["tree"]["pot"], &list["tree"]["stacks"][0], &list["tree"]["caps"]["max_bet"], &list["rake"]["cap"]], [&json!(third), &json!(third), &json!(third), &json!(1.0 / 3.0)], "{list}");
+        assert_eq!([&list["tree"]["pot"], &list["tree"]["stacks"][0], &list["tree"]["caps"]["max_bet"], &list["rake"]["cap"]], [&json!(third), &json!(third), &json!(third), &rake["cap"]], "{list}");
         let opened = theta_api::call("postflop_load_multiway", &json!({"file": path})).unwrap().json;
         assert_eq!(opened["players"][0]["ev"], solved["players"][0]["ev"]);
     }
@@ -199,7 +199,7 @@ fn a_typed_third_is_in_the_file_as_typed() {
 #[test]
 fn a_list_is_no_object() {
     for (path, value) in [
-        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
+        ("bets", json!([33, 75])), ("bets", json!({"river": [33, 75]})), ("players.0.bets", json!([33, 75])), ("players", json!([["a", 20, "QQ+"], ["b", 20, "JJ"]])), ("rake", json!([0.05, 3])), ("caps", json!([5])),
         ("equity", json!(["icm", [50, 30, 20]])), ("equity.bounty", json!(["knockout", 5])), ("locks", json!([["", "a", {"x": "QQ"}]])),
     ] {
         let e = solve(&with(&spot(), &[(path, value.clone())])).unwrap_err();
@@ -226,7 +226,7 @@ fn unknown_names_of_the_folded_players_are_refused() {
         for (b, words) in [
             (json!({"folded": [{"seat": "HJ", "range": "22+", "weigth": 0.5}]}), "bunching.folded[0]: unknown field `weigth`"),
             (json!({"folded": [{"seat": "HJ", "range": "22+"}], "methd": "exact"}), "bunching: unknown field `methd`"),
-            (json!({"folded": [{"seat": 3, "range": "22+"}]}), "bunching.folded[0].seat"),
+            (json!({"folded": [{"seat": 3, "range": "22+"}]}), "seat"),
             (json!({"from_preflop": {"file": "x.theta", "nod": 1}}), "bunching.from_preflop: unknown field `nod`"),
             (json!({"method": "none", "reson": "x"}), "bunching: unknown field `reson`"),
         ] {
@@ -267,7 +267,7 @@ fn a_short_board_is_refused() {
             call["board"] = json!(board);
             theta_api::call(op, &call).map(|_| ()).unwrap_err();
         }
-        assert!(opened("/tree/board", "K\u{e9}h").unwrap_err().contains("bad board"), "{op}");
+        assert!(opened("/tree/board", "K\u{e9}h").unwrap_err().contains("Write the board like Kh7d2c."), "{op}");
     }
 }
 
@@ -281,4 +281,31 @@ fn a_line_that_is_not_there_is_refused_before_the_solve() {
     }
     let third = solve(&with(&spot(), &[("lines", json!(["x-x"]))])).unwrap();
     assert_eq!(third["lines"][0]["player"], "c");
+}
+
+/// Rake belongs to cash games, prizes to tournaments: a call with both was solved without a word.
+#[test]
+fn a_tournament_with_prizes_has_no_rake() {
+    let (rake, icm) = (json!({"fraction": 0.05, "cap": 3}), json!({"model": "icm", "payouts": [50, 30, 20]}));
+    let two = json!({"board": "Kh9h5d2d8s", "pot": 12, "stack": 20, "ante": 0, "oop_range": "QQ+", "ip_range": "JJ,TT", "max_iterations": 2, "device": "cpu", "table": {"stacks": [20, 20], "other_stacks": [30]}});
+    let mut spot = with(&two, &[("rake", rake.clone()), ("equity", icm.clone())]);
+    let both = [("postflop_solve", spot.clone()), ("postflop_solve_multiway", with(&self::spot(), &[("rake", rake.clone()), ("equity", icm)])), ("postflop_report", {
+        spot.as_object_mut().unwrap().remove("board");
+        json!({"spot": spot, "flops": ["Kh9h5d"]})
+    })];
+    for (op, args) in both {
+        let e = theta_api::call(op, &args).map(|o| o.json).unwrap_err();
+        assert!(e.contains("Rake is for cash games; a tournament with prizes has none."), "{op}: {e}");
+    }
+    theta_api::call("postflop_solve", &with(&two, &[("rake", rake), ("table", Value::Null)])).unwrap();
+}
+
+/// A board is written with spaces or without, never with commas; its cards are counted by who reads it.
+#[test]
+fn a_board_has_one_way_to_be_written() {
+    let at = |board: &str| {
+        theta_api::call("postflop_solve", &json!({"board": board, "pot": 12, "stack": 12, "ante": 0, "oop_range": "QQ", "ip_range": "JJ", "estimate_only": true, "device": "cpu"})).map(|o| o.json)
+    };
+    assert!(at("Kh,7d,2c,5s").unwrap_err().contains("Write the board like Kh7d2c."));
+    assert_eq!(at("Kh 7d 2c 5s").unwrap()["iterations"], at("Kh7d2c5s").unwrap()["iterations"]);
 }

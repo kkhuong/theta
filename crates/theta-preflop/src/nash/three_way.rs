@@ -137,21 +137,21 @@ impl End {
 }
 
 /// The shift of each end's three sides for the ranges it is given.
-fn measured(jobs: &[&EndShift]) -> Vec<[Option<Arc<Shift>>; 3]> {
+fn measured(jobs: &[&EndShift]) -> Result<Vec<[Option<Arc<Shift>>; 3]>, theta_runtime::error::Error> {
     let models: Vec<Vec<FolderModel>> = jobs.iter().map(|e| e.ranges[..e.folders.len()].iter().map(|f| FolderModel::new(f)).collect()).collect();
     let sides: Vec<(usize, usize)> = (0..jobs.len()).flat_map(|j| (0..3).map(move |local| (j, local))).collect();
     let mut done = on_threads(&sides, |&(j, local)| {
         let ranges = &jobs[j].ranges[jobs[j].folders.len()..];
         let others: f64 = (0..3).filter(|&l| l != local).map(|l| mass(&ranges[l])).product();
         (others >= RARE).then(|| measure(local, [&ranges[0], &ranges[1], &ranges[2]], &models[j], jobs[j].noise)).flatten().map(Arc::new)
-    })
+    })?
     .into_iter();
-    jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect()
+    Ok(jobs.iter().map(|_| std::array::from_fn(|_| done.next().expect("three sides an end"))).collect())
 }
 
 impl Solver {
     /// Measures again where a range moved ([`MOVED`]) since the last time, or it was measured coarser than now, but not before [`WAIT`].
-    pub(super) fn refresh_shifts(&mut self) {
+    pub(super) fn refresh_shifts(&mut self) -> Result<(), theta_runtime::error::Error> {
         let iterations = self.iterations;
         let mut jobs: Vec<(usize, EndShift)> = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
@@ -167,13 +167,14 @@ impl Solver {
                 jobs.push((index, EndShift { ranges: now, at: iterations, noise, ..EndShift::new(s.folders.clone()) }));
             }
         }
-        let shifts = measured(&jobs.iter().map(|j| &j.1).collect::<Vec<_>>());
+        let shifts = measured(&jobs.iter().map(|j| &j.1).collect::<Vec<_>>())?;
         for ((index, mut new), shift) in jobs.into_iter().zip(shifts) {
             new.shift = shift;
             if let NodeKind::End(end) = &mut self.nodes[index].kind {
                 end.shift = Some(Box::new(new));
             }
         }
+        Ok(())
     }
 
     /// A strategy was set by hand: every shift is looked at again.
@@ -186,15 +187,16 @@ impl Solver {
     }
 
     /// The shifts of the ranges a file has.
-    pub(super) fn shifts_of_the_folded(&mut self) {
+    pub(super) fn shifts_of_the_folded(&mut self) -> Result<(), theta_runtime::error::Error> {
         let of = |n: &Node| n.end().and_then(|e| e.shift.as_deref()).is_some_and(|s| !s.ranges.is_empty());
         let ends: Vec<usize> = (0..self.nodes.len()).filter(|&i| of(&self.nodes[i])).collect();
-        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>());
+        let shifts = measured(&ends.iter().filter_map(|&i| self.nodes[i].end()?.shift.as_deref()).collect::<Vec<_>>())?;
         for (i, shift) in ends.into_iter().zip(shifts) {
             if let NodeKind::End(End { shift: Some(s), .. }) = &mut self.nodes[i].kind {
                 s.shift = shift;
                 s.total.take();
             }
         }
+        Ok(())
     }
 }

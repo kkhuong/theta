@@ -56,6 +56,7 @@ pub mod recordings;
 pub mod registry;
 pub mod resources;
 pub mod rules;
+pub mod running;
 pub mod scoped;
 pub mod stored;
 pub mod run_id;

@@ -107,7 +107,8 @@ fn hand(h: &Hand) -> Value {
     let setup = h.setup();
     let actions = |list: Vec<PlayerAction>| -> Value { list.iter().map(action).collect() };
     json!({
-        "id": h.id,
+        // (Winamax: table, hand of the table, time. HRC keeps the time, which hands of two tables can share.)
+        "id": h.id.as_deref().map(|id| if h.site == Site::Winamax { id.rsplit('-').next().unwrap_or(id) } else { id }),
         "date": h.date,
         "tournament": tournament(&h.tournament),
         "blinds": h.blind_chips,
