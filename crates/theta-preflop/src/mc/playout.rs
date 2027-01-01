@@ -90,24 +90,13 @@ impl<'a> SelfPlay<'a> {
         rng: Rng,
         node: usize,
         boards: Option<&[CardSet]>,
-        buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
+        buckets: &mut super::BucketsOf,
     ) -> Result<Self, String> {
         let n = solver.setup.players();
         if solver.nodes.get(node).and_then(|n| n.decision()).is_none() {
             return Err(format!("node {node} is not a decision"));
         }
-        let own = solver.subtree().map(|s| s.boards.clone());
-        let boards = match (boards, own) {
-            (Some(given), Some(own)) => {
-                // `McHandEditorInput.m251_a` refuses any other board.
-                if given.len() < own.len() || given.iter().zip(&own).any(|(a, b)| a != b) {
-                    return Err("the board must continue the board of the calculation".into());
-                }
-                Some(given.to_vec())
-            }
-            (Some(given), None) => Some(given.to_vec()),
-            (None, own) => own,
-        };
+        let boards = solver.board_for_hands(boards)?;
         let dealing = match boards {
             None if node == 0 => Dealing::Whole,
             None => {
@@ -120,21 +109,21 @@ impl<'a> SelfPlay<'a> {
                 for player in 0..n {
                     let range = solver.reach_combos(node, player, &boards, buckets)?;
                     if range.iter().all(|&w| w == 0.0) {
-                        return Err(format!("player {player} never reaches this decision on this board"));
+                        return Err(format!("{} never gets here on this board", solver.seats()[player]));
                     }
                     ranges.push(Some(range));
                 }
                 Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands: vec![0; n], runouts: None, spare: None }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
     /// file, which may be written on another thread).
     pub fn with_rng(&self, rng: Rng) -> SelfPlay<'a> {
         let hands = vec![0; self.worker.hands.len()];
-        SelfPlay { solver: self.solver, worker: Worker { rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
+        SelfPlay { solver: self.solver, worker: Worker { weight: 1.0, rng, shared: true, buffer: Vec::new(), hands, runouts: None, spare: None }, start: self.start, dealing: self.dealing.clone() }
     }
 
     /// `stop` is asked while hands that fit together are looked for ([`Branch::stop_when`]).

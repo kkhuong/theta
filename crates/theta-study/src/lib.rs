@@ -49,6 +49,7 @@ pub mod progress;
 pub mod rangeev;
 /// All-in equity of two or three ranges, and a range filled to a share of hands.
 pub mod rangetools;
+pub mod rarespots;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;

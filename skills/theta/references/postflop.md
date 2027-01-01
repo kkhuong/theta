@@ -113,8 +113,8 @@ curl -s $api/postflop_close -d '{"handle": "read"}' > /dev/null
 ```sh
 cat > threeway.json <<'JSON'
 {"board": "Jh8h3c5s2d", "pot": 800, "big_blind": 100,
- "players": [{"name": "BB", "stack": 3800, "range": "JTs, 88, T9s, A3s"}, {"name": "CO", "stack": 3800, "range": "AA, AJs, KQs, A5s", "bets": {"bet": [33], "raise": [60], "allin": false}}, {"name": "BTN", "stack": 3800, "range": "QJs, 33, KTs"}],
- "bets": {"bet": [66], "raise": [60], "allin": false},
+ "players": [{"name": "BB", "stack": 3800, "range": "JTs, 88, T9s, A3s"}, {"name": "CO", "stack": 3800, "range": "AA, AJs, KQs, A5s"}, {"name": "BTN", "stack": 3800, "range": "QJs, 33, KTs"}],
+ "bets": {"bet": "66", "raise": "60", "CO": {"bet": "33"}},
  "caps": {"max_raises_per_street": 1}, "iterations": 100, "lines": ["x", "x-x"]}
 JSON
 jq '. + {estimate_only: true}' threeway.json > threeway-estimate.json
@@ -126,8 +126,8 @@ jq -c '.nodes[] | {path, player, actions, frequencies}' threeway-answer.json
 jq -c '.lines[0] | {actions, AJs: .classes.AJs}' threeway-answer.json
 ```
 
-- For a flop: one size per street, and bets on the flop and turn only (`"river": {"bet": [], "raise": [], "allin": false}`). **Keep one raise on the flop** (`max_raises_per_street`): without raises the better hands
-  can't punish a bet, and the answer bets far too often. `bets` inside a player gives him sizes of his own; taking away a lead nobody would make halves the tree.
+- For a flop: one size per street, and bets on the flop and turn only (`"river": {"bet": "", "raise": ""}`). **Keep one raise on the flop** (`max_raises_per_street`): without raises the better hands
+  can't punish a bet, and the answer bets far too often. A player's name inside `bets` gives that player sizes of their own; taking away a lead nobody would make halves the tree.
 - The estimate counts all `iterations`, and a few dozen are often enough: set them, or count the estimate down. While it runs it shows no progress, and stopping it can take minutes.
 - Call it rough, and trust only what stays when you solve it once more with other sizes: which hands bet, not how often.
 - `lines` also gives each hand's play (`classes`), with one EV for the hand, not one per action.

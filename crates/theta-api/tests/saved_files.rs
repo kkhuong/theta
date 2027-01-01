@@ -50,13 +50,45 @@ fn files_that_hrcs_rules_solved_are_refused_in_plain_words() {
     }
 }
 
+/// Three and more players had bet sizes in a form of their own.
+#[test]
+fn files_with_the_old_sizes_of_three_players_are_refused_in_plain_words() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-2027-01-01-menus/3way-f32.theta");
+    let e = call("postflop_load_multiway", &json!({"file": file})).unwrap_err();
+    let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+    assert!(e.contains("bet sizes of 3 and more players in the form of two: solve the spot again") && plain.contains("older version"), "{e} / {plain}");
+}
+
+/// Two players had their own sizes as `oop` and `ip`, whatever seats the spot gave.
+#[test]
+fn a_file_with_own_sizes_beside_seats_by_oop_and_ip_is_refused_in_plain_words() {
+    let dir = theta_runtime::tempdir::TempDir::new("own-sizes");
+    let (good, older) = (dir.path().join("good.theta"), dir.path().join("older.theta"));
+    let args = json!({"board": "Ks7d2c4h", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "seats": {"oop": "BB", "ip": "BTN"}, "bunching": "none",
+        "bets": {"bet": "50", "raise": "", "BB": {"turn": "33"}}, "runout_bets": [{"street": "river", "BTN": {"bet": "75"}}], "max_iterations": 3, "threads": 1, "save": good});
+    call("postflop_solve", &args).unwrap();
+    call("postflop_load", &json!({"file": good})).unwrap();
+    let bytes = std::fs::read(&good).unwrap();
+    for (place, seat, was) in [("/bets", "BB", "oop"), ("/runout_bets/0", "BTN", "ip")] {
+        let old = |m: &mut Value| {
+            let at = m["settings"]["spot"].pointer_mut(place).unwrap().as_object_mut().unwrap();
+            let own = at.remove(seat).unwrap();
+            at.insert(was.into(), own);
+        };
+        std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, old)).unwrap();
+        let e = call("postflop_load", &json!({"file": older})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("own bet sizes under the player's seat: solve the spot again") && plain.contains("older version"), "{place}: {e} / {plain}");
+    }
+}
+
 /// A hand before the flop without something that the files of earlier days lacked: refused, with the way out. (The other kinds are made in `exact_saves.rs`.)
 #[test]
 fn a_hand_without_what_earlier_files_lacked_says_the_way_out() {
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1/preflop-ante-caps.theta");
     let dir = theta_runtime::tempdir::TempDir::new("earlier");
     let (bytes, older) = (std::fs::read(sample).unwrap(), dir.path().join("older.theta"));
-    for k in ["stale", "sha256"] {
+    for k in ["stale", "sha256", "rare_spots"] {
         std::fs::write(&older, theta_runtime::stored::mangled::meta(&bytes, |m| drop(m["settings"].as_object_mut().unwrap().remove(k)))).unwrap();
         let e = call("load", &json!({"path": older})).unwrap_err();
         assert!(e.contains("saved by an earlier Theta") && e.contains("solve the hand again, or convert it with that Theta to .hrcz"), "{k}: {e}");
@@ -105,7 +137,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
         "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}, "seats": {"oop": "BB", "ip": "BTN"}, "big_blind": 20, "save": at("two.theta")});
     call("postflop_solve", &two).unwrap();
     let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let mut three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": at("three.theta")});
+    let mut three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": at("three.theta")});
     call("postflop_solve_multiway", &three).unwrap();
     three["players"][0]["name"] = json!("Ann");
     three["save"] = json!(at("people.theta"));
@@ -218,7 +250,7 @@ fn strategies_are_for_study() {
     let d = theta_runtime::tempdir::TempDir::new("for-study");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let seats: Vec<Value> = [("A", "KK,QQ"), ("B", "AA,KJ"), ("C", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats});
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 5, "threads": 1, "players": seats});
     for (precision, contents) in [("f32", "full"), ("strategy16", "strategy")] {
         let mut a = three.clone();
         (a["save"], a["save_precision"]) = (json!(at("three.theta")), json!(precision));
@@ -262,7 +294,7 @@ fn a_change_of_storage_is_said_and_written() {
     let range = "22+,A2s+,KTs+,QTs+,JTs,ATo+,KQo";
     let seats: Vec<Value> = ["A", "B", "C"].iter().map(|n| json!({"name": n, "stack": 60, "range": range})).collect();
     let spot = |more: Value| {
-        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50, 100]}, "iterations": 2, "threads": 2, "players": seats, "compress": false});
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50, 100], "raise": []}, "iterations": 2, "threads": 2, "players": seats, "compress": false});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         call("postflop_solve_multiway", &a).unwrap()
     };
@@ -290,7 +322,7 @@ fn a_three_way_file_names_its_rake() {
         (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null})),
         (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0})),
     ] {
-        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": file});
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": file});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         call("postflop_solve_multiway", &a).unwrap();
         let index = theta_postflop::multiway::save::Index::read_file(&file).unwrap();
@@ -308,7 +340,7 @@ fn three_and_four_players_round_trip_in_every_storage() {
             for storage in ["f32", "16bit", "low_memory"] {
                 let seats = [("A", "KK,QQ,AK"), ("B", "AA,KJ,98s"), ("C", "TT,22,87s"), ("D", "77,A5s")];
                 let args = |iterations: u32| {
-                    let mut a = json!({"board": board, "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": iterations, "device": "cpu", "threads": 1, "hand_evs": true,
+                    let mut a = json!({"board": board, "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": iterations, "device": "cpu", "threads": 1, "hand_evs": true,
                         "players": seats[..players].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect::<Vec<_>>()});
                     a[if storage == "low_memory" { "low_memory" } else { "compress" }] = json!(storage != "f32");
                     a
@@ -352,7 +384,7 @@ fn nodelocks_of_three_and_four_players_round_trip() {
                 if let Some(u) = until {
                     lock["until_iteration"] = json!(u);
                 }
-                let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": iterations, "check_every": 1000, "threads": 1, "hand_evs": true, "device": device,
+                let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": iterations, "check_every": 1000, "threads": 1, "hand_evs": true, "device": device,
                     "locks": [lock], "players": seats[..players].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect::<Vec<_>>()});
                 a[if storage == "low_memory" { "low_memory" } else { "compress" }] = json!(storage != "f32");
                 a
@@ -385,7 +417,7 @@ fn the_names_of_players_stay() {
     // The third is called what the first would go by without a name.
     let names = ["Ann Example", "Example Bob", "P0"];
     let seats: Vec<Value> = names.iter().zip(["KK,QQ,AK", "AA,KJ,98s", "TT,22,87s"]).map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50]}, "cap": 1, "iterations": 20, "threads": 1, "hand_evs": true, "players": seats, "save": file,
+    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "bets": {"bet": [50], "raise": []}, "cap": 1, "iterations": 20, "threads": 1, "hand_evs": true, "players": seats, "save": file,
         "locks": [{"player": "Ann Example", "line": "", "strategy": {"x": "KK,AK:0.5", "b15": "AK:0.5"}}, {"player": "P0", "line": "x-x", "strategy": {"x": "TT", "b15": "22,87s"}}]});
     let solved = call("postflop_solve_multiway", &spot).unwrap();
     assert!(solved["saved"].get("warnings").is_none(), "{}", solved["saved"]);
@@ -494,7 +526,7 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
     let icm = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 15]}});
     let two = |more: Value| ("postflop_solve", json!({"board": "Ks7d2c4h9s", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "bets": {"river": {"bet": [50]}}, "max_iterations": 5, "threads": 1}), more);
     let players: Vec<Value> = ["KK,QQ", "AA,KJ", "TT,22"].iter().zip(["SB", "BB", "BTN"]).map(|(r, n)| json!({"name": n, "stack": 60, "range": r})).collect();
-    let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": players, "bets": {"bet": [50]}, "iterations": 5, "threads": 1}), more);
+    let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "ante": 0, "players": players, "bets": {"bet": [50], "raise": []}, "iterations": 5, "threads": 1}), more);
     let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
     let table = json!({"stacks": [200, 900], "other_stacks": [400]});
     let calls = [

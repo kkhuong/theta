@@ -134,6 +134,8 @@ impl Contents {
         }
         theta_study::spots::board_as_kept(&said.spot.board).map_err(|e| unread(e.into()))?;
         said.spot.check_words().map_err(|e| unread(format!("settings.spot.{e}")))?;
+        // (Read right, and no hand that can be: said as it is of a call.)
+        said.spot.check_seats().map_err(|e| format!("{path}: settings.spot: {e}"))?;
         Ok((said, notes))
     }
 

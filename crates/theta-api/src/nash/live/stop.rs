@@ -5,7 +5,8 @@
 //!
 //! A hand between two runs is written as `/save` writes it; a hand being sampled is written
 //! between two chunks of deals, as it is at that moment (also what `/save` does during a run), so
-//! the wait is at most that of one chunk and the write. All sessions write at once; whatever has
+//! the wait is at most that of one chunk and the write. (In the middle of a group of rare spots it cannot be written: the pass over them is stopped,
+//! the group is as it was before, and then the hand is written.) All sessions write at once; whatever has
 //! not answered by the deadline is given up on. From the first call on, no session is started and
 //! no run is taken ([`resume_after_failed_exit`] undoes that, for a restart that did not happen).
 

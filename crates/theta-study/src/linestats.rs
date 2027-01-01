@@ -322,6 +322,18 @@ pub fn begin(a: &Args, has_control: bool) -> Result<Started, String> {
     Ok(Started { threads, session })
 }
 
+/// How much of the range at a decision has no strategy (`theta_preflop::mc::Decision::shown`): such a hand has to do something when it is
+/// played out, and takes every action equally often. After the flop every bucket counts the same.
+fn unsolved_share(solver: &McSolver, node: usize) -> f64 {
+    let d = solver.nodes[node].decision().expect("a decision");
+    let shown: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.shown(b)).collect();
+    let missing = theta_preflop::mc::without_strategy(&shown);
+    match d.street {
+        0 => theta_preflop::mc::share_of_classes(&missing, &solver.reach_classes(node, d.actor)),
+        _ => theta_preflop::mc::share_of(&missing, |_| 1.0),
+    }
+}
+
 /// The sampling of decision `node` of `solver` (HRC's "Line EV Sampling"): `bucket_source` gives the hand's
 /// card abstraction when a street needs buckets, `unit_of` the display unit by name.
 pub fn sample(
@@ -385,6 +397,7 @@ pub fn sample(
         sampler.add_stream(Rng::for_worker(a.seed, t as u64));
     }
 
+  let unsolved = unsolved_share(solver, node);
   let render = |sampler: &LineSampler| -> (Value, String) {
     let all = sampler.result(None, player);
     let mut text = String::from("=========================\n");
@@ -400,6 +413,9 @@ pub fn sample(
     text += &format!("\nEVs are displayed for player: {}", names[player]);
     if !sampler.boards().is_empty() {
         text += &format!("\nBoard run-outs are restricted to: {}", Board { streets: sampler.boards().to_vec() }.to_string_by_street());
+    }
+    if unsolved > 0.0 {
+        text += &format!("\nNot solved: {:.1}% of {}'s range here. Those hands take every action equally often", 100.0 * unsolved, names[d.actor]);
     }
     let scoped = match a.scope {
         None => &sampler.overall,
@@ -427,7 +443,7 @@ pub fn sample(
             })
         })
         .collect();
-    let value = json!({
+    let mut value = json!({
         "node": solver.nodes[node].path_string(),
         "player": d.actor,
         "seats": names,
@@ -440,6 +456,9 @@ pub fn sample(
         "actions": lines,
         "text": text,
     });
+    if unsolved > 0.0 {
+        value["unsolved"] = json!({"share": unsolved});
+    }
     (value, text)
   };
 

@@ -59,7 +59,7 @@ fn three_way_solves_stop_and_go_on() {
         let spot = |n: u64| {
             json!({"board": "Kc Qd 7h 4s", "pot": 30, "ante": 0, "compress": compress, "threads": 2, "iterations": n, "check_every": 1000, "target_exploitability": 0,
                 "players": [{"name": "A", "stack": 100, "range": "KK,AQ,65s"}, {"name": "B", "stack": 80, "range": "AA,KJ,98s"}, {"name": "C", "stack": 60, "range": "TT,QJ,A4s"}],
-                "bets": {"bet": [50], "allin": true}, "cap": 1})
+                "bets": {"bet": [50, "a"], "raise": []}, "cap": 1})
         };
         let straight = solve(spot(20)).unwrap();
         for n in [0u64, 1, 2] {

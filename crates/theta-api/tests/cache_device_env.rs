@@ -143,7 +143,7 @@ fn a_multiway_solve_asks_the_variable_only_without_a_device() {
             {"name": "A", "stack": 10, "range": "KK,77,A9s,QJs"},
             {"name": "B", "stack": 10, "range": "22,AKs,JTs"},
             {"name": "C", "stack": 10, "range": "99,KQs,T8s"}],
-        "bets": {"bet": [50], "allin": true}, "cap": 1, "iterations": 10});
+        "bets": {"bet": [50, "a"], "raise": []}, "cap": 1, "iterations": 10});
     let name = "postflop_solve_multiway";
     let dir = TempDir::new("cache-device-multiway");
     let first = answer(&dir, None, name, &river);
