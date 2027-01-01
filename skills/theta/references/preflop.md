@@ -1,6 +1,6 @@
 # Before the flop
 
-Contents: push or fold · ICM price of a call · satellites · bounties · opening ranges and charts · a player who strays
+Contents: push or fold · not good enough · ICM price of a call · satellites · bounties · opening ranges and charts · a player who strays
 
 ## Push or fold
 
@@ -132,7 +132,7 @@ theta --json call nash @open.json > open-answer.json
 # gives: seats ev nodes[].actions[].range
 ```
 
-- The hands dealt here are for a first look. For an answer take ten million or more, and again with another `seed`: what moves is not settled. Border hands go on moving from run to run
+- The hands dealt here are for a first look, and `quality` says so. For an answer take ten million or more, and see "Not good enough" below. Border hands go on moving from run to run
   (one all raise, the next all fold) because both are worth the same: show them by the longest run, and call them optional.
 - Sizes: `theta ops nash.tree` (opens, 3-bets, 4-bets by seat, flat calls). Ask what sizes the player uses.
 - **A chart**: `range` turns each action's range into every hand's share of it.
@@ -152,6 +152,25 @@ theta --json call range '{"range": "22+, A2s+, KTo+, 98s:0.5"}' | jq -c '{fracti
 theta --json call load '{"path": "open.theta", "nodes": {"open": ["R200"], "depth": 0}, "detail": ["reach"]}' | jq -c '.nodes[-1] | {path, seat}'
 # gives: nodes[].actions[].range_reached nodes[].actions[].combos
 ```
+
+
+## Not good enough
+
+Push or fold is `good` as it comes. A sampled hand is often not, and a small `gain` is not enough there: where several plays are worth nearly the same, nobody can win much against any mix, and the mix is
+still far off. So `moved` counts too: how many points the frequencies still moved.
+
+```sh
+jq -c '.quality | {verdict, gain, moved, to_do}' open-answer.json
+theta --json call load '{"path": "open.theta", "iterations": 500000, "save": "open.theta", "nodes": {"depth": 0}}' > open-more.json
+# gives: quality.verdict quality.text quality.gain.pct quality.gain.error_pct quality.moved.pp quality.moved.line quality.to_do.iterations nodes[].quality.verdict nodes[].quality.about_equal_ev
+jq -c '.nodes[0].quality | {verdict, moved, about_equal_ev}' open-more.json
+```
+
+- `load` with `iterations` deals on where the file stands: give it `to_do.iterations` if that is about a minute (look at how long the first run took), else ask the player.
+- A second run to hold it against, from the start with other deals: the same call with `"reset": "all"`, another `seed` and another `save`.
+- **Still not good**: say what is not settled, by decision. "How often the button calls with these hands is not settled: it still moved by 14 points. That aces and kings raise and 72o folds is the same in both runs."
+- **One decision is not solved** (`nodes[].quality` with `not_good` `decision`): hardly any deal came there. No numbers from it. Give that seat the range people really have (a lock), or solve it aimed there with `solve_branch`.
+- **A hand on the border**: open 0.02bb better than the fold, `about_equal_ev` 0.1bb: "about equal; folding it costs you nothing".
 
 ## A player who strays
 

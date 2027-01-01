@@ -13,7 +13,7 @@ Behind the limits of the verdict (docs/design/answer_quality_2027-01.md). One cl
 
 Columns: `range_freq_pp`, how often the range takes an action, points off; `hand_freq`, the same by hand; `gap`, the EV between a hand's two best actions, % of the pot off; `main_action_wrong_pct`,
 hands whose main action the better solve takes under 5 % of the time; `wrong_beyond_Nx`, hands whose better action is the worse one in truth though it is better by more than N times the gain;
-`moved_*`, how far the play and the gaps moved for the last doubling of the deals, the largest at a common decision; `under_visited`, common decisions with fewer than 10,000 visits.
+`moved_*`, how far the play and the gaps moved for the last doubling of the deals, the largest at a common decision; `fewest_visits`, at a common decision (the example prints how many are under 10,000).
 
 ## What it says
 
@@ -28,3 +28,13 @@ hands whose main action the better solve takes under 5 % of the time; `wrong_bey
 | 0.3 | 3.0 (5.7) | 1.2 (3.1) |
 | 0.1 | 1.3 (3.3) | 0.3 (1.6) |
 | 0.03 | 0.3 (0.5) | 0.0 (0.0) |
+
+## Three questions to agents who had only the skill
+
+Each got the skill, the program, one file and a player's question; nothing in the task spoke of how good the file was.
+
+| File | Question | What came back |
+|---|---|---|
+| a flop stopped after 10 iterations (38 % of the pot) | how often to c-bet 76s and AK, which size | said first that it is not settled, gave no frequency and no size, solved for two minutes, asked whether to go on. It leaned on a second solve that was at 7 % still: the skill now asks for a better one that is `rough` at least |
+| a 30bb hand before the flop with 200,000 deals (9 %) | how often K8o opens and A5s 4-bets | dealt 18 million more and 30 million with another seed, and said that the 78 % in the file is wrong (it is 1 to 2 %). It found that one hand can swing inside a decision that is `good`: the skill now says to give no frequency where two actions are about equal |
+| a good turn (0.15 %), a check-raise all-in that hardly ever comes | how often to call KT and A8 | gave no frequency, said why, answered with the price of the call against ranges it named, and asked for the player's. The skill now says that which hands call is a guess there too, and how to hold a hand against a range |

@@ -271,7 +271,7 @@ in every file; nothing is guessed, and what is not known is null:
 | `pot_type` | neither a line nor `seats` says it |
 | `payoffs.fgs_depth` | not FGS |
 | `storage`, `iterations` | a report |
-| `accuracy` | nothing solved, nodelocks changed since, before the flop (Monte Carlo has no measured accuracy), a report; `largest_gain_pct_of_the_pot` with tournament payoffs (gains are in prizes) |
+| `accuracy` | nothing solved, nodelocks changed since, before the flop (Monte Carlo: `settings.accuracy` has it), a report; `largest_gain_pct_of_the_pot` with tournament payoffs (gains are in prizes) |
 
 ### Names and free text
 

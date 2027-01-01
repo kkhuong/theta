@@ -48,6 +48,9 @@ operation directly. Add `--json` for machine-readable output.
 
 ## 2. Conventions
 
+**How good an answer is** stands in every answer with a strategy or an EV: `quality` in the JSON, a line in the text, first when it is not good. What the verdicts mean, where the limits are and what helps:
+[reference/quality.md](reference/quality.md).
+
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
   the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
   blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The engines count

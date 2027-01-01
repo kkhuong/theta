@@ -1,6 +1,6 @@
 # After the flop
 
-Contents: solve and read · which street to start on · bet sizes · a player who bluffs or folds wrong · three players
+Contents: solve and read · not good enough · which street to start on · bet sizes · a player who bluffs or folds wrong · three players
 
 ## Solve and read
 
@@ -33,6 +33,28 @@ jq -c '[.actions[].label] as $a | .grid.KTs | {actions: $a, strategy, action_ev,
 
 **A close call needs a tighter solve.** The measure is the whole range's; one hand's EV can be off by more. For a bluff-catch or any decision that looks close, solve the river again with a much smaller `accuracy`:
 it costs next to nothing there, and the difference often shrinks to zero. Then it is a tie, and the read decides.
+
+## Not good enough
+
+Look at `quality` first, of the solve and of the decision you answer about:
+
+```sh
+jq '. + {max_iterations: 20, save: "rough.theta", small_blind: 50, big_blind: 100, ante: 100, ante_type: "bb_blind_first"}' river.json > rough.json
+theta --json call postflop_solve @rough.json | jq -c '.quality | {verdict, gain, to_do}'
+# gives: quality.verdict quality.gain.pct quality.text quality.to_do.do quality.to_do.accuracy quality.not_good[].what
+jq 'del(.max_iterations) + {accuracy: 0.1, save: "better.theta"}' rough.json > better.json
+theta --json call postflop_solve @better.json | jq -c '.quality | {verdict, about_equal_ev}'
+# gives: quality.verdict quality.about_equal_ev
+theta --json call postflop_node '{"file": "river.theta", "line": "check, bet 75"}' | jq -c '.quality'
+# gives: quality.verdict quality.gain.of quality.gain.pct
+```
+
+- **The solve stopped early** (`not_converged`, `to_do.do` is `solve_on`): solve it again to a smaller `accuracy`, as above (on a server with the spot open `postflop_resolve` goes on with it), and answer from that. A river takes moments. Is it a flop that would take ten minutes? Say: "Ten seconds were not enough to
+  settle this flop. In the rough solve and in a second one you bet your sets and check your middle pairs; how often you bluff is not settled. Shall I let it run?"
+- **The hand is good and this decision is not** (`gain.of` is `decision`): hardly anybody comes here in theory. On a turn or river `postflop_solve_on` with the `line` makes it exact for the ranges that come, on a server that
+  keeps the spot open. With a file alone you can't, and a better solve of the whole spot does not help either: hardly anybody comes here in that one too. Those ranges stay a guess in any case: better to solve from here with the range
+  the player gives. Call or fold against an all-in: a solve of this street with that range, no bets and the pot after the call gives each hand's equity; hold it against B / (P + 2B).
+- **Two actions within `about_equal_ev`**: EV of the call 0.31bb, of the fold 0, and `about_equal_ev` 0.45bb: "about equal; your read decides".
 
 ## Which street to start on
 

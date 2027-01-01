@@ -91,20 +91,29 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
 - **One hand against the range.** The frequency in a headline is the whole range's. Answer for the player's own hand.
 - **The EV beside an action in the text is the average of the hands that take it.** A bet made 1 % of the time with the nuts shows a huge EV. Never
   compare those numbers to pick an action: compare the actions' EVs of the same hand (`action_ev` after the flop, `ev` before it).
-- **How good is it?** Every answer carries a measure:
-  - after the flop `run.converged`, and how much a player could still win, in % of the pot; `run.cancelled` means it was stopped early, and the numbers stand where they were;
-  - push or fold: `exploitability`, in the unit of the EVs, mostly tiny;
-  - sampled (`monte_carlo`): no such number. Solve again with more hands or another `seed`: what moves is noise.
-- **A difference smaller than that measure is a tie.** Say "close", not which is better.
-- **Hardly reached spots are rough** even in a good solve: where a range arrives with a few combos (`players.oop.combos`; Theta does not warn), or a decision is reached 1 % of the time, its
-  frequencies mean little. Say so, or solve from there with the range the player gives for it.
+- **Read `quality` before you say a number.** Every answer with a strategy or an EV has it, each decision its own (`nodes[].quality` before the flop; what `postflop_node` answers is that decision's):
+
+  | `verdict` | What you do |
+  |---|---|
+  | `good` | Answer |
+  | `rough` | Say which hands do what, no frequencies |
+  | `not_converged`, `not_measured` | No number from it, and no "raise" or "fold" either |
+
+  Not good: `to_do` says what helps. If that takes about a minute, do it, and answer from the better solve. If not, or if it is still not good, **tell the player in plain words what is not settled**
+  ("the solve is too rough to say how often you bluff here"), and give only what comes out the same in this solve and in a better one (another `seed` and more deals, a tighter `accuracy`). The better one must be at least `rough`, and the gap between the two actions
+  wider than its `about_equal_ev`; else there is nothing to give yet: say so, how long a good solve takes, and ask.
+- **Nearer than `quality.about_equal_ev` is about equal.** Say "about equal, take the simpler one", not which is better. That is for the gap between two actions of one hand. How often such a
+  hand takes either is not settled, in a `good` solve too: the verdict is about whole ranges, and one hand can still swing by half. Give no frequency for it.
+- **A good solve can hold a decision that is not.** `not_good` names it: `decision` (hardly any hand comes there, not solved), `rare_line` (solved, for ranges that are a guess: which hands call is a guess there too), `hands`, `model`. Say
+  that the other player hardly ever does this, ask which hands this one does it with, and solve from there with that range, or give the price of the call and what it beats. A hand whose `strategy` is null, or one of few combos (`players.oop.combos`), has no frequency to quote.
+- Examples of each: "Not good enough" in [postflop.md](references/postflop.md) and [preflop.md](references/preflop.md).
 - **No more digits than it is worth**: whole percents, EVs to 0.1bb, money to about 1 % of the smallest pay jump. "About 60 %", never 59.73 %.
 
 ## Say the answer
 
 1. What to do with the player's hand, in one sentence.
 2. Why, with the two or three numbers that decide it, and their units.
-3. The spot as solved: chip EV or ICM, stacks, ante, sizes; what you assumed; exact or rough.
+3. The spot as solved: chip EV or ICM, stacks, ante, sizes; what you assumed; and, unless `quality` is good, what is not settled.
 4. What would change it, if something nearby does.
 
 Actions go from most to least aggressive: all-in, raise, call or check, fold. Keep Theta's own words (`nash`, `handle`, JSON) out of it.

@@ -139,6 +139,10 @@ reach the port may do that (`--allow-host`, README).
 
 ## 5. Conventions
 
+- **Read `quality` before you use a number.** Every answer with a strategy or an EV says how good it is: `quality.verdict` is `good`, `rough`, `not_converged` or `not_measured`,
+  `quality.about_equal_ev` the EV gap below which two actions are about equal, `quality.to_do` what helps. The text has the same as a line, first when it is not good. Each decision has its own.
+  All of it: [reference/quality.md](reference/quality.md).
+
 **Amounts are in chips**: stacks, blinds, ante, bet sizes, chip EV results. Under ICM, FGS and
 bounty models, `ev` and `start_equity` are in the unit of the payouts (prizes 50/30/20 give EVs that
 add up to 100). `display` converts to HRC's display units (big blinds, percent).
