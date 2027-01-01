@@ -17,10 +17,10 @@ use theta_preflop::rare::{reached_text, Mark};
 /// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
 const SOLVED_PCT: f64 = 1.0;
 /// What a decision is solved on to, % of the pot there, where the call names nothing.
-const DEFAULT_ACCURACY_PCT: f64 = 0.1;
-const DEFAULT_ITERATIONS: u32 = 2000;
+pub(super) const DEFAULT_ACCURACY_PCT: f64 = 0.1;
+pub(super) const DEFAULT_ITERATIONS: u32 = 2000;
 /// Iterations between two looks at how exact it is.
-const LOOK_EVERY: u32 = 25;
+pub(super) const LOOK_EVERY: u32 = 25;
 /// What a player may win more against the whole hand than before, % of the pot: a rounding.
 const ROUNDING_PCT: f64 = 1e-3;
 
@@ -29,6 +29,12 @@ const ROUNDING_PCT: f64 = 1e-3;
 pub(super) struct Each {
     oop: f64,
     ip: f64,
+}
+
+impl Each {
+    pub fn of(self, player: usize) -> f64 {
+        [self.oop, self.ip][player]
+    }
 }
 
 impl From<[f64; 2]> for Each {
@@ -106,7 +112,7 @@ impl Whole {
 }
 
 /// Refuses a spot whose strategies are not those of one solve.
-fn of_one_solve(spot: &Spot) -> Result<(), String> {
+pub(super) fn of_one_solve(spot: &Spot) -> Result<(), String> {
     exploit::fast_only(spot)?;
     if spot.engine.trust()?.is_some() {
         return Err("the spot is solved with a trusted read (postflop_trust), where a player's gain at one decision is not measured".into());
@@ -117,9 +123,23 @@ fn of_one_solve(spot: &Spot) -> Result<(), String> {
     }
 }
 
-fn a_decision(spot: &mut Spot, path: &str) -> Result<(), String> {
+/// A decision of the hand: who acts, the pot at the hand's beginning and the chips of each since then.
+pub(super) struct At {
+    pub player: usize,
+    pub pot: f64,
+    pub invested: [f64; 2],
+}
+
+impl At {
+    /// Chips in the pot, bets of this street too.
+    pub fn pot_now(&self) -> f64 {
+        self.pot + self.invested[0] + self.invested[1]
+    }
+}
+
+pub(super) fn a_decision(spot: &mut Spot, path: &str) -> Result<At, String> {
     match spot.node(path)? {
-        NodeKind::Decision { .. } => Ok(()),
+        NodeKind::Decision { player, pot, invested, .. } => Ok(At { player, pot, invested }),
         _ => Err(format!("{path} is not a decision")),
     }
 }
@@ -136,11 +156,15 @@ struct AccuracyArgs {
     line: String,
 }
 
+pub(super) fn line_schema() -> Value {
+    json!({"type": "string", "description": "The decision, as postflop_node's line (\"\" = the first decision)."})
+}
+
 /// The properties every operation here has: the spot and the decision.
 fn place() -> Value {
     json!({
         "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-        "line": {"type": "string", "description": "The decision, as postflop_node's line (\"\" = the first decision)."},
+        "line": line_schema(),
     })
 }
 
@@ -244,12 +268,12 @@ struct SolvedOn {
     results: Value,
 }
 
-fn stopped() -> std::sync::Arc<dyn Fn() -> bool + Send + Sync> {
+pub(super) fn stopped() -> std::sync::Arc<dyn Fn() -> bool + Send + Sync> {
     theta_runtime::control::current().unwrap_or_default().stopped()
 }
 
 /// Refuses a part of a hand that does not fit the memory, `copies` of it at once.
-fn fits(spot: &Spot, path: &str, more_sizes: &[f64], copies: u64) -> Result<(), String> {
+pub(super) fn fits(spot: &Spot, path: &str, more_sizes: &[f64], copies: u64) -> Result<(), String> {
     let bytes = copies * spot.engine.with_game(|g| g.cut_out_bytes(path, more_sizes))??;
     let limit = storage::default_limit_mb(theta_runtime::sysinfo::available_memory().map(|b| b as f64 / 1e6));
     let need = bytes as f64 / 1e6;

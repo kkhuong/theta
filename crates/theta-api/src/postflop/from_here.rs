@@ -1,15 +1,16 @@
 //! The operations on one decision of a solved 2-way spot: how exact the solution is there, and solving on from there (`postflop_accuracy_at`,
-//! `postflop_solve_on`). The work is theta-study's `spots::from_here`.
+//! `postflop_solve_on`), and other bet sizes there (`postflop_other_sizes`). The work is theta-study's `spots::from_here` and `spots::other_sizes`.
 
 use crate::{Operation, Output};
 use serde_json::Value;
-use theta_study::spots::from_here;
+use theta_study::spots::{from_here, other_sizes};
 
 const ACCURACY_AT: &str = "postflop_accuracy_at";
 const SOLVE_ON: &str = "postflop_solve_on";
+const OTHER_SIZES: &str = "postflop_other_sizes";
 
 type Run = fn(&Value) -> Result<theta_study::Output, String>;
-const RUN: [(&str, Run); 2] = [(ACCURACY_AT, from_here::accuracy_at), (SOLVE_ON, from_here::solve_on)];
+const RUN: [(&str, Run); 3] = [(ACCURACY_AT, from_here::accuracy_at), (SOLVE_ON, from_here::solve_on), (OTHER_SIZES, other_sizes::run)];
 
 pub(crate) fn operations() -> Vec<Operation> {
     vec![
@@ -29,6 +30,15 @@ pub(crate) fn operations() -> Vec<Operation> {
                           and where it is not so nothing is changed. Answers how exact the decision and the whole hand were before and are now. \
                           A file saved afterwards has it. Run it as a job.",
             input_schema: from_here::solve_on_schema(),
+        },
+        Operation {
+            name: OTHER_SIZES,
+            description: "Try other bet or raise sizes at one decision of a solved 2-way postflop spot without solving the hand again: the part from there \
+                          on is solved twice to the same accuracy, with the sizes of the tree and with the new ones beside them. Per menu both \
+                          players' EV and each action's frequency and EV, and what the new sizes are worth to the player who acts. The ranges \
+                          that come there are those of the hand without the new sizes, so it is a good guess of a hand that has them, not its \
+                          answer. The spot is not changed. A river takes well under a second, a turn seconds, a flop as long as the hand. Run it as a job.",
+            input_schema: other_sizes::schema(),
         },
     ]
 }

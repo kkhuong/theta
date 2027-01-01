@@ -1,6 +1,6 @@
 {
   "case": "postflop_from_here",
-  "about": "postflop_accuracy_at and postflop_solve_on on a turn: a river decision before and after it is solved on, one nobody comes to, refusals",
+  "about": "postflop_accuracy_at, postflop_solve_on and postflop_other_sizes on a turn: a river decision before and after it is solved on, other sizes there, refusals",
   "steps": [
     {
       "op": "postflop_solve",
@@ -2711,6 +2711,136 @@
     {
       "op": "postflop_solve_on",
       "error": "accuracy: a % of the pot above 0"
+    },
+    {
+      "op": "postflop_other_sizes",
+      "json": {
+        "handle": "g-from-here",
+        "path": "r:0:c:c:7c",
+        "line": [
+          "OOP Check",
+          "IP Check",
+          "7c"
+        ],
+        "player": "OOP",
+        "pot": 20.0,
+        "pot_value": 20.0,
+        "in_tree": {
+          "ev": {
+            "oop": 10.7946728,
+            "ip": 9.20532733
+          },
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.595465495,
+              "ev": 7.78120041,
+              "new": false
+            },
+            {
+              "token": "b10",
+              "action": "bet",
+              "allin": false,
+              "amount": 10.0,
+              "to": 10.0,
+              "street_to": 10.0,
+              "pct_pot": 50.0,
+              "size": "b50",
+              "label": "Bet 10 (50%)",
+              "frequency": 0.404534513,
+              "ev": 15.2173931,
+              "new": false
+            }
+          ],
+          "largest_gain_pct": 0.0533534785,
+          "iterations": 100
+        },
+        "with_sizes": {
+          "ev": {
+            "oop": 11.1713783,
+            "ip": 8.82862131
+          },
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.523091737,
+              "ev": 7.34250069,
+              "new": false
+            },
+            {
+              "token": "b10",
+              "action": "bet",
+              "allin": false,
+              "amount": 10.0,
+              "to": 10.0,
+              "street_to": 10.0,
+              "pct_pot": 50.0,
+              "size": "b50",
+              "label": "Bet 10 (50%)",
+              "frequency": 0.00706280548,
+              "ev": 14.746477,
+              "new": false
+            },
+            {
+              "token": "b5",
+              "action": "bet",
+              "allin": false,
+              "amount": 5.0,
+              "to": 5.0,
+              "street_to": 5.0,
+              "pct_pot": 25.0,
+              "size": "b25",
+              "label": "Bet 5 (25%)",
+              "frequency": 0.113200579,
+              "ev": 12.4797102,
+              "new": true
+            },
+            {
+              "token": "b24",
+              "action": "bet",
+              "allin": false,
+              "amount": 24.0,
+              "to": 24.0,
+              "street_to": 24.0,
+              "pct_pot": 120.0,
+              "size": "b120",
+              "label": "Bet 24 (120%)",
+              "frequency": 0.356644874,
+              "ev": 16.2076794,
+              "new": true
+            }
+          ],
+          "largest_gain_pct": 0.062000921,
+          "iterations": 125
+        },
+        "worth": 0.376705553,
+        "worth_pct": 1.88352777,
+        "within_accuracy": false,
+        "notes": [
+          "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little."
+        ]
+      },
+      "text": [
+        "OOP at r:0:c:c:7c, pot 20",
+        "with the sizes of the tree: EV OOP 10.795, IP 9.205",
+        "  Check                  59.5%   EV 7.781",
+        "  Bet 10 (50%)           40.5%   EV 15.217",
+        "with the new sizes: EV OOP 11.171, IP 8.829",
+        "  Check                  52.3%   EV 7.343",
+        "  Bet 10 (50%)            0.7%   EV 14.746",
+        "  Bet 5 (25%)            11.3%   EV 12.480   new",
+        "  Bet 24 (120%)          35.7%   EV 16.208   new",
+        "worth +0.377 to OOP (+1.88%), of the pot here",
+        "The ranges that come to this decision are those of the hand solved without the new sizes. In a hand that has them both players come with other ranges: a new size can then be used only half as often, while the EVs change little."
+      ]
+    },
+    {
+      "op": "postflop_other_sizes",
+      "error": "sizes: none of them is another bet here: the tree has them already, or the rules allow no other"
     },
     {
       "op": "postflop_close",

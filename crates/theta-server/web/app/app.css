@@ -1751,6 +1751,14 @@ dd.im-v-mistake { color: var(--danger); }
 /* A hand without a strategy (rarespots.js): hatched, no action's colour (hatch.js on the canvas grids). */
 .sm-unsolved { background: repeating-linear-gradient(135deg, #EDEDED 0 4px, #BDBDB6 4px 5.5px); }
 .sm-spotnote .rare-note { margin: 0; }
+/* Other sizes at a decision (js/othersizes.js). */
+.os-form { display: flex; align-items: flex-end; gap: 8px; margin: 10px 0; }
+.os-form label { flex: 1; display: grid; gap: 4px; font-size: 12.5px; }
+.os-out { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.os-out td:first-child { white-space: normal; }
+@media (max-width: 480px) { .os-out .sm-tbl { font-size: 12px; } .os-out .sm-tbl td, .os-out .sm-tbl th { padding-left: 4px; } }
+.os-out p { margin: 0; }
+.os-new td { font-weight: 600; }
 .sm-cell.sm-sel { outline: 3px solid #00175A; outline-offset: 1px; z-index: 1; }
 .sm-fill { display: flex; width: 100%; }
 .sm-fill > span { display: block; height: 100%; }

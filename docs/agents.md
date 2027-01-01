@@ -205,7 +205,8 @@ values are in payout units and each player's `gain` is reported. 3-way pots: `po
 `postflop_trust` (trust the read: the villain's locks are the read; `trust` 0-1 or `sweep: true`; a job),
 `postflop_why` (why hands bet: the exact split of each hand's gain over the check), `postflop_resolve` (solve further
 after lock edits made with `max_iterations: 0`), `postflop_accuracy_at` (how exact the solution is at one decision, and whether it is leftovers),
-`postflop_solve_on` (a turn or river solved on from one decision, the rest of the hand as it was; a job); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
+`postflop_solve_on` (a turn or river solved on from one decision, the rest of the hand as it was; a job),
+`postflop_other_sizes` (other bet sizes at one decision against those of the tree, the hand not solved again; a job); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
 `postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich

@@ -61,6 +61,29 @@ So `postflop_solve_on` measures the whole hand before and after. Where either pl
 old numbers go back and the answer says so. The measure is each player's best response against the whole hand, not his gain: a gain also moves with what he
 has.
 
+## Other sizes at a decision (B)
+
+`postflop_other_sizes` solves the part twice, with the tree's sizes and with the new ones beside them, both as the ranges come and to the same accuracy. Nothing goes into the hand, so
+there is nothing to guard: the question is what this decision would look like, not what the whole hand may safely play. The part with the tree's sizes is solved again too, because the
+hand's own numbers there are only as exact as the hand is; their error would be counted as the size's worth.
+
+**What it does not know:** in a hand that has the size, both players come to the decision with other ranges. Measured with `solve_on_bench sizes`: OOP's bet of 125 % of the pot (50 % in the
+short spot) after two checks, tried at one card, against the whole hand solved with that size on every card.
+
+| Spot (hands exact to, % of the pot) | The size is bet: tried | in the whole hand | OOP's EV, % of the pot: tried | in the whole hand |
+|---|---|---|---|---|
+| turn to river, SPR 3 (0.07) | 22.3, 22.8, 19.1, 5.1, 0.0, 1.3 % | 18.8, 20.2, 17.8, 3.0, 0.1, 1.1 % | 56.9, 56.9, 55.6, 56.7, 50.7, 55.6 | 57.6, 57.4, 54.7, 56.8, 50.5, 56.2 |
+| turn to river, short (0.01) | 0.6, 2.9, 0.5, 1.6, 0.9, 10.5 % | 0.1, 1.8, 0.0, 0.6, 0.1, 7.4 % | 0.1 apart at most | |
+| turn to river, ICM bubble (0.05) | 0.0 to 0.5 % | 0.0 to 0.7 % | 0.1 apart at most | |
+| **flop to turn, SPR 4 (1.05)** | 26.0, 15.1, 21.5, 35.9, 14.6 % | **13.1, 7.9, 9.1, 18.5, 7.2 %** | 52.1, 49.3, 50.9, 53.0, 52.4 | 50.8, 48.1, 49.5, 51.3, 51.3 |
+| flop to turn, SPR 16 (1.6) | 11.2, 11.7, 3.3, 0.0, 1.9 % | 7.3, 8.7, 6.3, 2.6, 3.7 % | 48.5, 48.8, 53.0, 52.2, 38.9 | 48.1, 48.5, 52.7, 51.4, 38.7 |
+| **turn to river, tiny ranges (0.01)** | 0.0, 0.1, 0.0, 0.0, 0.0, 8.3 % | **12.4, 14.2, 12.4, 11.0, 1.9, 19.2 %** | 79.8, 77.7, 79.8, 80.5, 25.1, 90.0 | 77.1, 74.1, 77.1, 77.8, 24.4, 90.3 |
+
+So the EVs are a good guess (within 2 % of the pot for ranges as people have them), and how often the size is used is not: a street earlier the other player checks back with other hands once he
+knows of the size, and it is then bet half as often. With ranges of a few hands the whole answer turns on single combos. Every answer and the dialog say whose ranges they are and what that does.
+Whoever wants the frequency solves the hand with the size in it.
+At the first decision of a spot there is no difference, and a test holds the two together there.
+
 ## What a number promises
 
 - "Accurate to x % of the pot here" is what a player can still win from this decision on **against the ranges that come here**. It is not the accuracy of the hand,
@@ -84,6 +107,7 @@ the right play, so there is nothing for it to refuse. Going on with the whole so
 | cards left out | a part at a left-out card, a hand more or less reduced than its part: `every_decision_can_be_cut_out` |
 | nodelocks, player models, folded cards | kept, and all together with ICM. A lock of a PioSolver command and a trusted read are refused with the reason |
 | the rest of the hand | bit for bit as it was: `the_decision_gets_exact_and_the_hand_no_worse` |
+| a new size's ends | paid by the spot's own model anew: `at_the_first_decision_it_is_the_whole_spot_with_the_size`, chips and ICM |
 | devices | the CPU only. A river takes 5 to 60 ms and a turn 1 to 3 s on 4 cores; the graphics card was **not measured** |
 | three and more players | not built, see below |
 

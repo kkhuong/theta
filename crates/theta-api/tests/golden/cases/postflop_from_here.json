@@ -1,5 +1,5 @@
 {
- "about": "postflop_accuracy_at and postflop_solve_on on a turn: a river decision before and after it is solved on, one nobody comes to, refusals",
+ "about": "postflop_accuracy_at, postflop_solve_on and postflop_other_sizes on a turn: a river decision before and after it is solved on, other sizes there, refusals",
  "steps": [
   {
    "op": "postflop_solve",
@@ -24,6 +24,8 @@
   { "op": "postflop_solve_on", "args": { "handle": "g-from-here", "line": "check, check, 7c", "accuracy": 5 } },
   { "op": "postflop_accuracy_at", "args": { "handle": "g-from-here", "line": "check, check" }, "error": true },
   { "op": "postflop_solve_on", "args": { "handle": "g-from-here", "line": "check", "accuracy": 0 }, "error": true },
+  { "op": "postflop_other_sizes", "args": { "handle": "g-from-here", "line": "check, check, 7c", "sizes": [25, 120] } },
+  { "op": "postflop_other_sizes", "args": { "handle": "g-from-here", "line": "check, check, 7c", "sizes": [50] }, "error": true },
   { "op": "postflop_close", "args": { "handle": "g-from-here" } }
  ]
 }

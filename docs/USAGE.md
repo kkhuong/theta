@@ -938,6 +938,7 @@ at the node, before and after):
     theta --json call postflop_resolve '{"handle":"pf1","accuracy":0.3}'           # solve further as it stands
     theta --json call postflop_accuracy_at '{"handle":"pf1","line":"check, check, 7c"}'  # how exact is this very spot
     theta --json call postflop_solve_on '{"handle":"pf1","line":"check, check, 7c"}'     # solve on from here alone
+    theta --json call postflop_other_sizes '{"handle":"pf1","line":"check, check, 7c","sizes":[33,125]}'  # other sizes here
 
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
   locks included), without solving again: `hands[]` (`best` action index, `values` per action, `ev` solved,
@@ -968,6 +969,13 @@ at the node, before and after):
   at the decision is what closing would give to other hands. `postflop_save` keeps it (`file_info.changes` names it), and a later `postflop_resolve` goes on from it. From a flop
   decision it is refused (nearly the whole hand: `postflop_resolve`), as is a hand with a trusted read or strategies alone. Runs on the CPU.
   Why it is done so: [docs/design/solve_on_from_here_2027-01-01.md](design/solve_on_from_here_2027-01-01.md).
+- `postflop_other_sizes`: other bet (or, facing a bet, raise) sizes at one decision, without solving the hand again; the spot is not changed. The part from the decision on is solved
+  twice to the same accuracy (default 0.1 % of the pot there): `in_tree` with the sizes of the tree, `with_sizes` with up to 8 new ones beside them. Each has both players' `ev`, and per
+  action `frequency`, `ev` and `new`. `worth` / `worth_pct`: the acting player's EV with the new sizes less his EV without (% of the pot there); `within_accuracy`: no more than the two
+  solves are exact to. **The ranges that come to the decision are those of the hand without the new sizes** (`notes` says it every time). Against whole hands solved with the size in the
+  tree the EVs were within 2 % of the pot, but the new size was used up to twice as often here (26 % against 13 % on a turn; within 4 points on rivers), and with ranges of a few hands the
+  answer can be far off. To know how often, solve the hand with the size. At the first decision of the spot
+  there is no such difference. A river takes well under a second, a turn seconds, a flop about as long as the whole hand.
 - `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain

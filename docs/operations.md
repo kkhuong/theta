@@ -91,6 +91,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_ladders`](#postflop_ladders) | The exploit ladders of an open postflop spot (postflop_ladder; saved in its .theta file): the list, one ladder as JSON or CSV (to a file), or remove one. |
 | [`postflop_accuracy_at`](#postflop_accuracy_at) | How exact a solved 2-way postflop spot is at one decision (the number a solve shows is of the whole hand): what each player could still win from there on by his best response, in % of the pot there; how often the betting comes there; and a mark where it hardly ever does (not_solved_yet: the solver hardly worked on it; rare_line: solved, for ranges that hardly ever come). |
 | [`postflop_solve_on`](#postflop_solve_on) | Solve a turn or river of a solved 2-way postflop spot on from one decision, far more exactly than the whole hand and in about a second, and put the play into it: the rest of the hand stays as it was. |
+| [`postflop_other_sizes`](#postflop_other_sizes) | Try other bet or raise sizes at one decision of a solved 2-way postflop spot without solving the hand again: the part from there on is solved twice to the same accuracy, with the sizes of the tree and with the new ones beside them. |
 | [`play_new`](#play_new) | Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance). |
 | [`play_act`](#play_act) | Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy. |
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
@@ -2556,6 +2557,21 @@ Solve a turn or river of a solved 2-way postflop spot on from one decision, far 
 | `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
 | `accuracy` | number |  | `0.1` | Solve until neither player's mistake from here on is above this % of the pot here. |
 | `max_iterations` | integer |  | `2000` | Most iterations. |
+
+
+## postflop_other_sizes
+
+Try other bet or raise sizes at one decision of a solved 2-way postflop spot without solving the hand again: the part from there on is solved twice to the same accuracy, with the sizes of the tree and with the new ones beside them. Per menu both players' EV and each action's frequency and EV, and what the new sizes are worth to the player who acts. The ranges that come there are those of the hand without the new sizes, so it is a good guess of a hand that has them, not its answer. The spot is not changed. A river takes well under a second, a turn seconds, a flop as long as the hand. Run it as a job.
+
+`theta --json call postflop_other_sizes '{..}'` · `POST /api/postflop_other_sizes` · MCP tool `postflop_other_sizes`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  | A spot solved by postflop_solve (or loaded). |
+| `line` | string | yes |  | The decision, as postflop_node's line ("" = the first decision). |
+| `sizes` | array of number | yes |  | The sizes to try beside those of the tree, % of the pot; facing a bet they are raises, % of the pot after the call, as in bets. |
+| `accuracy` | number |  | `0.1` | Solve both until neither player's mistake from here on is above this % of the pot here. |
+| `max_iterations` | integer |  | `2000` | Most iterations of each. |
 
 
 ## play_new
