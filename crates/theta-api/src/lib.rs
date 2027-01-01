@@ -129,7 +129,7 @@ pub fn operations() -> Vec<Operation> {
             name: "icm_bust_outs",
             description: "What it is worth to a player who folds that somebody else goes out, by ICM, for each of the others: the busted \
                           player's chips go to one player (the biggest stack beside him, or the one named), to the one who folds, or to \
-                          all the others in proportion to their stacks.",
+                          the others at his table in proportion to their stacks.",
             input_schema: theta_study::icm_tool::bust_outs_schema(),
         },
         Operation {

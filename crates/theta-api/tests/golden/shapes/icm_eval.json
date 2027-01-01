@@ -10,10 +10,7 @@
   "icm_bust_outs": {
     "busts": {
       "[]": {
-        "chips_to": [
-          "null",
-          "number"
-        ],
+        "chips_to": "number",
         "chips_to_seat?": "string",
         "equity": "number",
         "gain": "number",

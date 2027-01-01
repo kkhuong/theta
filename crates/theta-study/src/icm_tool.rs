@@ -86,7 +86,7 @@ enum Rule {
     Biggest,
     /// The player who is asked about.
     Player,
-    /// Everybody but the player who is asked about, in proportion to their stacks.
+    /// Everybody who sits with him but the player who is asked about, in proportion to their stacks.
     Others,
 }
 
@@ -115,9 +115,9 @@ pub fn bust_outs_schema() -> Value {
             "player": {"type": "integer", "minimum": 0, "description": "Who folds while somebody else goes out: a place in stacks, from 0."},
             "chips_to": {
                 "anyOf": [{"type": "string", "enum": ["biggest", "player", "others"]}, {"type": "integer", "minimum": 0}], "default": "biggest",
-                "description": "Who gets the chips of the one who goes out. \"biggest\": the biggest stack beside him that is not player's (the first of equals). \"player\": player himself. \"others\": everybody still in but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out.",
+                "description": "Who gets the chips of the one who goes out. \"biggest\": the biggest stack beside him that is not player's (the first of equals). \"player\": player himself. \"others\": everybody who sits with the one who goes out but player, in proportion to their stacks. A number: that place in stacks, whose own bust-out is then left out.",
             },
-            "at_table": {"type": "integer", "minimum": 1, "description": "How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others, and \"biggest\" looks among those who sit with the one who goes out. Default: all at one table."},
+            "at_table": {"type": "integer", "minimum": 1, "description": "How many of the stacks, from the first on, sit at one table, in the order they act before the flop (the big blind last: the answer names their seats); the rest sit at others. The chips stay at the table of the one who goes out: with nobody there but player, \"biggest\" and \"others\" give them to player. Default: all at one table."},
         },
     })
 }
@@ -156,58 +156,61 @@ impl Field<'_> {
         self.seat(i).unwrap_or_else(|| format!("stack {i}"))
     }
 
-    /// The biggest stack beside `out`; where only `player` sits with him, `player`.
-    fn biggest_beside(&self, out: usize) -> usize {
-        let same_table = |i: usize| (i < self.at_table) == (out < self.at_table);
-        let biggest = |with: &dyn Fn(usize) -> bool| {
-            let others =
-                (0..self.stacks.len()).filter(|&i| i != out && i != self.player && with(i));
-            others.reduce(|most, i| {
-                if self.stacks[i] > self.stacks[most] {
-                    i
-                } else {
-                    most
-                }
-            })
-        };
-        let alone_with_player = || same_table(self.player).then_some(self.player);
-        biggest(&same_table)
-            .or_else(alone_with_player)
-            .or_else(|| biggest(&|_| true))
-            .unwrap_or(self.player)
-    }
-
-    /// Who gets the chips of `out`; None: the others share them.
-    fn winner(&self, out: usize, chips_to: ChipsTo) -> Option<usize> {
-        match chips_to {
-            ChipsTo::Stack(i) => Some(i),
-            ChipsTo::Rule(Rule::Player) => Some(self.player),
-            ChipsTo::Rule(Rule::Biggest) => Some(self.biggest_beside(out)),
-            // (Two players: nobody is left to share them.)
-            ChipsTo::Rule(Rule::Others) => (self.stacks.len() == 2).then_some(self.player),
+    /// Who can win the chips of `out`: those who sit with him, but not `player`, who folds; `player` where nobody else sits there. The
+    /// other tables where nobody at all does (a field of which one stack was given).
+    fn beside(&self, out: usize) -> Vec<usize> {
+        let others = || (0..self.stacks.len()).filter(|&i| i != out && i != self.player);
+        let with_him = |i: usize| (i < self.at_table) == (out < self.at_table);
+        let here: Vec<usize> = others().filter(|&i| with_him(i)).collect();
+        if !here.is_empty() {
+            return here;
+        }
+        let elsewhere: Vec<usize> = others().collect();
+        if with_him(self.player) || elsewhere.is_empty() {
+            vec![self.player]
+        } else {
+            elsewhere
         }
     }
 
-    /// What `player` is worth once `out` is out and `winner` has his chips.
-    fn worth_without(&self, out: usize, winner: Option<usize>) -> f64 {
+    /// Who gets the chips of `out`, in proportion to their stacks.
+    fn winners(&self, out: usize, chips_to: ChipsTo) -> Vec<usize> {
+        match chips_to {
+            ChipsTo::Stack(i) => vec![i],
+            ChipsTo::Rule(Rule::Player) => vec![self.player],
+            ChipsTo::Rule(Rule::Others) => self.beside(out),
+            ChipsTo::Rule(Rule::Biggest) => {
+                let bigger = |most: usize, i: usize| {
+                    if self.stacks[i] > self.stacks[most] {
+                        i
+                    } else {
+                        most
+                    }
+                };
+                self.beside(out)
+                    .into_iter()
+                    .reduce(bigger)
+                    .into_iter()
+                    .collect()
+            }
+        }
+    }
+
+    /// What `player` is worth once `out` is out and `winners` have his chips.
+    fn worth_without(&self, out: usize, winners: &[usize]) -> f64 {
         let mut after = self.stacks.to_vec();
         let won = std::mem::take(&mut after[out]);
-        match winner {
-            Some(winner) => after[winner] += won,
-            None => {
-                let others: f64 = after.iter().sum::<f64>() - after[self.player];
-                let grown = (others + won) / others;
-                (0..after.len())
-                    .filter(|&i| i != self.player)
-                    .for_each(|i| after[i] *= grown);
-            }
+        let had: f64 = winners.iter().map(|&i| self.stacks[i]).sum();
+        for &i in winners {
+            after[i] += won * self.stacks[i] / had;
         }
         icm_with_busted(&after, self.payouts)[self.player]
     }
 
     fn bust_out(&self, out: usize, chips_to: ChipsTo, now: f64) -> BustOut {
-        let winner = self.winner(out, chips_to);
-        let equity = self.worth_without(out, winner);
+        let winners = self.winners(out, chips_to);
+        let equity = self.worth_without(out, &winners);
+        let winner = <[usize; 1]>::try_from(winners).ok().map(|[only]| only);
         BustOut {
             player: out,
             seat: self.seat(out),

@@ -63,14 +63,16 @@
           {
             "player": 1,
             "seat": "SB",
-            "chips_to": null,
+            "chips_to": 2,
+            "chips_to_seat": "BB",
             "equity": 36.6666667,
             "gain": 3.33333333
           },
           {
             "player": 2,
             "seat": "BB",
-            "chips_to": null,
+            "chips_to": 1,
+            "chips_to_seat": "SB",
             "equity": 36.6666667,
             "gain": 3.33333333
           }
@@ -79,8 +81,8 @@
       },
       "text": [
         "BTN is worth 33.3333 now",
-        "SB out, the chips to the others: 36.6667 (+3.3333)",
-        "BB out, the chips to the others: 36.6667 (+3.3333)"
+        "SB out, the chips to BB: 36.6667 (+3.3333)",
+        "BB out, the chips to SB: 36.6667 (+3.3333)"
       ]
     },
     {
