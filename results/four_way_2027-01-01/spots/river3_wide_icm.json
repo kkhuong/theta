@@ -1,0 +1,49 @@
+{
+ "board": "Ks 9d 4c 2h 8d",
+ "pot": 20,
+ "ante": 0,
+ "players": [
+  {
+   "name": "SB",
+   "stack": 20,
+   "range": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,75s+,65s,54s,A2o+,K8o+,Q9o+,J9o+,T9o"
+  },
+  {
+   "name": "BB",
+   "stack": 35,
+   "range": "22+,A2s+,K4s+,Q6s+,J7s+,T7s+,96s+,86s+,75s+,64s+,54s,A4o+,K9o+,Q9o+,J9o+,T8o+,98o"
+  },
+  {
+   "name": "CO",
+   "stack": 50,
+   "range": "22+,A2s+,K5s+,Q7s+,J8s+,T7s+,97s+,87s,76s,65s,A5o+,K9o+,QTo+,JTo"
+  }
+ ],
+ "bets": {
+  "bet": [
+   50
+  ],
+  "raise": [
+   100
+  ],
+  "allin": true
+ },
+ "cap": 2,
+ "isomorphism": false,
+ "compress": false,
+ "iterations": 50,
+ "check_every": 50,
+ "equity": {
+  "model": "icm",
+  "payouts": [
+   50,
+   30,
+   20,
+   10
+  ]
+ },
+ "others": [
+  40,
+  25
+ ]
+}

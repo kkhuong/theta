@@ -1524,14 +1524,14 @@ impl Terminal<'_> {
             for (&o, x) in opp.iter().zip(strengths) {
                 s[o] = (!self.folded[o]).then_some(x);
             }
-            self.u(&s)
+            self.table[code_of(&s) * self.n() + self.trav]
         };
-        let orders = |x: &'static [u32], y: &'static [u32], z: &'static [u32]| -> Vec<f64> {
+        let orders = |x: &'static [u32], y: &'static [u32], z: &'static [u32]| -> Vec<f32> {
             x.iter().flat_map(|&a| y.iter().flat_map(move |&b| z.iter().map(move |&c| [a, b, c]))).map(value).collect()
         };
-        let most = |of: &[f64]| *of.iter().max_by_key(|x| of.iter().filter(|y| y == x).count()).expect("every cell has an order");
+        let most = |of: &[f32]| *of.iter().max_by_key(|x| of.iter().filter(|y| y == x).count()).expect("every cell has an order");
         let mut exact = true;
-        let mut cell = |of: Vec<f64>| {
+        let mut cell = |of: Vec<f32>| {
             exact &= of.iter().all(|x| *x == of[0]);
             most(&of)
         };

@@ -425,6 +425,6 @@ impl Terminal<'_> {
             let (x, me) = (ranks[opp[i]], ranks[self.trav]);
             (x >= me) as usize + (x > me) as usize
         };
-        self.u(&order) - u[class(0)][class(1)][class(2)]
+        self.u(&order) - u[class(0)][class(1)][class(2)] as f64
     }
 }

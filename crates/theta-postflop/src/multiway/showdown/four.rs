@@ -10,8 +10,9 @@ use std::cell::RefCell;
 
 /// Opponents of the traverser.
 pub(super) const OPPONENTS: usize = 3;
-/// The traverser's payoff by each opponent's class: its hand weaker than, tied with, stronger than the traverser's.
-pub type ByClass = [[[f64; 3]; 3]; 3];
+/// The traverser's payoff by each opponent's class: its hand weaker than, tied with, stronger than the traverser's. In f32
+/// as in the payoff table: a `Route` is copied for every terminal, and stays as small as three players need it.
+pub type ByClass = [[[f32; 3]; 3]; 3];
 
 /// Sets of opponents as bits.
 type Set = usize;
@@ -128,7 +129,7 @@ struct Prize {
 /// The payoff as what the traverser has when every opponent is stronger, and the prizes on top of it: for any payoff by
 /// class, `u[a][b][c]` is `base` plus every prize whose opponents are all weaker or tied.
 fn prizes(u: &ByClass) -> (f64, Vec<Prize>) {
-    let cell = |class: [usize; OPPONENTS]| u[class[0]][class[1]][class[2]];
+    let cell = |class: [usize; OPPONENTS]| u[class[0]][class[1]][class[2]] as f64;
     let mut out = vec![];
     for against in 1..SETS {
         // By inclusion and exclusion over who of `against` is not stronger.
@@ -201,10 +202,7 @@ impl Terminal<'_> {
         let last = Prize { against: 0, passes: [Passes::of(&[]); SETS] };
         let sweeps = if prizes.is_empty() { std::slice::from_ref(&last) } else { &prizes[..] };
         for (at, prize) in sweeps.iter().enumerate() {
-            triples.clear();
-            for (i, held) in held.iter().enumerate().filter(|(i, _)| !has(prize.against, *i)) {
-                held.iter().for_each(|h| triples.add(i, h.cards, h.reach));
-            }
+            triples.start(std::array::from_fn(|i| (!has(prize.against, i)).then(|| held[i].iter().map(|h| (h.cards, h.reach)))));
             // By opponent: the hands still to come.
             let mut rest: [&[Held]; OPPONENTS] = std::array::from_fn(|i| if has(prize.against, i) { &held[i][..] } else { &[] });
             for group in mine.chunk_by(|&a, &b| strength(a) == strength(b)) {
@@ -232,9 +230,8 @@ impl Terminal<'_> {
                     if triples.is_empty() {
                         continue;
                     }
-                    let mut beside = triples.beside();
                     for &h in group {
-                        total[h as usize] += pass.weight * beside.mass(cards[hands[h as usize] as usize]);
+                        total[h as usize] += pass.weight * triples.beside(cards[hands[h as usize] as usize]);
                     }
                 }
                 count_ties(triples, [1.0; OPPONENTS]);
@@ -243,13 +240,12 @@ impl Terminal<'_> {
                 for (i, rest) in rest.iter().enumerate() {
                     rest.iter().for_each(|h| triples.add(i, h.cards, h.reach));
                 }
-                let mut beside = triples.beside();
                 for (v, &c) in total.iter_mut().zip(hands) {
-                    *v += base * beside.mass(cards[c as usize]);
+                    *v += base * triples.beside(cards[c as usize]);
                 }
             }
         }
-        let size = u.iter().flatten().flatten().fold(0f64, |m, x| m.max(x.abs()));
+        let size = u.iter().flatten().flatten().fold(0f64, |m, x| m.max(x.abs() as f64));
         let scale = held.iter().map(|held| held.iter().map(|h| h.reach).sum::<f64>()).product::<f64>();
         for (h, &v) in total.iter().enumerate() {
             emit(h, snap(v, SNAP * size * scale));
