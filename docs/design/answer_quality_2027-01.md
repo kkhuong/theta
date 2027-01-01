@@ -111,7 +111,8 @@ goes by how far the frequencies moved. A solve that measures with enough new dea
 | Two seeds compared | doubles the time; says the same as the movement |
 | HRC's CI | kept as `ci`; has no unit |
 
-Against the truth (the strategies put into the enumerated engine, which counts every deal), largest gain: 0.184 % measured as 0.181 ± 0.003; 0.068 as 0.067 ± 0.002; 0.471 as 0.477 ± 0.023.
+Against the truth (the strategies put into the enumerated engine, which counts every deal), largest gain of a seat, % of the pot: 18.8 measured as 18.5 ± 0.4; 2.48 as 2.38 ± 0.07; 0.57 as 0.55 ± 0.03
+(`measure_against_the_truth.txt`).
 
 **What it can't see:** play after the flop (only decisions of the street the hand begins on are played otherwise); whether the values at the ends are right (checked down, flop values, leaf net, ICM);
 with three and more players, whether another equilibrium exists.

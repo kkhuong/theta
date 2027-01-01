@@ -167,7 +167,7 @@ once its `pp` is at most `target_pp` and `not_good` names nothing else, say whic
 ```sh
 jq -c '.quality | {verdict, gain, moved, to_do}' open-answer.json
 theta --json call load '{"path": "open.theta", "iterations": 500000, "save": "open.theta", "nodes": {"depth": 0}}' > open-more.json
-# gives: quality.verdict quality.text quality.gain.pct quality.gain.error_pct quality.moved.pp quality.moved.line quality.to_do.iterations nodes[].quality.verdict nodes[].quality.about_equal_ev
+# gives: quality.verdict quality.text quality.gain.pct quality.gain.error_pct quality.moved.pp quality.moved.target_pp quality.moved.line quality.to_do.iterations nodes[].quality.verdict nodes[].quality.about_equal_ev
 jq -c '.nodes[0].quality | {verdict, moved, about_equal_ev}' open-more.json
 ```
 

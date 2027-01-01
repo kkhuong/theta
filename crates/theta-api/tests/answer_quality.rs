@@ -482,13 +482,13 @@ fn a_sampled_gain_is_a_share_of_the_pot_in_any_unit() {
     assert!((0.3..5.0).contains(&in_chips), "{in_chips}");
 }
 
-/// With play after the flop the new deals are too few to say how much a player could still win: the answer says so and is never good. That a hand is badly
+/// With play after the flop the new deals are too few to say how much a player could still win: the answer says so, where no bound proves it. That a hand is badly
 /// solved they can show.
 #[test]
-fn a_sampled_hand_played_on_after_the_flop_is_never_good() {
+fn a_sampled_hand_played_on_after_the_flop_says_only_what_is_proven() {
     let solved = |deals: u64| {
-        let args = json!({"stacks": [1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
-            "engine": "monte_carlo", "postflop": {"type": "basic"}, "iterations": deals, "threads": 4});
+        let args = json!({"stacks": [1000, 1000, 1000, 1000], "small_blind": 50, "big_blind": 100, "ante": 100, "ante_type": "bb_ante_first",
+            "engine": "monte_carlo", "tree": {"type": "general", "sizes_open_bu": "2bb"}, "postflop": {"type": "basic"}, "iterations": deals, "threads": 4});
         asked("nash", args).1
     };
     let many = solved(3_000_000);
