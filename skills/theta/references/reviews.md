@@ -1,5 +1,7 @@
 # Grading hand histories
 
+`my_hands` is paused and has known faults.
+
 `my_hands` reads the text of most sites, finds the hero, and grades push-or-fold decisions and pots of two players after the flop.
 
 ```sh

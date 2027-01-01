@@ -940,7 +940,8 @@ at the node, before and after):
     theta --json call postflop_resolve '{"handle":"pf1","accuracy":0.3}'           # solve further as it stands
 
 - `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
-  locks included), without solving again: `hands[]` (`best` action index, `values` per action, `ev` solved,
+  locks included), without solving again: `hands[]` (`best` action index, `values` per action, `worth` the same but the solve's EV
+  where the range takes the action under 5 % of the time: what the quizzes and My Hands compare; `ev` solved,
   `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`), `actions`
   (`solved_frequency`, `best_frequency`) and `totals` (`ev`, `best_ev`, `gain` per hand). Weights are the solved reach.
 - `postflop_trust` (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007): the villain's node locks are the
@@ -972,15 +973,19 @@ at the node, before and after):
   kind `the same hand` in `who` / `from`, a fold of it is `denial`, a call of it that gains is the ninth part `split`,
   one that costs `bloat`. Exact: the opponent's range is
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
-  parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
+  parts add up to `gain` = what the target is worth to the hand over the base, each by the hand's best play afterwards (`postflop_exploit`'s values;
+  `check.max_parts_minus_gain`). For a hand that takes both, that is the difference of their EVs, to the solve's accuracy. Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
-  betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
+  betting combo, `from`). After an action a hand plays on as solved where that is worth as much as the best it can do there (to 0.2 % of the pot), else by the best reply to
+  the other's solved range, the same way against each of his hands: the play of a hand after an action it never takes was never trained (with
+  `bunching` exact or separable it is used all the same, and `notes` says so); where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
   `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
   second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
+  Where a play on the way to the decision was itself made under 5 % of the time, `notes` says so: nothing behind it is solved, and no copy mends that.
 
 **Exploit ladders** (`postflop_ladder`, `postflop_ladders`; Theta's kernel only; service
 `crates/theta-study/src/spots/ladder.rs`, the lock of a step `crates/theta-postflop/src/ladder.rs`): "what if this player
@@ -1971,7 +1976,7 @@ Reference: [solver reference](reference/solver.md) ("Save files", "theta's save 
 Operations: `import_hands` (each hand with the `nash` arguments to solve it), `review_hands`, `tracker_import`
 (HM2/PT4 queries). Reference: [hand histories](reference/hand-histories.md).
 
-**My hands** (`my_hands`; the GUI's My hands page, `M`): the hero's decisions checked against theta's solves.
+**My hands** (`my_hands`; the GUI's My hands page, `M`): the hero's decisions checked against theta's solves. Paused since January 2027: it has known faults, and the app hides it for now.
 
     theta --json call my_hands '{"path":"hands.txt","max_postflop":12}'
     theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20],"max_push_bb":12,"postflop":false}'
@@ -2089,7 +2094,7 @@ browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-fil
 the autosave and the recent files in the real window.
 
 **Practice** (`practice_round`, `practice_grade`, `practice_score`; the GUI's Practice page, `X`; after GTOpen 1.60.0,
-reimplemented): your own decisions from a My hands review, dealt again one at a time. Nothing is solved: the review
+reimplemented): your own decisions from a My hands review, dealt again one at a time; paused with My hands. Nothing is solved: the review
 has already graded every decision against Theta's solves.
 
     theta --json call practice_round '{"review": REVIEW, "by": "spot", "leak": "Flop · facing a c-bet", "hands": 12, "seed": 7}'
@@ -2121,8 +2126,8 @@ has already graded every decision against Theta's solves.
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the sections Sims (the Sims home: start a tournament, postflop or cash spot, open a file, continue a
-recent sim; Preflop `P`, Postflop `F`), Play (`G`), Practice (`X`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
-editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
+recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (Import `I`) and Tools (Tools `K`, Range
+editor `R`, Files `D`; Practice `X`, My hands `M` and Models `O` are paused for now), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
 you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
@@ -2966,7 +2971,7 @@ Reference: [play.md](reference/play.md) (rules, theta's policy, safe re-solving,
 A player model is a saved opponent: preflop frequencies by position and spot, and postflop tendencies by street.
 Every number carries its evidence: **measured** (counted in hand histories, with the sample size `n`), **estimated**
 (typed in, a preset, or worked out from other numbers), or **equilibrium** (no number: the seat plays theta's
-equilibrium there). Study only: no HUD, overlays or site connectors. After GTOpen's player models (ideas only).
+equilibrium there). Study only: no HUD, overlays or site connectors. After GTOpen's player models (ideas only). Paused since January 2027: player models have known faults, and the app hides them for now.
 
 **Manage models** (`model_list`, `model_get`, `model_save`, `model_copy`, `model_delete`; the GUI's Models page, `O`).
 Profiles are JSON files in the models folder (`THETA_MODELS_DIR`, else `models/` in theta's user data dir:

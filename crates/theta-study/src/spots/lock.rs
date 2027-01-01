@@ -3,7 +3,7 @@
 //! `spots.rs` unchanged (2026-12-20, check-arch's 3,000-line limit).
 
 use super::*;
-use super::action::{Kind, Node};
+use super::action::{Kind, Node, Taken};
 use super::aim::Again;
 use super::run::StoppedBy;
 use super::call_value::CallValue;
@@ -369,9 +369,9 @@ pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, node: &N
     Ok(hands)
 }
 
-/// What each action at `path` is worth to `hand` ("AhKh"), who acts there, by its best play afterwards: for a hand of whose actions one was never
-/// played and so has no EV of its own (as [`action_values`]).
-pub fn best_values(handle: &str, path: &str, hand: &str) -> Result<Vec<f64>, String> {
+/// What each action at `path` is worth to `hand` ("AhKh"), who acts there, by its best play afterwards, whether or not it was ever
+/// played (the part of [`values_of_hand`] that looks at the hand alone).
+fn best_values(handle: &str, path: &str, hand: &str) -> Result<Vec<f64>, String> {
     let spot = get(handle)?;
     let mut spot = spot.lock().unwrap();
     let NodeKind::Decision { player, .. } = spot.node(path)? else {
@@ -381,6 +381,18 @@ pub fn best_values(handle: &str, path: &str, hand: &str) -> Result<Vec<f64>, Str
     let &[i] = &found[..] else { return Err(format!("{hand} is not a hand")) };
     let (rows, _) = spot.engine.node_best_response(path, player, spot.threads)?;
     Ok(rows.iter().map(|r| r[i]).collect())
+}
+
+/// What each of `actions` is worth to a hand, to compare them: by the hand's best play afterwards (`best`), for its own play after an action it never
+/// takes was never trained. Where the range hardly takes an action nobody's play after it was, so the best play would live off the other player's
+/// leftovers: there the action keeps its EV in the solve (`own`), if it has one.
+pub(crate) fn worth(actions: &[Taken], best: &[f64], own: &[f64]) -> Vec<f64> {
+    best.iter().zip(own).zip(actions).map(|((&best, &own), a)| if a.is_solved() || !own.is_finite() { best } else { own }).collect()
+}
+
+/// [`worth`] of the actions at `path` to `hand`, whose EVs there are `action_ev`.
+pub(crate) fn values_of_hand(handle: &str, path: &str, hand: &str, action_ev: &[f64], actions: &[Taken]) -> Result<Vec<f64>, theta_runtime::error::Error> {
+    Ok(worth(actions, &best_values(handle, path, hand)?, action_ev))
 }
 
 /// The new strategy rows of a lock and which hands it names.
@@ -841,10 +853,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
 /// One more of a nodelock's warnings, in the answer's `warnings` and in its text.
 pub(super) fn warn(out: &mut Value, text: &mut String, why: String) {
     text.push_str(&format!("\nwarning: {why}"));
-    match &mut out["warnings"] {
-        Value::Array(warnings) => warnings.push(json!(why)),
-        none => *none = json!([why]),
-    }
+    let warnings = out.as_object_mut().map(|answer| answer.entry("warnings").or_insert_with(|| json!([])));
+    warnings.and_then(Value::as_array_mut).into_iter().for_each(|warnings| warnings.push(json!(why)));
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
@@ -944,9 +954,7 @@ fn hold_earlier(spot: &mut Spot, path: &str, earlier: Earlier, edit: &mut Edit) 
                 NodeKind::Decision { player, .. } => player,
                 _ => return Err(format!("{path} is not a decision")),
             };
-            let tokens: Vec<&str> = path.split(':').collect();
-            for end in 2..tokens.len() {
-                let prefix = tokens[..end].join(":");
+            for prefix in decisions_before(spot, path)? {
                 if let NodeKind::Decision { player, .. } = spot.node(&prefix)? {
                     if earlier == Earlier::Line || player == who {
                         todo.push(prefix);

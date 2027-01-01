@@ -1,6 +1,7 @@
 // theta app: the flop report's Advanced settings, as data (advancedmodel.js says how one is described): a player model, where
 // it runs, the raise against a lead, saved answers, and what Best size asks. No DOM; held to the server by
 // tests/report_settings.rs.
+import { isPaused } from './paused.js';
 import { sendSettings } from './advancedmodel.js';
 
 /** @import { Setting } from '#types/settings' */
@@ -9,6 +10,8 @@ import { sendSettings } from './advancedmodel.js';
 
 export const REPORT_GROUPS = [['model', 'Against a player model'], ['how', 'How it is solved'], ['size', 'Best size']];
 
+/** The player model a report is against, '' for none. One chosen before player models were paused stays in the saved settings, without effect. @param {Form} f */
+const modelOf = (f) => (isPaused('playerModels') ? '' : f.villain || '');
 /** @param {Form} f */
 const noModel = (f) => (f.villain ? '' : 'no player model is chosen');
 /** @param {unknown} text */
@@ -21,7 +24,8 @@ export function reportSettings({ models = [], pos = {} } = {}) {
   const who = (k) => (pos[k] ? `${k.toUpperCase()} (${pos[k]})` : k.toUpperCase());
   /** @type {Array<[string, string]>} */
   const players = [['ip', who('ip')], ['oop', who('oop')]];
-  return [
+  /** @type {Setting[]} */
+  const all = [
     { key: 'villain', arg: 'villain_model.model', group: 'model', label: 'Player model', kind: 'select', def: '',
       options: [['', 'None'], ...models.map((m) => /** @type {[string, string]} */ ([m.name, `${m.name}${m.kind === 'vault' ? ' (VAULT)' : m.kind === 'preset' ? ' (preset)' : ''}`]))],
       help: 'One player plays the model on every flop and the other adapts. Every flop is solved twice' },
@@ -35,7 +39,7 @@ export function reportSettings({ models = [], pos = {} } = {}) {
       help: 'IP\'s raise when OOP leads, where the tree has all-in only',
       send: (v, a) => { a.lead_raise = v === 'none' ? '' : v; }, read: (a) => (a.lead_raise == null ? null : a.lead_raise === '' ? 'none' : a.lead_raise) },
     { key: 'device', sweeps: true, arg: 'device', group: 'how', label: 'Device', kind: 'select', def: 'auto',
-      options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['both', 'CPU and GPU', 'The GPU takes whole flops beside the CPU', (f) => (f.villain && f.villainTrust !== '' && f.villainTrust != null && Number(f.villainTrust) < 100 ? 'a read trusted below 100% is solved on the CPU' : '')]],
+      options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['both', 'CPU and GPU', 'The GPU takes whole flops beside the CPU', (f) => (modelOf(f) && f.villainTrust !== '' && f.villainTrust != null && Number(f.villainTrust) < 100 ? 'a read trusted below 100% is solved on the CPU' : '')]],
       help: 'Where the flops are solved' },
     { key: 'saved', sweeps: true, arg: 'refresh', group: 'how', label: 'Saved answers', kind: 'select', def: 'use', options: [['use', 'Use them'], ['again', 'Solve again', 'Solves every flop again, also when the same report was made before']],
       help: 'The same report again comes at once', send: (v, a) => { a.refresh = true; a.cache = false; }, read: (a) => (a.refresh || a.cache === false ? 'again' : null) },
@@ -46,6 +50,7 @@ export function reportSettings({ models = [], pos = {} } = {}) {
     { key: 'sizeRefine', arg: 'refine', group: 'size', label: 'Between the sizes', kind: 'select', def: 'off', best: true, options: [['off', 'No'], ['on', 'Also halfway', 'Solves twice more a flop: halfway from the best size to each neighbour']], help: 'A finer answer around the best size',
       send: (v, a) => { a.refine = v === 'on'; } },
   ];
+  return isPaused('playerModels') ? all.filter((s) => s.group !== 'model') : all;
 }
 
 /** The settings of a report on this spot: a player model is a read on one player, so with other positions it is taken off.
@@ -58,7 +63,7 @@ export function forPositions(pref, pos = {}) {
 }
 
 /** Every model name in the settings is one of the list only where the list is known: without it any name goes. @param {Form} more */
-const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] });
+const lists = (more) => ({ models: modelOf(more) ? [{ name: modelOf(more) }] : [] });
 
 /** Puts the report's own settings into postflop_report's arguments. `sizes`: the report's bet menu.
  *  @template {object} A @param {A} args @param {Form} [more] @param {string} [sizes] */
@@ -74,4 +79,4 @@ export const addBestSize = (args, more = {}, sizes = 'spot') => {
  *  @param {string} loss @param {{ equity?: { model?: string } | null } | null | undefined} spot */
 export const lossText = (loss, spot, unit = 'bb') => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? unit : 'in prize money'} a hand`;
 /** Best size solves both players at equilibrium: said where the report's settings have a player model. @param {Form} [more] */
-export const notInBestSize = (more = {}) => (more.villain ? ` Both players play the equilibrium here: Best size does not take the player model (${more.villain}).` : '');
+export const notInBestSize = (more = {}) => (modelOf(more) ? ` Both players play the equilibrium here: Best size does not take the player model (${modelOf(more)}).` : '');

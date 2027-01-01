@@ -1584,7 +1584,8 @@ pub(super) fn both_own(a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), av
             *o += p * x;
         }
         for (o, &x) in best.iter_mut().zip(vb) {
-            *o = o.max(x);
+            // (As `values`: a value that is not a number stays one.)
+            *o = if o.is_nan() || x.is_nan() { f32::NAN } else { o.max(x) };
         }
     }
     let Some(l) = &a.lock else { return };
@@ -1898,6 +1899,13 @@ mod nan_tests {
         g.iterate();
         let br = g.best_response();
         assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
+        // The walk of the accuracy check, which has both modes at once, neither.
+        for p in 0..3 {
+            let nh = g.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&g.ctx, &g.root, p, &g.ctx.init, &mut avg, &mut best, g.ctx.board_mask);
+            assert!(avg.iter().zip(&best).all(|(a, b)| a.is_nan() == b.is_nan()) && best.iter().any(|x| x.is_nan()), "player {p}");
+        }
     }
 }
 

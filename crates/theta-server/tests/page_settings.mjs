@@ -142,7 +142,9 @@ eq('folds go by the call alone', fillByEv(rareBet, [...facing, { index: 2, token
 eq('the shares in the node\'s order', filledShares([{ index: 1 }, { index: 0 }], [0.3, 0.7]), [0.7, 0.3]);
 
 // The quiz: an action without an EV was "close", at no loss.
-const { grade, postflopDeal, preflopDeal } = await load('trainer.js');
+const { grade, postflopDeal, preflopDeal, worthOf } = await load('trainer.js');
+eq('the quiz compares the actions by the server\'s word', worthOf([{ hand: '2h2d', action_ev: [0, null] }, { hand: 'KhKd', action_ev: [0, 75] }], { hands: [{ hand: '2h2d', values: [9, 9], worth: [0, 200] }] }).map((x) => x.action_ev), [[0, 200], [0, 75]]);
+eq('and by what it has where the server says nothing', worthOf(always, null), always);
 const verdicts = (...x) => { const g = grade(...x); return [g.verdict, g.loss]; };
 eq('never played, no EV', verdicts([0, 1], [null, 200], 0, 1), ['mistake', 0]);
 eq('never played, by its best play', verdicts([0, 1], [0, 200], 0, 1), ['mistake', 200]);
