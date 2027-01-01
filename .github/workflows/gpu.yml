@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           host=aarch64-apple-darwin
-          tests="gpu_subtree::tests::reduced_trees_match_the_cpu_and_the_full_tree gpu_subtree::tests::subtree_matches_the_cpu_kernel"
+          tests="gpu_fault_tests::a_long_step_is_several_commands gpu_subtree::tests::reduced_trees_match_the_cpu_and_the_full_tree gpu_subtree::tests::subtree_matches_the_cpu_kernel"
           common="--locked -p theta-postflop --features gpu --lib -- --nocapture --test-threads 1 --exact $tests"
           case ${{ matrix.how }} in
             plain) cargo +1.101.0 test --profile fast-test $common ;;
