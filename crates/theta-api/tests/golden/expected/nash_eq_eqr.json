@@ -1074,11 +1074,11 @@
                 "error_pct": 0.860720773
               },
               "moved": {
-                "pp": 8.18681579,
+                "pp": 8.04513784,
                 "target_pp": 5.0,
                 "line": "[]"
               },
-              "about_equal_ev": 1.0175414,
+              "about_equal_ev": 1.1610423,
               "to_do": {
                 "do": "solve_on",
                 "text": "Solve on: about 180000 more deals",
@@ -1175,18 +1175,28 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+          "text": "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.16bb, SB first in moved 8.0 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
           "gain": {
             "of": "hand",
             "pct": 6.81483608,
             "error_pct": 0.860720773
           },
           "moved": {
-            "pp": 8.18681579,
+            "pp": 8.04513784,
             "target_pp": 5.0,
             "line": "[]"
           },
-          "about_equal_ev": 1.0175414,
+          "settled": {
+            "settled": false,
+            "deals": 20000,
+            "gain_bb": 0.162472336,
+            "missing": [
+              "fewer than 30 million hands",
+              "all seats together can still gain up to 0.16bb",
+              "SB first in moved 8.0 points"
+            ]
+          },
+          "about_equal_ev": 1.1610423,
           "not_good": [
             {
               "what": "decision",
@@ -1202,7 +1212,7 @@
         }
       },
       "text": [
-        "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+        "quality: not converged: a player could still win about 8.5 % of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 30 million hands, all seats together can still gain up to 0.16bb, SB first in moved 8.0 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

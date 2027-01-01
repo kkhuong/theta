@@ -308,6 +308,7 @@ load.solve_branch.node	app	handkit.js
 load.solve_branch.iterations	app	solve.js
 load.solve_branch.reset	app	solve.js
 load.target_ci	app	solve.js
+load.until_settled	app	solve.js#until_settled
 load.ci_interval	app	solve.js
 load.save_viewer	app	handtools.js
 load.export	app	solve.js

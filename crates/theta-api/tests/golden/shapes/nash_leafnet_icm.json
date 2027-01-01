@@ -172,6 +172,14 @@
           "what": "string"
         }
       },
+      "settled": {
+        "deals": "number",
+        "gain_bb": "number",
+        "missing": {
+          "[]": "string"
+        },
+        "settled": "boolean"
+      },
       "text": "string",
       "to_do": {
         "do": "string",

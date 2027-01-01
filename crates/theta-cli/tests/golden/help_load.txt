@@ -15,6 +15,8 @@ Options:
           Print a JSON object instead of text
       --no-tune
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --until-settled
+          Deal until the hand has settled, as `nash --engine mc` does without --iterations
       --threads <THREADS>
           1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core [default: 0]
       --sampling <SAMPLING>

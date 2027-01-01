@@ -130,7 +130,7 @@
           "memory_limit": 4294967296,
           "fits_in_memory": true,
           "threads": "<masked>",
-          "iterations": 1000000,
+          "iterations": 30000000,
           "est_seconds": "<masked>",
           "est_seconds_range": "<masked>",
           "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); rough: a third to three times",
@@ -163,7 +163,7 @@
         "",
         "Equity Caches:",
         "\t0.00GB",
-        "Time: about 2 s (1 to 6 s) for 1000000 hands on 4 threads (rough)"
+        "Time: about 65 s (22 to 194 s) for at least 30000000 hands on 4 threads (rough)"
       ]
     }
   ]

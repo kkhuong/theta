@@ -18,8 +18,8 @@ const MORE_WHEN_NOT_CONVERGED: u64 = 9;
 /// What the pot the hand begins with is worth, in the unit of the EVs as they are shown.
 pub(super) struct Pot {
     value: f64,
-    /// What a big blind is worth, in the same unit.
-    big_blind: f64,
+    /// What a big blind is worth, in the same unit. None: the hand begins after the flop, where nothing goes by big blinds.
+    big_blind: Option<f64>,
 }
 
 impl Pot {
@@ -31,7 +31,7 @@ impl Pot {
             line => theta_preflop::table::Line::new(setup).follow(line)?.at.state.pot(),
         };
         let worth = |chips| value_of_chips(setup, start, chips) * factor;
-        Ok(Pot { value: worth(pot), big_blind: worth(setup.big_blind) })
+        Ok(Pot { value: worth(pot), big_blind: strip(root).is_empty().then(|| worth(setup.big_blind)) })
     }
 
     fn pct(&self, shown: f64) -> f64 {
@@ -99,7 +99,7 @@ impl Sampled<'_> {
 
     /// By the rule a solve stops by itself with.
     fn settled(&self) -> Option<Settled> {
-        let look = Look::of(self.accuracy?, self.pot.big_blind / self.factor);
+        let look = Look::of(self.accuracy?, self.pot.big_blind? / self.factor);
         Some(Settled { settled: look.settled(), deals: look.deals, gain_bb: look.gain.at_most, missing: missing(&look, self.setup) })
     }
 
