@@ -4,7 +4,7 @@ WSOP Badugi engine (layer 1). Rules first: deal, blinds, limit betting, raise ca
 
 - `rules/`: one hand, dealt and played by the rules.
 - `hands/`: hands by number, suit twins (`classes`), what a hand is worth to draw to (`draw_value`), ranges.
-- `solve/`: the public tree (`tree`), the exact last round (`last_round`, `showdown`), a whole hand by dealt pairs (`pairs`) or by whole ranges (`ranges`), three players (`multiway`), a saved strategy (`blueprint`), and a tiny game solved exactly to grade them (`referee`, tests only).
+- `solve/`: the public tree (`tree`), the exact last round (`last_round`, `showdown`), a whole hand by dealt pairs (`pairs`) or by whole ranges (`ranges`), two to six players with whole ranges (`table`, saved by `table_file`, found by `library`), three players by dealing (`multiway`, kept to compare with), a saved strategy (`blueprint`), and a tiny game solved exactly to grade them (`referee`, tests only).
 
 Play against a bot is `theta-play`'s `badugi`. File names in the notes below are those of their day.
 
@@ -245,3 +245,14 @@ A reader that did not write the code (commit cc49de312) found these; each has a 
 4. **Must not change:** heads-up rules, cached blueprints.
 5. **Left open:** whether the 3% kept on hands the model rules out inflates review values after a rare action (not settled). Recovery after a fault while training is not tested.
 6. Every hand of Play now starts with 200 chips each, the only stacks the blueprint knows.
+
+## Think-through, whole ranges for two to six players (2027-01-01)
+
+1. **Who else uses this?** `table.rs` is new and nothing trains with it but `train_table`; Study reads its files through `library.rs`. `kinds.rs` was cut out of `ranges.rs`, which still trains heads-up with it; reading a strategy needs only `kind_of`, so opening one no longer builds the trainer's tables.
+2. **Same logic twice?** `ranges.rs` and `table.rs` are one method with and without a stored tree. The heads-up one is twice as fast and its long training is under way, so both stay for now; with two players they must play alike (`two_players_play_like_the_heads_up_trainer`: after 6,000 passes of the one-draw game 0.03 ± 0.03 chips a hand apart). If `table.rs` catches up in speed, `ranges.rs` goes. Pots and bets come from the rules engine in both.
+3. **Silent mistakes:** a pot split wrongly (checked against counting hand by hand, with a side pot, a folded player's chips, two- and three-way ties), lines merged that differ (the legal bets are part of a `View`), a guess filed under the wrong player (guesses go by place in the view), a strategy read for another game (fingerprint of stacks, draws, caps and grouping).
+4. **What could change that should not?** Heads-up training, bit for bit: `a_stopped_training_goes_on_as_if_it_never_had` and the running training's files, which still open.
+5. **Which test fails if a place is forgotten?** `pots_are_split_as_the_rules_split_them`, `the_answer_does_not_depend_on_threads`, `a_stopped_table_training_goes_on_as_if_it_never_had`, `a_grouped_table_knows_who_is_in_a_pot_for_two`.
+6. **Small first:** one-draw games. Three players, one draw: what a responder wins fell from 5.5 to 2.0 chips a hand between 500 and 2,000 passes, still falling. With pots in steps of 50% it was 1.7, and such a player won 0.1 to 0.5 chips a hand more than one who sees exact pots after equal time. Decisions of a whole deep hand: 146,000 for three players, 66,000 grouped for four, 71,000 for five, 137,000 for six.
+
+Not promised: with three or more players no method has to reach an equilibrium. What a responder wins is the measure, and it is a lower bound inside the same grouping.
