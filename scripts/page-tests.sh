@@ -29,7 +29,7 @@ theta-study src/lib.rs
 "
 # Named there, not read: a refusal's text names the page; the updater asks whether a folder is Theta's checkout.
 OTHERS="
-theta-postflop src/kernel.rs
+theta-postflop src/method.rs
 theta-update src/lib.rs
 "
 
