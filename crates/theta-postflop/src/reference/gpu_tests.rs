@@ -5,6 +5,7 @@
 //!   cargo test -p theta-postflop --profile fast-test --features "gpu reference" --lib reference::gpu_tests -- --nocapture   (Mac)
 //!   THETA_GPU_TEST=1 cargo test -p theta-postflop --profile fast-test --features "gpu-cubecl reference" --lib reference::gpu_tests -- --nocapture
 
+use theta_runtime::error::Error;
 use super::checks::*;
 use super::checks3::*;
 use crate::gpu_check;
@@ -96,7 +97,7 @@ fn every_gpu_kernel_against_the_reference() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-type Solve3 = Box<dyn Fn(&mut crate::multiway::solver::Game, u32) -> Result<(), String>>;
+type Solve3 = Box<dyn Fn(&mut crate::multiway::solver::Game, u32) -> Result<(), Error>>;
 
 fn solvers3() -> Vec<(String, Solve3)> {
     #[allow(unused_mut)]

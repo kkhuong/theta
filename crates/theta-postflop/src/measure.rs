@@ -2,6 +2,7 @@
 //! `fast::br_walk`), and what every measuring walk checks of suit twins (`crate::twins`,
 //! results/suit_check_2026-12-24). Moved out of solver.rs on 2026-12-24, unchanged but for the check.
 
+use theta_runtime::error::Error;
 use std::sync::atomic::AtomicU64;
 
 use rayon::prelude::*;
@@ -28,8 +29,8 @@ impl Game {
     /// The suit swaps this game reads through, checked against its hands, its tree and its bunching weights
     /// (`twins::swaps`, `twins::deal`, `GameBunching::twins_alike`): what no walk could notice. Run when a game is built, before
     /// a file goes into it, and when bunching weights are set.
-    pub fn verify_twins(&self) -> Result<(), String> {
-        fn deals(n: &Node, check: &mut impl FnMut(&crate::tree::ChanceNode) -> Result<(), String>) -> Result<(), String> {
+    pub fn verify_twins(&self) -> Result<(), Error> {
+        fn deals(n: &Node, check: &mut impl FnMut(&crate::tree::ChanceNode) -> Result<(), Error>) -> Result<(), Error> {
             match n {
                 Node::Action(a) if a.board.len() < 5 => a.children.iter().try_for_each(|c| deals(c, check)),
                 Node::Chance(c) => {

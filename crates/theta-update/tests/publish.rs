@@ -4,6 +4,7 @@
 
 mod common;
 
+use theta_runtime::error::Error;
 use common::*;
 use theta_update::publish::{publish_version, Publish};
 use theta_update::release::{ship, Ship};
@@ -107,7 +108,7 @@ fn refuses_a_file_name_that_is_a_path() {
     let temp = Temp::new("publish-name");
     for file in ["", "../x", "a/b", ".git"] {
         let result = publish_version(&Publish { repo_url: "nowhere", repo_dir: &temp.path("r"), file, sealed: "x" });
-        assert!(result.unwrap_err().contains("not the name of a version file"));
+        assert!(result.unwrap_err().to_string().contains("not the name of a version file"));
     }
 }
 
@@ -148,12 +149,12 @@ fn shop(name: &str, version: u64) -> Shop {
 
 impl Shop {
     /// What the public file says now.
-    fn online(&self) -> Result<Fetched, String> {
+    fn online(&self) -> Result<Fetched, Error> {
         let output = std::process::Command::new("git").args(["show", "main:pie-rs-version.txt"]).current_dir(&self.public).output().unwrap();
         Ok(if output.status.success() { Fetched::Text(String::from_utf8(output.stdout).unwrap()) } else { Fetched::Missing })
     }
 
-    fn ship(&self, message: &str) -> Result<theta_update::Release, String> {
+    fn ship(&self, message: &str) -> Result<theta_update::Release, Error> {
         let mut steps = Vec::new();
         ship(Ship {
             root: &self.author,
@@ -268,12 +269,12 @@ fn the_hook_raises_the_version_on_main_only_and_ship_makes_up_for_it() {
 #[test]
 fn ship_refuses_what_is_not_a_release() {
     let shop = shop("refuse", 1);
-    assert!(shop.ship("  \n").unwrap_err().contains("commit message"));
+    assert!(shop.ship("  \n").unwrap_err().to_string().contains("commit message"));
     sh(&shop.author, &["checkout", "--quiet", "-b", "work"]);
-    assert!(shop.ship("From a branch").unwrap_err().contains("releases go from main"));
+    assert!(shop.ship("From a branch").unwrap_err().to_string().contains("releases go from main"));
     sh(&shop.author, &["checkout", "--quiet", "main"]);
     sh(&shop.author, &["remote", "remove", "origin"]);
-    assert!(shop.ship("Nowhere to push").unwrap_err().contains("no remote \"origin\""));
+    assert!(shop.ship("Nowhere to push").unwrap_err().to_string().contains("no remote \"origin\""));
     // Nothing was committed or published by any of these.
     assert_eq!(sh(&shop.author, &["rev-list", "--count", "HEAD"]), "1");
     assert_eq!(shop.online().unwrap(), Fetched::Missing);
@@ -290,6 +291,6 @@ fn nothing_is_published_when_the_push_fails() {
     sh(&other, &["commit", "--quiet", "-m", "Theirs"]);
     sh(&other, &["push", "--quiet", "origin", "main"]);
     let error = shop.ship("Mine").unwrap_err();
-    assert!(error.contains("The push failed"), "{error}");
+    assert!(error.to_string().contains("The push failed"), "{error}");
     assert_eq!(shop.online().unwrap(), Fetched::Missing);
 }

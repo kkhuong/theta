@@ -284,6 +284,18 @@ fn serves_the_gui() {
 }
 
 #[test]
+fn shows_one_operation_or_one_argument() {
+    let server = start();
+    let operation = get(server.addr(), "/api/operations/icm").json();
+    assert_eq!(operation["result"]["name"], "icm");
+    assert!(operation["text"].as_str().unwrap().contains("payouts (array of number, required)"));
+    let argument = get(server.addr(), "/api/operations/nash.equity.bounty").json();
+    assert!(argument["result"]["schema"].is_object());
+    assert_eq!(get(server.addr(), "/api/operations/nash.equty").status, 404);
+    assert_eq!(post(server.addr(), "/api/operations/icm", &json!({})).status, 405);
+}
+
+#[test]
 fn lists_the_operations_of_the_api_crate() {
     let server = start();
     let reply = get(server.addr(), "/api/operations");

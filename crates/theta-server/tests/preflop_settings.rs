@@ -3,6 +3,7 @@
 //! gives the numbers of the same hand written by hand as an API call; every setting, and every pair, the form lets through
 //! is solved; what it stops or greys out, the solver refuses or ignores. Skipped with a notice when node is missing.
 
+use theta_runtime::error::Error;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Command;
@@ -37,7 +38,7 @@ fn cases() -> Option<&'static Value> {
 }
 
 /// The seats' EVs and the first decision's strategy, one thread, from no file; the solver's error otherwise.
-fn solve(args: &Value, engine: &str) -> Result<Value, String> {
+fn solve(args: &Value, engine: &str) -> Result<Value, Error> {
     let mut a = args.clone();
     a["engine"] = json!(engine);
     a["iterations"] = json!(if engine == "monte_carlo" { 3000 } else { 12 });
@@ -50,7 +51,7 @@ fn solve(args: &Value, engine: &str) -> Result<Value, String> {
         // answer was measured once (results/app_parity_2026-12-24, "Flop solves").
         Some("realization") => {
             a["estimate_only"] = json!(true);
-            return theta_api::call("nash", &a).map(|_| Value::Null);
+            return Ok(theta_api::call("nash", &a).map(|_| Value::Null)?);
         }
         _ => {}
     }

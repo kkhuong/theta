@@ -54,6 +54,9 @@ are in `target-native/release/` (a build tuned for your processor, used only whe
 `--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
 CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
+**For AI agents** (Claude Code and others that read skills): say yes when `setup.sh` asks, or run `scripts/install-skill.sh`; by hand, copy [skills/theta](skills/theta/SKILL.md) into the agent's folder of skills.
+The agent then runs Theta's programs on your computer with your rights, as you would in a terminal, and writes solves and small files where it works. Theta sends nothing out (its server only asks whether there is a newer version, and the skill turns that off); what you tell the agent goes to the agent's maker as always.
+
 ## Your first solve
 
 1. Start the app: `theta-website` from the folder the install named (`target-native/release/theta-website`), and open

@@ -7,6 +7,7 @@
 //! (never to the storage URLs the LFS batch hands back), and every error text is redacted before it leaves here.
 //! HF_ENDPOINT overrides https://huggingface.co (the tests' mock server).
 
+use super::arrays::b64_encode;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -276,22 +277,6 @@ fn quote(s: &str) -> Result<String, String> {
     Ok(format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")))
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= c.len() {
-                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 impl HubStore {
     /// HF_DATASET (owner/name), HF_ENDPOINT (default https://huggingface.co) and HF_TOKEN from the environment.
     pub fn from_env(scratch: PathBuf) -> Result<HubStore, String> {
@@ -536,7 +521,7 @@ impl Store for HubStore {
             let (sha, size) = file_sha256(local)?;
             let mut sample = vec![0u8; 512.min(size as usize)];
             std::fs::File::open(local).and_then(|mut f| f.read_exact(&mut sample)).map_err(|e| e.to_string())?;
-            meta.push((path.clone(), local.clone(), sha, size, base64(&sample)));
+            meta.push((path.clone(), local.clone(), sha, size, b64_encode(&sample)));
         }
         let pre = serde_json::json!({"files": meta.iter().map(|m| serde_json::json!({"path": m.0, "size": m.3, "sample": m.4})).collect::<Vec<_>>()});
         let r = self.request("POST", &self.api("preupload/main"), &[("Content-Type", "application/json".into())], Body::Bytes(pre.to_string().as_bytes()))?;
@@ -554,7 +539,7 @@ impl Store for HubStore {
                 serde_json::json!({"key": "lfsFile", "value": {"path": path, "algo": "sha256", "oid": sha, "size": size}})
             } else {
                 let bytes = std::fs::read(local).map_err(|e| e.to_string())?;
-                serde_json::json!({"key": "file", "value": {"path": path, "encoding": "base64", "content": base64(&bytes)}})
+                serde_json::json!({"key": "file", "value": {"path": path, "encoding": "base64", "content": b64_encode(&bytes)}})
             };
             nd += &(line.to_string() + "\n");
         }
@@ -614,7 +599,7 @@ impl HubStore {
 
     /// A write check that commits nothing: the preupload step of a commit for a probe path.
     pub fn write_probe(&self) -> Result<(), String> {
-        let pre = serde_json::json!({"files": [{"path": "control/write-probe.txt", "size": 5, "sample": base64(b"probe")}]});
+        let pre = serde_json::json!({"files": [{"path": "control/write-probe.txt", "size": 5, "sample": b64_encode(b"probe")}]});
         let r = self.request("POST", &self.api("preupload/main"), &[("Content-Type", "application/json".into())], Body::Bytes(pre.to_string().as_bytes()))?;
         self.json_ok(r, "write probe (preupload)")?;
         Ok(())
@@ -624,15 +609,6 @@ impl HubStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base64_matches_known_values() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-    }
 
     #[test]
     fn the_token_is_redacted_and_never_shown_by_debug() {

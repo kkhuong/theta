@@ -3,6 +3,8 @@
 //! who acts, what is in the pot at the end. Written from the documented rules, not from `tree::Builder`. Runout rules
 //! (`TreeConfig::runout`) are not modelled.
 
+use theta_runtime::error::{Context, Error};
+use theta_runtime::err;
 use super::super::game::{RNode, RefGame};
 use crate::tree::TreeConfig;
 
@@ -126,7 +128,7 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     out
 }
 
-pub fn check(cfg: &TreeConfig, rg: &RefGame) -> Result<(), String> {
+pub fn check(cfg: &TreeConfig, rg: &RefGame) -> Result<(), Error> {
     let s = S {
         before: [0.0; 2],
         street: [0.0; 2],
@@ -141,14 +143,14 @@ pub fn check(cfg: &TreeConfig, rg: &RefGame) -> Result<(), String> {
     act(cfg, rg, 0, s)
 }
 
-fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
+fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), Error> {
     let path = &rg.paths[ni];
     let RNode::Act { player, kids, .. } = &rg.nodes[ni] else {
-        return Err(format!("{path}: a decision expected"));
+        return Err(err!("{path}: a decision expected"));
     };
     let (p, o) = (s.to_act, 1 - s.to_act);
     if *player != p {
-        return Err(format!("{path}: player {player} acts, expected {p}"));
+        return Err(err!("{path}: player {player} acts, expected {p}"));
     }
     let facing = s.street[o] > s.street[p] + EPS;
     let want = totals(cfg, &s);
@@ -161,14 +163,14 @@ fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
             "f" => fold = Some(k),
             "c" => call = Some(k),
             b => bets.push((
-                b[1..].parse::<f64>().map_err(|e| format!("{path}: {e}"))? - s.before[p],
+                b[1..].parse::<f64>().map_err(Error::from_cause).context(path)? - s.before[p],
                 k,
             )),
         }
     }
     bets.sort_by(|a, b| a.0.total_cmp(&b.0));
     if fold.is_some() != facing || call.is_none() {
-        return Err(format!(
+        return Err(err!(
             "{path}: fold offered {}, facing a bet {facing}, check/call offered {}",
             fold.is_some(),
             call.is_some()
@@ -181,7 +183,7 @@ fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
             .zip(&want)
             .any(|(a, b)| (a.0 - b).abs() > 0.0051)
     {
-        return Err(format!(
+        return Err(err!(
             "{path}: bets offered {:?}, the documented rules give {want:?}",
             bets.iter().map(|b| b.0).collect::<Vec<_>>()
         ));
@@ -195,7 +197,7 @@ fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
                 inv: i,
             } if *folder == p && *pot == cfg.pot && close(i, &inv) => {}
             _ => {
-                return Err(format!(
+                return Err(err!(
                     "{path}:f: not the fold of player {p} with {inv:?} in"
                 ))
             }
@@ -228,20 +230,20 @@ fn close(a: &[f64; 2], b: &[f64; 2]) -> bool {
     (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
 }
 
-fn street_end(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
+fn street_end(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), Error> {
     let inv = [s.before[0] + s.street[0], s.before[1] + s.street[1]];
     let path = &rg.paths[ni];
     if s.cards == 5 {
         return match &rg.nodes[ni] {
             RNode::Show { pot, inv: i } if *pot == cfg.pot && close(i, &inv) => Ok(()),
-            _ => Err(format!("{path}: not the showdown with {inv:?} in")),
+            _ => Err(err!("{path}: not the showdown with {inv:?} in")),
         };
     }
     let RNode::Chance { cards } = &rg.nodes[ni] else {
-        return Err(format!("{path}: a deal expected"));
+        return Err(err!("{path}: a deal expected"));
     };
     if cards.len() != 52 - s.cards {
-        return Err(format!(
+        return Err(err!(
             "{path}: {} cards dealt of {}",
             cards.len(),
             52 - s.cards

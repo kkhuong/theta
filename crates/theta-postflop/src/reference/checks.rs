@@ -1,6 +1,8 @@
 //! The checks the reference exists for: random small spots, every fast path's strategy, judged by the reference's own
 //! best response (results/reference_solver_2026-12-23). Shared by the tests and `examples/reference_check.rs`.
 
+use theta_runtime::error::Error;
+use theta_runtime::err;
 use super::{ev, exploitability, Profile, RefGame, Solver, Variant};
 use crate::cards::{combo_index, Card};
 use crate::kernel::CfrVariant;
@@ -394,7 +396,7 @@ pub const AGREE_F32: f64 = 1e-3;
 
 impl Outcome {
     /// `Err` with the numbers when any of the checks fails (accuracy `target` as a share of the pot).
-    pub fn verdict(&self, target: f64) -> Result<(), String> {
+    pub fn verdict(&self, target: f64) -> Result<(), Error> {
         let p = self.pot;
         let mut bad = vec![];
         if (self.reference - self.engine).abs() > AGREE_F64 * p {
@@ -429,7 +431,7 @@ impl Outcome {
         if bad.is_empty() {
             Ok(())
         } else {
-            Err(format!(
+            Err(err!(
                 "{} on seed spot {:?}: {}",
                 self.walk.name(),
                 self.walk,
@@ -441,7 +443,7 @@ impl Outcome {
 
 /// Value agreement: the game values at the engine's solved strategy and at the reference's own converged solve lie
 /// within the sum of the two exploitabilities (each player's value is within one exploitability of the game value).
-pub fn value_agreement(spot: &Spot, target: f64) -> Result<String, String> {
+pub fn value_agreement(spot: &Spot, target: f64) -> Result<String, Error> {
     let g = {
         let mut g = spot.game(false);
         spot.apply_lock(&mut g);
@@ -477,7 +479,7 @@ pub fn value_agreement(spot: &Spot, target: f64) -> Result<String, String> {
     for q in 0..2 {
         let gap = (v_eng[q] - v_ref[q]).abs();
         if gap > e_eng + e_ref + 1e-9 {
-            return Err(format!(
+            return Err(err!(
                 "player {q}: value {:.5} (engine) vs {:.5} (reference solve) differ by {gap:.5} > exploitabilities {e_eng:.5} + {e_ref:.5}",
                 v_eng[q], v_ref[q]
             ));

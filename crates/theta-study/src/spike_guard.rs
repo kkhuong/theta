@@ -22,7 +22,7 @@ pub fn grace_schema() -> Value {
 
 /// The guard's settings from a call's `spike_guard` / `spike_grace` (absent: the mode's default).
 pub fn config(last_iterate: bool, on: Option<bool>, grace: Option<f64>) -> Result<GuardConfig, String> {
-    GuardConfig::with(last_iterate, on, grace)
+    GuardConfig::with(last_iterate, on, grace).map_err(String::from)
 }
 
 /// A check of a solve. (The number that stops the solve is one of the two.)

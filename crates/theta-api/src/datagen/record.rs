@@ -247,7 +247,7 @@ pub fn read_line(line: &str) -> Result<(Box<Record>, Vec<String>), Refusal> {
         return Err(Refusal::Unknown(format!("it requires {w}, which this build does not know")));
     }
     check_seal(line).map_err(Refusal::Checksum)?;
-    theta_runtime::poker::solved(&v["inputs"]).map_err(Refusal::Unknown)?;
+    theta_runtime::poker::solved(&v["inputs"]).map_err(|e| Refusal::Unknown(e.into()))?;
     // A list of a newer form, or one with a setting this build has no name for, is another game than this build would read.
     if let Err(e) = super::form::List::parse(&v["inputs"]) {
         let newer = v["inputs"]["version"].as_u64().is_some_and(|n| n > theta_study::spots::resolved::VERSION as u64);
@@ -404,9 +404,9 @@ impl Header {
         }
         let h = header.ok_or_else(|| Refusal::Schema("a shard without a header".into()))?;
         let wrong = |e: String| Refusal::Schema(format!("shard header: {e}"));
-        let form = theta_runtime::words::part::<Form>(h).map_err(wrong)?.record_schema.unwrap_or_default();
+        let form = theta_runtime::words::part::<Form>(h).map_err(String::from).map_err(wrong)?.record_schema.unwrap_or_default();
         match form.as_u64() {
-            Some(v) if v == SCHEMA as u64 => theta_runtime::words::part(h).map_err(wrong),
+            Some(v) if v == SCHEMA as u64 => theta_runtime::words::part(h).map_err(String::from).map_err(wrong),
             Some(v) if v > SCHEMA as u64 => Err(Refusal::Unknown(format!("a shard of record schema {form} (this build reads {SCHEMA})"))),
             _ => Err(Refusal::Schema(format!("a shard of record form {form}, of an older generator. This program reads form {SCHEMA} alone; make the data again (theta datagen worker)"))),
         }

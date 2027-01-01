@@ -9,6 +9,8 @@
 //! for its suit twins too; the rows are derived from the decision's own strategy and reach, which
 //! are suit-symmetric where the tree is, so the reduced tree stays exact without expanding it.
 
+use theta_runtime::error::Error;
+use crate::lock_error::LockError;
 use super::{fast, Game, Tables};
 use crate::twins::Class as Twins;
 use crate::tree::{child_id, live_pairs, ActionNode, Node, NodeLock};
@@ -73,13 +75,13 @@ impl Game {
     /// same bits as one thread's walk (`serial_and_parallel_lock_the_same_bits`). On an error (rows of the wrong
     /// length) the first error in walk order is returned; the decisions locked before it stay locked, and other
     /// subtrees walked at the same time may be locked too.
-    pub fn lock_player_with<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>) -> Result<ModelLocks<T>, String> {
+    pub fn lock_player_with<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>) -> Result<ModelLocks<T>, Error> {
         self.lock_player_walk(player, skip, f, true)
     }
 
-    fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, String> {
+    fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, Error> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text(crate::support::NO_LOCKS_IN_16_BITS));
+            return Err(LockError::SixteenBit.into());
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -204,7 +206,7 @@ impl<T: Send> Walk<'_, '_, T> {
 
     /// Walks `n` (at `path`, after `line`) with the player's reach and the other's, `both`, on a share `runouts` of the runouts, appending to `out`
     /// in walk order.
-    fn walk(&self, n: &mut Node, both: [&[f32]; 2], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
+    fn walk(&self, n: &mut Node, both: [&[f32]; 2], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), Error> {
         let player = self.player;
         let [reach, other] = both;
         match n {
@@ -235,7 +237,7 @@ impl<T: Send> Walk<'_, '_, T> {
                     out.notes.push(note);
                     if let Some(mut st) = rows {
                         if st.len() != n_act * nh {
-                            return Err(format!("{path}: {} values for {n_act} actions x {nh} hands", st.len()));
+                            return Err(LockError::Values { path, values: st.len(), actions: n_act, hands: nh }.into());
                         }
                         for h in 0..nh {
                             let sum: f32 = (0..n_act).map(|i| st[i * nh + h].max(0.0)).sum();
@@ -279,7 +281,7 @@ impl<T: Send> Walk<'_, '_, T> {
                 let children = c.children_mut();
                 if self.parallel {
                     // Each deal's subtree on its own: its notes and paths, joined in card order afterwards.
-                    let parts: Vec<Result<ModelLocks<T>, String>> = children
+                    let parts: Vec<Result<ModelLocks<T>, Error>> = children
                         .par_iter_mut()
                         .zip(cards.par_iter().zip(&share))
                         .map(|(child, (&card, &runouts))| {
@@ -626,7 +628,7 @@ mod tests {
         let bad = |n: &ModelNode, avg: &[f32], _: &[f32]| -> ModelFit<()> { (Some(if n.board_len == 5 { vec![0.5; avg.len() + 1] } else { avg.to_vec() }), ()) };
         let serial = game("Ks9d5c2h", false).lock_player_walk(0, &|_| false, &bad, false).err().unwrap();
         assert_eq!(g.lock_player_with(0, &|_| false, &bad).err().unwrap(), serial);
-        assert!(serial.contains("values for"), "{serial}");
+        assert!(matches!(serial.case(), Some(crate::lock_error::LockError::Values { .. })), "{serial}");
     }
 
     /// Against a model on every decision of the villain, the hero's best response written in one walk

@@ -276,6 +276,13 @@ impl std::fmt::Display for NoBoard {
     }
 }
 
+impl From<NoBoard> for theta_runtime::error::Error {
+    #[track_caller]
+    fn from(e: NoBoard) -> theta_runtime::error::Error {
+        theta_runtime::error::Error::new(e.to_string())
+    }
+}
+
 impl From<NoBoard> for String {
     fn from(e: NoBoard) -> String {
         let (NoBoard::Twice(e) | NoBoard::Unread(e)) = e;

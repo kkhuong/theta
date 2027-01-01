@@ -78,11 +78,11 @@ fn every_file_of_the_server_is_inside_its_root() {
     let saved = |at: std::path::PathBuf| theta_server::files::confine_operation("postflop_load_multiway", json!({"file": "a.theta", "save": at}));
     let own = open.join("3way-1798272000000-ab12cd.theta");
     assert!(saved(own.clone()).is_ok(), "a page's own new file");
-    assert!(saved(open.join("3way-Kh7d2c5s9h.theta")).unwrap_err().contains("another folder"));
+    assert!(saved(open.join("3way-Kh7d2c5s9h.theta")).unwrap_err().to_string().contains("another folder"));
     assert!(saved(root.join("3way-Kh7d2c5s9h.theta")).is_ok());
     std::fs::create_dir_all(&open).unwrap();
     std::fs::write(&own, "a page's").unwrap();
-    assert!(saved(own.clone()).unwrap_err().contains("another folder"), "Replace");
+    assert!(saved(own.clone()).unwrap_err().to_string().contains("another folder"), "Replace");
     assert!(saved(root.join("work/../work/open").join(own.file_name().unwrap())).is_err());
     assert!(theta_server::files::confine_operation("postflop_save", json!({"handle": "x", "path": own})).is_err());
     assert!(theta_server::files::confine_operation("postflop_load_multiway", json!({"file": own})).is_ok(), "reading it is no matter");
@@ -124,13 +124,13 @@ fn every_file_of_the_server_is_inside_its_root() {
         std::fs::remove_file(&own).unwrap();
         std::os::unix::fs::symlink(std::path::Path::new("work/../work/open").join(name), root.join("by-hand.theta")).unwrap();
         for at in [root.join("mine.theta"), root.join("by-hand.theta")] {
-            assert!(saved(at.clone()).unwrap_err().contains("another folder"), "{}", at.display());
+            assert!(saved(at.clone()).unwrap_err().to_string().contains("another folder"), "{}", at.display());
             assert_eq!(put(&at), 400, "{}", at.display());
         }
         assert!(!own.exists());
         // Nor does such a link lead out of the root; a ring of links is no way in or out, and ends.
         std::os::unix::fs::symlink(outside.join("new.theta"), root.join("out.theta")).unwrap();
-        assert!(saved(root.join("out.theta")).unwrap_err().contains("outside"));
+        assert!(saved(root.join("out.theta")).unwrap_err().to_string().contains("outside"));
         assert_eq!(put(&root.join("out.theta")), 403);
         assert!(!outside.join("new.theta").exists());
         std::os::unix::fs::symlink(root.join("ring"), root.join("ring")).unwrap();

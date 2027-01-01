@@ -2,6 +2,7 @@
 //! river, weighted by the folded players' chance of missing the cards), and suit-reduced answers written out on the full
 //! tree, whose gain there is what they are worth in the game itself. Chip EV; the pot is dead money (no ante modelled).
 
+use theta_runtime::error::Error;
 use std::sync::Arc;
 use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Counting};
 use theta_postflop::cards::parse_board;
@@ -14,7 +15,7 @@ use theta_postflop::range::Range;
 struct Chips;
 
 impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, Error> {
         Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
     }
     fn chip_ev(&self) -> bool {
