@@ -300,6 +300,6 @@ fn a_file_of_more_players_with_the_smallest_bet_of_before_is_refused() {
         file.set_position(0);
         let got = save::install(&mut game(steps), &mut file).map(drop);
         assert_eq!(got.is_ok(), opens, "{got:?}");
-        assert!(opens || got.unwrap_err().to_string().contains("solve the spot again"));
+        assert!(opens || matches!(got.unwrap_err().case(), Some(OtherGame::Tree { .. })));
     }
 }
