@@ -37,7 +37,7 @@ export default async function (t) {
   // Copy as CSV
   await menu();
   item('Copy as CSV').click();
-  check('copy as CSV', await until(() => /^Hand,Played,EV/.test(clipboard.text), 10000), clipboard.text.slice(0, 40));
+  check('copy as CSV', await until(() => /^Hand,(Raise|All-in|Call|Limp)[^,]*,EV/.test(clipboard.text), 10000), clipboard.text.slice(0, 40));
 
   // Grid: PNG download, then HTML
   let d = await open('Grid…');

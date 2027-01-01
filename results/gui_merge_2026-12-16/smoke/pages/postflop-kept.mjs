@@ -13,7 +13,7 @@ export default async function (t) {
   const idle = () => until(() => !$('.solve-bar .btn.primary').disabled, 60000);
   const solve = async () => { const n = toasts.length; click(/^Solve/, $('.solve-bar')); return toastAfter(n, /Solved|accurate|iterations/i, 60000); };
   const sideOf = (re) => $$('.pane-r .sec').map((x) => text(x)).find((x) => re.test(x)) || '';
-  const exploitable = () => /Exploitable([\d.]+)%/.exec(sideOf(/(?:OOP|BB) game value/))?.[1];
+  const exploitable = () => /Exploitable, average([\d.]+)%/.exec(sideOf(/(?:OOP|BB) game value/))?.[1];
   await go('#/postflop');
   check('solved', await solve());
   await idle();
