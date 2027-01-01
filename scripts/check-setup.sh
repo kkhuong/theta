@@ -22,7 +22,7 @@ kinds() {
     pending && /^#/ { next }
     pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
     /^ *\/\// { next }
-    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|build|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /\.game\((Default::default\(\)|[A-Za-z_:]+), / || /\.game\((how|&([a-z_]+::)*Build(::| \{))/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
+    /(^|[^A-Za-z_])(crate::)?M?Game::(new|new_with|new_compressed|with_options|with_dead_rivers)\(/ || /build_tree"/ || /\.game\((Default::default\(\)|[A-Za-z_:]+), / || /(^|[^A-Za-z_])Game::build\(.*, how\)/ || /\.game\((how|&([a-z_]+::)*Build(::| \{))/ || /(^|[^A-Za-z_])Engine::new\(/ { print FILENAME, "game" }
     /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ || /tree_config_mut\(/ || /TreeConfig::default\(/ || /"set_(pot|eff_stack|board|bet_sizes|cap|allin_threshold|range)[ "]/ { print FILENAME, "tree" }
     /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ || /\.payoff = / || /(^|[^_a-z.])set_payoffs\(/ || /Payoffs::(new|build|seat)\(/ || /(^|[^A-Za-z_])PayoffModel::new\(/ || /(^|[^A-Za-z_])PayoffModel \{/ && !/(struct|impl|for|->) ([a-z_]+::)*PayoffModel \{/ { print FILENAME, "payoffs" }
     /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ || /(^|[^_a-z])bunching::set\(/ { print FILENAME, "bunching" }
