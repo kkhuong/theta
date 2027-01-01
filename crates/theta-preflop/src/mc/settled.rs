@@ -11,7 +11,7 @@
 //!
 //! **Which gain.** What can be won is measured on new deals and lies between two bounds (`mc/accuracy.rs`). The lower one reads too small: up to a third
 //! without play after the flop, five times with it (results/preflop_stop_2027-01-01). So a hand passes only when even the upper one,
-//! [`Gain::at_most`], is small enough. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
+//! [`Gain::at_most`], with a margin for its error ([`ERRORS_TO_BE_SURE`]), is small enough. It is what can be won *before the flop*: the play after it stays. With few new deals the upper one is mostly their noise: once the play stands still and while the limit lies
 //! between the two, the measure deals more of them ([`AllSeats::undecided`]).
 //!
 //! **Which decisions.** Those the hand comes to at least [`COMMON`](super::COMMON) of the time, and of them how often the whole range takes an action.
@@ -28,6 +28,10 @@ pub const SETTLED_GAIN_PLAYED_ON_BB: f64 = 0.1;
 /// No common decision's frequencies moved this far over the last doubling of the hands, points.
 pub const SETTLED_MOVE_POINTS: f64 = 1.5;
 
+/// The upper bound of the gain counts with this many of its standard errors more: one measure can lie below the truth, and a solve that looks at every
+/// doubling stops at the first that does. With three that is one measure in 700.
+pub const ERRORS_TO_BE_SURE: f64 = 3.0;
+
 /// What all seats together may still gain in a hand that has settled, big blinds.
 pub fn gain_limit_bb(plays_on: bool) -> f64 {
     if plays_on {
@@ -36,6 +40,10 @@ pub fn gain_limit_bb(plays_on: bool) -> f64 {
         SETTLED_GAIN_BB
     }
 }
+
+/// So many times the new deals at each further try, at least and at most.
+const LEAST_MORE: u64 = 4;
+const MOST_MORE: u64 = 64;
 
 /// The common decision whose frequencies moved the most.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +63,16 @@ pub struct AllSeats {
 }
 
 impl AllSeats {
+    /// The upper bound with its margin ([`ERRORS_TO_BE_SURE`]).
+    pub fn surely_at_most(&self) -> f64 {
+        self.at_most + ERRORS_TO_BE_SURE * self.error
+    }
+
+    /// The lower bound with the same margin.
+    fn surely_at_least(&self) -> f64 {
+        self.at_least - ERRORS_TO_BE_SURE * self.error
+    }
+
     /// `big_blind`: what one is worth in the unit of the gains.
     pub(super) fn of(gains: &[Gain], big_blind: f64) -> AllSeats {
         let sum = |of: fn(&Gain) -> f64| gains.iter().map(of).sum::<f64>();
@@ -67,7 +85,21 @@ impl AllSeats {
 
     /// The limit (big blinds) lies between the two bounds: more new deals may tell.
     pub(super) fn undecided(&self, limit_bb: f64) -> bool {
-        self.at_most >= limit_bb && self.at_least - 2.0 * self.error < limit_bb
+        self.surely_at_most() >= limit_bb && self.surely_at_least() < limit_bb
+    }
+
+    /// How many times the new deals should bring the upper bound under the limit, if it ever comes there: the distance of the two bounds is mostly the
+    /// noise of the deals, and falls about as they grow.
+    pub(super) fn times_the_deals(&self, limit_bb: f64) -> u64 {
+        let (distance, room) = (
+            self.surely_at_most() - self.at_least,
+            limit_bb - self.at_least,
+        );
+        if room <= 0.0 {
+            LEAST_MORE
+        } else {
+            ((distance / room) as u64).clamp(LEAST_MORE, MOST_MORE)
+        }
     }
 }
 
@@ -77,8 +109,8 @@ pub struct Look {
     /// The hands dealt so far, those before the hand came out of its file too.
     pub deals: u64,
     pub gain: AllSeats,
-    /// What the gain has to be under ([`gain_limit_bb`]).
-    pub gain_limit_bb: f64,
+    /// Whether the hand is played on after the flop. The gain is only what can be won before it: the play after it stays as it is.
+    pub plays_on: bool,
     /// None: of some common decision nobody knows how far it moved.
     pub farthest: Option<Farthest>,
 }
@@ -89,7 +121,7 @@ impl Look {
         Look {
             deals: accuracy.learnt_from,
             gain: AllSeats::of(&accuracy.gains, big_blind),
-            gain_limit_bb: gain_limit_bb(accuracy.plays_on),
+            plays_on: accuracy.plays_on,
             farthest: accuracy.farthest().map(|(d, points)| Farthest {
                 line: d.line.clone(),
                 points,
@@ -102,7 +134,7 @@ impl Look {
     }
 
     pub fn gain_is_small(&self) -> bool {
-        self.gain.at_most < self.gain_limit_bb
+        self.gain.surely_at_most() < gain_limit_bb(self.plays_on)
     }
 
     pub fn stands_still(&self) -> bool {
@@ -123,7 +155,7 @@ impl Look {
             .as_ref()
             .map_or(1.0, |f| f.points / SETTLED_MOVE_POINTS);
         let times = (too_far * too_far)
-            .max(self.gain.at_least / self.gain_limit_bb)
+            .max(self.gain.at_least / gain_limit_bb(self.plays_on))
             .max(1.0);
         let needed = (self.deals as f64 * times) as u64;
         next_look(needed.saturating_sub(1).max(self.deals))
@@ -305,8 +337,9 @@ mod tests {
             }
             .undecided(1.0)
         };
-        assert!(undecided(0.4, 0.1, 2.0) && undecided(1.1, 0.1, 2.0));
-        assert!(!undecided(0.4, 0.1, 0.9), "it is small");
-        assert!(!undecided(1.3, 0.1, 2.0), "it is not");
+        assert!(undecided(0.4, 0.01, 2.0) && undecided(1.1, 0.1, 2.0));
+        assert!(!undecided(0.4, 0.01, 0.9), "it is small");
+        assert!(undecided(0.4, 0.1, 0.9), "it may be small by luck");
+        assert!(!undecided(1.4, 0.1, 2.0), "it is not small");
     }
 }

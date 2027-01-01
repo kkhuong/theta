@@ -65,8 +65,6 @@ pub struct Accuracy {
 const SOLVED_PER_DEAL: u64 = 1000;
 /// The same at most, where more new deals may tell whether the hand has settled ([`AllSeats::undecided`]).
 const SOLVED_PER_DEAL_TO_DECIDE: u64 = 33;
-/// So many times the new deals at each further try.
-const MORE_TO_DECIDE: u64 = 4;
 /// A seat whose two bounds lie nearer than this share of the limit, divided by the seats, is known well enough: it is not measured again.
 const KNOWN_WELL_ENOUGH: f64 = 0.1;
 /// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
@@ -162,15 +160,18 @@ impl McSolver {
         let limit_bb = gain_limit_bb(accuracy.plays_on);
         let near_enough = KNOWN_WELL_ENOUGH * limit_bb * big_blind / accuracy.gains.len() as f64;
         let most = accuracy.learnt_from / SOLVED_PER_DEAL_TO_DECIDE;
-        while accuracy.deals_each < most && AllSeats::of(&accuracy.gains, big_blind).undecided(limit_bb) {
-            accuracy.deals_each = (accuracy.deals_each * MORE_TO_DECIDE).min(most);
+        loop {
+            let all_seats = AllSeats::of(&accuracy.gains, big_blind);
+            if accuracy.deals_each >= most || !all_seats.undecided(limit_bb) {
+                return Ok(());
+            }
+            accuracy.deals_each = (accuracy.deals_each * all_seats.times_the_deals(limit_bb)).min(most);
             let open = |gain: &Gain| gain.at_most - gain.at_least > near_enough;
             let seats: Vec<usize> = (0..accuracy.gains.len()).filter(|&seat| open(&accuracy.gains[seat])).collect();
             for (&seat, gain) in seats.iter().zip(self.gains_of(&seats, accuracy.deals_each, threads, seed)?) {
                 accuracy.gains[seat] = gain;
             }
         }
-        Ok(())
     }
 
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.

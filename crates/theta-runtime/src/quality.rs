@@ -168,7 +168,8 @@ pub struct StopRule {
     pub settled: bool,
     /// The hands dealt so far.
     pub deals: u64,
-    /// What all seats together can still gain lies between these two, but for the noise of the measure; big blinds.
+    /// What all seats together can still gain by playing otherwise before the flop lies between these two (the upper one has a margin for the noise of the
+    /// measure); big blinds. The play after the flop stays as it is: how good that is, this does not say.
     pub gain_at_least_bb: f64,
     pub gain_at_most_bb: f64,
     /// What keeps it from being settled, each in a few words.

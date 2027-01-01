@@ -444,6 +444,20 @@ fn moves(name: &str, reference: u64) {
     }
 }
 
+/// How much the plays are apart that changed places between two looks at a decision: the gap between a hand's two best actions (% of the pot), averaged over
+/// the hands by how much of the range changed its play.
+fn worth_of_the_change(before: &Seen, now: &Seen) -> f64 {
+    let (mut gaps, mut changed) = (0.0, 0.0);
+    for class in 0..169 {
+        let moved: f64 = now.plays[class].iter().zip(&before.plays[class]).map(|(a, b)| (a - b).abs()).sum::<f64>() * now.reach[class];
+        let mut values = now.values[class].clone();
+        values.sort_by(|a, b| b.total_cmp(a));
+        gaps += moved * (values[0] - values[1]);
+        changed += moved;
+    }
+    gaps / changed
+}
+
 /// Solves until the hand has settled, as a call without a number of deals does, and holds the play at every look against `times` as many deals with
 /// another seed.
 fn settles(name: &str, times: u64, seed: u64, most: u64) {
@@ -454,7 +468,7 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
     let started = std::time::Instant::now();
     let mut dealing = 0.0;
     let mut at_looks = vec![];
-    println!("spot\tseed\tthreads\tdeals\tdealing_s\tlooking_s\tnew_deals\tgain_at_least_bb\terror_bb\tgain_at_most_bb\tmoved_pp\tline\tsettled");
+    println!("spot\tseed\tthreads\tdeals\tdealing_s\tlooking_s\tnew_deals\tgain_at_least_bb\terror_bb\tgain_at_most_bb\tmoved_pp\tline\tsettled\tworth_bb");
     let mut dealt = 0;
     while at_looks.last().is_none_or(|(look, _): &(Look, _)| !look.settled() && look.deals < most) {
         let begun = std::time::Instant::now();
@@ -463,9 +477,15 @@ fn settles(name: &str, times: u64, seed: u64, most: u64) {
         dealt = next_look(dealt);
         let look = mc.look(threads).unwrap().expect("something is measured");
         let farthest = look.farthest.clone().expect("remembered at half the deals");
-        println!("{name}\t{seed}\t{threads}\t{dealt}\t{dealing:.0}\t{:.0}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.2}\t{}\t{}", started.elapsed().as_secs_f64() - dealing, mc.accuracy.as_ref().unwrap().deals_each,
-            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled());
-        at_looks.push((look, seen(&mc, pot)));
+        let now = seen(&mc, pot);
+        let worth = at_looks.last().map(|(_, before): &(Look, Vec<Option<Seen>>)| {
+            let place = mc.nodes.iter().position(|n| n.path_string() == farthest.line).expect("a decision of this hand");
+            let apart_pct = before[place].as_ref().zip(now[place].as_ref()).map(|(before, now)| worth_of_the_change(before, now));
+            apart_pct.unwrap_or(f64::NAN) / 100.0 * pot / mc.big_blind_value().unwrap()
+        });
+        println!("{name}\t{seed}\t{threads}\t{dealt}\t{dealing:.0}\t{:.0}\t{}\t{:.4}\t{:.4}\t{:.4}\t{:.2}\t{}\t{}\t{:.4}", started.elapsed().as_secs_f64() - dealing, mc.accuracy.as_ref().unwrap().deals_each,
+            look.gain.at_least, look.gain.error, look.gain.at_most, farthest.points, farthest.line, look.settled(), worth.unwrap_or(f64::NAN));
+        at_looks.push((look, now));
     }
     if times == 0 {
         return;

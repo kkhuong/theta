@@ -645,9 +645,10 @@ of the watched decisions have a frequency lock.
 
 1. enough hands are dealt (`MIN_DEALS`);
 2. all seats together can gain little by playing otherwise (`SETTLED_GAIN_BB`, and `SETTLED_GAIN_PLAYED_ON_BB` for a hand with play after the flop). The gain is
-   measured on new deals and lies between two bounds; the upper one must be small enough, since the lower one reads too small (up to a third without play
+   measured on new deals and lies between two bounds; the upper one, with a margin of three of its standard errors, must be small enough, since the lower one reads too small (up to a third without play
    after the flop, five times with it). Once the other two parts hold, and while the limit lies between the bounds, more and more new deals are taken, for each
-   player up to 3 % of the hands dealt; a seat that is known well enough is not measured again;
+   player up to 3 % of the hands dealt; a seat that is known well enough is not measured again. **With play after the flop this is
+   only what can be won by playing otherwise before the flop**: the play after it stays as it is, and the rule says nothing of how good that is;
 3. no decision the hand comes to at least 1 % of the time still moved (`SETTLED_MOVE_POINTS`) the last time the number of hands doubled: how often the whole
    range takes an action, the largest change.
 

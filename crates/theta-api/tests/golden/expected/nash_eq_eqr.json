@@ -1182,7 +1182,7 @@
         },
         "quality": {
           "verdict": "not_converged",
-          "text": "quality: not converged: a player could still win about 8.5% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.15 to 0.16bb, SB first in moved 8.2 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+          "text": "quality: not converged: a player could still win about 8.5% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.15 to 0.21bb, SB first in moved 8.2 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
           "gain": {
             "of": "hand",
             "pct": 6.81483608,
@@ -1198,10 +1198,10 @@
             "settled": false,
             "deals": 20000,
             "gain_at_least_bb": 0.154190215,
-            "gain_at_most_bb": 0.162472336,
+            "gain_at_most_bb": 0.206995732,
             "missing": [
               "fewer than 35 million hands",
-              "all seats together can still gain 0.15 to 0.16bb",
+              "all seats together can still gain 0.15 to 0.21bb",
               "SB first in moved 8.2 points"
             ]
           },
@@ -1221,7 +1221,7 @@
         }
       },
       "text": [
-        "quality: not converged: a player could still win about 8.5% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.15 to 0.16bb, SB first in moved 8.2 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
+        "quality: not converged: a player could still win about 8.5% of the pot by playing otherwise; frequencies moved up to 8 points over the second half of the deals; not settled yet: fewer than 35 million hands, all seats together can still gain 0.15 to 0.21bb, SB first in moved 8.2 points; too few deals came by at [R2.5, R20]. Solve on: about 180000 more deals",
         "SB    start    20.0000  ev    19.9643  (-0.0357)",
         "BB    start    20.0000  ev    20.0357  (+0.0357)",
         "",

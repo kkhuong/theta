@@ -195,7 +195,7 @@ impl Sampled<'_> {
     /// By the rule a solve stops by itself with.
     fn stop_rule(&self) -> Option<StopRule> {
         let look = Look::of(self.accuracy?, self.pot.big_blind? / self.factor);
-        Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.at_most, missing: missing(&look, self.setup) })
+        Some(StopRule { settled: look.settled(), deals: look.deals, gain_at_least_bb: look.gain.at_least.max(0.0), gain_at_most_bb: look.gain.surely_at_most(), missing: missing(&look, self.setup) })
     }
 
     /// Of the whole hand.
@@ -281,8 +281,8 @@ impl Sampled<'_> {
 fn missing(look: &Look, setup: &HandSetup) -> Vec<String> {
     let too_few = || format!("fewer than {} hands", rounded(MIN_DEALS));
     let to_gain = || {
-        let (least, most) = (two_digits(look.gain.at_least.max(0.0)), two_digits(look.gain.at_most));
-        format!("all seats together can still gain {least} to {most}bb")
+        let (least, most) = (two_digits(look.gain.at_least.max(0.0)), two_digits(look.gain.surely_at_most()));
+        format!("all seats together can still gain {least} to {most}bb{}", if look.plays_on { " before the flop" } else { "" })
     };
     let moved = || match &look.farthest {
         Some(f) => format!("{} moved {:.1} points", spot_in_words(&f.line, setup), f.points),
