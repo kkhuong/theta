@@ -93,6 +93,7 @@ pub mod bunching {
 mod convergence;
 pub mod memory;
 pub mod progress;
+mod stretch;
 pub mod linestats;
 pub mod live;
 mod lookahead;
@@ -107,6 +108,7 @@ mod view;
 pub use branch::{remove_known_board, saved_prefix, saved_strategy, Branch};
 pub use convergence::Convergence;
 pub use memory::{LockPlan, OwnSize, PlannedLocks, TreeSize};
+pub use stretch::Stretch;
 pub use progress::{Progress, RunControl, TimeLeft};
 
 pub use ranges::{mask_range, sample_weighted, Subtree};
@@ -1460,6 +1462,16 @@ struct Worker {
     spare: Option<Deal>,
 }
 
+/// Numbers in a walk's scratch space at the start; it grows with the tree.
+const WALK_BUFFER: usize = 1024;
+
+impl Worker {
+    /// For a walk over the tree of a hand of `players`, one board a showdown.
+    fn new(rng: Rng, shared: bool, players: usize) -> Worker {
+        Worker { rng, shared, buffer: vec![0.0; WALK_BUFFER], hands: vec![0; players], runouts: None, spare: None }
+    }
+}
+
 pub struct McSolver {
     /// Of the call that made the hand; its file has it, and a later call that names none deals with it ([`Self::run_seed`]).
     pub seed: u64,
@@ -1736,37 +1748,6 @@ impl McSolver {
         })
     }
 
-    /// Runs `iterations` sampled deals on the calling thread. With the same
-    /// generator state this reproduces HRC's sampling loop exactly.
-    pub fn run(&mut self, iterations: u64) {
-        let n = self.setup.players();
-        self.prepare_runouts();
-        let mut worker = Worker { rng: self.rng.clone(), shared: false, buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None, spare: None };
-        worker.runouts = self.runouts_for(&worker.rng);
-        let mut sums = vec![0.0; n];
-        {
-            let index = WalkIndex::new(&self.nodes);
-            for _ in 0..iterations {
-                self.iterate(index.as_ref(), &mut worker, &mut sums);
-            }
-        }
-        for (total, s) in self.ev_sum.iter_mut().zip(&sums) {
-            *total += s;
-        }
-        self.rng = worker.rng;
-        self.iterations += iterations;
-        self.now_dealt(iterations);
-    }
-
-    /// Runs `iterations` deals spread over `threads` threads that update the
-    /// same regrets, as HRC does. Fast, but the result depends on how the
-    /// threads interleave.
-    ///
-    /// The deals are handed out in batches of [`deal_batch`] from a shared
-    /// counter, so fast cores (Apple silicon's performance cores) take more
-    /// of them than slow ones instead of waiting for them. Each thread keeps
-    /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
-    /// exactly the sequence it dealt before the batches.
     /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
     /// else `seed` mixed with what the hand has learnt, so a later run deals new hands: the updates of all its decisions, which
     /// its file has too, so a hand read back goes on as the one in memory. (Not the deals: a call on one thread, a branch
@@ -1827,54 +1808,6 @@ impl McSolver {
     /// `Rng::for_worker(seed, 0)` on a hand that has learnt nothing, else other hands than its earlier calls dealt.
     pub fn call_rng(&self, seed: u64) -> Rng {
         Rng::for_worker(self.run_seed(seed), 0)
-    }
-
-    pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
-        let n = self.setup.players();
-        // A later run on the same hand (after locks, a branch, a step) draws new numbers: the deals so far are mixed
-        // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
-        // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
-        // keeps its seed.
-        let seed = self.run_seed(seed);
-        self.prepare_runouts();
-        let batch = deal_batch();
-        let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
-        let this = &*self;
-        let index = WalkIndex::new(&this.nodes);
-        let index = index.as_ref();
-        let next = AtomicU64::new(0);
-        let next = &next;
-        let shared = threads > 1;
-        let sums: Vec<Vec<f64>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..threads)
-                .map(|t| {
-                    scope.spawn(move || {
-                        let rng = Rng::for_worker(seed, t);
-                        let runouts = this.runouts_for(&rng);
-                        let mut worker = Worker { rng, shared, buffer: vec![0.0; 1024], hands: vec![0; n], runouts, spare: None };
-                        let mut sums = vec![0.0; n];
-                        loop {
-                            let start = next.fetch_add(batch, Ordering::Relaxed);
-                            if start >= iterations {
-                                break;
-                            }
-                            for _ in start..(start + batch).min(iterations) {
-                                this.iterate(index, &mut worker, &mut sums);
-                            }
-                        }
-                        sums
-                    })
-                })
-                .collect();
-            handles.into_iter().map(|h| h.join().expect("worker panicked")).collect()
-        });
-        for thread in sums {
-            for (total, s) in self.ev_sum.iter_mut().zip(&thread) {
-                *total += s;
-            }
-        }
-        self.iterations += iterations;
-        self.now_dealt(iterations);
     }
 
     /// Deals one hand and walks the tree (`mn`, mode 0; with a subtree, mode 1).

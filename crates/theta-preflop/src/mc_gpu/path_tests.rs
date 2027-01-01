@@ -523,3 +523,34 @@ fn a_reset_and_a_file_do_not_bring_a_launchs_key_back() {
     let distinct: std::collections::HashSet<_> = keys.iter().collect();
     assert_eq!(distinct.len(), keys.len());
 }
+
+/// However many parts a sampling is done in, it deals the same hands and adds them up the same: on the CPU and on the device, and where the
+/// device fails on the way.
+#[test]
+fn a_run_in_parts_is_the_run_in_one() {
+    use theta_runtime::device::Wanted;
+    let answer = |wanted: Wanted, fails: bool, threads: Option<usize>, part: u64| {
+        let _device = Device::new(fails.then_some((3, Break::Error)));
+        let mut s = hand(0);
+        s.choose_device(wanted, None).unwrap();
+        // (A hand that has dealt before: its EVs go on from there.)
+        s.sample_deals(1500, threads, 3).unwrap();
+        let (mut run, mut parts) = (crate::mc::Stretch::new(20_000, threads, 7), 0);
+        while run.left() > 0 {
+            s.deal_part(&mut run, part).unwrap();
+            parts += 1;
+        }
+        assert!(part == 20_000 || parts > 3);
+        let strategies: Vec<Vec<f64>> = s.nodes.iter().filter_map(|n| n.decision()).flat_map(|d| (0..CLASSES).map(|c| d.average(c))).collect();
+        (s.iterations, s.ev(), strategies)
+    };
+    for (wanted, fails) in [(Wanted::Cpu, false), (Wanted::Gpu, false), (Wanted::Gpu, true)] {
+        for threads in [None, Some(1)] {
+            let whole = answer(wanted, fails, threads, 20_000);
+            assert_eq!(whole.0, 21_500);
+            for part in [700, 5000] {
+                assert!(answer(wanted, fails, threads, part) == whole, "{wanted:?}, fails {fails}, {threads:?} threads, parts of {part}");
+            }
+        }
+    }
+}

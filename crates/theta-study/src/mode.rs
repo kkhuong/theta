@@ -72,9 +72,9 @@ pub fn default_max_iterations(cards: usize) -> u64 {
     }
 }
 
-/// The number of cards of a board as a call writes it ("Kh7d2c", "Kh 7d 2c").
+/// The number of cards of a board as a call writes it. (0: it is no board, which whoever reads its cards says.)
 pub fn board_cards(board: &str) -> usize {
-    board.split_whitespace().collect::<String>().len() / 2
+    theta_postflop::cards::parse_board(board).map_or(0, |cards| cards.len())
 }
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.

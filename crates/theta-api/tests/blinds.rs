@@ -272,16 +272,16 @@ fn one_name_each() {
         ("postflop_solve", with(&two(), json!({"seats": {"oop": "BB", "ip": "BTN", "big_blind": 1}})), "big_blind"),
         ("postflop_solve_multiway", with(&three(), json!({"blinds": {"big_blind": 1}})), "beside pot"),
         ("postflop_solve", with(&two(), json!({"table": {"ante": 1}, "equity": {"model": "icm", "payouts": [1, 0]}})), "ante"),
-        ("postflop_solve", with(&two(), json!({"ante": -1})), "an ante of -1"),
-        ("postflop_solve_multiway", with(&three(), json!({"ante": -1})), "an ante of -1"),
+        ("postflop_solve", with(&two(), json!({"ante": -1})), "ante must be at least 0, not -1"),
+        ("postflop_solve_multiway", with(&three(), json!({"ante": -1})), "ante must be at least 0, not -1"),
         ("postflop_solve", with(&two(), json!({"ante_type": "bb_blind_first"})), "without ante"),
         ("postflop_solve_multiway", with(&three(), json!({"ante": 1, "ante_type": "half"})), "ante_type"),
         ("postflop_solve", with(&two(), json!({"small_blind": 1})), "give both"),
         ("postflop_solve_multiway", with(&three(), json!({"small_blind": 1})), "give both"),
-        ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big blind above 0"),
+        ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big_blind must be above 0, not 0"),
         ("postflop_solve", with(&two(), json!({"small_blind": 3, "big_blind": 1})), "from 0 to the big one"),
         ("postflop_solve_multiway", with(&three(), json!({"small_blind": 3, "big_blind": 1})), "from 0 to the big one"),
-        ("postflop_solve_multiway", with(&three(), json!({"small_blind": -1, "big_blind": 2})), "big blind above 0"),
+        ("postflop_solve_multiway", with(&three(), json!({"small_blind": -1, "big_blind": 2})), "small_blind must be at least 0, not -1"),
     ] {
         let e = call(op, &a).unwrap_err();
         assert!(e.contains(says), "{op}: {e}");

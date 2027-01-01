@@ -275,7 +275,7 @@ fn gpu_continues_a_warm_start() {
                 cpu.iterate();
             }
             let mut gpu = GpuSolver::new(&mut gpu_game).unwrap();
-            theta_postflop::gpu_need::in_commands(n, |n| gpu.iterate(n)).unwrap();
+            theta_postflop::gpu_commands::in_commands(n, |n| gpu.iterate(n)).unwrap();
             gpu.finish(&mut gpu_game).unwrap();
             assert_eq!(gpu_game.iteration, start + n);
             let (ec, eg) = (cpu.exploitability_fast().0, gpu_game.exploitability_fast().0);

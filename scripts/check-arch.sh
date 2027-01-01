@@ -29,6 +29,8 @@
 #                 (scripts/check-repeats.sh, scripts/repeats_counts.txt: the counts may only fall)
 #  15 copies      a copy of code that is new since origin/main, renamed copies too, or a place that docs/ONE_PLACE.md names and is not
 #                 there (scripts/check-copies.mjs). What main has of copies is counted in group 14
+#  16 features    a feature (WHY, player models, Play, ..) written inside theta-postflop or theta-preflop, which only solve (scripts/check-solver-features.sh,
+#                 scripts/solver_features_waiting.txt: what still waits for its move, a list that may only get shorter)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -41,7 +43,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -240,7 +242,7 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
-# Moved in phase 2: play/matrix.rs (theta-preflop `play_matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# Moved in phase 2: play/matrix.rs (theta-play `matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
 # postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
@@ -259,7 +261,7 @@ done
 for spec in \
   "fn fit(|a model fit (theta-study models)" \
   "fn tilt(|raise corrections (theta-study models::corrections)" \
-  "lock_player_with|play-as-model locking (theta-study models::postflop)" \
+  "lock_decisions(|play-as-model locking (theta-study models::postflop)" \
   "struct ExactGame|Play's exact re-solve (theta-play)" \
   "fn range_vs_best_response(|nash's node plots (theta-study plots)" \
   "fn filter_by_edge(|Filter by Edge (theta-study rangeev)"; do
@@ -426,8 +428,13 @@ say "== 15 copies: no copied code is new, and docs/ONE_PLACE.md is right (script
 { self_test 1 node scripts/check-copies.mjs --self-test; ran node scripts/check-copies.mjs; } > "$TMPL"
 told; N_COPIES=$N
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES)"
+# ---------------------------------------------------------------------------------------------
+say "== 16 features: nothing but the solver in the solver (scripts/check-solver-features.sh, scripts/solver_features_waiting.txt) =="
+{ self_test 2 bash scripts/check-solver-features.sh --self-test; ran bash scripts/check-solver-features.sh; } > "$TMPL"
+told; N_FEATURES=$N
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP + N_LOCK + N_WORDS + N_REPEATS + N_COPIES + N_FEATURES))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP, desktop $N_LOCK, file-words $N_WORDS, repeats $N_REPEATS, copies $N_COPIES, features $N_FEATURES)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

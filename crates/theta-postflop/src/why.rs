@@ -297,7 +297,7 @@ impl Game {
         };
         let (own, best) = (worth(true), worth(false));
         let mut well: Vec<bool> = own.iter().zip(&best).zip(may_lose).map(|((own, best), &may_lose)| (best - own) as f64 <= may_lose).collect();
-        super::model_lock::twin_class(&self.t, player, board).all_or_none(&mut well);
+        super::decisions::twin_class(&self.t, player, board).all_or_none(&mut well);
         well
     }
 
@@ -764,7 +764,7 @@ mod tests {
                 assert!(w.best_later);
                 let shown = g.why(line, None, None, &groups).unwrap();
                 let mut answer = solved();
-                answer.lock_player_with(1 - p, &|_| false, &|_, average, _| (Some(average.to_vec()), ())).unwrap();
+                answer.lock_decisions(1 - p, &|_| false, &|d| (Some(d.strategy.to_vec()), ())).unwrap();
                 answer.install_best_response(p).unwrap();
                 let other = answer.why_by_pieces(line, Some(w.base), Some(w.target), &groups).unwrap();
                 let own = g.why_of_own_play(line, Some(w.base), Some(w.target), &groups).unwrap();

@@ -29,7 +29,6 @@ pub use rnr::TrustReadout;
 pub use theta_runtime::gains::{Gains, Rule, Target};
 #[path = "why.rs"]
 pub mod why;
-// Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
 pub(crate) mod symmetry;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
@@ -46,8 +45,9 @@ mod problem;
 #[path = "averaging.rs"]
 pub(crate) mod averaging;
 
-#[path = "model_lock.rs"]
-pub mod model_lock;
+/// The way in for what sits on top of the solver: every decision of one player visited, and locked where the visitor says so.
+#[path = "decisions.rs"]
+pub mod decisions;
 
 use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::arena::Row;
@@ -1249,26 +1249,13 @@ impl Game {
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), Error> {
         let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
-        if strategy.len() != n_act * n {
-            return Err(LockError::Values { path: path.into(), values: strategy.len(), actions: n_act, hands: n }.into());
-        }
         let mask: Vec<bool> = match mask {
             Some(m) if m.len() != n => return Err(LockError::Mask { path: path.into(), values: m.len(), hands: n }.into()),
             Some(m) => m.to_vec(),
             None => vec![true; n],
         };
-        let mut st = strategy.to_vec();
-        for h in (0..n).filter(|&h| mask[h]) {
-            let sum: f32 = (0..n_act).map(|i| st[i * n + h].max(0.0)).sum();
-            if !(sum > 0.0) || !sum.is_finite() {
-                return Err(LockError::EmptyRow { path: path.into(), hand: h }.into());
-            }
-            for i in 0..n_act {
-                st[i * n + h] = st[i * n + h].max(0.0) / sum;
-            }
-        }
+        let lock = crate::locks::nodelock(path, strategy.to_vec(), mask, n_act)?;
         // A lock on one runout, or one that treats AhKh and AdKd differently, needs the full tree (`symmetry`).
-        let lock = crate::tree::NodeLock { strategy: st, mask };
         self.attach_at(path, &crate::tree::NodeExtra { lock: Some(lock.clone()), ..Default::default() })?;
         // A last-iterate game keeps no sums: the locked rows go into its regrets, parked in `strat_sum` (a game not
         // parked yet panicked here before 2026-12-21: an empty `strat_sum`; results/gpu_parity_2026-12-21).
@@ -1346,8 +1333,8 @@ impl Game {
     }
 
     /// GTOpen's cold-hero restart (github.com/MatthewPDingle/GTOpen, Apache-2.0, crates/solver/src/warm.rs
-    /// `restart_after_locks` with a player model: `Kept::forgot`; the idea reimplemented here): after the other player's
-    /// game changed (a player model or a trusted read on him), `hero`'s regrets start from nothing, every average
+    /// `restart_after_locks`: `Kept::forgot`; the idea reimplemented here): after the other player's
+    /// game changed (locks or a trusted read on him), `hero`'s regrets start from nothing, every average
     /// starts again (locked hands keep their rows, as `restart_averaging`) and the DCFR clock goes back to 0. The
     /// other player keeps his regrets where he is free. Regrets that speak for the equilibrium slow the hero's way to
     /// his answer against the read; from nothing he finds it sooner (measured: results/cold_hero_2026-12-22). A

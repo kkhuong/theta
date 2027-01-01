@@ -935,12 +935,10 @@ struct Solved {
 
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
 fn check_cancel() -> Result<(), String> {
-    match control::current() {
-        Some(c) if c.cancel.load(std::sync::atomic::Ordering::Relaxed) => {
-            Err(theta_runtime::interrupt::STOPPED.into())
-        }
-        _ => Ok(()),
+    if control::cancelled() {
+        return Err(theta_runtime::interrupt::STOPPED.into());
     }
+    Ok(())
 }
 
 /// Which solve of the run this is, for its progress reports.

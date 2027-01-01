@@ -259,8 +259,7 @@ impl Cache {
         // A run stopped before its end (a cancelled job) is not the answer to the question: not kept. Nor is one with the cheap
         // bunching method where exact was refused (a memory limit): the same question gets exact where there is room.
         let second_best = out.json["run"]["bunching"].get("why_not_exact").is_some();
-        let cancelled = out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true);
-        if second_best || cancelled {
+        if second_best || out.was_stopped() {
             if let Some(path) = &injected {
                 let _ = std::fs::remove_file(path);
                 if let Some(m) = out.json.as_object_mut() {
@@ -268,7 +267,7 @@ impl Cache {
                 }
             }
             // (A pack that was stopped says that, whatever else its last spot lacked.)
-            if let (true, true, Some(why)) = (second_best && !cancelled, plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
+            if let (true, true, Some(why)) = (second_best && !out.was_stopped(), plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
                 return Err(unkept(&out, why));
             }
             return Ok(out);
@@ -757,6 +756,11 @@ fn truthy(v: Option<&Value>) -> bool {
         Some(Value::Null) | None => false,
         Some(_) => true,
     }
+}
+
+/// The arguments as the operation itself reads them: `cache` and `mode` are for the call around it.
+pub(crate) fn without_the_callers_words(args: &Value) -> Value {
+    theta_study::mode::default_args(&strip_cache_flag(args))
 }
 
 fn strip_cache_flag(args: &Value) -> Value {

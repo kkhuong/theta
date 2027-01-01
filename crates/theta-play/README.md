@@ -12,6 +12,7 @@ theta-api**: a website can use it alone (`cargo build -p theta-play` builds no A
 | `session` | A session: settings, hands, theta's decisions (blueprint preflop, re-solves after the flop), the review records, stats |
 | `preflop` | The preflop blueprint per structure (solved once, kept on disk and in memory) |
 | `tree`, `flop`, `exact` | The street trees, the depth-limited flop solve and the exact turn / river re-solve (safe re-solving with the resolve gadget) |
+| `matrix` | The one-street solver they and the blueprint run on: Discounted CFR over a betting tree with an equity matrix at its ends, with the safe re-solving gadgets |
 | `tournament` | Heads-up freezeouts: levels, the clock, pause and resume |
 | `hh` | The hand log in PokerStars' format |
 | `review` | Decision grading (re-exported from theta-preflop `grade`, shared with theta-study's My Hands) |

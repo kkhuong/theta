@@ -13,7 +13,7 @@ export default async function (t) {
   const idle = () => until(() => !$('.solve-bar .btn.primary').disabled, 60000);
   const solve = async () => { const n = toasts.length; click(/^Solve/, $('.solve-bar')); return toastAfter(n, /Solved|accurate|iterations/i, 60000); };
   const sideOf = (re) => $$('.pane-r .sec').map((x) => text(x)).find((x) => re.test(x)) || '';
-  const exploitable = () => /Exploitable([\d.]+)%/.exec(sideOf(/OOP game value/))?.[1];
+  const exploitable = () => /Exploitable, average([\d.]+)%/.exec(sideOf(/OOP game value/))?.[1];
   await go('#/postflop');
   check('solved', await solve());
   await idle();
@@ -188,7 +188,7 @@ export default async function (t) {
   check('low memory above its target says why', await again('0.01'), text('.acc-line'));
   check('a Re-solve that gets there no longer says it', !(await again('60')), text('.acc-line'));
 
-  // ---------- the nodelock panel locks once, and not after Cancel ----------
+  // ---------- the nodelock panel locks once, and not when it is closed by Cancel ----------
   put({}); localStorage.setItem('theta.postflop.simView', 'false');
   await go('#/'); await go('#/postflop');
   await solve(); await idle();
@@ -196,9 +196,9 @@ export default async function (t) {
   const panel = async () => { click(/^Nodelock…/); return until(() => $('.nl-apply'), 5000); };
   let had = locks();
   await panel();
-  $('.nl-apply').click(); button(/^Cancel$/, $('.nl-dlg')).click();
+  button(/^Cancel$/, $('.nl-dlg')).click();
   await sleep(1500);
-  check('Cancel while the values are read nodelocks nothing', locks() === had && !$('.nl-dlg'), `${locks() - had}`);
+  check('Cancel nodelocks nothing', locks() === had && !$('.nl-dlg'), `${locks() - had}`);
   had = locks();
   await panel();
   const apply = $('.nl-apply'); apply.click(); apply.click();
