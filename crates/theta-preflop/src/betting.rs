@@ -664,6 +664,10 @@ impl<'a> Position<'a> {
     /// rule for short all-ins allows stays as it is, where the hand's own would lift it to the least raise or not have it. Trees
     /// are built by [`Self::raise_to`] alone.
     pub fn raise_as_given(&self, total: i64) -> Position<'a> {
+        let whole = self.actor.map(|a| self.state.bets[a] + self.state.stacks[a]);
+        if self.may_have_raised() && whole == Some(total) {
+            return self.apply(self.action(ActionKind::Raise, total, true));
+        }
         let other = self.by_other_rule();
         // A size neither rule allows is moved into the range of the hand's own.
         if other.can_raise() && (!self.can_raise() || (other.min_raise..self.min_raise).contains(&total)) {
@@ -673,22 +677,13 @@ impl<'a> Position<'a> {
         }
     }
 
-    /// Raises to `total`, clamped to the legal range.
+    /// Raises to `total`, clamped to the legal range. An all-in is what can be called: the whole stack, or what the deepest opponent has.
+    /// (HRC names the whole stack where the least raise is more than it.)
     pub fn raise_to(&self, total: i64) -> Position<'a> {
         let a = self.actor.expect("no player to act");
-        let mut to = total.max(self.min_raise);
-        let all_in;
-        if to >= self.state.bets[a] + self.state.stacks[a] {
-            all_in = true;
-            to = self.state.bets[a] + self.state.stacks[a];
-        } else {
-            let cap = self.state.max_opponent_total(a);
-            all_in = to >= cap;
-            if all_in {
-                to = cap;
-            }
-        }
-        self.apply(self.action(ActionKind::Raise, to, all_in))
+        let (whole, to) = (self.state.bets[a] + self.state.stacks[a], total.max(self.min_raise));
+        let all_in = if self.state.compat.is_hrc() && to >= whole { whole } else { whole.min(self.state.max_opponent_total(a)) };
+        self.apply(self.action(ActionKind::Raise, to.min(all_in), to >= all_in))
     }
 }
 
@@ -1004,6 +999,26 @@ mod tests {
         assert_eq!(ends[o].stacks, [0, 40_000, 150_000]);
         for e in &ends {
             assert_eq!(e.stacks.iter().sum::<i64>(), 190_000);
+        }
+    }
+
+    /// An all-in goes by one name, what can be called, also where that is less than the least raise (9bb of 11 over 7bb all-in). A line or a file
+    /// with the whole stack (Theta's until 2027-01-01, HRC's) is replayed as it is, and its money is the same.
+    #[test]
+    fn an_all_in_is_named_by_what_can_be_called() {
+        let setup = HandSetup::new(vec![70_000, 150_000, 110_000, 90_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let small_blind = Position::new(&setup).raise_to(70_000).fold();
+        assert!(small_blind.min_raise > small_blind.max_raise);
+        let new = small_blind.raise_to(small_blind.max_raise);
+        let old = small_blind.raise_as_given(110_000);
+        let named = |p: &Position| p.last_raise().map(|a| (a.amount, a.all_in)).unwrap();
+        assert_eq!((named(&new), named(&old)), ((90_000, true), (110_000, true)));
+        for pos in [&new, &old] {
+            assert_eq!(small_blind.replay(*pos.last_raise().unwrap()).unwrap().state, pos.state);
+        }
+        for (a, b) in [(new.fold(), old.fold()), (new.call(), old.call())] {
+            assert_eq!((a.actor, b.actor), (None, None));
+            assert_eq!(end_states(&a, None), end_states(&b, None));
         }
     }
 
