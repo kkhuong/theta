@@ -353,7 +353,9 @@ The depth for a number of players: `fgs_depth`. FGS's order of work and speed: Â
     theta nash --cash wa-1-3 --stacks 300,300,300,300,300,300 ...    # Washington $1-$3 preset
     theta nash ... --rake 0.05,3 --rake-type nfnd                    # 5% up to 3 chips, no flop no drop
 
-- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`.
+- **Rake:** `rake: {fraction, cap, type}` with type `no_flop_no_drop` (`nfnd`), `gg_network` (`gg`) or `full`. The cap is the hand's. With side pots Theta
+  takes it from the main pot first, then from the next ones what the cap leaves. That is a choice, as card rooms publish no one rule: GTOpen shares a
+  capped rake among the pots by their size. The total is the same; its way costs the winner of the main pot less and the winner of a side pot more.
 - **Straddles:** `straddle`: `off`, `single`, `double`, `button`.
 - **Splash pots:** `splash` (chips; `--splash`): dead money from the house, won by the hand's winner and raked with
   the pot (section 5, "Splash pots").

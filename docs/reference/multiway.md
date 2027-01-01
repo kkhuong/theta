@@ -98,7 +98,7 @@ a pot is made of what each put in over the whole hand.
   the blind cannot be said there. Chips of the pot that nobody is named for are main pot, and `warnings` says how many (`pot_not_explained`). A pot up to 1 % too small for what everybody put in
   is a rounded one; below that the folded players' chips are cut to it, with a warning (`pot_too_small`).
 
- With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap; a bounty goes to who wins
+ With nobody all-in, or equal amounts, there is one pot. Each pot is raked, the main pot first, up to the hand's cap (a choice, docs/USAGE.md section 7); a bounty goes to who wins
 the pot with the busted player's last chips.
 
 `rules` ("fixed", "hrc"): the rules it has to be solved by; a Theta that solves by the others refuses it. The settings of a file solved by others name them (saves.md).
