@@ -21,6 +21,7 @@ pub mod deals;
 pub mod convergence;
 pub mod estimate;
 /// What a GPU run holds in memory, before it is started.
+pub mod gpu_commands;
 pub mod gpu_need;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;

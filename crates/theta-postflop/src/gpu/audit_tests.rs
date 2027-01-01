@@ -208,12 +208,12 @@ fn kernels() -> Vec<Run> {
     vec![
         ("breadth-first", |g, n| {
             let mut s = crate::gpu::GpuSolver::new(g)?;
-            crate::gpu_need::in_commands(n, |n| s.iterate(n))?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             s.finish(g)
         }),
         ("subtree", |g, n| {
             let mut s = crate::gpu_subtree::SubtreeSolver::new(g)?;
-            crate::gpu_need::in_commands(n, |n| s.iterate(n))?;
+            crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
             s.finish(g);
             Ok(())
         }),
@@ -345,7 +345,7 @@ fn chunks_give_the_same_bits_as_one_run() {
                         "breadth-first" => {
                             let mut s = crate::gpu::GpuSolver::new(&mut g)?;
                             for (&n, &sync) in plan.iter().zip(sync) {
-                                crate::gpu_need::in_commands(n, |n| s.iterate(n))?;
+                                crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
                                 if sync {
                                     s.sync_strategy_sums(&mut g);
                                     g.park_last_iterate();
@@ -356,7 +356,7 @@ fn chunks_give_the_same_bits_as_one_run() {
                         "subtree" => {
                             let mut s = crate::gpu_subtree::SubtreeSolver::new(&mut g)?;
                             for (&n, &sync) in plan.iter().zip(sync) {
-                                crate::gpu_need::in_commands(n, |n| s.iterate(n))?;
+                                crate::gpu_commands::in_commands(n, |n| s.iterate(n))?;
                                 if sync {
                                     s.sync_strategy_sums(&mut g);
                                     g.park_last_iterate();
