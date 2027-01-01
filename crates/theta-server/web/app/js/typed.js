@@ -95,7 +95,7 @@ export const numbersIn = (text) => readList(text).values;
 export const listText = (xs, between = ', ') => xs.map((x) => plain(x) || '?').join(between);
 
 /** The parts of a list of sizes: "33,75", "33 75 a", "2.5bb, 3x". A size never reaches 1,000, so every comma separates. @param {unknown} text */
-export const sizeParts = (text) => String(text ?? '').split(/[,;\s]+/).filter(Boolean);
+export const sizeParts = (text) => String(text ?? '').replace(/\s+%/g, '%').split(/[,;\s]+/).filter(Boolean);
 /** One size as its number: "50", "50%" and "b50"; NaN for what is none. @param {string} part */
 export const sizeIn = (part) => amountIn(part.replace(/^b(?=[\d.])/i, '').replace(/%$/, '')) ?? NaN;
 /** The sizes of a list. @param {unknown} text */

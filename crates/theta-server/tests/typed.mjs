@@ -30,6 +30,8 @@ eq('no number in a list keeps its place', [T.listText([10, NaN, 5]), T.numbersIn
 
 // ---------- bet sizes, other tables ----------
 eq('sizes', T.sizesIn('33, 75% b50 B125 2.5'), [33, 75, 50, 125, 2.5]);
+eq('a comma separates sizes, always', T.sizesIn('25, 33,125'), [25, 33, 125]);
+eq('a space before %', T.sizesIn('33 %, 75 % 120'), [33, 75, 120]);
 eq('no sizes', T.sizesIn('a bb 5x b'), [NaN, NaN, NaN, NaN]);
 eq('a player who is out is left out', T.othersIn('12, 0, 20'), [12, 20]);
 const fix = (t) => { try { T.listIn(t, 'Stacks'); return 'taken'; } catch (e) { return e.fix || ''; } };
