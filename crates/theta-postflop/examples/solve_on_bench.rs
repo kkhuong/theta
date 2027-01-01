@@ -39,10 +39,10 @@ const SPOTS: &[Spot] = &[
 
 fn game(s: &Spot, runout: RunoutSizes) -> Game {
     let mut cfg = TreeConfig { board: parse_board(s.board).unwrap(), pot: s.pot, eff_stack: s.stack, cap: 3, runout, ..Default::default() };
-    for p in 0..2 {
-        for st in s.board.len() / 2 - 3..3 {
+    for sizes in &mut cfg.sizes {
+        for (st, at) in sizes.iter_mut().enumerate().skip(s.board.len() / 2 - 3) {
             let river = [vec![33.0, 75.0], vec![66.0]];
-            cfg.sizes[p][st] = StreetSizes { bet: river[usize::from(st < 2)].clone(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
+            *at = StreetSizes { bet: river[usize::from(st < 2)].clone(), raise: vec![60.0], reraise: vec![], donk: None, allin: true };
         }
     }
     let r = s.ranges.map(|t| Range::parse(t).unwrap());

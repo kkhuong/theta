@@ -156,7 +156,7 @@ impl Game {
             let ((best, weights), (now, _)) = (self.node_hand_values(path, p, true)?, self.node_hand_values(path, p, false)?);
             let met = || weights.iter().enumerate().filter(|(_, &w)| w > 0.0);
             let deals: f64 = met().map(|(_, &w)| w).sum();
-            if !(deals > 0.0) {
+            if deals <= 0.0 {
                 return Err(format!("no two hands of the ranges come to {path} together"));
             }
             *gain = met().map(|(h, &w)| w * (best[h] - now[h])).sum::<f64>() / deals;
@@ -211,7 +211,7 @@ impl Game {
         for p in 0..2 {
             let here: Vec<f32> = v.reach[p].iter().zip(&held[p]).map(|(r, k)| r * k).collect();
             largest[p] = here.iter().copied().fold(0.0, f32::max);
-            if !(largest[p] > 0.0) {
+            if largest[p] <= 0.0 {
                 return Err(format!("no hand of the range comes to {path}"));
             }
             ranges[p] = here.iter().map(|r| r / largest[p]).collect();

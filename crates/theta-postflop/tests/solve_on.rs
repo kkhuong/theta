@@ -15,9 +15,9 @@ const RANGES: [&str; 2] = ["22+,A2s+,KTs+,QTs+,JTs,T9s,98s,AJo+,KQo", "55+,A8s+,
 fn config(board: &str, stack: f64, bets: &[f64]) -> TreeConfig {
     let board = parse_board(board).unwrap();
     let mut cfg = TreeConfig { pot: POT, eff_stack: stack, cap: 2, ..Default::default() };
-    for street in board.len() - 3..3 {
-        for p in 0..2 {
-            cfg.sizes[p][street] = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], allin: true, ..Default::default() };
+    for sizes in &mut cfg.sizes {
+        for street in &mut sizes[board.len() - 3..] {
+            *street = StreetSizes { bet: bets.to_vec(), raise: vec![60.0], allin: true, ..Default::default() };
         }
     }
     cfg.board = board;
@@ -102,7 +102,8 @@ fn the_decision_gets_exact_and_the_hand_no_worse() {
         folded(g);
         locked(g);
     };
-    let cases: [(&str, &dyn Fn(&mut Game)); 6] = [("chips", &plain), ("rake", &rake), ("ICM", &icm), ("folded cards", &folded), ("a nodelock", &locked), ("all of it", &all)];
+    type Rules<'a> = (&'a str, &'a dyn Fn(&mut Game));
+    let cases: [Rules; 6] = [("chips", &plain), ("rake", &rake), ("ICM", &icm), ("folded cards", &folded), ("a nodelock", &locked), ("all of it", &all)];
     for (name, set) in cases {
         for iterations in [10, 200] {
             for path in ["r:0:c:c:7c", "r:0:b66:c:7c", "r:0:c:c:7c:b66"] {
