@@ -419,7 +419,7 @@ pub fn create(args: &Value) -> Result<String, String> {
 }
 
 /// [`create`], of arguments that went through the door.
-fn start(args: &Value) -> Result<String, String> {
+fn start(args: &Value) -> Result<String, theta_runtime::error::Error> {
     // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
     // Which kind of session: the arguments are read whole by whoever builds it.
@@ -440,7 +440,7 @@ fn start(args: &Value) -> Result<String, String> {
     let id = if let Some(path) = path.filter(|p| exact::is_one(p)) {
         // A solved hand of the enumerated engine: there at once, and it goes on where it stopped.
         if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != PATH) {
-            return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
+            return Err(theta_runtime::err!("{key}: a session read from a file of the enumerated engine takes its path only"));
         }
         let rounded = theta_hrc::files::settings_of_file(&path).map(|s| exact::rounded(&s)).unwrap_or_default();
         let shared = Shared::new(None, rounded);

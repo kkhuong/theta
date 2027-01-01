@@ -2045,7 +2045,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, Error> {
             }
             if b.as_object().is_some_and(|m| m.keys().all(|k| ["flop", "turn", "river"].contains(&k.as_str()))) {
                 // Streets before the board's street are not wanted by the operation: drop them.
-                let cards = theta_preflop::cards::parse_board(&board).map_or(0, |cards| cards.len());
+                let cards = theta_preflop::cards::parse_board(board).map_or(0, |cards| cards.len());
                 for street in &["flop", "turn", "river"][..cards.saturating_sub(3).min(3)] {
                     b.as_object_mut().unwrap().remove(*street);
                 }

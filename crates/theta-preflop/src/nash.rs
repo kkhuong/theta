@@ -1509,7 +1509,7 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) -> Res
     let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
     if threads <= 1 {
         work.iter_mut().take_while(|_| !stopped()).for_each(|w| w.run(table, compat));
-        return Ok(crate::interrupt::check()?);
+        return crate::interrupt::check();
     }
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Work>> = work.into_iter().map(Mutex::new).collect();
@@ -1523,7 +1523,7 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) -> Res
             });
         }
     });
-    Ok(crate::interrupt::check()?)
+    crate::interrupt::check()
 }
 
 impl End {
