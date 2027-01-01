@@ -6,7 +6,9 @@
 #     --to DIR    the agent's folder of skills (default ~/.claude/skills: Claude Code, for every project)
 #     --bin DIR   the folder with theta and theta-website (default: the build in this checkout, the tuned one first)
 #
-# Nothing else is written, nothing is started and nothing is sent. Run it again after an update. To take it away, delete DIR/theta.
+# Nothing else is written, nothing is started and nothing is sent. Run it again after an update: a copy this script made and nobody
+# changed is replaced. Anything else in DIR/theta (another skill of that name, your own changes) is never written over: asked in a
+# terminal, it is moved to DIR-kept; else the script stops. To take the skill away, delete DIR/theta.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TO=$HOME/.claude/skills; BIN=
@@ -27,11 +29,22 @@ fi
 BIN=$(cd "$BIN" && pwd)
 
 SKILL=$TO/theta
-if [ -e "$SKILL" ] && ! grep -q '^name: theta$' "$SKILL/SKILL.md" 2>/dev/null; then
-  echo "install-skill.sh: $SKILL is there and is not this skill; move it away first" >&2; exit 1
+# sums DIR: a checksum of every file in a copy, but for the list of them itself.
+sums() { (cd "$1" && find . -type f ! -name checksums.txt | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done); }
+if [ -e "$SKILL" ] && ! { [ -f "$SKILL/checksums.txt" ] && [ "$(sums "$SKILL")" = "$(cat "$SKILL/checksums.txt")" ]; }; then
+  echo "install-skill.sh: $SKILL is another skill, or a copy of this one that was changed" >&2
+  n=1; while [ -e "$TO-kept/theta-$n" ]; do n=$((n + 1)); done
+  answer=n
+  if [ -t 0 ]; then printf 'Move it to %s and go on? [y/N] ' "$TO-kept/theta-$n"; read -r answer || answer=n; fi
+  case $answer in
+    y|Y|yes|Yes) mkdir -p "$TO-kept"; mv "$SKILL" "$TO-kept/theta-$n" ;;
+    *) echo "install-skill.sh: nothing was written; move it away yourself, then run this again" >&2; exit 1 ;;
+  esac
 fi
+rm -rf "$SKILL"
 mkdir -p "$SKILL/references"
 cp "$ROOT/skills/theta/SKILL.md" "$SKILL/"
 cp "$ROOT"/skills/theta/references/*.md "$SKILL/references/"
 printf '%s\n' "$BIN" > "$SKILL/programs.txt"
+sums "$SKILL" > "$SKILL/checksums.txt"
 echo "the skill is in $SKILL and uses the programs in $BIN"
