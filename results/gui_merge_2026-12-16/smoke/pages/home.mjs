@@ -1,7 +1,7 @@
 // Start page, the top bar, the shortcuts dialog, one light theme (no dark style, no switch, a stored theme
 // forgotten) and every page's route.
 export async function before(t) {
-  await t.bringBack('myHands', 'playerModels');
+  await t.setPaused({ myHands: false, playerModels: false });
   // A theme an older version stored: the app ignores it and forgets it.
   localStorage.setItem('pie.pref.theme', '"dark"');
 }

@@ -1,7 +1,7 @@
 // The flop report's Advanced section and Patterns on the page (js/report.js, patterns.js): a player model with its reasons,
 // kept with the report's settings and sent; patterns by kind of flop, and one kind's turn cards.
 export async function before(t) {
-  await t.bringBack('playerModels');
+  await t.setPaused({ playerModels: false });
   localStorage.setItem('theta.postflop.form', JSON.stringify({ anteType: 'none', board: 'Kh7d2c', pot: 6, stack: 6, preset: null, bunching: 'none', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['75', 'a'] }, cap: 2, oop: 'AA,KK,A5s,JTs,98s', ip: 'QQ,AKs,KQs,T9s,77', oopPos: 'BB', ipPos: 'BTN' }));
   localStorage.setItem('theta.postflop.simView', 'false');
   localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', sizes: 'spot', accuracy: 10, cap: 20 }));

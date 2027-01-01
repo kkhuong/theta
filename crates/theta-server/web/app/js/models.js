@@ -23,7 +23,7 @@ import { run } from './api.js';
 import { GROUPS } from './positions.js';
 import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
 import { trustPanel } from './exploit.js';
-import { MODELS_PAUSED, isPaused } from './paused.js';
+import { MODELS_PAUSED, isPaused, linkTo } from './paused.js';
 
 const PRE_ACTIONS = ['fold', 'call', 'raise', 'allin'];
 const PRE_SIZES = [['raise_to_bb', 'open bb'], ['raise_x', 're-raise x']];
@@ -260,6 +260,12 @@ export function modelsPage() {
   return { el };
 }
 
+/** The link to the Models page beside a form's models; null while it is paused. */
+const manageLink = () => {
+  const href = linkTo('models');
+  return href && h('a', { href, class: 'small' }, 'Manage');
+};
+
 /** What a spot with a player model on it says while player models are paused: who plays what, and the button that takes it off.
  *  @param {string} who "BTN plays as nit" @param {() => unknown} takeOff */
 const modelOnNote = (who, takeOff) => h('div', { class: 'note md-on', role: 'status' }, h('span', null, `${who}. ${MODELS_PAUSED}`),
@@ -274,7 +280,7 @@ const modelOnNote = (who, takeOff) => h('div', { class: 'note md-on', role: 'sta
 export function seatModelsSection(state, seats, onChange) {
   if (isPaused('playerModels')) return null;
   const body = h('div', { class: 'md-seats' });
-  const sec = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Player models', h('a', { href: '#/models', class: 'small' }, 'Manage')), body);
+  const sec = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Player models', manageLink()), body);
   listModels().then((models) => draw(models)).catch(() => draw([]));
   function draw(models) {
     const opts = [['', 'Solver (no model)'], ...models.map((m) => [m.name, `${m.name}${m.kind === 'vault' ? ' (VAULT)' : m.kind === 'preset' ? ' (preset)' : ''}`])];
@@ -329,7 +335,7 @@ export function seatModelsNote(result, takeOff) {
 /**
  * The side panel's models box on the preflop page: the decision's model numbers and evidence
  * (`result.models.nodes`), and with trust and a hero the readout, the slider and Sweep.
- * opts = { unit, points, sweep(level|'sweep'), note: what stands for the trust while player models are paused (seatModelsNote) }.
+ * opts = { unit, points, sweep(level|'sweep'), takeOff(): solves again without the models, offered while those are paused }.
  */
 export function preflopModelsPanel(result, nodePath, opts = {}) {
   const m = result?.models;
@@ -363,7 +369,7 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
   }
   const r = m.trust_readout;
   if (isPaused('playerModels')) {
-    parts.push(opts.note);
+    parts.push(seatModelsNote(result, opts.takeOff));
   } else if (r && opts.sweep) {
     parts.push(trustPanel({ hero: r.hero, level: r.trust, points: opts.points?.length ? opts.points : [r], on: true, unit: opts.unit }, opts.sweep));
   } else if (m.hero && opts.sweep) {
@@ -409,7 +415,7 @@ export function playAsModelSection(opts) {
     const who = select([['oop', `OOP${opts.seats?.oop ? ` (${opts.seats.oop})` : ''}`], ['ip', `IP${opts.seats?.ip ? ` (${opts.seats.ip})` : ''}`]], pref.player, (v) => { pref.player = v; save(); }, { label: 'Player' });
     const agg = select([['ip', 'IP raised preflop'], ['oop', 'OOP raised preflop'], ['none', 'No raiser']], pref.aggressor, (v) => { pref.aggressor = v; save(); }, { label: 'Preflop raiser' });
     clear(body,
-      h('div', { class: 'sec-t' }, 'Play as model', h('a', { href: '#/models', class: 'small' }, 'Manage')),
+      h('div', { class: 'sec-t' }, 'Play as model', manageLink()),
       h('p', { class: 'small muted' }, 'Lock a model\'s postflop tendencies onto every decision of one player, then solve again. It shows as the first lock chip; click it for trust the read.'),
       h('div', { class: 'grid2' }, field('Model', msel), field('Plays as', who)),
       field('Preflop raiser', agg, 'their first bet is a c-bet, the other\'s a lead'),

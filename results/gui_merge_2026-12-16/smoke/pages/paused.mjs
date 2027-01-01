@@ -1,4 +1,4 @@
-// What is paused (js/paused.js: My Hands with Practice, player models) is on no page, in no menu and under no key; a saved link says so
+// What is paused (js/paused.js: My hands with Practice, player models) is on no page, in no menu and under no key; a saved link says so
 // with a way back, what was saved stays, and a spot with a player model on it says so and can take it off. Brought back: the pages
 // home, hands, w5-myhands, models, page-settings and report-advanced.
 const PAUSED_WORDS = /my hands|player model|play as model|your leaks/i;
@@ -9,8 +9,8 @@ const KEPT = {
 };
 const PAGES = ['', 'preflop', 'postflop', 'multiway', 'autosizing', 'library', 'play', 'import', 'tools', 'ranges', 'files', 'help'];
 const SAYS = {
-  hands: 'My Hands is paused for now. Your saved hands are kept.',
-  practice: 'Practice is paused for now: it deals the hands of My Hands, which is paused too. Your saved hands are kept.',
+  hands: 'My hands is paused for now. Your saved hands are kept.',
+  practice: 'Practice is paused for now: it deals the hands of My hands, which is paused too. Your saved hands are kept.',
   models: 'Player models are paused for now. Your saved models are kept.',
 };
 const RIVER = {
@@ -19,7 +19,8 @@ const RIVER = {
 };
 const PUSH_FOLD = { stacks: [1000, 1000, 1000], small_blind: 50, big_blind: 100, ante: 0, iterations: 200 };
 
-export function before() {
+export async function before(t) {
+  await t.setPaused({ myHands: true, playerModels: true });
   for (const [key, value] of Object.entries(KEPT)) localStorage.setItem(key, JSON.stringify(value));
 }
 
@@ -66,6 +67,11 @@ export default async function (t) {
   await run('postflop_save', { handle, save: `${workspace}/modelled-river.theta`, ante: 0, ante_type: 'regular' });
   await open('modelled-river.theta', 'postflop');
   check('a river with a model says so', await until(() => /^IP plays as nit\. Player models are paused for now\./.test(text(note())), 15000), text('main').slice(0, 200));
+  click('Lock', $('.sm-strip'));
+  await until(() => $('.lk-model'), 5000);
+  closeDialogs();
+  const trust = () => $$('button, h2, h3, .sec-t, .trust-drop, [title]').filter((x) => /trust the read/i.test(`${x.textContent} ${x.title}`) && !x.closest('[hidden]'));
+  check('only a model on it: no Trust the read, and the chip opens none', !trust().length && $('.lk-model button').disabled, trust().map((x) => x.outerHTML.slice(0, 120)).join(' | '));
   click('Take it off and solve again', note());
   check('and takes it off', await until(() => !note() && t.toasts.some((x) => /Model off/.test(x)), 30000), t.toasts.join(' | '));
 

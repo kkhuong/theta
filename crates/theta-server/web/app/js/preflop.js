@@ -396,17 +396,15 @@ export function preflopPage() {
       draw();
     } catch (e) { toast(e, 'error'); } finally { pb.el.hidden = true; }
   }
-  /** What the spot on screen says of the player models it was solved with while those are paused; null: nothing. */
-  function modelsNote() {
-    return seatModelsNote(last?.result, async () => {
-      if (solver.busy() || !(await keepUnsaved())) return;
-      const { spot } = solver.current;
-      const { models, ...args } = spot.args;
-      const summary = `${args.stacks.length} players, without the player models`;
-      toSims = !simHost.hidden;
-      store.set('preflop.lastSpot', { name: spot.name, summary, at: Date.now() });
-      solver.solve({ ...spot, args, summary, open: null, file: null, work: null });
-    });
+  /** Solves the spot on screen again without the player models it was solved with. */
+  async function takeModelsOff() {
+    if (solver.busy() || !(await keepUnsaved())) return;
+    const { spot } = solver.current;
+    const { models, ...args } = spot.args;
+    const summary = `${args.stacks.length} players, without the player models`;
+    toSims = !simHost.hidden;
+    store.set('preflop.lastSpot', { name: spot.name, summary, at: Date.now() });
+    solver.solve({ ...spot, args, summary, open: null, file: null, work: null });
   }
   // "How to study this line" asks for a player model: point at the seats' models in the setup.
   const onModelHook = (e) => {
@@ -775,7 +773,7 @@ export function preflopPage() {
     const lockedHere = !!nodelockText(node);
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
-      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv), note: modelsNote() }),
+      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv), takeOff: takeModelsOff }),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'nodelocked') : null),
         lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
@@ -1181,7 +1179,7 @@ export function preflopPage() {
         sims.back = { href: '#/library', label: 'Library', title: 'Back to the Library' };
       }
       const strip = sims.below;
-      sims.below = () => [modelsNote(), strip?.()];
+      sims.below = () => [seatModelsNote(last?.result, takeModelsOff), strip?.()];
       clear(simHost, sims.el);
     }
     el.hidden = true;

@@ -2,7 +2,7 @@
 // action, "Nutted" in Study, Settings > This computer.
 const FORM = { anteType: 'none', model: 'chip', board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bunching: 'none', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA,KQs,QJs,76s,99', ip: 'KK,AKs,JTs,A5s,T9s', oopPos: 'BB', ipPos: 'BTN', accuracyV: 3 };
 export async function before(t) {
-  await t.bringBack('myHands', 'playerModels');
+  await t.setPaused({ myHands: false, playerModels: false });
   localStorage.setItem('theta.postflop.form', JSON.stringify(FORM));
   localStorage.setItem('theta.postflop.simView', 'false');
 }

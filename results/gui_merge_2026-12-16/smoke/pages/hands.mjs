@@ -1,7 +1,7 @@
 // My hands (#/hands): paste histories, review, mistakes, replay, leaks, stats, trend.
 import fs from 'node:fs';
 export async function before(t) {
-  await t.bringBack('myHands');
+  await t.setPaused({ myHands: false });
   localStorage.setItem('theta.myhands.settings', JSON.stringify({ payouts: '', maxPush: 15, postflop: true, maxPost: 2 }));
 }
 export default async function (t) {

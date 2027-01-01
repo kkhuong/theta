@@ -37,10 +37,16 @@ const offeredPages = () => Object.entries(PAGES).filter(([id]) => !pausedPageTex
 
 // The top bar's sections (the redesign: Sims, Play, Practice, Review, Tools): each opens its first page on offer, and is left out
 // without one; a section of several pages shows them beside the bar's breadcrumb. Preflop and Postflop are reached from the Sims home.
-const SECTIONS = [['sims', 'Sims'], ['play', 'Play'], ['practice', 'Practice'], ['review', 'Review'], ['tools', 'Tools']].flatMap(([id, label]) => {
-  const first = offeredPages().find(([, p]) => p.section === id);
-  return first ? [[id, label, first[0]]] : [];
-});
+const ALL_SECTIONS = [
+  ['sims', 'Sims'],
+  ['play', 'Play'],
+  ['practice', 'Practice'],
+  ['review', 'Review'],
+  ['tools', 'Tools'],
+];
+const firstPageOf = (section) => offeredPages().find(([, p]) => p.section === section)?.[0];
+/** [section, its name, its first page]. */
+const SECTIONS = ALL_SECTIONS.map(([id, label]) => [id, label, firstPageOf(id)]).filter(([, , first]) => first !== undefined);
 
 // ---------- one light theme ----------
 

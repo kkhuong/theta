@@ -21,7 +21,7 @@
 //   toastAfter(mark, re, ms)  wait for a toast matching re shown after `toasts.length` was `mark`: the
 //                        completion signal of a command (a button's work runs on after its click, and
 //                        "not solving" is also true before it starts: wait for its toast, not for idle)
-//   bringBack(...features)  in a page's before(): turns switches of paused.js off, for the page of a feature that is paused
+//   setPaused({ feature: bool })  in a page's before(): sets switches of paused.js, so that the page tests one state whatever the file says
 //   w                    the jsdom window; root the repository's theta/ folder
 import { JSDOM } from 'jsdom';
 import path from 'node:path';
@@ -111,11 +111,11 @@ export async function setup() {
   const dialog = () => $$('dialog').filter((d) => d.open).pop() || null;
   const closeDialogs = () => { for (const d of $$('dialog').filter((x) => x.open)) d.close(); };
   const toastAfter = (mark, re, ms = 120000) => until(() => toasts.slice(mark).some((x) => re.test(x)), ms);
-  const bringBack = async (...features) => {
+  const setPaused = async (features) => {
     const { PAUSED_FEATURES } = await import(pathToFileURL(WEB + 'app/js/paused.js').href);
-    for (const f of features) { if (!(f in PAUSED_FEATURES)) throw new Error(`no switch ${f}`); PAUSED_FEATURES[f] = false; }
+    for (const [f, paused] of Object.entries(features)) { if (!(f in PAUSED_FEATURES)) throw new Error(`no switch ${f}`); PAUSED_FEATURES[f] = paused; }
   };
-  return { toasts, toastAfter, bringBack, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
+  return { toasts, toastAfter, setPaused, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
 }
 
 export async function loadApp(t) {
