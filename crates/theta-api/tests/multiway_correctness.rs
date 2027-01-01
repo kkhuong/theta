@@ -1116,3 +1116,22 @@ fn four_way_shown_evs_are_those_of_every_deal_counted() {
         }
     }
 }
+
+/// Stop on a river whose first iteration is long (made up: an ace of hearts or clubs nearly always, all other hands one in a hundred thousand millions): the iteration is given up at the
+/// next end of a hand, not waited for.
+#[test]
+fn four_way_stop_does_not_wait_for_a_long_first_iteration() {
+    let players: Value = (0..4).map(|_| json!({"stack": 60, "range": "AdKc,AdKh,AdQc,AdQh,AdJc,AdJh,AcKd,AcKh,AcQd,AcQh,AcJd,AcJh,22-TT:0.00000000001,76s:0.00000000001,98s:0.00000000001,JTs:0.00000000001,QJs:0.00000000001,KQs:0.00000000001"})).collect();
+    let args = json!({"board": "AsAh7c4d2s", "pot": 40, "ante": 0, "players": players, "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3});
+    let parsed = parse(&args).unwrap();
+    let mut seconds = vec![];
+    for stop_at_once in [false, true] {
+        let mut game = Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, Kind::Fast, 1 << 32, Some(false)).unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(stop_at_once));
+        let started = std::time::Instant::now();
+        assert_eq!(game.iterate_or_give_up(&stop).is_err(), stop_at_once);
+        seconds.push(started.elapsed().as_secs_f64());
+    }
+    println!("an iteration {:.2} s, given up after {:.3} s", seconds[0], seconds[1]);
+    assert!(seconds[1] < 0.2 * seconds[0], "{seconds:?}");
+}

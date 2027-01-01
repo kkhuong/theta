@@ -118,7 +118,9 @@ machine: only the comparison counts):
 | Aces, 104-128 | 0.84 / 0.85 | 0.79 / 1.5 | 0.81 / 24 |
 | Aces, 352-558 | 10.5 / 4.0 | 10.0 / 4.6 | |
 
-Ranges like the last column are made up; main's values are wrong there.
+Ranges like the last column are made up; main's values are wrong there. Another reader's spots of this kind, on a quiet machine: up to 2.2 times as long as main at 1e-7, 2.9 times at 1e-9 (the check 3.7 times), 25 times at 1e-12. The longest found: AK nearly always, 324-542
+hands a player, all others at 1e-11: 56 seconds an iteration. A normal range with rare hands at 1 to 0.01 % never comes here. Stop gives the first iteration up at the next end of a hand; a later one is waited for, as its solve
+would be lost.
 
 A step with care (a hand of one opponent with one of the second) takes about 0.1 us. How many are always allowed before the hands are gone through, seconds for the iterations:
 

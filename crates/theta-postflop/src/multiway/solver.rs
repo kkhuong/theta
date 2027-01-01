@@ -805,7 +805,7 @@ impl Game {
         self.last_iterate = true;
     }
 
-    /// [`Self::iterate`] that leaves at the next card once `stop` is set, with [`theta_runtime::interrupt::STOPPED`]. The
+    /// [`Self::iterate`] that leaves at the next card or the next end of a hand once `stop` is set, with [`theta_runtime::interrupt::STOPPED`]. The
     /// game then holds half an iteration and is good for nothing: only for a solve that has no result to lose.
     pub fn iterate_or_give_up(&mut self, stop: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<(), Error> {
         self.ctx.give_up = Some(stop.clone());
@@ -1221,8 +1221,8 @@ pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, 
     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
-/// Everybody's reach with the likeliest hand of each opponent of `p` at 1, and the factor that takes the product of the opponents' reaches back. On a line that hardly
-/// anybody takes that product is too small for f32; an EV is the same with either.
+/// Everybody's reach with each opponent of `p` doubled until his likeliest hand counts about 1, and the factor that takes the product of the opponents' reaches back. On a line
+/// that hardly anybody takes that product is too small for f32; an EV is the same with either. (Doubled: a power of two rounds nothing.)
 fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f64) {
     let mut factor = 1.0;
     let scaled = reach.iter().enumerate().map(|(player, hands)| {
@@ -1230,8 +1230,9 @@ fn likeliest_hands_count_one(reach: &[Vec<f32>], p: usize) -> (Vec<Vec<f32>>, f6
         if player == p || likeliest == 0.0 {
             return hands.clone();
         }
-        factor *= f64::from(likeliest);
-        hands.iter().map(|&x| x / likeliest).collect()
+        let doublings = -f64::from(likeliest).log2().ceil() as i32;
+        factor *= 2f64.powi(-doublings);
+        hands.iter().map(|&x| (f64::from(x) * 2f64.powi(doublings)) as f32).collect()
     });
     (scaled.collect(), factor)
 }
@@ -1301,8 +1302,8 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
         }
     }
     match node {
+        Node::Chance(_) | Node::Terminal(_) if ctx.given_up() => out.fill(0.0),
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
-        Node::Chance(_) if ctx.given_up() => out.fill(0.0),
         Node::Chance(c) => {
             let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);

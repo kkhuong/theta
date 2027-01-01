@@ -443,7 +443,7 @@ Is a hand hardly dealt even then, because its own cards block nearly everything,
 with care: no value that is shown or learnt from stays wrong. (Under ICM each round counts its part by pairs again too.) With nearly all weight on a few hands and one in a hundred thousand millions on all others that can take up to 30 times
 as long as the count by every third hand did; in ordinary spots it takes nothing.
 
-Where the others' hands weigh less than $10^{-32}$ beside a hand it has no EV (null): f32 holds no such values. At a node each opponent's likeliest hand counts 1 before the values are worked out, so how rare the line is does not matter.
+Where the others' hands weigh less than $10^{-32}$ beside a hand it has no EV (null): f32 holds no such values. At a node each opponent's reach is doubled until his likeliest hand counts about 1 before the values are worked out, so how rare the line is does not matter.
 
 A value under $10^{-8}$ of what is left times the largest payoff is exactly 0. Checked deal by deal (`showdown/four_tests.rs`), random ends within $10^{-7}$ of what is left beside the hand asked ($3 \cdot 10^{-8}$ found), and likely hands that block
 all others, the rest at weights down to $10^{-11}$: EVs within $10^{-6}$ of the largest payoff ($1.6 \cdot 10^{-7}$ found). Measurements: `results/four_way_2027-01-01`.
