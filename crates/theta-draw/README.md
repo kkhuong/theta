@@ -256,3 +256,12 @@ A reader that did not write the code (commit cc49de312) found these; each has a 
 6. **Small first:** one-draw games. Three players, one draw: what a responder wins fell from 5.5 to 2.0 chips a hand between 500 and 2,000 passes, still falling. With pots in steps of 50% it was 1.7, and such a player won 0.1 to 0.5 chips a hand more than one who sees exact pots after equal time. Decisions of a whole deep hand: 146,000 for three players, 66,000 grouped for four, 71,000 for five, 137,000 for six.
 
 Not promised: with three or more players no method has to reach an equilibrium. What a responder wins is the measure, and it is a lower bound inside the same grouping.
+
+## Think-through, more digits in the strategy sums (2027-01-01)
+
+1. **Who else uses this?** `Row::sums` is written by `add`, read by `strategy` and the training files. Strategy files do not change. A training takes 45% more room on disk and about 3.5 GB more memory at 6-max.
+2. **Same logic twice?** `ranges.rs` has `f32` sums too; its trainings ended far below the passes where it matters.
+3. **Silent mistakes:** past some ten million passes an `f32` sum is so large that one more pass is rounded away, and the average strategy stands still without a word. `late_passes_still_count` fails with `f32`.
+4. **What could change that should not?** Trainings under way: files with short sums (`THBDTT05`) are read and go on with the same regrets and guesses (`a_training_with_shorter_sums_goes_on`). A real 2-max training of 109,660 passes, gone on with by both programs for 1,600 more, plays alike within 0.002 chips a hand.
+5. **Regrets stay `f32`:** where a choice is close they swing around 0 and stay small beside what a pass adds.
+

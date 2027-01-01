@@ -389,7 +389,8 @@ impl Guess {
 #[derive(Clone, Default)]
 pub(super) struct Row {
     pub(super) regrets: Vec<f32>,
-    pub(super) sums: Vec<f32>,
+    /// In twice the digits: after some ten million passes a single one is too small a part of them for an `f32`.
+    pub(super) sums: Vec<f64>,
     /// What being here was lately worth to the player at each place of the view, in chips won from here on.
     pub(super) guess: [Guess; MAX_PLAYERS],
 }
@@ -452,7 +453,7 @@ impl Rows {
         (BuildHasherDefault::<Mix>::default().hash_one(view) >> 32) as usize % PARTS
     }
 
-    fn get(&self, view: &View) -> Option<&Row> {
+    pub fn get(&self, view: &View) -> Option<&Row> {
         self.0[Self::part(view)].get(view)
     }
 
@@ -797,9 +798,9 @@ impl TableTrainer {
         let rows = self.rows.iter().filter(|r| !r.1.sums.is_empty());
         let rows = rows.map(|(view, r)| {
             let n = r.sums.len() / k;
-            let mut total = vec![0f32; k];
+            let mut total = vec![0f64; k];
             (0..n).for_each(|a| total.iter_mut().zip(&r.sums[a * k..]).for_each(|(t, x)| *t += x));
-            (*view, r.sums.iter().enumerate().map(|(x, s)| if total[x % k] > 0.0 { (ONE * s / total[x % k]).round() as u8 } else { UNSEEN }).collect())
+            (*view, r.sums.iter().enumerate().map(|(x, s)| if total[x % k] > 0.0 { (f64::from(ONE) * s / total[x % k]).round() as u8 } else { UNSEEN }).collect())
         });
         TableStrategy { rows: rows.collect(), labels: self.kinds.labels.clone(), spec: self.spec.clone(), passes: self.iters }
     }
@@ -814,7 +815,10 @@ fn add(rows: &mut HashMap<View, Row>, u: Update, w: f32) {
     let to = match u.to {
         To::Guess(p) => return row.guess[p].learn(&u.add),
         To::Regrets => &mut row.regrets,
-        To::Sums => &mut row.sums,
+        To::Sums => {
+            row.sums.resize(u.add.len(), 0.0);
+            return row.sums.iter_mut().zip(&u.add).for_each(|(x, y)| *x += f64::from(w * y));
+        }
     };
     to.resize(u.add.len(), 0.0);
     to.iter_mut().zip(&u.add).for_each(|(x, y)| *x += w * y);
@@ -1061,6 +1065,22 @@ mod tests {
             }
             assert!((got[i] - want).abs() < 1e-2, "kind {i}: {} for {want}", got[i]);
         }
+    }
+
+    /// What one pass adds still counts after a hundred million of them.
+    #[test]
+    fn late_passes_still_count() {
+        let t = TableTrainer::new(TableSpec { draws: 1, ..TableSpec::whole_hand(2, 45, 1) }).unwrap();
+        let view = View::of(&t.start, &t.spec).unwrap();
+        let mut rows = HashMap::new();
+        // Linear weights: the sum of all passes before, were each to add 1.
+        let passes = 1e8f64;
+        rows.insert(view, Row { sums: vec![passes * passes / 2.0], ..Row::default() });
+        for _ in 0..1000 {
+            add(&mut rows, Update { view, to: To::Sums, add: vec![0.001] }, passes as f32);
+        }
+        let grown = rows[&view].sums[0] - passes * passes / 2.0;
+        assert!((grown / (1000.0 * passes * 0.001) - 1.0).abs() < 1e-3, "{grown}");
     }
 
     #[test]

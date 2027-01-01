@@ -15,7 +15,9 @@ use std::sync::Arc;
 
 /// A kind of file, and the version of what is in it.
 type Magic = [u8; 8];
-const TRAINING: Magic = *b"THBDTT05";
+const TRAINING: Magic = *b"THBDTT06";
+/// A training whose strategy sums have half the digits. It is read, and written again as [`TRAINING`].
+const SHORT_TRAINING: Magic = *b"THBDTT05";
 const STRATEGY: Magic = *b"THBDTS05";
 
 /// Actions of a view at most, in the lists of a file.
@@ -49,13 +51,13 @@ fn write(path: &Path, magic: Magic, spec: &TableSpec, labels: &Labels, numbers: 
 
 type Input = Sums<BufReader<std::fs::File>>;
 
-/// Opens a file of `magic` made for `spec`, and its labels.
-fn open(path: &Path, magic: Magic, spec: &TableSpec) -> Result<(Input, Arc<Labels>), BlueprintError> {
+/// Opens a file of one of `magics` made for `spec`: what follows, its labels, and which it is.
+fn open(path: &Path, magics: &[Magic], spec: &TableSpec) -> Result<(Input, Arc<Labels>, Magic), BlueprintError> {
     let file = std::fs::File::open(path).map_err(BlueprintError::file)?;
     let mut file = Sums { file: BufReader::with_capacity(1 << 20, file), sum: 0 };
     let mut found = Magic::default();
     file.take(&mut found)?;
-    if found != magic {
+    if !magics.contains(&found) {
         return Err(BlueprintError::NotOne);
     }
     let words = file.word()? as usize;
@@ -78,13 +80,23 @@ fn open(path: &Path, magic: Magic, spec: &TableSpec) -> Result<(Input, Arc<Label
         return Err(BlueprintError::OtherGame);
     }
     (file.word()?, file.word()?);
-    Ok((file, Arc::new(labels)))
+    Ok((file, Arc::new(labels), found))
 }
 
 fn view<F: Read>(file: &mut Sums<F>) -> Result<View, BlueprintError> {
     let mut b = [0u8; VIEW_BYTES];
     file.take(&mut b)?;
     Ok(View::from_bytes(&b))
+}
+
+fn sums(file: &mut Input, most: usize) -> Result<Vec<f64>, BlueprintError> {
+    let n = file.word()? as usize;
+    if n > most {
+        return Err(BlueprintError::Damaged);
+    }
+    let mut bytes = vec![0u8; 8 * n];
+    file.take(&mut bytes)?;
+    Ok(bytes.as_chunks::<8>().0.iter().map(|b| f64::from_le_bytes(*b)).collect())
 }
 
 fn check(mut file: Input) -> Result<(), BlueprintError> {
@@ -103,14 +115,24 @@ impl TableTrainer {
     /// Write everything learned. The file at `path` is replaced only once the new one is whole. A responder is not
     /// kept: read back, it would pass for a strategy of its own.
     pub fn save(&self, path: &Path) -> Result<(), BlueprintError> {
+        self.save_as(path, TRAINING)
+    }
+
+    fn save_as(&self, path: &Path, magic: Magic) -> Result<(), BlueprintError> {
         if self.against.is_some() {
             return Err(BlueprintError::Unsuited);
         }
-        write(path, TRAINING, &self.spec, &self.kinds.labels, &[self.iters, self.rng.state(), self.rows.len() as u64], |out| {
+        write(path, magic, &self.spec, &self.kinds.labels, &[self.iters, self.rng.state(), self.rows.len() as u64], |out| {
             for (view, row) in sorted(self.rows.iter()) {
                 out.put(&view)?;
                 out.put_list(&row.regrets)?;
-                out.put_list(&row.sums)?;
+                if magic == SHORT_TRAINING {
+                    out.put_list(&row.sums.iter().map(|&x| x as f32).collect::<Vec<_>>())?;
+                } else {
+                    let sums: Vec<u8> = row.sums.iter().flat_map(|x| x.to_le_bytes()).collect();
+                    out.put(&(row.sums.len() as u64).to_le_bytes())?;
+                    out.put(&sums)?;
+                }
                 for g in &row.guess[..self.spec.setup.stacks.len()] {
                     out.put(&g.seen.to_le_bytes())?;
                     out.put(&g.scale.to_le_bytes())?;
@@ -124,14 +146,16 @@ impl TableTrainer {
 
     /// Go on with the training of `spec` that [`Self::save`] wrote.
     pub fn resume(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
-        let (mut file, labels) = open(path, TRAINING, &spec)?;
+        let (mut file, labels, magic) = open(path, &[TRAINING, SHORT_TRAINING], &spec)?;
         let mut t = TableTrainer::with(spec, kinds_with(&labels))?;
         t.iters = file.word()?;
         t.rng = Rng::new(file.word()?);
         let k = labels.len();
         for _ in 0..file.word()? {
             let view = view(&mut file)?;
-            let mut row = Row { regrets: file.take_list(MOST_ACTIONS * k)?, sums: file.take_list(MOST_ACTIONS * k)?, ..Row::default() };
+            let regrets = file.take_list(MOST_ACTIONS * k)?;
+            let sums = if magic == SHORT_TRAINING { file.take_list(MOST_ACTIONS * k)?.into_iter().map(f64::from).collect() } else { sums(&mut file, MOST_ACTIONS * k)? };
+            let mut row = Row { regrets, sums, ..Row::default() };
             for g in &mut row.guess[..t.spec.setup.stacks.len()] {
                 let (mut seen, mut scale) = ([0u8; 4], [0u8; 4]);
                 file.take(&mut seen)?;
@@ -162,7 +186,7 @@ impl TableStrategy {
 
     /// Read a strategy of `spec`. A file from another game or grouping is refused.
     pub fn open(spec: TableSpec, path: &Path) -> Result<Self, BlueprintError> {
-        let (mut file, labels) = open(path, STRATEGY, &spec)?;
+        let (mut file, labels, _) = open(path, &[STRATEGY], &spec)?;
         let kinds = labels.len();
         let mut s = TableStrategy { rows: Default::default(), labels, spec, passes: file.word()? };
         for _ in 0..file.word()? {
@@ -230,5 +254,25 @@ mod tests {
         assert!(matches!(TableStrategy::open(spec.clone(), &kept), Err(BlueprintError::Damaged)));
         std::fs::write(&kept, &bytes[..bytes.len() / 2]).unwrap();
         assert!(matches!(TableStrategy::open(spec, &kept), Err(BlueprintError::EndsEarly)));
+    }
+
+    /// The first long trainings were kept with half the digits in their sums. They go on from where they were.
+    #[test]
+    fn a_training_with_shorter_sums_goes_on() {
+        let spec = TableSpec { draws: 1, ..TableSpec::whole_hand(3, 45, 5) };
+        let dir = TempDir::new("badugi-short");
+        let path = dir.path().join("short");
+        let mut whole = TableTrainer::new(spec.clone()).unwrap();
+        whole.train(8, 2);
+        whole.save_as(&path, SHORT_TRAINING).unwrap();
+        let mut again = TableTrainer::resume(spec, &path).unwrap();
+        assert_eq!((again.passes(), again.views()), (8, whole.views()));
+        whole.train(8, 2);
+        again.train(8, 2);
+        for (view, row) in whole.rows.iter() {
+            let other = again.rows.get(view).unwrap();
+            assert_eq!((&row.regrets, &row.guess), (&other.regrets, &other.guess));
+            assert!(row.sums.iter().zip(&other.sums).all(|(a, b)| (a - b).abs() <= 1e-6 * a.abs()));
+        }
     }
 }
