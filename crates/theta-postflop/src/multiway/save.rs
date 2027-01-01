@@ -496,7 +496,7 @@ impl Index {
         let chunks = &self.chunks[chunk..end];
         let mut stored = Vec::with_capacity(chunks.len());
         for &(offset, len, _) in chunks {
-            stored.push(stored::read_at(r, offset, len.into()).context("the file ends early")?);
+            stored.push(stored::read_at(r, offset, len.into())?);
         }
         let raws: Vec<Result<Vec<u8>, Error>> = stored.par_iter().zip(chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
         let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;

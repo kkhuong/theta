@@ -38,6 +38,7 @@ use crate::os::{c_strerror, cpu_cycles, host_memory, process_memory};
 #[cfg(test)]
 use crate::pio_mem::decision_bytes;
 use crate::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes};
+use theta_postflop::deals::NoDeal;
 use theta_postflop::range::Range;
 use theta_postflop::solver::{average, Game};
 use crate::walk::{
@@ -439,6 +440,15 @@ const TREE_FREE: &[&str] = &[
     "load_tree", "calc_results", "show_hand_order", "show_preflop_order", "show_tree_params",
     "load_script", "load_script_silent",
 ];
+
+/// Pio's words for a range without a hand on the board: a combo that uses a board card is ignored (`0x1400be5d0`; the sentences are `0x14035baaa`
+/// and `0x14035babf`).
+fn no_hand_as_pio_says(e: Error) -> Error {
+    match e.case() {
+        Some(NoDeal::Empty { who, .. } | NoDeal::OffBoard { who, .. }) => err!("{who}'s range is empty"),
+        _ => e,
+    }
+}
 
 impl Session {
     pub fn new() -> Self {
@@ -995,15 +1005,16 @@ impl Session {
                 if self.gate.state() == 1 {
                     return Err(RUNNING.into());
                 }
-                let mut g = PioGame::new(if self.isomorphic_build {
+                let built = if self.isomorphic_build {
                     let opts = theta_postflop::solver::BuildOptions { compressed: false, isomorphic: true };
                     match self.dead_rivers {
-                        Some(dead) => Game::with_dead_rivers(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts, dead)?,
-                        None => Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts)?,
+                        Some(dead) => Game::with_dead_rivers(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts, dead),
+                        None => Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts),
                     }
                 } else {
-                    Game::new(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]])?
-                });
+                    Game::new(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]])
+                };
+                let mut g = PioGame::new(built.map_err(no_hand_as_pio_says)?);
                 // One optional token. `mem_pessimistic` only changes the unread
                 // memory estimate, so both recognized tokens build the same tree.
                 if let Some(tok) = args.first().copied() {

@@ -60,14 +60,14 @@ pub const DIRECTORY_MAX: u64 = 8 << 30;
 const AT_ONCE: u64 = 64 << 20;
 
 /// `len` bytes at `at`: an error where the file does not have them.
-pub fn read_at<R: Read + Seek>(r: &mut R, at: u64, len: u64) -> std::io::Result<Vec<u8>> {
-    r.seek(SeekFrom::Start(at))?;
+pub fn read_at<R: Read + Seek>(r: &mut R, at: u64, len: u64) -> Result<Vec<u8>, FileError> {
+    r.seek(SeekFrom::Start(at)).map_err(FileError::EndsEarly)?;
     let mut out = Vec::with_capacity(len.min(AT_ONCE) as usize);
-    r.take(len).read_to_end(&mut out)?;
+    r.take(len).read_to_end(&mut out).map_err(FileError::EndsEarly)?;
     if out.len() as u64 == len {
         Ok(out)
     } else {
-        Err(std::io::ErrorKind::UnexpectedEof.into())
+        Err(FileError::EndsEarly(std::io::ErrorKind::UnexpectedEof.into()))
     }
 }
 
@@ -212,7 +212,7 @@ pub fn pack(raw: &[u8], level: i32) -> Result<Vec<u8>, Error> {
 /// The directory of a `.theta` file, unpacked.
 pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, FileError> {
     let (at, len) = header.directory;
-    let stored = read_at(r, at, len).map_err(FileError::EndsEarly)?;
+    let stored = read_at(r, at, len)?;
     let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or(FileError::DirectoryWithoutSize)?;
     // (Lines of play pack to a thirtieth or so. A made file of 98 KB said 4 GB, and got them where no memory limit is set.)
     if size > (64 << 20) && size / 2000 > stored.len() as u64 {

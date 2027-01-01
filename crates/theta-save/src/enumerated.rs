@@ -262,7 +262,7 @@ impl Exact {
         let mut read = Vec::with_capacity(sizes.len());
         for (len, raw) in sizes {
             theta_preflop::interrupt::check()?;
-            read.push((stored::read_at(r, at, len).map_err(|e| damaged(err!("the file ends early").caused_by(e)))?, raw));
+            read.push((stored::read_at(r, at, len).map_err(|e| damaged(e.into()))?, raw));
             at = at.saturating_add(len);
         }
         let words_of_it = theta_runtime::words::read::<Words>(&words).and_then(|(w, _)| w.checked()).map_err(damaged)?;

@@ -279,12 +279,7 @@ impl Game {
                 }
             }
             if hands[p].is_empty() {
-                // `0x1400be5d0` ignores a combo that uses a board card. The
-                // sentences are `0x14035baaa` and `0x14035babf`.
-                return Err(err!(
-                    "{}'s range is empty",
-                    if p == 0 { "OOP" } else { "IP" }
-                ));
+                return Err(crate::deals::no_hand(&["OOP", "IP"], p, &ranges[p].0).into());
             }
         }
         let mut same: [Vec<i32>; 2] = [vec![], vec![]];

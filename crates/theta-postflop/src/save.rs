@@ -856,7 +856,7 @@ impl Index {
         let &(chunk, at, len) = self.places.get(i).ok_or_else(|| err!("the file has {} decisions", self.places.len()))?;
         if self.cache.as_ref().is_none_or(|(c, _)| *c != chunk) {
             let &(offset, stored_len, raw_len) = self.chunks.get(chunk as usize).ok_or("a decision points to a missing chunk")?;
-            let stored = stored::read_at(r, offset, stored_len.into()).context("the file ends early")?;
+            let stored = stored::read_at(r, offset, stored_len.into())?;
             self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
         }
         let raw = &self.cache.as_ref().unwrap().1;
@@ -871,7 +871,7 @@ impl Index {
         let hi = stored::together(&self.chunks, lo, rayon::current_num_threads())?;
         let mut stored = Vec::with_capacity(hi - lo);
         for &(offset, len, _) in &self.chunks[lo..hi] {
-            stored.push(stored::read_at(r, offset, len.into()).context("the file ends early")?);
+            stored.push(stored::read_at(r, offset, len.into())?);
         }
         let raws: Vec<Result<Vec<u8>, Error>> = stored.par_iter().zip(self.chunks[lo..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
         let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
@@ -890,7 +890,7 @@ impl Index {
         use rayon::prelude::*;
         let mut stored = Vec::with_capacity(self.chunks.len());
         for &(offset, len, _) in &self.chunks {
-            stored.push(stored::read_at(r, offset, len.into()).context("the file ends early")?);
+            stored.push(stored::read_at(r, offset, len.into())?);
         }
         let raws: Vec<Result<Vec<u8>, Error>> =
             stored.par_iter().zip(self.chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
@@ -1228,6 +1228,18 @@ mod tests {
             g.iterate();
         }
         g
+    }
+
+    /// Each way the decisions are read says the same of a file cut behind what was read of it, with its code.
+    #[test]
+    fn a_file_cut_short_says_so_wherever_it_is_read() {
+        let mut file = std::io::Cursor::new(Vec::new());
+        save(&game(false), "{}", &mut file, Options::default()).unwrap();
+        let mut index = Index::read(&mut file).unwrap();
+        let mut cut = std::io::Cursor::new(file.into_inner()[..stored::header::LEN].to_vec());
+        for e in [index.decision(&mut cut, 0).err(), index.batch(&mut cut, 0).err(), index.all(&mut cut).err()].map(Option::unwrap) {
+            assert!(matches!(e.case(), Some(FileError::EndsEarly(_))) && e.is(theta_runtime::fault::Code::FileUnreadable), "{e:?}");
+        }
     }
 
     #[test]

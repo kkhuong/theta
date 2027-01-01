@@ -572,13 +572,12 @@ impl Save {
         (meta["settings"], meta["state"]) = (crate::inputs::to_file(&self.settings, &self.state)?, self.state.clone());
         self.notes.write(&mut meta, small);
         let summary = serde_json::to_vec(&stored::summary(&meta, &Default::default()))?;
-        let failed = |e: std::io::Error| e.to_string();
         let mut offset = stored::header::begin(&mut writer, &summary)?;
         let mut chunk_table = Vec::with_capacity(16 * groups.len());
         let mut index = Vec::with_capacity(12 * self.nodes.len());
         for (chunk, result) in encoded.into_iter().enumerate() {
             let (stored, places, raw_len) = result?;
-            writer.write_all(&stored).map_err(failed)?;
+            writer.write_all(&stored)?;
             chunk_table.extend(offset.to_le_bytes());
             chunk_table.extend((stored.len() as u32).to_le_bytes());
             chunk_table.extend(raw_len.to_le_bytes());
@@ -595,7 +594,7 @@ impl Save {
         }
         let known = self.next_hands.as_ref().and_then(|k| k.as_ref().ok());
         if let Some((stored, words)) = known.map(|k| crate::next_hands::packed(k, offset)).transpose()?.flatten() {
-            writer.write_all(&stored).map_err(failed)?;
+            writer.write_all(&stored)?;
             offset += stored.len() as u64;
             meta[crate::next_hands::KEY] = words;
         }
@@ -623,11 +622,10 @@ impl Save {
         let next_hands = crate::next_hands::read(&index.meta[crate::next_hands::KEY], &mut reader);
         let mut nodes = std::mem::take(&mut index.tree);
         // All chunks, read in order and decoded side by side.
-        let failed = |e: std::io::Error| format!("the file ends early: {e}");
         let mut stored = Vec::with_capacity(index.chunks.len());
         for &(offset, len, _) in &index.chunks {
             theta_preflop::interrupt::check()?;
-            stored.push(stored::read_at(&mut reader, offset, len.into()).map_err(failed)?);
+            stored.push(stored::read_at(&mut reader, offset, len.into())?);
         }
         let raws: Vec<Result<Vec<u8>, Error>> = stored
             .into_par_iter()
@@ -772,7 +770,7 @@ impl Index {
                 .chunks
                 .get(chunk as usize)
                 .ok_or("a node points to a missing chunk")?;
-            let stored = stored::read_at(reader, offset, stored_len.into()).context("the file ends early")?;
+            let stored = stored::read_at(reader, offset, stored_len.into())?;
             self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
         }
         let raw = &self.cache.as_ref().unwrap().1;

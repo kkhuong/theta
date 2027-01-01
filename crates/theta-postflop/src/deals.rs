@@ -113,6 +113,12 @@ pub fn check_cards(
     check_with(names, ranges, board, folded, None)
 }
 
+/// Why player `p` has no hand on the board: none at all, or none the board leaves.
+pub(crate) fn no_hand(names: &[&str], p: usize, range: &[f32]) -> NoDeal {
+    let (who, field) = (names[p].to_string(), field(names, p));
+    if range.iter().any(|&w| w > 0.0) { NoDeal::OffBoard { who, field } } else { NoDeal::Empty { who, field } }
+}
+
 fn check_with(
     names: &[&str],
     ranges: &[&[f32]],
@@ -131,12 +137,8 @@ fn check_with(
         .collect();
     let lists = |of: &[usize]| of.iter().map(|&p| hands[p].as_slice()).collect::<Vec<_>>();
     for (p, h) in hands.iter().enumerate() {
-        let (who, field) = (names[p].to_string(), field(names, p));
-        if h.is_empty() {
-            return Err(NoDeal::Empty { who, field });
-        }
         if h.iter().all(|x| x & dead != 0) {
-            return Err(NoDeal::OffBoard { who, field });
+            return Err(no_hand(names, p, ranges[p]));
         }
     }
     let n = hands.len();

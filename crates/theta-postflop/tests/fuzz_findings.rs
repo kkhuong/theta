@@ -2,6 +2,7 @@
 //! Every test here failed before its fix. No ante: the pot is dead money at the root; chip EV.
 
 use theta_runtime::error::Error;
+use theta_runtime::fault::Code;
 use std::io::Cursor;
 use std::sync::Arc;
 use theta_postflop::cards::{combo_index, parse_board};
@@ -37,6 +38,18 @@ fn ranges_that_share_every_card_are_refused() {
     let c = combos("Jd4c,Qh9h");
     let g = Game::with_options(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &c], BuildOptions::default()).unwrap();
     assert!(g.ev().iter().all(|x| x.is_finite()));
+}
+
+/// A range without hands and one whose hands the board takes are two things, for the builder and for the estimate.
+#[test]
+fn a_range_with_no_hand_on_the_board_says_which_it_is() {
+    let (good, none, taken) = (combos("QhQd"), Range(vec![0.0; 1326]), combos("Ts9s"));
+    let cfg = config("Ts4d5h7cJs", 100.0, 50.0, 1);
+    for (range, code) in [(&none, Code::RangeEmpty), (&taken, Code::RangeOffBoard)] {
+        let built = Game::new(cfg.clone(), [&good, range]).err().unwrap();
+        let estimated = theta_postflop::estimate::estimate_with(&cfg, [&good, range], 1, 1.0, true).err().unwrap();
+        assert!(built.is(code) && built == estimated && built.to_string().starts_with("IP's range"), "{built:?}");
+    }
 }
 
 /// Seed 96: with hundredths of a chip a cap of 5 on top of a bet of 9.29 is 14.29, and the smallest full raise

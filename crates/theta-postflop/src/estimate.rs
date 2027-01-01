@@ -28,7 +28,6 @@
 //! Expect +-50 % on time; the machine's load counts as much as the model.
 
 use theta_runtime::error::Error;
-use theta_runtime::err;
 use crate::cards::{all_combos, mask_of};
 use crate::range::Range;
 use crate::tree::{Builder, CompactLevers, TreeConfig, TreeCount};
@@ -284,7 +283,7 @@ pub fn estimate_with(
             }
         }
         if hands[p].is_empty() {
-            return Err(err!("{}'s range is empty", if p == 0 { "OOP" } else { "IP" }));
+            return Err(crate::deals::no_hand(&["OOP", "IP"], p, &ranges[p].0).into());
         }
     }
     let count = Builder::new(cfg, &hands).count();

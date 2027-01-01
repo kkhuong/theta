@@ -8,7 +8,8 @@
 //! **A topic with cases has a type of its own**: an enum whose variants hold the values of the case, each with its text beside it, that implements
 //! [`Case`] (`stored::FileError`; theta-postflop's `NoDeal`, `TreeError`, `NoNode`, `NoLine`, `LockError`, `OtherGame`; theta-play's `NotAllowed`). The
 //! signature then says what can go wrong, and a new case is one variant and one text. A function that can fail in several topics returns
-//! [`Error`], which any of them becomes by `?`; [`Error::case`] gives the case back. No enum only wraps a text, none repeats [`Code`].
+//! [`Error`], which any of them becomes by `?`; [`Error::case`] gives the case back. No enum repeats [`Code`], and none only wraps a text,
+//! but for `gpu_fault::DeviceError`: its three cases are what the caller does next (another device, a stop), whatever the driver said.
 //! **An error that stands alone** is `err!("gpu_share {s}: between 0 and 1")`, or `said::gpu().error(text)` where a person needs a sentence. A
 //! text says WHAT was wrong, WHERE (the argument, file, player, flop), the value found and what was expected.
 //! **Context** is added one way, everywhere: `.context(path.display())?` on the `Result` ([`Context`]). It stands before the text with ": ", and
@@ -26,9 +27,12 @@
 //! 2. With wrapping, a new case is a variant and a conversion in every crate above; here nothing between the source and the edge changes.
 //! 3. Contexts, causes, places and the answer's fields would be written again in each enum; here they are written once.
 //! 4. Most of about 2,700 places are one sentence nobody tells apart: a variant for each would be a list nobody reads.
-//! 5. Where cases belong together, the `match` the compiler holds complete is worth its lines: there is the topic's type.
+//! 5. `anyhow` has no code, field or plain sentence for the app, and `thiserror` writes only the `Display` of an enum: both would stand beside this.
+//! 6. Where cases belong together, the `match` the compiler holds complete is worth its lines: there is the topic's type.
 //!
-//! **The way across.** Crates that still answer `Result<_, String>` go through [`bridge`], and only there. It goes away with the last of them
+//! **The way across.** Crates that still answer `Result<_, String>` go through [`bridge`], and only there. A text holds no value: an error
+//! that crossed such a crate has its code again where it has one, but its case is gone ([`Error::case`] is None), and without a code its cause too. So
+//! nothing decides by a case beyond a crate with texts. The bridge goes away with the last of them
 //! (scripts/check-repeats.sh counts what is left, `string-error`).
 
 pub mod bridge;

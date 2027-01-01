@@ -88,8 +88,7 @@ impl Header {
 
     /// The header and the summary behind it, both whole.
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<(Header, Vec<u8>), FileError> {
-        let early = FileError::EndsEarly;
-        let start = read_at(r, 0, 12).map_err(early)?;
+        let start = read_at(r, 0, 12)?;
         if &start[..8] != MAGIC {
             return Err(FileError::NotTheta);
         }
@@ -100,14 +99,14 @@ impl Header {
             version if version > VERSION => return Err(FileError::Newer { version }),
             _ => return Err(FileError::BeforeTheFirstRelease),
         }
-        let b = read_at(r, 0, LEN as u64).map_err(early)?;
+        let b = read_at(r, 0, LEN as u64)?;
         let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
         let short = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
         let h = Header { kind: u16::from_le_bytes([b[10], b[11]]), summary: short(12), directory: (word(16), word(24)), remarks: (word(32), short(40)) };
         if u64::from(h.summary) > SUMMARY_MAX {
             return Err(FileError::SummaryLength(h.summary));
         }
-        let summary = read_at(r, LEN as u64, h.summary.into()).map_err(early)?;
+        let summary = read_at(r, LEN as u64, h.summary.into())?;
         if short(60) != checksum(&b, &summary) {
             return Err(FileError::StartDamaged);
         }
