@@ -815,19 +815,55 @@ export interface Arguments {
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
     bets?: {
-      flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
+      flop?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
       ip?: {
-        flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
+        flop?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
+        river?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
+        turn?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
       };
       oop?: {
-        flop?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-        turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
+        flop?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
+        river?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
+        turn?: {
+          bet?: string | number | Array<number | string>;
+          donk?: string | number | Array<number | string>;
+          raise?: string | number | Array<number | string | Array<unknown>>;
+        } | string | number | Array<number | string>;
       };
-      river?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
-      turn?: { bet?: string | Array<number | string>; donk?: string | Array<number | string>; raise?: string | Array<number | string | Array<unknown>>; };
+      river?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
+      turn?: {
+        bet?: string | number | Array<number | string>;
+        donk?: string | number | Array<number | string>;
+        raise?: string | number | Array<number | string | Array<unknown>>;
+      } | string | number | Array<number | string>;
     };
     big_blind?: number;
     board: string;
@@ -974,10 +1010,10 @@ export interface Arguments {
     allin_threshold?: number;
     ante?: number;
     ante_type?: "regular" | "bb_ante_first" | "bb_blind_first";
-    bets?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; } | {
-      flop?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
-      river?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
-      turn?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
+    bets?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; } | {
+      flop?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
+      river?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
+      turn?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
     };
     big_blind?: number;
     board: string;
@@ -1049,10 +1085,10 @@ export interface Arguments {
     overwrite?: boolean;
     parts_of_a_chip?: 100 | 10000 | 1000000;
     players: Array<{
-      bets?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; } | {
-        flop?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
-        river?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
-        turn?: { allin?: boolean; bet?: Array<number> | number; raise?: Array<number> | number; };
+      bets?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; } | {
+        flop?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
+        river?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
+        turn?: { allin?: boolean; bet?: string | number | Array<number | string>; raise?: string | number | Array<number | string>; };
       };
       invested?: number;
       name?: string;

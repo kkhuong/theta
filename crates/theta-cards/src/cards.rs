@@ -128,16 +128,20 @@ impl Board {
     /// a preflop board. Fewer than three cards is rejected, as in HRC.
     pub fn parse(s: &str) -> Option<Self> {
         let chars: Vec<char> = s.chars().filter(|c| *c != ' ').collect();
-        if chars.is_empty() {
+        let cards: Option<Vec<Card>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
+        Self::of(&cards?)
+    }
+
+    /// The board of cards in the order they were dealt: none, or three to five.
+    pub fn of(cards: &[Card]) -> Option<Self> {
+        if cards.is_empty() {
             return Some(Self::preflop());
         }
-        if chars.len() < 6 || chars.len() % 2 != 0 || chars.len() > 10 {
+        if !(3..=5).contains(&cards.len()) {
             return None;
         }
-        let n = chars.len() / 2;
-        let mut streets = vec![0u64; n - 1];
-        for (i, pair) in chars.chunks(2).enumerate() {
-            let card = rank_index(pair[0])? * 4 + suit_index(pair[1])?;
+        let mut streets = vec![0u64; cards.len() - 1];
+        for (i, card) in cards.iter().enumerate() {
             // The first three cards all belong to the flop.
             streets[i.saturating_sub(1).max(1)] |= 1u64 << card;
         }
