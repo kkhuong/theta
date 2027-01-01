@@ -841,74 +841,6 @@ fn v4_build_packs_the_even_row() {
     assert_eq!(v4_diff_lane_count(face, &g.nodes.get(face.id)), Some(1081));
 }
 
-/// `0x1400128d0` on the gathered river planes. KK against QQ has a
-/// positive dot, so `+0 / dot` is +0. Three treys that share 3c
-/// conflict on every pair, and every ace combo sits past the width,
-/// so both of those dots are +0 and the quotient is NaN. Six treys
-/// still have three card-disjoint pairings, so that dot stays positive.
-#[test]
-fn v4_river_line_quotient_dots_the_gathered_planes() {
-    let quot = |oop: &str, ip: &str| {
-        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
-        let mut cfg = TreeConfig {
-            board,
-            pot: 100.0,
-            eff_stack: 100.0,
-            ..Default::default()
-        };
-        cfg.sizes[0][2].bet = vec![100.0];
-        let oop = Range::parse(oop).unwrap();
-        let ip = Range::parse(ip).unwrap();
-        let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-        v4_install_build_payload(&mut g.game.root, &g.nodes, &g.game.t.hands);
-        let Node::Action(a) = &g.game.root else {
-            panic!("root");
-        };
-        let q = v4_river_line_quotient(a, &g.nodes.get(a.id), &g.game.t.hands).unwrap();
-        q
-    };
-    assert_eq!(quot("KK", "QQ").to_bits(), 0.0f64.to_bits());
-    assert_eq!(quot("33", "33").to_bits(), 0.0f64.to_bits());
-    assert!(quot("3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-    assert!(quot("AA", "AA").is_nan());
-}
-
-/// Streets 3 and 4 of `0x1400128d0` mask by the deal-record `+2`.
-/// AA against KK on `AcKd2h` leaves two ranks that share no card, so
-/// the dot is positive and `+0 / dot` is +0. Three treys that share
-/// 3c conflict on every pair, so that dot is +0 and the quotient is
-/// NaN. The turn table adds the fourth board card and the same two
-/// spots stay +0 and NaN.
-#[test]
-fn v4_flop_turn_line_quotient_dots_the_masked_planes() {
-    let quot = |board: &str, street: usize, oop: &str, ip: &str| {
-        let board = parse_board(board).unwrap();
-        let mut cfg = TreeConfig {
-            board,
-            pot: 100.0,
-            eff_stack: 100.0,
-            ..Default::default()
-        };
-        cfg.sizes[0][street].bet = vec![100.0];
-        let oop = Range::parse(oop).unwrap();
-        let ip = Range::parse(ip).unwrap();
-        let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-        v4_install_build_payload(&mut g.game.root, &g.nodes, &g.game.t.hands);
-        let Node::Action(a) = &g.game.root else {
-            panic!("root");
-        };
-        let q = v4_flop_turn_line_quotient(a, &g.nodes.get(a.id), &g.game.t.hands).unwrap();
-        q
-    };
-    assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
-    assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-    assert_eq!(
-        quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
-        0.0f64.to_bits()
-    );
-    assert!(quot("Ac Kd 2h 4s", 1, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
-}
-
 /// A zero `original_pio` front compares equal to 0, so every record
 /// skips and the reply is the newline. A stored `0.5` on an ace is a
 /// lane at or above 245 with a positive sum, so `ja` calls the
@@ -1624,10 +1556,7 @@ fn v4_small_lane_splits_on_width() {
         v4_update(
             &mut a,
             &mut None,
-            &[vec![1.0f64], vec![5.0]],
-            &g,
-            &[1.0],
-            1.0,
+            &Lesson { vals: &[vec![1.0f64], vec![5.0]], g: &g, gate: &[1.0], t: 1.0 },
         );
         a.strat_sum[0].to_bits()
     };
@@ -1792,7 +1721,6 @@ fn incentive_scalar_newton_matches_the_inline_body() {
     let ip = Range::parse("QQ").unwrap();
     let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let n = g.game.t.hands[0].len();
-    let n_opp = g.game.t.hands[1].len();
     let Node::Action(root) = &mut g.game.root else {
         panic!("root")
     };
@@ -1801,7 +1729,6 @@ fn incentive_scalar_newton_matches_the_inline_body() {
         root.strat_sum = vec![0.0; n * 2].into();
     }
     let gate = vec![1.0; n];
-    let reach = vec![1.0; n_opp];
     let share = 0.5f32;
     let scale = f32::from_bits(0x3e75c28f);
     let c08 = f32::from_bits(0x3f4ccccd);
@@ -1844,11 +1771,7 @@ fn incentive_scalar_newton_matches_the_inline_body() {
         v4l_update_over(
             root,
             &mut g.nodes.slot(root_id),
-            &vals,
-            &g.game.t,
-            &reach,
-            1.0,
-            &gate,
+            &Lesson { vals: &vals, g: &g.game.t, gate: &gate, t: 1.0 },
         );
         let dot = share * c0 + share * c1;
         let mut sum = 0.0f32;

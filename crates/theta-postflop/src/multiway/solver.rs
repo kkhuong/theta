@@ -1285,10 +1285,8 @@ thread_local! {
 /// Run `f` (which builds a `Game`) with the strategy sums never allocated: the low-memory mode
 /// (`Game::set_last_iterate`, called on the game afterwards) without the build's peak.
 pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
-    let before = NO_SUMS.with(|x| x.replace(true));
-    let r = f();
-    NO_SUMS.with(|x| x.set(before));
-    r
+    let _for_now = theta_runtime::scoped::for_now(&NO_SUMS, true);
+    f()
 }
 
 /// The solver state's arenas of one tree (`crate::arena`): f32 regrets and strategy sums, or 16-bit ones
@@ -2367,6 +2365,15 @@ pub(crate) mod zero_reach_tests {
         assert!((g.ev()[0] - best).abs() < 1e-5, "{} vs {best}", g.ev()[0]);
     }
 
+
+    /// A game without strategy sums that fails to build leaves no mark: the next game of the thread has its sums.
+    #[test]
+    fn a_build_that_panics_leaves_the_next_game_its_sums() {
+        let caught = std::panic::catch_unwind(|| build_without_sums(|| -> Game { panic!("the build fails") }));
+        assert!(caught.is_err());
+        let Node::Action(a) = river().root else { panic!("a decision first") };
+        assert_eq!(a.strat_sum.len(), a.regrets.len());
+    }
 
     /// The free river (no lock) converges, and its solve does reach the case: decisions of a traverser that some
     /// opponent no longer reaches (regret matching gives exact zeros).

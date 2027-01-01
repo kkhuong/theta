@@ -32,15 +32,7 @@ const LANE_PLAYERS: usize = 3;
 /// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows (the count stops at the next card's deals,
 /// which are walks of their own).
 pub(super) fn fits(node: &Node) -> bool {
-    fn count(node: &Node, left: &mut usize) -> bool {
-        let Node::Action(a) = node else { return true };
-        let n = a.actions.len();
-        *left >= n && {
-            *left -= n;
-            a.children.iter().all(|c| count(c, left))
-        }
-    }
-    count(node, &mut crate::kernel::phase_rows())
+    crate::kernel::in_phase_rows(node, &|n| if let Node::Action(a) = n { Some(&a.children[..]) } else { None }, &mut crate::kernel::phase_rows())
 }
 
 /// Whether `cfr` takes `node` as a whole subtree if it `fits`: a decision of a 3-player game without bunching weights
