@@ -8,7 +8,7 @@ profiled and read. Nothing in Theta's solver was changed: ideas marked **tried**
 - **Three players: GTOpen is up to 2.5 times quicker on turns and 2 on rivers, 4 on a flop with wide ranges.** With narrow ranges the two are level. The gap is the price of one showdown, not
   the number of showdowns, not rounds, not cores and not 16-bit numbers.
 - **A new showdown kernel, tried, halves our time with wide ranges**: a wide turn is then level with GTOpen, the widest 1.3 times behind instead of 2.5.
-- **Four players: the new branch is a big step, and GTOpen is still 2 to 4 times quicker on rivers, 4 to 8 on turns, 18 on a small flop.** Narrow ranges are the worst now.
+- **Four players: with the new branch rivers are 1.2 to 1.9 times behind, turns about 3, a small flop 5.6.** Main was 3 to 37 times behind on rivers and 6 to 14 on turns.
 - **One switch is nearly free:** averaging with more weight on late rounds (t^4), which Theta already uses for two players, needs 11 % fewer rounds with three.
 
 ## What to do, in order
@@ -18,8 +18,8 @@ profiled and read. Nothing in Theta's solver was changed: ideas marked **tried**
 | 1 | t^4 averages for 3 and 4 players | **measured:** 11 % fewer rounds, 3 players (24 boards, to 0.3 % and to 0.1 %); 19 % and 6 % with 4 (4 rivers) | small: `dcfr-g4` is there, the default changes | none for the answer's quality; recorded answers move. Prizes and flops to be measured first |
 | 2 | New 3-player kernel for chips: a hand is read in constant time | **tried:** a round of a wide turn 21 to 13 ms, the widest 67 to 34, a wide flop 1,524 to 828; rivers 1.5 to 1.8 times; narrow ranges nothing | middle: one kernel, its choice by range size, its tests | small. In f64 the values are the present ones to the last f32 digit. In f32 they differ by 1e-7 of the scale, and blocked hands are no longer exactly 0: keep f64 for the check |
 | 3 | The same kernel for prizes and bounties | GTOpen is 1.7 to 2.8 times quicker there; expect about 1.5 to 2. Not tried | middle | as above; the order of the opponents' hands adds a second sum |
-| 4 | 4 players, narrow ranges: go through pairs of hands, and keep what two folded players block from one end to the next | GTOpen is 8 times quicker on turns with 30 to 45 hands, 7 on turns and 18 on a flop with 6 to 10; expect most of it. Not tried | middle | small: the same counts in another order, checked deal by deal as now |
-| 5 | 4 players, wide ranges: several strengths in one sweep, four hands read at once | GTOpen is 2 to 4 times quicker; expect 1.5 to 2. Not tried | large | small |
+| 4 | 4 players on turns and flops: keep what two folded players block from one end to the next, count our bets once at the decision, price a flop all-in once for each pair of cards | GTOpen is 2.6 to 5.6 times quicker there; expect about half of that. Not tried | middle | small: the same counts in another order, checked deal by deal as now |
+| 5 | 4 players, wide ranges: several strengths in one sweep, four hands read at once | GTOpen is 1.6 to 3.2 times quicker; expect 1.5. Not tried | large | small |
 | 6 | Stop where we have folded: for chips the loss is fixed | **tried:** 5 to 10 % of a round with wide ranges, nothing with narrow ones | small | the same value, added in another order: last digits move. Not under ICM, bounties or bunching |
 | 7 | All-in on the flop: price each pair of turn and river once, not in both orders | counted: 35 % of the showdowns of our flop tree are such all-ins, half of them repeats, so up to 17 % fewer. More in all-in trees. Not timed | small | none: the same board and the same hands |
 
@@ -61,26 +61,26 @@ are alone; the present ones keep the rest. GTOpen's own kernel is still 1.3 to 2
 
 ## Four players, chips
 
-Milliseconds for a round, 4 threads; in brackets seconds to 0.3 % of the pot. "Branch" is `theta-four-way-0101`. Turns and the flop: one run.
+Milliseconds for a round, 4 threads; in brackets seconds to 0.3 % of the pot. "Branch" is `theta-four-way-0101` at `694ee4453`, "first" the same
+branch at `4519fb4e5`. Rivers: medians of three; turns and the flop: one run.
 
-| Spot | Hands | GTOpen | Branch | Main | Branch takes |
-|---|---|---|---|---|---|
-| River, thin | 6 to 10 | 0.31 (0.012) | 0.54 (0.039) | 0.74 (0.085) | 1.7x |
-| River, middle | 27 to 44 | 0.69 (0.052) | 2.5 (0.22) | 5.8 (0.56) | 3.6x |
-| River, wide | 124 to 175 | 4.2 (0.32) | 10.5 (0.75) | | 2.5x |
-| River, widest | 309 to 562 | 13.7 (0.99) | 26.5 (1.96) | | 1.9x |
-| Turn, thin | 6 to 10 | 4.8 (0.46) | 34 (2.4) | | 7.0x |
-| Turn, middle | 30 to 44 | 32 (5.1) | 248 (38) | | 7.8x |
-| Turn, wide | 127 to 179 | 357 | 1,558 | | 4.4x |
-| Flop, thin | 6 to 10 | 230 | 4,102 | | 18x |
-| River, prizes: thin / middle / wide | | 0.41 / 2.8 / 38 | 1.7 / 8.8 / 63 | | 4.2x / 3.2x / 1.6x |
+| Spot | Hands | GTOpen | Branch | First | Main | Branch takes |
+|---|---|---|---|---|---|---|
+| River, thin | 6 to 10 | 0.29 (0.012) | 0.33 (0.022) | 0.54 | 0.74 | 1.2x |
+| River, middle | 27 to 44 | 0.69 (0.055) | 1.2 (0.11) | 2.5 | 5.8 | 1.7x |
+| River, wide | 124 to 175 | 4.4 (0.33) | 8.3 (0.56) | 10.5 | | 1.9x |
+| River, widest | 309 to 562 | 14.5 (1.0) | 23.7 (1.6) | 26.5 | | 1.6x |
+| Turn, thin | 6 to 10 | 4.9 (0.45) | 13.7 (0.83) | 34 | | 2.8x |
+| Turn, middle | 30 to 44 | 34 (5.2) | 87 (13.4) | 248 | | 2.6x |
+| Turn, wide | 127 to 179 | 372 | 1,192 | 1,558 | | 3.2x |
+| Flop, thin | 6 to 10 | 231 | 1,292 | 4,102 | | 5.6x |
+| River, prizes: thin / middle / wide | | 0.45 / 2.7 / 38 | 1.2 / 5.8 / 60 | 1.7 / 8.8 / 63 | | 2.6x / 2.2x / 1.6x |
 
-**Why.** Over 80 % of the branch's time is the sums for three opponents: each hand that comes in and each card that is read goes through rows of 52 cards, however few hands there are. So an end costs
-about 30 millionths of a second with 30 to 45 hands, where GTOpen needs 4 to 6.
-- **Few hands:** GTOpen takes one opponent's hands one by one (under 36 hands) and looks the other two up in constant time.
+**Why turns and flops are further behind than rivers** (read in the branch's first version and in GTOpen; not tried):
 - **Two players folded** (a quarter of the ends on a turn): what their cards block is the same for every later end and river, and GTOpen keeps it. We count it anew.
 - **Costs:** it counts bets when they are made, once for a decision. A fold is then worth exactly 0 and costs nothing.
 - **Flop all-ins:** each pair of turn and river once.
+- **Few hands:** it takes one opponent's hands one by one (under 36 hands) and looks the other two up in constant time. The branch does so since `f9bd67559`, which is most of its last step.
 
 ## Looked at, and not worth it now
 
