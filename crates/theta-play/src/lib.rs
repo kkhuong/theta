@@ -16,6 +16,8 @@
 pub mod exact;
 pub mod flop;
 pub mod hh;
+/// The one-street solver behind the preflop blueprint and the depth-limited flop.
+pub mod matrix;
 pub mod preflop;
 /// Hand grading (theta-preflop `grade`, shared with theta-study's My Hands).
 use theta_runtime::amount::big_blinds_text;

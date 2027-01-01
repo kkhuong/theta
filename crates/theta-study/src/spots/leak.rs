@@ -1,4 +1,4 @@
-//! The lock of one exploit-ladder step (`postflop_ladder`, theta-study's `spots::ladder`): a decision's solved strategy
+//! The lock of one exploit-ladder step (`postflop_ladder`, `ladder.rs`): a decision's solved strategy
 //! with a leak put in, after the node-locking method of the owner's coaching notes (poker-coach/tools/NODELOCK.md, GTO
 //! Wizard's nodelocking as coaches teach it):
 //!
@@ -9,14 +9,14 @@
 //!   lowest call EV over the fold);
 //! - each step is measured in points of the whole range (+5 = 5 % of the range that reaches the decision).
 //!
-//! Pure maths on strategy rows (actions x combos); the service locks and solves.
+//! Pure maths on strategy rows (actions x combos); `ladder.rs` locks and solves.
 
 use theta_runtime::error::Error;
 use theta_runtime::err;
 
 /// What an action is, for the leaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub enum ActionGroup {
     Fold,
     /// A check or a call.
     Passive,
@@ -39,8 +39,6 @@ pub enum Leak {
 }
 
 impl Leak {
-    pub const ALL: [Leak; 4] = [Leak::Overfold, Leak::Overcall, Leak::Underbluff, Leak::Passive];
-
     pub fn name(self) -> &'static str {
         match self {
             Leak::Overfold => "overfold",
@@ -62,9 +60,9 @@ impl Leak {
     }
 
     /// The actions the leak takes hands from, and the one it gives them to.
-    pub fn moves(self, kinds: &[Kind]) -> Result<(Vec<usize>, usize), Error> {
-        let of = |k: Kind| -> Vec<usize> { (0..kinds.len()).filter(|&i| kinds[i] == k).collect() };
-        let (fold, passive, aggressive) = (of(Kind::Fold), of(Kind::Passive), of(Kind::Aggressive));
+    pub fn moves(self, kinds: &[ActionGroup]) -> Result<(Vec<usize>, usize), Error> {
+        let of = |k: ActionGroup| -> Vec<usize> { (0..kinds.len()).filter(|&i| kinds[i] == k).collect() };
+        let (fold, passive, aggressive) = (of(ActionGroup::Fold), of(ActionGroup::Passive), of(ActionGroup::Aggressive));
         let need = |v: &[usize], what: &str| -> Result<usize, Error> {
             v.first().copied().ok_or_else(|| err!("{}: this decision has no {what}", self.name()))
         };
@@ -161,7 +159,7 @@ mod tests {
     #[test]
     fn overfold_moves_the_worst_calls_first_and_keeps_the_rest() {
         let (strat, w) = spot();
-        let kinds = [Kind::Fold, Kind::Passive, Kind::Aggressive];
+        let kinds = [ActionGroup::Fold, ActionGroup::Passive, ActionGroup::Aggressive];
         let (from, to) = Leak::Overfold.moves(&kinds).unwrap();
         assert_eq!((from.clone(), to), (vec![1], 0));
         // Call EV over the fold: combo 2 worst, then 1, then 0.
@@ -197,10 +195,10 @@ mod tests {
 
     #[test]
     fn leaks_need_their_actions() {
-        let check_bet = [Kind::Passive, Kind::Aggressive];
+        let check_bet = [ActionGroup::Passive, ActionGroup::Aggressive];
         assert!(Leak::Overfold.moves(&check_bet).is_err());
         assert_eq!(Leak::Underbluff.moves(&check_bet).unwrap(), (vec![1], 0));
-        let facing = [Kind::Fold, Kind::Passive, Kind::Aggressive, Kind::Aggressive];
+        let facing = [ActionGroup::Fold, ActionGroup::Passive, ActionGroup::Aggressive, ActionGroup::Aggressive];
         assert_eq!(Leak::Underbluff.moves(&facing).unwrap(), (vec![2, 3], 0));
         assert_eq!(Leak::Passive.moves(&facing).unwrap(), (vec![2, 3], 1));
         assert_eq!(Leak::Overcall.moves(&facing).unwrap(), (vec![0], 1));

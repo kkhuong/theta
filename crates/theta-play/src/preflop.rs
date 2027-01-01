@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
 use theta_postflop::settle::{Settle, SettleConfig};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
-use theta_preflop::play_matrix::{MGame, Matrix};
+use crate::matrix::{MGame, Matrix};
 use theta_runtime::gains::{Reached, Rule};
 use theta_runtime::registry::{self, Limits, Registry};
 

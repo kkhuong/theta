@@ -363,7 +363,7 @@ fn the_automatic_variant_goes_with_every_storage() {
 /// A GPU run is refused for the model's nodelocks only where they are what does not fit.
 #[test]
 fn gpu_runs_count_a_models_nodelocks() {
-    let locks = theta_postflop::estimate::ModelLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
+    let locks = theta_postflop::estimate::DecisionLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
     let with = 1000.0 + 100.0 + 50.0 * crate::postflop::GPU_LOCK_LISTS as f64;
     assert_eq!(device::gpu_locks_refusal(1e9, &locks, with), None);
     assert!(device::gpu_locks_refusal(1e9, &locks, with - 1.0).unwrap().contains(&format!("about {with:.0} MB")));
