@@ -3,7 +3,6 @@
 //! No card comes after it, so every hand is played on its own and every showdown is counted. What is still taken from
 //! the training is how the two ranges got there, and the cards of folded players are not taken out of the deck.
 
-use super::draw_two::DrawTwo;
 use super::error::SolveError;
 #[cfg(test)]
 use super::hand_buckets::buckets_with;
@@ -37,18 +36,17 @@ impl DrawThree {
         before: &[Choice],
         target: f64,
     ) -> Result<DrawThree, SolveError> {
-        let walk = strategy.walk(before)?;
-        Self::solve_for(strategy.spec(), before, walk, target, ITERATIONS.1)
+        Self::after(strategy.spec(), before, strategy.walk(before)?, target)
     }
 
-    /// The same for the ranges `earlier` brings.
-    pub fn after(
-        earlier: &DrawTwo,
+    /// The same for the ranges `walk` brings.
+    pub(super) fn after(
         spec: &TableSpec,
         before: &[Choice],
+        walk: Walk,
         target: f64,
     ) -> Result<DrawThree, SolveError> {
-        Self::solve_for(spec, before, earlier.walk(before)?, target, ITERATIONS.1)
+        Self::solve_for(spec, before, walk, target, ITERATIONS.1)
     }
 
     fn solve_for(

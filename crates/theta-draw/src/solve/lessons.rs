@@ -144,24 +144,17 @@ impl<'a> Asker<'a> {
                 }
             }
         }
-        let (mut when, mut met) = (Vec::new(), Vec::new());
-        let passes = ASKED_IN.end - 1;
-        DrawOne::watched(
-            self.strategy.spec(),
-            &place,
-            &self.net,
-            passes,
-            |pass, spots| {
-                if when.is_empty() {
-                    // Rather late than early.
-                    let some = f64::from(ASKED_IN.end - ASKED_IN.start);
-                    let of = |_| ASKED_IN.start + (some * rng.unit().sqrt()) as u32;
-                    when = (0..spots.len()).map(of).collect();
-                }
-                let now = spots.iter().zip(&when).filter(|x| *x.1 == pass);
-                met.extend(now.map(|x| x.0 .1.clone()));
-            },
-        )?;
+        let mut one = DrawOne::new(self.strategy.spec(), &place)?;
+        // Each spot is of a pass of its own, rather late than early.
+        let some = f64::from(ASKED_IN.end - ASKED_IN.start);
+        let of = |_| ASKED_IN.start + (some * rng.unit().sqrt()) as u32;
+        let when: Vec<u32> = one.arrivals().iter().map(of).collect();
+        let mut met = Vec::new();
+        for pass in 1..ASKED_IN.end {
+            let now = one.arrivals().into_iter().zip(&when);
+            met.extend(now.filter(|x| *x.1 == pass).map(|x| x.0 .1));
+            one.pass(&self.net)?;
+        }
         let all = met.into_iter().map(Question::of);
         all.filter_map(Result::transpose).collect()
     }

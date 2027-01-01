@@ -100,8 +100,9 @@ export function badugiStudy() {
     paintStrip(r.big_blind);
     colsEl.hidden = r.over;
     targetEl.hidden = !r.exact_possible;
-if (r.exact_off != null) solved = { table: players, before: r.line.slice(0, r.exact_after) };
-    exactEl.textContent = r.exact_off == null ? '' : `Solved from ${r.exact_from} on, to ${(100 * r.exact_off).toFixed(2)}% of the pot, for the two ranges the earlier play brings.`;
+    if (r.exact_off != null) solved = { table: players, before: r.line.slice(0, r.exact_after) };
+    const off = r.exact_off == null ? '' : `${(100 * r.exact_off).toFixed(2)}% of the pot, for the two ranges the earlier play brings.`;
+    exactEl.textContent = !off ? '' : r.exact_by_net ? `Draw 1 solved with a neural net for what follows, by its own count to ${off}` : `Solved from ${r.exact_from} on, to ${off}`;
     if (r.over) {
       const { pot, seats } = r;
       whereEl.textContent = `The hand is over. ${ending({ pot, seats }, (x) => bb(x / r.big_blind, 'bb'))}.`;

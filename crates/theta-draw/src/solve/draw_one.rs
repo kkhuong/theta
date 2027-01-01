@@ -43,21 +43,17 @@ impl<'a> Grader<'a> {
     pub fn grade(&self, line: &[Choice]) -> Result<Grade, Error> {
         let start = self.trained.walk(line)?.place;
         let pot = start.hand.pot();
-        let share = |chips: f64| chips / f64::from(pot);
         let trained = loss(self.trained, &start, Street::Draw1)?;
-        let solved = DrawOne::solve(self.trained.spec(), &start, &self.net, self.passes.0);
-        let mut solved = solved?;
-        let spots = solved.arrivals();
-        let asked: Result<Vec<_>, _> = spots.iter().map(|x| x.1.asked()).collect();
-        let said = self.net.answers(&asked?);
+        let spec = self.trained.spec();
+        let (mut solved, claimed) = DrawOne::solve(spec, &start, &self.net, 0.0, self.passes.0)?;
+        let (spots, said) = (solved.arrivals(), solved.said(&self.net)?);
         let truth = self.solve(&spots)?;
         let net = apart(&spots, &said, &truth)?;
-        let claimed = solved.loss(said);
         Ok(Grade {
             pot,
-            trained: share(trained),
-            solved: share(solved.loss(truth)),
-            claimed: share(claimed),
+            trained: trained / f64::from(pot),
+            solved: solved.loss(truth),
+            claimed,
             net,
         })
     }

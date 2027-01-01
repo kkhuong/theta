@@ -327,6 +327,11 @@ impl Net {
         Ok(net)
     }
 
+    /// Whether the net is for hands grouped as in `buckets`.
+    pub fn fits(&self, buckets: &BadugiHandBuckets) -> bool {
+        self.buckets.labels.print() == buckets.labels.print()
+    }
+
     /// The answers to many questions, side by side.
     pub fn answers(&self, all: &[Question]) -> Vec<Answer> {
         numbered(all.len(), threads(), |i| self.one(&all[i]))

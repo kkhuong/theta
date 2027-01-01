@@ -9,53 +9,79 @@ use super::super::net::{Answer, Net, Question};
 use super::duel::Duel;
 use super::rest::Place;
 use super::spec::TableSpec;
+use super::strategy::TableStrategy;
 use crate::rules::Street;
 
 /// Draw 1, played out by both.
 pub(in crate::solve) struct DrawOne {
     duel: Duel,
+    passes: u32,
+    pot: f64,
 }
 
-impl DrawOne {
-    /// `at`: the start of the betting after draw 1.
-    pub fn solve(
-        spec: &TableSpec,
-        at: &Place,
-        net: &Net,
-        passes: u32,
-    ) -> Result<DrawOne, SolveError> {
-        Self::watched(spec, at, net, passes, |_, _| ())
-    }
+/// Passes between two looks at how far the answer still is, as the net sees it.
+const LOOK: u32 = 25;
 
-    /// The same, and `see` is shown the spots after draw 2 as the net is first asked about them in each pass.
-    pub fn watched(
-        spec: &TableSpec,
-        at: &Place,
-        net: &Net,
-        passes: u32,
-        mut see: impl FnMut(u32, &[(f32, Place)]),
-    ) -> Result<DrawOne, SolveError> {
+impl DrawOne {
+    /// Nothing solved yet. `at`: the start of the betting after draw 1.
+    pub fn new(spec: &TableSpec, at: &Place) -> Result<DrawOne, SolveError> {
         if !spec.never_all_in() {
             return Err(SolveError::StacksCount);
         }
-        let mut duel = Duel::laid_until(spec, at, Street::Draw1)?;
+        let duel = Duel::laid_until(spec, at, Street::Draw1)?;
         // Who acts first here does so after the draw too, unless this is not the start of the round.
         let first = |x: &(f32, Place)| x.1.hand.actor() == at.hand.actor();
         if at.hand.street() != Street::Draw1 || !duel.arrivals().iter().all(first) {
             return Err(SolveError::NotADecision);
         }
-        for pass in 1..=passes {
-            for p in 0..2 {
-                let spots = duel.arrivals();
-                if p == 0 {
-                    see(pass, &spots);
+        Ok(DrawOne {
+            duel,
+            passes: 0,
+            pot: f64::from(at.hand.pot()),
+        })
+    }
+
+    /// Solved until a perfect opponent wins no more than `target` of the pot on average, as the net sees it, and what it
+    /// still wins. At most `most` passes.
+    pub fn solve(
+        spec: &TableSpec,
+        at: &Place,
+        net: &Net,
+        target: f64,
+        most: u32,
+    ) -> Result<(DrawOne, f64), SolveError> {
+        let mut one = Self::new(spec, at)?;
+        loop {
+            one.pass(net)?;
+            if one.passes % LOOK == 0 || one.passes >= most {
+                let said = one.said(net)?;
+                let off = one.loss(said);
+                if off <= target || one.passes >= most {
+                    return Ok((one, off));
                 }
-                let asked: Result<Vec<_>, _> = spots.iter().map(|x| x.1.asked()).collect();
-                duel.know(net.answers(&asked?));
-                duel.learn(p, pass);
             }
         }
-        Ok(DrawOne { duel })
+    }
+
+    /// Both players learn once.
+    pub fn pass(&mut self, net: &Net) -> Result<(), SolveError> {
+        self.passes += 1;
+        for p in 0..2 {
+            let said = self.said(net)?;
+            self.duel.know(said);
+            self.duel.learn(p, self.passes);
+        }
+        Ok(())
+    }
+
+    /// What the net says of every spot after draw 2, in the order of [`Self::arrivals`].
+    pub fn said(&self, net: &Net) -> Result<Vec<Answer>, SolveError> {
+        let asked: Result<Vec<_>, _> = self.arrivals().iter().map(|x| x.1.asked()).collect();
+        Ok(net.answers(&asked?))
+    }
+
+    pub fn strategy(&self) -> TableStrategy {
+        self.duel.strategy(u64::from(self.passes))
     }
 
     /// The spots after draw 2 this strategy leads to, and how often.
@@ -63,11 +89,11 @@ impl DrawOne {
         self.duel.arrivals()
     }
 
-    /// What a perfect opponent wins on average by leaving this strategy in draw 1, in chips, when the spots after draw 2
-    /// are worth `beyond`, in the order of [`Self::arrivals`].
+    /// What a perfect opponent wins on average by leaving this strategy in draw 1, as a share of the pot, when the spots
+    /// after draw 2 are worth `beyond`, in the order of [`Self::arrivals`].
     pub fn loss(&mut self, beyond: Vec<Answer>) -> f64 {
         self.duel.know(beyond);
-        self.duel.loss()
+        self.duel.loss() / self.pot
     }
 }
 
@@ -127,15 +153,15 @@ mod tests {
             buckets: buckets.clone(),
         };
         let net = silent(buckets);
-        let mut solved = DrawOne::solve(&spec, &at, &net, 60).unwrap();
+        let (mut solved, off) = DrawOne::solve(&spec, &at, &net, 0.0, 60).unwrap();
         let spots = solved.arrivals();
         // Nine ways to end the betting with two in, and sixteen ways to draw.
         assert_eq!(spots.len(), 9 * 16);
         let often: f32 = spots.iter().map(|x| x.0).sum();
         assert!(often > 0.5 && often < 1.001, "{often}");
-        let asked: Vec<_> = spots.iter().map(|x| x.1.asked().unwrap()).collect();
-        let off = solved.loss(net.answers(&asked)) / f64::from(at.hand.pot());
         assert!((-1e-4..0.01).contains(&off), "{off}");
+        let said = solved.said(&net).unwrap();
+        assert!((solved.loss(said) - off).abs() < 1e-6);
         let worth = solved.duel.worth(false);
         let all = |p: usize| {
             worth[p]
@@ -158,6 +184,6 @@ mod tests {
             hand: after(&at.hand, Act::Bet(bet.unwrap())),
             ..at
         };
-        assert!(DrawOne::solve(&spec, &later, &net, 1).is_err());
+        assert!(DrawOne::new(&spec, &later).is_err());
     }
 }

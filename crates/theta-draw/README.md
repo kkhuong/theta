@@ -346,6 +346,13 @@ One round alone, the rest played as trained (120 lines each):
    A file of lessons now has one source, its settings beside it, and is never added to by another; a run stops at the first wrong or torn lesson; the made-up ranges hold more pat hands, a quarter of the lessons being the trained strategy's own play up to draw 2.
 4. **Speed, spots solved to some 0.4% of the pot (60 passes):** an RTX 4090 41,000 an hour ($0.89), an M3 Pro beside a training some 2,400, four cores some 3,000. Four fifths of the card's time go to small steps between the products, so a native kernel that joins them has most to win; `torch.compile` made it slower, 16-bit products were not tried.
 
+## Think-through, draw 1 in Study (2027-01-01)
+
+1. **Who else uses this?** `library::exact` is the one door, for `badugi_study`. `rounds.rs` (was `draw_two.rs`) holds what two solvers share: a solved part, how it was reached, and how a line is told through it. Draw 2 and draw 3 take the ranges of whatever was solved before them, and the trained ones where nothing was.
+2. **What changes for who has no net?** Nothing: `can_solve` offers draw 1 only where `draw2.net` is found and fits the table's hand buckets.
+3. **Silent mistakes:** a net's word taken for a count, so `exact_by_net` goes with it to the app, which says so; ranges of draw 2 from the training though draw 1 was solved (`draw_two_goes_on_from_draw_one`).
+4. **Time:** about a minute for 200 passes on four cores of a cloud machine, some seconds more for draw 2 after it. Solved rounds are kept, two of each.
+
 ## Think-through, lessons from the net's own questions (2027-01-01)
 
 1. **Why?** With the average ranges, draw 1 in the net's own eyes is solved to 0.1 to 1.0% of the pot, and really to 0.2 to 2.4% (11 lines of 3-max): what is left is the net's, 0.2 to 0.85% off about the spots it is asked. Its lessons were 0.41% off on ranges like those it learned from. So the spots come from solving draw 1 with the net (`lessons::Asker`, NET of `draw_two_lessons`), solved without it.
@@ -355,7 +362,7 @@ One round alone, the rest played as trained (120 lines each):
 
 ## Think-through, draw 1 with a net (2027-01-01)
 
-1. **Who else uses this?** `table/duel.rs` can now stop after a round (`laid_until`); everyone else lays out to the end as before. `net.rs` is the one place that reads and runs a net, `table/draw_one.rs` solves with it, `draw_one.rs` and the example `grade_draw_one` say how good that is. Nothing in Study uses it yet.
+1. **Who else uses this?** `table/duel.rs` can now stop after a round (`laid_until`); everyone else lays out to the end as before. `net.rs` is the one place that reads and runs a net, `table/draw_one.rs` solves with it, `draw_one.rs` and the example `grade_draw_one` say how good that is.
 2. **Same logic twice?** The net is written in Python, where it is trained, and here. Each file brings a spot with its answer, and a reader that does not find it again refuses the file. Ranges, pots and values of a spot are put in the net's terms in one place (`Place::asked`, `Place::answer`), for lessons and for questions.
 3. **Silent mistakes:** players swapped between the tree and the net (both put the first to act first, and a start in the middle of the round is refused); a net wrong about what follows, which the solver cannot see, as it reckons its own loss by the net too. So `Grader` solves all 144 spots that follow without the net and counts the loss by those.
 4. **The net:** the first had a number of its own for every bucket and learned 4,600 lessons to 1.17% of the pot for hands held. One small net that answers for every bucket, told how it stands and turned by a second net that sees the spot, came to 0.71% with the same lessons, 0.54% with 9,000 and 0.41% with 35,000 in eight minutes each, still falling.

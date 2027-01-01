@@ -80,7 +80,8 @@ fn ask(
             if x.as_ref().is_ok_and(|x| !new(x)) {
                 continue;
             }
-            if to.send(x).is_err() {
+            // One solve of draw 1 asks more than is solved in minutes.
+            if Instant::now() >= end || to.send(x).is_err() {
                 return;
             }
         }
