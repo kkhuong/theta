@@ -149,17 +149,12 @@ fn the_same_sizes_are_the_same_tree_from_both_builders() {
             ..Default::default()
         };
         for s in cfg.sizes.iter_mut().flatten() {
-            let sorted = |mut sizes: Vec<f64>| {
-                sizes.sort_by(f64::total_cmp);
-                sizes
-            };
-            let raise = sorted(rng.sizes(most));
-            // (Smallest first.)
+            let raise = rng.sizes(most);
             *s = StreetSizes {
-                bet: sorted(rng.sizes(most)),
-                reraise: (0..rng.below(3)).map(|_| sorted(rng.sizes(most))).collect(),
+                bet: rng.sizes(most),
+                reraise: (0..rng.below(3)).map(|_| rng.sizes(most)).collect(),
                 raise,
-                donk: (rng.below(2) == 0).then(|| sorted(rng.sizes(most))),
+                donk: (rng.below(2) == 0).then(|| rng.sizes(most)),
                 allin: rng.below(2) == 0,
             };
         }
@@ -214,9 +209,9 @@ fn offered(bet: &[f64], raise: &[f64], facing: bool, stacks: [f64; 2], set: impl
 fn where_the_builders_differ_and_where_they_did() {
     let even = [1000.0; 2];
     let min_raise: fn(&mut TreeConfig) = |cfg| cfg.caps.min_bet = Some(1.0);
-    // The menu's order is kept, or sorted: the same game.
-    assert_eq!(offered(&[50.0, 25.0], &[], false, even, |_| ()), [vec![50.0, 25.0], vec![25.0, 50.0]]);
     let same = |got: [Vec<f64>; 2], want: &[f64]| assert_eq!(got, [want, want]);
+    // The sizes come in the order typed.
+    same(offered(&[50.0, 25.0], &[], false, even, |_| ()), &[50.0, 25.0]);
     // A raise is at least as large as the last bet, whether a smallest bet is named or not: 100 + 10 % of 300 is less, and so are 0 and 20 %, which is the same raise then.
     for set in [(|_| ()) as fn(&mut TreeConfig), min_raise] {
         same(offered(&[100.0], &[10.0], true, even, set), &[200.0]);
