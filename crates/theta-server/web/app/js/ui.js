@@ -173,10 +173,10 @@ export function num(value, { min, max, step = 'any', width, onInput, label, plac
 
 /**
  * @param {string | null | undefined} value
- * @param {{ placeholder?: string, onInput?: (v: string) => unknown, label?: string, mono?: boolean }} [options]
+ * @param {{ placeholder?: string, onInput?: (v: string) => unknown, label?: string, mono?: boolean, disabled?: boolean }} [options]
  */
-export function text(value, { placeholder = '', onInput, label, mono = false } = {}) {
-  const el = h('input', { type: 'text', value: value ?? '', placeholder, spellcheck: 'false', autocomplete: 'off', class: mono ? 'mono' : null, 'aria-label': label || null });
+export function text(value, { placeholder = '', onInput, label, mono = false, disabled = false } = {}) {
+  const el = h('input', { type: 'text', value: value ?? '', placeholder, spellcheck: 'false', autocomplete: 'off', class: mono ? 'mono' : null, 'aria-label': label || null, disabled });
   if (onInput) el.addEventListener('input', () => onInput(el.value));
   return el;
 }
