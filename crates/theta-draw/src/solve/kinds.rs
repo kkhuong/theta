@@ -385,4 +385,13 @@ mod tests {
             }
         }
     }
+
+    /// A file of one computer is read on another: the draws offered and the kinds may not depend on the processor.
+    #[test]
+    fn kinds_are_the_same_on_every_computer() {
+        let l = Labels::new(3);
+        let sum = |bytes: Vec<u8>| super::super::blueprint::checksum(&bytes);
+        let got = (l.labels.len(), sum(l.second.iter().flatten().copied().collect()), sum(l.of.iter().flat_map(|x| x.to_le_bytes()).collect()));
+        assert_eq!(got, (1145, 12697504736197508521, 9040845413311772268));
+    }
 }
