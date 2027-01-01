@@ -10,11 +10,15 @@
 //! How much the answers still move: solves of more and more deals against one of REFERENCE_DEALS with another seed, at the decisions reached at least 1 % of
 //! the time (the worst of them), beside what the measure says. Prints a table (tabs).
 //!
+//!   ... --example mc_accuracy -- deals SPOT SOLVE_DEALS
+//!
+//! What the measure says of one solve with more and more new deals: how many are enough.
+//!
 //! % of the pot before the first action, its chips valued at the payouts' average for the table.
 
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::hands::class_weight;
-use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
+use theta_preflop::mc::{McSolver, Moved, NodeKind, Rng, Sampling, COMMON};
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::rare;
 use theta_preflop::tree::{CheckRules, GeneralRules, TreeRules};
@@ -24,6 +28,9 @@ fn main() {
     let number = |i: usize, or: u64| a.get(i).map_or(or, |x| x.parse::<f64>().expect("a number") as u64);
     if a[0] == "moves" {
         return moves(&a[1], number(2, 100_000_000));
+    }
+    if a[0] == "deals" {
+        return by_deals(&a[1], number(2, 1_000_000));
     }
     let (solve, measure, seed) = (number(1, 1_000_000), number(2, 30_000), number(3, 1));
     let Spot { setup, model, rules, pot } = spot(&a[0]);
@@ -135,6 +142,24 @@ fn apart(now: &Seen, best: &Seen) -> [f64; 6] {
     [range, mean, quantile(play, 0.95), quantile(gap.clone(), 0.5), quantile(gap, 0.95), wrong / all * 100.0]
 }
 
+fn by_deals(name: &str, solve: u64) {
+    let Spot { setup, model, rules, pot } = spot(name);
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let players = setup.players();
+    let mut mc = McSolver::new(setup, model, players, &rules, Sampling::Pruned, Rng::for_worker(1, 0)).unwrap();
+    mc.run_parallel(solve, threads, 1);
+    println!("spot\tsolve_deals\tmeasure_deals\tseconds\tplayer\tat_least\terror\tat_most");
+    for deals in [2_000, 5_000, 20_000, 100_000, 500_000] {
+        let started = std::time::Instant::now();
+        let gains = mc.gains(deals, threads, 5).unwrap();
+        let seconds = started.elapsed().as_secs_f64();
+        for (p, g) in gains.iter().enumerate() {
+            let pct = |x: f64| x / pot * 100.0;
+            println!("{name}\t{solve}\t{deals}\t{seconds:.2}\t{p}\t{:.3}\t{:.3}\t{:.3}", pct(g.at_least), pct(g.error), pct(g.at_most));
+        }
+    }
+}
+
 fn moves(name: &str, reference: u64) {
     let Spot { setup, model, rules, pot } = spot(name);
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
@@ -145,11 +170,9 @@ fn moves(name: &str, reference: u64) {
         (mc, started.elapsed().as_secs_f64())
     };
     let best = seen(&solved(reference, 99).0, pot);
-    println!("spot\tdecisions\tlooked_at\tdeals\tseconds\tmeasure_s\tgain_pct\terror\tat_most\trange_freq_pp\thand_freq_pp\thand_freq_p95\tgap_p50\tgap_p95\tmain_action_wrong_pct\tmoved_range_pp\tmoved_hand_pp\tmoved_gap_p95");
+    println!("spot\tdecisions\tlooked_at\tdeals\tseconds\tmeasure_s\tgain_pct\terror\tat_most\trange_freq_pp\thand_freq_pp\thand_freq_p95\tgap_p50\tgap_p95\tmain_action_wrong_pct\tmoved_pp\tmoved_gap_p95\tunder_visited");
     for deals in [10_000, 30_000, 100_000, 300_000, 1_000_000, 3_000_000, 10_000_000].into_iter().filter(|&d| d * 5 <= reference) {
-        let (mut mc, seconds) = solved(deals / 2, 1);
-        let half = seen(&mc, pot);
-        mc.run_parallel(deals / 2, threads, 1);
+        let (mc, seconds) = solved(deals, 1);
         let started = std::time::Instant::now();
         let gains = mc.gains(20_000, threads, 1001).unwrap();
         let measured = started.elapsed().as_secs_f64();
@@ -157,9 +180,12 @@ fn moves(name: &str, reference: u64) {
         let most = gains.iter().map(|g| g.at_most).fold(0.0, f64::max);
         let now = seen(&mc, pot);
         let pairs: Vec<[f64; 6]> = now.iter().zip(&best).filter_map(|(n, b)| Some(apart(n.as_ref()?, b.as_ref()?))).collect();
-        let moved: Vec<[f64; 6]> = now.iter().zip(&half).filter_map(|(n, b)| Some(apart(n.as_ref()?, b.as_ref()?))).collect();
-        let worst_of = |pairs: &[[f64; 6]], k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
+        let common: Vec<_> = mc.learnt().into_iter().filter(|l| l.reached >= COMMON).collect();
+        let largest = |of: &dyn Fn(&Moved) -> f64| common.iter().filter_map(|l| l.moved.as_ref()).map(of).fold(0.0, f64::max);
+        let (points, noise) = (largest(&|m| m.points), largest(&|m| m.ev_noise.unwrap_or(0.0)) / pot * 100.0);
+        let under_visited = common.iter().filter(|l| !l.visited_enough).count();
+        let worst_of = |k: usize| pairs.iter().map(|p| p[k]).fold(0.0, f64::max);
         print!("{name}\t{}\t{}\t{deals}\t{seconds:.2}\t{measured:.2}\t{:.3}\t{:.3}\t{:.3}", best.iter().len().min(mc.nodes.iter().filter(|n| n.decision().is_some()).count()), pairs.len(), worst.at_least / pot * 100.0, worst.error / pot * 100.0, most / pot * 100.0);
-        println!("{}", (0..6).map(|k| format!("\t{:.2}", worst_of(&pairs, k))).collect::<String>() + &format!("\t{:.2}\t{:.2}\t{:.2}", worst_of(&moved, 0), worst_of(&moved, 1), worst_of(&moved, 4)));
+        println!("{}", (0..6).map(|k| format!("\t{:.2}", worst_of(k))).collect::<String>() + &format!("\t{:.2}\t{:.2}\t{under_visited}", points, noise));
     }
 }

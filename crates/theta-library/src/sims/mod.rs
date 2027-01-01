@@ -486,6 +486,7 @@ impl Entry {
             "read_only": self.read_only(),
             "exploitability_pct": self.exploitability_pct,
             "expl_text": self.expl_text(),
+            "quality": theta_runtime::quality::Quality::of_pct(self.exploitability_pct),
             "ante": self.ante,
             "ante_text": self.ante.text(),
             "ante_short": self.ante.short(),

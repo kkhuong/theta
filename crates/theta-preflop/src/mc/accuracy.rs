@@ -20,6 +20,7 @@
 
 use super::*;
 use crate::hands::class_weight;
+use serde::{Deserialize, Serialize};
 
 /// Parts of the deals. Each is judged by a reply chosen on the others.
 pub const FOLDS: usize = 8;
@@ -29,7 +30,8 @@ const LOOK_EVERY: u64 = 256;
 const AS_PLAYED: u8 = u8::MAX;
 
 /// What one player could still win by playing otherwise, in the unit of the hand's EVs.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Gain {
     /// What a reply won that was chosen on other deals than it was judged on. Noise can put it below 0.
     pub at_least: f64,
@@ -38,6 +40,24 @@ pub struct Gain {
     /// What the best reply to all the deals wins on those same deals.
     pub at_most: f64,
 }
+
+/// What was measured of the strategies as they are: kept with the hand, and in its file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accuracy {
+    /// The deals the strategies were learnt from, and the new ones they were measured with, for each player.
+    pub learnt_from: u64,
+    pub deals_each: u64,
+    /// By player.
+    pub gains: Vec<Gain>,
+    pub decisions: Vec<Learnt>,
+}
+
+/// One new deal for each player measures this many the solve learnt from: a few % of its time.
+const SOLVED_PER_DEAL: u64 = 1000;
+/// As few as still find half of what can be won, and as many as are worth their time (they find three quarters of it; results/answer_quality_2027-01-01).
+const FEWEST: u64 = 5_000;
+const MOST: u64 = 20_000;
 
 /// The decisions of one player on the hand's first street, and where each keeps its numbers.
 struct Own {
@@ -83,6 +103,19 @@ struct Walk<'a> {
 }
 
 impl McSolver {
+    /// Measures the strategies as they are ([`Self::accuracy`]); none where nothing is learnt yet or a number is none. An error when it was stopped.
+    pub fn measure(&mut self, threads: usize) -> Result<(), String> {
+        let learnt = self.learnt_from();
+        self.accuracy = None;
+        if learnt > 0 {
+            let deals_each = (learnt / SOLVED_PER_DEAL).clamp(FEWEST, MOST);
+            let gains = self.gains(deals_each, threads, Self::seed_after(self.seed, self.updates_for_a_file(), SeedOf::Measure))?;
+            let whole = gains.iter().all(|g| [g.at_least, g.error, g.at_most].iter().all(|x| x.is_finite()));
+            self.accuracy = whole.then(|| Accuracy { learnt_from: learnt, deals_each, gains, decisions: self.learnt() });
+        }
+        Ok(())
+    }
+
     /// What each player could still win by playing otherwise on the hand's first street, from `deals` new deals for each.
     /// The result depends on `seed` and `deals`, not on `threads`. An error when it was stopped.
     pub fn gains(&self, deals: u64, threads: usize, seed: u64) -> Result<Vec<Gain>, String> {
@@ -124,7 +157,7 @@ impl McSolver {
             all.iter_mut().zip(sums).for_each(|(a, s)| *a += s);
         }
         let weight: f64 = parts.iter().map(|p| p.1).sum();
-        let learnt = self.learnt(&own, weight / (each * FOLDS as u64) as f64);
+        let learnt = self.by_the_regrets(&own, weight / (each * FOLDS as u64) as f64);
 
         let won = |reply: &[Vec<u8>], sums: &[f64], weight: f64| (self.value(&own, plays, sums, Some(reply)) - self.value(&own, plays, sums, None)) / weight;
         let judged: Vec<f64> = parts.iter().map(|(sums, weight)| {
@@ -167,7 +200,7 @@ impl McSolver {
 
     /// The advantages the solve's regrets give each action, as if they had been added up over the solve's deals in a table like those here.
     /// `hands`: how many hands of his a deal has here.
-    fn learnt(&self, own: &Own, hands: f64) -> Vec<f64> {
+    fn by_the_regrets(&self, own: &Own, hands: f64) -> Vec<f64> {
         let mut out = vec![0.0; own.len];
         for d in &own.decisions {
             let store = &self.nodes[d.node].decision().expect("one of his").store;
@@ -337,5 +370,100 @@ impl McSolver {
             });
             table[h.bucket as usize * d.actions + action] += walk.values[place] + realized;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nash::{AlgorithmKind, Solver};
+    use crate::tree::GeneralRules;
+
+    const BB: i64 = 200_000;
+
+    /// A hand of players with stacks in big blinds, solved with few deals, and its strategies in the enumerated engine, which counts every deal.
+    fn both(stacks: &[f64], payouts: &[f64], rules: &TreeRules, deals: u64, lock: Option<(usize, usize, f64)>) -> (McSolver, Vec<f64>) {
+        let setup = || HandSetup::new(stacks.iter().map(|s| (s * BB as f64) as i64).collect(), BB, BB / 2, 0);
+        let model = || if payouts.is_empty() { EquityModel::ChipEv { rake: None } } else { EquityModel::Icm { payouts: payouts.to_vec(), bounty: None } };
+        let mut mc = McSolver::new(setup(), model(), 3, rules, Sampling::Pruned, Rng::for_worker(7, 0)).unwrap();
+        if let Some((node, action, often)) = lock {
+            let NodeKind::Decision(d) = &mut mc.nodes[node].kind else { panic!("a decision") };
+            d.lock(action, &[often; NUM_CLASSES]).unwrap();
+        }
+        mc.run(deals);
+        let mut exact = Solver::with_rules(setup(), model(), 3, AlgorithmKind::FictitiousPlay, rules, CheckRules::app(false)).unwrap();
+        let places = crate::rare::exact_decisions(&exact);
+        for n in &mc.nodes {
+            if let Some(d) = n.decision() {
+                let plays: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| d.average(c)).collect();
+                let rows: Vec<Vec<f64>> = (0..d.children.len()).map(|a| plays.iter().map(|p| p[a]).collect()).collect();
+                exact.set_strategy(places[&n.path_string()], &rows).unwrap();
+            }
+        }
+        let gains = (0..stacks.len()).map(|p| exact.exploitability(p).unwrap()).collect();
+        (mc, gains)
+    }
+
+    /// The truth is not under what the reply won on deals it was not chosen on, nor over what it won on its own, but for the noise.
+    fn between(mc: &McSolver, truth: &[f64], slack: f64) {
+        for (g, &t) in mc.gains(20_000, 2, 3).unwrap().iter().zip(truth) {
+            let noise = 4.0 * g.error + slack;
+            assert!(g.at_least - noise <= t && t <= g.at_most + noise, "{t} is not between {g:?}");
+            assert!(g.at_least > 0.6 * t - noise, "{g:?} says too little of {t}");
+        }
+    }
+
+    #[test]
+    fn heads_up_it_is_what_the_enumerated_engine_counts() {
+        let raises = TreeRules::General(GeneralRules::default());
+        for (stacks, payouts, rules, deals) in [(&[10.0, 10.0][..], &[][..], &TreeRules::PushFold, 20_000), (&[25.0, 25.0], &[], &raises, 30_000), (&[12.0, 30.0], &[70.0, 30.0], &TreeRules::PushFold, 20_000)] {
+            let (mc, truth) = both(stacks, payouts, rules, deals, None);
+            assert!(truth.iter().all(|&g| g > 0.0), "so few deals leave something to win: {truth:?}");
+            between(&mc, &truth, 0.02 * truth.iter().fold(0.0, |m: f64, &x| m.max(x)));
+        }
+    }
+
+    #[test]
+    fn with_three_players_under_icm() {
+        let (mc, truth) = both(&[12.0, 20.0, 15.0], &[50.0, 30.0, 20.0], &TreeRules::PushFold, 30_000, None);
+        between(&mc, &truth, 0.1 * truth.iter().fold(0.0, |m: f64, &x| m.max(x)));
+    }
+
+    /// A player whose every action is locked can win nothing by playing otherwise; the other one wins more the worse the lock is.
+    #[test]
+    fn a_lock_is_kept() {
+        let (mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, 20_000, Some((0, 1, 1.0)));
+        let gains = mc.gains(5_000, 1, 1).unwrap();
+        assert!(gains[0].at_most.abs() < 1e-9, "{gains:?}");
+        let (free, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, 20_000, None);
+        assert!(free.gains(5_000, 1, 1).unwrap()[0].at_most > 0.0);
+    }
+
+    #[test]
+    fn measuring_changes_nothing_and_is_the_same_on_any_number_of_threads() {
+        let (mut mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, 20_000, None);
+        let before: Vec<Vec<f64>> = mc.nodes.iter().filter_map(Node::decision).map(Decision::values).collect();
+        assert_eq!(mc.gains(4_000, 1, 1).unwrap(), mc.gains(4_000, 4, 1).unwrap());
+        mc.measure(2).unwrap();
+        assert!(before == mc.nodes.iter().filter_map(Node::decision).map(Decision::values).collect::<Vec<_>>());
+        // It is of these strategies: more deals, and it is gone.
+        assert_eq!(mc.accuracy.as_ref().unwrap().gains.len(), 2);
+        mc.run(10);
+        assert_eq!(mc.accuracy, None);
+    }
+
+    /// Fewer deals than it takes to remember anything, or none since the locks: nobody knows how far it moves.
+    #[test]
+    fn how_far_it_moved_is_known_only_after_enough_deals() {
+        let (mut mc, _) = both(&[10.0, 10.0], &[], &TreeRules::PushFold, 5_000, None);
+        assert!(mc.learnt().iter().all(|l| l.moved.is_none()));
+        mc.run(40_000);
+        let early = mc.learnt();
+        assert!(early.iter().all(|l| l.moved.is_some_and(|m| m.points > 0.0 && m.ev_noise.is_some())), "{early:?}");
+        mc.run(1_000_000);
+        let largest = |l: &[Learnt]| l.iter().map(|l| l.moved.unwrap().points).fold(0.0, f64::max);
+        assert!(largest(&mc.learnt()) < largest(&early) / 2.0);
+        mc.changed_without_deals("a lock");
+        assert!(mc.learnt().iter().all(|l| l.moved.is_none()));
     }
 }

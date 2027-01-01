@@ -1,6 +1,7 @@
 //! The answer of `my_hands`, written and (by Practice, which deals its decisions again) read by one definition. A review comes from outside there and may be
 //! an older one: what Practice needs has to be in it, by its name; what it only hands on may be missing. (`Option::deserialize`: null is a value, a name that is not there is an error.)
 
+use theta_runtime::quality::Quality;
 use super::hand::{Act, Player};
 use crate::equity::AnteKind;
 use serde::de::{Deserializer, Error};
@@ -119,6 +120,12 @@ pub struct Postflop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub odds: Option<Odds>,
     pub table: Table,
+    /// How good the solve is at this decision, in big blinds; None: of a review from before it was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<Quality>,
+    /// The loss is within what the solve can tell apart.
+    #[serde(default)]
+    pub too_close: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Why>,
     #[serde(default, flatten, skip_serializing_if = "Option::is_none")]
@@ -380,6 +387,15 @@ impl Decision {
                 action: &p.action, best: &p.best, verdict: &p.verdict, loss_bb: p.loss_bb, table: &p.table,
             },
         }
+    }
+
+    /// How good the solve behind it is. (The push or fold charts are solved by a fixed number of steps, and nobody measures them.)
+    pub fn quality(&self) -> Quality {
+        match self {
+            Decision::Postflop(p) => p.quality.clone(),
+            Decision::Preflop(_) => None,
+        }
+        .unwrap_or_else(|| Quality::of_pct(None))
     }
 
     /// EV was lost.

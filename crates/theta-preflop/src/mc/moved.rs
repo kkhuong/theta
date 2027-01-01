@@ -1,0 +1,154 @@
+//! How far a sampled hand's strategies still moved over the last half of its deals: what its frequencies and EVs are worth as they stand.
+//!
+//! A gain ([`super::accuracy`]) does not see it: where several plays are worth nearly the same, nobody can win much against any mix of them, and the mix is
+//! still far from where it ends. Measured against solves of many more deals (results/answer_quality_2027-01-01): the EVs of a hand's two best actions moved
+//! about as far as they were off; how often a range takes an action was off by up to 1.6 times as much.
+//!
+//! The solver remembers its strategies at every power of two of its deals ([`Halves`]), the last two of them. The newest from before the last half is then
+//! from half to a quarter of the deals, so what moved since is given for each doubling: what the last half alone would have moved, whatever the count.
+//! Nothing of the deals or of what they teach changes by it.
+
+use super::*;
+use crate::hands::class_weight;
+use crate::rare::{line_reach, McLines, RARE};
+use serde::{Deserialize, Serialize};
+
+/// The first time the strategies are remembered, deals.
+const FIRST: u64 = 1 << 12;
+/// A decision the hand comes to at least this often is a common one.
+pub const COMMON: f64 = 0.01;
+/// Of a decision's hands: so many have two best actions whose EVs moved against each other by less than its noise.
+const NOISE_OF: f64 = 0.95;
+
+/// One decision of the hand's first street as it was.
+struct Was {
+    /// `bucket * actions + action`: how often, and worth how much more than the first action.
+    plays: Vec<f32>,
+    values: Vec<f32>,
+}
+
+/// The strategies at the last two powers of two of the deals.
+#[derive(Default)]
+pub(super) struct Halves {
+    kept: Vec<(u64, Vec<Option<Was>>)>,
+}
+
+impl Halves {
+    /// Whether the strategies are to be remembered somewhere in the deals after `from`, up to `to`.
+    pub(super) fn due(from: u64, to: u64) -> bool {
+        to >= FIRST && from < 1 << to.ilog2()
+    }
+
+    fn keep(&mut self, dealt: u64, was: Vec<Option<Was>>) {
+        self.kept.retain(|(at, _)| *at < dealt);
+        self.kept.push((dealt, was));
+        if self.kept.len() > 2 {
+            self.kept.remove(0);
+        }
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.kept.clear();
+    }
+
+    /// The newest from before the last half of `dealt`.
+    fn before_the_last_half(&self, dealt: u64) -> Option<&(u64, Vec<Option<Was>>)> {
+        self.kept.iter().rev().find(|(at, _)| at * 2 <= dealt)
+    }
+}
+
+/// How far one decision moved for each doubling of the deals.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Moved {
+    /// The largest change of how often the range takes an action, points.
+    pub points: f64,
+    /// The EVs of a hand's two best actions moved against each other by less than this for nearly all hands; in the unit of the hand's EVs. None: no hand
+    /// has two.
+    pub ev_noise: Option<f64>,
+}
+
+/// What is known of how good one decision is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Learnt {
+    /// The decision's path.
+    pub line: String,
+    /// How often the hand comes here.
+    pub reached: f64,
+    /// Enough deals came by ([`Decision::visited_enough`]).
+    pub visited_enough: bool,
+    /// None: too few deals, or none since the hand came out of its file or its strategies were changed otherwise.
+    pub moved: Option<Moved>,
+}
+
+impl McSolver {
+    /// The deals the strategies were learnt from, those before the hand came out of its file too: the first decision counts every one.
+    pub(super) fn learnt_from(&self) -> u64 {
+        self.nodes[0].decision().map_or(0, |d| d.store.visits.load(Ordering::Relaxed))
+    }
+
+    /// Remembers the strategies as they are after `dealt` deals. (Other threads may go on meanwhile.)
+    pub(super) fn remember(&self, dealt: u64) {
+        let street = self.nodes[0].decision().map_or(0, |d| d.street);
+        let was = self.nodes.iter().map(|n| {
+            let d = n.decision().filter(|d| d.street == street)?;
+            let flat = |of: &dyn Fn(usize) -> Vec<f64>| (0..d.buckets()).flat_map(of).map(|x| x as f32).collect();
+            Some(Was { plays: flat(&|b| d.average(b)), values: flat(&|b| d.action_values(b).unwrap_or_else(|| vec![f64::NAN; d.children.len()])) })
+        }).collect();
+        self.halves.lock().expect("no panic while it is held").keep(dealt, was);
+    }
+
+    /// The decisions of the hand's first street that are not rare ([`RARE`]), and how far they moved over the last half of the deals.
+    pub fn learnt(&self) -> Vec<Learnt> {
+        let deals = self.learnt_from();
+        let halves = self.halves.lock().expect("no panic while it is held");
+        // (Another number of decisions: a branch was added since.)
+        let before = halves.before_the_last_half(deals).filter(|(_, was)| was.len() == self.nodes.len());
+        let (street, lines) = (self.nodes[0].decision().map_or(0, |d| d.street), McLines::new(self));
+        let first_street = self.nodes.iter().enumerate().filter_map(|(i, n)| Some((i, n.decision().filter(|d| d.street == street)?)));
+        first_street.filter_map(|(i, d)| {
+            let (reached, range) = self.comes_here(i, d, lines.as_ref(), deals);
+            let moved = before.and_then(|(at, was)| Some(d.moved_since(was[i].as_ref()?, &range, (deals as f64 / *at as f64).log2())));
+            (reached >= RARE).then(|| Learnt { line: self.nodes[i].path_string(), reached, visited_enough: d.visited_enough(), moved })
+        }).collect()
+    }
+
+    /// How often the hand comes to a decision, and the weight of each of the player's buckets there. By hand class the range is known; else every bucket
+    /// counts the same, and how often the deals came by stands for the reach.
+    fn comes_here(&self, index: usize, d: &Decision, lines: Option<&McLines>, deals: u64) -> (f64, Vec<f64>) {
+        let Some(steps) = lines.and_then(|l| l.line(index)) else { return (d.visits() as f64 / deals.max(1) as f64, vec![1.0; d.buckets()]) };
+        let mut range: Vec<f64> = (0..d.buckets()).map(|c| class_weight(c) as f64).collect();
+        for s in steps.iter().filter(|s| s.actor == d.actor) {
+            range.iter_mut().zip(&s.strategy).for_each(|(w, x)| *w *= x);
+        }
+        (line_reach(&steps, self.setup.players()).reached, range)
+    }
+}
+
+impl Decision {
+    /// How far the play of `range` moved since `was`, `doublings` of the deals ago.
+    fn moved_since(&self, was: &Was, range: &[f64], doublings: f64) -> Moved {
+        let (actions, all) = (self.children.len(), range.iter().sum::<f64>());
+        let now: Vec<Vec<f64>> = (0..self.buckets()).map(|b| self.average(b)).collect();
+        let change = |a: usize| (0..self.buckets()).map(|b| range[b] * (now[b][a] - f64::from(was.plays[b * actions + a]))).sum::<f64>().abs();
+        let points = if all > 0.0 { 100.0 * (0..actions).map(change).fold(0.0, f64::max) / all } else { 0.0 };
+        let mut gaps: Vec<(f64, f64)> = (0..self.buckets()).filter(|&b| range[b] > 0.0).filter_map(|b| {
+            let values = self.action_values(b)?;
+            let (best, second) = two_best(&values)?;
+            let moved = (values[best] - values[second]) - f64::from(was.values[b * actions + best] - was.values[b * actions + second]);
+            moved.is_finite().then_some((moved.abs(), range[b]))
+        }).collect();
+        gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (counted, mut so_far) = (gaps.iter().map(|g| g.1).sum::<f64>(), 0.0);
+        let ev_noise = gaps.iter().find(|g| { so_far += g.1; so_far >= NOISE_OF * counted }).map(|g| g.0 / doublings);
+        Moved { points: points / doublings, ev_noise }
+    }
+}
+
+/// The places of the largest and the second largest value.
+fn two_best(values: &[f64]) -> Option<(usize, usize)> {
+    let best = (0..values.len()).max_by(|&a, &b| values[a].total_cmp(&values[b]))?;
+    let second = (0..values.len()).filter(|&a| a != best).max_by(|&a, &b| values[a].total_cmp(&values[b]))?;
+    Some((best, second))
+}

@@ -255,6 +255,7 @@ impl Save {
         save.settings[inputs::FINGERPRINT] = json!(of_its_settings(solver, &save.settings));
         save.settings[inputs::METHOD] = json!(inputs::Method::of(solver));
         inputs::put_rare_pass(&mut save.settings, solver.rare_pass);
+        inputs::put_accuracy(&mut save.settings, solver.accuracy.clone());
         match &solver.stale {
             Some(why) => save.settings[inputs::STALE] = json!(why),
             None => drop(save.settings.as_object_mut().and_then(|s| s.shift_remove(inputs::STALE))),

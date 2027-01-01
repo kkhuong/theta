@@ -25,6 +25,7 @@ pub mod solve;
 pub mod tournament;
 pub mod tree;
 
+use theta_runtime::quality::Quality;
 use rules::Move;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -877,7 +878,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
             .find(|h| h.number == n)
             .ok_or(format!("no hand {n}"))?;
         let r = h.result.as_ref();
-        let v = json!({
+        let mut v = json!({
             "session": s.id,
             "hand": n,
             "ante": if s.tournament.is_some() { format!("level {}: {}", h.level + 1, session::level_text(&h.table.structure)) } else { s.settings.ante_text() },
@@ -927,6 +928,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
                 r.net_bb, r.allin_ev_bb, r.history
             ));
         }
+        worst_of(&[h]).put(&mut v, &mut t);
         return Ok(Output { text: t, json: v });
     }
     let st = stats(&s);
@@ -939,12 +941,19 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         Some(m) => format!("tournament: {}", m.structure.name),
         None => s.settings.ante_text(),
     };
-    let v = json!({"session": s.id, "ante": ante, "stats": st, "hands": all.iter().filter(|h| h.finished).map(|h| json!({
+    let mut v = json!({"session": s.id, "ante": ante, "stats": st, "hands": all.iter().filter(|h| h.finished).map(|h| json!({
         "hand": h.number, "big_blind": h.big_blind(), "net_bb": h.result.as_ref().map(|r| r.net_bb), "allin_ev_bb": h.result.as_ref().map(|r| r.allin_ev_bb),
         "ev_loss_bb": h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>(), "your_cards": cards(&h.table.hole[HUMAN])})).collect::<Vec<_>>(),
         "history": hist});
-    let t = format!("{}\n{}", serde_json::to_string_pretty(&st).unwrap(), "");
+    let mut t = format!("{}\n{}", serde_json::to_string_pretty(&st).unwrap(), "");
+    worst_of(&all).put(&mut v, &mut t);
     Ok(Output { text: t, json: v })
+}
+
+/// How good the solves are that the decisions of these hands were reviewed with.
+fn worst_of(hands: &[&session::Hand]) -> Quality {
+    let named = |h: &session::Hand, d: &session::Decision| (format!("hand {}, {}", h.number, ["preflop", "flop", "turn", "river"][d.street]), d.quality.clone());
+    Quality::worst_of(hands.iter().flat_map(|h| h.human.iter().map(|d| named(h, d))))
 }
 
 /// The tournament presets (`play_structures`): each preset's name, starting stack, level length and levels, with

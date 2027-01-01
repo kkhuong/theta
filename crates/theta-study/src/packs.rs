@@ -27,6 +27,7 @@
 //! misses again once theta is rebuilt or updated (every cache entry is), so a pack is run again after an update;
 //! `status` says how many spots are ready.
 
+use theta_runtime::quality::Quality;
 use crate::{host, Output};
 use crate::progress::At;
 use crate::worst_gain::{Weaker, Worst};
@@ -222,6 +223,7 @@ struct Answer {
     exploitability_pct: Option<f64>,
     worst_gain: Option<Worst>,
     weaker_side: Option<Weaker>,
+    quality: Option<Quality>,
     #[serde(default)]
     cached: bool,
 }
@@ -242,6 +244,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
     let started = Instant::now();
     let mut solved = Vec::new();
     let mut failed = Vec::new();
+    let mut qualities = Vec::new();
     // Answers the cache has from other calls are the pack's from now on, or they would be evicted.
     for s in there {
         if let Err(e) = host::pin(&s.operation, &s.args, name) {
@@ -291,6 +294,8 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
                     cancelled = true;
                     break;
                 }
+                let quality = out.quality.unwrap_or_else(|| Quality::of_pct(None));
+                qualities.push((s.label.clone(), quality));
                 solved.push(json!({"id": s.id, "label": s.label, "seconds": t0.elapsed().as_secs_f64(),
                                    "exploitability_pct": out.exploitability_pct, "worst_gain": out.worst_gain, "weaker_side": out.weaker_side, "cached": out.cached}));
             }
@@ -298,7 +303,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
         }
     }
     let ready = spots.iter().filter(|s| host::cached(&s.operation, &s.args)).count();
-    let text = format!(
+    let mut text = format!(
         "{name}: solved {} spot(s) in {:.0} s{}{}; {ready} of {} ready ({already} were already)",
         solved.len(),
         started.elapsed().as_secs_f64(),
@@ -306,8 +311,10 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
         if cancelled { ", stopped" } else { "" },
         spots.len()
     );
+    let quality = Quality::worst_of(qualities);
+    quality.say(&mut text);
     Ok(Output {
-        json: json!({"pack": name, "solved": solved, "failed": failed, "cancelled": cancelled, "already": already, "ready": ready,
+        json: json!({"quality": quality, "pack": name, "solved": solved, "failed": failed, "cancelled": cancelled, "already": already, "ready": ready,
                      "spots": spots.len(), "seconds": started.elapsed().as_secs_f64()}),
         text,
     })

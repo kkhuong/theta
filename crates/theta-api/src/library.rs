@@ -7,6 +7,7 @@ use theta_preflop::hands;
 use theta_preflop::nash::{EquityModel, NodeKind, Solver};
 use theta_preflop::range;
 use theta_library::export::{self, RangeEv};
+use theta_runtime::quality::Quality;
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
 use theta_library::units::Unit;
@@ -387,8 +388,22 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
     }
 }
 
+/// An export with how good its numbers are over them: the first line of a csv, and of the page an html shows. HRC mode writes what HRC does.
+fn headed(content: String, a: &ExportArgs, quality: &Quality) -> String {
+    if theta_preflop::compat::mode().is_hrc() {
+        return content;
+    }
+    match a.format.as_str() {
+        "csv" => format!("# {}\n{content}", quality.text),
+        _ => match content.find("<body").and_then(|at| Some(at + content[at..].find('>')? + 1)) {
+            Some(at) => format!("{}\n<p>{}</p>{}", &content[..at], quality.text, &content[at..]),
+            None => format!("<p>{}</p>\n{content}", quality.text),
+        },
+    }
+}
+
 /// Runs the nash operation's `export` on its solved hand.
-pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
+pub fn export(solver: &Solver, a: &ExportArgs, quality: &Quality) -> Result<Value, String> {
     let wanted = a.node.trim();
     let found = solver.nodes.iter().enumerate().find(|(_, n)| {
         matches!(n.kind, NodeKind::Decision(_)) && (wanted.is_empty() || n.path_string().trim() == wanted)
@@ -423,6 +438,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
         }
         _ => return Err("export.format must be html or csv".into()),
     };
+    let content = headed(content, a, quality);
     let mut out = json!({"format": a.format, "node": node.path_string(), "unit": unit.label().trim()});
     match &a.file {
         Some(file) => {
@@ -483,7 +499,7 @@ pub(crate) struct RangeNodes<'a> {
 /// A decision after the flop is exported per combo on the board
 /// (`theta_library::export::ComboRange`, this port's own design); `settings`
 /// are the hand's, which name its abstraction.
-pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
+pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
     let source = RangeNodes {
         tree: solver,
         decisions: (0..solver.nodes.len())
@@ -497,11 +513,11 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
         unit: mc_unit_of(solver, &a.display)?,
         own: solver.subtree().map(|s| s.boards.clone()),
     };
-    export_ranges(&source, a, settings)
+    export_ranges(&source, a, settings, quality)
 }
 
 /// The range export of a decision of `source`; see [`export_mc`].
-pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
+pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value, quality: &Quality) -> Result<Value, String> {
     use theta_library::export::ComboRange;
     let wanted = a.node.trim();
     let decisions = &source.decisions;
@@ -577,6 +593,7 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
         }
         _ => return Err("export.format must be html or csv".into()),
     };
+    let content = headed(content, a, quality);
     let mut out = json!({"format": a.format, "node": path, "unit": unit.label().trim()});
     if d.street > 0 {
         out["board"] = json!(Board { streets: boards[..=d.street].to_vec() }.to_string_by_street());

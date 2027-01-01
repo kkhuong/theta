@@ -44,6 +44,7 @@ pub(crate) mod weight;
 use weight::kernel_options;
 mod resolve;
 mod saving;
+pub mod quality;
 pub mod summary;
 pub(crate) use notes::in_words;
 pub use opening::{load, load_cached, load_schema};

@@ -7,12 +7,13 @@ Behind the limits of the verdict (docs/design/answer_quality_2027-01.md). One cl
 |---|---|
 | `postflop.mjs`, `postflop.tsv` | 8 spots (flop, turn, river; 5 for chips, 3 under ICM) solved to 5, 2, 1, 0.5, 0.3, 0.1 and 0.03 % of the pot against 0.01 %. Means over the decisions the betting comes to at least 20 % of the time (`often`), and 2 to 20 % (`seldom`) |
 | `preflop_sampled.tsv` | `cargo run --release -p theta-preflop --example mc_accuracy -- moves SPOT DEALS`: 6 hands (heads-up, 3 and 6 players; 2 under ICM without raises, 1 with) after 10,000 to 10 million deals against 30 or 50 million with another seed. The worst decision of those reached 1 % of the time |
+| `how_many_deals.tsv` | `... mc_accuracy -- deals SPOT SOLVE_DEALS`: what the sampled measure says with 2,000 to 500,000 new deals |
 | `measure_against_the_truth.txt` | the same example without `moves`: the sampled measure against the enumerated engine |
 | `exact.mjs`, `preflop_enumerated.tsv` | the enumerated engine after 10 to 1,000 iterations against 5,000 |
 
 Columns: `range_freq_pp`, how often the range takes an action, points off; `hand_freq`, the same by hand; `gap`, the EV between a hand's two best actions, % of the pot off; `main_action_wrong_pct`,
 hands whose main action the better solve takes under 5 % of the time; `wrong_beyond_Nx`, hands whose better action is the worse one in truth though it is better by more than N times the gain;
-`moved_*`, the same distances between half the deals and all of them.
+`moved_*`, how far the play and the gaps moved for the last doubling of the deals, the largest at a common decision; `under_visited`, common decisions with fewer than 10,000 visits.
 
 ## What it says
 

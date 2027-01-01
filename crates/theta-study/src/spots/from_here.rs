@@ -54,12 +54,12 @@ pub(super) struct Exactness {
     sides: Sides,
     /// The pot here, chips and in the EVs' unit.
     pot: f64,
-    pot_value: f64,
+    pub pot_value: f64,
     /// The share of each player's hands that come here, and how often the betting does (both multiplied; the cards given).
     comes: Each,
     reached: f64,
     reached_text: String,
-    mark: Option<Mark>,
+    pub mark: Option<Mark>,
 }
 
 impl Exactness {
@@ -81,7 +81,7 @@ impl Exactness {
         }
     }
 
-    fn largest_pct(&self) -> f64 {
+    pub fn largest_pct(&self) -> f64 {
         self.sides.worst_gain.as_ref().map_or(f64::NAN, |w| w.gain_pct)
     }
 
@@ -196,7 +196,7 @@ pub fn accuracy_at(args: &Value) -> Result<Output, String> {
     Ok(Output { json: json!(AccuracyAt { handle, path, line, here, whole: Whole::of(&spot) }), text })
 }
 
-fn exactness(spot: &Spot, path: &str) -> Result<Exactness, String> {
+pub(super) fn exactness(spot: &Spot, path: &str) -> Result<Exactness, String> {
     let at = spot.engine.with_game_on(spot.threads, |g| g.unshare_along(path).and_then(|()| g.gains_at(path)))??;
     Ok(Exactness::of(&at, spot))
 }

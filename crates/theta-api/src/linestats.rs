@@ -26,5 +26,11 @@ pub fn run(a: Args) -> Result<Output, String> {
     let node = crate::nash::decision_named(&solver, &a.node)?;
     let bucket_source = || crate::nash::bucket_source(&save.settings);
     let unit_of = |display: &str| crate::library::mc_unit_of(&solver, display);
-    theta_study::linestats::sample(a, started, &solver, node, &bucket_source, &unit_of).map(Output::from)
+    let quality = match &live {
+        Some(_) => crate::nash::quality::of_solver(&solver)?,
+        None => crate::nash::quality::of_save(&save)?,
+    };
+    let mut out = theta_study::linestats::sample(a, started, &solver, node, &bucket_source, &unit_of)?;
+    quality.put(&mut out.json, &mut out.text);
+    Ok(out.into())
 }

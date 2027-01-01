@@ -299,5 +299,11 @@ pub fn run(a: Args) -> Result<Output, String> {
             returned
         }
     };
+    let quality = match &live {
+        Some(_) => crate::nash::quality::of_solver(&solver)?,
+        None => crate::nash::quality::of_save(&save)?,
+    };
+    // (The text is hand histories other programs read.)
+    result["quality"] = json!(quality);
     Ok(Output { json: result, text })
 }

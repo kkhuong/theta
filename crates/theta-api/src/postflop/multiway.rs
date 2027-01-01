@@ -12,6 +12,7 @@ pub mod inputs;
 mod inputs_tests;
 mod filled_in;
 mod put_in;
+mod quality;
 mod suits;
 mod typed;
 
@@ -430,6 +431,7 @@ pub fn solve_with(call: Call, bunching: Option<&Bunching>, beside: &Beside) -> R
             "nodes": nodes,
             "lines": lines,
         });
+        out["quality"] = json!(quality::of_hand(&gain, inputs::swing(&parsed)?, g.iterations as u64, parsed.chip_ev.then_some(target)));
         if let Some(x) = parsed.cfg.caps.min_bet {
             out["smallest_bet"] = json!(x as f64 / parsed.cfg.chip as f64);
         }

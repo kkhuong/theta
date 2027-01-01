@@ -1,6 +1,7 @@
 //! A flop report's answer (`postflop_report`): a row for each flop, their weighted averages, and what is said of them. The report writes these structs; its
 //! text, the "In short" block, the patterns, the best size and the queue read them.
 
+use theta_runtime::quality::Quality;
 use crate::named::Named;
 use crate::report_summary::InShort;
 use crate::settle::Unsettled;
@@ -424,6 +425,8 @@ pub struct Report {
     pub flops_by_storage: BTreeMap<String, usize>,
     pub accuracy_of: Rule,
     pub least_exact: Option<LeastExact>,
+    /// Of the least exact flop.
+    pub quality: Quality,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub storage_note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

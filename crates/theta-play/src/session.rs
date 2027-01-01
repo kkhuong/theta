@@ -6,6 +6,7 @@
 //! the extra sizes, the locks and the iteration count) on a miss, so a server can be
 //! stateless across requests.
 
+use theta_runtime::quality::Quality;
 use crate::exact::{self, ExactGame};
 use crate::flop::{FlopGame, FLOP_DISCOUNT};
 use crate::preflop::{self, Blueprint};
@@ -74,6 +75,10 @@ pub struct Settings {
     /// on by the rule it was played with; a new one names it ([`crate::play_new`]).
     #[serde(default = "d_before")]
     pub accuracy_of: Rule,
+}
+
+fn not_measured() -> Quality {
+    Quality::of_pct(None)
 }
 
 fn yes() -> bool {
@@ -331,6 +336,9 @@ pub struct Decision {
     /// How much the solve's first decisions still moved over the settled-root check's window (percentage points).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement_pp: Option<f64>,
+    /// How good the solve is, the gaps in big blinds.
+    #[serde(default = "not_measured")]
+    pub quality: Quality,
     /// "blueprint", "flop (depth-limited)", "turn (exact)", "river (exact)".
     pub source: String,
     /// theta's strategy by hand class at the node, for the range grid.
@@ -1396,8 +1404,12 @@ impl Session {
         // The settled-root check of the solves the review reads (the preflop blueprint is solved once, settled).
         let mut settled = true;
         let mut movement: Option<f64> = None;
+        // The larger gain of the solves the review reads, % of the pot it began with (None: not measured), and that pot.
+        let (gain_pct, pot);
         if t.street == 0 {
             let b = self.blueprint_for(&t)?;
+            pot = b.root.pot() as f64;
+            gain_pct = b.largest_gain.map(|g| 100.0 * g / pot);
             let mut probe = t.clone();
             probe.apply(mv)?;
             let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());
@@ -1451,6 +1463,10 @@ impl Session {
                 };
             };
             read(at);
+            let of = |h: &Hand, j: usize| h.solves[j].largest_gain_pct;
+            let hand = self.current.as_ref().unwrap();
+            gain_pct = of(hand, at).zip(of(hand, i)).map(|(a, b)| a.max(b));
+            pot = hand.street_root.as_ref().unwrap_or(&t).pot() as f64;
             let s = self.solve(at)?;
             let r = self.review_node(&s, &line, combo, &t)?;
             let mut moves = r.moves;
@@ -1525,6 +1541,7 @@ impl Session {
             verdict,
             settled,
             movement_pp: movement,
+            quality: Quality::of_a_pot(gain_pct, pot / bbf),
             source,
             grid,
         })

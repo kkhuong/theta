@@ -410,6 +410,13 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 ///
 /// `postflop_solve` and `nash` take a study mode (`mode`: fast or default, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    let mut out = answer(name, args)?.into();
+    theta_study::spots::quality::add(name, args, &mut out);
+    Ok(out.into())
+}
+
+/// [`call`] without how good the answer is, where that is added to what the operation gives.
+fn answer(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;

@@ -1429,6 +1429,7 @@ fn make(args: &Value) -> Result<Made, String> {
         bunching: crate::spots::bunching::of_solves(&a.spot), narrow_fold_flops: (!narrow.is_empty()).then_some(narrow), flops_asked: n_asked,
         skipped_flops: (!skipped.is_empty()).then_some(skipped), flops_by_storage: by_storage,
         accuracy_of: own.stops_by(),
+        quality: crate::worst_gain::quality(&rows),
         least_exact: crate::worst_gain::least_exact(&rows),
         storage_note: (last > 0).then(|| format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len())),
         size_warning: guessed.first().map(|(flop, why)| format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {flop}: {why}", guessed.len(), rows.len(), guessed.iter().map(|x| x.0).collect::<Vec<_>>().join(", "))),

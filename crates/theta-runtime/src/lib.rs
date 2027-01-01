@@ -52,6 +52,7 @@ pub mod metal_submit;
 pub mod programs;
 /// Which poker game a file is of.
 pub mod poker;
+pub mod quality;
 pub mod os;
 pub mod registry;
 pub mod resources;

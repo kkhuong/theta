@@ -38,11 +38,11 @@ when it is not good:
 | Field | |
 |---|---|
 | `verdict` | `good`, `rough`, `not_converged`, `not_measured` |
-| `gain` | `pct` (% of the pot), `at_most_pct` and `error_pct` of a sampled one, `target_pct` (what was aimed at), `of`: `hand` or `decision` |
-| `moved_pp` | sampled: how far frequencies moved over the second half of the deals, points, the largest at a decision reached 1 % of the time |
-| `about_equal_pct` | two actions of a hand nearer than this are about equal |
-| `not_good` | what is not good: each `{what, where, hands, seat, share}` with `what` one of `hand`, `decision`, `hands`, `side`, `model`, `stopped`, `stale` |
-| `to_do` | `solve_on` (to which accuracy, or how many deals), `solve_spot` (from this decision), `solve_again`; none when good |
+| `gain` | `pct` (% of the pot), `error_pct` of a sampled one (the verdict goes by two of them more), `target_pct` (what was aimed at), `of`: `hand` or `decision` |
+| `moved` | sampled: `pp`, how far frequencies moved for the last doubling of the deals, points, the largest at a decision reached 1 % of the time; `line`: where |
+| `about_equal_ev` | two actions of a hand whose EVs are nearer than this are about equal; in the unit of the EVs |
+| `not_good` | what is not good: each `{what, text, line, hands}` with `what` one of `hand`, `decision`, `hands`, `rare_line`, `model`, `stale`, `stopped`, `unknown` |
+| `to_do` | `solve_on` (to which accuracy, or how many deals), `solve_spot` (from this decision), `measure`; none when good |
 | `text` | the line people read |
 
 Rules that hold everywhere:
@@ -57,12 +57,13 @@ Rules that hold everywhere:
 |---|---|---|
 | `GOOD_GAIN_PCT` | 0.5 % of the pot | 8 spots after the flop, chips and ICM: how often a range takes an action is then 3.8 points off on average and 7 at worst; the main action is wrong for up to 4.5 % of hands. Going on to 0.1 % brings 2.5 points and takes 2.4 to 4.7 times as long |
 | `ROUGH_GAIN_PCT` | 2 % | 6.4 points on average, 9.4 at worst, up to 10 % of hands with a wrong main action: which hands bet, not how often. Above it up to 14 points |
-| `GOOD_MOVED_PP` | 3 points | sampled, 6 hands before the flop: the truth was then 5.8 points off at most |
-| `ROUGH_MOVED_PP` | 10 points | 10.2 points off at most, above it up to 69 |
-| `rare::SOLVED_VISITS` | 10,000 (was there) | fewer visits at a common decision: not converged, whatever it moved. 3-way after 30,000 deals had moved 9 points and was 54 off |
+| `GOOD_MOVED_PP` | 5 points | sampled, 6 hands before the flop: the truth was then at most 5 points off |
+| `ROUGH_MOVED_PP` | 10 points | at most 12 points off, above it up to 33 |
+| `rare::SOLVED_VISITS` | 10,000 (was there) | fewer visits at a common decision: not converged, whatever it moved. heads-up after 30,000 deals had moved 8 points and was 46 off |
+| `MODEL_EV_PCT` | 3 % | an EV against a player model fitted to a solve, by which of many equally good strategies the solve found |
 | `ABOUT_EQUAL_TIMES` | 3 times the gain | where the gap is larger, the better action was the worse one in truth for at most 2.5 % of hands at common decisions. Without a band: up to 20 % |
 
-**Before the flop a small gain is not enough.** Heads-up, 25bb, with raises: after 100,000 deals nobody could win more than 0.07 % of the pot, and one decision was still 34 points off, because raising
+**Before the flop a small gain is not enough.** Heads-up, 25bb, with raises: after 100,000 deals nobody could win more than 0.07 % of the pot, and one decision was still 40 points off, because raising
 small, all-in and limping are worth nearly the same there. So a sampled answer needs both limits. The enumerated engine needs only the gain: near 0.5 % it was 3.8 (heads-up with raises) and 7.2 points off (3-way with raises), as after the flop.
 
 **At a seldom reached decision the hand's gain says little.** A gap of more than 3 times the gain still named the wrong action for up to 14 % of hands where the betting comes 2 to 20 % of the
@@ -71,13 +72,14 @@ time. There the verdict takes the decision's own gain (`postflop_accuracy_at`'s 
 ## The measure of a sampled solve
 
 `McSolver::gains` (`theta-preflop/src/mc/accuracy.rs`) deals new hands. For each player in turn the others follow their strategies, and he tries every action with every hand he can hold. His
-best reply is chosen on seven eighths of the deals, with the solve's own regrets, and judged on the other eighth, each eighth in its turn. That is *at least* what he can win; judged on the
-deals it was chosen on it is *at most* that.
+best reply is chosen on seven eighths of the deals, with the solve's own regrets, and judged on the other eighth, each eighth in its turn. That is *at least* what he can win. Judged on the
+deals it was chosen on it is *at most* that, which says nothing with few deals: 17 % of the pot on a hand with 0.9 %, so the answer does not show it. One deal a player for every 1,000 of the
+solve, 5,000 to 20,000: they found two thirds to three quarters of what 500,000 deals do (`how_many_deals.tsv`), **so a sampled gain can read up to a third too small.**
 
 | Candidate | Why, or why not |
 |---|---|
-| **A sampled best reply, judged on other deals** (chosen) | the number the other engines have, with its error and a bound from both sides; 0.2 to 0.6 s on 4 cores with 20,000 deals a player |
-| **How far frequencies moved over the second half** (chosen, beside it) | free; sees what a gain can't: plays that are worth the same |
+| **A sampled best reply, judged on other deals** (chosen) | the number the other engines have, with its error; 0.1 to 0.35 s on 4 cores, 3 to 6 % of a solve of 3 to 10 million deals |
+| **How far frequencies moved for the last doubling of the deals** (chosen, beside it) | a copy of the strategies at every power of two; sees what a gain can't: plays that are worth the same. The EVs of two actions moved as far as they were off |
 | The noise of EVs by batches | says how well the EVs are known, not whether the strategy is good |
 | Two seeds compared | doubles the time; says the same as the movement |
 | HRC's CI | kept as `ci`; has no unit |
@@ -96,4 +98,4 @@ with three and more players, whether another equilibrium exists.
 | NaN | "good" | every limit is asked as "at most", so NaN fails it; a test |
 | locks | a locked player "could win" by leaving his lock | the reply keeps locks; test against the enumerated engine with one |
 | the app's copy of the limits | two truths | the app shows `quality`, it decides nothing |
-| files | an old file looks bad or good | no measure in the file: `not_measured`, and measuring is offered |
+| files | an old file looks bad or good | a file keeps its measure (`settings.accuracy`); one without is measured when it is opened whole, and how far it moved stays not measured until more is dealt. An older Theta refuses the new field in words |

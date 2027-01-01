@@ -4,6 +4,7 @@
 //! export" of a 2-way pot at the flop. The arithmetic is in
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
+use theta_runtime::quality::Quality;
 use theta_hrc::HrcSave;
 use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
@@ -213,23 +214,32 @@ pub(crate) fn pio_of_nash(solver: &theta_preflop::nash::Solver, a: &PioNashArgs)
 
 /// The `pio_export` operation, for a saved Monte Carlo hand.
 pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
+    let (mut out, quality) = pio_export_of(a)?;
+    // (The text is the other program's: how good it is stands in the JSON.)
+    out.json["quality"] = json!(quality);
+    Ok(out)
+}
+
+fn pio_export_of(a: PioArgs) -> Result<(Output, Quality), String> {
+    use crate::nash::quality;
     use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
     if let Some(held) = crate::live::live_hand(&a.path)? {
         let hand = held.read()?;
-        return pio_of_tree(&hand.solver, &a);
+        return Ok((pio_of_tree(&hand.solver, &a)?, quality::of_solver(&hand.solver)?));
     }
     if crate::nash::exact::is_one(&a.path) {
-        return pio_of_tree(&crate::nash::exact::open(&a.path)?.solver, &a);
+        let solver = crate::nash::exact::open(&a.path)?.solver;
+        return Ok((pio_of_tree(&solver, &a)?, quality::of_exact(&solver)?));
     }
     let save = theta_save::Save::read_file(&a.path)?;
     if !save.is_complete() {
         // A viewer save: HRC's handler runs on a hand opened in its viewer too.
-        return pio_of_tree(&crate::viewed::ViewerTree::new(&save)?, &a);
+        return Ok((pio_of_tree(&crate::viewed::ViewerTree::new(&save)?, &a)?, quality::of_save(&save)?));
     }
     let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
     let solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-    pio_of_tree(&solver, &a)
+    Ok((pio_of_tree(&solver, &a)?, quality::of_save(&save)?))
 }
 
 fn pio_of_tree(tree: &dyn SpotTree, a: &PioArgs) -> Result<Output, String> {

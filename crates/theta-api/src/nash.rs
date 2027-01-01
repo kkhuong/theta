@@ -37,6 +37,7 @@ pub use detail::{load_schema, schema};
 pub(crate) mod saved_line;
 mod lazy;
 mod unsolved;
+pub(crate) mod quality;
 pub use branch::{subtree_from, subtree_from_schema};
 pub(crate) use branch::{bucket_source, decision_named};
 use serde_json::{json, Value};
@@ -500,6 +501,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
+    let pot = quality::Pot::of(&solver.setup, &start, "", detail.factor())?;
     for values in [&mut ev, &mut exploit, &mut start] {
         detail.convert(values);
     }
@@ -549,6 +551,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         }
     }
     detail::mark_rare_exact(solver, &mut nodes, &seats);
+    let quality = quality::of_enumerated(&exploit, &pot, solver.iterations, cancelled, &mut nodes);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,
@@ -572,19 +575,21 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         value["trace"] = Value::Array(trace.to_vec());
     }
     if let Some(export) = &a.export {
-        value["export"] = crate::library::export(solver, export)?;
+        value["export"] = crate::library::export(solver, export, &quality)?;
     }
     if let Some(pio) = &a.pio_export {
         value["pio_export"] = crate::tools::pio_of_nash(solver, pio)?;
     }
     if let Some(export) = &a.json_export {
-        value["json_export"] = crate::archive::json_export_of_nash(solver, &theta_save::inputs::without_ours(json_settings), export)?;
+        value["json_export"] = crate::archive::json_export_of_nash(solver, &theta_save::inputs::without_ours(json_settings), export, quality.clone())?;
     }
     if !a.plots.is_empty() {
         // Last: a plot works on the tree itself.
         value["plots"] = Value::Array(plots::run(&a.plots, solver, &seats, detail.factor())?);
     }
-    Ok(Output { json: value, text: text.trim_end().to_string() })
+    let mut text = text.trim_end().to_string();
+    quality.put(&mut value, &mut text);
+    Ok(Output { json: value, text })
 }
 
 #[cfg(test)]

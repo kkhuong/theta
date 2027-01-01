@@ -858,6 +858,10 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if a.samples() {
         note_stretch(a, solver, solver.dealt() - dealt, started.elapsed().as_secs_f64());
     }
+    // (A measure that is there is of these strategies as they are, a file's too.)
+    if solver.accuracy.is_none() {
+        solver.measure(mc_threads(a).unwrap_or(1))?;
+    }
     // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
     // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's
     // deals are not in it.)
@@ -936,6 +940,7 @@ pub(super) fn report_monte_carlo(
         _ => solver.ev(),
     };
     let detail = a.view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
+    let pot = quality::Pot::of(&solver.setup, &start, &solver.nodes[0].path_string(), detail.factor())?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let mut text = String::new();
@@ -1011,6 +1016,7 @@ pub(super) fn report_monte_carlo(
     if let Some(lines) = &lines {
         detail::mark_rare_mc(solver, lines, &mut nodes, &seats);
     }
+    let quality = quality::of_mc(solver, pot, detail.factor(), cancelled, &mut nodes);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": solver.iterations, "nodes": nodes,
@@ -1043,14 +1049,16 @@ pub(super) fn report_monte_carlo(
         value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));
     }
     if let Some(export) = &a.export {
-        value["export"] = crate::library::export_mc(&solver, export, &settings)?;
+        value["export"] = crate::library::export_mc(&solver, export, &settings, &quality)?;
     }
     if let Some(ci) = ci {
         // HRC's "CI: %.2f"; "CI: ~" while there is no estimate.
         value["ci"] = if ci.is_nan() { Value::Null } else { json!(ci) };
         text = format!("{}\n{text}", if ci.is_nan() { "CI: ~".to_string() } else { format!("CI: {ci:.2}") });
     }
-    Ok(Output { json: value, text: text.trim_end().to_string() })
+    let mut text = text.trim_end().to_string();
+    quality.put(&mut value, &mut text);
+    Ok(Output { json: value, text })
 }
 
 /// `make` of every item, worked out on every core, in the order of `items`. Each result

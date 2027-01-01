@@ -19,6 +19,7 @@
 //! EVs are in big blinds against folding now (My Hands' `ev_bb`). Preflop push / call decisions under ICM have no
 //! bb EVs (My Hands grades them in prizes): they are graded by Theta's action alone.
 
+use theta_runtime::quality::Quality;
 use crate::equity::AnteKind;
 use crate::myhands::answer::{Decision, MixKind, Replay, Review, Street, Verb};
 use crate::Output;
@@ -131,6 +132,13 @@ struct Item {
     answer: Answer,
     /// The leak it is of, in the grouping asked for.
     key: String,
+    /// How good the solve behind the answer is.
+    #[serde(default = "not_measured")]
+    quality: Quality,
+}
+
+fn not_measured() -> Quality {
+    Quality::of_pct(None)
 }
 
 /// An action before the decision, in the app's words.
@@ -198,6 +206,9 @@ struct Graded {
     table: Played,
     spot_label: String,
     cards: String,
+    /// The loss is within what the solve can tell apart.
+    #[serde(default)]
+    too_close: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -353,6 +364,7 @@ fn item_of(decision: &Decision, id: String, replay: Option<&Replay>) -> Option<I
             units: if before_the_flop && edge.is_none() { "prizes" } else { "bb" }.into(),
         },
         key: String::new(),
+        quality: decision.quality(),
     })
 }
 
@@ -463,7 +475,9 @@ pub fn round(args: &Value) -> Result<Output, String> {
         a.leak.as_deref().map(|l| format!(" from {l}")).unwrap_or_default(),
         leaks.iter().take(10).map(|l| format!("  {:<36} {}/{} {} bb\n", l.key, l.misses, l.decisions, json!(l.loss_bb))).collect::<String>()
     );
-    Ok(Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text })
+    let mut out = Output { json: json!({"by": by, "leaks": leaks, "items": items, "drillable": all.len(), "skipped": skipped}), text };
+    Quality::worst_of(items.iter().map(|i| (i.id.clone(), i.quality.clone()))).put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 pub fn grade(args: &Value) -> Result<Output, String> {
@@ -506,9 +520,11 @@ pub fn grade(args: &Value) -> Result<Output, String> {
         loss_bb: counted.and_then(r3), ev_loss_bb: loss.and_then(r3), frequency: mix[pick].frequency,
         mix: mix.into_iter().enumerate().map(|(j, of)| Cost { of, cost_bb: if has_ev { r3((evs[best] - evs[j]).max(0.0)) } else { None }, best: j == best, picked: j == pick }).collect(),
         theta_does, ev_bb: hand_ev.and_then(r3), equity: item.answer.equity, eqr: item.answer.eqr, pot_odds: item.answer.pot_odds,
-        table: item.table, spot_label: item.spot_label, cards: item.cards,
+        table: item.table, spot_label: item.spot_label, cards: item.cards, too_close: counted.is_some_and(|c| c > 0.0 && item.quality.too_close(c)),
     };
-    Ok(Output { json: json!(graded), text })
+    let mut out = Output { json: json!(graded), text };
+    item.quality.put(&mut out.json, &mut out.text);
+    Ok(out)
 }
 
 pub fn score(args: &Value) -> Result<Output, String> {

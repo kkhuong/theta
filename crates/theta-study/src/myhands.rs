@@ -44,6 +44,7 @@ pub mod answer;
 mod hand;
 mod line;
 
+use theta_runtime::quality::Quality;
 use answer::{Against, Bluff, CallOdds, Common, Decision, Mdf, MixKind, Mixed, Odds, Postflop, Prizes, PushFold, Replay, Replayed, Step, Street, Table, Verb, Why};
 use hand::{Does, Hand};
 use line::ROLES;
@@ -438,8 +439,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let solve = solve_stats.get(k).and_then(|s| share(*s)).map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
         text.push_str(&format!("  {k:<14} you {:>5.1}%  solve {solve}\n", share(*you).unwrap_or(0.0) * 100.0));
     }
+    let quality = Quality::worst_of(decisions.iter().map(|d| (d.common().hand.to_string(), d.quality())));
+    quality.say(&mut text);
     Ok(Output {
-        json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
+        json: json!({"quality": quality, "hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, replays.len())), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
@@ -802,6 +805,7 @@ fn postflop_review(
                             }
                         }
                         let mine = inv_before.get(&p).copied().unwrap_or(0.0);
+                        let quality = crate::spots::quality::at_decision(&handle, &path)?.in_units(1.0 / rate / bb);
                         out.push(Postflop {
                             street: Street::of(street), spot: spot_name.into(), position: hero_pos.into(), line: Some(line_words.join(" ")),
                             action: label(i), best: label(g.best), action_chips: actions[i].action.label.clone(), best_chips: actions[g.best].action.label.clone(), played,
@@ -820,7 +824,7 @@ fn postflop_review(
                                 board: board[..street.min(board.len())].concat(), pot_bb: r3(money.pot / bb), to_call_bb: r3(money.call / bb),
                                 behind_bb: r3((behind(hero) - post_before.get(&hero).copied().unwrap_or(0.0)) / bb), at: Some(at), line: Some(line_names.clone()),
                             },
-                            why,
+                            why, too_close: quality.too_close(g.counted_loss / rate / bb), quality: Some(quality),
                             prizes: icm.then(|| Prizes { loss: r6(g.counted_loss), ev_loss: r6(g.ev_loss), prizes_per_bb: r6(rate * bb) }),
                             hand: h.id().into(), date: h.date().into(), cards: hero_cards.clone(), class: class.into(),
                         });

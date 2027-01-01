@@ -5,6 +5,7 @@
 
 pub use theta_study::models::*;
 
+use theta_runtime::quality::Quality;
 use crate::{Operation, Output};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -171,6 +172,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
     let started = std::time::Instant::now();
     let (mut points, mut rows) = (Vec::new(), Vec::new());
     let mut last = Value::Null;
+    let mut quality = None;
     let mut cancelled = false;
     // The level of `last` (the result returned): counted by levels run, not by readouts (a level without a trust
     // readout made `points` shorter and "trust" name an earlier level than the result's).
@@ -206,6 +208,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
             points.push(pt);
         }
+        quality = Quality::deserialize(&out.json["quality"]).ok();
         last = out.json;
         last_level = Some(p);
         if cancelled {
@@ -228,11 +231,13 @@ fn trust_op(args: &Value) -> Result<Output, String> {
             worst_case.map_or("-".into(), |x| format!("{x:.4}"))
         ));
     }
-    Ok(Output {
+    let mut out = Output {
         json: json!({"hero": hero, "points": points, "trust": last_level, "cancelled": cancelled,
                      "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "result": last,
                      "unit": last["unit"].clone(),
                      "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"}),
         text: text.trim_end().into(),
-    })
+    };
+    quality.unwrap_or_else(|| Quality::of_pct(None)).put(&mut out.json, &mut out.text);
+    Ok(out)
 }

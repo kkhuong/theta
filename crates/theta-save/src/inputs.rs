@@ -20,6 +20,7 @@ use theta_preflop::hands::{combo_index, combos, NUM_COMBOS};
 use theta_preflop::mc::Subtree;
 use theta_preflop::mtt_de::MttMethod;
 use theta_preflop::nash::{AlgorithmKind, Bounty as Prize, EquityModel};
+use theta_preflop::mc::Accuracy;
 use theta_preflop::rare::RarePass;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use theta_preflop::tree::{
@@ -40,8 +41,10 @@ pub(crate) const METHOD: &str = "method";
 pub(crate) const STALE: &str = "stale";
 /// The key of the last pass over the hand's rare spots (`McSolver::rare_pass`).
 pub(crate) const RARE_PASS: &str = "rare_spots";
+/// The key of what was measured of the strategies (`McSolver::accuracy`).
+pub(crate) const ACCURACY: &str = "accuracy";
 /// The keys among a hand's settings that are not HRC's.
-const OURS: [&str; 5] = [KEY, FINGERPRINT, METHOD, STALE, RARE_PASS];
+const OURS: [&str; 6] = [KEY, FINGERPRINT, METHOD, STALE, RARE_PASS, ACCURACY];
 
 /// An option that has to be there: null, not left out.
 pub(crate) fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -1019,6 +1022,9 @@ struct InAFile {
     /// Null: no pass over the rare spots.
     #[serde(deserialize_with = "named")]
     rare_spots: Option<RarePass>,
+    /// Null: not measured. (Files of before 2027-01-01 do not say it.)
+    #[serde(default)]
+    accuracy: Option<Accuracy>,
     /// HRC's own words of the hand with the names somebody typed there (a payout structure's): the hand an `.hrcz` made from it has, and the app's form.
     hrc: serde_json::Map<String, Value>,
     /// Of `inputs`, `hrc` and the file's `state` ([`sum`]): one hand said twice, and what it is worth, belong together.
@@ -1064,6 +1070,7 @@ pub(crate) fn to_file(settings: &Value, state: &Value) -> Result<Value, String> 
         method: Method::among(settings)?,
         stale: settings[STALE].as_str().map(String::from),
         rare_spots: rare_pass(settings)?,
+        accuracy: accuracy(settings)?,
         hrc,
     };
     serde_json::to_value(said.checked()?).map_err(|e| e.to_string())
@@ -1081,7 +1088,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
         m.shift_remove(&name);
     }
     let list = Inputs::parse(&m[KEY])?;
-    let InAFile { fingerprint, method, stale, rare_spots, hrc, inputs, sha256 } =
+    let InAFile { fingerprint, method, stale, rare_spots, accuracy, hrc, inputs, sha256 } =
         theta_runtime::words::read::<InAFile>(&said).and_then(|(s, _)| s.checked()).map_err(|e| said::file_unreadable("This file").text(format!("the settings: {e}")))?;
     let state = state_of_a_file(meta, list.table.stacks.len())?;
     if sha256 != sum(&inputs, &hrc, &state) {
@@ -1096,6 +1103,7 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<(Value, Value), String> {
         settings[STALE] = why.into();
     }
     put_rare_pass(&mut settings, rare_spots);
+    put_accuracy(&mut settings, accuracy);
     Ok((settings, state))
 }
 
@@ -1164,6 +1172,19 @@ pub fn put_rare_pass(settings: &mut Value, pass: Option<RarePass>) {
     match pass {
         Some(pass) => settings[RARE_PASS] = serde_json::json!(pass),
         None => drop(settings.as_object_mut().and_then(|s| s.shift_remove(RARE_PASS))),
+    }
+}
+
+/// What was measured of the strategies; None: nothing.
+pub fn accuracy(settings: &Value) -> Result<Option<Accuracy>, String> {
+    let said = settings.get(ACCURACY).filter(|a| !a.is_null());
+    said.map(|a| Accuracy::deserialize(a).map_err(|e| format!("{ACCURACY}: {e}"))).transpose()
+}
+
+pub fn put_accuracy(settings: &mut Value, accuracy: Option<Accuracy>) {
+    match accuracy {
+        Some(a) => settings[ACCURACY] = serde_json::json!(a),
+        None => drop(settings.as_object_mut().and_then(|s| s.shift_remove(ACCURACY))),
     }
 }
 
