@@ -3,7 +3,8 @@
 
 import { jobs } from './api.js';
 import { asProblem, controlsOf, isStop, Problem, problemOf } from './problem.js';
-import { amountIn, plain, readAmount, readList } from './typed.js';
+import { checked, clearRefusalToasts, leftBy, marked, markUnread, NEEDED, putBack, readable, readsTextBy, Refusal, REFUSAL_TOAST, refusedIn, showRefusalsBy } from './refusals.js';
+import { amountIn, plain, readAmount, readList, withCommas } from './typed.js';
 
 /** @import { AppDialog, Attrs, Child } from '#types/ui' */
 /** @import { Arguments, Answers } from '#types/operations' */
@@ -61,7 +62,7 @@ export function clear(el, ...children) {
 }
 /** Puts `next` where `old` stands. @template {HTMLElement} El @param {HTMLElement} old @param {El} next @returns {El} */
 export function replace(old, next) {
-  const refused = [...(waiting.get(old) ?? []), ...refusedIn(old)];
+  const refused = leftBy(old);
   old.replaceWith(next);
   putBack(next, refused);
   return next;
@@ -117,7 +118,7 @@ export const fmt = {
   /** @type {(x: Num | string, d?: number) => string} */
   num: (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '–' : numberFormat(d).format(Number(x))),
   /** An amount as typed: 0.125, 2,500; no zeros behind it. @type {(x: Num | string) => string} */
-  amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 6 })),
+  amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : withCommas(Number(x))),
   /** @type {(x: Num, d?: number) => string} */
   bb: (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : `${numberFormat(d).format(x)}`),
   /** A frequency 0..1 as "43%"; under 1% with a decimal. @type {(x: Num) => string} */
@@ -189,63 +190,8 @@ export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
-// ---------- what is typed and cannot be read ----------
-//
-// One rule for every field, form and button of the app:
-//   - a text that is not read stays in its field, marked with the reason, and changes nothing: no listener of a number field hears of it;
-//   - it stays through every redraw (`clear`, `replace`), until it is mended or `startOver` says that the form begins anew;
-//   - what starts work (a main button, ⌘↵) goes to the first such field of its form, or to an empty one that needs a number, and starts nothing (`guard`).
+// ---------- fields ----------
 
-/** How a field is looked at again after its text was put into it. @type {WeakMap<Element, () => void>} */
-const looks = new WeakMap();
-/**
- * A field whose text is read by one of the readers of typed.js. What it cannot read is marked with the reason, and its form does not solve (`readable`).
- * @template {HTMLInputElement | HTMLTextAreaElement} El
- * @param {El} el @param {(text: string) => string | null | undefined} why the reason, nothing for a text that is read
- */
-export function checked(el, why) {
-  const look = () => markUnread(el, why(typedIn(el)) || null);
-  looks.set(el, look);
-  el.addEventListener('input', look);
-  look();
-  return el;
-}
-
-/** What a field is called on the form, in either unit. @param {HTMLElement} el */
-const nameOf = (el) => (el.getAttribute('aria-label') || el.closest('.fld')?.querySelector('.fld-l')?.textContent || '').replace(/ \((bb|chips)\)$/, '');
-/** What a field is, whatever its label says now: its own `key`, or its name. @param {HTMLElement} el */
-const keyOf = (el) => el.dataset.key || nameOf(el);
-/** The fields of `scope` with this key. @param {ParentNode} scope @param {string} key */
-const alike = (scope, key) => [...scope.querySelectorAll(/** @type {'input'} */ ('input, textarea'))].filter((x) => keyOf(x) === key);
-/** A refused text and where it stood: in the `nth` field with that key. @typedef {{ text: string, key: string, nth: number, active: boolean }} Refused */
-/** @param {Element} scope @returns {Refused[]} */
-const refusedIn = (scope) => marked(scope, 'unread').map((el) => {
-  const key = keyOf(el);
-  return { text: typedIn(/** @type {HTMLInputElement} */ (el)), key, nth: alike(scope, key).indexOf(/** @type {HTMLInputElement} */ (el)), active: el === document.activeElement };
-});
-/** What was refused in a part of a page whose field is not drawn again yet (a section that asks the server first). @type {WeakMap<Element, Refused[]>} */
-let waiting = new WeakMap();
-/** The refused texts into the same fields of a form that was drawn again, and those that wait for the part `scope` belongs to. @param {Element} scope @param {Refused[]} refused */
-function putBack(scope, refused) {
-  if (refused.length) waiting.set(scope, [...(waiting.get(scope) ?? []).filter((r) => !refused.some((x) => x.key === r.key && x.nth === r.nth)), ...refused]);
-  for (let p = /** @type {Element | null} */ (scope); p; p = p.parentElement) {
-    const left = waiting.get(p) && intoFields(p, waiting.get(p) ?? []);
-    if (left?.length) waiting.set(p, left); else waiting.delete(p);
-  }
-}
-/** Writes the refused texts into their fields under `scope`; those without a field there are returned. @param {Element} scope @param {Refused[]} refused */
-function intoFields(scope, refused) {
-  return refused.filter((r) => {
-    const el = alike(scope, r.key)[r.nth];
-    const look = el && looks.get(el);
-    if (!el || !look) return true;
-    if (el.dataset.unread === undefined) { writeText(el, r.text); look(); }
-    if (r.active) el.focus({ preventScroll: true });
-    return false;
-  });
-}
-/** The form of `scope` begins anew (a preset, another spot): what was refused in it goes. @param {ParentNode} [scope] */
-export const startOver = (scope = document) => { for (const el of marked(scope, 'unread')) delete el.dataset.unread; waiting = new WeakMap(); };
 /** A field with a list of amounts: what is not read is marked, and where a comma was taken for one between thousands the numbers stand under it. @template {HTMLInputElement | HTMLTextAreaElement} E @param {E} el @returns {E} */
 export function listField(el) {
   const note = h('small', { class: 'fld-h list-read', role: 'status' });
@@ -260,67 +206,6 @@ export function listField(el) {
   queueMicrotask(look);
   return el;
 }
-/** The tooltips of marked fields, to come back. @type {WeakMap<Element, string>} */
-const titles = new WeakMap();
-/** @param {HTMLElement} el @param {string | null} why null: it is read */
-function markUnread(el, why) {
-  if (!why && el.dataset.unread === undefined) return;
-  const next = el.nextElementSibling;
-  if (next?.classList.contains('unread')) next.remove();
-  if (!why) { delete el.dataset.unread; el.removeAttribute('aria-invalid'); el.title = titles.get(el) ?? ''; return; }
-  if (el.dataset.unread === undefined) titles.set(el, el.title);
-  el.title = el.dataset.unread = why;
-  el.setAttribute('aria-invalid', 'true');
-  if (el.parentElement?.classList.contains('fld')) el.after(h('small', { class: 'unread', role: 'status' }, why));
-}
-/** The text in a field as it was typed (a number field's `value` is the number read from it). @type {WeakMap<Element, () => string>} */
-const typedTexts = new WeakMap();
-/** @param {HTMLInputElement | HTMLTextAreaElement} el */
-const typedIn = (el) => typedTexts.get(el)?.() ?? el.value;
-/** Writes a text into a field as if typed: the `value` of a number field takes what is read as a number only. @param {HTMLInputElement | HTMLTextAreaElement} el @param {string} text */
-const writeText = (el, text) => { const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value'); if (own?.set) own.set.call(el, text); else el.value = text; };
-
-/** Refuses a form with something in it that is not read: a Problem that says where and why. Every page asks before it solves, every dialog before it closes with its main button.
- *  @param {ParentNode} scope */
-export function readable(scope) {
-  const here = (/** @type {HTMLElement} */ x) => !x.matches(':disabled') && !x.closest('[hidden]');
-  const el = marked(scope, 'unread').find(here) || marked(scope, 'needs').find((x) => here(x) && !typedIn(/** @type {HTMLInputElement} */ (x)).trim());
-  if (!el) return;
-  const arg = el.closest('[data-arg]');
-  const name = nameOf(el);
-  // (A field without a name of the API's gets one for showProblem.)
-  for (const x of marked(scope, 'arg')) if (x.dataset.arg === UNREAD) delete x.dataset.arg;
-  if (!(arg instanceof HTMLElement)) el.dataset.arg = UNREAD;
-  throw new Problem(`${name ? `${name}: ` : ''}${el.dataset.unread ?? NEEDED}`, { field: arg instanceof HTMLElement ? arg.dataset.arg?.split(' ')[0] : UNREAD });
-}
-const UNREAD = 'unread';
-const NEEDED = 'Enter a number.';
-
-/** The buttons that start work; one of them that only goes somewhere says so (`button({ idle: true })`). */
-const STARTERS = '.primary, .pl-primary, [data-starts]';
-/** The form a button belongs to: its dialog, or the page. @param {Element | null} el */
-const formOf = (el) => /** @type {HTMLElement | null} */ (el?.closest('dialog') ?? document.getElementById('main'));
-/** Stops what starts work while a field of its form is refused, and goes to that field. @param {Event} e @param {HTMLElement | null} from */
-function guard(e, from) {
-  const scope = formOf(from);
-  if (!scope) return;
-  try { readable(scope); } catch (why) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    /** The form's own line for what is wrong, the nearest to the button. @type {HTMLElement | null} */
-    let line = null;
-    for (let p = from?.parentElement; p && !line; p = p === scope ? null : p.parentElement) line = [...p.querySelectorAll(/** @type {'p'} */ ('.err[role="alert"], .pl-problem'))].find((x) => !x.closest('.fld')) ?? null;
-    if (!line) toast(why, 'error');
-    showProblem(line ?? h('p'), why, scope);
-  }
-}
-globalThis.document?.addEventListener?.('click', (e) => {
-  const b = e.target instanceof Element ? e.target.closest('button') : null;
-  if (b?.matches(STARTERS) && !b.matches('[data-idle], :disabled')) guard(e, b);
-}, true);
-globalThis.document?.addEventListener?.('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) guard(e, e.target instanceof HTMLElement && e.target.closest('dialog') ? e.target : document.getElementById('main'));
-}, true);
 
 /**
  * A number field. Its text is read by typed.js: 1,000 and 12.5; what is none (12,5) is marked with how to write it, as is what is under `min`, not over `above`, over `max`
@@ -333,18 +218,16 @@ export function num(value, { min, max, above, int = false, needs = false, limits
   const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
   const typed = () => (own?.get ? own.get.call(el) : el.value);
   if (own?.get) {
-    typedTexts.set(el, typed);
+    readsTextBy(el, typed);
     Object.defineProperty(el, 'value', {
       configurable: true,
       get: () => { const r = readAmount(typed()); return r.why ? typed() : String(r.value ?? ''); },
       set: (x) => { own.set?.call(el, typeof x === 'number' ? plain(x) : x); markUnread(el, null); },
     });
   }
-  let touched = false; // (A form's own number is not refused before somebody types.)
-  el.addEventListener('input', () => { touched = true; });
-  checked(el, (text) => {
+  checked(el, (text, byHand) => {
     const { value: x, why } = readAmount(text);
-    if (why || !touched) return why;
+    if (why || !byHand) return why; // (A form's own number is not refused before somebody types.)
     if (x == null) return needs ? NEEDED : null;
     if (limits && min != null && max != null && (x < min || x > max)) return `From ${plain(min)} to ${plain(max)}.`;
     if (limits && min != null && x < min) return `At least ${plain(min)}.`;
@@ -352,7 +235,6 @@ export function num(value, { min, max, above, int = false, needs = false, limits
     if (limits && max != null && x > max) return `At most ${plain(max)}.`;
     return int && !Number.isInteger(x) ? 'A whole number.' : null;
   });
-  looks.set(el, ((look) => () => { touched = true; look?.(); })(looks.get(el)));
   if (needs) el.dataset.needs = '';
   if (key) el.dataset.key = key;
   for (const kind of ['input', 'change']) el.addEventListener(kind, (e) => { if (el.dataset.unread !== undefined) e.stopImmediatePropagation(); });
@@ -368,6 +250,11 @@ export function num(value, { min, max, above, int = false, needs = false, limits
   });
   return el;
 }
+
+showRefusalsBy((why, line, scope) => {
+  if (!line) toast(why, 'error');
+  showProblem(line ?? h('p'), why, scope);
+});
 
 /**
  * @param {string | null | undefined} value
@@ -414,7 +301,9 @@ export function toast(message, kind = 'info') {
   }
   if (kind === 'error' && isStop(message)) { message = message.plain; kind = 'info'; }
   const error = kind === 'error';
-  const t = h('div', { class: `toast toast-${kind}`, role: error ? 'alert' : null }, error ? problemBody(asProblem(message)) : message);
+  const refusal = message instanceof Refusal;
+  if (refusal) clearRefusalToasts();
+  const t = h('div', { class: `toast toast-${kind}${refusal ? ` ${REFUSAL_TOAST}` : ''}`, role: error ? 'alert' : null }, error ? problemBody(asProblem(message)) : message);
   /** @type {Array<ReturnType<typeof setTimeout>>} */
   let timers = [];
   /** @param {number} ms */
@@ -451,9 +340,6 @@ export function clearProblem(el, scope = null) {
   if (el) { clear(el); el.hidden = true; el.classList.remove('pr-note'); }
   for (const x of scope ? marked(scope, 'problem') : []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
 }
-
-/** The elements of `scope` with data-`name`. @param {ParentNode} scope @param {string} name @returns {HTMLElement[]} */
-export const marked = (scope, name) => [...scope.querySelectorAll(`[data-${name}]`)].filter((x) => x instanceof HTMLElement);
 
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the

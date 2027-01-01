@@ -9,7 +9,7 @@ import { weakerBeside } from './problem.js';
 import { STOP_RULES } from './stoprule.js';
 import { NO_MIN_BET } from './amounts.js';
 import { viewNow } from './answerunit.js';
-import { blindsOf } from './typed.js';
+import { blindsOf, payerOf } from './typed.js';
 
 /** A note of an answer. @typedef {{ text: string, serious: boolean, file?: boolean }} Said */
 /** Name, value, tooltip, whether it stands out. @typedef {[string, string, (string | null)?, boolean?]} UsedRow */
@@ -25,7 +25,7 @@ const SHOWN = ['device', 'gpuShare', 'storage', 'lowMemory', 'algorithm', 'varia
  *  no ante, the raised level's too. With the level they go up to: "0.5/1(1), after 1 hand 1/2(2)".
  *  @param {Any} spot */
 export function blindsText(spot) {
-  const payer = !spot.ante_type || spot.ante_type === 'regular' ? 'all' : 'bb';
+  const payer = payerOf(spot.ante_type);
   /** @param {number} sb @param {number} bb @param {number | null | undefined} ante */
   const at = (sb, bb, ante) => `${blindsOf({ sb, bb, ante: ante ?? 0, payer }, (x) => n(x, 6))}${ante == null ? ' (ante not given)' : ''}`;
   const up = spot.equity?.next_level;

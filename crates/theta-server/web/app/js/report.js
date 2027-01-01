@@ -21,6 +21,7 @@
 import { SOLVER } from './defaults.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { about, problemOf, skippedText, weakerBeside, weakerSide } from './problem.js';
 import { above, ruleWords } from './stoprule.js';
 import { run as call } from './api.js';
@@ -146,7 +147,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   estBtn.addEventListener('click', () => estimate());
   function saveP() { store.set('report.settings', pref); takes(); }
 
-  const args = () => reportArgs(spot, pref);
+  const args = () => argumentsOf(d, () => reportArgs(spot, pref));
 
   // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
   let takesSeq = 0;

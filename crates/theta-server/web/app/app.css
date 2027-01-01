@@ -1279,7 +1279,7 @@ dd.im-v-mistake { color: var(--danger); }
 .pl-primary { background: #006FCF; color: #FFFFFF; border-color: #006FCF; font-weight: 600; height: 44px; padding: 0 22px; border-radius: 10px; font-size: 16px; }
 .pl-primary:hover { background: #0062B8; }
 .pl-input { box-sizing: border-box; height: 36px; border: 1px solid #B8B8B8; border-radius: 6px; padding: 0 10px; font-size: 15px; text-align: right; background: #FFFFFF; color: #00175A; }
-.pl-input.bad { border: 2px solid #B4441F; }
+.pl-input[aria-invalid="true"] { border: 2px solid #B4441F; }
 .pl-w56 { width: 56px; } .pl-w80 { width: 80px; } .pl-w96 { width: 96px; } .pl-w160 { width: 160px; text-align: left; }
 .pl-fld { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #595959; min-width: 0; }
 .pl-fld-l { font-size: 13px; color: #595959; }

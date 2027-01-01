@@ -6,6 +6,7 @@
 import { run } from './api.js';
 import { blindOf, inChips, kept, keptList, noAnte, shown, shownList, unitText } from './amounts.js';
 import { h, field, listField, num, text, select, segmented, button, toast, fmt } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { ANTE_CHOICES, BOUNTIES, MODELS, bountySeats, bySeat, chooseAnte, dealtIn, inBb, isTournament, livePositions, playsOn, listTheSeats, resizeTable, standing, tableSize, unusedText } from './payouts.js';
 import { POSITIONS, positionOf, seatOf } from './positions.js';
 import { exact, listText, numbersIn } from './typed.js';
@@ -155,6 +156,7 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
   const make = button('Generate', async () => {
+    try { argumentsOf(make, () => null); } catch (e) { toast(e, 'error'); return; }
     const left = Math.round(Number(f.fieldLeft)); const at = tableSize(f);
     if (!(left > at)) { toast(`Players left: more than the ${at} at this table.`, 'error'); return; }
     if (!(Number(f.fieldAvg) > 0)) { toast('Enter the average stack.', 'error'); return; }

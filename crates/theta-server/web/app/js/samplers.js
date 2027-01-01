@@ -12,6 +12,7 @@
 import { SOLVER } from './defaults.js';
 import { run as call } from './api.js';
 import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt, showProblem } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, subtreeOf, boardField, cardsNeeded, STREET_NAMES, workDialog, chipEv } from './handkit.js';
 import { joinPath as childPath } from './hand.js';
 import { settings, displayArg } from './settings.js';
@@ -45,7 +46,7 @@ function sampler({ startLabel, again, operation, args, onResult, pausable = fals
     if (job) return;
     err.hidden = true;
     let request;
-    try { request = await args(); } catch (e) { showProblem(err, e); return; }
+    try { request = await argumentsOf(err, args); } catch (e) { showProblem(err, e); return; }
     if (pausable) { session = `app-linestats-${Date.now()}-${++sessions}`; request.session = session; paused = false; pinged = Date.now(); pauseBtn.disabled = false; }
     startBtn.disabled = true;
     stopBtn.disabled = false;

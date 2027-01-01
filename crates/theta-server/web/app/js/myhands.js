@@ -21,6 +21,7 @@ import { SOLVER } from './defaults.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
@@ -140,7 +141,7 @@ export function myHandsPage() {
       args.payouts = payouts;
       if (pref.postflopIcm === false) args.postflop_icm = false;
     }
-    try { adv.send(args); } catch (e) { showProblem(err, e); return; }
+    try { argumentsOf(left.querySelector('.pane-body'), () => adv.send(args)); } catch (e) { showProblem(err, e); return; }
     runBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(null, 'Reading the hands and solving…');
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));

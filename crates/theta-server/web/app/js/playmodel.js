@@ -2,7 +2,8 @@
 // requests), amounts in bb or chips, bet sizes in theta's notation (bNN, rNN), the bet panel's chips and its
 // size state, the seat map of a table of any size (desktop oval and phone felt) and the tags under the seats.
 // play.js draws it; tests/play_model.mjs drives it in node (tests/play_model.rs).
-import { amountIn, blindsOf, readAmount, readBlinds } from './typed.js';
+import { Problem } from './problem.js';
+import { amountIn, blindsFit, blindsOf, payerOf, readAmount, readBlinds } from './typed.js';
 
 // ---------- numbers and amounts ----------
 
@@ -50,17 +51,26 @@ export function clock(ms) {
 
 /** Blinds in the one compact form (the owner 2026-12-18): 100/200(200) BB ante, 100(25)/200(25) everyone, 100/200 none. */
 export function blindsText({ sb, bb, ante = 0, ante_type: type = 'none' }) {
-  return blindsOf({ sb, bb, ante: ante || 0, payer: type === 'none' ? 'none' : type === 'regular' ? 'all' : 'bb' }, (x) => num(x, 0));
+  return blindsOf({ sb, bb, ante: ante || 0, payer: payerOf(type) }, (x) => num(x, 0));
 }
 
-/** Blinds as typed (typed.js readBlinds) as a level of a match, or null. */
+/** A level of a match. Matches are played in whole chips (0.5/1 would become 1/1), with both blinds: anything else is refused. */
+function levelOf(sb, bb, ante, anteType) {
+  blindsFit(sb, bb);
+  if (![sb, bb, ante].every(Number.isInteger)) throw new Problem('A match is played in whole chips.', { fix: 'Write the blinds and the ante without decimals, like 100/200(200).' });
+  if (!(sb > 0)) throw new Problem('The small blind has to be above 0.');
+  if (ante < 0) throw new Problem('The ante has to be 0 or more.');
+  return { sb, bb, ante, ante_type: anteType };
+}
+
+/** Blinds as typed (typed.js readBlinds) as a level of a match; throws a Problem for what is none. */
+export function readLevel(text) {
+  const { sb, bb, ante, payer } = readBlinds(text);
+  return levelOf(sb, bb, ante, { all: 'regular', bb: 'bb', none: 'none' }[payer]);
+}
+/** The same, null for what is none. */
 export function parseBlinds(text) {
-  let read;
-  try { read = readBlinds(text); } catch { return null; }
-  const { sb, bb, ante, payer } = read;
-  // (The matches played here are in whole chips: 0.5/1 would become 1/1.)
-  if (![sb, bb, ante].every(Number.isInteger) || !(sb > 0)) return null;
-  return { sb, bb, ante, ante_type: { all: 'regular', bb: 'bb', none: 'none' }[payer] };
+  try { return readLevel(text); } catch { return null; }
 }
 
 /** What a custom ante does not say yet; null: said in full. */
@@ -82,17 +92,25 @@ export function sessionBlinds(ante, { anteBb = '', anteType = '' } = {}) {
 
 // ---------- the new-match form ----------
 
+/** sb,bb,ante,ante_type */
+const LEVEL_COLUMNS = 4;
 /** Levels from CSV (sb,bb,ante[,ante_type] per line, the type with an ante above 0, a header skipped) or JSON (a list, or {levels, starting_stack, ...}). */
 export function parseLevels(text) {
   const t = String(text || '').trim();
   const typeOf = (x, ante) => {
     const s = String(x ?? '').trim().toLowerCase();
-    if (!s || (s === 'none' && ante > 0)) throw new Error(`an ante of ${ante} without its type (regular, bb, bb_ante_first)`);
+    if (ante > 0 && (!s || s === 'none')) throw new Error(`an ante of ${ante} without its type (regular, bb, bb_ante_first)`);
+    if (!s) return 'none';
     if (/^bb[-_]ante[-_]first$/.test(s)) return 'bb_ante_first';
     if (s.startsWith('bb')) return 'bb';
     if (s === 'none') return 'none';
     if (['regular', 'each', 'all'].includes(s)) return 'regular';
-    throw new Error(`ante type "${x}" (none, regular, bb, bb_ante_first)`);
+    throw new Error(`"${x}" is no ante type (none, regular, bb, bb_ante_first)${/^\d/.test(s) ? ': a comma stands between the columns, decimals have a point' : ''}`);
+  };
+  const level = (where, [sb, bb, ante, type]) => {
+    const [small, big, each] = [amount(sb, where), amount(bb, where), size(ante, where)];
+    const anteType = typeOf(type, each);
+    try { return levelOf(small, big, each, each > 0 ? anteType : 'none'); } catch (e) { throw new Error(`${where}: ${e.message}`); }
   };
   const amount = (x, where) => { const { value, why } = readAmount(x); if (why !== undefined || value === null) throw new Error(`${where}: ${why ?? 'a blind is missing.'}`); return value; };
   const size = (x, where) => { if (String(x ?? '').trim() === '') throw new Error(`${where}: say the ante, 0 for none`); return amount(x, where); };
@@ -102,9 +120,7 @@ export function parseLevels(text) {
     if (!Array.isArray(list) || !list.length) throw new Error('no levels in the JSON');
     const levels = list.map((l, i) => {
       if (typeof l === 'string') { const p = parseBlinds(l); if (!p) throw new Error(`level ${i + 1}: "${l}"`); return p; }
-      const sb = amount(l.sb, `level ${i + 1}`); const bb = amount(l.bb, `level ${i + 1}`); const ante = size(l.ante, `level ${i + 1}`);
-      if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`level ${i + 1}: blinds must be positive with sb <= bb`);
-      return { sb, bb, ante, ante_type: ante > 0 ? typeOf(l.ante_type, ante) : 'none' };
+      return level(`level ${i + 1}`, [l.sb, l.bb, l.ante, l.ante_type]);
     });
     const out = { levels };
     if (!Array.isArray(v)) {
@@ -126,9 +142,8 @@ export function parseLevels(text) {
     if (!number && !levels.length) continue; // a header
     if (!number) throw new Error(`"${s}": blinds are numbers`);
     if (f.length < 2) readBlinds(s); // (Says what is not read in it.)
-    const sb = Math.round(amount(f[0], `"${s}"`)); const bb = Math.round(amount(f[1], `"${s}"`)); const ante = Math.round(size(f[2], `"${s}"`));
-    if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`"${s}": blinds must be positive with sb <= bb`);
-    levels.push({ sb, bb, ante, ante_type: ante > 0 ? typeOf(f[3], ante) : 'none' });
+    if (f.length > LEVEL_COLUMNS) throw new Error(`"${s}": more than sb,bb,ante,ante_type. A comma stands between the columns, decimals have a point`);
+    levels.push(level(`"${s}"`, f));
   }
   if (!levels.length) throw new Error('no level lines (sb,bb,ante,ante_type or 100/200(200))');
   return { levels };

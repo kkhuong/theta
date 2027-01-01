@@ -48,6 +48,9 @@ export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
   return new Problem(sentence(text), more);
 }
 
+/** Why a text is not read by `read`, which throws: for `checked` of refusals.js. @param {(text: string) => unknown} read @returns {(text: string) => string | null} */
+export const whyNotReadBy = (read) => (text) => { try { read(text); return null; } catch (e) { return asProblem(e).message; } };
+
 /** Any thrown thing as a Problem: one stays as it is, a script's own fault (a TypeError) is a bug and says so.
  *  @param {any} e (any: whatever was thrown) */
 export function asProblem(e) {

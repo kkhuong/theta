@@ -21,7 +21,8 @@ import { run, fs, schemaOf } from './api.js';
 import { h, clear, fmt, field, num, select, button, toast, dialog, problemEl } from './ui.js';
 import { fileIn } from './files.js';
 import { popupMenu } from './menu.js';
-import { sizesIn } from './typed.js';
+import { checked, markUnread } from './refusals.js';
+import { sizesIn, whyNoSizes } from './typed.js';
 
 const SYNTAX = {
   preflop: 'Preflop sizes, comma separated: "2.5bb" raise to 2.5 big blinds; "3x" three times the last bet or raise; "100%" a pot-sized raise; "all-in". "2.5bb + 1bb" adds 1 bb per limper or caller.',
@@ -215,17 +216,17 @@ function sizingInput(kind, value, onChange, { label, placeholder = '' }) {
     timer = setTimeout(async () => {
       const t = input.value.trim();
       const mine = ++seq;
-      if (!t) { note.textContent = ''; input.removeAttribute('aria-invalid'); note.classList.remove('bad'); return; }
+      if (!t) { note.textContent = ''; note.classList.remove('bad'); return; }
       try {
         const [a] = (await run('sizing_notation', { [kind]: [t] }))[kind];
         if (mine !== seq) return;
-        input.setAttribute('aria-invalid', String(!a.valid));
+        markUnread(input, a.valid ? null : 'Not a sizing: see "Sizing syntax".');
         note.classList.toggle('bad', !a.valid);
         note.textContent = a.valid ? (a.notation !== t ? `= ${a.notation}` : '') : 'not a sizing';
       } catch { /* the server will say at Solve */ }
     }, 250);
   };
-  input.addEventListener('input', () => { onChange(input.value.trim() || null); check(); });
+  input.addEventListener('input', () => { markUnread(input, null); onChange(input.value.trim() || null); check(); });
   if (value) check();
   return h('span', { class: 'sz' }, input, note);
 }
@@ -347,8 +348,8 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       values[key] = v;
       let cells;
       if (Array.isArray(d[0])) {
-        cells = [0, 1].map((i) => h('input', { type: 'text', class: 'mono', value: (v[i] || []).join(', '), placeholder: 'e.g. 33, 66', 'aria-label': `${title}, ${names[i]}`,
-          oninput: (e) => { const list = sizesIn(e.target.value); if (list.some((x) => !Number.isFinite(x))) { e.target.setAttribute('aria-invalid', 'true'); return; } e.target.removeAttribute('aria-invalid'); v[i] = list; changed(); } }));
+        cells = [0, 1].map((i) => checked(h('input', { type: 'text', class: 'mono', value: (v[i] || []).join(', '), placeholder: 'e.g. 33, 66', 'aria-label': `${title}, ${names[i]}`,
+          oninput: (e) => { if (whyNoSizes(e.target.value)) return; v[i] = sizesIn(e.target.value); changed(); } }), (typed) => whyNoSizes(typed)));
       } else if (typeof d[0] === 'number') {
         const unlimited = key === 'postflop_max_bets_per_street';
         cells = [0, 1].map((i) => num(unlimited && v[i] === -1 ? '' : v[i], { label: `${title}, ${names[i]}`, onInput: (x) => { v[i] = x == null ? (unlimited ? -1 : d[i]) : x; changed(); } }));

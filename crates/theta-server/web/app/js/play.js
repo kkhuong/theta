@@ -10,6 +10,8 @@
 import { pageAdvanced } from './pageadvanced.js';
 import { PLAY_SETTINGS } from './pagesettings.js';
 import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow, num, problemEl } from './ui.js';
+import { whyNotReadBy } from './problem.js';
+import { argumentsOf, checked, numberOf, readable } from './refusals.js';
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
@@ -102,12 +104,10 @@ export function playPage() {
   const keptForm = store.get('play.form', {});
   const form = { ...formDefaults, ...keptForm, ...(keptForm.anteAsked || keptForm.ante === 'custom' ? {} : { anteBb: '', anteType: '' }), anteAsked: true };
   const saveForm = () => store.set('play.form', { ...form, showAll: false });
-  const raw = new Map(); // custom level index -> text the user typed that does not read as blinds yet
 
   function presetOf(id) { return presets?.find((p) => p.id === id); }
   function loadStructure(id) {
     form.struct = id;
-    raw.clear();
     if (id === 'custom') {
       const mine = store.get('play.myStructure', null) || CUSTOM_DEFAULT;
       form.levels = mine.levels.map((l) => ({ ...l }));
@@ -160,7 +160,7 @@ export function playPage() {
       deal.disabled = true;
       deal.textContent = 'Dealing…';
       let args;
-      try { args = adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form)); } catch (e) { drawSetup(); toast(e, 'error'); return; }
+      try { args = argumentsOf(body, () => adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form))); } catch (e) { drawSetup(); toast(e, 'error'); return; }
       const v = await act('play_new', args);
       if (!v) drawSetup();
     });
@@ -218,14 +218,13 @@ export function playPage() {
         const i = r.n - 1;
         let blindsCell;
         if (custom) {
-          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: raw.get(i) ?? r.blinds, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante\n100(25)/200(25): ante from everyone\n100/200: no ante' });
-          if (raw.has(i)) inp.classList.add('bad');
+          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: r.blinds, 'data-key': `blinds ${numberOf(form.levels[i])}`, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante\n100(25)/200(25): ante from everyone\n100/200: no ante' });
+          checked(inp, whyNotReadBy(M.readLevel));
           inp.addEventListener('input', () => {
-            const l = M.parseBlinds(inp.value);
-            inp.classList.toggle('bad', !l);
-            if (l) { form.levels[i] = l; raw.delete(i); } else { raw.set(i, inp.value); }
+            const level = M.parseBlinds(inp.value);
+            if (!level) return;
+            Object.assign(form.levels[i], level); // (The level stays the same thing: what is typed for it goes by it.)
             saveForm(); refresh();
-            if (!l) { problem.textContent = `Level ${r.n}: blinds like 100/200(200)`; deal.disabled = true; }
           });
           blindsCell = h('td', null, inp);
         } else {
@@ -234,9 +233,14 @@ export function playPage() {
         levelsBody.append(h('tr', { 'data-n': r.n },
           h('td', { class: 'pl-muted' }, String(r.n)), blindsCell,
           h('td', { class: 'num pl-muted pl-at' }, r.at), h('td', { class: 'num pl-strong pl-depth' }, r.depth),
-          custom ? h('td', { class: 'pl-x' }, form.levels.length > 1 ? h('button', { type: 'button', class: 'pl-icon-btn', 'aria-label': `Remove level ${r.n}`, title: 'Remove this level', onclick: () => { form.levels.splice(i, 1); raw.clear(); redraw(); } }, '×') : null) : null));
+          custom ? h('td', { class: 'pl-x' }, form.levels.length > 1 ? h('button', { type: 'button', class: 'pl-icon-btn', 'aria-label': `Remove level ${r.n}`, title: 'Remove this level', onclick: () => { form.levels.splice(i, 1); redraw(); } }, '×') : null) : null));
       }
-      const more = h('button', { type: 'button', class: 'pl-btn', onclick: () => { form.showAll = !form.showAll; drawSetup(); } });
+      const more = h('button', { type: 'button', class: 'pl-btn', onclick: () => {
+        // (A level with refused blinds is not put out of sight.)
+        try { readable(levelsBody); } catch (e) { toast(e, 'error'); return; }
+        form.showAll = !form.showAll;
+        drawSetup();
+      } });
       const addLevel = () => {
         const l = form.levels[form.levels.length - 1] || { sb: 50, bb: 100, ante: 100, ante_type: 'bb' };
         const k = 1.5;
@@ -252,7 +256,6 @@ export function playPage() {
           const r = M.parseLevels(ta.value);
           form.struct = 'custom';
           form.levels = r.levels;
-          raw.clear();
           if (r.starting_stack) form.stack = r.starting_stack;
           if (r.level_hands) { form.pace = 'hands'; form.every = r.level_hands; } else if (r.level_minutes) { form.pace = 'time'; form.every = r.level_minutes; }
           redraw();

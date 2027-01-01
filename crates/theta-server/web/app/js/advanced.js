@@ -10,7 +10,8 @@
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
-import { h, num, select, button, marked, startOver } from './ui.js';
+import { h, num, select, button } from './ui.js';
+import { marked, startOver } from './refusals.js';
 import { changedOf, defaultsOf, idleOf, isChanged, isThere, menuOf, problemOf, reasonOff } from './advancedmodel.js';
 
 /** @import { Setting } from '#types/settings' */

@@ -639,6 +639,9 @@ read by the server (`js/rangetext.js`, `gtow_range`). The rule: read whole, or r
   "500,300,200" can be read in two ways and is refused. Where a comma was taken for one between thousands the field says what it read ("Read as 20 · 15,100": `listField`).
   A list of sizes (`sizesIn`, `sizeParts`: "33,125") never reaches 1,000: every comma separates.
 - A lobby's payouts (`readLobby`: "1  $1,234,567", "10-12  $40,000", "4th-6th  900", "1 | 25%") go to `payout_ladder` as places and prizes.
+- What is typed and not read stays in its field, marked, and nothing starts beside it (`js/refusals.js`). A form keeps the last good number of each field, so its
+  numbers go to the server, or to another page, through `argumentsOf(form, build)` only: it gives the arguments or the refusal. `smoke/refused.mjs` finds every field, button, menu and key by itself
+  and fails for any request that carries a number which is no longer on the screen (`node run.mjs refused-preflop`, in parts of a minute or two; one part: `refused-preflop@2`).
 - An ante behind the blinds is the big blind's where it is as big (1000/2000/2000, 1000/2000(2000)) and everybody's where it is under half the big blind (100/200 (25)); one in between is asked for: 100/200 BB ante 100, or 100(100)/200(100).
 - A number field is `num` (ui.js), never `<input type="number">`, which drops what it does not expect. The app writes its own numbers with `plain` and `listText`, so that
   they are read back; what is no number leaves a field empty, and stands as "?" in a list, which no form takes.

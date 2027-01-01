@@ -14,7 +14,8 @@ import { amountUnit } from './simsmodel.js';
 import { run } from './api.js';
 import { h, clear, fmt, segmented, select, store, toast, problemEl } from './ui.js';
 import { blockerModel, rankCards, gridValue } from './blockersmodel.js';
-import { sizesIn } from './typed.js';
+import { checked, readable } from './refusals.js';
+import { sizesIn, whyNoSizes } from './typed.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => {
@@ -301,10 +302,12 @@ export function createStudy({ onFilter, nameOf = (who) => who } = {}) {
 
   function drawBuckets() {
     const rows = merge((p) => p.buckets);
-    const input = h('input', { type: 'text', class: 'mono', value: thresholds.map((x) => Math.round(x * 100)).join(','), style: { width: '120px' }, 'aria-label': 'Bucket thresholds (% equity)' });
+    const input = checked(h('input', { type: 'text', class: 'mono', value: thresholds.map((x) => Math.round(x * 100)).join(','), style: { width: '120px' }, 'aria-label': 'Bucket thresholds (% equity)' }),
+      (typed) => whyNoSizes(typed, (x) => x > 0 && x < 100, '75, 50, 25, from above 0 to under 100'));
     const apply = h('button', { type: 'button', class: 'btn sm' }, 'Apply');
     apply.addEventListener('click', () => {
-      const t = sizesIn(input.value).filter((x) => x > 0 && x < 100).map((x) => x / 100).sort((a, b) => b - a);
+      try { readable(body); } catch (e) { toast(e, 'error'); return; }
+      const t = sizesIn(input.value).map((x) => x / 100).sort((a, b) => b - a);
       if (!t.length) { toast('Enter thresholds such as 75,50,25', 'error'); return; }
       thresholds = t; store.set('study.buckets', t);
       if (clauses.some((c) => c.kind === 'bucket')) { clauses = clauses.filter((c) => c.kind !== 'bucket'); filter = summary(); drawFilter(); onFilter?.(filter); }

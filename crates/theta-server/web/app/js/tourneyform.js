@@ -18,7 +18,8 @@ import { SOLVER } from './defaults.js';
 import { Problem } from './problem.js';
 import { othersIn, readLobby } from './typed.js';
 import { run } from './api.js';
-import { h, fmt, field, listField, num, text, select, segmented, button, toast, named, startOver } from './ui.js';
+import { h, fmt, field, listField, num, text, select, segmented, button, toast, named } from './ui.js';
+import { argumentsOf, startOver } from './refusals.js';
 import { defaultQuick, generated, shownStack, shownText, switchUnit, formFromSpotFile, requestOf, resizeTable, standing, placesPaid, modelOf, ladderText, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 import { seatLabels } from './positions.js';
 
@@ -129,7 +130,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     ladderTimer = setTimeout(async () => {
       const seq = ++ladderSeq;
       try {
-        await refreshLadder(f);
+        if (live?.form !== f) return;
+        await argumentsOf(live.el, () => refreshLadder(f));
         if (seq !== ladderSeq || live?.form !== f) return;
         onChange();
         live.ladderDone();
@@ -173,9 +175,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   });
   const genBtn = button('Generate from the average', async () => {
     try {
-      const stacks = tableChips(f);
-      const avg = Number(f.avg) * (unit === 'bb' ? Number(f.bb) : 1);
-      const others = await generated(generate, { stacks, bb: Number(f.bb), left: Math.round(Number(f.left)), average: avg });
+      const others = await argumentsOf(genBtn, () => generated(generate, { stacks: tableChips(f), bb: Number(f.bb), left: Math.round(Number(f.left)), average: Number(f.avg) * (unit === 'bb' ? Number(f.bb) : 1) }));
       f.fieldText = others.map((x) => (unit === 'bb' ? Math.round(bbOf(x) * 100) / 100 : x)).join('\n');
       f.fieldMode = 'list';
       onChange(); redraw();
@@ -241,11 +241,12 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Load a GTOW ICM spot file (fixtures/gtow/icm/*.json) or nash arguments (.json) into the form' });
   const fullBtn = button('Full form…', async () => {
-    try { toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
+    try { toFull(await argumentsOf(fullBtn, () => requestOf(f, generate)), f.name); } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', starts: true, title: 'Open this spot in the Tournament form (raise trees, bounties, FGS, more settings)' });
 
   live = {
     form: f,
+    el: ladderInfo,
     ladderDone: () => { ladderInfo.classList.remove('err'); if (f.payoutMode === 'pasted' && !f.flight) poolIn.value = f.prizePool; showLadder(); showStanding(); showModel(); },
     ladderFailed: (message) => { ladderInfo.textContent = message; ladderInfo.classList.add('err'); },
   };

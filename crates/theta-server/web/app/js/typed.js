@@ -16,8 +16,8 @@ const AMERICAN = /^(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d*)?$|^\.\d+$/;
 const MANY = { k: 1e3, m: 1e6 };
 /** To the millionth, as amounts are counted (12.5 big blinds of 1 are 12.5 chips). @param {number | string} x */
 export const exact = (x) => Number(Number(x).toFixed(6));
-/** @param {number} x */
-const withCommas = (x) => x.toLocaleString('en-US', { maximumFractionDigits: 6 });
+/** A number for people to read: 1,234,567.5. @param {number} x */
+export const withCommas = (x) => x.toLocaleString('en-US', { maximumFractionDigits: 6 });
 
 /** A number as the app writes it into a field: what is no number leaves it empty. @param {unknown} x */
 export const plain = (x) => (typeof x === 'number' && !Number.isFinite(x) ? '' : String(x ?? ''));
@@ -102,6 +102,11 @@ export const sizeParts = (text) => String(text ?? '').replace(/\s+%/g, '%').spli
 export const sizeIn = (part) => amountIn(part.replace(/^b(?=[\d.])/i, '').replace(/%$/, '')) ?? NaN;
 /** The sizes of a list. @param {unknown} text */
 export const sizesIn = (text) => sizeParts(text).map(sizeIn);
+/** The part of a list of sizes that is none, said; null: all are read. `fits`: what else a size has to be, `like`: how the list is written. @param {unknown} text @param {(size: number) => boolean} [fits] @param {string} [like] */
+export function whyNoSizes(text, fits = (size) => size > 0, like = '33, 66') {
+  const wrong = sizeParts(text).find((part) => !fits(sizeIn(part)));
+  return wrong === undefined ? null : `"${wrong}" is not read here. Write numbers like ${like}.`;
+}
 
 const LIST = 'Write numbers with a comma and a space between them: 1,000, 500, 250.';
 /** The numbers of a list, or a Problem that names the part that cannot be read, or is below `least`.
@@ -152,11 +157,18 @@ export function readLobby(text) {
 const BLINDS = 'Write the blinds as 100/200(200) for a big blind ante, 100(25)/200(25) for an ante from everyone, 100/200 for none.';
 /** An ante behind the blinds, "100/200 (25)", is everybody's where it is under this part of the big blind: no big blind posts so little for the table. */
 const EVERYBODYS_ANTE_UNDER = 0.5;
+/** Who posts an ante, by the API's `ante_type`; without one every player does. @param {string | null | undefined} anteType @returns {Blinds['payer']} */
+export const payerOf = (anteType) => (anteType === 'none' ? 'none' : !anteType || anteType === 'regular' ? 'all' : 'bb');
 /** Blinds as the app writes them, read back as they are. @param {Blinds} b @param {(x: number) => string} [say] how a number is written */
 export function blindsOf({ sb, bb, ante, payer }, say = plain) {
   const [s, b, a] = [sb, bb, ante].map((x) => say(x));
   if (!(ante > 0) || payer === 'none') return `${s}/${b}`;
   return payer === 'all' ? `${s}(${a})/${b}(${a})` : ante === bb ? `${s}/${b}(${a})` : `${s}/${b} BB ante ${a}`;
+}
+/** Two blinds that no hand can have are refused. @param {number} sb @param {number} bb */
+export function blindsFit(sb, bb) {
+  if (!(bb > 0)) throw new Problem('The big blind has to be above 0.', { fix: BLINDS, field: 'ante' });
+  if (sb > bb) throw new Problem(`The small blind (${withCommas(sb)}) is larger than the big blind (${withCommas(bb)}).`, { fix: 'Write the small blind first.', field: 'ante' });
 }
 /**
  * Blinds as rooms and sites write them: 100/200, 100/200(200), 100(25)/200(25), 1000/2000/2000, 1,000-2,000-2,000, 2M/4M(4M), 1000/2000 ante 2000, 1000/2000 BB ante 1000, 100/200 (25).
@@ -164,11 +176,12 @@ export function blindsOf({ sb, bb, ante, payer }, say = plain) {
  * @param {unknown} text @returns {Blinds}
  */
 export function readBlinds(text) {
-  const t = String(text ?? '').replace(/\s+/g, '');
+  // ("100/200 (BB ante 200)" is "100/200 BB ante 200".)
+  const t = String(text ?? '').replace(/\s+/g, '').replace(/\(((?:w\/|with)?(?:ante|bba|bbante|bigblindante)[^()]*)\)$/i, '$1');
   /** @param {string} plainText @param {string} [fix] @returns {never} */
   const fail = (plainText, fix = BLINDS) => { throw new Problem(plainText, { fix, field: 'ante' }); };
   if (t.endsWith('(?)')) fail('The blinds do not say the ante.');
-  const size1 = '([$€£]?[\\d.,]+[kKmM]?)';
+  const size1 = '([$€£]?[\\d.,]*\\d[kKmM]?)';
   const blind = `${size1}(?:\\(${size1}\\))?`; // 200, 200(25)
   const named = '(ante|bba|bbante|bigblindante)';
   const behind = `(?:[/–-]|,?(?:w/|with)?${named}[:=]?)${size1}?(ante|bba|bbante)?`; // /200, BB ante 200, w/ante:25, /200 ante
@@ -177,8 +190,8 @@ export function readBlinds(text) {
   /** @param {string | undefined} x */
   const size = (x) => { if (x === undefined) return null; const r = readAmount(x); return r.why ? fail(r.why, '') : /** @type {number} */ (r.value); };
   const [sb, each, bb, big, third] = [size(m[1]), size(m[2]), size(m[3]), size(m[4]), size(m[6])];
-  if (sb == null || bb == null || !(bb > 0)) return fail('The big blind has to be above 0.');
-  if (sb > bb) fail(`The small blind (${withCommas(sb)}) is larger than the big blind (${withCommas(bb)}).`, 'Write the small blind first.');
+  if (sb == null || bb == null) return fail('The blinds are missing.');
+  blindsFit(sb, bb);
   const words = `${m[5] ?? ''}${m[7] ?? ''}`.toLowerCase();
   const byBig = /^b/.test(words);
   if (each != null) {

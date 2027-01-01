@@ -1,6 +1,7 @@
 // theta app: the parts of a postflop spot's form that the 2-way (postflop.js) and the 3-way page (multiway.js) share: the
 // board, a player's range, a card. A part edits its form in place and calls save().
-import { h, clear, fmt, text, button, toast, dialog, handoff, named, checked } from './ui.js';
+import { h, clear, fmt, text, button, toast, dialog, handoff, named } from './ui.js';
+import { checked } from './refusals.js';
 import { asProblem } from './problem.js';
 import { boardCards, typedBoard } from './boardtext.js';
 import { openRangeEditor } from './editor.js';

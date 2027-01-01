@@ -4,7 +4,7 @@
 // and the total, its warning, a chart of the stack distribution, and HRC's "Generate MTT Stacks"
 // (total chips, players and average linked; Randomize, shape) through the mtt_stacks operation.
 //
-//   mttSection({ form, onChange, redraw })  a folding section for ICM and satellite forms
+//   mttSection({ form, at, onChange, redraw })  (at: the element the form is in)  a folding section for ICM and satellite forms
 //
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
@@ -12,6 +12,7 @@ import { run } from './api.js';
 import { CHIPS, postChips } from './spot.js';
 import { listText, othersIn } from './typed.js';
 import { h, clear, fmt, field, listField, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -85,7 +86,7 @@ async function generateDialog(form) {
   return r.other_stacks.map((x) => Math.round((x / CHIPS) * 100) / 100);
 }
 
-export function mttSection({ form, onChange, redraw }) {
+export function mttSection({ form, at, onChange, redraw }) {
   const box = h('div', { class: 'mtt-body' });
   const summaryEl = h('div', { class: 'mtt-summary', 'aria-live': 'polite' });
   let seq = 0;
@@ -94,7 +95,7 @@ export function mttSection({ form, onChange, redraw }) {
   async function summarize() {
     const mine = ++seq;
     let others;
-    try { others = othersIn(form.mttText); } catch (e) { clear(summaryEl, problemEl(e)); return; }
+    try { others = argumentsOf(at, () => othersIn(form.mttText)); } catch (e) { clear(summaryEl, problemEl(e)); return; }
     if (!others.length) { clear(summaryEl, h('p', { class: 'small faint' }, 'No stacks typed yet.')); return; }
     try {
       const args = { stacks: form.stacks.map(postChips), big_blind: CHIPS, other_stacks: others.map(postChips) };
@@ -137,7 +138,7 @@ export function mttSection({ form, onChange, redraw }) {
         button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(othersIn(t)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
         button('Clear', () => setText([]), { kind: 'ghost sm' })),
       summaryEl);
-    summarize();
+    queueMicrotask(summarize); // (When the form around it is drawn: only then does it say what is refused in it.)
   }
   draw();
   return h('details', { class: 'sec-more', open: form.mttMode === 'typed' }, h('summary', null, 'MTT stacks', h('span', { class: 'small faint' }, form.mttMode === 'typed' ? ' typed' : ' from the average')), box);

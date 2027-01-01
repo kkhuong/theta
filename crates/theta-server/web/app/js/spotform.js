@@ -23,7 +23,8 @@ import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, anteModeOf, change
 import { seatLabels } from './positions.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
-import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named, startOver } from './ui.js';
+import { h, clear, fmt, field, listField, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
+import { argumentsOf, startOver } from './refusals.js';
 import { popupMenu } from './menu.js';
 import { listText, prizesIn } from './typed.js';
 import { settings } from './settings.js';
@@ -143,6 +144,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return h('div', { class: 'sec' }, advanced.el);
   };
   const formBody = h('div', { class: 'pane-body' });
+  /** Where the form is drawn: here, and as the tournament set-up (simstourney.js), one of them at a time. */
+  const places = [formBody];
   const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); startOver(formBody); drawForm(); }, { label: 'Game' });
 
   function drawForm(extra) {
@@ -317,7 +320,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     if (f.fgsAuto === false) { el.textContent = `Depth ${f.fgsDepth}: ${f.fgsDepth} hand${f.fgsDepth === 1 ? '' : 's'} ahead.`; return el; }
     const mine = ++depthSeq;
     const enabled = settings.get('fgsRulesEnabled') !== false;
-    run('fgs_depth', { players: Math.max(2, Math.min(10, f.players)), ...(settings.get('fgsRules') ? { rules: settings.get('fgsRules') } : {}), enabled, depth: Math.max(1, Number(settings.get('fgsDepth')) || 1) })
+    const depth = async () => run('fgs_depth', { players: Math.max(2, Math.min(10, f.players)), ...(settings.get('fgsRules') ? { rules: settings.get('fgsRules') } : {}), enabled, depth: Math.max(1, Number(settings.get('fgsDepth')) || 1) });
+    depth()
       .then((d) => { if (mine === depthSeq) el.textContent = `Auto depth: ${d.depth} hand${d.depth === 1 ? '' : 's'} ahead for ${f.players} players (${enabled ? d.rules.map((r) => r.text).join('; ') : 'rules off'}; Settings, FGS).`; })
       .catch((e) => { if (mine === depthSeq) el.textContent = e.message; });
     return el;
@@ -504,7 +508,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
           h('button', { type: 'button', class: 'btn ghost sm', style: { alignSelf: 'flex-start' }, onclick: () => { Object.assign(f, { straddle: 'off', splash: 0, movingButton: false, chipBB: '' }); saveForms(); drawForm(); } }, 'Reset these'))),
       sec(['Payouts', helpLink(MODEL_TOPIC[f.model], 'this payout model')], model, ...modelFields, bubble.text && !typed && !milestone ? h('p', { class: 'small muted' }, bubble.text) : null,
         f.model !== 'chip' && !noBounty ? between(h('span', { class: 'fld-l' }, 'Bounties ', f.bountyMode !== 'none' ? helpLink(f.bountyMode === 'mystery' ? 'mystery' : 'pko', 'bounties') : null), bountySel) : null, ...(noBounty ? [] : bountyFields),
-        (f.model === 'icm' || (f.model === 'satellite' && !tableOnly(f))) ? mttSection({ form: f, onChange: saveForms, redraw: () => drawForm() }) : null),
+        (f.model === 'icm' || (f.model === 'satellite' && !tableOnly(f))) ? mttSection({ form: f, at: formBody, onChange: saveForms, redraw: () => drawForm() }) : null),
       sec(['Tree', helpLink('montecarlo', 'full trees')], tree, ...treeFields, engineSection(f),
         f.engine === 'full' ? bettingSection({ bet: f.bet, mc: () => mc, players: () => f.players, onChange: saveForms, hand: () => fullArgs('tournament'), quick: `open ${f.openSize} bb, 3-bet ${f.threeBet}x` }) : null),
       advancedOf(f, contextOfForm, { unit: 'bb', chips: CHIPS }));
@@ -568,7 +572,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   // ---------- the spot ----------
 
   /** The whole nash arguments of a form, engine included (for the Preview and the memory line). */
-  async function fullArgs(which = kind) {
+  const fullArgs = (which = kind) => argumentsOf(places, () => fullArgsOf(which));
+  async function fullArgsOf(which) {
     if (which === 'cash') {
       caps ??= await capSettings().catch(() => ({}));
       const args = await cashArgsOf(cForm, caps || {});
@@ -578,12 +583,10 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     return sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : { ...sp.args, engine: 'enumerated' };
   }
 
-  async function memoryArgs() {
-    if (kind === 'quick') return { ...(await quickSpot(qForm)).args, engine: 'enumerated' };
-    return fullArgs(kind);
-  }
+  const memoryArgs = async () => (kind === 'quick' ? { ...(await argumentsOf(places, () => quickSpot(qForm))).args, engine: 'enumerated' } : fullArgs(kind));
 
-  async function spot() {
+  const spot = async () => argumentsOf(places, spotNow);
+  async function spotNow() {
     let s;
     if (kind === 'cash') {
       caps ??= await capSettings().catch(() => ({}));
@@ -644,6 +647,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e, 'error')); },
     // The redesign's tournament setup (simstourney.js) edits the quick form too.
     save: () => saveForms(),
+    places, alsoIn: (el) => { places.push(el); },
     setKind: (k) => { kind = k; kindSeg.setValue(k); saveForms(); drawForm(); },
     quickToFull: (nash, name) => { openSpot('tournament', { nash, name }).catch((e) => toast(e, 'error')); },
   };

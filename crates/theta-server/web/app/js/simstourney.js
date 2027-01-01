@@ -13,8 +13,9 @@
 //     memory line; moved into this page's bar while it shows); setKind(k): the Tournament or Cash form
 
 import { run } from './api.js';
-import { h, checked, clear, fmt, named, segmented, button, toast, kv, problemEl } from './ui.js';
-import { asProblem } from './problem.js';
+import { h, clear, fmt, named, segmented, button, toast, kv, problemEl } from './ui.js';
+import { argumentsOf, checked } from './refusals.js';
+import { whyNotReadBy } from './problem.js';
 import { quickParts } from './tourneyform.js';
 import { seatLabels } from './positions.js';
 import { preflopAdvanced } from './preflopadvanced.js';
@@ -36,6 +37,7 @@ const bbText = (x) => `${Math.round(x * 10) / 10}bb`;
 
 export function tournamentSetup({ form, solveBar, setKind }) {
   const el = h('div', { class: 'ts-page' });
+  form.alsoIn(el);
   let icmSeq = 0;
   let icmTimer = null;
   let parts = null;
@@ -79,7 +81,8 @@ export function tournamentSetup({ form, solveBar, setKind }) {
 
     // ---------- this table ----------
     // (100/200(?) is how the field says that nobody chose the ante: the buttons beside it do.)
-    const wrong = (t) => { if (/\(\?\)\s*$/.test(t)) return null; try { parseBlinds(t); return null; } catch (e) { return asProblem(e).message; } };
+    const whyNoBlinds = whyNotReadBy(parseBlinds);
+    const wrong = (t) => (/\(\?\)\s*$/.test(t) ? null : whyNoBlinds(t));
     const blinds = checked(h('input', { type: 'text', class: 'ts-blinds', value: blindsText({ sb: f.sb, bb: f.bb, ante: f.ante, anteKind: f.anteKind }), spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Blinds' }), wrong);
     live.anteNote = h('p', { class: 'ts-note' }, p.anteNoteOf());
     const blindsErr = h('small', { class: 'ts-err', role: 'alert' });
@@ -234,7 +237,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
     const head = h('div', { class: 'ts-ch' }, h('h2', null, 'ICM equity'), h('span', { class: 'ts-live' }, 'Live'));
     let all;
     try {
-      const table = tableChips(f);
+      const table = argumentsOf(box, () => tableChips(f));
       if (table.some((x) => !(x > 0))) throw new Error('Every seat needs a stack.');
       if (left === f.players) all = table;
       else if (f.fieldMode === 'list') { const o = fieldChips(f); if (o.length !== left - f.players) throw new Error(`The field's list has ${o.length} stacks; ${left - f.players} are at other tables.`); all = [...table, ...o]; }

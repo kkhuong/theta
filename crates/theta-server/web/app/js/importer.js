@@ -9,6 +9,7 @@
 
 import { run, fs, splitPath } from './api.js';
 import { h, clear, fmt, field, listField, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
+import { blindsOf, payerOf } from './typed.js';
 import { POSITIONS, seatLabels } from './positions.js';
 import { CLASS_INDEX } from './range.js';
 import { decorate } from './actions.js';
@@ -27,7 +28,11 @@ export const SUPPORTED = 'PokerStars, Full Tilt, PartyPoker, iPoker, Ongame, Cak
 const heroOf = (x) => (x.hero != null ? x.players?.[x.hero] : null);
 const positionOf = (x) => (x.hero != null ? seatLabels(x.players.length)[x.hero] ?? '' : '');
 const plain = (v, d = 2) => (v == null ? '' : Number.isInteger(v) ? String(v) : fmt.num(v, d));
-const levelOf = (x) => `${plain(x.small_blind)}/${plain(x.big_blind)}${x.ante ? `/${plain(x.ante)}` : ''}`;
+const blindsIn = (x) => {
+  const blinds = { sb: x.small_blind ?? 0, bb: x.big_blind ?? 0, ante: x.ante ?? 0, payer: payerOf(x.nash?.ante_type) };
+  // (Where the hand does not say who posts the ante, neither does this.)
+  return blinds.ante > 0 && !x.nash?.ante_type ? `${blindsOf({ ...blinds, ante: 0 }, plain)} ante ${plain(x.ante)}` : blindsOf(blinds, plain);
+};
 const inBb = (chips, x) => (chips != null && x.big_blind > 0 ? chips / x.big_blind : null);
 const buyinText = (t) => (t && (t.buy_in || t.fee) ? `${plain(t.buy_in ?? 0)}+${plain(t.fee ?? 0)}` : '');
 const diffText = (p) => (p == null ? '' : `${fmt.signed(p, 2)}%`);
@@ -324,7 +329,7 @@ export function importPage() {
         h('td', null, hero?.cards ? cardsText(hero.cards) : x.hero_hand || ''),
         h('td', null, actionOf(x)), h('td', null, positionOf(x)),
         h('td', { class: 'num' }, fmt.num(inBb(x.effective_stack, x), 1)),
-        h('td', { class: 'num' }, String(x.players.length)), h('td', { class: 'num' }, levelOf(x)),
+        h('td', { class: 'num' }, String(x.players.length)), h('td', { class: 'num' }, blindsIn(x)),
         h('td', { class: 'small' }, x.tournament?.id || ''));
       tr.addEventListener('click', () => { sel = x.n; drawHands(); drawDetail(); });
       tr.addEventListener('dblclick', () => openHand(x));
@@ -365,7 +370,7 @@ export function importPage() {
     clear(sideBody,
       h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, `Hand ${x.id ?? x.name ?? ''}`),
-        h('p', { class: 'small muted' }, `${x.site || ''}, ${x.date || 'no date'}, level ${levelOf(x)}, ${x.players.length} players${x.board?.length ? `, board ${x.board.join(' ')}` : ''}.`),
+        h('p', { class: 'small muted' }, `${x.site || ''}, ${x.date || 'no date'}, level ${blindsIn(x)}, ${x.players.length} players${x.board?.length ? `, board ${x.board.join(' ')}` : ''}.`),
         h('div', { class: 'row' }, button('Open in Preflop', () => openHand(x), { kind: 'sm primary' }), button('Show history', () => showHistory(x), { kind: 'sm', disabled: !x.text }))),
       // The Nash grid and the verdict come first, the players after: the grid shows whole without a scroll.
       grid, facts,

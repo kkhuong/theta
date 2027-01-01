@@ -30,6 +30,7 @@ import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
 import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv, clearProblem, showProblem, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { setStatus, setCrumbs } from './main.js';
 import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
@@ -943,7 +944,7 @@ export function preflopPage() {
     const before = replies(p);
     const its = iterations ?? (mc() ? Number(store.get('preflop.mcResample', SOLVER.deals)) : SOLVER.iterations);
     try {
-      await solver.applySteps(steps, { iterations: its });
+      await argumentsOf(form.places, () => solver.applySteps(steps, { iterations: its }));
     } catch (e) {
       toast(e, 'error');
       lockBefore = null;

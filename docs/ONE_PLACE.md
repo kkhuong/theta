@@ -10,7 +10,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Amounts and numbers
 - an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
-- reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)", "100/200 (25)"), written: `blindsOf`, `readLobby` (a pasted payout table); what is not read marks its field: `js/ui.js: checked, num`; it stays through redraws, and no button starts work beside it: `clear, replace, startOver, readable` there
+- reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)", "100/200 (25)"), `readLobby` (a pasted payout table); what is not read marks its field, stays there through redraws, and nothing is asked or solved beside it: `js/refusals.js` (from a form to the server: `argumentsOf` alone)
+- what is said of a text that is no number, with how to write it (command line, API): `theta-runtime/src/number_text.rs: no_number`
 - typed bet sizes, app: `js/typed.js: sizeParts, sizeIn, sizesIn` ("33", "75%", "b50"); stacks at the other tables (a 0 is out): `js/typed.js: othersIn`; to the millionth: `js/typed.js: exact`
 - bb or chips in the app's forms: `js/amounts.js: chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
 - writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`
@@ -37,7 +38,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - names and order of the positions: `theta-cards/src/positions.rs: Position, names, our_names, seat_names, hrc_names`; those a person reads, by the mode: `theta-preflop/src/named.rs: shown_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
 - who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
-- blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
+- writing blinds: `theta-play/src/session.rs: blinds_text`; app: `js/typed.js: blindsOf` (tourney.js, playmodel.js and usedmodel.js give it their forms); both against `crates/theta-server/tests/data/blinds.json`
 - colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`
 - what an action of an answer is: `theta-study/src/spots/action.rs: Action, Taken, Node`; in the words of a report ("bets b75"): `theta-study/src/report_summary.rs: short_key, verb`; on the Sims screen: `js/simsmodel.js: postflopLabel, postflopShort`
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`

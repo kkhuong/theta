@@ -12,6 +12,7 @@
 
 import { run } from './api.js';
 import { h, clear, fmt, field, listField, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
 import { listIn, othersIn, prizesIn } from './typed.js';
@@ -141,7 +142,7 @@ export function bubbleTool() {
   async function calculate() {
     errEl.hidden = true;
     let a;
-    try { a = args(); } catch (e) { showProblem(errEl, e); return; }
+    try { a = argumentsOf(errEl, args); } catch (e) { showProblem(errEl, e); return; }
     calcBtn.disabled = true;
     clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
     try { resultView(a, await compute(a), out); } catch (e) { clear(out); showProblem(errEl, e); } finally { calcBtn.disabled = false; }
