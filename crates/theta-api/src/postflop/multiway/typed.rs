@@ -4,6 +4,7 @@
 
 use theta_runtime::error::Error;
 use super::*;
+use theta_postflop::support;
 use theta_study::spots::blinds::Blinds;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap as Map;
@@ -80,7 +81,7 @@ pub struct Call {
     #[serde(default)]
     pub check_every: Option<u32>,
     #[serde(default)]
-    pub algorithm: Option<Algorithm>,
+    pub algorithm: Option<CfrVariant>,
     #[serde(default)]
     pub low_memory: Option<bool>,
     #[serde(default)]
@@ -238,7 +239,9 @@ impl Call {
         if args.get("runout_bets").is_some() {
             return Err("runout_bets: sizes by the turn or river card are for two players; with three and more give bets".into());
         }
-        theta_runtime::words::arguments(args)
+        let call: Call = theta_runtime::words::arguments(args)?;
+        call.algorithm.map(|rule| support::named(support::Solver::ManyCpu, rule)).transpose().map_err(|e| e.context("algorithm"))?;
+        Ok(call)
     }
 
     pub fn names(&self) -> Vec<String> {

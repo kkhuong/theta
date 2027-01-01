@@ -8,7 +8,8 @@ use theta_postflop::convergence::GuardConfig;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::run::{run, Plan};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::{Caps, Lock, Node, TreeConfig};
 use theta_postflop::tree::StreetSizes;
 use theta_postflop::range::Range;
@@ -128,7 +129,7 @@ fn a_later_run_draws_new_numbers() {
     let mut g = game();
     let hands = g.ctx.hands.clone();
     even(&mut g.root, &hands);
-    g.algorithm = Algorithm::Mccfr;
+    g.algorithm = CfrVariant::Mccfr;
     let plan = |iterations| Plan {
         iterations,
         every: 1,

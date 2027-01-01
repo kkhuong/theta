@@ -500,7 +500,7 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
                     pos = pos.replay(action)?;
                 }
                 let state = &pos.state;
-                if end.players.iter().any(|&p| state.stacks[p] == 0) {
+                if end.players.iter().any(|&p| state.is_all_in(p)) {
                     continue;
                 }
                 let frequency: f64 =

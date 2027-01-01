@@ -1058,11 +1058,14 @@ Seats are numbered in action order, the big blind last. Globals: `FOLD`, `CHECK`
 | `IPotState` | | `IPlayerAction` | |
 |---|---|---|---|
 | `getChipsActive(seat)` | bet on this street | `getPlayer()` | seat |
-| `getChipsRemaining(seat)` | stack left | `getStreet()` | 0 to 3 |
+| `getChipsRemaining(seat)` | stack left; after an all-in the part nobody can call | `getStreet()` | 0 to 3 |
 | `getChipsDead(seat)` | in the pot from antes, earlier streets, or before folding | `getAmount()` | chips added by a call; total bet of a raise |
-| `getChipsTotalPot()` | everything in the middle | `getActionType()` | `FOLD`, `CHECK`, `CALL` or `RAISE` |
+| `getChipsTotalPot()` | everything in the middle, without what nobody can call of an all-in | `getActionType()` | `FOLD`, `CHECK`, `CALL` or `RAISE` |
 | `hasPlayerFolded(seat)`, `isPlayerAllIn(seat)` | | | |
-| `countPlayersFolded()`, `countPlayersLive()`, `countPlayersAllIn()`, `getStreet()` | live: not folded, chips left | | |
+| `countPlayersFolded()`, `countPlayersLive()`, `countPlayersAllIn()`, `getStreet()` | live: neither folded nor all-in | | |
+
+**An all-in** has the amount that can be called, in `sizingAllIn()`, `getAmount()` and the tree: with 1,100 against 900 it is 900. The player is all-in
+(`isPlayerAllIn`), though he keeps 200. HRC gives the whole stack (`hrc-differences.md`, "All-ins for more than anybody can call").
 
 **Sandbox.** The engine is QuickJS (the `rquickjs` crate; C compiled with the crate, about 1 MB
 in the binary, ES2023). A script has the language's own library and the globals above, and

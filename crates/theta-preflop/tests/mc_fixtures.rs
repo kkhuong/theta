@@ -6,7 +6,7 @@ mod common;
 #[path = "common/abstraction_dump.rs"]
 mod abstraction_dump;
 
-use common::{check_rules, close, fixture, floats, hand_for, ints, tree_rules};
+use common::{check_rules, close, fixture, floats, hand_for, ints, is_named, tree_rules};
 use theta_preflop::abstraction::Registry;
 use theta_preflop::betting::{format_path, Position};
 use theta_preflop::cards::Board;
@@ -225,14 +225,16 @@ fn check(name: &str) {
     assert_eq!(solver.nodes.len(), nodes.len(), "{name}: node count");
     for (node, want) in solver.nodes.iter().zip(nodes) {
         let path = node.path_string();
-        assert_eq!(path, want["path"].as_str().unwrap(), "{name}: path");
+        is_named(&solver.setup, &[], &node.path, want["path"].as_str().unwrap(), &format!("{name}: path"));
         match &node.kind {
             NodeKind::Decision(d) => {
                 assert_eq!(want["type"], "decision", "{name} {path}");
                 assert_eq!(d.actor as i64, want["player"].as_i64().unwrap(), "{name} {path}: actor");
-                let actions: Vec<String> = d.children.iter().map(|&c| format_path(&solver.nodes[c].edge)).collect();
-                let wanted: Vec<&str> = want["actions"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-                assert_eq!(actions, wanted, "{name} {path}: actions");
+                let wanted = want["actions"].as_array().unwrap();
+                assert_eq!(d.children.len(), wanted.len(), "{name} {path}: actions");
+                for (&child, action) in d.children.iter().zip(wanted) {
+                    is_named(&solver.setup, &node.path, &solver.nodes[child].edge, action.as_str().unwrap(), &format!("{name} {path}: actions"));
+                }
                 assert_eq!(d.visits() as f64, want["visits"].as_f64().unwrap(), "{name} {path}: visits");
                 if let Some(want) = want["checksum"].as_f64() {
                     let mut checksum = 0.0;
@@ -382,15 +384,17 @@ fn compare_subtree_nodes(name: &str, solver: &McSolver, expected: &Value) {
     assert_eq!(solver.nodes.len(), nodes.len(), "{name}: node count");
     for (node, want) in solver.nodes.iter().zip(nodes) {
         let path = node.path_string();
-        assert_eq!(path, want["path"].as_str().unwrap(), "{name}: path");
+        is_named(&solver.setup, &[], &node.path, want["path"].as_str().unwrap(), &format!("{name}: path"));
         match &node.kind {
             NodeKind::Decision(d) => {
                 assert_eq!(want["type"], "decision", "{name} {path}");
                 assert_eq!(d.actor as i64, want["player"].as_i64().unwrap(), "{name} {path}: actor");
                 assert_eq!(d.street as i64, want["street"].as_i64().unwrap(), "{name} {path}: street");
-                let actions: Vec<String> = d.children.iter().map(|&c| format_path(&solver.nodes[c].edge)).collect();
-                let wanted: Vec<&str> = want["actions"].as_array().unwrap().iter().map(|a| a.as_str().unwrap()).collect();
-                assert_eq!(actions, wanted, "{name} {path}: actions");
+                let wanted = want["actions"].as_array().unwrap();
+                assert_eq!(d.children.len(), wanted.len(), "{name} {path}: actions");
+                for (&child, action) in d.children.iter().zip(wanted) {
+                    is_named(&solver.setup, &node.path, &solver.nodes[child].edge, action.as_str().unwrap(), &format!("{name} {path}: actions"));
+                }
                 assert_eq!(i64::from(d.store_kind()), want["store"].as_i64().unwrap(), "{name} {path}: store type");
                 assert_eq!(d.buckets() as i64, want["buckets"].as_i64().unwrap(), "{name} {path}: buckets");
                 let values = d.values();

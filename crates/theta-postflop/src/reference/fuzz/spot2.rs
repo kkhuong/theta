@@ -444,7 +444,7 @@ impl Spec2 {
                 CfrVariant::DcfrPlus,
             ])
         } else {
-            *r.pick(&CfrVariant::ALL)
+            *r.pick(&crate::support::variants(crate::support::Solver::Cpu).collect::<Vec<_>>())
         };
         let iterations = match len {
             5 => *r.pick(&[3, 20, 60, 200]),

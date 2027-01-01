@@ -45,7 +45,8 @@ pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
     if viewer.is_legacy() || viewer.is_empty() {
         return Err("lazy: the file has the older index (index.dat); load it without lazy".into());
     }
-    Ok(Lazy { viewer, full: BTreeMap::new(), bare: BTreeMap::new(), paths: BTreeMap::new() })
+    let (setup, _) = theta_hrc::settings::hand_of(&viewer.settings)?;
+    Ok(Lazy { viewer, setup, full: BTreeMap::new(), bare: BTreeMap::new(), paths: BTreeMap::new() })
 }
 
 /// The file and the nodes read from it so far.
@@ -57,6 +58,7 @@ pub(super) struct Lazy {
     bare: BTreeMap<usize, SavedNode>,
     /// All actions from the start of the hand, per node read.
     paths: BTreeMap<usize, Vec<theta_preflop::betting::Action>>,
+    setup: theta_preflop::betting::HandSetup,
 }
 
 impl Lazy {
@@ -109,25 +111,17 @@ impl Lazy {
 
     /// The decision at a path and the nodes on the way to it, as `selection` finds it.
     fn walk(&mut self, wanted: &str) -> Result<Option<Vec<usize>>, String> {
-        let plain = |path: &str| strip(path).replace(' ', "");
-        let wanted = plain(wanted);
-        let mut way = vec![0];
-        let mut at = 0;
+        let wanted = theta_preflop::betting::Named::new(wanted);
+        self.bare(0)?;
+        let Some(mut at) = wanted.next(&self.setup, std::iter::once((0, &self.paths[&0][..]))) else { return Ok(None) };
+        let mut way = vec![at];
         loop {
-            if plain(&self.label(at)) == wanted {
+            if wanted.is_as_long_as(&self.paths[&at]) {
                 return Ok(self.children(at)?.map(|_| way));
             }
             let Some(children) = self.children(at)? else { return Ok(None) };
-            let mut next = None;
-            for child in children {
-                self.bare(child)?;
-                let path = plain(&self.label(child));
-                if path == wanted || wanted.starts_with(&format!("{path},")) {
-                    next = Some(child);
-                    break;
-                }
-            }
-            let Some(next) = next else { return Ok(None) };
+            // (`children` has read their places.)
+            let Some(next) = wanted.next(&self.setup, children.iter().map(|&child| (child, &self.paths[&child][..]))) else { return Ok(None) };
             way.push(next);
             at = next;
         }

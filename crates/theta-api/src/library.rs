@@ -2,6 +2,8 @@
 //! the saved ranges library, and the export of a range of a solved hand.
 
 use crate::Output;
+use crate::nash::Selector;
+use theta_preflop::betting::{format_path, Action, HandSetup};
 use theta_preflop::cards::Board;
 use theta_preflop::hands;
 use theta_preflop::nash::{EquityModel, NodeKind, Solver};
@@ -395,15 +397,12 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
 
 /// Runs the nash operation's `export` on its solved hand.
 pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
-    let wanted = a.node.trim();
-    let found = solver.nodes.iter().enumerate().find(|(_, n)| {
-        matches!(n.kind, NodeKind::Decision(_)) && (wanted.is_empty() || n.path_string().trim() == wanted)
-    });
-    let (index, node) = found.ok_or_else(|| format!("export.node: no decision with the path \"{wanted}\""))?;
+    let index = crate::nash::decision_named(solver, &a.node).map_err(|e| format!("export.node: {e}"))?;
+    let node = &solver.nodes[index];
     let NodeKind::Decision(d) = &node.kind else { unreachable!() };
     let unit = unit_of(solver, &a.display)?;
     let label = |action: usize| {
-        let edge = theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge);
+        let edge = format_path(&solver.nodes[d.children[action]].edge);
         format!("{} {}", node.path_string(), edge).trim().to_string()
     };
     let content = match a.format.as_str() {
@@ -473,7 +472,8 @@ pub(crate) fn export_unit(
 pub(crate) struct RangeNodes<'a> {
     pub tree: &'a dyn theta_library::export::RangeTree,
     /// The decisions in the order their numbers count them: node and path as the result lists it.
-    pub decisions: Vec<(usize, String)>,
+    pub decisions: Vec<(usize, &'a [Action])>,
+    pub setup: &'a HandSetup,
     /// The text of an action of a decision.
     pub edge: Box<dyn Fn(usize, usize) -> String + 'a>,
     pub unit: Unit,
@@ -494,11 +494,12 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
         tree: solver,
         decisions: (0..solver.nodes.len())
             .filter(|&i| solver.nodes[i].decision().is_some())
-            .map(|i| (i, solver.nodes[i].path_string()))
+            .map(|i| (i, &solver.nodes[i].path[..]))
             .collect(),
+        setup: &solver.setup,
         edge: Box::new(|node, action| {
             let d = solver.nodes[node].decision().expect("a decision");
-            theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge)
+            format_path(&solver.nodes[d.children[action]].edge)
         }),
         unit: mc_unit_of(solver, &a.display)?,
         own: solver.subtree().map(|s| s.boards.clone()),
@@ -509,13 +510,9 @@ pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings:
 /// The range export of a decision of `source`; see [`export_mc`].
 pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
     use theta_library::export::ComboRange;
-    let wanted = a.node.trim();
-    let decisions = &source.decisions;
-    let by_number = wanted.parse::<usize>().ok().and_then(|i| decisions.get(i));
-    let (index, path) = by_number
-        .or_else(|| decisions.iter().find(|(_, path)| wanted.is_empty() || path.trim() == wanted))
-        .ok_or_else(|| format!("export.node: no decision with the path \"{wanted}\""))?;
-    let index = *index;
+    let decisions = source.decisions.iter().map(|&(index, path)| ((index, path), path));
+    let (index, path) = crate::nash::decision_of(&Selector::typed(&a.node), source.setup, decisions).map_err(|e| format!("export.node: {e}"))?;
+    let path = format_path(path);
     let solver = source.tree;
     let d = solver
         .stored(index)

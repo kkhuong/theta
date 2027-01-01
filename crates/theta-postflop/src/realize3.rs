@@ -8,16 +8,17 @@ use theta_runtime::error::Error;
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
 use crate::multiway::inputs::{plain, Spot};
-use crate::multiway::solver::{Algorithm, Build, Game};
+use crate::method::CfrVariant;
+use crate::multiway::solver::{Build, Game};
 use crate::multiway::tree::{TreeConfig, UNIT};
 use crate::realize::FlopBets;
 use crate::run::{self, Grid, Limits};
 use crate::settle::{Settle, SettleConfig};
-use crate::support::{untested, Ask, Method, Rows};
+use crate::support::{untested_for_many, Ask, Rows};
 use std::sync::Arc;
 
-/// These solves, for the suit reduction (`support::untested`).
-const ASK: Ask = Ask { players: 3, rows: Rows::Sixteen, method: Method::Many(Algorithm::Dcfr), ..Ask::PLAIN };
+/// These solves, for the suit reduction (`support::untested_for_many`).
+const ASK: Ask = Ask { players: 3, rows: Rows::Sixteen, method: CfrVariant::Dcfr, ..Ask::PLAIN };
 
 /// Chip EV of a hand's end: every seat's final stack, in big blinds (the pot and stacks of a request).
 struct Chips;
@@ -54,7 +55,7 @@ fn units(x: f64) -> i64 {
 fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option<&FlopBets>) -> TreeConfig {
     let street = bets.map_or_else(Default::default, crate::realize::street_sizes);
     let stacks = behind.iter().map(|&s| units(s)).collect();
-    let mut tree = plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [untested(&ASK).is_none(); 6]);
+    let mut tree = plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [untested_for_many(&ASK).is_none(); 6]);
     tree.caps.min_bet = bets.and_then(|b| b.min_bet).map(units);
     tree
 }
@@ -144,7 +145,7 @@ pub fn estimate3(board: &str, pot: f64, behind: [f64; 3], bets: &FlopBets, range
     let mut cfg = config(&cards, pot, behind, Some(bets));
     cfg.iso_swaps = crate::multiway::solver::range_swaps(&cfg, &ranges);
     let e = crate::multiway::solver::estimate(&cfg, &ranges, &payoff(pot, behind)?, &Build::without_bunching(Kind::Fast, max_memory, Some(true)))?;
-    Ok((e.needed_bytes(), e.cpu_seconds_per_iteration))
+    Ok((e.needed_bytes, e.cpu_seconds_per_iteration))
 }
 
 #[cfg(test)]

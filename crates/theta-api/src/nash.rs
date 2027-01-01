@@ -50,6 +50,7 @@ pub use args::*;
 pub use load::*;
 pub(crate) use montecarlo::*;
 use schemas::*;
+pub(crate) use selection::decision_of;
 
 fn strip(path: &str) -> &str {
     path.trim().trim_start_matches('[').trim_end_matches(']').trim()
@@ -59,28 +60,8 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     if lock.board.is_some() || lock.buckets.is_some() {
         return Err("board and buckets of a lock are for the monte_carlo engine".into());
     }
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let node = match &lock.node {
-        Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            *decisions
-                .iter()
-                .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
-        }
-    };
-    let children = &solver.nodes[node].decision().unwrap().children;
-    let action = match &lock.action {
-        Selector::Index(i) => *i,
-        Selector::Label(label) => {
-            let wanted = strip(label).replace(' ', "");
-            children
-                .iter()
-                .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
-        }
-    };
+    let node = selection::decision(solver, &lock.node)?;
+    let action = selection::action(solver, node, &lock.action)?;
     let range = theta_preflop::range::parse_whole(&lock.range).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
