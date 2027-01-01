@@ -4,7 +4,8 @@
 //! last iterate) an iteration limit that arrives while the largest gain spikes is extended (`crate::convergence`).
 
 use theta_runtime::error::Error;
-use super::solver::{Algorithm, Game};
+use super::solver::Game;
+use crate::method::CfrVariant;
 use crate::convergence::{GuardConfig, GuardReport};
 use crate::run::{self, Grid, Limits, Now, Solve, Why};
 use crate::settle::{Settle, SettleConfig};
@@ -117,7 +118,7 @@ impl Solve for Cpu<'_> {
     }
     fn iterate(&mut self, n: u64, _: bool) -> Result<(), Error> {
         for _ in 0..n {
-            if self.g.algorithm == Algorithm::Mccfr {
+            if self.g.algorithm == CfrVariant::Mccfr {
                 // One "iteration" = `mccfr_samples` sampled deals per player.
                 let done = self.g.iterations;
                 let drawn = self.g.mccfr(self.plan.mccfr_samples, &mut self.rng);

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use theta_postflop::method::{Algorithm, SolvedBy};
 use theta_runtime::choice::{self, Asked};
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
-use theta_postflop::support::{refusal, Ask, Method, Solver};
+use theta_postflop::support::{refusal, Ask, Solver};
 
 /// What `cfr_variant` auto runs in a solve with averages.
 fn automatic(board: &str, pot: f64, stack: f64) -> CfrVariant {
@@ -59,7 +59,7 @@ pub(super) fn kernel_options(a: &SolveArgs, compact: bool) -> Result<KernelOptio
     if variant == CfrVariant::IregPrmPlus {
         return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
     }
-    if let Some(why) = refusal(&Ask { sums: !low, method: Method::Two(variant), ..Ask::PLAIN }, Solver::Cpu) {
+    if let Some(why) = refusal(&Ask { sums: !low, method: variant, ..Ask::PLAIN }, Solver::Cpu) {
         return Err(why.text);
     }
     Ok(KernelOptions {

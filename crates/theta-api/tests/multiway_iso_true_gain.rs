@@ -199,7 +199,7 @@ fn suits_that_differ_are_not_tied() {
 /// The predictive variants play from the regrets plus a prediction that is not stored tied: what they play is.
 #[test]
 fn predictive_variants_play_suit_twins_alike() {
-    use theta_postflop::multiway::solver::Algorithm;
+    use theta_postflop::method::CfrVariant;
     use theta_postflop::multiway::tree::Node;
     fn apart(g: &Game, n: &Node, seen: &mut (usize, usize)) {
         match n {
@@ -221,7 +221,7 @@ fn predictive_variants_play_suit_twins_alike() {
     }
     for algorithm in ["pcfr+", "sapcfr+", "apcfr+", "apdcfr+"] {
         let mut g = game(&small_spot(TWO_PAIRS, DEEP, icm()), true, false, false);
-        g.algorithm = Algorithm::parse(algorithm).unwrap();
+        g.algorithm = CfrVariant::parse(algorithm).unwrap();
         (0..8).for_each(|_| g.iterate());
         let mut seen = (0, 0);
         apart(&g, &g.root, &mut seen);

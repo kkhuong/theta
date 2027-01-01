@@ -530,7 +530,7 @@ fn a_last_iterate_above_its_target_says_so() {
     }
 }
 
-/// A mix nobody has solved in a test on a tree with matching suits solved once (`theta_postflop::support::untested`; there is none, so one is made up)
+/// A mix nobody has solved in a test on a tree with matching suits solved once (`theta_postflop::support::untested_for_two`; there is none, so one is made up)
 /// says so in the answer and when its file is opened; on a board without matching suits, and with every real mix, nothing is said.
 #[test]
 fn an_untested_mix_on_matching_suits_says_so() {

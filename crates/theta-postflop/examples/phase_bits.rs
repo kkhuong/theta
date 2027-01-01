@@ -19,7 +19,6 @@ use theta_postflop::cards::combo_index;
 use theta_postflop::kernel::{CfrVariant, KernelOptions, Pruning};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::Algorithm;
 use theta_postflop::multiway::{save as msave, tree as mt, Game as Game3};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -266,7 +265,8 @@ fn two(r: &mut Rng) -> (String, u64) {
     let variant = if r.chance(0.35) {
         CfrVariant::Dcfr
     } else {
-        CfrVariant::ALL[r.below(CfrVariant::ALL.len())]
+        let all: Vec<CfrVariant> = theta_postflop::support::variants(theta_postflop::support::Solver::Cpu).collect();
+        all[r.below(all.len())]
     };
     let prune = r.chance(0.2).then(|| Pruning {
         warmup: 2,
@@ -592,20 +592,20 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
             return (format!("{text}: {e}"), h.finish());
         }
     };
-    const ALGS: [Algorithm; 10] = [
-        Algorithm::Dcfr,
-        Algorithm::DcfrPf,
-        Algorithm::CfrPlus,
-        Algorithm::Linear,
-        Algorithm::Vanilla,
-        Algorithm::PcfrPlus,
-        Algorithm::DcfrPlus,
-        Algorithm::SapcfrPlus,
-        Algorithm::ApcfrPlus,
-        Algorithm::ApdcfrPlus,
+    const ALGS: [CfrVariant; 10] = [
+        CfrVariant::Dcfr,
+        CfrVariant::DcfrPf,
+        CfrVariant::CfrPlus,
+        CfrVariant::Linear,
+        CfrVariant::Vanilla,
+        CfrVariant::PcfrPlus,
+        CfrVariant::DcfrPlus,
+        CfrVariant::SapcfrPlus,
+        CfrVariant::ApcfrPlus,
+        CfrVariant::ApdcfrPlus,
     ];
     g.algorithm = if r.chance(0.4) {
-        Algorithm::Dcfr
+        CfrVariant::Dcfr
     } else {
         ALGS[r.below(10)]
     };

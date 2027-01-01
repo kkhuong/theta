@@ -15,7 +15,8 @@ use theta_postflop::bunching::Bunching;
 use theta_postflop::multiway::inputs::{Tree, NO_CAP};
 use theta_postflop::multiway::payoff::{Before, PayoffModel, RakeRule};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::{Algorithm, Build, Game};
+use theta_postflop::method::CfrVariant;
+use theta_postflop::multiway::solver::{Build, Game};
 use theta_postflop::multiway::tree::{EndKey, TreeConfig, MAX_PLAYERS};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
@@ -139,7 +140,7 @@ impl Inputs {
     }
 
     /// The game of the list, ready for its first iteration: what `postflop_solve_multiway` solves, for programs that solve many. `compress`: as `Game::new_with`.
-    pub fn game(&self, algorithm: Algorithm, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
+    pub fn game(&self, algorithm: CfrVariant, max_memory: usize, compress: Option<bool>) -> Result<Game, String> {
         let mut parsed = self.clone().build(true, true)?;
         let folded = self.folded()?;
         parsed.check_deals(folded.as_deref())?;
@@ -360,7 +361,7 @@ mod tests {
             assert_eq!(json!(list), file.meta["settings"]["inputs"], "{what}");
             let list = Inputs::parse(&serde_json::from_str(&json!(list).to_string()).unwrap()).unwrap();
             assert_eq!(json!(list.pot_worth().unwrap()), file.meta["settings"]["pot_worth"], "{what}");
-            let mut game = list.game(Algorithm::Dcfr, 2 << 30, Some(false)).unwrap();
+            let mut game = list.game(CfrVariant::Dcfr, 2 << 30, Some(false)).unwrap();
             assert_eq!(list.fingerprint(&game), file.meta["fingerprint"], "{what}");
             (0..20).for_each(|_| game.iterate());
             let ours = game.ev();

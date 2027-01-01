@@ -4,6 +4,7 @@
 
 use theta_runtime::error::Error;
 use super::*;
+use theta_postflop::support;
 use theta_study::spots::blinds::Blinds;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap as Map;
@@ -72,7 +73,7 @@ pub struct Call {
     #[serde(default)]
     pub check_every: Option<u32>,
     #[serde(default)]
-    pub algorithm: Option<Algorithm>,
+    pub algorithm: Option<CfrVariant>,
     #[serde(default)]
     pub low_memory: Option<bool>,
     #[serde(default)]
@@ -254,7 +255,9 @@ pub(super) fn no_model(name: &str) -> String {
 
 impl Call {
     pub fn read(args: &Value) -> Result<Call, Error> {
-        theta_runtime::words::arguments(args)
+        let call: Call = theta_runtime::words::arguments(args)?;
+        call.algorithm.map(|rule| support::named(support::Solver::ManyCpu, rule)).transpose().map_err(|e| e.context("algorithm"))?;
+        Ok(call)
     }
 
     pub fn equity(&self) -> Result<EquityArgs, String> {

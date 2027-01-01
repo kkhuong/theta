@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::bunching::{Bunching, BunchingMethod};
 use crate::cards::parse_board;
-use crate::kernel::{CfrVariant, KernelOptions, Pruning};
-use crate::multiway::{self, showdown::Kind, solver::Algorithm};
+use crate::kernel::{KernelOptions, Pruning};
+use crate::method::CfrVariant;
+use crate::multiway::{self, showdown::Kind};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::support::{note, refusal, refusal_about, untested, About, Ask, Method, Payoff, Rows, Solver};
+use crate::support::{note, refusal, refusal_about, untested_for_two, About, Ask, Payoff, Rows, Solver};
 use crate::tree::{build_compact, build_compact_with, build_without_sums, CompactLevers, StreetSizes, TreeConfig};
 use crate::Game;
 
@@ -17,7 +18,7 @@ const ROWS: [(Rows, bool); 6] = [(Rows::F32, true), (Rows::F32, false), (Rows::S
 const PAYOFFS: [Payoff; 3] = [Payoff::Chips, Payoff::Rake, Payoff::Tournament];
 const BUNCHING: [Option<BunchingMethod>; 4] = [None, Some(BunchingMethod::Marginal), Some(BunchingMethod::Exact), Some(BunchingMethod::Separable)];
 
-/// By name, those `untested` passes: a new one is tested once it is here (`every_variant_is_solved_here_or_said_to_be_untested`).
+/// By name, those `untested_for_two` passes: a new one is tested once it is here (`every_variant_is_solved_here_or_said_to_be_untested`).
 const VARIANTS: [CfrVariant; 13] = {
     use CfrVariant::*;
     [Dcfr, DcfrG3, DcfrG4, DcfrPf, Linear, DcfrPlus, PcfrPlus, PdcfrPlus, SapcfrPlus, ApcfrPlus, ApdcfrPlus, SapdcfrPlus, IroPrmPlus]
@@ -31,7 +32,7 @@ fn ask_at(i: [usize; 9]) -> Ask {
     Ask {
         rows,
         sums,
-        method: Method::Two(VARIANTS[i[1]]),
+        method: VARIANTS[i[1]],
         payoff: PAYOFFS[i[2]],
         bunching: BUNCHING[i[3]],
         locks: i[4] == 1,
@@ -89,7 +90,7 @@ fn folded(board: &str, method: BunchingMethod) -> Arc<Bunching> {
 /// The game of `ask` on `board`, before its first iteration; an error where the engine does not take a part of it. `k` picks among what the
 /// ask does not tell apart: a whole decision locked or some of its hands, which tournament model, whom the read is of.
 fn game(ask: &Ask, board: &str, k: usize) -> Result<Game, Error> {
-    let Method::Two(variant) = ask.method else { panic!("two players") };
+    let variant = ask.method;
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: 2500.0, cap: 1, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
@@ -172,15 +173,15 @@ fn the_list_says_what_the_two_player_solvers_say() {
 
 #[test]
 fn every_variant_is_solved_here_or_said_to_be_untested() {
-    for v in CfrVariant::ALL {
-        assert_eq!(untested(&Ask { method: Method::Two(v), ..Ask::PLAIN }).is_none(), VARIANTS.contains(&v), "{}", v.name());
+    for v in crate::support::variants(Solver::Cpu) {
+        assert_eq!(untested_for_two(&Ask { method: v, ..Ask::PLAIN }).is_none(), VARIANTS.contains(&v), "{}", v.name());
     }
 }
 
 /// The note is for a mix nobody has solved here on a tree with suits left out, and for no other: `ireg-prm+`, which nobody can ask for, stands for one.
 #[test]
 fn only_an_untested_mix_on_a_reduced_tree_is_noted() {
-    let ireg = Ask { method: Method::Two(CfrVariant::IregPrmPlus), sums: false, reduced: true, ..Ask::PLAIN };
+    let ireg = Ask { method: CfrVariant::IregPrmPlus, sums: false, reduced: true, ..Ask::PLAIN };
     assert!(note(&ireg).unwrap().contains("not been tested together with cfr_variant ireg-prm+"));
     assert_eq!(note(&Ask { reduced: false, ..ireg }), None);
     assert!(every().all(|i| note(&ask_at(i)).is_none()));
@@ -271,8 +272,7 @@ fn the_list_says_what_the_solvers_for_more_players_say() {
     use multiway::{inputs, payoff::PayoffModel, solver::build_without_sums, tree::StreetMenu, tree::UNIT};
     let ranges: Vec<Vec<f32>> = ["AA", "QJs", "99", "T9s"].iter().map(|r| Range::parse(r).unwrap().0.to_vec()).collect();
     let mut taken = [0; 2];
-    for (n, name, k) in (2..=4).flat_map(|n| <Algorithm as theta_runtime::choice::Choice>::names().into_iter().flat_map(move |a| (0..96).map(move |k| (n, a, k)))) {
-        let algorithm = Algorithm::parse(name).unwrap();
+    for (n, algorithm, k) in (2..=4).flat_map(|n| crate::support::variants(Solver::ManyCpu).flat_map(move |a| (0..96).map(move |k| (n, a, k)))) {
         let (packed, low, hold, folded, locked, kind) = (k & 1 > 0, k & 2 > 0, k & 4 > 0, k & 8 > 0, k & 16 > 0, [Kind::Fast, Kind::General, Kind::Brute][k / 32]);
         let stacks = vec![20 * UNIT; n];
         let menu = StreetMenu { allin: true, ..Default::default() };
@@ -295,7 +295,7 @@ fn the_list_says_what_the_solvers_for_more_players_say() {
             players: n,
             rows: if packed { Rows::Sixteen } else { Rows::F32 },
             sums: !low,
-            method: Method::Many(algorithm),
+            method: algorithm,
             hold,
             bunching: folded.then_some(BunchingMethod::Marginal),
             locks: locked,
@@ -307,7 +307,7 @@ fn the_list_says_what_the_solvers_for_more_players_say() {
         assert_eq!(gpu.is_some(), refusal(&ask, Solver::ManyGpu).is_some(), "{ask:?}: the plan {gpu:?}");
         let cpu = refusal(&ask, Solver::ManyCpu);
         match algorithm {
-            Algorithm::Mccfr => assert_eq!(g.mccfr(1, &mut 7).is_err(), cpu.is_some(), "{ask:?}: {cpu:?}"),
+            CfrVariant::Mccfr => assert_eq!(g.mccfr(1, &mut 7).is_err(), cpu.is_some(), "{ask:?}: {cpu:?}"),
             _ => assert_eq!(cpu, None, "{ask:?}"),
         }
         taken = [taken[0] + usize::from(gpu.is_none()), taken[1] + usize::from(cpu.is_none())];

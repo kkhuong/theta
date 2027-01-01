@@ -339,7 +339,7 @@ fn many_players_run() {
     let out = multiway::run::run(&mut g, &plan(None, 30, false), &mut |_| {}).unwrap();
     t.row(many_row("3+way/run/turn/f32/marginal", &g, &out));
     let mut g = many(RIVER, 3, false, false, false, false);
-    g.algorithm = multiway::solver::Algorithm::Mccfr;
+    g.algorithm = theta_postflop::method::CfrVariant::Mccfr;
     let out = multiway::run::run(&mut g, &plan(None, 40, false), &mut |_| {}).unwrap();
     t.row(many_row("3+way/run/river/f32/mccfr", &g, &out));
     t.done();

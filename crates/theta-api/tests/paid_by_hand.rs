@@ -6,7 +6,7 @@
 //! in. The engines' trees say only what the players do. A pot that is paid otherwise is printed in words.
 
 use serde_json::{json, Value};
-use theta_postflop::multiway::solver::Algorithm;
+use theta_postflop::method::CfrVariant;
 use theta_postflop::multiway::tree::{Act, Node as ManyNode};
 use theta_postflop::payoff::terminal_coefs;
 use theta_postflop::tree::{Action, Node};
@@ -387,7 +387,7 @@ fn many_players(d: &mut Dice, spot: &Spot) {
         v["rake"] = json!({"fraction": fraction, "cap": cap});
     }
     let list = theta_api::postflop::multiway::inputs::Inputs::of_call(&v).unwrap_or_else(|e| panic!("{e}: {v}"));
-    let game = list.game(Algorithm::Dcfr, 1 << 30, Some(false)).unwrap_or_else(|e| panic!("{e}: {v}"));
+    let game = list.game(CfrVariant::Dcfr, 1 << 30, Some(false)).unwrap_or_else(|e| panic!("{e}: {v}"));
     let chip = game.ctx.cfg.chip as f64;
 
     type End<'a> = &'a mut dyn FnMut(usize, f64, &[f64], &[bool]);
