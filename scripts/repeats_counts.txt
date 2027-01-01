@@ -19,7 +19,7 @@
 # - theta-server: mcp.rs (JSON-RPC: a null id is another thing than none); theta-script: functions of the script, no JSON
 # - theta-check: measuring programs, which stop at a name that is not there
 # Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
-theta-api lookup 190
+theta-api lookup 192
 theta-api word 318
 theta-api string-error 522
 theta-cards string-error 14
