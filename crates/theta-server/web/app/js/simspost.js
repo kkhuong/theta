@@ -270,7 +270,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
         const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
-        return v && { ...v, ...v.parts, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+        return v && { ...v, ...v.parts, rare: r.target?.solved === false || r.base?.solved === false };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
       const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });
