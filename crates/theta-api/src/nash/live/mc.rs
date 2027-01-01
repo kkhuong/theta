@@ -351,8 +351,8 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
         Some(_) => return Err(Error::Rejected("check_branch: a decision, as its path".into())),
     };
     let a = load_args(Some(&view)).map_err(Error::Rejected)?;
-    if a.iterations > 0 || !a.steps.is_empty() || a.add_branch.is_some() || a.solve_branch.is_some() || a.reset != ResetArg::None || a.target_ci.is_some() {
-        return Err(Error::Rejected("a view changes nothing: iterations, steps, branches, resets and target_ci are for /run".into()));
+    if a.iterations > 0 || a.until_settled || !a.steps.is_empty() || a.add_branch.is_some() || a.solve_branch.is_some() || a.reset != ResetArg::None || a.target_ci.is_some() {
+        return Err(Error::Rejected("a view changes nothing: iterations, until_settled, steps, branches, resets and target_ci are for /run".into()));
     }
     let failed = || match &*shared.status.lock().unwrap() {
         status if status.state == State::Failed => Error::Failed(status.said()),

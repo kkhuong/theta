@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// otherwise an error that says why, starting with "lazy:".
 pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
     let showing_only = !a.raw && a.iterations == 0
+        && !a.until_settled
         && a.save.is_none()
         && !a.full
         && a.reset == ResetArg::None
@@ -243,7 +244,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         nodes.push(value);
     }
     let accuracy = theta_save::inputs::accuracy(&save.settings)?;
-    let hand = super::quality::Sampled { accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, unsolved: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
+    let hand = super::quality::Sampled { setup: &setup, accuracy: accuracy.as_ref(), pot, factor: detail.factor(), stopped: false, unsolved: false, measured_when: super::quality::WHEN_OPENED_WHOLE };
     hand.put(&mut nodes, |line| solved.get(line).copied());
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",

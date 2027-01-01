@@ -11,6 +11,9 @@ pub struct LoadArgs {
     pub(super) path: String,
     #[serde(default)]
     pub(super) iterations: u64,
+    /// Deal until the hand has settled, instead of a number of deals.
+    #[serde(default)]
+    pub(super) until_settled: bool,
     #[serde(default)]
     pub(super) threads: usize,
     #[serde(default)]
@@ -83,6 +86,7 @@ impl LoadArgs {
         let given = [
             ("sampling", self.sampling.is_some()), ("runouts", self.runouts.is_some()), ("rng_state", self.rng_state.is_some()), ("reset", self.reset != ResetArg::None),
             ("runout", self.runout.is_some()), ("add_branch", self.add_branch.is_some()), ("solve_branch", self.solve_branch.is_some()), ("target_ci", self.target_ci.is_some()),
+            ("until_settled", self.until_settled),
             ("save_viewer", self.save_viewer.is_some()),
         ];
         match given.iter().find(|g| g.1) {
@@ -94,9 +98,13 @@ impl LoadArgs {
     /// The options of the run `load` does; `pre_hand` is the file's equity before the hand.
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
+        if self.until_settled && (self.iterations > 0 || self.target_ci.is_some()) {
+            return Err("until_settled deals as many hands as it takes: leave iterations and target_ci out".into());
+        }
+        let more = branch::MoreOptions::new(self.add_branch.take(), self.solve_branch.take(), self.target_ci, self.ci_interval, self.save_viewer.take(), None)?;
         Ok(McOptions {
             device: None,
-            iterations: self.iterations,
+            until: if self.until_settled { Until::Settled } else { more.until(self.iterations) },
             threads: self.threads,
             memory_mb: None,
             sampling: self.sampling.unwrap_or_default(),
@@ -113,14 +121,7 @@ impl LoadArgs {
             lock_after: 0,
             reset: ResetArg::None,
             subtree: None,
-            more: branch::MoreOptions::new(
-                self.add_branch.take(),
-                self.solve_branch.take(),
-                self.target_ci,
-                self.ci_interval,
-                self.save_viewer.take(),
-                None,
-            )?,
+            more,
             export: self.export.take(),
             estimate_only: None,
             view: detail::ViewOptions {

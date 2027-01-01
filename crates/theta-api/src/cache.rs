@@ -716,7 +716,7 @@ impl Plan {
             let threads = obj.get("threads").and_then(Value::as_u64).unwrap_or(0);
             json!({
                 "seed": obj.get("seed").and_then(Value::as_u64).unwrap_or(1),
-                "deals": obj.get("iterations").and_then(Value::as_u64).unwrap_or(theta_study::mode::MC_DEALS),
+                "deals": obj.get("iterations").and_then(Value::as_u64), // (null: until the hand had settled, or the default of a target)
                 "runouts": if theta_preflop::compat::hrc() { json!(1) } else { obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)) },
                 "threads": threads,
                 "repeatable": threads == 1,
@@ -795,7 +795,7 @@ fn age_text(stored_at: u64) -> String {
 /// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
 /// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
 /// spot (a new one makes results look stale rather than current).
-const NOT_THE_SPOT: [&str; 32] = [
+const NOT_THE_SPOT: [&str; 33] = [
     "accuracy",
     "accuracy_of",
     "storage",
@@ -803,6 +803,7 @@ const NOT_THE_SPOT: [&str; 32] = [
     "spike_grace",
     "max_iterations",
     "iterations",
+    "until_settled",
     "time_limit",
     "check_every",
     "mode",

@@ -113,6 +113,19 @@ impl Moved {
     }
 }
 
+/// Whether a sampled solve before the flop has settled, by the rule it stops by itself with (theta-preflop's `mc::settled`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Settled {
+    pub settled: bool,
+    /// The hands dealt so far.
+    pub deals: u64,
+    /// All seats together can gain at most this, big blinds.
+    pub gain_bb: f64,
+    /// What keeps it from being settled, each in a few words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
+}
+
 /// What of an answer is not good.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -204,6 +217,8 @@ pub struct Measured {
     pub pot_value: Option<f64>,
     /// An EV noise that is known otherwise than by the gain, in the unit of the EVs.
     pub ev_noise: Option<f64>,
+    /// Of a whole hand that was sampled before the flop.
+    pub settled: Option<Settled>,
     pub not_good: Vec<NotGood>,
     /// What would help, if it is not good.
     pub to_do: Option<ToDo>,
@@ -218,6 +233,8 @@ pub struct Quality {
     pub gain: Option<Gain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved: Option<Moved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<Settled>,
     /// Two actions of a hand whose EVs are nearer than this are about equal; in the unit of the EVs.
     pub about_equal_ev: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -268,12 +285,15 @@ impl Quality {
             (None, Verdict::NotMeasured) => said.push("how far the frequencies still move is not measured".into()),
             _ => {}
         }
+        if let Some(s) = m.settled.as_ref().filter(|s| !s.settled) {
+            said.push(format!("not settled yet: {}", s.missing.join(", ")));
+        }
         said.extend(not_good.iter().map(|n| n.text.clone()));
         let mut text = format!("quality: {}: {}", verdict.word(), said.join("; "));
         if let Some(t) = &to_do {
             text.push_str(&format!(". {}", t.text));
         }
-        Quality { verdict, text, gain, moved, about_equal_ev, not_good, to_do }
+        Quality { verdict, text, gain, moved, settled: m.settled, about_equal_ev, not_good, to_do }
     }
 
     /// What an answer says of itself ([`Quality::put`]); None: nothing.

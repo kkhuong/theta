@@ -88,6 +88,14 @@ impl MoreOptions {
         self.solve_branch.as_ref().is_some_and(|b| b.iterations > 0)
     }
 
+    /// When a sampling of `deals` deals ends: then, or under the call's `target_ci` before.
+    pub(super) fn until(&self, deals: u64) -> Until {
+        match self.target_ci {
+            Some(target) => Until::Indicator { target, interval: self.ci_interval, most: deals },
+            None => Until::Deals(deals),
+        }
+    }
+
     pub(super) fn new(
         add: Option<AddBranchArgs>,
         solve: Option<SolveBranchArgs>,
@@ -234,32 +242,37 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
     done.map(|_| ())
 }
 
-/// Samples up to `total` deals below `root` ([`McSolver::sample_until`]),
+/// Samples below `root` until it is enough ([`McSolver::sample_until`]),
 /// watched by the caller's [`crate::control::Control`] if there is one.
 /// Returns the convergence indicator and whether the run was stopped; a failed step (a gpu_only run's) ends it.
 fn sample_until(
     solver: &mut McSolver,
     root: usize,
-    total: u64,
-    target: Option<f64>,
-    interval: u64,
+    until: Until,
+    threads: Option<usize>,
     phase: &str,
     step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
 ) -> Result<(f64, bool), String> {
     let control = crate::control::current();
+    let (setup, learnt_before) = (solver.setup.clone(), theta_preflop::mc::live::deals(solver));
     let mut tell = |p: &theta_preflop::mc::Progress| {
         if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
-            progress(&crate::control::progress_json(p, phase));
+            let mut said = crate::control::progress_json(p, phase);
+            if until == Until::Settled {
+                said["until_settled"] = json!(true);
+                said["status"] = json!(super::quality::settling(p, learnt_before, &setup));
+            }
+            progress(&said);
         }
     };
-    let mut run = theta_preflop::mc::RunControl::default();
+    let mut run = theta_preflop::mc::RunControl { threads: threads.unwrap_or(1), ..Default::default() };
     if let Some(control) = &control {
-        run.cancel = Some(&control.cancel);
+        run.cancel = Some(control.cancel.clone());
         if control.progress.is_some() {
             run.progress = Some(&mut tell);
         }
     }
-    let report = solver.sample_until(root, total, target, interval, step, &mut run)?;
+    let report = solver.sample_until(root, until, step, &mut run)?;
     Ok((report.ci, report.cancelled))
 }
 
@@ -279,19 +292,20 @@ pub(super) fn sample_more(
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();
     let mut ci = None;
-    if more.target_ci.is_some() || (watched && a.iterations > 0) {
+    // (A number of deals that nobody watches is dealt in one go.)
+    if !matches!(a.until, Until::Deals(n) if n == 0 || !watched) {
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
             solver.sample_deals(deals, mc_threads(a), chunk_seed(chunk))?;
             crate::control::chunk_done(solver);
             Ok(())
         };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step)?;
+        let (found, cancelled) = sample_until(solver, 0, a.until, mc_threads(a), "tree", &step)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
         }
     } else {
-        sample(solver, a.iterations)?;
+        sample(solver, a.until.least())?;
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
@@ -330,7 +344,7 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step)?;
+            sample_until(solver, node, more.until(branch.iterations), mc_threads(a), "branch", &step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }
@@ -629,9 +643,10 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     }
     let max_active =
         a.max_active.or(theta_hrc::settings::players_in_a_pot(&save.settings)?).unwrap_or(n).clamp(2, n);
+    let more = MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?;
     let options = McOptions {
         device: None,
-        iterations: a.iterations.unwrap_or(theta_study::mode::MC_DEALS),
+        until: more.until(a.iterations.unwrap_or(theta_study::mode::MC_DEALS)),
         threads: a.threads,
         memory_mb: None,
         sampling: a.sampling,
@@ -648,7 +663,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         lock_after: 0,
         reset: ResetArg::None,
         subtree: None,
-        more: MoreOptions::new(None, None, a.target_ci, a.ci_interval, a.save_viewer, None)?,
+        more,
         export: None,
         estimate_only: None,
         view: detail::ViewOptions::default(),
@@ -669,7 +684,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
 pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, String> {
     use theta_save::Body;
     let more = &a.more;
-    if a.iterations > 0 || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() {
+    if a.until.deals() || a.save.is_some() || more.add_branch.is_some() || more.solve_branch.is_some() || more.save_viewer.is_some() {
         return Err("this is a viewer save: it lacks part of the tree and the equities at its ends, \
                     so it can be looked at but not sampled, changed or saved again"
             .into());

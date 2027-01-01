@@ -118,6 +118,9 @@ enum Command {
         /// Deals to sample (enumerated engine: iterations to run) on top of what the file has.
         #[arg(long, default_value_t = 0)]
         iterations: u64,
+        /// Deal until the hand has settled, as `nash --engine mc` does without --iterations.
+        #[arg(long, conflicts_with = "iterations")]
+        until_settled: bool,
         /// 1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
@@ -896,6 +899,9 @@ fn call(name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     Ok(theta_api::call(name, args)?)
 }
 
+/// Between two lines of progress.
+const BETWEEN_TWO_LINES: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Runs a Monte Carlo operation, with its progress on standard error if asked for.
 fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::Output, Error> {
     if !progress {
@@ -911,12 +917,20 @@ fn call_watched(progress: bool, name: &str, args: &Value) -> Result<theta_api::O
         elapsed_ms: f64,
         fraction: f64,
         deals_per_second: Option<f64>,
+        done: bool,
     }
-    let tell = |p: &Value| {
+    let said = std::sync::Mutex::new(None::<std::time::Instant>);
+    let tell = move |p: &Value| {
         let p: Progress = match theta_runtime::words::part(p) {
             Ok(p) => p,
             Err(e) => return eprintln!("progress: {e}"),
         };
+        // (A long run tells of every chunk of its deals, several times a second.)
+        let mut said = said.lock().expect("no panic while it is held");
+        if !p.done && said.is_some_and(|at| at.elapsed() < BETWEEN_TWO_LINES) {
+            return;
+        }
+        *said = Some(std::time::Instant::now());
         let seconds = p.elapsed_ms / 1000.0;
         match p.status.filter(|s| !s.is_empty()) {
             Some(status) => eprintln!("{seconds:7.1}s  {status}"),
@@ -1093,7 +1107,7 @@ struct NashArgs {
     /// Which pots without a showdown are raked.
     #[arg(long, value_parser = ["nfnd", "gg", "full"], default_value = "full")]
     rake_type: String,
-    /// Solver iterations (default 300), or dealt hands with --engine mc (default 1000000).
+    /// Solver iterations (default 300), or dealt hands with --engine mc (left out: until the hand has settled, 30 million at least).
     #[arg(long)]
     iterations: Option<usize>,
     /// Study mode: default (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;
@@ -1627,10 +1641,13 @@ fn run(cli: &Cli) -> Result<theta_api::Output, Error> {
             }
             last.map_or_else(|| call("saved_ranges", &json!({"file": file})), Ok)
         }
-        Command::Load { file, iterations, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
+        Command::Load { file, iterations, until_settled, threads, sampling, rng_state, seed, full, save, raw, runout, node, more } => {
             let mut args = json!({
                 "path": file, "iterations": iterations, "threads": threads, "full": full, "raw": raw,
             });
+            if *until_settled {
+                args["until_settled"] = json!(true);
+            }
             if let Some(seed) = seed {
                 args["seed"] = json!(seed);
             }

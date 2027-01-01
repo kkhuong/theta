@@ -79,8 +79,10 @@ pub fn board_cards(board: &str) -> usize {
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
 pub const FAST_TIME_LIMIT_S: f64 = 60.0;
-/// Default: iterations of the enumerated preflop engine, and dealt hands of the Monte Carlo one.
+/// Default: iterations of the enumerated preflop engine.
 pub const ENUMERATED_ITERATIONS: u32 = 300;
+/// Default: dealt hands of the Monte Carlo engine where it does not go on until the hand has settled (theta-preflop's `mc::settled`): a calculation that
+/// begins after the flop, a call with a target of its own, and each round that finds the ranges for the values of the flops.
 pub const MC_DEALS: u64 = 1_000_000;
 /// Fast: iterations of the enumerated preflop engine. Fictitious play is not
 /// monotone; measured: 8-max MTT ICM 1.6 % of the pot at 150 (0.33 % at 300), 6-max 25bb chip EV 0.45 %

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use theta_preflop::betting::HandSetup;
-use theta_preflop::mc::{McSolver, NodeKind};
+use theta_preflop::mc::{McSolver, NodeKind, Until};
 use theta_preflop::realize::{FlopEvs, FlopRequest};
 use theta_study::spots::min_bet::{self, MinBet, Unbound};
 use theta_study::spots::CapsArgs;
@@ -161,13 +161,13 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     let RealizeOptions {
         settings,
         rounds: _, // each round has its own file: a run with more rounds goes on from the earlier ones
-        round_iterations,
+        round_iterations: _, // through `round_deals` below
         cache_dir: _,
         nodelocks_in_rounds: _, // through `nodelocked_rounds` below
     } = r;
     let McOptions {
         device: _, // the GPU refuses a hand with realization, so the rounds are the CPU's
-        iterations,
+        until: _, // through `round_deals` below
         threads,
         sampling,
         runouts,
@@ -201,7 +201,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         crate::cache::build_stamp(),
         solver.setup,
         solver.valuation.model,
-        round_iterations.unwrap_or(*iterations),
+        round_deals(a, r),
         *threads == 1,
         runouts.unwrap_or(super::DEFAULT_RUNOUTS),
     );
@@ -258,7 +258,7 @@ pub(super) fn min_bet_said(big_blinds: Option<f64>, setup: &HandSetup) -> MinBet
 /// The flop values among what the hand is built from.
 pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> Result<theta_save::inputs::FlopValues, String> {
     let nets = super::leafnet::nets(&r.settings)?;
-    Ok(theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets))
+    Ok(theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(round_deals(a, r)), r.nodelocked_rounds(a), nets))
 }
 
 /// What HRC's words of a hand say of the flop values (`engine.flopvalues`).
@@ -290,10 +290,19 @@ pub(super) fn refuse_without_flop_values(settings: &Value) -> Result<(), String>
     })
 }
 
+/// Deals of each round: as many as the call's own sampling has, unless it says otherwise. A call that leaves the number to the solver says nothing of its
+/// rounds: they are only to find the ranges that come to the flops.
+fn round_deals(a: &McOptions, r: &RealizeOptions) -> u64 {
+    r.round_iterations.unwrap_or(match a.until {
+        Until::Settled => theta_study::mode::MC_DEALS,
+        until => until.least(),
+    })
+}
+
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Realized, String> {
-    let deals = r.round_iterations.unwrap_or(a.iterations);
+    let deals = round_deals(a, r);
     // The leaf net solves no flop: there is nothing to keep.
     let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
     let key = cache_key(solver, r, a);

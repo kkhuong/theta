@@ -3,11 +3,13 @@
 use theta_runtime::device::Wanted;
 use super::called::Called;
 use super::*;
+use theta_preflop::mc::Care;
 
 pub(super) struct McOptions {
     /// `device`: auto, cpu, gpu, gpu_only (the deals on the GPU: class `preflop.mc`).
     pub(super) device: Option<Wanted>,
-    pub(super) iterations: u64,
+    /// When the sampling of the whole tree ends.
+    pub(super) until: Until,
     pub(super) threads: usize,
     /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
     pub(super) memory_mb: Option<u64>,
@@ -645,19 +647,21 @@ fn estimated(a: &McOptions, players: usize, size: &theta_preflop::mc::TreeSize, 
     let limit = theta_preflop::resources::memory_limit(a.memory_mb);
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, a.threads);
     let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
-    let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
+    // (A solve that stops by itself: the least it takes.)
+    let (deals, at_least) = (a.until.least(), if a.until == Until::Settled { "at least " } else { "" });
+    let cpu = deals as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
     // This machine's measured speed against the model's (theta tune), within 4x either way.
     let scale = theta_preflop::tuning::speed("mc_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
     let secs = cpu / speedup * scale;
     out.json["estimate"] = json!({
         "memory_bytes": bytes, "ram_bytes": ram, "memory_limit": limit, "fits_in_memory": limit.is_none_or(|l| bytes <= l),
-        "threads": threads, "iterations": a.iterations, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
+        "threads": threads, "iterations": deals, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
         "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), \
                    x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); \
                    rough: a third to three times",
         "speed_scale": scale,
     });
-    out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {} hands on {} threads (rough)", secs, secs / 3.0, secs * 3.0, a.iterations, threads));
+    out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {at_least}{deals} hands on {threads} threads (rough)", secs, secs / 3.0, secs * 3.0));
     out
 }
 
@@ -732,7 +736,7 @@ impl McOptions {
 
     /// Whether the run deals any hands.
     pub(crate) fn samples(&self) -> bool {
-        self.iterations > 0 || self.more.has_branch() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
+        self.until.deals() || self.more.has_branch() || self.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(_)))
     }
 }
 
@@ -779,7 +783,7 @@ fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<s
 fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
     let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
     let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
+    let deals = a.until.deals() || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
     let asked = a.device.is_some_and(|d| d != Wanted::Auto);
     if !deals && !asked {
         solver.forget_device();
@@ -827,7 +831,7 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
     // (as the enumerated engine's count after its locks); the nodes keep their updates. HRC mode keeps HRC's
     // running sums, and so does a call that deals nothing more over the whole tree (its EVs are then the last ones
     // there are; a branch run adds none).
-    let deals_more = a.iterations > 0 || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+    let deals_more = a.until.deals() || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
     if a.lock_after > 0 && deals_more && !solver.setup.compat.is_hrc() {
         solver.count_evs_from_here();
     }
@@ -860,7 +864,9 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     }
     // (A measure that is there is of these strategies as they are, a file's too.)
     if solver.accuracy.is_none() {
-        solver.measure(mc_threads(a).unwrap_or(1))?;
+        // (Who stopped it waits for the answer.)
+        let care = if cancelled { Care::Quick } else { Care::UntilDecided };
+        solver.measure(mc_threads(a).unwrap_or(1), care)?;
     }
     // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
     // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's

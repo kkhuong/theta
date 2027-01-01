@@ -318,7 +318,7 @@ pub struct NashArgs {
     pub(super) equity: EquityArgs,
     #[serde(default)]
     pub(super) engine: EngineArg,
-    /// Default: 300 iterations enumerated, a million deals Monte Carlo.
+    /// Default: 300 iterations enumerated; Monte Carlo deals until the hand has settled.
     #[serde(default)]
     pub(super) iterations: Option<usize>,
     /// Monte Carlo: worker threads; 1 gives a repeatable run, 0 uses every core.
