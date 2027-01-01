@@ -2,9 +2,12 @@
 //!
 //!     cargo run --release -p theta-draw --example draw_two_lessons -- FILE PLAYERS OUT HOURS [THREADS] [SEED] [TARGET_PCT]
 //!
+//! TARGET_PCT 0 leaves the spots to `scripts/badugi/draw_two_gpu.py`.
+//!
 //! OUT grows by one record a lesson, all little-endian `f32`: the pot in big bets, what a perfect opponent still wins,
 //! and then the two ranges and the two rows of values, each of KINDS numbers, the first to act first. OUT.json says what
-//! it is of. Another run with another SEED may go on with the same OUT.
+//! it is of, and OUT.tables holds what `scripts/badugi/draw_two_gpu.py` needs: as `f32` the left and right factors, the
+//! strength, the cards thrown with one and two draws left, and the two draws (`lessons::Tables`). Another run with another SEED may go on with the same OUT.
 
 use std::io::Write;
 use std::path::Path;
@@ -12,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use theta_draw::hands::draw_value::Rng;
-use theta_draw::solve::lessons::lesson;
+use theta_draw::solve::lessons::{lesson, tables};
 use theta_draw::solve::table::{TableSpec, TableStrategy};
 use theta_runtime::resources;
 
@@ -35,20 +38,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .open(out)?;
     let to = Mutex::new(std::io::BufWriter::new(to));
     let (made, next, begun) = (AtomicU64::new(0), AtomicU64::new(0), Instant::now());
+    let t = tables(&s);
     let about = format!(
-        "{{\"kinds\":{},\"kinds_print\":\"{:016x}\",\"target_pct\":{target},\"made_by\":\"draw_two_lessons\",\"from_passes\":{},\"description\":{}}}\n",
+        "{{\"kinds\":{},\"factors\":{},\"kinds_print\":\"{:016x}\",\"target_pct\":{target},\"made_by\":\"draw_two_lessons\",\"from_passes\":{},\"description\":{}}}\n",
         s.hand_groups(),
+        t.factors,
         s.kinds_print(),
         s.passes(),
         s.spec().describe()
     );
     theta_runtime::files::write_whole(Path::new(&format!("{out}.json")), about)?;
+    let [one, two] = &t.draws;
+    let rows = [
+        &t.left,
+        &t.right,
+        &t.strength,
+        &t.count[0],
+        &t.count[1],
+        one,
+        two,
+    ];
+    let bytes: Vec<u8> = rows
+        .into_iter()
+        .flatten()
+        .flat_map(|x| x.to_le_bytes())
+        .collect();
+    theta_runtime::files::write_whole(Path::new(&format!("{out}.tables")), bytes)?;
     let work = || {
         resources::as_worker(|| {
             while Instant::now() < end {
                 let n = next.fetch_add(1, Ordering::Relaxed);
                 let mut rng = Rng::new(seed.wrapping_mul(1 << 40) + n);
-                let x = match lesson(&s, &mut rng, target / 100.0) {
+                let x = match lesson(&s, &mut rng, (target > 0.0).then_some(target / 100.0)) {
                     Ok(Some(x)) => x,
                     Ok(None) => continue,
                     Err(e) => {
@@ -66,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return;
                 }
                 let made = made.fetch_add(1, Ordering::Relaxed) + 1;
-                if made.is_multiple_of(100) || made == 10 {
+                if made.is_multiple_of(1000) || made == 10 {
                     println!(
                         "{made} lessons after {:.1} min",
                         begun.elapsed().as_secs_f64() / 60.0

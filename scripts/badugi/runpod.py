@@ -1,10 +1,11 @@
-"""Trains one badugi table size on a Runpod processor pod, going on from the private Hugging Face dataset.
+"""Badugi work on a rented Runpod machine, which reads from and writes to the private Hugging Face dataset.
 
-    python3 scripts/badugi/runpod_train.py start PLAYERS HOURS [--cpu cpu5c] [--cores 16]   costs money: ask first
-    python3 scripts/badugi/runpod_train.py log POD
-    python3 scripts/badugi/runpod_train.py stop POD                                         loses what is not uploaded
+    python3 scripts/badugi/runpod.py train PLAYERS HOURS [--cpu cpu5c] [--cores 16]   costs money: ask first
+    python3 scripts/badugi/runpod.py solve NAME HOURS [--gpu ID]                      the same: answers lessons/NAME
+    python3 scripts/badugi/runpod.py log POD
+    python3 scripts/badugi/runpod.py stop POD                                         loses what is not uploaded
 
-The pod ends by itself when the work is done, and 90 minutes after HOURS whatever happens. 2027-01-01: cpu5c with 16
+A machine ends by itself when the work is done, and some time after HOURS whatever happens. 2027-01-01: cpu5c with 16
 cores cost $0.56 an hour and did 59 passes a second of 6-max. Needs RUNPOD_API_KEY, which is never printed, and the
 Runpod secret HF_TOKEN_BADUGI, a token that can write to the dataset.
 """
@@ -21,7 +22,6 @@ import urllib.request
 
 V2 = "https://api.runpod.io/v2"
 DISK_GB = 90
-SPARE_MINUTES = 90
 
 
 def request(method, path, body=None, **headers):
@@ -39,18 +39,27 @@ def call(method, path, body=None):
         raise SystemExit(f"Runpod answered {e.code}: {e.read().decode()[:400]}")
 
 
-def start(a):
-    job = base64.b64encode((pathlib.Path(__file__).parent / "runpod_job.sh").read_bytes()).decode()
-    minutes = int(a.hours * 60) + SPARE_MINUTES
+def launch(name, script, hours, spare_minutes, hardware, env):
+    """Starts `script` of this folder on a machine that stops `spare_minutes` after `hours` at the latest."""
+    job = base64.b64encode((pathlib.Path(__file__).parent / script).read_bytes()).decode()
+    minutes = int(hours * 60) + spare_minutes
     stop = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    env = {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "PLAYERS": str(a.players), "HOURS": str(a.hours), "THREADS": str(a.cores),
-           "BUILD": "v3", "README": f"From here on trained on a Runpod {a.cpu} pod of {a.cores} cores."}
     pod = call("POST", "/pods", {
-        "name": f"badugi-{a.players}max", "image": "python:3.13-slim", "cloud": "SECURE", "disk": DISK_GB, "entrypoint": ["/bin/bash", "-c"],
+        "name": name, "image": "python:3.13-slim", "cloud": "SECURE", "disk": DISK_GB, "entrypoint": ["/bin/bash", "-c"],
         "cmd": [f'timeout --kill-after=60 {minutes * 60} bash -c "echo {job} | base64 -d > /root/job.sh; bash /root/job.sh"'],
-        "ports": [], "env": env, "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop,
-        "cpu": {"id": a.cpu, "vcpuCount": a.cores}})
+        "ports": [], "env": {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "HOURS": str(hours), **env},
+        "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop, **hardware})
     print(pod["id"], "stops by", stop)
+
+
+def train(a):
+    launch(f"badugi-{a.players}max", "runpod_train.sh", a.hours, 90, {"cpu": {"id": a.cpu, "vcpuCount": a.cores}},
+           {"PLAYERS": str(a.players), "THREADS": str(a.cores), "BUILD": "v3",
+            "README": f"From here on trained on a Runpod {a.cpu} pod of {a.cores} cores."})
+
+
+def solve(a):
+    launch(f"badugi-{a.name}", "runpod_solve.sh", a.hours, 30, {"gpu": {"id": a.gpu, "count": 1}}, {"NAME": a.name})
 
 
 def log(a):
@@ -71,12 +80,17 @@ def log(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(required=True)
-    s = sub.add_parser("start")
+    s = sub.add_parser("train")
     s.add_argument("players", type=int)
     s.add_argument("hours", type=float)
     s.add_argument("--cpu", default="cpu5c")
     s.add_argument("--cores", type=int, default=16)
-    s.set_defaults(run=start)
+    s.set_defaults(run=train)
+    s = sub.add_parser("solve")
+    s.add_argument("name")
+    s.add_argument("hours", type=float)
+    s.add_argument("--gpu", default="NVIDIA GeForce RTX 4090")
+    s.set_defaults(run=solve)
     for name, run in (("log", log), ("stop", lambda a: call("DELETE", f"/pods/{a.pod}"))):
         s = sub.add_parser(name)
         s.add_argument("pod")

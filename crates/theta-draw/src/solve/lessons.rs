@@ -5,7 +5,7 @@
 //! leads to draw 1, and from there on both players act by rules made up for each lesson.
 
 use super::error::SolveError;
-use super::kinds::Kinds;
+use super::kinds::{kinds_with, Kinds, RANK};
 use super::spot::Reached;
 use super::table::{after, bets, worth, Place, TableStrategy};
 use super::tree::Act;
@@ -21,19 +21,61 @@ pub struct Lesson {
     /// What the spot is worth to each kind, in pots won from here on, against the part of the other's range it can
     /// meet. 0 where it meets none.
     pub values: [Vec<f32>; 2],
-    /// What a perfect opponent still wins of the pot on average.
+    /// What a perfect opponent still wins of the pot on average. Infinite, with all values 0, when nobody solved it yet.
     pub off: f32,
+}
+
+/// What a solver outside this program needs to know of the kinds, every table row by row.
+pub struct Tables {
+    /// The chance that hands of kinds `i` and `j` share no card is the sum of `left[i] * right[j]` over the factors.
+    pub factors: usize,
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    /// Kinds of one showdown strength share a number, the weakest 0.
+    pub strength: Vec<f32>,
+    /// Cards thrown by the draw beside standing pat, with one and with two draws left. 0: there is none.
+    pub count: [Vec<f32>; 2],
+    /// The chance that this draw of kind `i` ends in kind `j`, with one and with two draws left.
+    pub draws: [Vec<f32>; 2],
+}
+
+pub fn tables(strategy: &TableStrategy) -> Tables {
+    let kinds = kinds_with(&strategy.labels);
+    let (meets, n) = (kinds.meets(), kinds.len());
+    let mut strength = Vec::with_capacity(n);
+    for run in &kinds.runs {
+        for i in run.kinds.clone() {
+            let next = strength.last().map_or(0.0, |x| x + 1.0);
+            let same = run.tied && i > run.kinds.start;
+            strength.push(if same { next - 1.0 } else { next });
+        }
+    }
+    let draws = [1, 2].map(|left: usize| {
+        let mut dense = vec![0.0; n * n];
+        for (row, to) in dense.chunks_mut(n).zip(&kinds.draws[left]) {
+            to.iter().for_each(|&(j, p)| row[j as usize] = p);
+        }
+        dense
+    });
+    Tables {
+        factors: RANK,
+        left: meets.left.concat(),
+        right: meets.right.concat(),
+        strength,
+        count: [1, 2].map(|left: usize| kinds.count[left].iter().map(|&c| f32::from(c)).collect()),
+        draws,
+    }
 }
 
 /// The most passes a lesson takes.
 const PASSES: u32 = 200;
 
-/// A lesson made up from `rng`, solved to `target` of the pot. None when the line it began with ended, or left more
-/// than two players.
+/// A lesson made up from `rng`, solved to `target` of the pot, or left for another solver. None when the line it began
+/// with ended, or left more than two players.
 pub fn lesson(
     strategy: &TableStrategy,
     rng: &mut Rng,
-    target: f64,
+    target: Option<f64>,
 ) -> Result<Option<Lesson>, SolveError> {
     let Some(mut place) = to_draw_one(strategy, rng)? else {
         return Ok(None);
@@ -44,13 +86,20 @@ pub fn lesson(
         return Ok(None);
     };
     let live: Vec<usize> = (0..hand.n()).filter(|&s| !hand.folded(s)).collect();
-    let (mut values, off) = worth(strategy.spec(), &place, target, PASSES)?;
+    let (mut values, off) = match target {
+        Some(target) => worth(strategy.spec(), &place, target, PASSES)?,
+        None => ([0, 1].map(|_| vec![0.0; place.kinds.len()]), 0.0),
+    };
     let pot = hand.pot() as f32;
     for (p, v) in values.iter_mut().enumerate() {
         let met = place.kinds.clear(&place.ranges[live[1 - p]]);
         let paid = hand.contrib(live[p]) as f32;
         for (v, m) in v.iter_mut().zip(met) {
-            *v = if m > 0.0 { (*v / m + paid) / pot } else { 0.0 };
+            *v = if target.is_some() && m > 0.0 {
+                (*v / m + paid) / pot
+            } else {
+                0.0
+            };
         }
     }
     let mut ranges = [live[0], live[1]].map(|s| place.ranges[s].clone());
@@ -62,7 +111,11 @@ pub fn lesson(
         pot: pot / hand.stakes().big_bet() as f32,
         ranges,
         values,
-        off: off as f32,
+        off: if target.is_some() {
+            off as f32
+        } else {
+            f32::INFINITY
+        },
     }))
 }
 
@@ -173,11 +226,11 @@ mod tests {
         t.train(40, 2);
         let (s, mut rng) = (t.strategy(), Rng::new(3));
         let x = loop {
-            if let Some(x) = lesson(&s, &mut rng, 0.05).unwrap() {
+            if let Some(x) = lesson(&s, &mut rng, Some(0.05)).unwrap() {
                 break x;
             }
         };
-        let kinds = super::super::kinds::kinds_with(&s.labels);
+        let kinds = kinds_with(&s.labels);
         let sum = |p: usize| {
             let met = kinds.clear(&x.ranges[1 - p]);
             let of = |v: &[f32]| {

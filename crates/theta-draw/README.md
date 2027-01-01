@@ -337,3 +337,10 @@ One round alone, the rest played as trained (120 lines each):
 3. **Silent mistakes:** values of the wrong player (the first to act comes first in both halves), or that do not add up (`a_lesson_shares_out_the_pot`); a net shown ranges no lesson had (so lessons start from good and blind lines alike and go on by made-up rules); hands grouped otherwise than where the net is used (`kinds_print` is kept with the lessons).
 4. **Small first:** 56 lessons on four cores in 65 s, each solved to 0.5% of the pot.
 5. **Only for deep stacks,** where nobody can be all in: a stack that runs out would be one more number to learn.
+
+## Think-through, draw 2 on a graphics card (2027-01-01)
+
+1. **Why?** A net needs tens of thousands of lessons, and Study on a Mac should not wait. `scripts/badugi/draw_two_gpu.py` is one PyTorch program for CUDA and Metal; the lessons and the net are made with it.
+2. **Same logic twice?** It is `duel.rs` with all lines side by side, so the method is written twice, in two languages. The tables come from this crate (`lessons::tables`) and not from a second count, and `draw_two_lessons` alone makes up spots. `check` solves the program's own lessons again.
+3. **Silent mistakes:** both would have to go wrong alike. 56 lessons after 100 passes: 0.18% of the pot still to win, values 0.27% of the pot from the program's, which are themselves off by 0.42%. The same on an M3 Pro (8 lessons: 0.20%, 0.22%).
+4. **Speed, spots solved to some 0.4% of the pot (60 passes):** an RTX 4090 41,000 an hour ($0.89), an M3 Pro beside a training some 2,400, four cores some 3,000. Four fifths of the card's time go to small steps between the products, so a native kernel that joins them has most to win; `torch.compile` made it slower, 16-bit products were not tried.
