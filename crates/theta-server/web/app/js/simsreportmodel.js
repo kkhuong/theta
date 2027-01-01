@@ -158,7 +158,7 @@ export function fromFlopReport(r, ctx = {}) {
   const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind, unit }) };
   const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind, unit }) };
   const rows = flops.map((x) => {
-    const cards = String(x.flop).match(/[2-9TJQKA][cdhs]/gi) || [];
+    const cards = boardCards(x.flop);
     const t = x.texture ? tex(x.texture) : tex(flopTexture(cards));
     const eq = x.oop?.equity ?? null;
     const [evO, evI] = [x.oop?.ev ?? null, x.ip?.ev ?? null].map(prizes ? (v) => v : amount);

@@ -172,7 +172,7 @@ pub(crate) fn mc_lock_frequencies(
 /// calculation's own street by street, or only the cards after it (`"7h"`, `"7h 2c"`). A
 /// decision on a later street needs those cards.
 pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: usize, board: Option<&str>) -> Result<String, String> {
-    use theta_preflop::cards::{parse_cards, Board};
+    use theta_preflop::cards::{parse_board, parse_cards, Board, NoBoard};
     let own = Board { streets: subtree.boards.clone() };
     let own_text = own.to_string_by_street();
     let text = match board.map(str::trim).filter(|b| !b.is_empty()) {
@@ -180,18 +180,17 @@ pub(super) fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: u
         Some(text) => {
             let later = parse_cards(text).filter(|&cards| cards & own.cards() == 0 && cards.count_ones() <= 2);
             if later.is_some() {
-                format!("{own_text}{}", text.replace([' ', ','], ""))
+                format!("{own_text}{}", text.replace(' ', ""))
             } else {
                 text.to_string()
             }
         }
     };
-    let parsed = Board::parse(&text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+    let parsed = match parse_board(&text) {
+        Err(NoBoard::Twice(_)) => return Err("board: a card is there twice".into()),
+        cards => cards.ok().and_then(|c| Board::of(&c)).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?,
+    };
     let fits = parsed.streets.len() >= own.streets.len() && own.streets.iter().zip(&parsed.streets).all(|(a, b)| a == b);
-    let named = text.chars().filter(|c| !matches!(c, ' ' | ',')).count() / 2;
-    if parsed.cards().count_ones() as usize != named {
-        return Err("board: a card is there twice".into());
-    }
     if !fits {
         return Err(format!("board: the calculation is played on {own_text}; give its cards first (or only the cards after them)"));
     }

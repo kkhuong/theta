@@ -92,18 +92,9 @@ pub fn card_str(c: Card) -> String {
     s
 }
 
-/// Parses concatenated cards (`"AsKd"`), ignoring spaces and commas (HRC's reading of each card).
+/// The cards of a text (`"AsKd"`, `"As Kd"`) as a set: [`parse_board`]'s reading.
 pub fn parse_cards(s: &str) -> Option<CardSet> {
-    let chars: Vec<char> = s.chars().filter(|c| *c != ' ' && *c != ',').collect();
-    if chars.len() % 2 != 0 {
-        return None;
-    }
-    let mut set = 0u64;
-    for pair in chars.chunks(2) {
-        let card = rank_index(pair[0])? * 4 + suit_index(pair[1])?;
-        set |= 1u64 << card;
-    }
-    Some(set)
+    parse_board(s).ok().map(|cards| mask_of(&cards))
 }
 
 /// Card names from highest card index to lowest, as HRC prints them.
@@ -124,20 +115,22 @@ impl Board {
         Board { streets: vec![0] }
     }
 
-    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"`. An empty string is
+    /// Parses `"AsKd2c"`, `"AsKd2c 7h"` or `"AsKd2c7h9s"` ([`parse_board`]'s reading). An empty string is
     /// a preflop board. Fewer than three cards is rejected, as in HRC.
     pub fn parse(s: &str) -> Option<Self> {
-        let chars: Vec<char> = s.chars().filter(|c| *c != ' ' && *c != ',').collect();
-        if chars.is_empty() {
+        Self::of(&parse_board(s).ok()?)
+    }
+
+    /// The board of cards in the order they were dealt: none, or three to five.
+    pub fn of(cards: &[Card]) -> Option<Self> {
+        if cards.is_empty() {
             return Some(Self::preflop());
         }
-        if chars.len() < 6 || chars.len() % 2 != 0 || chars.len() > 10 {
+        if !(3..=5).contains(&cards.len()) {
             return None;
         }
-        let n = chars.len() / 2;
-        let mut streets = vec![0u64; n - 1];
-        for (i, pair) in chars.chunks(2).enumerate() {
-            let card = rank_index(pair[0])? * 4 + suit_index(pair[1])?;
+        let mut streets = vec![0u64; cards.len() - 1];
+        for (i, card) in cards.iter().enumerate() {
             // The first three cards all belong to the flop.
             streets[i.saturating_sub(1).max(1)] |= 1u64 << card;
         }
@@ -371,7 +364,7 @@ mod tests {
 
     #[test]
     fn board_streets_are_cumulative() {
-        let b = Board::parse("As Kd 2c, 7h 9s").unwrap();
+        let b = Board::parse("As Kd 2c 7h 9s").unwrap();
         assert_eq!(b.streets.len(), 4);
         assert_eq!(b.streets[0], 0);
         assert_eq!(b.streets[1].count_ones(), 3);
@@ -379,7 +372,8 @@ mod tests {
         assert_eq!(b.streets[3].count_ones(), 5);
         assert_eq!(b.to_string_by_street(), "AsKd2c7h9s");
         assert_eq!(Board::parse("").unwrap(), Board::preflop());
-        assert!(Board::parse("AsKd").is_none());
+        assert!(["AsKd", "As,Kd,2c", "AsAsKd", "AsKd2c7h9s3d"].iter().all(|t| Board::parse(t).is_none()));
+        assert!(parse_cards("As,Kd").is_none() && parse_cards("AsAs").is_none());
     }
 
     #[test]

@@ -53,12 +53,28 @@ fn from_whole(text: &str) -> Option<Vec<f64>> {
     weights.iter().any(|w| *w > 0.0).then_some(weights)
 }
 
+fn unread(item: &str) -> String {
+    theta_runtime::fault::said::range_part(item).text(format!("not a hand or range: {item:?}"))
+}
+
+/// "AKs", "AKs:0.5" or "AKs@50%" (`whole`: with its group around it, for the refusal).
+fn hand_and_weight<'a>(item: &'a str, whole: &str) -> Result<(&'a str, f64), String> {
+    let bad = |what: &str| theta_runtime::fault::said::range_part(item).text(format!("{what} in {item:?}"));
+    let (hand, weight) = if let Some((hand, percent)) = item.split_once('@') {
+        (hand, percent.trim_end_matches('%').parse::<f64>().map_err(|_| unread(whole))? / 100.0)
+    } else if let Some((hand, weight)) = item.rsplit_once(':') {
+        (hand.trim(), weight.trim().parse::<f64>().map_err(|_| bad("bad weight"))?)
+    } else {
+        (item, 1.0)
+    };
+    if (0.0..=1.0).contains(&weight) { Ok((hand, weight)) } else { Err(bad("weight out of 0..1")) }
+}
+
 fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
     let mut out = vec![0.0; NUM_COMBOS];
     let mut given = vec![false; NUM_COMBOS];
     let mut note = None;
     let mut any = false;
-    let unread = |item: &str| theta_runtime::fault::said::range_part(item).text(format!("not a hand or range: {item:?}"));
     // HRC's groups, "[50]JJ, TT[/50]": what is in one has its share of the combos.
     let mut group: Option<(&str, f64)> = None;
     for item in text
@@ -87,21 +103,7 @@ fn from_items(text: &str) -> Result<(Vec<f64>, Option<String>), String> {
         if item.is_empty() {
             continue;
         }
-        let at = item.split_once('@').map(|(hand, percent)| (hand, percent.trim_end_matches('%').parse::<f64>().ok().map(|p| p / 100.0)));
-        let (hand, weight) = if let Some((hand, percent)) = at {
-            (hand, percent.ok_or_else(|| unread(whole))?)
-        } else { match item.rsplit_once(':') {
-            Some((h, w)) => (
-                h.trim(),
-                w.trim()
-                    .parse::<f64>()
-                    .map_err(|_| theta_runtime::fault::said::range_part(item).text(format!("bad weight in {item:?}")))?,
-            ),
-            None => (item, 1.0),
-        } };
-        if !(0.0..=1.0).contains(&weight) {
-            return Err(theta_runtime::fault::said::range_part(item).text(format!("weight out of 0..1 in {item:?}")));
-        }
+        let (hand, weight) = hand_and_weight(item, whole)?;
         if hand.len() == 4 {
             if let (Some(a), Some(b)) = (parse_card(&hand[..2]), parse_card(&hand[2..])) {
                 if a != b {

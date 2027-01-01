@@ -426,7 +426,7 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
 
 /// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
 pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
-    theta_study::report_file::kind_of_header(path)
+    theta_save::report::file_kind(path)
 }
 
 /// [`call`] without the solve cache.

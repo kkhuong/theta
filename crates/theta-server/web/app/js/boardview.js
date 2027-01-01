@@ -2,12 +2,13 @@
 // the flop are kept per bucket; a board maps them back onto the combos (the server's export, one
 // CSV per action), averaged into the 169 classes by how often each combo gets there.
 //
-//   boardPicker({ need, board, onApply })   a board field (typed or picked from a deck); `need` cards
+//   streetBoard({ need, board, onApply })   a board field (typed or picked from a deck); `need` cards
 //   loadBoard(solver, path, acts, board)    { avg: { reach, actions, ev }, combos: [{ hand, cls, reach, s[], ev[] }] }
 //   comboTable(data, deco, { unit })        the per-combo table with class and suit filters
 
-import { h, clear, fmt, button, toast } from './ui.js';
+import { h, clear, fmt, button } from './ui.js';
 import { averageCombos } from './handdata.js';
+import { boardCards, WRITE_BOARD } from './boardtext.js';
 
 /** @typedef {import('./actions.js').Decorated<{ kind: string, label: string }>} Deco */
 /** A combo: how much of it there is, how often and with what EV each action. @typedef {{ hand: string, cls: string, reach: number, s: number[], ev: Array<number | null> }} ComboRow */
@@ -20,13 +21,10 @@ function classOf(hand) {
   const [a, b] = [hand.slice(0, 2), hand.slice(2, 4)].sort((x, y) => order.indexOf(y[0]) - order.indexOf(x[0]));
   return a[0] === b[0] ? a[0] + b[0] : `${a[0]}${b[0]}${a[1] === b[1] ? 's' : 'o'}`;
 }
-/** @param {unknown} t */
-const cardsOf = (t) => (String(t).replace(/\s+/g, '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
-
 /** A board field: typed ("Ks8d3c") or clicked on a deck; Show applies it.
  *  @param {{ need: number, board?: string, onApply: (board: string) => void }} options */
-export function boardPicker({ need, board = '', onApply }) {
-  let cards = cardsOf(board).slice(0, need);
+export function streetBoard({ need, board = '', onApply }) {
+  let cards = boardCards(board).slice(0, need);
   const input = h('input', { type: 'text', class: 'mono bv-in', value: cards.join(''), placeholder: need === 3 ? 'Ks8d3c' : need === 4 ? 'Ks8d3c2h' : 'Ks8d3c2h7s', 'aria-label': 'Board', spellcheck: 'false' });
   const deck = h('div', { class: 'bv-deck', role: 'group', 'aria-label': 'Pick the board cards' });
   const err = h('span', { class: 'err small' });
@@ -39,9 +37,10 @@ export function boardPicker({ need, board = '', onApply }) {
       return b;
     }))));
   }
-  input.addEventListener('input', () => { cards = cardsOf(input.value).slice(0, need); drawDeck(); });
+  input.addEventListener('input', () => { cards = boardCards(input.value).slice(0, need); drawDeck(); });
   const apply = () => {
-    const c = cardsOf(input.value);
+    const c = boardCards(input.value);
+    if (input.value.trim() && !c.length) { err.textContent = WRITE_BOARD; return; }
     if (c.length !== need || new Set(c).size !== need) { err.textContent = `Enter ${need} different cards, like ${input.placeholder}.`; return; }
     err.textContent = '';
     onApply(c.join(''));
@@ -144,4 +143,3 @@ export function comboTable(data, deco, { unit = '' } = {}) {
     h('div', { class: 'bv-tblwrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', { class: 'num' }, 'Reach'), deco.map((a) => h('th', { class: 'num' }, h('span', { class: 'sw', style: { background: a.color } }), ' ', a.label)), h('th', { class: 'num' }, `EV${unit ? ` (${unit})` : ''}`))), tbody)));
 }
 
-export { cardsOf, toast };

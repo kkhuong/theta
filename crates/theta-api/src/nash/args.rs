@@ -151,13 +151,9 @@ impl SubtreeView {
     pub(super) fn new(set: AbstractionSet, subtree: &theta_preflop::mc::Subtree, runout: Option<&str>) -> Result<Self, String> {
         let mut boards = subtree.boards.clone();
         if let Some(runout) = runout.filter(|r| !r.trim().is_empty()) {
-            let cards = runout.chars().filter(|c| !c.is_whitespace() && *c != ',').collect::<String>();
-            let bad = || format!("cannot read the runout \"{runout}\": one or two cards, like \"2c\" or \"2c 5d\"");
-            if !cards.is_ascii() || cards.len() % 2 != 0 {
-                return Err(bad());
-            }
-            for i in (0..cards.len()).step_by(2) {
-                let card = 1u64 << theta_preflop::cards::parse_card(&cards[i..i + 2]).ok_or_else(bad)?;
+            let cards = theta_preflop::cards::parse_board(runout).map_err(|_| format!("cannot read the runout \"{runout}\": one or two cards, like \"2c\" or \"2c 5d\""))?;
+            for card in cards {
+                let card = 1u64 << card;
                 let last = *boards.last().unwrap();
                 if boards.len() >= 4 || last & card != 0 {
                     return Err(format!("the runout \"{runout}\" does not fit the board"));

@@ -11,8 +11,10 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
 - reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)"), `readLobby` (a pasted payout table); what is not read marks its field: `js/ui.js: checked`
-- bb or chips in the app's forms: `js/amounts.js: exact, chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
+- typed bet sizes, app: `js/typed.js: sizeParts, sizeIn, sizesIn` ("33", "75%", "b50"); stacks at the other tables (a 0 is out): `js/typed.js: othersIn`; to the millionth: `js/typed.js: exact`
+- bb or chips in the app's forms: `js/amounts.js: chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
 - writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`
+- a time in words, app: `js/ui.js: fmt` (`fmt.time`)
 - chips in an action's name: `theta-postflop/src/tree.rs: fmt_chips`; big blinds in an answer's text: `theta-study/src/myhands.rs: fmt_bb`. Also in: practice.rs, play session.rs
 - rounding for an answer (none for NaN): `theta-study/src/flop_report.rs: round`. Also in: about sixty places written out
 - HRC's and Java's way to write and round numbers: `theta-library/src/jfmt.rs: fixed, double_to_string`, `theta-runtime/src/jmath.rs: round`
@@ -21,6 +23,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Cards, boards, hands, ranges
 - cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, board_str, combo_index, combo_cards, combo_str`
 - a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
+- a range typed or pasted, app: `js/rangetext.js: readRange`
 - the 169 classes: `theta-cards/src/hands.rs: class_name, class_index, class_of_cards, class_weight, combos`; in the order of a 13x13 grid: `theta-cards/src/combo_range.rs: grid_class_name`; app: `js/range.js: CLASS_NAMES, classOfCombo, combosOf, classMeans`
 - a range from text, HRC's notation, strict: `theta-cards/src/range.rs: parse_whole`; what it did not read: `theta-cards/src/range_warn.rs: unread`; Pio's notation: `theta-cards/src/combo_range.rs: ComboRange`
 - a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights
@@ -31,7 +34,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - cards of the players who folded: `theta-cards/src/bunching.rs: Bunching, BunchingMethod`; a call's `bunching`: `theta-study/src/spots/bunching.rs: build, from_seats`
 
 ## Seats, blinds, actions
-- names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
+- names and order of the positions: `theta-cards/src/positions.rs: Position, names, our_names, seat_names, hrc_names`; those a person reads, by the mode: `theta-preflop/src/named.rs: shown_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
 - who acts first after the flop: `theta-preflop/src/betting.rs: postflop_place`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js

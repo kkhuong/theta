@@ -262,11 +262,6 @@ pub fn kind_of(path: &std::path::Path) -> (String, Option<&'static str>) {
     (ext, kind)
 }
 
-/// What a file is by its header alone: the quick look of a list of files (`file_kind` the operation reads on, and says what is damaged).
-pub fn kind_of_header(path: &std::path::Path) -> Option<&'static str> {
-    theta_save::report::file_kind(path)
-}
-
 /// `file_kind`.
 pub fn kind(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;

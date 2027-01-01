@@ -30,7 +30,7 @@ use theta_preflop::abstraction::{
     AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig,
 };
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Position, Rake, RakeType, Straddle};
-use theta_preflop::cards::Board;
+use theta_preflop::cards::{parse_card_hrc, Board};
 use theta_preflop::grain::Grain;
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::mc::{mask_range, Subtree};
@@ -509,6 +509,13 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
     }))
 }
 
+/// A board as HRC's files have it, read as HRC reads it: commas between the cards or not, suits in lower case only, a card twice counts once.
+pub fn board_of_file(text: &str) -> Option<Board> {
+    let chars: Vec<char> = text.chars().filter(|c| *c != ' ' && *c != ',').collect();
+    let cards: Option<Vec<u8>> = chars.chunks(2).map(|card| parse_card_hrc(&String::from_iter(card))).collect();
+    Board::of(&cards?)
+}
+
 /// The board and the ranges of a postflop calculation (`qa.a(JsonObject,
 /// HandContext)` returning the ranges, and the board `LoadHandCommand`
 /// reads): every player listed under `subtree.players` has a range, whether
@@ -524,7 +531,7 @@ pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, S
     let text = subtree["board"]
         .as_str()
         .ok_or("the subtree has no board")?;
-    let board = Board::parse(text)
+    let board = board_of_file(text)
         .filter(|b| b.streets.len() > 1)
         .ok_or_else(|| format!("cannot read the board {text:?}"))?;
     let dead = board.cards();

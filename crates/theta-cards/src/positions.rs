@@ -107,6 +107,13 @@ pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
     counted_back(players, skip_sb && players != 2, &["LJ", "HJ", "CO", "BU"], early)
 }
 
+/// Our names of the seats of a hand, for people to read, in action order: BTN SB BB and what comes before them, U10 and on before [`NAMES`]. Without a
+/// small blind (`skip_sb`) the seats before it stay what they are. `None` for a table of fewer than two.
+pub fn our_names(players: usize, skip_sb: bool) -> Option<Vec<String>> {
+    let early = |n: usize| (7..7 + n).rev().map(|seat| format!("U{seat}")).collect();
+    (players >= 2).then(|| counted_back(players, skip_sb, &["LJ", "HJ", "CO", "BTN"], early))
+}
+
 /// HRC's names of the seats in action order (its `pJ`), with the small blind or (`skip_sb`) without. `None` outside 1 to 10 players,
 /// where HRC has no names.
 pub fn hrc_names(players: usize, skip_sb: bool) -> Option<Vec<String>> {
@@ -118,6 +125,19 @@ pub fn hrc_names(players: usize, skip_sb: bool) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_person_reads_our_names_of_the_seats() {
+        let of = |players, skip_sb| our_names(players, skip_sb).unwrap();
+        for n in 2..=9 {
+            assert_eq!(of(n, false), names(n));
+        }
+        assert_eq!(of(3, true), ["CO", "BTN", "BB"]);
+        assert_eq!(of(10, false)[..2], ["U10", "U9"]);
+        assert_eq!(of(9, true)[..2], ["U10", "U9"]);
+        assert_eq!(of(2, true), ["BTN", "BB"]);
+        assert_eq!((our_names(0, false), our_names(1, false)), (None, None));
+    }
 
     /// Every table written out, as the lists were before they were one.
     #[test]

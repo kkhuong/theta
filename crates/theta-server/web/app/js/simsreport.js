@@ -34,7 +34,7 @@ const keep = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(`theta.sims.report.${k}`)); return v ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`theta.sims.report.${k}`, JSON.stringify(v)); } catch { /* refused */ } },
 };
-const sameFlop = (a, b) => [...String(a || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join() === [...String(b || '').matchAll(/[2-9TJQKA][cdhs]/gi)].map((m) => m[0].toLowerCase()).sort().join();
+const sameFlop = (a, b) => boardCards(a).sort().join() === boardCards(b).sort().join();
 
 /** A card in the four-colour deck. */
 function chip(id, cls = 'sr-c') {

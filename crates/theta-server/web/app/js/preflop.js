@@ -43,7 +43,7 @@ import { menuButton, popupMenu } from './menu.js';
 import { handMenuItems, nodeMenuItems as toolItems, handToolKey } from './handtools.js';
 import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
 import { createTree } from './pftree.js';
-import { boardPicker, loadBoard, combosMap, comboTable } from './boardview.js';
+import { streetBoard, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
 import { staleWatch } from './stale.js';
 import { preflopSims } from './simspre.js';
@@ -618,7 +618,7 @@ export function preflopPage() {
       main = tree.el;
       tree.reveal(path);
     } else if (needsBoard(d) && !bdata) {
-      main = h('div', { class: 'bv' }, boardPicker({ need: boardNeed(node), board, onApply: (b) => applyBoard(b) }));
+      main = h('div', { class: 'bv' }, streetBoard({ need: boardNeed(node), board, onApply: (b) => applyBoard(b) }));
     } else {
       main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
