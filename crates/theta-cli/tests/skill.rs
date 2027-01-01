@@ -1,6 +1,5 @@
 //! The skill for AI agents (`skills/theta`) stays true: every `sh` block in it is run as an agent would run it, with this
 //! `theta` on the PATH and a server of this version, and every field it says an answer has (`# gives: ..`) has to be there.
-#![cfg(unix)]
 
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -69,7 +68,7 @@ fn script(block: &str) -> (String, Vec<Vec<String>>) {
     (script, promises)
 }
 
-/// Whether an answer has the field `a.b[].c`; of a list, whether some entry does (an empty list passes).
+/// Whether an answer has the field `a.b[].c`; of a list, whether some entry does.
 fn has(answer: &Value, path: &str) -> bool {
     let (first, rest) = path.split_once('.').map_or((path, None), |(first, rest)| (first, Some(rest)));
     let (name, list) = first.strip_suffix("[]").map_or((first, false), |name| (name, true));
@@ -77,7 +76,7 @@ fn has(answer: &Value, path: &str) -> bool {
     match (rest, list) {
         (None, _) => true,
         (Some(rest), false) => has(value, rest),
-        (Some(rest), true) => value.as_array().is_some_and(|entries| entries.is_empty() || entries.iter().any(|entry| has(entry, rest))),
+        (Some(rest), true) => value.as_array().is_some_and(|entries| entries.iter().any(|entry| has(entry, rest))),
     }
 }
 
@@ -85,7 +84,8 @@ fn has(answer: &Value, path: &str) -> bool {
 fn run(file: &str, server: &str) {
     let folder = TempDir::new("theta-skill");
     let programs = Path::new(env!("CARGO_BIN_EXE_theta")).parent().unwrap();
-    let path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap_or_default());
+    let others = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(programs.to_path_buf()).chain(std::env::split_paths(&others))).unwrap();
     let blocks = blocks(&read(file), "sh");
     assert!(!blocks.is_empty(), "{file} shows no command");
     for block in blocks {
@@ -114,6 +114,7 @@ fn files() -> Vec<String> {
 
 /// One test for every file: the folder the server may write in is set for the whole process.
 #[test]
+#[cfg_attr(not(unix), ignore = "the skill's commands are for a Unix shell: not checked on this system")]
 fn every_command_runs_and_answers_as_the_skill_says() {
     for tool in ["bash", "curl", "jq"] {
         assert!(Command::new(tool).arg("--version").output().is_ok(), "the skill's commands use {tool}: install it to run this test");
@@ -183,12 +184,13 @@ fn the_skill_is_short_and_has_its_heading() {
 }
 
 #[test]
+#[cfg_attr(not(unix), ignore = "scripts/install-skill.sh is for a Unix shell (Windows: setup.ps1 -Skill)")]
 fn the_install_script_copies_the_skill_and_says_where_the_programs_are() {
     let folder = TempDir::new("theta-skill-install");
     let programs = Path::new(env!("CARGO_BIN_EXE_theta")).parent().unwrap();
     let install = || {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-skill.sh");
-        Command::new("sh").arg(script).arg("--to").arg(folder.path()).arg("--bin").arg(programs).output().unwrap()
+        Command::new("sh").arg(script).arg("--to").arg(folder.path()).arg("--bin").arg(programs).stdin(std::process::Stdio::null()).output().unwrap()
     };
     // A second time is an update.
     for _ in 0..2 {
@@ -202,6 +204,10 @@ fn the_install_script_copies_the_skill_and_says_where_the_programs_are() {
     let named = std::fs::read_to_string(copy.join("programs.txt")).unwrap();
     assert!(Path::new(named.trim()).join("theta").is_file(), "{named}");
 
-    std::fs::write(copy.join("SKILL.md"), "---\nname: theta-by-somebody-else\n---\n").unwrap();
-    assert!(!install().status.success(), "another skill of that name was written over");
+    // The user's own change, and another skill of the same name: neither is written over.
+    for theirs in [read("SKILL.md") + "My own rule.\n", "---\nname: theta\n---\nAnother skill.\n".to_string()] {
+        std::fs::write(copy.join("SKILL.md"), &theirs).unwrap();
+        assert!(!install().status.success());
+        assert_eq!(std::fs::read_to_string(copy.join("SKILL.md")).unwrap(), theirs);
+    }
 }

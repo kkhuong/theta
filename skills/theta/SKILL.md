@@ -67,7 +67,8 @@ three players, up to a minute with a full table), tell the player time and memor
 they already said to go ahead. A busy computer takes twice the estimate. Offer the cheaper form beside it: fewer bet sizes, a later street, a looser accuracy.
 
 Arithmetic needs no solve. With pot P before the bet and bet B: a call needs B / (P + 2B) equity, and a bluff with no equity needs folds
-B / (P + B) of the time and earns f × P − (1 − f) × B when they fold f of the time. Compare that with what checking earns: a hand that
+B / (P + B) of the time and earns f × P − (1 − f) × B when they fold f of the time. To leave him no free bluff, the other player
+has to go on with P / (P + B) of his range: fold more than the rest, and every bluff earns. That is for the whole range, in chips. Compare a bluff with what checking earns: a hand that
 sometimes wins unimproved has more to lose. Under ICM the price is higher: [preflop.md](references/preflop.md).
 
 ```sh
@@ -79,8 +80,8 @@ theta call equity '{"hero": "AJo", "villain": "22+, A7s+, A9o+, KTs+, KQo"}'
 - Players say U9 U8 U7 LJ HJ CO BTN SB BB, counted back from the big blind. Answer in these names. Theta's preflop answers may say UTG, UTG+1 and BU
   for the first seats and the button: translate by the place in the list, not by the name.
 - `stacks` go in the order of play before the flop, the big blind last, before blinds and antes are posted.
-- **Amounts are chips.** Use the real chips, or 100 to the big blind, and divide on the way back. Don't make 1 chip a big blind: bets are
-  rounded to parts of a chip, and small pots come out with other sizes than you asked for.
+- **Amounts are chips.** Use the real chips, or 100 to the big blind, and divide on the way back. Bets may be rounded: the answer's
+  actions show the size that was solved, so read it there and say that one.
 - Under chip EV, EVs are chips. Under ICM, bounties and satellites they are in the unit of the payouts: dollars in, dollars out.
 - A bet size after the flop is % of the pot. Before the flop a raise is the total, "to 2.2bb". Say how often apart from how big: "bets 33 % of the pot, 60 % of the time".
 - Ranges: `22+, A2s+, KTo+, 76s:0.5` (half the time).
