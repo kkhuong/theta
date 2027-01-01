@@ -36,7 +36,7 @@ pub fn cache_dir() -> Option<PathBuf> {
         return home().map(|h| h.join("Library/Caches/theta"));
     }
     if cfg!(windows) {
-        return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("theta").join("cache"));
+        return std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("theta").join("cache"));
     }
     if let Some(x) = std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(x).join("theta"));

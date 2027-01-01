@@ -75,7 +75,7 @@ mod tests {
 /// with the error [`crate::interrupt::STOPPED`], since there is no result
 /// yet to return.
 pub fn building() -> Building {
-    let Some(control) = current() else { return Building(None) };
+    let Some(control) = current() else { return Building { _watch: None } };
     let started = std::time::Instant::now();
     let progress = control.progress.clone();
     let phase: Option<crate::interrupt::PhaseFn> = progress.map(|progress| {
@@ -94,7 +94,7 @@ pub fn building() -> Building {
         }) as crate::interrupt::PhaseFn
     });
     let watch = crate::interrupt::Watch { stop: control.cancel.clone(), phase };
-    Building(Some(crate::interrupt::set(Some(watch))))
+    Building { _watch: Some(crate::interrupt::for_now(Some(watch))) }
 }
 
 /// [`building`] for the making of the result of an operation that calculated
@@ -108,14 +108,8 @@ pub fn results() -> Building {
 }
 
 /// Holds the watch that was there before [`building`], and puts it back.
-pub struct Building(Option<Option<crate::interrupt::Watch>>);
-
-impl Drop for Building {
-    fn drop(&mut self) {
-        if let Some(before) = self.0.take() {
-            crate::interrupt::set(before);
-        }
-    }
+pub struct Building {
+    _watch: Option<crate::scoped::ForNow<std::cell::RefCell<Option<crate::interrupt::Watch>>>>,
 }
 
 /// The building is over and something can be shown from here on: a cancel

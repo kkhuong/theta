@@ -35,6 +35,11 @@ pub fn set(watch: Option<Watch>) -> Option<Watch> {
     WATCH.with(|w| w.replace(watch))
 }
 
+/// [`set`], until the guard is dropped.
+pub fn for_now(watch: Option<Watch>) -> crate::scoped::ForNow<RefCell<Option<Watch>>> {
+    crate::scoped::for_now(&WATCH, watch)
+}
+
 /// Whether the work of this thread has been asked to stop.
 pub fn stopped() -> bool {
     WATCH.with(|w| w.borrow().as_ref().is_some_and(|w| w.stop.load(Ordering::Relaxed)))

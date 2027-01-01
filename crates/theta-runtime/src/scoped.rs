@@ -38,7 +38,7 @@ impl<T: 'static> Slot for RefCell<T> {
     }
 }
 
-/// A setting of this thread for a while: `slot` holds `value` until the answer is dropped, then what it held before. Also after a panic, so
+/// A setting of this thread for a while: `slot` holds `value` until the guard is dropped, then what it held before. Also after a panic, so
 /// that no later call on the thread runs with a setting nobody asked for. Calls nest.
 ///
 /// ```

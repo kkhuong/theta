@@ -1861,10 +1861,9 @@ thread_local! {
     static IN_BATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Sets the mode of the calculators made on this thread from now on (None: `THETA_FGS`); returns
-/// the setting before. For tests and comparisons.
-pub fn set_mode(mode: Option<FgsMode>) -> Option<FgsMode> {
-    MODE.with(|m| m.replace(mode))
+/// Sets the mode of the calculators made on this thread until the guard is dropped (None: `THETA_FGS`). For tests and comparisons.
+pub fn set_mode(mode: Option<FgsMode>) -> theta_runtime::scoped::ForNow<std::cell::Cell<Option<FgsMode>>> {
+    theta_runtime::scoped::for_now(&MODE, mode)
 }
 
 /// The mode a calculator made now on this thread gets.
@@ -2029,10 +2028,8 @@ mod tests {
             (vec![30_000, 250_000], vec![65.0, 35.0], 3),
         ];
         let calculator = |(stacks, payouts, depth): &(Vec<i64>, Vec<f64>, usize)| {
-            let before = set_mode(Some(FgsMode::Batched));
-            let c = Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed), payouts.clone(), *depth, 1, None).unwrap();
-            set_mode(before);
-            c
+            let _for_now = set_mode(Some(FgsMode::Batched));
+            Calculator::new(&HandSetup::new(stacks.clone(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed), payouts.clone(), *depth, 1, None).unwrap()
         };
         let bits = |v: Vec<f64>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
         // `turn` moves chips between the first two seats: another hand of the same calculator.
