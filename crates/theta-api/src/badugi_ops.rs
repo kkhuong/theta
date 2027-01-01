@@ -7,6 +7,8 @@ use theta_draw::rules::Street;
 use theta_draw::solve::blueprint::Shared;
 use theta_draw::solve::spot::{Choice, Reached, Seat, Step};
 use theta_draw::solve::{draw_three, library};
+use theta_runtime::err;
+use theta_runtime::error::Error;
 
 /// Cards of folded players are not taken out of the deck by any solve here, and every answer says so.
 const NO_BUNCHING: &str = "none";
@@ -16,8 +18,8 @@ fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
 
-fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
+fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, Error> {
+    T::deserialize(args).map_err(|e| err!("invalid arguments: {e}"))
 }
 
 pub(crate) fn operations() -> Vec<Operation> {
@@ -169,12 +171,12 @@ pub(crate) fn operations() -> Vec<Operation> {
 
 fn run<T: serde::de::DeserializeOwned>(
     args: &Value,
-    f: fn(T) -> Result<Output, String>,
-) -> Result<Output, String> {
+    f: fn(T) -> Result<Output, Error>,
+) -> Result<Output, Error> {
     parse(args).and_then(f)
 }
 
-type Handler = fn(&Value) -> Result<Output, String>;
+type Handler = fn(&Value) -> Result<Output, Error>;
 
 const HANDLERS: [(&str, Handler); 12] = [
     ("badugi_hand", |a| run(a, badugi_hand_op)),
@@ -194,7 +196,8 @@ const HANDLERS: [(&str, Handler); 12] = [
 ];
 
 pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
-    HANDLERS.iter().find(|h| h.0 == name).map(|h| h.1(args))
+    let handler = HANDLERS.iter().find(|h| h.0 == name)?;
+    Some(handler.1(args).map_err(String::from))
 }
 
 fn badugi_text(cards: [theta_cards::cards::Card; 4]) -> String {
@@ -225,7 +228,7 @@ struct BadugiHandArgs {
     cards: String,
 }
 
-fn badugi_hand_op(a: BadugiHandArgs) -> Result<Output, String> {
+fn badugi_hand_op(a: BadugiHandArgs) -> Result<Output, Error> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
     Ok(Output {
         json: badugi_view(cards),
@@ -245,7 +248,7 @@ fn one_hand() -> usize {
     1
 }
 
-fn badugi_deal_op(a: BadugiDealArgs) -> Result<Output, String> {
+fn badugi_deal_op(a: BadugiDealArgs) -> Result<Output, Error> {
     let dealt = theta_cards::badugi::deal(a.seed, a.hands)?;
     let views: Vec<Value> = dealt.iter().copied().map(badugi_view).collect();
     let text = dealt
@@ -268,7 +271,7 @@ struct BadugiDrawArgs {
     seed: u64,
 }
 
-fn badugi_draw_op(a: BadugiDrawArgs) -> Result<Output, String> {
+fn badugi_draw_op(a: BadugiDrawArgs) -> Result<Output, Error> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
     let next = theta_cards::badugi::draw(cards, &a.discard, a.seed)?;
     Ok(Output {
@@ -284,7 +287,7 @@ struct BadugiShowdownArgs {
     villain: String,
 }
 
-fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, String> {
+fn badugi_showdown_op(a: BadugiShowdownArgs) -> Result<Output, Error> {
     let hero = theta_cards::badugi::parse_hand(&a.hero)?;
     let villain = theta_cards::badugi::parse_hand(&a.villain)?;
     let winner = theta_cards::badugi::showdown(hero, villain)?;
@@ -362,10 +365,10 @@ fn yes() -> bool {
     true
 }
 
-fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, String> {
+fn badugi_solve_last_round_op(a: BadugiSolveLastArgs) -> Result<Output, Error> {
     let cards = theta_cards::badugi::parse_hand(&a.cards)?;
     let r = theta_draw::solve::last_round::solve_last_round_hand(cards, a.iterations, a.cap)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::from_cause)?;
     let mix: Vec<Value> = r
         .actions
         .iter()
@@ -417,14 +420,14 @@ fn two() -> usize {
 
 const DRAW: &str = "draw ";
 
-fn parse_choice(s: &str) -> Result<Choice, String> {
+fn parse_choice(s: &str) -> Result<Choice, Error> {
     let cards = s
         .strip_prefix(DRAW)
         .map(|n| n.parse::<u8>().ok().filter(|n| *n <= 4));
     match (cards, theta_draw::rules::BetAction::parse(s)) {
         (Some(Some(n)), _) => Ok(Choice::Draw(n)),
         (None, Some(b)) => Ok(Choice::Bet(b)),
-        _ => Err(format!("line: \"{s}\" is no action; fold, check, call, bet, raise, or \"draw N\" with 0 to 4 cards")),
+        _ => Err(err!("line: \"{s}\" is no action; fold, check, call, bet, raise, or \"draw N\" with 0 to 4 cards")),
     }
 }
 
@@ -433,6 +436,10 @@ fn choice_word(c: &Choice) -> String {
         Choice::Bet(b) => b.word().to_string(),
         Choice::Draw(n) => format!("{DRAW}{n}"),
     }
+}
+
+fn choice_words(choices: &[Choice]) -> Vec<String> {
+    choices.iter().map(choice_word).collect()
 }
 
 /// The stakes of every strategy: blinds 5/10, limits 10/20.
@@ -446,7 +453,11 @@ fn short(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
 }
 
-fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
+fn shorts(x: &[f64]) -> Vec<f64> {
+    x.iter().copied().map(short).collect()
+}
+
+fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, Error> {
     let line: Vec<Choice> = a
         .line
         .iter()
@@ -459,7 +470,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
     }
     let target = a.exact_target_pct.map_or(draw_three::TARGET, |x| x / 100.0);
     if !TARGETS.contains(&target) {
-        return Err(format!(
+        return Err(err!(
             "exact_target_pct: {} to {}",
             100.0 * TARGETS.start(),
             100.0 * TARGETS.end()
@@ -498,16 +509,16 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
                 ))
             }
             Shared::Missing => return waiting("The strategy is being prepared.".into()),
-            Shared::Failed(e) => return Err(format!("the strategy could not be trained: {e}")),
+            Shared::Failed(e) => return Err(err!("the strategy could not be trained: {e}")),
         };
         (b.line(&line), b.passes(), false)
     } else {
-        return Err(format!(
+        return Err(err!(
             "players: this computer has no strategy for {}; it has {tables:?}",
             a.players
         ));
     };
-    let walked = walked.map_err(|e| format!("line: {e}"))?;
+    let walked = walked.map_err(|e| err!("line: {e}"))?;
     let stacks = if deep {
         "24 big blinds or more each"
     } else {
@@ -517,7 +528,7 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
         "{}-max, {stacks}, limit 10/20, no ante. {passes} training passes.",
         a.players
     );
-    let mut json = json!({
+    let json = json!({
         "ready": true, "status": status, "line": a.line, "players": a.players, "tables": tables, "passes": passes, "big_blind": BIG_BLIND,
         "exact_possible": exact_possible, "exact_off": exact.map(|x| short(x.2)), "exact_from": exact.map(|x| x.0.word()), "exact_after": exact.map(|x| x.1),
         "history": walked.steps.iter().map(|s| step_json(s, deep)).collect::<Vec<_>>(),
@@ -543,8 +554,12 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
                 .rows
                 .iter()
                 .map(|r| {
-                    let live: String = r.live.iter().map(|&x| theta_cards::badugi::rank_char(x)).collect();
-                    json!({"live": live, "weight": short(r.weight), "chances": r.chances.iter().map(|&c| short(c)).collect::<Vec<_>>()})
+                    let live: String = r
+                        .live
+                        .iter()
+                        .map(|&x| theta_cards::badugi::rank_char(x))
+                        .collect();
+                    json!({"live": live, "weight": short(r.weight), "chances": shorts(&r.chances)})
                 })
                 .collect();
             let said: Vec<String> = s
@@ -554,11 +569,19 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
                 .map(|(c, m)| format!("{} {:.1}% of the time", choice_word(c), 100.0 * m))
                 .collect();
             (
-                json!({
-                    "over": false, "actor": s.actor.word(), "street": s.street.word(), "drawing": drawing(&s.choices), "pot": s.pot,
-                    "stack": if deep { None } else { Some(s.stack) }, "to_call": s.to_call, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(),
-                    "mix": mix.iter().map(|&m| short(m)).collect::<Vec<_>>(), "hands": hands, "unseen": short(s.unseen), "seats": words(&s.players),
-                }),
+                joined([
+                    json!({"over": false}),
+                    at_table(
+                        (s.actor, s.street),
+                        &s.choices,
+                        s.pot,
+                        stack_shown(s.stack, deep),
+                    ),
+                    json!({
+                        "to_call": s.to_call, "choices": choice_words(&s.choices), "mix": shorts(&mix), "hands": hands, "unseen": short(s.unseen),
+                        "seats": words(&s.players),
+                    }),
+                ]),
                 format!(
                     "{} acts, {}, pot {}, {} to call: {}",
                     s.actor.word(),
@@ -570,23 +593,51 @@ fn badugi_study_op(a: BadugiStudyArgs) -> Result<Output, String> {
             )
         }
     };
-    if let (Value::Object(all), Value::Object(rest)) = (&mut json, rest) {
-        all.extend(rest);
-    }
-    Ok(Output { json, text })
+    Ok(Output {
+        json: joined([json, rest]),
+        text,
+    })
 }
 
 fn drawing(choices: &[Choice]) -> bool {
     matches!(choices.first(), Some(Choice::Draw(_)))
 }
 
-/// A decision on the way to the one asked for. Behind a stack that is never all in, its size means nothing.
+/// Behind a stack that is never all in, its size means nothing.
+fn stack_shown(stack: u32, deep: bool) -> Option<u32> {
+    (!deep).then_some(stack)
+}
+
+/// Who decides in which round, whether it is a draw, and the chips in the pot and behind.
+fn at_table(
+    (actor, street): (Seat, Street),
+    choices: &[Choice],
+    pot: u32,
+    stack: Option<u32>,
+) -> Value {
+    json!({"actor": actor.word(), "street": street.word(), "drawing": drawing(choices), "pot": pot, "stack": stack})
+}
+
+/// The fields of some objects in one, in order.
+fn joined<const N: usize>(parts: [Value; N]) -> Value {
+    let fields = parts.into_iter().filter_map(|x| match x {
+        Value::Object(fields) => Some(fields),
+        _ => None,
+    });
+    Value::Object(fields.flatten().collect())
+}
+
+/// A decision on the way to the one asked for.
 fn step_json(s: &Step, deep: bool) -> Value {
-    json!({
-        "actor": s.actor.word(), "street": s.street.word(), "drawing": drawing(&s.choices), "pot": s.pot,
-        "stack": if deep { None } else { Some(s.stack) }, "choices": s.choices.iter().map(choice_word).collect::<Vec<_>>(),
-        "mix": s.mix.iter().map(|&m| short(m)).collect::<Vec<_>>(), "took": choice_word(&s.choices[s.took]),
-    })
+    joined([
+        at_table(
+            (s.actor, s.street),
+            &s.choices,
+            s.pot,
+            stack_shown(s.stack, deep),
+        ),
+        json!({"choices": choice_words(&s.choices), "mix": shorts(&s.mix), "took": choice_word(&s.choices[s.took])}),
+    ])
 }
 
 #[derive(Deserialize)]
@@ -604,12 +655,12 @@ enum Bot {
     Blueprint,
 }
 
-fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, String> {
+fn badugi_play_new_op(a: BadugiPlayNewArgs) -> Result<Output, Error> {
     let game = match a.bot.unwrap_or(Bot::Quick) {
         Bot::Quick => theta_play::badugi::HuPlay::new(a.seed),
         Bot::Blueprint => theta_play::badugi::HuPlay::with_blueprint(a.seed),
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(Error::from_cause)?;
     let view = game.view();
     let id = theta_play::badugi::sessions::open(game);
     Ok(play_output(id, view))
@@ -622,18 +673,18 @@ struct BadugiPlayActArgs {
     action: String,
 }
 
-fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, String> {
-    theta_draw::rules::BetAction::parse(s).ok_or_else(|| format!("unknown action {s}"))
+fn parse_play_bet(s: &str) -> Result<theta_draw::rules::BetAction, Error> {
+    theta_draw::rules::BetAction::parse(s).ok_or_else(|| err!("unknown action {s}"))
 }
 
 fn with_play<T>(
     session: u64,
     f: impl FnOnce(&mut theta_play::badugi::HuPlay) -> Result<T, theta_play::badugi::PlayError>,
-) -> Result<T, String> {
-    theta_play::badugi::sessions::with(session, f).map_err(|e| e.to_string())
+) -> Result<T, Error> {
+    theta_play::badugi::sessions::with(session, f).map_err(Error::from_cause)
 }
 
-fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, String> {
+fn badugi_play_act_op(a: BadugiPlayActArgs) -> Result<Output, Error> {
     let action = parse_play_bet(&a.action)?;
     let view = with_play(a.session, |g| {
         g.human_bet(action)?;
@@ -649,7 +700,7 @@ struct BadugiPlayDrawArgs {
     discard: String,
 }
 
-fn badugi_play_draw_op(a: BadugiPlayDrawArgs) -> Result<Output, String> {
+fn badugi_play_draw_op(a: BadugiPlayDrawArgs) -> Result<Output, Error> {
     let view = with_play(a.session, |g| {
         g.human_discard(&a.discard)?;
         Ok(g.view())
@@ -663,7 +714,7 @@ struct BadugiPlaySessionArgs {
     session: u64,
 }
 
-fn badugi_play_next_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+fn badugi_play_next_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     let view = with_play(a.session, |g| {
         g.deal_next()?;
         Ok(g.view())
@@ -671,12 +722,12 @@ fn badugi_play_next_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
     Ok(play_output(a.session, view))
 }
 
-fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+fn badugi_play_state_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     let view = with_play(a.session, |g| Ok(g.view()))?;
     Ok(play_output(a.session, view))
 }
 
-fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, String> {
+fn badugi_play_review_op(a: BadugiPlaySessionArgs) -> Result<Output, Error> {
     let r = with_play(a.session, |g| g.review())?;
     let total: f64 = r.iter().filter_map(|x| x.loss).sum();
     let list: Vec<Value> = r

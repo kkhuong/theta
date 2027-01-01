@@ -219,29 +219,25 @@ export function badugiTool() {
       return btn;
     }));
   }
+  function setRank(side, el, { cards, name, live }) {
+    Object.assign(side, { cards, name, live, discard: new Set() });
+    paintRank(side, el);
+  }
+  /** Both hands, after a deal or a draw. */
+  function showRank(hero, vill) {
+    setRank(rankHero, rankHeroEl, hero);
+    setRank(rankVill, rankVillEl, vill);
+    rankResult.textContent = `${rankHero.name} vs ${rankVill.name}`;
+  }
   async function dealRank() {
     seed = Number(seedBox.value) || 1;
     const r = await run('badugi_deal', { seed, hands: 2 });
-    rankHero.cards = r.hands[0].cards;
-    rankHero.name = r.hands[0].name;
-    rankHero.live = r.hands[0].live;
-    rankHero.discard = new Set();
-    rankVill.cards = r.hands[1].cards;
-    rankVill.name = r.hands[1].name;
-    rankVill.live = r.hands[1].live;
-    rankVill.discard = new Set();
-    paintRank(rankHero, rankHeroEl);
-    paintRank(rankVill, rankVillEl);
-    rankResult.textContent = `${rankHero.name} vs ${rankVill.name}`;
+    showRank(r.hands[0], r.hands[1]);
   }
   async function drawRank() {
     const a = await run('badugi_draw', { cards: rankHero.cards, discard: [...rankHero.discard].join(''), seed: seed + 11 });
     const b = await run('badugi_draw', { cards: rankVill.cards, discard: [...rankVill.discard].join(''), seed: seed + 17 });
-    rankHero.cards = a.cards; rankHero.name = a.name; rankHero.live = a.live; rankHero.discard = new Set();
-    rankVill.cards = b.cards; rankVill.name = b.name; rankVill.live = b.live; rankVill.discard = new Set();
-    paintRank(rankHero, rankHeroEl);
-    paintRank(rankVill, rankVillEl);
-    rankResult.textContent = `${rankHero.name} vs ${rankVill.name}`;
+    showRank(a, b);
   }
   async function compareRank() {
     const r = await run('badugi_showdown', { hero: rankHero.cards, villain: rankVill.cards });
