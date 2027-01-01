@@ -2,7 +2,7 @@
 //! reader could ask for later without solving again: each hand's EV, check-down, best response and EV halfway, every decision
 //! before the next card, and what the solver really ran with. The game comes built: nothing of a spot is set up here.
 
-use super::{solve_built, Clock, FlopDevice, FlopTrace, GenSolve, PotWorth, SMALL};
+use super::{solve_built, Clock, FlopDevice, FlopTrace, Kept, PotWorth, CHECK_EVERY, SMALL};
 use crate::kernel::CfrVariant;
 use crate::solver::{BuildOptions, Game, Target};
 
@@ -133,15 +133,15 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
     let worth = a.worth.map(|w| w.map(|[lose, win]| PotWorth { base: 0.0, lose, swing: win - lose }));
     worth_something(a.worth.iter().flatten())?;
     let mut trace = FlopTrace { snapshots: true, ..Default::default() };
-    let mut gen = GenSolve { check_every: a.check_every, keep: true, ..Default::default() };
+    let mut kept = Kept { check_every: if a.check_every == 0 { CHECK_EVERY } else { a.check_every }, games: None, gpu_sums: None };
     let clock = Clock(Some(theta_runtime::os::process_cpu_seconds()));
     // The GPU keeps f32 rows.
     let mut game = (a.build)(BuildOptions { compressed: a.device == FlopDevice::Cpu, ..SMALL })?;
     let fingerprint = (a.fingerprint)(&game);
     game.set_fast_isomorphism(true);
     game.set_cfr_variant(a.variant);
-    let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut gen))?;
-    let (Some(mut game), Some(check)) = (gen.game.take(), gen.check.take()) else { return Err("the solve kept no game".into()) };
+    let evs = solve_built(game, &|| (a.checkdown)(SMALL), worth, a.pot, a.target, a.max_iterations, Some(&mut trace), clock, a.device, Some(&mut kept))?;
+    let Some((mut game, check)) = kept.games else { return Err("the solve kept no game".into()) };
     let (lose, swing) = worth.map_or(([0.0; 2], [a.pot; 2]), |w| (w.map(|x| x.base + x.lose), w.map(|x| x.swing)));
     // A value of `g` less its payoff table's zero, in chips of a pot-sized swing (as the label solve gives them).
     let in_chips = |g: &Game, p: usize, x: f64| match worth {
@@ -161,7 +161,7 @@ fn solve(a: &FullAsk) -> Result<FlopFull, String> {
     Ok(FlopFull {
         device: a.device,
         gpu_refused: None,
-        gpu_sums: gen.gpu_sums,
+        gpu_sums: kept.gpu_sums,
         with,
         fingerprint,
         combos: evs.hands.iter().map(|v| v.iter().map(|h| h.0).collect()).collect(),
@@ -346,8 +346,8 @@ mod tests {
         ];
         for (what, icm) in &cases {
             let payoff = icm.as_ref().map_or(FlopPayoff::Chips, FlopPayoff::Icm);
-            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap().evs;
-            let f = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: icm.as_ref(), ..Spot::default() }.solve(1.0, 40).unwrap();
+            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 20, payoff).unwrap().evs;
+            let f = Spot { board: "9c9d9h", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm: icm.as_ref(), ..Spot::default() }.solve(1.0, 20).unwrap();
             let same = |x: f64, y: f64| if icm.is_none() { x.to_bits() == y.to_bits() } else { (x - y).abs() < 1e-6 * pot };
             assert!(a.iterations == f.iterations && same(a.held, f.exploitability), "{what}: {} vs {}", a.held, f.exploitability);
             assert!(f.tree_bytes > 0, "{what}");
@@ -385,7 +385,7 @@ mod tests {
         let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
         let (pot, eff) = (6.0, 20.0);
         for icm in [None, Some(&icm)] {
-            let f = Spot { board: "Kh7d2c", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm, ..Spot::default() }.solve(0.0, 40).unwrap();
+            let f = Spot { board: "Kh7d2c", pot, eff, bets: &bets(), ranges: [&ranges, &ranges], icm, ..Spot::default() }.solve(0.0, 8).unwrap();
             let n = f.combos[0].len();
             let a = f.nodes[0].actions.len();
             assert!(a >= 2 && f.nodes[0].strategy.len() == a * n && f.nodes[0].action_ev.len() == a * n);

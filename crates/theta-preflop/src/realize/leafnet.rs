@@ -11,7 +11,7 @@
 //!   stack-to-pot ratio, and whether the player is out of position;
 //! - the target is the class's postflop minus check-down value, as a share of the pot (the
 //!   [`super::Solved::delta`] an exact solve gives), learned from single-flop solves of random
-//!   spots (theta-api's `examples/leafnet_data.rs`), so the net learns the mean over flops;
+//!   spots (today `theta datagen`; the shipped nets: docs/reference/leafnet.md), so the net learns the mean over flops;
 //! - an ensemble of MLPs (inputs normalised, two tanh hidden layers, linear output), averaged;
 //!   `tanh` is [`tanh_det`] (plain arithmetic) and `ln` the pinned `libm` crate's (2026-12-18): the same bits on every
 //!   OS (the C libraries' differed in the last bit and moved a golden frequency in its 9th digit on Linux;
@@ -444,9 +444,10 @@ impl LeafNet {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut meta = self.meta.clone();
         meta["inputs"] = serde_json::json!(self.mean.len());
-        meta["mean"] = serde_json::json!(self.mean);
-        meta["std"] = serde_json::json!(self.std);
-        meta["nets"] = serde_json::json!(self.nets.iter().map(|n| n.sizes.clone()).collect::<Vec<_>>());
+        let shape = Shape { mean: self.mean.clone(), std: self.std.clone(), nets: self.nets.iter().map(|n| n.sizes.clone()).collect() };
+        if let (Some(m), serde_json::Value::Object(shape)) = (meta.as_object_mut(), serde_json::json!(shape)) {
+            m.extend(shape);
+        }
         let mut weights: Vec<u8> = Vec::new();
         let mut count = 0u64;
         for n in &self.nets {
@@ -485,9 +486,7 @@ impl LeafNet {
         if c.kind != KIND_LEAFNET {
             return Err("not a leaf-net file".into());
         }
-        let f32s = |v: &serde_json::Value| -> Vec<f32> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default() };
-        let mean = f32s(&c.meta["mean"]);
-        let std = f32s(&c.meta["std"]);
+        let Shape { mean, std, nets: layers } = theta_runtime::words::part(&c.meta).map_err(|e| format!("the leaf net's file: {e}"))?;
         if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM || mean.len() == INPUTS_TOUR || mean.len() == super::leafnet3::INPUTS3) || std.len() != mean.len() {
             return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips), {INPUTS_ICM} (ICM), {INPUTS_TOUR} (tournament) or {} (three players)", mean.len(), super::leafnet3::INPUTS3));
         }
@@ -498,8 +497,7 @@ impl LeafNet {
         let w: Vec<f32> = s.stored.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
         let mut at = 0;
         let mut nets = Vec::new();
-        for sizes in c.meta["nets"].as_array().ok_or("nets")? {
-            let sizes: Vec<usize> = sizes.as_array().ok_or("nets")?.iter().map(|x| x.as_u64().unwrap_or(0) as usize).collect();
+        for sizes in layers {
             let mut params = Vec::new();
             for l in sizes.windows(2) {
                 let n = l[0] * l[1] + l[1];
@@ -512,6 +510,15 @@ impl LeafNet {
         net.flush_subnormals();
         Ok(net)
     }
+}
+
+/// What a leaf net's file says that a prediction needs, beside the words on how it was trained.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Shape {
+    mean: Vec<f32>,
+    std: Vec<f32>,
+    /// By net, the sizes of its layers.
+    nets: Vec<Vec<usize>>,
 }
 
 /// The nets this process values flops with, by their contents (each net's weights and scales hashed): a part of every
@@ -614,8 +621,7 @@ pub fn compiled_in(net: &str) -> Option<&'static str> {
 ///   again) are kept once;
 /// - a position is held out when any of its spots is (spot number `n % 10 == 9`), so a position
 ///   is never on both sides;
-/// - `keep_training` (the learning curve's subsampling) only ever drops training spots;
-/// - a subgame sample (`source: sub`, with its parent's `n` and `parent`) is in its parent's position.
+/// - `keep_training` (the learning curve's subsampling) only ever drops training spots.
 ///
 /// The counts are printed by the trainer and stored in the net's meta (`split`).
 pub struct Split {
@@ -644,74 +650,119 @@ impl Split {
 /// The form of a training line (`theta datagen export`). A line of another form, or without a number, is refused.
 pub const LINE_FORM: u64 = 1;
 
-/// What kind of data a line is, from what it says of itself (`made_for`): (net, players who see the flop, payoff). What no net of
-/// today has seen (a spot that starts on the turn, rake, the folded players' cards out of the deck) stands in the first word.
-/// Err: a line `theta datagen export` did not write.
-pub fn line_kind(line: &serde_json::Value) -> Result<(String, u64, String), String> {
-    if line["form"].as_u64() != Some(LINE_FORM) {
-        return Err(match &line["form"] {
-            serde_json::Value::Null => "it has no form number: a line of an older generator, whose data are not trained on any more".into(),
-            f => format!("it is of form {f}, this program reads form {LINE_FORM}"),
-        } + " (make the data with theta datagen worker and theta datagen export)");
-    }
-    let m = &line["made_for"];
-    let word = |k: &str| m[k].as_str().map(str::to_string).ok_or_else(|| format!("made_for does not say its {k}"));
-    let (mut net, start, payoff, bunching) = (word("net")?, word("start")?, word("payoff")?, word("bunching")?);
-    let (Some(players), Some(rake)) = (m["pot_players"].as_u64(), m["rake"].as_bool()) else { return Err("made_for does not say its players or its rake".into()) };
-    if [&line["net"], &line["payoff"], &line["start"]] != [&m["net"], &m["payoff"], &m["start"]] || line["pot_players"] != m["pot_players"] {
-        return Err(format!("the line says {} {} {}, it was made for {m}", line["net"], line["pot_players"], line["payoff"]));
-    }
-    for (what, unseen) in [(format!(" from the {start}"), start != "flop"), (" with rake".into(), rake), (format!(" with bunching ({bunching})"), bunching != "none")] {
-        if unseen {
-            net += &what;
+/// What a label was made for: `theta datagen export` writes it into every line, and a net trained on lines says it of itself.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct MadeFor {
+    pub poker_game: String,
+    pub betting: String,
+    pub net: String,
+    /// Who see the flop.
+    pub pot_players: usize,
+    pub start: String,
+    pub payoff: String,
+    pub game: String,
+    pub tree: String,
+    pub ante: f64,
+    pub ante_type: String,
+    pub rake: bool,
+    pub bunching: String,
+    /// The payoff model, the method its solve used and who chose it. None: chips.
+    pub model: Option<String>,
+    pub method: Option<String>,
+    pub method_chosen: Option<String>,
+    pub rules: String,
+}
+
+/// What a training line says of itself beside its numbers, which the trainers read.
+#[derive(serde::Deserialize)]
+struct Line {
+    net: String,
+    pot_players: usize,
+    payoff: String,
+    start: String,
+    mix: serde_json::Value,
+    label_version: LabelVersion,
+    made_for: MadeFor,
+    /// Anything but false: no label.
+    trial: Option<bool>,
+}
+
+#[derive(serde::Deserialize)]
+struct LabelVersion {
+    version: serde_json::Value,
+}
+
+impl Line {
+    /// Err: a line `theta datagen export` did not write.
+    fn read(line: &serde_json::Value) -> Result<Line, String> {
+        #[derive(serde::Deserialize)]
+        struct Form {
+            form: Option<serde_json::Value>,
         }
+        let of_form = match theta_runtime::words::part::<Form>(line)?.form {
+            Some(f) if f == LINE_FORM => None,
+            Some(f) => Some(format!("it is of form {f}, this program reads form {LINE_FORM}")),
+            None => Some("it has no form number: a line of an older generator, whose data are not trained on any more".into()),
+        };
+        if let Some(why) = of_form {
+            return Err(why + " (make the data with theta datagen worker and theta datagen export)");
+        }
+        let l: Line = theta_runtime::words::part(line)?;
+        let m = &l.made_for;
+        if (&l.net, l.pot_players, &l.payoff, &l.start) != (&m.net, m.pot_players, &m.payoff, &m.start) {
+            return Err(format!("the line says {} {} {}, it was made for {}", l.net, l.pot_players, l.payoff, serde_json::json!(m)));
+        }
+        Ok(l)
     }
-    Ok((net, players, payoff))
+
+    /// The net it is data for. What no net of today has seen (a spot that starts on the turn, rake, the folded players' cards out of the deck) stands in it.
+    fn kind(&self) -> String {
+        let MadeFor { net, start, rake, bunching, .. } = &self.made_for;
+        let unseen = [(format!(" from the {start}"), start != "flop"), (" with rake".into(), *rake), (format!(" with bunching ({bunching})"), bunching != "none")];
+        unseen.into_iter().filter(|(_, is)| *is).fold(net.clone(), |net, (what, _)| net + &what)
+    }
 }
 
 /// Refuses data of another kind than the net being trained: a flop leaf net for `pot_players`-way pots that
 /// learns from `payoffs` (e.g. 3-way ICM lines fed to a 2-way chip net), and lines made with other bets or other rules than
 /// the first one's. Err names how many lines and the first. Ok: what the lines were made for, for the net's own meta: the
 /// bets and rules they share, and every payoff method, ante and mix among them.
-pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: u64, payoffs: &[&str]) -> Result<serde_json::Value, String> {
+pub fn refuse_other_kinds(lines: &[serde_json::Value], pot_players: usize, payoffs: &[&str]) -> Result<serde_json::Value, String> {
     let wrong = |what: &str, k: usize, i: usize, why: String| Err(format!("wrong_net: {k} of {} lines {what} (flop-leaf, {pot_players}-way pots, payoffs {}); the first: line {}, number {}: {why}", lines.len(), payoffs.join("/"), i + 1, lines[i]["n"]));
-    let bad: Vec<(usize, String)> = lines
-        .iter()
-        .enumerate()
-        .filter_map(|(i, l)| match line_kind(l) {
-            Err(why) => Some((i, why)),
-            Ok((net, p, pay)) if net != "flop-leaf" || p != pot_players || !payoffs.contains(&pay.as_str()) => Some((i, format!("{net}, {p}-way pot, {pay}"))),
-            Ok(_) => None,
-        })
-        .collect();
+    let (mut read, mut bad) = (Vec::with_capacity(lines.len()), vec![]);
+    for (i, l) in lines.iter().enumerate() {
+        match Line::read(l) {
+            Err(why) => bad.push((i, why)),
+            Ok(l) if l.kind() != "flop-leaf" || l.pot_players != pot_players || !payoffs.contains(&l.payoff.as_str()) => bad.push((i, format!("{}, {}-way pot, {}", l.kind(), l.pot_players, l.payoff))),
+            Ok(l) => read.push(l),
+        }
+    }
     if let Some((i, why)) = bad.first() {
         return wrong("are not data for this net", bad.len(), *i, why.clone());
     }
-    let trials = |l: &serde_json::Value| l["trial"] != serde_json::Value::Bool(false);
-    if let Some(i) = lines.iter().position(trials).filter(|_| std::env::var("LEAFNET_TRIAL").as_deref() != Ok("1")) {
-        return wrong("are trials, no labels", lines.iter().filter(|l| trials(l)).count(), i, "its solver is on no list of label versions (LEAFNET_TRIAL=1 trains a net on trials, to see that it can)".into());
+    let trials = |l: &Line| l.trial != Some(false);
+    if let Some(i) = read.iter().position(trials).filter(|_| std::env::var("LEAFNET_TRIAL").as_deref() != Ok("1")) {
+        return wrong("are trials, no labels", read.iter().filter(|l| trials(l)).count(), i, "its solver is on no list of label versions (LEAFNET_TRIAL=1 trains a net on trials, to see that it can)".into());
     }
-    let Some(first) = lines.first() else { return Err("no lines of data".into()) };
-    for k in ["poker_game", "betting", "tree", "rules"] {
-        let of = |l: &serde_json::Value| l["made_for"][k].clone();
-        if !of(first).is_string() {
-            return wrong("do not say what they were made with", 1, 0, format!("made_for does not say its {k}"));
-        }
-        let other: Vec<usize> = (0..lines.len()).filter(|&i| of(&lines[i]) != of(first)).collect();
+    let Some(Line { made_for: first, .. }) = read.first() else { return Err("no lines of data".into()) };
+    type Word = fn(&MadeFor) -> &String;
+    let one_of: [(&str, Word); 4] = [("poker_game", |m| &m.poker_game), ("betting", |m| &m.betting), ("tree", |m| &m.tree), ("rules", |m| &m.rules)];
+    for (k, of) in one_of {
+        let other: Vec<usize> = (0..read.len()).filter(|&i| of(&read[i].made_for) != of(first)).collect();
         if let Some(&i) = other.first() {
-            return wrong(&format!("were made with another {k} than the first line's, and one net learns one"), other.len(), i, format!("{} beside {}", of(&lines[i]), of(first)));
+            return wrong(&format!("were made with another {k} than the first line's, and one net learns one"), other.len(), i, format!("{:?} beside {:?}", of(&read[i].made_for), of(first)));
         }
     }
-    let all = |f: &dyn Fn(&serde_json::Value) -> String| lines.iter().map(f).collect::<std::collections::BTreeSet<String>>();
+    let all = |f: &dyn Fn(&Line) -> String| read.iter().map(f).collect::<std::collections::BTreeSet<String>>();
     let word = |v: &serde_json::Value| v.as_str().map_or_else(|| v.to_string(), str::to_string);
     Ok(serde_json::json!({
-        "net": "flop-leaf", "poker_game": first["made_for"]["poker_game"], "betting": first["made_for"]["betting"], "pot_players": pot_players, "tree": first["made_for"]["tree"], "rules": first["made_for"]["rules"], "line_form": LINE_FORM, "trials": lines.iter().any(trials),
-        "payoffs": all(&|l| word(&l["made_for"]["payoff"])), "methods": all(&|l| match (l["made_for"]["model"].as_str(), l["made_for"]["method"].as_str()) {
+        "net": "flop-leaf", "poker_game": first.poker_game, "betting": first.betting, "pot_players": pot_players, "tree": first.tree, "rules": first.rules, "line_form": LINE_FORM, "trials": read.iter().any(trials),
+        "payoffs": all(&|l| l.payoff.clone()), "methods": all(&|l| match (&l.made_for.model, &l.made_for.method) {
             (None, _) => "chips".into(),
-            (Some(m), None) => m.into(),
+            (Some(m), None) => m.clone(),
             (Some(m), Some(by)) => format!("{m} {by}"),
         }),
-        "antes": all(&|l| word(&l["made_for"]["ante_type"])), "mixes": all(&|l| word(&l["mix"])), "label_versions": all(&|l| word(&l["label_version"]["version"])),
+        "antes": all(&|l| l.made_for.ante_type.clone()), "mixes": all(&|l| word(&l.mix)), "label_versions": all(&|l| word(&l.label_version.version)),
     }))
 }
 
@@ -728,20 +779,7 @@ pub fn position_key(line: &serde_json::Value) -> Vec<i64> {
 /// number `n` is used (always true outside a learning curve).
 pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -> Split {
     use std::collections::{HashMap, HashSet};
-    // Subgame samples (`source: sub`, results/leafnet_fast_2026-12-21) belong to their parent's family: they take the
-    // parent's position key (its ranges), so a parent and its children are always on the same side.
-    let is_sub = |l: &serde_json::Value| l["source"].as_str() == Some("sub");
-    let parent_key: HashMap<u64, Vec<i64>> =
-        lines.iter().filter(|l| !is_sub(l)).filter_map(|l| Some((l["n"].as_u64()?, position_key(l)))).collect();
-    let key_of = |l: &serde_json::Value| -> Vec<i64> {
-        if is_sub(l) {
-            if let Some(k) = l["parent"].as_u64().and_then(|n| parent_key.get(&n)) {
-                return k.clone();
-            }
-        }
-        position_key(l)
-    };
-    let keys: Vec<Vec<i64>> = lines.iter().map(key_of).collect();
+    let keys: Vec<Vec<i64>> = lines.iter().map(position_key).collect();
     let mut seen: HashSet<(Vec<i64>, i64, String)> = HashSet::new();
     let mut unique = Vec::new();
     for (i, l) in lines.iter().enumerate() {
@@ -753,9 +791,6 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
             if let Some(t) = l.get(k).filter(|t| !t.is_null()) {
                 flop = format!("{flop}|{k}|{t}|{}", l["pot"]);
             }
-        }
-        if is_sub(l) {
-            flop = format!("{flop}|sub|{}", l["path"].as_str().unwrap_or(""));
         }
         if seen.insert((keys[i].clone(), spr, flop)) {
             unique.push(i);
@@ -799,7 +834,7 @@ mod tests {
             "made_for": {"poker_game": "holdem", "betting": "no_limit", "net": "flop-leaf", "pot_players": 2, "start": "flop", "payoff": "chip", "game": "any", "tree": "t", "rules": "fixed", "rake": false, "bunching": "none", "ante": 1.0, "ante_type": "big_blind_ante_first", "model": null, "method": null, "method_chosen": null}})
     }
 
-    fn of(n: u64, players: u64, payoff: &str) -> serde_json::Value {
+    fn of(n: u64, players: usize, payoff: &str) -> serde_json::Value {
         let mut l = exported(n);
         for part in ["", "/made_for"] {
             let p = l.pointer_mut(part).unwrap();
@@ -812,7 +847,7 @@ mod tests {
     #[test]
     fn data_of_another_kind_is_refused() {
         use serde_json::json;
-        let refused = |l: serde_json::Value, players: u64, pays: &[&str]| super::refuse_other_kinds(&[of(1, players, pays[0]), l], players, pays).unwrap_err();
+        let refused = |l: serde_json::Value, players: usize, pays: &[&str]| super::refuse_other_kinds(&[of(1, players, pays[0]), l], players, pays).unwrap_err();
         let m = super::refuse_other_kinds(&[exported(1), exported(2)], 2, &["chip"]).unwrap();
         assert_eq!((&m["tree"], &m["antes"]), (&json!("t"), &json!(["big_blind_ante_first"])));
         super::refuse_other_kinds(&[exported(1), of(2, 2, "icm")], 2, &["chip", "icm"]).unwrap();
@@ -849,7 +884,7 @@ mod tests {
         for k in ["poker_game", "betting", "net", "pot_players", "start", "payoff", "tree", "rules", "rake", "bunching"] {
             let mut l = exported(1);
             l["made_for"].as_object_mut().unwrap().remove(k);
-            assert!(refused(l).contains("made_for does not say"), "{k}");
+            assert!(refused(l).contains(&format!("made_for: missing field `{k}`")), "{k}");
         }
         for t in [json!(true), json!(null)] {
             let mut l = exported(1);
@@ -989,31 +1024,6 @@ mod tests {
         let s = split(&lines, |_| false);
         assert_eq!(s.spots.iter().filter(|x| !x.1).count(), 0);
         assert_eq!(s.heldout_spots, 3);
-    }
-
-    /// Subgame samples go where their parent goes (its position, whatever their own ranges), and a child's
-    /// own number never moves a family: a held-out parent takes its children with it.
-    #[test]
-    fn split_keeps_subgame_families_together() {
-        let sub = |parent: u64, r: f64, path: &str| {
-            let mut l = line(parent, r, r, 1.0, "Kc9d5c");
-            l["source"] = "sub".into();
-            l["parent"] = parent.into();
-            l["path"] = path.into();
-            l
-        };
-        let lines = vec![
-            line(9, 0.5, 0.4, 3.0, "Kc9d5c"), // held out
-            sub(9, 0.11, "r:0:c:c:2h"),
-            sub(9, 0.12, "r:0:c:c:3h"),
-            line(3, 0.3, 0.3, 3.0, "Kc9d5c"), // training
-            sub(3, 0.13, "r:0:c:c:2h"),
-            sub(3, 0.13, "r:0:c:c:2h"), // exact repeat: dropped
-        ];
-        let s = split(&lines, |_| true);
-        assert_eq!(s.duplicates_dropped, 1);
-        assert_eq!(s.positions, 2);
-        assert_eq!(s.spots, vec![(0, true), (1, true), (2, true), (3, false), (4, false)]);
     }
 
     /// The shipped data (results/leafnet_2026-12-14): clean today, and the cost benchmark's spots,

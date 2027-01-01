@@ -344,3 +344,18 @@ fn play_as_model_locks_and_trust_reads_it() {
     assert!(theta_api::call("postflop_locks", &json!({"handle": h})).unwrap().json["model"].is_null());
     theta_api::call("postflop_close", &json!({"handle": h})).unwrap();
 }
+
+/// A trust in quotes was full trust, without a word.
+#[test]
+fn a_trust_of_another_kind_is_refused() {
+    let hand = |trust: Value| json!({"stacks": [10, 10], "models": {"hero": "BB", "trust": trust}});
+    for (call, says) in [
+        (json!({"hand": hand(json!(1)), "trust": "0.5"}), "trust: invalid type"),
+        (json!({"hand": hand(json!(1)), "sweeps": true}), "unknown field `sweeps`"),
+        (json!({"hand": hand(json!(1)), "sweep": "all"}), "true or a list of levels"),
+        (json!({"hand": hand(json!("0.5"))}), "hand.models.trust: invalid type"),
+    ] {
+        let e = theta_api::call("preflop_trust", &call).unwrap_err();
+        assert!(e.contains(says), "{call}: {e}");
+    }
+}

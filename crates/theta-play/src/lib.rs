@@ -26,6 +26,7 @@ pub mod tournament;
 pub mod tree;
 
 use rules::Move;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use session::{Session, Settings, HUMAN, THETA};
 use theta_runtime::gains::Rule;
@@ -96,20 +97,25 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
     locks().get_or_insert_with(id.to_string(), || (Arc::default(), 0))
 }
 
+/// The arguments of a call as a struct; what is misspelled or of another kind is refused with its place.
+fn arguments<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+    theta_runtime::words::arguments(args).map_err(|e| format!("invalid arguments: {e}"))
+}
+
 /// Run `f` on the session named by `session` or given as `state`, and store the result.
 fn with_session(
-    args: &Value,
+    session: Option<String>,
+    state: Option<Value>,
     f: impl FnOnce(&mut Session) -> Result<(), String>,
 ) -> Result<(Session, bool), String> {
-    if let Some(state) = args.get("state").filter(|v| !v.is_null()) {
-        let mut s: Session =
-            serde_json::from_value(state.clone()).map_err(|e| format!("invalid state: {e}"))?;
+    if let Some(state) = state {
+        let mut s: Session = serde_json::from_value(state).map_err(|e| format!("invalid state: {e}"))?;
         let l = lock_for(&s.id);
         let _g = l.lock().unwrap();
         f(&mut s)?;
         return Ok((s, true));
     }
-    let id = args.get("session").and_then(Value::as_str).ok_or("invalid arguments: missing field `session` (a session id from play_new; or `state`, the whole session)")?;
+    let id = &session.ok_or("invalid arguments: missing field `session` (a session id from play_new; or `state`, the whole session)")?;
     let l = lock_for(id);
     let _g = l.lock().unwrap();
     let mut s = load(id)?;
@@ -118,21 +124,57 @@ fn with_session(
     Ok((s, false))
 }
 
-fn parse_move(s: &Session, args: &Value) -> Result<Move, String> {
+/// The arguments of play_act. (`threads` is every operation's.)
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActArgs {
+    session: Option<String>,
+    state: Option<Value>,
+    action: Option<String>,
+    to: Option<f64>,
+    to_bb: Option<f64>,
+    auto: Option<String>,
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StateArgs {
+    session: Option<String>,
+    state: Option<Value>,
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewArgs {
+    session: Option<String>,
+    state: Option<Value>,
+    hand: Option<u64>,
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EndArgs {
+    session: Option<String>,
+    state: Option<Value>,
+    delete: Option<bool>,
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
+fn parse_move(s: &Session, args: &ActArgs) -> Result<Move, String> {
     let h = s.current.as_ref().ok_or("no hand in progress")?;
     let l = h
         .table
         .legal()
         .ok_or("the hand is over: deal the next one")?;
-    let action = args
-        .get("action")
-        .and_then(Value::as_str)
-        .ok_or("action is required")?
-        .to_ascii_lowercase();
-    let to = match (
-        args.get("to").and_then(Value::as_f64),
-        args.get("to_bb").and_then(Value::as_f64),
-    ) {
+    let action = args.action.as_deref().ok_or("action is required")?.to_ascii_lowercase();
+    let to = match (args.to, args.to_bb) {
         (Some(c), _) => Some(c.round() as i64),
         (None, Some(b)) => Some((b * h.table.structure.big_blind as f64).round() as i64),
         _ => None,
@@ -209,24 +251,86 @@ fn presets(t: &rules::Table) -> Vec<Value> {
     v
 }
 
-fn hand_view(s: &Session, h: &session::Hand) -> Value {
+/// A number for each of the two players.
+#[derive(Serialize)]
+struct Both<T> {
+    you: T,
+    theta: T,
+}
+
+/// What the human may do now.
+#[derive(Serialize)]
+struct Choices {
+    fold: bool,
+    check: bool,
+    call: Option<i64>,
+    call_bb: Option<f64>,
+    raise: Option<RaiseTo>,
+    presets: Vec<Value>,
+}
+
+#[derive(Serialize)]
+struct RaiseTo {
+    min: i64,
+    max: i64,
+    min_bb: f64,
+    max_bb: f64,
+    is_bet: bool,
+}
+
+#[derive(Serialize)]
+struct Won {
+    net_bb: f64,
+    allin_ev_bb: f64,
+    allin_equity: Option<f64>,
+    showdown: bool,
+}
+
+impl Won {
+    fn of(r: &session::HandResult) -> Won {
+        Won { net_bb: r.net_bb, allin_ev_bb: r.allin_ev_bb, allin_equity: r.allin_equity, showdown: r.showdown }
+    }
+}
+
+/// The hand on the table.
+#[derive(Serialize)]
+struct HandView {
+    number: u64,
+    button: &'static str,
+    street: &'static str,
+    board: Vec<String>,
+    your_cards: Vec<String>,
+    theta_cards: Option<Vec<String>>,
+    pot_bb: f64,
+    start_pot_bb: f64,
+    ante: String,
+    stacks_bb: Both<f64>,
+    bets_bb: Both<f64>,
+    to_act: Option<&'static str>,
+    legal: Option<Choices>,
+    log: Vec<Value>,
+    theta_decisions: Vec<Value>,
+    finished: bool,
+    result: Option<Won>,
+    settings_structure: rules::Structure,
+    big_blind: i64,
+    blinds: String,
+}
+
+fn hand_view(s: &Session, h: &session::Hand) -> HandView {
     let t = &h.table;
     let big = t.structure.big_blind as f64;
     let bb = |x: i64| x as f64 / big;
     let streets = ["preflop", "flop", "turn", "river"];
     let who = |p: usize| if p == HUMAN { "you" } else { "theta" };
-    let legal = if h.finished {
-        Value::Null
-    } else {
-        t.legal().filter(|l| l.seat == HUMAN).map_or(Value::Null, |l| {
-            json!({
-                "fold": l.fold, "check": l.check,
-                "call": l.call, "call_bb": l.call.map(bb),
-                "raise": l.raise.map(|(a, b)| json!({"min": a, "max": b, "min_bb": bb(a), "max_bb": bb(b), "is_bet": l.is_bet})),
-                "presets": presets(t),
-            })
-        })
-    };
+    let legal = t.legal().filter(|l| !h.finished && l.seat == HUMAN).map(|l| Choices {
+        fold: l.fold,
+        check: l.check,
+        call: l.call,
+        call_bb: l.call.map(bb),
+        raise: l.raise.map(|(min, max)| RaiseTo { min, max, min_bb: bb(min), max_bb: bb(max), is_bet: l.is_bet }),
+        presets: presets(t),
+    });
     let show_theta = h.finished && t.showdown;
     let log: Vec<Value> = t
         .log
@@ -238,28 +342,28 @@ fn hand_view(s: &Session, h: &session::Hand) -> Value {
         .iter()
         .map(|b| json!({"street": streets[b.street], "action": b.chosen, "ms": b.ms}))
         .collect();
-    json!({
-        "number": h.number,
-        "button": who(t.button),
-        "street": streets[t.street],
-        "board": cards(t.board()),
-        "your_cards": cards(&t.hole[HUMAN]),
-        "theta_cards": if show_theta { json!(cards(&t.hole[THETA])) } else { Value::Null },
-        "pot_bb": bb(t.pot()),
-        "start_pot_bb": bb(t.dead + t.log.iter().filter(|a| matches!(a.kind, rules::Kind::SmallBlind | rules::Kind::BigBlind)).map(|a| a.amount).sum::<i64>()),
-        "ante": if s.tournament.is_some() { format!("level {}: {}", h.level + 1, session::level_text(&t.structure)) } else { s.settings.ante_text() },
-        "stacks_bb": {"you": bb(t.stacks[HUMAN]), "theta": bb(t.stacks[THETA])},
-        "bets_bb": {"you": bb(t.street_bet[HUMAN]), "theta": bb(t.street_bet[THETA])},
-        "to_act": t.to_act.map(who),
-        "legal": legal,
-        "log": log,
-        "theta_decisions": thinking,
-        "finished": h.finished,
-        "result": h.result.as_ref().map(|r| json!({"net_bb": r.net_bb, "allin_ev_bb": r.allin_ev_bb, "allin_equity": r.allin_equity, "showdown": r.showdown})),
-        "settings_structure": s.structure(),
-        "big_blind": t.structure.big_blind,
-        "blinds": session::blinds_text(t.structure.small_blind, t.structure.big_blind, t.structure.ante, t.structure.ante_type),
-    })
+    HandView {
+        number: h.number,
+        button: who(t.button),
+        street: streets[t.street],
+        board: cards(t.board()),
+        your_cards: cards(&t.hole[HUMAN]),
+        theta_cards: show_theta.then(|| cards(&t.hole[THETA])),
+        pot_bb: bb(t.pot()),
+        start_pot_bb: bb(t.dead + t.log.iter().filter(|a| matches!(a.kind, rules::Kind::SmallBlind | rules::Kind::BigBlind)).map(|a| a.amount).sum::<i64>()),
+        ante: if s.tournament.is_some() { format!("level {}: {}", h.level + 1, session::level_text(&t.structure)) } else { s.settings.ante_text() },
+        stacks_bb: Both { you: bb(t.stacks[HUMAN]), theta: bb(t.stacks[THETA]) },
+        bets_bb: Both { you: bb(t.street_bet[HUMAN]), theta: bb(t.street_bet[THETA]) },
+        to_act: t.to_act.map(who),
+        legal,
+        log,
+        theta_decisions: thinking,
+        finished: h.finished,
+        result: h.result.as_ref().map(Won::of),
+        settings_structure: s.structure(),
+        big_blind: t.structure.big_blind,
+        blinds: session::blinds_text(t.structure.small_blind, t.structure.big_blind, t.structure.ante, t.structure.ante_type),
+    }
 }
 
 fn mean_ci(x: &[f64]) -> (f64, f64) {
@@ -283,9 +387,37 @@ fn percentile(v: &mut [u64], p: f64) -> u64 {
     v[((v.len() - 1) as f64 * p).round() as usize]
 }
 
+#[derive(Serialize)]
+struct Stats {
+    hands: usize,
+    net_bb: f64,
+    /// Summed hand by hand: a tournament's big blind changes, so chips are not net_bb x one big blind.
+    net_chips: i64,
+    bb_per_100: f64,
+    /// None: one hand has no interval.
+    bb_per_100_ci95: Option<f64>,
+    allin_ev_bb: f64,
+    allin_ev_bb_per_100: f64,
+    allin_ev_bb_per_100_ci95: Option<f64>,
+    decisions: usize,
+    /// Reviewed against a solve whose first decisions had not settled (theta_postflop::settle): not graded.
+    unsettled_decisions: usize,
+    ev_loss_bb: f64,
+    ev_loss_chips: f64,
+    ev_loss_bb_per_100: f64,
+    biggest_mistakes: Vec<Value>,
+    theta_thinking: Value,
+    tournament: Value,
+    note: &'static str,
+}
+
 /// Session totals: results with 95% intervals, luck-adjusted results, the human's EV loss and
 /// biggest mistakes, theta's thinking times.
 pub fn stats(s: &Session) -> Value {
+    json!(totals(s))
+}
+
+fn totals(s: &Session) -> Stats {
     let done: Vec<&session::Hand> = s
         .hands
         .iter()
@@ -350,37 +482,59 @@ pub fn stats(s: &Session) -> Value {
             "answers": m, "answer_median_ms": percentile(&mut w, 0.5), "answer_p95_ms": percentile(&mut w, 0.95)});
     }
     let hands = net.len();
-    json!({
-        "hands": hands,
-        "net_bb": net.iter().sum::<f64>(),
-        // Chips are summed hand by hand: a tournament's big blind changes, so chips are not net_bb x one big blind.
-        "net_chips": done.iter().map(|h| h.table.net[HUMAN]).sum::<i64>(),
-        "bb_per_100": m * 100.0,
-        "bb_per_100_ci95": ci * 100.0,
-        "allin_ev_bb": aiev.iter().sum::<f64>(),
-        "allin_ev_bb_per_100": ma * 100.0,
-        "allin_ev_bb_per_100_ci95": cia * 100.0,
-        "decisions": decisions.len(),
-        // Reviewed against a solve whose first decisions had not settled (theta_postflop::settle): not graded.
-        "unsettled_decisions": decisions.iter().filter(|d| !d.settled).count(),
-        "ev_loss_bb": loss,
-        "ev_loss_chips": loss_chips,
-        "ev_loss_bb_per_100": if hands > 0 { loss / hands as f64 * 100.0 } else { 0.0 },
-        "biggest_mistakes": worst.iter().take(5).map(|d| json!({
+    let known = |x: f64| Some(x).filter(|x| x.is_finite());
+    Stats {
+        hands,
+        net_bb: net.iter().sum(),
+        net_chips: done.iter().map(|h| h.table.net[HUMAN]).sum(),
+        bb_per_100: m * 100.0,
+        bb_per_100_ci95: known(ci * 100.0),
+        allin_ev_bb: aiev.iter().sum(),
+        allin_ev_bb_per_100: ma * 100.0,
+        allin_ev_bb_per_100_ci95: known(cia * 100.0),
+        decisions: decisions.len(),
+        unsettled_decisions: decisions.iter().filter(|d| !d.settled).count(),
+        ev_loss_bb: loss,
+        ev_loss_chips: loss_chips,
+        ev_loss_bb_per_100: if hands > 0 { loss / hands as f64 * 100.0 } else { 0.0 },
+        biggest_mistakes: worst.iter().take(5).map(|d| json!({
             "hand": d.hand, "street": d.street, "combo": d.combo, "line": d.line,
-            "chosen": d.chosen_label, "best": d.actions[d.best].action, "loss_bb": d.counted_loss_bb})).collect::<Vec<_>>(),
-        "theta_thinking": lat,
-        "tournament": tournament_stats(s),
-        "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity.",
-    })
+            "chosen": d.chosen_label, "best": d.actions[d.best].action, "loss_bb": d.counted_loss_bb})).collect(),
+        theta_thinking: lat,
+        tournament: tournament_stats(s),
+        note: "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity.",
+    }
 }
 
 /// A tournament's state for the table: level, blinds, ante, what is left of the level, stacks.
-fn tournament_view(s: &Session) -> Value {
-    let Some(m) = &s.tournament else {
-        return Value::Null;
-    };
-    let mut m = m.clone();
+#[derive(Serialize)]
+struct TournamentView {
+    name: String,
+    level: usize,
+    levels: usize,
+    sb: i64,
+    bb: i64,
+    ante: i64,
+    ante_type: rules::AnteType,
+    level_text: String,
+    blinds: String,
+    next_blinds: Option<String>,
+    level_length_ms: Option<u64>,
+    hands_to_next_level: Option<u32>,
+    ms_to_next_level: Option<u64>,
+    level_hands: Option<u32>,
+    level_minutes: Option<f64>,
+    count_thinking: bool,
+    starting_stack: i64,
+    stacks: Both<i64>,
+    stacks_bb: Both<f64>,
+    paused: bool,
+    over: bool,
+    winner: Option<&'static str>,
+}
+
+fn tournament_view(s: &Session) -> Option<TournamentView> {
+    let mut m = s.tournament.clone()?;
     if !m.paused && m.winner.is_none() {
         m.tick(s.now_ms());
     }
@@ -393,29 +547,33 @@ fn tournament_view(s: &Session) -> Value {
         .current
         .as_ref()
         .map_or(l.bb, |h| h.table.structure.big_blind) as f64;
-    json!({
-        "name": m.structure.name,
-        "level": next.level + 1,
-        "levels": m.structure.levels.len(),
-        "sb": l.sb, "bb": l.bb, "ante": l.ante, "ante_type": l.ante_type,
-        "level_text": session::level_text(&rules::Structure { stack: 0, small_blind: l.sb, big_blind: l.bb, ante: l.ante, ante_type: l.ante_type }),
-        "blinds": session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
-        "next_blinds": (next.level + 1 < m.structure.levels.len()).then(|| {
-            let n = m.structure.level(next.level + 1);
+    let of = &m.structure;
+    Some(TournamentView {
+        level: next.level + 1,
+        levels: of.levels.len(),
+        sb: l.sb,
+        bb: l.bb,
+        ante: l.ante,
+        ante_type: l.ante_type,
+        level_text: session::level_text(&rules::Structure { stack: 0, small_blind: l.sb, big_blind: l.bb, ante: l.ante, ante_type: l.ante_type }),
+        blinds: session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
+        next_blinds: (next.level + 1 < of.levels.len()).then(|| {
+            let n = of.level(next.level + 1);
             session::blinds_text(n.sb, n.bb, n.ante, n.ante_type)
         }),
-        "level_length_ms": if m.structure.level_hands.is_none() { m.structure.level_minutes.map(|x| (x * 60_000.0).round() as u64) } else { None },
-        "hands_to_next_level": hands,
-        "ms_to_next_level": ms,
-        "level_hands": m.structure.level_hands,
-        "level_minutes": m.structure.level_minutes,
-        "count_thinking": m.structure.count_thinking,
-        "starting_stack": m.structure.starting_stack,
-        "stacks": {"you": m.stacks[HUMAN], "theta": m.stacks[THETA]},
-        "stacks_bb": {"you": m.stacks[HUMAN] as f64 / cur_bb, "theta": m.stacks[THETA] as f64 / cur_bb},
-        "paused": m.paused,
-        "over": m.winner.is_some(),
-        "winner": m.winner.map(|w| if w == HUMAN { "you" } else { "theta" }),
+        level_length_ms: of.level_minutes.filter(|_| of.level_hands.is_none()).map(|x| (x * 60_000.0).round() as u64),
+        hands_to_next_level: hands,
+        ms_to_next_level: ms,
+        level_hands: of.level_hands,
+        level_minutes: of.level_minutes,
+        count_thinking: of.count_thinking,
+        starting_stack: of.starting_stack,
+        stacks: Both { you: m.stacks[HUMAN], theta: m.stacks[THETA] },
+        stacks_bb: Both { you: m.stacks[HUMAN] as f64 / cur_bb, theta: m.stacks[THETA] as f64 / cur_bb },
+        paused: m.paused,
+        over: m.winner.is_some(),
+        winner: m.winner.map(|w| if w == HUMAN { "you" } else { "theta" }),
+        name: m.structure.name,
     })
 }
 
@@ -489,149 +647,119 @@ fn settings_view(st: &session::Settings) -> Value {
     v
 }
 
-fn view(s: &Session, stateless: bool) -> Value {
-    let mut v = json!({
-        "session": s.id,
-        "seed": s.seed,
-        "settings": settings_view(&s.settings),
-        "hand": s.current.as_ref().map(|h| hand_view(s, h)),
-        "stats": stats(s),
-        "ended": s.ended,
-        "tournament": tournament_view(s),
-    });
-    if stateless {
-        v["state"] = serde_json::to_value(s).unwrap();
-    }
-    v
+/// What every call on a session answers.
+#[derive(Serialize)]
+struct View<'a> {
+    session: &'a str,
+    seed: u64,
+    settings: Value,
+    hand: Option<HandView>,
+    stats: Stats,
+    ended: bool,
+    tournament: Option<TournamentView>,
+    /// The whole session, where nothing is stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<&'a Session>,
 }
 
-/// The table as text for the terminal (`theta play`).
-pub fn text(v: &Value) -> String {
-    let Some(h) = v.get("hand").filter(|h| !h.is_null()) else {
-        return format!("session {}", v["session"].as_str().unwrap_or(""));
+/// The table, as JSON and as text for the terminal (`theta play`).
+fn answer(s: &Session, stateless: bool) -> Output {
+    let v = View {
+        session: &s.id,
+        seed: s.seed,
+        settings: settings_view(&s.settings),
+        hand: s.current.as_ref().map(|h| hand_view(s, h)),
+        stats: totals(s),
+        ended: s.ended,
+        tournament: tournament_view(s),
+        state: stateless.then_some(s),
     };
-    let j = |x: &Value| {
-        x.as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .unwrap_or_default()
-    };
-    let mut o = String::new();
-    o.push_str(&format!(
-        "Hand {} ({} on the button), {}  pot {}bb\n",
-        h["number"],
-        h["button"].as_str().unwrap_or(""),
-        h["street"].as_str().unwrap_or(""),
-        h["pot_bb"]
-    ));
-    if let Some(t) = v.get("tournament").filter(|t| !t.is_null()) {
-        let next = match (
-            t["hands_to_next_level"].as_u64(),
-            t["ms_to_next_level"].as_u64(),
-        ) {
+    Output { text: text(&v), json: json!(v) }
+}
+
+/// (Big blinds with `{:?}`: a whole number has its ".0", as in the JSON.)
+fn text(v: &View) -> String {
+    let Some(h) = &v.hand else { return format!("session {}", v.session) };
+    let mut o = format!("Hand {} ({} on the button), {}  pot {:?}bb\n", h.number, h.button, h.street, h.pot_bb);
+    if let Some(t) = &v.tournament {
+        let next = match (t.hands_to_next_level, t.ms_to_next_level) {
             (Some(n), _) => format!("next level in {n} hands"),
             (None, Some(ms)) => format!("next level in {}:{:02}", ms / 60_000, ms / 1000 % 60),
             _ => "last level".into(),
         };
         o.push_str(&format!(
             "{} · level {}/{}: {} · {next} · stacks you {} ({:.1}bb), theta {} ({:.1}bb){}{}\n",
-            t["name"].as_str().unwrap_or(""),
-            t["level"],
-            t["levels"],
-            t["level_text"].as_str().unwrap_or(""),
-            t["stacks"]["you"],
-            t["stacks_bb"]["you"].as_f64().unwrap_or(0.0),
-            t["stacks"]["theta"],
-            t["stacks_bb"]["theta"].as_f64().unwrap_or(0.0),
-            if t["paused"].as_bool() == Some(true) {
-                " · PAUSED (u to resume)"
-            } else {
-                ""
-            },
-            t["winner"].as_str().map_or(String::new(), |w| format!(
-                " · MATCH OVER: {} won",
-                if w == "you" { "you" } else { "theta" }
-            )),
+            t.name,
+            t.level,
+            t.levels,
+            t.level_text,
+            t.stacks.you,
+            t.stacks_bb.you,
+            t.stacks.theta,
+            t.stacks_bb.theta,
+            if t.paused { " · PAUSED (u to resume)" } else { "" },
+            t.winner.map_or(String::new(), |w| format!(" · MATCH OVER: {w} won")),
         ));
     }
+    o.push_str(&format!("Starting pot {:?}bb ({})\n", h.start_pot_bb, h.ante));
+    o.push_str(&format!("Board: {}\n", if h.board.is_empty() { "-".into() } else { h.board.join(" ") }));
     o.push_str(&format!(
-        "Starting pot {}bb ({})\n",
-        h["start_pot_bb"],
-        h["ante"].as_str().unwrap_or("")
+        "You: {}  stack {:?}bb  in {:?}bb   theta: {}  stack {:?}bb  in {:?}bb\n",
+        h.your_cards.join(" "),
+        h.stacks_bb.you,
+        h.bets_bb.you,
+        h.theta_cards.as_ref().map_or("?? ??".into(), |c| c.join(" ")),
+        h.stacks_bb.theta,
+        h.bets_bb.theta
     ));
-    o.push_str(&format!(
-        "Board: {}\n",
-        if j(&h["board"]).is_empty() {
-            "-".into()
-        } else {
-            j(&h["board"])
-        }
-    ));
-    o.push_str(&format!(
-        "You: {}  stack {}bb  in {}bb   theta: {}  stack {}bb  in {}bb\n",
-        j(&h["your_cards"]),
-        h["stacks_bb"]["you"],
-        h["bets_bb"]["you"],
-        if h["theta_cards"].is_null() {
-            "?? ??".into()
-        } else {
-            j(&h["theta_cards"])
-        },
-        h["stacks_bb"]["theta"],
-        h["bets_bb"]["theta"]
-    ));
-    for d in h["theta_decisions"].as_array().into_iter().flatten() {
-        let _ = d;
-    }
-    if let Some(r) = h.get("result").filter(|r| !r.is_null()) {
-        o.push_str(&format!(
-            "Hand over: you {:+.2}bb (all-in EV {:+.2}bb)\n",
-            r["net_bb"].as_f64().unwrap_or(0.0),
-            r["allin_ev_bb"].as_f64().unwrap_or(0.0)
-        ));
-    } else if let Some(l) = h.get("legal").filter(|l| !l.is_null()) {
+    if let Some(r) = &h.result {
+        o.push_str(&format!("Hand over: you {:+.2}bb (all-in EV {:+.2}bb)\n", r.net_bb, r.allin_ev_bb));
+    } else if let Some(l) = &h.legal {
         let mut opts = vec![];
-        if l["fold"].as_bool() == Some(true) {
+        if l.fold {
             opts.push("f(old)".to_string());
         }
-        if l["check"].as_bool() == Some(true) {
+        if l.check {
             opts.push("x (check)".to_string());
         }
-        if let Some(c) = l["call_bb"].as_f64() {
+        if let Some(c) = l.call_bb {
             opts.push(format!("c (call {c}bb)"));
         }
-        if let Some(r) = l.get("raise").filter(|r| !r.is_null()) {
-            opts.push(format!(
-                "b <bb> ({} {}-{}bb)",
-                if r["is_bet"].as_bool() == Some(true) {
-                    "bet"
-                } else {
-                    "raise to"
-                },
-                r["min_bb"],
-                r["max_bb"]
-            ));
+        if let Some(r) = &l.raise {
+            opts.push(format!("b <bb> ({} {:?}-{:?}bb)", if r.is_bet { "bet" } else { "raise to" }, r.min_bb, r.max_bb));
             opts.push("a (all-in)".into());
         }
         o.push_str(&format!("Your move: {}\n", opts.join(", ")));
     }
-    let st = &v["stats"];
+    let st = &v.stats;
     o.push_str(&format!(
         "Session: {} hands, you {:+.1} bb/100 (+-{:.1}), all-in EV {:+.1} bb/100, your EV loss {:.2}bb\n",
-        st["hands"], st["bb_per_100"].as_f64().unwrap_or(0.0), st["bb_per_100_ci95"].as_f64().unwrap_or(0.0),
-        st["allin_ev_bb_per_100"].as_f64().unwrap_or(0.0), st["ev_loss_bb"].as_f64().unwrap_or(0.0)
+        st.hands, st.bb_per_100, st.bb_per_100_ci95.unwrap_or(0.0), st.allin_ev_bb_per_100, st.ev_loss_bb
     ));
     o
 }
 
 // ---------------------------------------------------------------- operations
 
+/// Of play_new, beside the game's [`Settings`].
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewArgs {
+    seed: Option<u64>,
+    stateless: Option<bool>,
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
 pub fn play_new(args: &Value) -> Result<Output, String> {
     let mut a = args.as_object().cloned().unwrap_or_default();
+    // (These are of the call; what is left are the settings, which refuse a name they don't know.)
+    let mut own = serde_json::Map::new();
+    for k in ["seed", "stateless", "threads"] {
+        own.extend(a.shift_remove(k).map(|v| (k.to_string(), v)));
+    }
+    let NewArgs { seed, stateless, .. } = arguments(&Value::Object(own))?;
+    let stateless = stateless.unwrap_or(false);
     // A game is asked for explicitly: a stack (a cash-style session) or a tournament.
     if !a.contains_key("stack_bb") && !a.contains_key("tournament") {
         return Err("invalid arguments: missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)".into());
@@ -646,19 +774,11 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
             return Err("ante_bb is not given: a custom ante needs its size in big blinds (0 for none)".into());
         }
     }
-    let seed = a
-        .remove("seed")
-        .and_then(|v| v.as_u64())
-        .unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(1, |d| d.as_nanos() as u64)
-        });
-    let stateless = a
-        .remove("stateless")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    a.remove("threads");
+    let seed = seed.unwrap_or_else(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |d| d.as_nanos() as u64)
+    });
     a.entry(Rule::KEY).or_insert_with(|| json!(Rule::default()));
     let settings: Settings =
         serde_json::from_value(Value::Object(a)).map_err(|e| format!("invalid arguments: {e}"))?;
@@ -667,11 +787,7 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
     if !stateless {
         save(&s)?;
     }
-    let v = view(&s, stateless);
-    Ok(Output {
-        text: text(&v),
-        json: v,
-    })
+    Ok(answer(&s, stateless))
 }
 
 /// The human's move by a test policy.
@@ -726,43 +842,37 @@ pub fn auto_move(s: &mut Session, policy: &str) -> Result<Move, String> {
 }
 
 pub fn play_act(args: &Value) -> Result<Output, String> {
-    let (s, stateless) = with_session(args, |s| {
+    let mut a: ActArgs = arguments(args)?;
+    let (s, stateless) = with_session(a.session.take(), a.state.take(), |s| {
         if s.ended {
             return Err("the session has ended".into());
         }
-        let action = args.get("action").and_then(Value::as_str).unwrap_or("");
-        match action {
+        match a.action.as_deref().unwrap_or("") {
             "deal" => return s.deal(),
             "pause" => return s.pause(true),
             "resume" => return s.pause(false),
             _ => {}
         }
-        let mv = match args.get("auto").and_then(Value::as_str) {
+        let mv = match &a.auto {
             Some(p) => auto_move(s, p)?,
-            None => parse_move(s, args)?,
+            None => parse_move(s, &a)?,
         };
         s.act(mv)
     })?;
-    let v = view(&s, stateless);
-    Ok(Output {
-        text: text(&v),
-        json: v,
-    })
+    Ok(answer(&s, stateless))
 }
 
 pub fn play_state(args: &Value) -> Result<Output, String> {
-    let (s, stateless) = with_session(args, |_| Ok(()))?;
-    let v = view(&s, stateless);
-    Ok(Output {
-        text: text(&v),
-        json: v,
-    })
+    let StateArgs { session, state, .. } = arguments(args)?;
+    let (s, stateless) = with_session(session, state, |_| Ok(()))?;
+    Ok(answer(&s, stateless))
 }
 
 pub fn play_review(args: &Value) -> Result<Output, String> {
-    let (s, _) = with_session(args, |_| Ok(()))?;
+    let ReviewArgs { session, state, hand, .. } = arguments(args)?;
+    let (s, _) = with_session(session, state, |_| Ok(()))?;
     let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
-    if let Some(n) = args.get("hand").and_then(Value::as_u64) {
+    if let Some(n) = hand {
         let h = all
             .iter()
             .find(|h| h.number == n)
@@ -779,7 +889,7 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
             "your_cards": cards(&h.table.hole[HUMAN]),
             "theta_cards": if h.finished { json!(cards(&h.table.hole[THETA])) } else { Value::Null },
             "board": cards(if h.finished { &h.table.runout[..] } else { h.table.board() }),
-            "result": r.map(|r| json!({"net_bb": r.net_bb, "allin_ev_bb": r.allin_ev_bb, "allin_equity": r.allin_equity, "showdown": r.showdown})),
+            "result": r.map(Won::of),
             "decisions": h.human,
             // theta's strategies for its hand would reveal it: only once the hand is over.
             "theta_decisions": if h.finished {
@@ -842,54 +952,37 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
 /// the blinds in the compact form and the stack in big blinds at each level, for a setup form to show before
 /// `play_new`.
 pub fn play_structures(_args: &Value) -> Result<Output, String> {
-    let presets: Vec<Value> = ["turbo", "hyper", "live"]
-        .iter()
-        .map(|id| {
-            let p = tournament::preset(id).expect("a preset");
-            json!({
-                "id": id, "name": p.name, "starting_stack": p.starting_stack, "level_minutes": p.level_minutes,
-                "level_hands": p.level_hands, "count_thinking": p.count_thinking,
-                "levels": p.levels.iter().map(|l| json!({
-                    "sb": l.sb, "bb": l.bb, "ante": l.ante, "ante_type": l.ante_type,
-                    "blinds": session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
-                    "stack_bb": p.starting_stack as f64 / l.bb as f64,
-                })).collect::<Vec<_>>(),
-            })
-        })
-        .collect();
-    let text = presets
-        .iter()
-        .map(|p| {
-            format!(
-                "{}: {} ({} chips, {} levels, {}-minute levels)",
-                p["id"].as_str().unwrap_or(""),
-                p["name"].as_str().unwrap_or(""),
-                p["starting_stack"],
-                p["levels"].as_array().map_or(0, Vec::len),
-                p["level_minutes"]
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
+    let presets = ["turbo", "hyper", "live"].map(|id| (id, tournament::preset(id).expect("a preset")));
+    let shown = presets.iter().map(|(id, p)| json!({
+        "id": id, "name": p.name, "starting_stack": p.starting_stack, "level_minutes": p.level_minutes,
+        "level_hands": p.level_hands, "count_thinking": p.count_thinking,
+        "levels": p.levels.iter().map(|l| json!({
+            "sb": l.sb, "bb": l.bb, "ante": l.ante, "ante_type": l.ante_type,
+            "blinds": session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
+            "stack_bb": p.starting_stack as f64 / l.bb as f64,
+        })).collect::<Vec<_>>(),
+    }));
+    let shown: Vec<Value> = shown.collect();
+    let line = |(id, p): &(&str, tournament::Structure)| format!("{id}: {} ({} chips, {} levels, {}-minute levels)", p.name, p.starting_stack, p.levels.len(), json!(p.level_minutes));
+    let text = presets.iter().map(line).collect::<Vec<_>>().join("\n");
     Ok(Output {
-        json: json!({"presets": presets, "max_starting_stack": 32_767}),
+        json: json!({"presets": shown, "max_starting_stack": 32_767}),
         text,
     })
 }
 
 pub fn play_end(args: &Value) -> Result<Output, String> {
-    let delete = args.get("delete").and_then(Value::as_bool).unwrap_or(false);
-    let (s, stateless) = with_session(args, |s| {
+    let EndArgs { session, state, delete, .. } = arguments(args)?;
+    let (s, stateless) = with_session(session, state, |s| {
         s.ended = true;
         session::forget(&s.id);
         Ok(())
     })?;
+    let delete = delete.unwrap_or(false);
     if delete && !stateless {
         let _ = std::fs::remove_file(sessions_dir()?.join(format!("{}.json", s.id)));
     }
-    let v = json!({"session": s.id, "ended": true, "stats": stats(&s), "deleted": delete && !stateless});
-    Ok(Output {
-        text: serde_json::to_string_pretty(&v["stats"]).unwrap(),
-        json: v,
-    })
+    let stats = stats(&s);
+    let text = serde_json::to_string_pretty(&stats).unwrap();
+    Ok(Output { text, json: json!({"session": s.id, "ended": true, "stats": stats, "deleted": delete && !stateless}) })
 }

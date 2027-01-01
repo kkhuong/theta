@@ -198,7 +198,7 @@ pub(super) enum AbstractionArg {
 
 /// The card groups to solve a whole hand with (None: the 169 hands) and, for HRC's own, the
 /// `engine.configuration` that names them in HRC's words.
-pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<Option<(AbstractionSet, Value)>, String> {
+pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<Option<(AbstractionSet, Groups)>, String> {
     use theta_preflop::abstraction::Registry;
     let registry = Registry::global();
     let sizes = match arg {
@@ -238,9 +238,19 @@ pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<Option<(Abstractio
         })?);
     }
     let set = registry.set(chosen[0], chosen[1], chosen[2])?;
-    let mut list = vec![json!({"street": 0, "buckets": 169})];
-    list.extend(chosen.iter().map(|d| json!({"street": d.street, "buckets": d.buckets, "id": d.id})));
-    Ok(Some((set, json!({"abstractions": list}))))
+    Ok(Some((set, Groups([0, 1, 2].map(|s| (chosen[s].buckets, chosen[s].id.clone()))))))
+}
+
+/// The hand groups of the flop, the turn and the river: how many, and the table's id.
+pub(super) struct Groups(pub [(i32, String); 3]);
+
+impl Groups {
+    /// HRC's words of them (`engine.configuration`).
+    pub fn configuration(&self) -> Value {
+        let mut list = vec![json!({"street": 0, "buckets": NUM_CLASSES})];
+        list.extend((1..).zip(&self.0).map(|(street, (buckets, id))| json!({"street": street, "buckets": buckets, "id": id})));
+        json!({"abstractions": list})
+    }
 }
 
 /// The abstraction a saved hand was solved with. For a postflop calculation

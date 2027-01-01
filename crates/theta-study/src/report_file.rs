@@ -81,7 +81,7 @@ fn title_of(r: &Report, path: &std::path::Path) -> String {
     if r.title.trim().is_empty() { stem(path) } else { r.title.clone() }
 }
 
-/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of an older one.
+/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of one, whoever wrote it.
 fn clean(r: &mut Report) {
     [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(|v| {
         crate::inputs::without_paths(v);
@@ -155,6 +155,11 @@ pub mod inside {
     pub use super::{load_report as load, save_report as save};
 }
 
+fn remarks_of(path: &std::path::Path) -> Result<theta_runtime::stored::header::Remarks, String> {
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    theta_runtime::stored::header::Header::read(&mut f)?.0.remarks(&mut f)
+}
+
 #[doc(hidden)]
 pub fn save_report(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
@@ -197,7 +202,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
         // (The user's own words stay when the report is saved over again.)
-        remarks: std::fs::File::open(path).ok().and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).ok()?.0.remarks(&mut f).ok()).unwrap_or_default(),
+        remarks: if path.exists() { remarks_of(path).map_err(|e| format!("{}: the remarks in it cannot be read, so it is not written over ({e}): give another name", path.display()))? } else { Default::default() },
     };
     clean(&mut report);
     let title = title_of(&report, path);
@@ -226,7 +231,7 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
 pub fn load_report(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
     let (mut report, saved_at) = Report::read_file(&a.path)?;
-    crate::equity::saved_fgs_depth(&mut report.request);
+    crate::equity::saved_fgs_depth(&mut report.request)?;
     clean(&mut report);
     let title = title_of(&report, std::path::Path::new(&a.path));
     let flops = flop_count(&report.flop);

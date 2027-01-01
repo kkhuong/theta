@@ -73,7 +73,7 @@ fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
     let limits = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let open = |storage: &str, averages: bool, limit: f64| {
         let mut a = request(storage, "reduced", "none", "cpu");
@@ -301,7 +301,7 @@ fn a_file_says_by_which_rule_it_stopped() {
     for (asked, algorithm, told) in [(Rule::Average, "theta", Rule::Average), (Rule::Worst, "theta", Rule::Worst), (Rule::Worst, "pio_cfr", Rule::Average)] {
         let a = json!({"board": "Kh9h5d2d", "pot": 100, "ante": 0, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10, "accuracy_of": asked, "algorithm": algorithm});
         let (mut spot, info) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
-        assert_eq!(info["run"]["accuracy_of"], json!(told), "{algorithm}");
+        assert_eq!(json!(info)["run"]["accuracy_of"], json!(told), "{algorithm}");
         save_spot(&mut spot, &file, false).unwrap();
         let meta = index();
         assert_eq!(meta["settings"]["target"]["accuracy_of"], json!(told), "{algorithm}");
@@ -311,13 +311,13 @@ fn a_file_says_by_which_rule_it_stopped() {
         }
         let mut open = load_spot(&file, false, false, None).unwrap();
         assert_eq!((open.stops_by(), notes::file_info(&open).unwrap()["accuracy_of"].clone()), (told, json!(told)));
-        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap()["accuracy_of"].clone();
-        assert_eq!(run(&mut open), json!(told), "goes on as before");
+        let run = |s: &mut Spot| run_solver(s, 0.5, 10, None, None).unwrap().accuracy_of;
+        assert_eq!(run(&mut open), told, "goes on as before");
         // The other rule by name, and the next file says that one.
         let other = if asked == Rule::Worst { Rule::Average } else { Rule::Worst };
         open.stop_by(Some(other));
         let now = if algorithm == "theta" { other } else { Rule::Average };
-        assert_eq!(run(&mut open), json!(now));
+        assert_eq!(run(&mut open), now);
         save_spot(&mut open, &file, false).unwrap();
         assert_eq!(index()["settings"]["target"]["accuracy_of"], json!(now));
         assert_eq!(index()["settings"]["spot"].get("accuracy_of"), None, "{algorithm}, solved on");
@@ -419,7 +419,7 @@ fn strategies_open_where_only_compact_fits() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let limit = (bytes("compact") + bytes("low_memory").min(bytes("16bit"))) / 2.0;
     for storage in STORAGES {
@@ -705,7 +705,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let between = (bytes("f32") + bytes("16bit")) / 2.0;
     let handle = nodelocked("f32", "reduced", "cpu", &json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}}), 40);
@@ -860,7 +860,7 @@ fn a_trusted_read_is_in_the_file() {
         let mut spot = spot.lock().unwrap();
         let all = |s: &mut Spot| (read(s), format!("{:?} {:?}", s.engine.trust().unwrap(), s.engine.trust_readout(1).unwrap()));
         let saved = save_spot(&mut spot, &file, false).unwrap();
-        assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}: {saved}");
+        assert!(saved.warnings.is_none() && spot.spillable(), "{what}: {:?}", saved.warnings);
         let mut open = load_native(&file, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}");
         // Whatever the problem is made of (`Game::hash_problem` names every part): a new part that is in no file shows here.
@@ -929,8 +929,8 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
         let shown = |s: &Spot| format!("{:?}", s.results);
         assert_eq!(shown(&open), shown(&spot), "{algorithm}");
         // The v4 algorithms go on with counters of their own, which no file holds: said.
-        assert_eq!(saved["warnings"].is_array(), !algorithm.contains("pio"), "{algorithm}: {saved}");
-        if saved["warnings"].is_array() {
+        assert_eq!(saved.warnings.is_some(), !algorithm.contains("pio"), "{algorithm}: {:?}", saved.warnings);
+        if saved.warnings.is_some() {
             continue;
         }
         for s in [&mut spot, &mut open] {
@@ -990,7 +990,7 @@ fn incentives_are_in_the_file() {
                 run_solver(&mut spot, 0.0, 10, None, None).unwrap();
             }
             let saved = save_spot(&mut spot, &file, false).unwrap();
-            assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}");
+            assert!(saved.warnings.is_none() && spot.spillable(), "{what}");
             let mut open = load_native(&file, None).unwrap();
             let listed = |s: &Spot| {
                 let mut l = lock::incentive_list(s).as_array().unwrap().iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -1011,7 +1011,7 @@ fn incentives_are_in_the_file() {
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.set_incentives("r:0", Some(vec![0.0, 60.0])).unwrap();
     let saved = save_spot(&mut spot, &d.join("spot.cfr").to_string_lossy(), false).unwrap();
-    assert!(saved["warnings"][0].as_str().unwrap().contains("bonuses"), "{saved}");
+    assert!(saved.warnings.unwrap()[0].contains("bonuses"));
 }
 
 /// A small file nodelocked and solved on is a solve again, also where the clock, which goes back at a nodelock, comes to the file's own iteration.
@@ -1047,7 +1047,7 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
     let bytes = |storage: &str| {
         let mut a = request(storage, "reduced", "none", "cpu");
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
     };
     let little = (bytes("compact") + bytes("16bit").min(bytes("low_memory"))) / 2.0;
     for storage in STORAGES {

@@ -11,6 +11,7 @@ theta-preflop = { path = "../theta-preflop" }
 # The save model and theta's own .theta format.
 theta-save = { path = "../theta-save" }
 # preserve_order: files keep the order of their keys. float_roundtrip: HRC fixture doubles must be read back exactly.
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # HRC stores the entries uncompressed; deflate is for files somebody re-packed.
 zip = { version = "9", default-features = false, features = ["deflate"] }

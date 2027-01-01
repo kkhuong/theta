@@ -18,7 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/theta"
 CRATES="theta-runtime theta-cards theta-payout theta-postflop theta-preflop"
 # --api: theta-api with what it is built from as well, for its operation tests of the device (tests/preflop_gpu.rs).
-[ "$API" = 1 ] && CRATES="$CRATES theta-save theta-hrc theta-script theta-library theta-play theta-history theta-study theta-pio theta-ledger theta-api"
+[ "$API" = 1 ] && CRATES="$CRATES theta-save theta-hrc theta-script theta-library theta-play theta-history theta-study theta-pio theta-api"
 for c in $CRATES; do
   git ls-files "crates/$c" | grep -v '/tests/\|/fixtures/\|\.md$\|/data/\|/examples/\|/benches/' > "$tmp/list"
   [ "$c" = theta-preflop ] && for e in ${THETA_BUNDLE_EXAMPLES:-mc_gpu_bench}; do git ls-files "crates/theta-preflop/examples/$e.rs" >> "$tmp/list"; done

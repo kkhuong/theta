@@ -987,8 +987,7 @@ pub struct Method {
 
 impl Method {
     pub fn of(solver: &theta_preflop::mc::McSolver) -> Method {
-        let sampling = solver.method()["sampling"].as_str().unwrap_or_default().into();
-        Method { sampling, boards_per_showdown: solver.runouts(), seed: solver.seed, updates: solver.updates_for_a_file() }
+        Method { sampling: solver.sampling_in_words(), boards_per_showdown: solver.runouts(), seed: solver.seed, updates: solver.updates_for_a_file() }
     }
 
     /// Of a hand whose file does not say it (HRC's), dealt so far by `updates`: a new hand's.

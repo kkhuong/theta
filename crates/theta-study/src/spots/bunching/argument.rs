@@ -263,8 +263,8 @@ pub struct Info {
 }
 
 /// The run report's `bunching`.
-#[derive(Serialize, Deserialize, Default)]
-pub(super) struct Used {
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
+pub struct Used {
     pub method: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -306,9 +306,9 @@ impl Used {
 }
 
 /// How far the marginal method can be trusted with these folds (`super::Narrow`).
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
-pub(super) struct Doubt {
+pub struct Doubt {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub misdealt_share: Option<f64>,
     /// Exact by itself was to run and could not.

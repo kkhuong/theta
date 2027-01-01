@@ -30,12 +30,16 @@ pub fn payer(setup: &HandSetup, model: &EquityModel) -> Value {
     if setup.ante > 0 || raised || setup.ante_type != AnteType::Regular { ante_type(setup.ante_type).into() } else { Value::Null }
 }
 
+fn stacks(setup: &HandSetup) -> Vec<f64> {
+    setup.stacks.iter().map(|&s| setup.grain.chips(s)).collect()
+}
+
 /// The table: stacks before the blinds, blinds, ante.
 pub fn table(setup: &HandSetup, model: &EquityModel) -> Value {
     let c = |u: i64| setup.grain.chips(u);
     json!({
         "players": setup.stacks.len(),
-        "stacks": setup.stacks.iter().map(|&s| c(s)).collect::<Vec<_>>(),
+        "stacks": stacks(setup),
         "seats": "in the order they act before the flop", "positions": seat_names(setup.stacks.len(), setup.skip_sb),
         "small_blind": if setup.skip_sb { 0.0 } else { c(setup.small_blind) }, "big_blind": c(setup.big_blind),
         "ante": c(setup.ante), "ante_type": payer(setup, model),
@@ -70,27 +74,44 @@ pub fn payoff(setup: &HandSetup, model: &EquityModel) -> Value {
     words
 }
 
+fn name(model: &EquityModel) -> &'static str {
+    match model {
+        EquityModel::ChipEv { .. } => "chip_ev",
+        EquityModel::Icm { .. } => "icm",
+        EquityModel::MttIcm { .. } => "mtt_icm",
+        EquityModel::Milestone { .. } => "milestone_satellite",
+        EquityModel::Fgs { .. } => "fgs",
+        EquityModel::Continuation { .. } => "continuation",
+    }
+}
+
+fn next_level(setup: &HandSetup, level: &Option<crate::fgs::NextLevel>) -> Value {
+    let c = |u: i64| setup.grain.chips(u);
+    level.as_ref().map_or(json!("none"), |l| json!({
+        "after_hands": l.at_depth, "small_blind": c(l.small_blind), "big_blind": c(l.big_blind), "ante": c(l.ante),
+    }))
+}
+
 fn payoff_words(setup: &HandSetup, model: &EquityModel) -> Value {
     let c = |u: i64| setup.grain.chips(u);
+    let name = name(model);
     match model {
-        EquityModel::ChipEv { rake: None } => json!({"model": "chip_ev", "rake": "none"}),
-        EquityModel::ChipEv { rake: Some(r) } => json!({"model": "chip_ev", "rake": {"fraction": r.fraction, "cap_chips": c(r.cap), "kind": format!("{:?}", r.kind)}}),
-        EquityModel::Icm { payouts, bounty: b } => json!({"model": "icm", "payouts": payouts, "bounty": bounty(b)}),
+        EquityModel::ChipEv { rake: None } => json!({"model": name, "rake": "none"}),
+        EquityModel::ChipEv { rake: Some(r) } => json!({"model": name, "rake": {"fraction": r.fraction, "cap_chips": c(r.cap), "kind": format!("{:?}", r.kind)}}),
+        EquityModel::Icm { payouts, bounty: b } => json!({"model": name, "payouts": payouts, "bounty": bounty(b)}),
         EquityModel::MttIcm { payouts, other_stacks, bounty: b, other_bounty, method } => json!({
-            "model": "mtt_icm", "payouts": payouts, "other_stacks": other_stacks.iter().map(|&s| setup.grain.outer(s)).collect::<Vec<_>>(),
+            "model": name, "payouts": payouts, "other_stacks": other_stacks.iter().map(|&s| setup.grain.outer(s)).collect::<Vec<_>>(),
             "bounty": bounty(b), "bounty_of_each_other_player": other_bounty, "method": method.names().0, "method_chosen": method.names().1,
         }),
         EquityModel::Milestone { seats, seat_value, extra, target } => json!({
-            "model": "milestone_satellite", "seats": seats, "seat_value": seat_value, "extra_prizes": extra, "target_stack": setup.grain.outer(*target),
+            "model": name, "seats": seats, "seat_value": seat_value, "extra_prizes": extra, "target_stack": setup.grain.outer(*target),
         }),
-        EquityModel::Fgs { payouts, bounty: b, depth, depth_3way, next_level } => json!({
-            "model": "fgs", "payouts": payouts, "bounty": bounty(b), "depth": depth, "depth_3way": depth_3way,
-            "next_level": next_level.as_ref().map_or(json!("none"), |l| json!({
-                "after_hands": l.at_depth, "small_blind": c(l.small_blind), "big_blind": c(l.big_blind), "ante": c(l.ante),
-            })),
+        EquityModel::Fgs { payouts, bounty: b, depth, depth_3way, next_level: level } => json!({
+            "model": name, "payouts": payouts, "bounty": bounty(b), "depth": depth, "depth_3way": depth_3way,
+            "next_level": next_level(setup, level),
         }),
         EquityModel::Continuation { payouts, options, .. } => json!({
-            "model": "continuation", "payouts": payouts, "players": options.players, "steps": options.steps, "max_active": options.max_active,
+            "model": name, "payouts": payouts, "players": options.players, "steps": options.steps, "max_active": options.max_active,
         }),
     }
 }
@@ -99,10 +120,12 @@ fn payoff_words(setup: &HandSetup, model: &EquityModel) -> Value {
 /// buy-in) is null, never guessed; `before` (the block of the file it came from) keeps what only that file knows. `in_the_pot`: chips of a
 /// pot that nobody's stack counts.
 pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, automatic_depth: bool, before: &Value) -> Value {
-    let mut spelled = payoff(setup, model);
-    if spelled["model"] == "chip_ev" {
-        return Value::Null;
-    }
+    let (prizes, on_heads) = match model {
+        EquityModel::ChipEv { .. } => return Value::Null,
+        EquityModel::Milestone { seats, seat_value, extra, .. } => (std::iter::repeat_n(*seat_value, *seats).chain(extra.iter().copied()).collect(), &None),
+        EquityModel::Continuation { payouts, .. } => (payouts.clone(), &None),
+        EquityModel::Icm { payouts, bounty } | EquityModel::MttIcm { payouts, bounty, .. } | EquityModel::Fgs { payouts, bounty, .. } => (payouts.clone(), bounty),
+    };
     let others: Vec<f64> = match model {
         EquityModel::MttIcm { other_stacks, .. } => other_stacks.iter().map(|&s| setup.grain.outer(s)).collect(),
         _ => vec![],
@@ -110,25 +133,21 @@ pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, autom
     let here = setup.stacks.iter().filter(|&&s| s > 0).count();
     let left = here + others.len();
     let total = setup.grain.chips(setup.stacks.iter().sum()) + others.iter().sum::<f64>() + in_the_pot;
-    let prizes: Vec<f64> = match model {
-        EquityModel::Milestone { seats, seat_value, extra, .. } => std::iter::repeat_n(*seat_value, *seats).chain(extra.iter().copied()).collect(),
-        _ => serde_json::from_value(spelled["payouts"].take()).unwrap_or_default(),
-    };
     let average = total / left.max(1) as f64;
     let big_blind = setup.grain.chips(setup.big_blind);
     let mut out = json!({
-        "model": spelled["model"],
-        "players_left": left, "players_at_the_table": here, "stacks": table(setup, model)["stacks"], "other_stacks": others,
+        "model": name(model),
+        "players_left": left, "players_at_the_table": here, "stacks": stacks(setup), "other_stacks": others,
         "total_chips": total, "average_stack_chips": average, "average_stack_bb": average / big_blind,
         "small_blind": setup.grain.chips(setup.small_blind), "big_blind": big_blind, "ante": setup.grain.chips(setup.ante), "ante_type": payer(setup, model),
         "places_paid": prizes.iter().filter(|&&p| p > 0.0).count(), "prizes": prizes, "prize_pool": prizes.iter().sum::<f64>(),
         "prize_unit": "the unit the prizes were given in (money or percent of the pool): equities are in it too",
-        "bounty": if spelled["bounty"].is_null() { json!("none") } else { spelled["bounty"].take() },
+        "bounty": bounty(on_heads),
         "entries": null, "buy_in": null,
     });
-    if let EquityModel::Fgs { depth, depth_3way, .. } = model {
+    if let EquityModel::Fgs { depth, depth_3way, next_level: level, .. } = model {
         out["fgs"] = json!({
-            "depth": depth, "depth_3way": depth_3way, "next_level": spelled["next_level"],
+            "depth": depth, "depth_3way": depth_3way, "next_level": next_level(setup, level),
             "depth_from": if automatic_depth { "the automatic rule (players left)" } else { "given" },
         });
     }

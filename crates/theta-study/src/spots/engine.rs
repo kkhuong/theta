@@ -1086,17 +1086,6 @@ impl Engine {
         match *gpu {}
     }
 
-    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel,
-    /// and `run.gpu_sums`, the terminal sums it used ("split": double-float; "f32", the note says why).
-    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>, &'static str)>) {
-        if let Some((k, note, sums)) = kernel {
-            run["gpu_kernel"] = serde_json::json!(k);
-            run["gpu_sums"] = serde_json::json!(sums);
-            if let Some(n) = note {
-                run["gpu_kernel_note"] = serde_json::json!(n);
-            }
-        }
-    }
 }
 
 // ------------------------------------------------------------ CPU and GPU together (device "both")

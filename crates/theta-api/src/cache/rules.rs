@@ -3,7 +3,7 @@
 //! largest gain that arrived always serves a call by the mean; one that ran to its limit does not (the mean may have stopped it long before, and in a
 //! storage without averages a solve can move away again). What is given says the rule asked for, which it meets ([`say`]).
 
-use super::{Cache, Plan, FORMAT};
+use super::{Cache, Entry, Plan};
 use crate::Output;
 use serde_json::{json, Map, Value};
 use theta_runtime::gains::Rule;
@@ -122,15 +122,9 @@ impl Cache {
     /// The key of the entry a call is answered from, without reopening its spot.
     pub(super) fn kept_under(&self, name: &str, plan: &Plan) -> Option<String> {
         let current = |key: &str, asked: Option<Rule>| {
-            let entry: Value = serde_json::from_slice(&std::fs::read(self.entry(key)).ok()?).ok()?;
-            let answers = || entry["body"].as_str().and_then(|b| serde_json::from_str::<Value>(b).ok()).is_some_and(|b| asked.is_none_or(|r| serves(r, &b["json"])));
-            (entry["format"] == FORMAT
-                && entry["version"] == self.version.as_str()
-                && entry["build"] == self.build.as_str()
-                && entry["compat"] == theta_preflop::compat::name()
-                && entry["artifact"].as_str().is_none_or(|ext| self.artifact(key, ext).is_file())
-                && (asked.is_none() || answers()))
-            .then(|| key.to_string())
+            let entry: Entry = serde_json::from_slice(&std::fs::read(self.entry(key)).ok()?).ok()?;
+            let there = self.is_current(&entry, name) && entry.artifact.as_ref().is_none_or(|ext| self.artifact(key, ext).is_file());
+            (there && asked.is_none_or(|r| entry.answer().is_some_and(|b| serves(r, &b.json)))).then(|| key.to_string())
         };
         current(&self.key(name, &plan.args), None).or_else(|| {
             let asked = asked_beside(name, plan)?;

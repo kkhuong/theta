@@ -1728,12 +1728,17 @@ impl McSolver {
         self.warm_up + self.iterations
     }
 
+    /// The sampling by its name in a file.
+    pub fn sampling_in_words(&self) -> String {
+        format!("{:?}", self.sampling).to_lowercase()
+    }
+
     /// How the hand is solved, in words, for the files.
     pub fn method(&self) -> serde_json::Value {
         serde_json::json!({
             "algorithm": "Monte Carlo counterfactual regret minimisation, every action of one player on sampled cards",
             "averaging": "linear: the t-th update of a decision counts t times",
-            "sampling": format!("{:?}", self.sampling).to_lowercase(),
+            "sampling": self.sampling_in_words(),
             "boards_per_showdown": self.runouts(),
             "flop_values": if self.realization.is_some() { "realization (settings.engine.flopvalues)" } else { "as the tree plays them" },
         })

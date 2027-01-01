@@ -78,7 +78,8 @@ fn my_hands_flop_pot_with_a_big_blind_ante() {
         .filter(|l| !l.contains("posts the ante") || l.starts_with("Hero"))
         .map(|l| if l.contains("posts the ante") { "Hero: posts the ante 200\n".to_string() } else { format!("{l}\n") })
         .collect();
-    let r = theta_api::call("my_hands", &json!({"text": text, "max_iterations": 10, "accuracy": 10, "threads": 2})).unwrap().json;
+    // Narrow ranges: every decision's WHY takes minutes with wide ones.
+    let r = theta_api::call("my_hands", &json!({"text": text, "max_iterations": 1, "accuracy": 10, "threads": 2, "ranges": {"open_early": 0.08, "open_middle": 0.08, "open_late": 0.08, "open_sb": 0.08, "call_open": 0.08, "defend_bb": 0.08, "limp": 0.08}})).unwrap().json;
     let spot = &r["decisions"][0]["open"]["spot"];
     eprintln!("pot {}, stack {}", spot["pot"], spot["stack"]);
     assert_eq!((spot["pot"].as_f64(), spot["stack"].as_f64()), (Some(1300.0), Some(7300.0)));

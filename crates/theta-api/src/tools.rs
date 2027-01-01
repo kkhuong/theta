@@ -9,7 +9,7 @@ use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
 use theta_preflop::spot::{self, SpotTree};
 use theta_preflop::range;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::Output;
@@ -173,8 +173,19 @@ fn find_node(tree: &dyn SpotTree, selector: &Value) -> Result<usize, String> {
     }
 }
 
+#[derive(Serialize)]
+struct PioExport {
+    node: usize,
+    path: String,
+    export_node: usize,
+    export_path: String,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replaced_model: Option<Value>,
+}
+
 /// The export of one selected node: the node HRC takes for it and the file's text.
-fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<Value, String> {
+fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<PioExport, String> {
     let node = spot::export_node(tree, selected)?;
     let spot = spot::export(tree, node)?;
     let setup = tree.setup();
@@ -182,22 +193,13 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<Value, String> {
         let chip_ev = matches!(tree.valuation().model, theta_preflop::nash::EquityModel::ChipEv { .. });
         theta_library::spot::to_json(&spot, setup, chip_ev)?
     };
-    let mut value = json!({
-        "node": selected,
-        "path": theta_preflop::betting::format_path(tree.path(selected)),
-        "export_node": node,
-        "export_path": theta_preflop::betting::format_path(tree.path(node)),
-        "text": text,
-    });
-    if let Some(model) = spot.replaced_model {
-        value["replaced_model"] = json!(model);
-    }
-    Ok(value)
+    let path = |i: usize| theta_preflop::betting::format_path(tree.path(i));
+    Ok(PioExport { node: selected, path: path(selected), export_node: node, export_path: path(node), text, replaced_model: spot.replaced_model.map(|m| json!(m)) })
 }
 
-fn write_out(output: &Option<String>, value: &Value) -> Result<(), String> {
+fn write_out(output: &Option<String>, made: &PioExport) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(path, value["text"].as_str().unwrap_or("")).map_err(|e| format!("{path}: {e}"))?;
+        std::fs::write(path, &made.text).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(())
 }
@@ -206,7 +208,7 @@ fn write_out(output: &Option<String>, value: &Value) -> Result<(), String> {
 pub(crate) fn pio_of_nash(solver: &theta_preflop::nash::Solver, a: &PioNashArgs) -> Result<Value, String> {
     let value = pio_one(solver, find_node(solver, &a.node)?)?;
     write_out(&a.output, &value)?;
-    Ok(value)
+    Ok(json!(value))
 }
 
 /// The `pio_export` operation, for a saved Monte Carlo hand.
@@ -235,8 +237,7 @@ fn pio_of_tree(tree: &dyn SpotTree, a: &PioArgs) -> Result<Output, String> {
     if let Some(selector) = &a.node {
         let value = pio_one(solver, find_node(solver, selector)?)?;
         write_out(&a.output, &value)?;
-        let text = value["text"].as_str().unwrap_or("").to_string();
-        return Ok(Output { json: value, text });
+        return Ok(Output { json: json!(value), text: value.text });
     }
     if !a.all {
         return Err("give a node, or all: true to list every node".into());
@@ -255,13 +256,14 @@ fn pio_of_tree(tree: &dyn SpotTree, a: &PioArgs) -> Result<Output, String> {
     let mut rows = Vec::new();
     let mut text = String::new();
     for node in 1..solver.node_count() {
-        let mut row = pio_one(solver, node).unwrap_or_else(|error| {
-            json!({"node": node, "path": theta_preflop::betting::format_path(solver.path(node)), "error": error})
-        });
+        let mut row = match pio_one(solver, node) {
+            Ok(made) => {
+                text.push_str(&format!("{node:>5}  {}  ->  {}\n", made.path, made.export_path));
+                json!(made)
+            }
+            Err(error) => json!({"node": node, "path": theta_preflop::betting::format_path(solver.path(node)), "error": error}),
+        };
         row["children"] = json!(steps[node]);
-        if row.get("error").is_none() {
-            text.push_str(&format!("{:>5}  {}  ->  {}\n", node, row["path"].as_str().unwrap_or(""), row["export_path"].as_str().unwrap_or("")));
-        }
         rows.push(row);
     }
     if text.is_empty() {

@@ -25,6 +25,7 @@ pub mod best_size;
 pub mod cash;
 pub mod defaults;
 pub mod equity;
+pub mod flop_report;
 pub mod flopsets;
 pub mod gtow;
 pub mod host;
@@ -34,6 +35,7 @@ pub mod mode;
 pub mod models;
 pub mod objects;
 pub mod myhands;
+pub mod named;
 pub mod packs;
 /// `postflop_patterns`: study patterns by flop texture, then turn and river card (agents' sweep over a spot family).
 pub mod patterns;
@@ -42,6 +44,7 @@ pub mod plots;
 pub mod report_file;
 pub mod postflop;
 pub mod practice;
+mod progress;
 pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
@@ -68,5 +71,10 @@ pub struct Output {
 
 /// An operation's arguments into their type (`invalid arguments: ...` as theta-api says it).
 pub(crate) fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
-    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
+    objects::held(args).map_err(|e| invalid(e.to_string()))
+}
+
+/// Said of an operation's arguments: what asks for the reason, the plain words and the way out goes by this beginning.
+pub(crate) fn invalid(e: String) -> String {
+    format!("invalid arguments: {e}")
 }

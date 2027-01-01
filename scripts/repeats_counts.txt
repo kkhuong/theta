@@ -1,32 +1,43 @@
 # crate, kind, lines at most (scripts/check-repeats.sh). They may only fall: --lower after a clean-up.
-theta-api lookup 368
-theta-api word 339
+# Lookups that are right by text, so that nobody types them:
+# - theta-api: cache.rs, cache/rules.rs (a call's arguments as they were typed are the question a key is made of); reference.rs, nash/schemas.rs,
+#   nash/treeschema.rs, archive.rs, mode.rs (JSON Schema: any names); datagen/hub.rs (another program's replies); datagen/drawn.rs (asks which names a model leaves out);
+#   datagen/form.rs (one reader for the lists of two and of more players, asks each name by `at`); datagen/record.rs, mixes.rs (the form, before the rest is read);
+#   nash/detail.rs (adds to decisions that several readers of files wrote)
+# - theta-library: sims/pack.rs, gtow.rs, ranges.rs, structure.rs (other programs' files, which leave names out)
+# - theta-runtime: answers.rs (a list's fields by their places), stored.rs (four kinds of file; saved_files.rs holds every name of a summary), file_notes.rs (a newer
+#   Theta's file too), unsaved.rs, fault.rs (any operation's answer)
+# - theta-save, theta-postflop: the version or the age of a file, before the rest is read
+# - theta-server: mcp.rs (JSON-RPC: a null id is another thing than none); theta-script: functions of the script, no JSON
+# - theta-check: measuring programs, which stop at a name that is not there
+# Lines that build a call (`args["tree"]["type"] = ..`, a tuple of them) are counted too: they read nothing.
+theta-api lookup 215
+theta-api word 334
 theta-cards word 3
 theta-check lookup 5
 theta-check word 5
-theta-cli lookup 46
-theta-cli word 19
+theta-cli lookup 14
+theta-cli word 18
 theta-data word 14
 theta-desktop word 12
-theta-ledger lookup 2
-theta-library lookup 89
-theta-library word 32
-theta-play lookup 61
-theta-play word 27
+theta-library lookup 58
+theta-library word 28
+theta-play lookup 1
+theta-play word 26
 theta-postflop lookup 6
 theta-postflop word 37
-theta-preflop lookup 43
-theta-preflop word 13
-theta-runtime lookup 42
-theta-runtime word 34
-theta-save lookup 24
+theta-preflop lookup 11
+theta-preflop word 12
+theta-runtime lookup 35
+theta-runtime word 32
+theta-save lookup 18
 theta-save word 10
 theta-script lookup 5
-theta-server lookup 29
-theta-server word 23
-theta-study lookup 683
-theta-study word 234
-theta-tracker lookup 2
+theta-server lookup 9
+theta-server word 20
+theta-study lookup 105
+theta-study word 198
+theta-tracker lookup 1
 theta-tracker word 11
 theta-update lookup 2
 theta-update word 8

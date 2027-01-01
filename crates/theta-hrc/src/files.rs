@@ -3,7 +3,7 @@
 //! file's extension; [`convert`] turns one into the other.
 
 use crate::format;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::{Read, Seek};
 use theta_save::native::{is_theta, is_theta_file, wants_theta, Index, Options, Precision};
 use theta_save::{inputs, Save};
@@ -97,7 +97,7 @@ pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Res
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
-pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, String> {
+pub fn convert(input: &str, output: &str, options: Options) -> Result<Converted, String> {
     let started = std::time::Instant::now();
     let save = read_any(input)?;
     if save.enumerated.is_some() && options.precision == Precision::Strategy16 {
@@ -117,12 +117,26 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, Str
         write_file(&save, output)?;
     }
     let bytes = |p: &str| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    Ok(json!({
-        "input": input, "output": output, "format": if theta { "theta" } else { "hrcz" },
-        "precision": if theta { options.precision.name() } else { "f32" },
-        "nodes": save.nodes.len(), "input_bytes": bytes(input), "output_bytes": bytes(output),
-        "read_ms": read_ms, "write_ms": started.elapsed().as_millis() as u64,
-    }))
+    Ok(Converted {
+        input: input.into(), output: output.into(), format: if theta { "theta" } else { "hrcz" },
+        precision: if theta { options.precision.name() } else { "f32" },
+        nodes: save.nodes.len(), input_bytes: bytes(input), output_bytes: bytes(output),
+        read_ms, write_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+/// What [`convert`] did.
+#[derive(serde::Serialize)]
+pub struct Converted {
+    pub input: String,
+    pub output: String,
+    pub format: &'static str,
+    pub precision: &'static str,
+    pub nodes: usize,
+    pub input_bytes: u64,
+    pub output_bytes: u64,
+    pub read_ms: u64,
+    pub write_ms: u64,
 }
 
 fn read_meta_precision(path: &str) -> Option<Precision> {

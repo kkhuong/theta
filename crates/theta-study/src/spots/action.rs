@@ -1,7 +1,8 @@
 //! An action at a decision: what every answer says of one ([`Action`]), how often it is taken and what it is worth there ([`Taken`]), and a decision with its
 //! actions as the program reads them ([`Node`]). Written into the answers by these structs, and read back by them where an operation takes another's answer.
 
-use super::{fmt_num, fmt_pct, mean, street_chips, NodeKind, Spot, CHIPS_APART};
+use super::engine::NodeKind;
+use super::{fmt_num, fmt_pct, mean, street_chips, Spot, CHIPS_APART};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,6 +77,18 @@ impl Action {
         }
     }
 
+    /// The same action on every board: "check", "bet 75", "raise 100", "allin", "call", "fold".
+    pub fn key(&self) -> String {
+        match self.action {
+            _ if self.is_allin() => "allin".into(),
+            Kind::Bet => format!("bet {:.0}", self.pct_pot.unwrap_or(0.0)),
+            Kind::Raise => format!("raise {:.0}", self.pct_pot.unwrap_or(0.0)),
+            Kind::Fold => "fold".into(),
+            Kind::Check => "check".into(),
+            Kind::Call => "call".into(),
+        }
+    }
+
     pub fn is_allin(&self) -> bool {
         self.allin == Some(true)
     }
@@ -92,7 +105,7 @@ pub(crate) struct Taken {
     pub ev: Option<Option<f64>>,
 }
 
-fn said<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+pub(crate) fn said<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
 
@@ -107,16 +120,74 @@ pub(crate) struct Hand {
     pub action_ev: Vec<f64>,
 }
 
-/// A decision's report (`node_report`), and what the program itself reads of it.
-#[derive(Default)]
-pub(super) struct Node {
+/// A node's report (`read_node`), and what the program itself reads of it.
+pub(crate) struct Node {
     pub json: Value,
+    pub path: String,
+    /// The actions from the root in words.
+    pub line: Vec<String>,
+    pub kind: NodeKind,
     pub actions: Vec<Taken>,
     /// Only where the hands were asked for.
     pub hands: Vec<Hand>,
     /// OOP's and IP's.
-    pub ev: [Option<f64>; 2],
+    pub values: [Worth; 2],
+    pub rows: [Rows; 2],
+    /// How many hands each has there, and how often they are dealt against the other's: what an average of EVs over several nodes goes by.
+    pub combos: [f64; 2],
+    pub dealt: [f64; 2],
+    /// (0 but at a decision, as `to_call`.)
+    pub behind: [f64; 2],
     pub to_call: f64,
+    /// The pot in the unit of the EVs (0 but at a decision).
+    pub pot_value: f64,
+    /// The pot EQR divides by, of each player (NaN but at a decision).
+    pub eqr_pot: [f64; 2],
+    /// Nodelocked by one of Theta's operations.
+    pub locked: bool,
+    /// "payout" or "chips".
+    pub ev_units: &'static str,
+    /// How many can be dealt, where one is.
+    pub cards: usize,
+    /// As a text answer says it.
+    pub text: String,
+}
+
+/// What a player's range is worth at a node, or one kind of hand in it: averages weighted by reach x matchups.
+#[derive(Serialize, Clone, Default)]
+pub(crate) struct Worth {
+    pub ev: Option<f64>,
+    pub eq: Option<f64>,
+    pub eqr: Option<f64>,
+    /// Of a kind of hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combos: Option<f64>,
+    /// Under a payout model: the chip EV EQR comes from (Some(None): none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chip_ev: Option<Option<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icm_units: Option<Value>,
+}
+
+/// A player's 1326 hands at a node, NaN where one has no value.
+#[derive(Default)]
+pub(crate) struct Rows {
+    pub range: Vec<f64>,
+    pub ev: Option<Vec<f64>>,
+    pub equity: Option<Vec<f64>>,
+    /// How often each hand is dealt there: reach x the opponent's combos it leaves.
+    pub dealt: Vec<f64>,
+}
+
+impl NodeKind {
+    /// As an answer says it.
+    pub fn name(&self) -> &'static str {
+        match self {
+            NodeKind::Decision { .. } => "decision",
+            NodeKind::Chance { .. } => "chance",
+            NodeKind::End { .. } => "end",
+        }
+    }
 }
 
 impl Spot {

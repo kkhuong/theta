@@ -21,7 +21,7 @@ fn build_only_memory() {
     let t = Instant::now();
     let (_spot, est) = build_and_solve(&a, None).unwrap();
     let peak = theta_runtime::os::peak_rss_bytes().unwrap_or(0);
-    let e = &est["estimate"];
+    let e = &json!(est)["estimate"];
     println!(
         "build_only {}: {} nodes, storage {}, built in {:.1} s, peak RSS {} (before the build {}), estimate {} = parts {}",
         path.display(),
@@ -89,7 +89,7 @@ fn compact_levers_follow_the_memory_limit() {
     let estimate = |memory_mb: f64| {
         let mut a: SolveArgs = crate::parse(&req(memory_mb)).unwrap();
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"].clone()
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"].clone()
     };
     let roomy = estimate(1e6);
     assert_eq!(roomy["compact_levers"], "off", "{roomy}");
@@ -114,6 +114,7 @@ fn compact_levers_follow_the_memory_limit() {
         let mut a: SolveArgs = crate::parse(&req(limit)).unwrap();
         a.build_only = true;
         let (spot, out) = build_and_solve(&a, None).unwrap();
+        let out = json!(out);
         assert_eq!(out["estimate"]["compact_levers"], want.name(), "{out}");
         assert_eq!(spot.engine.with_game(|g| g.compact_levers()).unwrap(), want);
     }
@@ -208,6 +209,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
         .unwrap();
         a.build_only = true;
         let (spot, info) = build_and_solve(&a, None).unwrap();
+        let info = json!(info);
         assert_eq!(spot.device.gpu, device != "cpu", "{:?}", spot.device.note);
         let start = |spot: &Spot| spot.engine.game(|g| (g.is_isomorphic(), g.storage_bytes() as u64)).unwrap();
         let built = start(&spot);
@@ -235,7 +237,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
             "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "threads": 2, "estimate_only": true});
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         let a: SolveArgs = crate::parse(&v).unwrap();
-        build_and_solve(&a, None).unwrap().1["estimate"].clone()
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"].clone()
     };
     let exact = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}], "method": "exact"});
     for more in [json!({"storage": "16bit"}), json!({"storage": "f32", "bunching": exact})] {
@@ -274,6 +276,7 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
         .unwrap();
         (a.estimate_only, a.dead_rivers) = (true, dead);
         let (_, v) = storage::with_storage_for(after, || build_and_solve(&a, None)).unwrap();
+        let v = json!(v);
         v["estimate"]["memory_bytes"].as_u64().unwrap()
     };
     let model = storage::After::Nodelocks(1);
@@ -305,7 +308,7 @@ fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
         let mut setup = Engine::new();
         set_up_tree(&mut setup, &a, true).unwrap();
         let (_, counted) = build_and_solve(&SolveArgs { estimate_only: true, ..a.clone() }, None).unwrap();
-        let bytes = counted["estimate"]["memory_bytes"].as_u64().unwrap();
+        let bytes = json!(counted)["estimate"]["memory_bytes"].as_u64().unwrap();
         let mut spot = build_and_solve(&a, None).unwrap().0;
         let ev = spot_results(&mut spot).unwrap().ev;
         (setup.builds_dead_rivers(), spot.engine.game(|g| g.has_dead_rivers()).unwrap(), bytes, ev)
@@ -338,7 +341,7 @@ fn the_automatic_variant_goes_with_every_storage() {
         }))
         .unwrap();
         a.estimate_only = true;
-        storage::with_storage_for(after, || build_and_solve(&a, None)).map(|(_, v)| v["estimate"].clone())
+        storage::with_storage_for(after, || build_and_solve(&a, None)).map(|(_, v)| json!(v)["estimate"].clone())
     };
     let model = storage::After::Nodelocks(1);
     for after in [storage::After::Any, model] {
@@ -382,7 +385,7 @@ fn bunching_that_is_off_counts_the_merged_tree() {
         }))
         .unwrap();
         a.estimate_only = true;
-        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_u64().unwrap()
+        json!(build_and_solve(&a, None).unwrap().1)["estimate"]["memory_bytes"].as_u64().unwrap()
     };
     let plain = bytes(Value::Null);
     assert_eq!(bytes(json!("none")), plain);
@@ -431,7 +434,7 @@ fn the_weaker_side_is_who_plays_badly() {
         let after = &l.json["after"];
         assert_eq!((&after["weaker_side"]["seat"], &after["worst_gain"]["seat"]), (&json!(weak), &json!(strong)), "{after}");
         assert!(after["weaker_side"]["gain_pct"].as_f64().unwrap() > 3.0, "{after}");
-        assert!(crate::worst_gain::beside(after, 2).starts_with(&format!(" (weaker side: {weak}, ")), "{after}");
+        assert!(Sides::deserialize(after).unwrap().beside(after["exploitability_pct"].as_f64().unwrap(), 2).starts_with(&format!(" (weaker side: {weak}, ")), "{after}");
         spots().remove(&h);
     }
 }

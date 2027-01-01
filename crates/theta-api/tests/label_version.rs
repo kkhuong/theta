@@ -1,5 +1,4 @@
-//! The leaf-net generators' `label_version` (examples/leafnet_spots): the field names other tools read (the spot
-//! ledger, the trainers), and the rounding of the store that solved the spot, 2-way or 3-way.
+//! The `label_version` of `leafnet_icm_eval`'s lines (examples/leafnet_spots): its field names, and the rounding of the store that solved the spot, 2-way or 3-way.
 //! One test in its own binary: the 2-way rounding setting is process-wide.
 
 #[path = "../examples/leafnet_spots/mod.rs"]

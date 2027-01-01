@@ -7,7 +7,10 @@
 //! Compared: game value (OOP's EV share of the pot), exploitability, combo-weighted mean |per-hand EV difference|
 //! (% of the pot), and OOP's first-decision frequencies.
 //!
-//!   cargo run --release -p theta-check [spot name ...]   (no names = all spots)
+//!   cargo run --release -p theta-check [--reference DIR] [spot name ...]   (no names = all spots)
+//!
+//! `--reference DIR`: postflop-solver's answer to a spot is taken from DIR where an earlier run left it, else solved and left there. It is the same
+//! as long as this file, its pinned version and the compiler are: who keeps DIR keeps it under those (CI's cache key). theta always solves.
 //!
 //! theta builds the suit-isomorphic tree (`BuildOptions::default()`); `THETA_CHECK_FULL=1` builds the full tree and
 //! skips isomorphic cards while walking, `THETA_CHECK_COMPRESS=1` stores both engines in 16 bits, and with
@@ -16,6 +19,7 @@
 //! `THETA_CHECK_PRUNE=1` (regret-based pruning; exploitability is still measured without it).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use theta_postflop::cards::{card_str, parse_board};
@@ -25,6 +29,7 @@ use theta_postflop::tree::{Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 use postflop_solver as pf;
 
+#[derive(Debug)]
 struct Spot {
     name: &'static str,
     board: &'static str,
@@ -66,6 +71,7 @@ fn canon(s: &str) -> String {
     if a < b { format!("{a}{b}") } else { format!("{b}{a}") }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Out {
     secs: f64,
     iters: u32,
@@ -242,14 +248,39 @@ fn run_pf(s: &Spot) -> Out {
     Out { secs, iters: it as u32, expl: 100.0 * expl as f64 / s.pot as f64, value: 100.0 * value / s.pot as f64, hand_ev, root }
 }
 
+/// postflop-solver's answer: the one kept in `dir` for exactly this question, else solved now and kept.
+fn reference(s: &Spot, dir: Option<&Path>) -> Out {
+    let Some(dir) = dir else { return run_pf(s) };
+    let (file, question) = (dir.join(format!("{}.json", s.name)), format!("{s:?} to {TARGET} in {MAX_ITERS}, 16 bits: {}", compress()));
+    let kept = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<(String, Out)>(&b).ok());
+    if let Some((_, out)) = kept.filter(|(q, _)| *q == question) {
+        println!("  postflop-solver's answer is an earlier run's ({})", file.display());
+        return out;
+    }
+    let kept = (question, run_pf(s));
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(&file, serde_json::to_vec(&kept).unwrap()).unwrap();
+    kept.1
+}
+
 fn main() {
     theta_runtime::environment::start();
-    let want: Vec<String> = std::env::args().skip(1).collect();
+    let mut want: Vec<String> = std::env::args().skip(1).collect();
+    let dir = want.iter().position(|a| a == "--reference").map(|i| {
+        assert!(i + 1 < want.len(), "--reference DIR");
+        want.remove(i);
+        PathBuf::from(want.remove(i))
+    });
+    // (A name that is no spot would check nothing and pass.)
+    if let Some(w) = want.iter().find(|w| SPOTS.iter().all(|s| s.name != *w)) {
+        eprintln!("no spot {w}");
+        std::process::exit(2);
+    }
     let mut ok = true;
     for s in SPOTS.iter().filter(|s| want.is_empty() || want.iter().any(|w| w == s.name)) {
         println!("== {} · {} · pot {} · stack {} · bets {:?}{}", s.name, s.board, s.pot, s.stack, s.bets, if s.allin { " + all-in" } else { "" });
         let h = run_hiros(s);
-        let p = run_pf(s);
+        let p = reference(s, dir.as_deref());
         for (nm, o) in [("theta", &h), ("postflop-solver", &p)] {
             println!("  {nm:16} {:4} iters {:7.1}s  exploitability {:.3}% pot  OOP value {:.3}% pot  root: {}", o.iters, o.secs, o.expl, o.value,
                 o.root.iter().map(|(a, f)| format!("{a} {:.1}%", 100.0 * f)).collect::<Vec<_>>().join(", "));

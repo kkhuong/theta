@@ -21,7 +21,7 @@ impl Game {
 
     /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
     /// average strategy below the node (same units and weights): a subgame's own exploitability is the
-    /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
+    /// weight-weighted gain of the best responses.
     pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
         self.node_values_paid(path, player, best_response, false)
     }

@@ -48,19 +48,19 @@ pub fn run(a: ConvertArgs) -> Result<Output, String> {
     // The chunks are compressed and read side by side (rayon): on `threads` of them (0: THETA_THREADS or every core).
     let threads = theta_preflop::resources::resolve_threads(a.threads.unwrap_or(0) as usize);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
-    let value = pool.install(|| theta_hrc::files::convert(&a.input, &a.output, options))?;
-    let mb = |k: &str| value[k].as_u64().unwrap_or(0) as f64 / 1e6;
+    let done = pool.install(|| theta_hrc::files::convert(&a.input, &a.output, options))?;
+    let mb = |bytes: u64| bytes as f64 / 1e6;
     let text = format!(
         "{} ({:.1} MB) -> {} ({:.1} MB, {} {}): {} nodes; read {} ms, wrote {} ms",
         a.input,
-        mb("input_bytes"),
+        mb(done.input_bytes),
         a.output,
-        mb("output_bytes"),
-        value["format"].as_str().unwrap_or(""),
-        value["precision"].as_str().unwrap_or(""),
-        value["nodes"],
-        value["read_ms"],
-        value["write_ms"]
+        mb(done.output_bytes),
+        done.format,
+        done.precision,
+        done.nodes,
+        done.read_ms,
+        done.write_ms
     );
-    Ok(Output { json: value, text })
+    Ok(Output { json: json!(done), text })
 }

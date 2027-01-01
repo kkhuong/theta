@@ -97,22 +97,22 @@ impl Spot {
     /// `solve` to the goal of `call`, by the rule it names (None: as before), which gives its `run`. The spot, and so its file, says that target and rule
     /// from then on only where that run solved: a nodelock without a solve leaves the strategies as another target left them. (The run's own count: the
     /// spot's starts again with a model or a trusted read, so it can be the same after a solve and another one without.)
-    pub(super) fn solve_again(&mut self, call: Again, solve: impl FnOnce(&mut Spot, Goal) -> Result<Value, String>) -> Result<Value, String> {
+    pub(super) fn solve_again(&mut self, call: Again, solve: impl FnOnce(&mut Spot, Goal) -> Result<Run, String>) -> Result<Run, String> {
         let (before, goal) = (self.kept.target.rule, self.goal(call.accuracy, call.max));
         self.stop_by(call.accuracy_of);
         let mut run = solve(self, goal);
-        let iterated = run.as_ref().is_ok_and(|r| r["iterations"].as_u64() > Some(0));
+        let iterated = run.as_ref().is_ok_and(|r| r.iterations > 0);
         // (An exact answer, where nothing was left to solve, is no target anybody asked for: only a number the call names is.)
-        let exact = run.as_ref().is_ok_and(|r| r["exact_best_response"] == true);
+        let exact = run.as_ref().is_ok_and(|r| r.exact_best_response == Some(true));
         if iterated || exact && call.accuracy > Some(0.0) {
             self.aimed(goal.accuracy, goal.max, None, true);
         } else {
             self.kept.target.rule = before;
         }
-        if let Some(run) = run.as_mut().ok().filter(|r| r.is_object() && goal.max > 0) {
-            run["target_from"] = json!(goal.from);
+        if let Some(run) = run.as_mut().ok().filter(|_| goal.max > 0) {
+            run.target_from = Some(goal.from.into());
             if exact && !iterated {
-                run["target_stays_pct"] = json!(self.goal(None, None).accuracy);
+                run.target_stays_pct = Some(self.goal(None, None).accuracy);
             }
         }
         run
@@ -120,9 +120,7 @@ impl Spot {
 }
 
 /// A file's spot solved from the start to `goal`, and its run. No clock stops it, not Fast mode's either: a slower machine would stop earlier.
-pub(super) fn to_the_end(a: &SolveArgs, goal: Goal) -> Result<(Spot, Value), String> {
-    let (spot, mut info) = build_and_solve(&SolveArgs { time_limit: Some(0.0), ..a.clone() }, None)?;
-    let mut run = info["run"].take();
-    run["target_from"] = json!(goal.from);
-    Ok((spot, run))
+pub(super) fn to_the_end(a: &SolveArgs, goal: Goal) -> Result<(Spot, Run), String> {
+    let (spot, info) = build_and_solve(&SolveArgs { time_limit: Some(0.0), ..a.clone() }, None)?;
+    Ok((spot, Run { target_from: Some(goal.from.into()), ..info.solved()?.run }))
 }

@@ -4347,7 +4347,6 @@ dependencies = [
  "theta-draw",
  "theta-history",
  "theta-hrc",
- "theta-ledger",
  "theta-library",
  "theta-payout",
  "theta-pio",
@@ -4376,6 +4375,7 @@ name = "theta-check"
 version = "0.1.0"
 dependencies = [
  "postflop-solver",
+ "serde",
  "serde_json",
  "theta-postflop",
  "theta-runtime",
@@ -4387,6 +4387,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "mimalloc",
+ "serde",
  "serde_json",
  "theta-api",
  "theta-preflop",
@@ -4427,6 +4428,7 @@ dependencies = [
 name = "theta-hrc"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-preflop",
  "theta-runtime",
@@ -4435,17 +4437,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "theta-ledger"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "theta-library"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-history",
  "theta-hrc",
@@ -4570,6 +4565,7 @@ name = "theta-server"
 version = "0.1.0"
 dependencies = [
  "mimalloc",
+ "serde",
  "serde_json",
  "theta-api",
  "theta-preflop",

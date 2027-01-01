@@ -658,7 +658,12 @@ impl Place<'_> {
         if p.kind == PRESET {
             p.kind = "custom".into();
         }
-        let before = if self.existed { std::fs::read_to_string(&self.path).ok().and_then(|t| serde_json::from_str::<Saved>(&t).ok()).and_then(|s| s.created) } else { None };
+        let read = || serde_json::from_str::<Saved>(&std::fs::read_to_string(&self.path).map_err(|e| e.to_string())?).map_err(|e| e.to_string());
+        let before = if self.existed {
+            read().map_err(|e| format!("{}: it cannot be read, so it is not written over ({e}): save under another name, or take the file away", self.path.display()))?.created
+        } else {
+            None
+        };
         let created = before.or(p.created.clone()).unwrap_or_else(|| json!(now()));
         let mut said = json!(p);
         said["created"] = created;
@@ -719,6 +724,19 @@ mod tests {
         }
         assert!(check_name("a:b").unwrap_err().contains("letters, digits"));
         assert!(["console", "Villain 1", "a."].iter().all(|n| check_name(n).is_ok()));
+    }
+
+    /// A saved model that cannot be read is not written over, also with overwrite: what it held would be gone without a word.
+    #[test]
+    fn an_unreadable_file_is_not_written_over() {
+        let dir = theta_runtime::tempdir::TempDir::new("models-unreadable");
+        let save = || save_op(&json!({"name": "a", "profile": preset("nit").unwrap(), "overwrite": true, "dir": dir.path()}));
+        save().unwrap();
+        let file = file_of(dir.path(), "a");
+        save().unwrap();
+        std::fs::write(&file, "{ not JSON").unwrap();
+        assert!(save().err().unwrap().contains("it is not written over"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not JSON");
     }
 
     #[test]

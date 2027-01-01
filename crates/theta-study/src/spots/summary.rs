@@ -3,22 +3,8 @@
 
 use super::bunching::{PotType, Seats};
 use super::Spot;
-use serde::Serialize;
 use serde_json::{json, Value};
-
-#[derive(Serialize)]
-pub struct Summary {
-    positions: Option<Vec<String>>,
-    line_before_the_flop: Option<String>,
-    pot_type: Option<String>,
-    table_stacks: Option<Vec<f64>>,
-    stacks: Option<Vec<f64>>,
-    pub big_blind: Option<f64>,
-    pub ante: Option<f64>,
-    /// How exact the solve is; none: not measured since a change.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub accuracy: Option<Value>,
-}
+pub use theta_runtime::stored::OfTheSpot as Summary;
 
 /// What a spot's settings say of its table.
 #[derive(Default)]

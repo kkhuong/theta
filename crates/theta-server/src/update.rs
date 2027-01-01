@@ -177,15 +177,26 @@ pub fn check_now() {
     }
 }
 
+/// The body of `apply`; an empty one is not forced.
+#[derive(serde::Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+struct Apply {
+    /// Also while something is calculated.
+    force: bool,
+}
+
+fn apply_args(body: &[u8]) -> Result<Apply, String> {
+    if body.trim_ascii().is_empty() {
+        return Ok(Apply::default());
+    }
+    theta_runtime::words::body(body).map_err(|e| format!("expected {{\"force\": true}}: {e}"))
+}
+
 /// A job was started through `/api/jobs`.
 pub fn note_job(id: u64) {
     let mut shared = shared();
-    shared.jobs.retain(|id| job_runs(*id));
+    shared.jobs.retain(|id| theta_api::control::running(*id));
     shared.jobs.push(id);
-}
-
-fn job_runs(id: u64) -> bool {
-    theta_api::control::status(id).is_some_and(|status| status["state"] == "running")
 }
 
 /// Operations answered while the client waits (`POST /api/<operation>`: the app runs nash, load, convert and the
@@ -214,16 +225,8 @@ impl Drop for Calculating {
 fn running() -> usize {
     let waited_on = WAITED_ON.load(std::sync::atomic::Ordering::SeqCst);
     let jobs: Vec<u64> = shared().jobs.clone();
-    let jobs = jobs.into_iter().filter(|id| job_runs(*id)).count();
-    let live = theta_api::live::summary()["sessions"]
-        .as_array()
-        .map_or(0, |sessions| {
-            sessions
-                .iter()
-                .filter(|s| s["state"] == "running" || s["state"] == "building")
-                .count()
-        });
-    jobs + live + waited_on
+    let jobs = jobs.into_iter().filter(|id| theta_api::control::running(*id)).count();
+    jobs + theta_api::live::working() + waited_on
 }
 
 pub fn status() -> Value {
@@ -330,8 +333,10 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
             Answer::Json(200, status())
         }
         "apply" if method == "POST" => {
-            let force =
-                serde_json::from_slice::<Value>(body).is_ok_and(|body| body["force"] == true);
+            let force = match apply_args(body) {
+                Ok(Apply { force }) => force,
+                Err(error) => return Answer::Json(400, json!({"error": error})),
+            };
             let updater = match updater() {
                 Ok(updater) => updater,
                 Err(error) => return Answer::Json(500, json!({"error": error})),
@@ -435,7 +440,16 @@ pub fn restarted() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{running, update_rebuilds, Calculating};
+    use super::{apply_args, running, update_rebuilds, Calculating};
+
+    /// A misspelled `force` was no force, and a stopped update without a word why.
+    #[test]
+    fn apply_reads_its_body_by_name() {
+        assert!(apply_args(b"").is_ok_and(|a| !a.force) && apply_args(b"{}").is_ok_and(|a| !a.force) && apply_args(b"{\"force\": true}").is_ok_and(|a| a.force));
+        for wrong in [&b"{\"forced\": true}"[..], b"{\"force\": \"yes\"}", b"force"] {
+            assert!(apply_args(wrong).is_err());
+        }
+    }
 
     /// An operation answered while the client waits (the app's nash, load, convert) was not a running calculation:
     /// confirming an update restarted the server in the middle of it without the "would be stopped" question.

@@ -49,7 +49,7 @@ mod stop;
 mod selection_tests;
 pub(crate) use mc::{live_hand, Solved};
 pub use mc::{run, save};
-pub use stop::{resume_after_failed_exit, write_before_exit};
+pub use stop::{resume_after_failed_exit, write_before_exit, Closed};
 
 /// Why a call on a session was not carried out.
 #[derive(Debug, Clone, PartialEq)]
@@ -378,26 +378,34 @@ fn new_id() -> String {
 pub fn create(args: &Value) -> Result<String, String> {
     // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
+    // Which kind of session: the arguments are read whole by whoever builds it.
+    #[derive(serde::Deserialize)]
+    struct Kind {
+        path: Option<String>,
+        engine: Option<String>,
+        save: Option<Value>,
+    }
+    let Kind { path, engine, save } = crate::parse(args)?;
+    let monte_carlo = path.is_some() || engine.as_deref() == Some("monte_carlo");
     let args = &match mode {
-        Some(theta_study::mode::Mode::Fast) if args.get("path").is_none() && args.get("engine").and_then(Value::as_str) != Some("monte_carlo") => {
+        Some(theta_study::mode::Mode::Fast) if !monte_carlo => {
             theta_study::mode::fast_args("nash", args)?
         }
         _ => theta_study::mode::default_args(args),
     };
-    let of_a_file = args.get("path").and_then(Value::as_str).filter(|p| exact::is_one(p));
-    let id = if let Some(path) = of_a_file {
+    let id = if let Some(path) = path.filter(|p| exact::is_one(p)) {
         // A solved hand of the enumerated engine: there at once, and it goes on where it stopped.
         if let Some(key) = args.as_object().into_iter().flatten().map(|(k, _)| k).find(|k| *k != "path") {
             return Err(format!("{key}: a session read from a file of the enumerated engine takes its path only"));
         }
-        let rounded = theta_hrc::files::settings_of_file(path).map(|s| exact::rounded(&s)).unwrap_or_default();
+        let rounded = theta_hrc::files::settings_of_file(&path).map(|s| exact::rounded(&s)).unwrap_or_default();
         let shared = Shared::new(None, rounded);
-        let (source, thread_shared) = (Source::File(path.to_string()), shared.clone());
+        let (source, thread_shared) = (Source::File(path), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(source, thread_shared, inbox))?
-    } else if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
+    } else if monte_carlo {
         mc::create(args)?
     } else {
-        if args.get("save").is_some_and(|s| !s.is_null()) {
+        if save.is_some() {
             return Err("save: the session keeps the hand; /save writes it to a file".into());
         }
         let parsed: NashArgs = crate::parse(args)?;
@@ -480,7 +488,7 @@ pub fn check_view(view: &Value) -> Result<(), Error> {
 /// `iterate` among them are done together or, if one is refused, not at all; with one they are
 /// done in order up to the first that is refused or cancelled.
 pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
-    let steps: Vec<session::Step> = crate::parse(steps).map_err(Error::Rejected)?;
+    let steps: Vec<session::Step> = serde::Deserialize::deserialize(steps).map_err(|e| Error::Rejected(format!("invalid arguments: {e}")))?;
     let (shared, commands) = find(id)?;
     {
         let mut status = shared.status.lock().unwrap();
@@ -553,10 +561,15 @@ pub fn close(id: &str) -> bool {
 pub fn summary() -> Value {
     let mut registry = registry().lock().unwrap();
     registry.sweep();
-    let mut sessions: Vec<Value> =
-        registry.sessions.iter().map(|(id, session)| status_json(id, &session.shared.status.lock().unwrap())).collect();
-    sessions.sort_by_key(|s| s["idle_ms"].as_u64());
-    let bytes: u64 = sessions.iter().filter_map(|s| s["bytes"].as_u64()).sum();
+    let (mut sessions, mut bytes) = (Vec::new(), 0);
+    for (id, session) in &registry.sessions {
+        let status = session.shared.status.lock().unwrap();
+        bytes += status.bytes;
+        sessions.push((status.used, status_json(id, &status)));
+    }
+    // The last used first.
+    sessions.sort_by_key(|(used, _)| std::cmp::Reverse(*used));
+    let sessions: Vec<Value> = sessions.into_iter().map(|(_, s)| s).collect();
     json!({
         "count": sessions.len(),
         "bytes": bytes,
@@ -566,6 +579,11 @@ pub fn summary() -> Value {
         "autosave_seconds": registry.limits.autosave.as_secs(),
         "sessions": sessions,
     })
+}
+
+/// Sessions that are building or calculating.
+pub fn working() -> usize {
+    registry().lock().unwrap().sessions.values().filter(|s| s.shared.status.lock().unwrap().state.busy()).count()
 }
 
 /// The thread of a session: it owns the hand and does everything to it, one thing at a time.

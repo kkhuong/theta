@@ -14,7 +14,7 @@
 //!   value of the class against each opponent alone** (the "teacher" prior: what theta already knows about each
 //!   two-way fight; the three-way net learns how the third player changes it);
 //! - the target is the class's postflop minus check-down value, as a share of the pot, from exact single-flop
-//!   three-way solves of random spots (theta-postflop `realize3`, theta-api's `examples/leafnet3_data.rs`), so the
+//!   three-way solves of random spots (theta-postflop `realize3`), so the
 //!   net learns the mean over flops;
 //! - the weights are a [`LeafNet`] (same file format, an ensemble of two-hidden-layer tanh MLPs) with
 //!   [`INPUTS3`] inputs, trained by theta-preflop's `examples/leafnet3_train.rs`.

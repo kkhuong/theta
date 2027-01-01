@@ -126,6 +126,11 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
     Ok(id)
 }
 
+/// Whether a job is still at work; an unknown number is not.
+pub fn running(id: u64) -> bool {
+    jobs().get(&id).is_some_and(|job| job.outcome.lock().unwrap().is_none())
+}
+
 /// Where a job stands: `{"job", "operation", "state": "running" | "done" |
 /// "failed", "progress": the latest progress or null}`, and once it is
 /// over `"result"` and `"text"`, or `"error"` with what is known beside it (`"code"`, `"plain"`, `"fix"`, `"field"`). `None` for an unknown number.

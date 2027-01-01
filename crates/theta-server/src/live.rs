@@ -170,30 +170,52 @@ fn run(id: &str, mut request: Value) -> Answer {
         ),
         Ok(Some(answer)) => {
             let mut status = live::status(id).unwrap_or_else(|| json!({}));
-            status["result"] = answer["result"].clone();
-            status["text"] = answer["text"].clone();
+            put(&mut status, answer);
             Answer::Json(200, status)
         }
     }
 }
 
+/// The result and its text beside where the session stands.
+fn put(status: &mut Value, answer: Value) {
+    if let (Some(status), Value::Object(answer)) = (status.as_object_mut(), answer) {
+        status.extend(answer);
+    }
+}
+
+/// How the steps went, of a session's status.
+#[derive(serde::Deserialize)]
+struct Settled {
+    /// Why the session failed.
+    error: Option<String>,
+    last: Option<Last>,
+}
+
+#[derive(serde::Deserialize)]
+struct Last {
+    error: Option<String>,
+}
+
+fn no_steps() -> Value {
+    json!([])
+}
+
 fn steps(id: &str, request: &Value) -> Answer {
-    let known = ["steps", "wait", "view"];
-    let Some(object) = request
-        .as_object()
-        .filter(|o| o.keys().all(|k| known.contains(&k.as_str())))
-    else {
-        return Answer::Json(
-            400,
-            json!({"error": "expected {\"steps\": [..], \"wait\": false, \"view\": {..}}"}),
-        );
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Steps {
+        /// Left out: none. (Null is no list of steps.)
+        #[serde(default = "no_steps")]
+        steps: Value,
+        #[serde(default)]
+        wait: bool,
+        view: Option<Value>,
+    }
+    let Steps { steps, wait, view } = match theta_runtime::words::arguments(request) {
+        Ok(asked) => asked,
+        Err(e) => return Answer::Json(400, json!({"error": format!("expected {{\"steps\": [..], \"wait\": false, \"view\": {{..}}}}: {e}")})),
     };
-    let wait = match object.get("wait") {
-        None => false,
-        Some(Value::Bool(wait)) => *wait,
-        Some(_) => return Answer::Json(400, json!({"error": "wait is true or false"})),
-    };
-    let view = object.get("view").filter(|view| !view.is_null());
+    let view = view.as_ref();
     if view.is_some() && !wait {
         return Answer::Json(
             400,
@@ -204,7 +226,7 @@ fn steps(id: &str, request: &Value) -> Answer {
     if let Some(Err(error)) = view.map(live::check_view) {
         return failure(error);
     }
-    if let Err(error) = live::apply(id, object.get("steps").unwrap_or(&json!([]))) {
+    if let Err(error) = live::apply(id, &steps) {
         return failure(error);
     }
     if !wait {
@@ -216,20 +238,19 @@ fn steps(id: &str, request: &Value) -> Answer {
     let Some(mut status) = live::wait(id) else {
         return failure(Error::Unknown);
     };
-    if status["state"] == "failed" {
-        return failure(Error::Failed(
-            status["error"].as_str().unwrap_or_default().to_string(),
-        ));
+    let Settled { error, last } = match theta_runtime::words::part(&status) {
+        Ok(settled) => settled,
+        Err(e) => return failure(Error::Failed(e)),
+    };
+    if let Some(why) = error {
+        return failure(Error::Failed(why));
     }
-    if let Some(error) = status["last"]["error"].as_str() {
+    if let Some(error) = last.and_then(|l| l.error) {
         return Answer::Json(400, json!({"error": error, "status": status}));
     }
     if let Some(view) = view {
         match live::result(id, Some(view)) {
-            Ok(answer) => {
-                status["result"] = answer["result"].clone();
-                status["text"] = answer["text"].clone();
-            }
+            Ok(answer) => put(&mut status, answer),
             Err(error) => return failure(error),
         }
     }

@@ -280,7 +280,7 @@ pub(super) fn saved_model(r: &RealizeOptions) -> Result<Value, String> {
 pub(super) fn refuse_without_flop_values(settings: &Value) -> Result<(), String> {
     let kind = match theta_save::inputs::Inputs::among(settings)? {
         Some(list) => list.flop_values().map(|v| v.kind.clone()),
-        None => settings["engine"]["flopvalues"]["type"].as_str().filter(|k| *k != "off").map(String::from),
+        None => super::leafnet::Valued::by_hrcs_words(settings)?.map(|v| v.kind).filter(|k| k != "off"),
     };
     kind.map_or(Ok(()), |kind| {
         Err(format!(

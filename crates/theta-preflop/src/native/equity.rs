@@ -89,15 +89,15 @@ impl Counts {
     pub fn to_bytes(&self, level: i32) -> Vec<u8> {
         let name = if self.outcomes == 3 { "2wh" } else { "3wh" };
         let differing = self.ulps.iter().filter(|&&u| u != 0).count();
-        let meta = serde_json::json!({
-            "table": name,
-            "outcomes": self.outcomes,
-            "records": self.counts.len() / self.outcomes,
-            "total": self.total.to_string(),
-            "hrc_entries_off_by_one_ulp": differing,
-            "about": "preflop all-in outcome counts; value = count / total; HRC's doubles = that +- ulps",
-        });
-        let mut file = Container::new(KIND_EQUITY, meta);
+        let words = Words {
+            table: name.into(),
+            outcomes: self.outcomes,
+            records: self.counts.len() / self.outcomes,
+            total: self.total.to_string(),
+            hrc_entries_off_by_one_ulp: differing,
+            about: "preflop all-in outcome counts; value = count / total; HRC's doubles = that +- ulps".into(),
+        };
+        let mut file = Container::new(KIND_EQUITY, serde_json::json!(words));
         file.sections.push(best_section(b"CNTS", &columns(&self.counts, self.outcomes), level));
         if differing > 0 {
             let dense = best_section(b"ULPS", &self.ulps.iter().map(|&u| (u + 1) as u32).collect::<Vec<_>>(), level);
@@ -120,11 +120,7 @@ impl Counts {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Counts, String> {
-        let file = Container::parse(bytes)?;
-        if file.kind != KIND_EQUITY {
-            return Err(format!("a theta data file of kind {}, not an equity table", file.kind));
-        }
-        let outcomes = file.meta["outcomes"].as_u64().ok_or("the file does not say its number of outcomes")? as usize;
+        let (file, Words { outcomes, total, .. }) = Words::open(bytes)?;
         let columns = file.section(b"CNTS")?.values()?;
         if columns.len() % outcomes.max(1) != 0 {
             return Err("the counts do not fill whole records".into());
@@ -154,11 +150,32 @@ impl Counts {
             }
         }
         let table = Counts::from_counts(outcomes, counts, Some(ulps))?;
-        let total: u64 = file.meta["total"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0);
-        if total != table.total {
+        if total != table.total.to_string() {
             return Err(format!("the file's total {total} is not the {}-way total {}", if outcomes == 3 { 2 } else { 3 }, table.total));
         }
         Ok(table)
+    }
+}
+
+/// What the file of a table says of it.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Words {
+    table: String,
+    outcomes: usize,
+    records: usize,
+    total: String,
+    hrc_entries_off_by_one_ulp: usize,
+    about: String,
+}
+
+impl Words {
+    fn open(bytes: &[u8]) -> Result<(Container<'_>, Words), String> {
+        let file = Container::parse(bytes)?;
+        if file.kind != KIND_EQUITY {
+            return Err(format!("a theta data file of kind {}, not an equity table", file.kind));
+        }
+        let words = theta_runtime::words::part(&file.meta)?;
+        Ok((file, words))
     }
 }
 
@@ -169,18 +186,13 @@ impl Counts {
 /// of the section, its byte planes, two copies of the counts, the corrections and the doubles.
 pub fn table_doubles(bytes: &[u8], hrc: bool) -> Result<Vec<f64>, String> {
     use super::{CODEC_RAW, FILTER_NONE, FILTER_PLANES};
-    let file = Container::parse(bytes)?;
-    if file.kind != KIND_EQUITY {
-        return Err(format!("a theta data file of kind {}, not an equity table", file.kind));
-    }
-    let outcomes = file.meta["outcomes"].as_u64().ok_or("the file does not say its number of outcomes")? as usize;
+    let (file, Words { outcomes, total: stated, .. }) = Words::open(bytes)?;
     let total = match outcomes {
         3 => TOTAL_2,
         13 => TOTAL_3,
         n => return Err(format!("{n} outcomes is neither the two-way nor the three-way table")),
     };
-    let stated: u64 = file.meta["total"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0);
-    if stated != total {
+    if stated != total.to_string() {
         return Err(format!("the file's total {stated} is not the {}-way total {total}", if outcomes == 3 { 2 } else { 3 }));
     }
     let section = file.section(b"CNTS")?;
@@ -304,11 +316,17 @@ mod tests {
             }
         }
         let bits = Counts::from_counts(3, small.counts.iter().map(|&c| c & 0x7f).collect(), Some(small.ulps.clone())).unwrap();
-        let file = Container { kind: KIND_EQUITY, meta: serde_json::json!({"outcomes": 3, "total": TOTAL_2.to_string()}), sections: vec![
+        let meta = Container::parse(&raw_file).unwrap().meta;
+        let file = Container { kind: KIND_EQUITY, meta, sections: vec![
             Section::build(b"CNTS", super::super::FILTER_BITS, 7, bits.counts.len() as u64, &super::super::pack_bits(columns(&bits.counts, 3), 7), 3),
         ] };
         let bytes = file.to_bytes();
         let got = table_doubles(&bytes, false).unwrap();
         assert!(bits.doubles(false).iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()));
+        for k in ["outcomes", "total"] {
+            let mut meta = file.meta.clone();
+            meta.as_object_mut().unwrap().remove(k);
+            assert!(table_doubles(&Container { kind: KIND_EQUITY, meta, sections: vec![] }.to_bytes(), false).unwrap_err().contains(k));
+        }
     }
 }

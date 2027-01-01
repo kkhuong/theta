@@ -11,7 +11,7 @@ use super::form::{Spot, View};
 use super::record::Record;
 use serde_json::{json, Value};
 use theta_preflop::hands::{combos, NUM_CLASSES};
-use theta_preflop::realize::leafnet::{icm_features, LINE_FORM, tournament_features, tournament_features_icm};
+use theta_preflop::realize::leafnet::{icm_features, LINE_FORM, MadeFor, tournament_features, tournament_features_icm};
 
 /// Each player's weight per hand class before the floor (the mean of a class's combos): the ranges a preflop solve hands to a net.
 /// The list has a hand outside the range at the floor (`beside.floor`): at the floor or under it is outside.
@@ -77,7 +77,7 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
         "blinds": [list["small_blind"], list["big_blind"]], "ante": v.ante.0, "ante_type": v.ante.1,
         "label_version": {"version": r.label_version, "engine_commit": r.code.git, "solver": r.code.solver, "rounding": s.rounding, "averaging": s.averaging,
                           "target_pct": run.target.accuracy_pct, "max_iterations": run.target.max_iterations, "tree": b.menu},
-        "made_for": made_for(r, &v),
+        "made_for": made_for(r, &v)?,
         // Made by a program whose answers are no labels: the trainers take it for a trial of their own only.
         "trial": super::labels::Labels::builtin().made_by(r.label_version, &r.code).is_err(),
     });
@@ -109,13 +109,24 @@ pub fn trainer_line(r: &Record) -> Result<Value, String> {
 
 /// What a label was made for, in one object: a data file and a net trained on it say this of themselves. The payoff's method is the
 /// one the solve used (`method`) and why (`method_chosen`), as in a saved game.
-pub fn made_for(r: &Record, v: &View) -> Value {
-    let list = r.spot.inputs.json();
-    let model = &list["payoffs"]["model"];
-    json!({
-        "poker_game": list["poker_game"], "betting": list["betting"],
-        "net": r.tags.net, "pot_players": v.weights.len(), "start": v.street(), "payoff": v.payoff, "game": r.tags.game, "tree": r.spot.beside.menu,
-        "ante": v.ante.0, "ante_type": v.ante.1, "rake": v.most_rake > 0.0, "bunching": v.bunching,
-        "model": model["name"], "method": model["method"], "method_chosen": model["method_chosen"], "rules": r.spot.inputs.rules(),
+pub fn made_for(r: &Record, v: &View) -> Result<MadeFor, String> {
+    let paid: Paid = theta_runtime::words::part(&r.spot.inputs.json()["payoffs"]["model"]).map_err(|e| format!("inputs.payoffs.model: {e}"))?;
+    let Model { name: model, method, method_chosen } = paid.unwrap_or_default();
+    Ok(MadeFor {
+        poker_game: theta_runtime::poker::GAME.into(), betting: theta_runtime::poker::BETTING.into(),
+        net: r.tags.net.clone(), pot_players: v.weights.len(), start: v.street().into(), payoff: v.payoff.clone(), game: r.tags.game.clone(), tree: r.spot.beside.menu.clone(),
+        ante: v.ante.0, ante_type: v.ante.1.clone(), rake: v.most_rake > 0.0, bunching: v.bunching.clone(),
+        model, method, method_chosen, rules: r.spot.inputs.rules().into(),
     })
+}
+
+/// None: chips.
+type Paid = Option<Model>;
+
+/// What a line says of the payoff model.
+#[derive(serde::Deserialize, Default)]
+struct Model {
+    name: Option<String>,
+    method: Option<String>,
+    method_chosen: Option<String>,
 }

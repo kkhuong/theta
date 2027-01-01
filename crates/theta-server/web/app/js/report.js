@@ -52,6 +52,11 @@ export function reportPrefs(pos) {
   return forPositions(pref, pos);
 }
 
+/** What the queue answers to a report added, and what of its file could not be read (the reports that waited there are gone from it). */
+export function sayAdded(r) {
+  toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
+  for (const w of r.warnings || []) toast(w, 'error');
+}
 /** A report's name in the queue (the server's own, in the page's unit). */
 export function labelOf(args) {
   const flops = Array.isArray(args.flops) ? `${args.flops.length} flops` : args.flops;
@@ -172,7 +177,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
       const a = args();
       const r = await call('report_queue', { action: 'add', args: a, label: labelOf(a) });
       watching.add(r.id); saveWatch();
-      toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
+      sayAdded(r);
       refresh();
     } catch (e) { toast(e, 'error'); }
   }

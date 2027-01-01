@@ -97,41 +97,16 @@ fn call(op: &str, args: Value) -> Value {
     cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
-/// A file as theta wrote it before 2026-12-24: its FGS depth, 1, left out of the arguments it keeps, and with `rules`
-/// a `depth_rules`, which postflop solves did not follow then. (`.theta`: the compressed directory at the end.)
-fn made_old(path: &str, rules: bool) {
-    let edit = |settings: &mut Value| {
-        let args = if settings["spot"].is_object() { &mut settings["spot"] } else { settings };
-        let equity = args["equity"].as_object_mut().unwrap();
-        assert_eq!(equity.remove("depth"), Some(json!(1)));
-        if rules {
-            equity.insert("depth_rules".into(), json!("auto"));
-        }
-    };
-    if path.ends_with(".cfr") {
-        let sidecar = format!("{path}.theta.json");
-        let mut settings: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
-        edit(&mut settings);
-        return std::fs::write(sidecar, settings.to_string()).unwrap();
-    }
-    let mut bytes = std::fs::read(path).unwrap();
-    let at = u64::from_le_bytes(bytes[16..24].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&bytes[at..]).unwrap();
-    let end = 4 + u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..end]).unwrap();
-    edit(&mut meta["settings"]);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = [&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[end..]].concat();
-    let dir = zstd::bulk::compress(&dir, 3).unwrap();
-    bytes.truncate(at);
-    bytes.extend(&dir);
-    bytes[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    theta_runtime::stored::header::seal(&mut bytes);
-    std::fs::write(path, bytes).unwrap();
+/// A `.cfr` as an earlier theta left it: the FGS depth missing from the arguments its settings keep.
+fn made_old(path: &str) {
+    let sidecar = format!("{path}.theta.json");
+    let mut settings: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
+    assert_eq!(settings["spot"]["equity"].as_object_mut().unwrap().remove("depth"), Some(json!(1)));
+    std::fs::write(sidecar, settings.to_string()).unwrap();
 }
 
-/// A postflop file opens with the FGS depth it was solved with: a new one names it (whatever the default becomes), an
-/// older one without a depth was solved at depth 1.
+/// A postflop file opens with the FGS depth it was solved with: a new one names it (whatever the default becomes), one
+/// that does not is refused, not opened with a guess.
 #[test]
 fn postflop_files_keep_the_depth_they_were_solved_with() {
     let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-files");
@@ -153,8 +128,10 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
     // (A .theta file names what it was built from, whatever its call left out.)
     let file = dir.file("old.cfr");
     call("postflop_save", json!({"handle": "fgs-solved", "save": file}));
-    made_old(&file, true);
     check(&file, 1, one);
+    made_old(&file);
+    let refused = cfr_inside::call("postflop_load", &json!({"file": file})).err().unwrap();
+    assert!(refused.contains("before files named the FGS depth") && refused.contains("solve it again"), "{refused}");
     let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}));
     assert!((one - auto).abs() > 1e-2, "the depth makes no difference here: {one} {auto}");
     for ext in ["theta", "cfr"] {
@@ -186,7 +163,12 @@ fn three_way_files_keep_the_depth_they_were_solved_with() {
     };
     let (old, new) = (dir.file("old.theta"), dir.file("new.theta"));
     let one = solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), &old);
-    made_old(&old, true);
+    let without = theta_runtime::stored::mangled::meta(&std::fs::read(&old).unwrap(), |m| {
+        let settings = &mut m["settings"];
+        let args = if settings["spot"].is_object() { &mut settings["spot"] } else { settings };
+        assert_eq!(args["equity"].as_object_mut().unwrap().remove("depth"), Some(json!(1)));
+    });
+    std::fs::write(&old, without).unwrap();
     let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}), &new);
     assert!(!near(&one, &auto), "the depth makes no difference here: {one:?} {auto:?}");
     let back = call("postflop_load_multiway", json!({"file": new}));
@@ -225,15 +207,16 @@ fn report_files_keep_the_depth_they_were_made_with() {
     assert_eq!(depth(), 3);
     save(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2}));
     assert_eq!(depth(), 2);
-    // A file from before, its request as it was sent: a report without a depth was made at depth 1, also with rules.
-    for (equity, want) in [
-        (json!({"model": "fgs", "payouts": [50, 30, 20]}), 1),
-        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth_rules": "auto"}), 1),
-        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_rules": "auto"}), 2),
+    // Its request as it was sent, without the depth it was made with: refused.
+    for equity in [
+        json!({"model": "fgs", "payouts": [50, 30, 20]}),
+        json!({"model": "fgs", "payouts": [50, 30, 20], "depth_rules": "auto"}),
+        json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_rules": "auto"}),
     ] {
         let old = theta_save::report::Report { title: "old".into(), request: request(equity), flop: json!({"flops": []}), remarks: Default::default(), turn: Default::default(), river: Default::default() };
         old.write_file(std::path::Path::new(&file), 0, &Value::Null).unwrap();
-        assert_eq!(depth(), want);
+        let refused = cfr_inside::call("postflop_report_load", &json!({"path": file})).err().unwrap();
+        assert!(refused.contains("before files named the FGS depth"), "{refused}");
     }
 }
 

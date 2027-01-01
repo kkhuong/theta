@@ -1101,6 +1101,7 @@ dependencies = [
  "theta-script",
  "theta-study",
  "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -1126,8 +1127,10 @@ dependencies = [
 name = "theta-hrc"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
  "theta-save",
  "zip",
 ]
@@ -1136,6 +1139,7 @@ dependencies = [
 name = "theta-library"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "theta-history",
  "theta-hrc",
@@ -1182,7 +1186,9 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "rayon",
+ "serde",
  "serde_json",
+ "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -1211,9 +1217,12 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "libc",
  "libm",
+ "serde",
  "serde_json",
+ "zstd",
 ]
 
 [[package]]
@@ -1221,6 +1230,7 @@ name = "theta-save"
 version = "0.1.0"
 dependencies = [
  "rayon",
+ "serde",
  "serde_json",
  "theta-preflop",
  "theta-runtime",
@@ -1243,6 +1253,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-postflop",

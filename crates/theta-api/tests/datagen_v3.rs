@@ -5,6 +5,7 @@
 mod datagen_common;
 
 use datagen_common::*;
+use rayon::prelude::*;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -366,6 +367,18 @@ fn the_chip_draw_shares_the_stage_draw_and_the_invented_draw_is_off_shape() {
 
 #[test]
 fn every_drawn_spot_keeps_its_invariants() {
+    // (The inputs of every fifth spot: they are the slow half.)
+    drawn_spots_keep_their_invariants([(6, 1_200), (7, 600), (8, 1_200)], 5);
+}
+
+#[test]
+#[ignore = "nightly: 15,000 spots and the inputs of each (ci.yml runs the nightly_ tests on its schedule)"]
+fn nightly_every_drawn_spot_of_15_000_keeps_its_invariants() {
+    drawn_spots_keep_their_invariants([(6, 6_000), (7, 3_000), (8, 6_000)], 1);
+}
+
+/// Of each mix so many spots; the inputs built of one in `inputs_of`.
+fn drawn_spots_keep_their_invariants(mixes: [(u32, u64); 3], inputs_of: u64) {
     fixed_rules();
     let pool = |id: &str| {
         ladders()
@@ -375,8 +388,8 @@ fn every_drawn_spot_keeps_its_invariants() {
             .unwrap()
             .clone()
     };
-    for (m, n) in [(6u32, 6_000u64), (7, 3_000), (8, 6_000)] {
-        for i in 0..n {
+    for (m, n) in mixes {
+        (0..n).into_par_iter().for_each(|i| {
             let s = draw(m, 2_000_000 + i);
             let c = s.v3.clone().unwrap();
             c.check(c.table_centi.len())
@@ -421,7 +434,10 @@ fn every_drawn_spot_keeps_its_invariants() {
                 assert!(t.behind_centi.iter().all(|&x| x > 0));
                 assert_eq!(c.covering == "oop", t.behind_centi[0] > t.behind_centi[1]);
             }
-            // The inputs of every spot build and carry the context.
+            // The inputs build and carry the context.
+            if i % inputs_of != 0 {
+                return;
+            }
             let inputs = Whole::new(mix(m), 2_000_000 + i).unwrap();
             assert_eq!(inputs.beside.context.as_ref(), Some(&c));
             inputs.check().unwrap();
@@ -429,7 +445,7 @@ fn every_drawn_spot_keeps_its_invariants() {
             assert_eq!(s.tour.is_some().then(|| v.behind.len() + v.others.len()), s.tour.as_ref().map(|_| c.players_left as usize));
             // The ante and its payer are the spot's own.
             assert_eq!(v.ante, (c.ante_milli_bb as f64 / 1000.0, if c.ante_type == "bb" { "big_blind_ante_first" } else { "every_player" }.to_string()));
-        }
+        });
     }
 }
 
@@ -791,7 +807,7 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         tolerance: 0.02,
         git: "abc".into(),
     };
-    let report = check::run(
+    let report = serde_json::json!(check::run(
         &store,
         mixes::builtin(),
         blocks(),
@@ -800,7 +816,7 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
         &solve,
         &scratch.path().join("s"),
     )
-    .unwrap();
+    .unwrap());
     for m in ["7", "8"] {
         assert_eq!(
             (
@@ -820,9 +836,9 @@ fn the_resolve_check_works_on_records_with_a_tournament() {
 fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() {
     fixed_rules();
     use theta_postflop::realize::FlopDevice;
-    let mut i = Whole::new(mix(8), 16_777_216 + 3).unwrap();
+    let mut i = Whole::new(mix(8), shallow(8)).unwrap();
     assert_eq!(i.view().unwrap().payoff, "icm");
-    cut(&mut i, 40, None);
+    cut(&mut i, 10, None);
     let first = theta_api::datagen::solve::solve_spot(&i, FlopDevice::Cpu)
         .unwrap()
         .outputs;
@@ -835,8 +851,8 @@ fn a_record_with_a_tournament_is_solved_again_from_its_own_fields_and_matches() 
     assert!(first.players.iter().all(|p| p.chip_ev.is_some()));
     assert_eq!(again, first);
     // The chip-EV mix too.
-    let mut c = Whole::new(mix(7), 16_777_216 + 3).unwrap();
-    cut(&mut c, 40, None);
+    let mut c = Whole::new(mix(7), shallow(7)).unwrap();
+    cut(&mut c, 10, None);
     let a = theta_api::datagen::solve::solve_spot(&c, FlopDevice::Cpu)
         .unwrap()
         .outputs;

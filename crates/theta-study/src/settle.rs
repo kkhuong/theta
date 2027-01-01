@@ -2,7 +2,9 @@
 //! `postflop_report`, which turns it on for every flop; the app's Sims solves pass `"early"`). The check itself is
 //! theta-postflop's `settle` module; this is only how a call sets it and how an answer shows it.
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use theta_postflop::convergence::Limit;
 use theta_postflop::settle::{SettleConfig, SettleReport, DEFAULT_BAND_PP, DEFAULT_MIN_ITERATIONS, DEFAULT_SPAN, DEFAULT_WINDOW, EARLY_BAND_PP, EARLY_FLOOR_PCT};
 
 /// The decisions the check tracks: the root and the in-position player's first decision after a check. The early
@@ -58,76 +60,85 @@ pub fn config(arg: Option<&Value>, last_iterate: bool) -> Result<SettleConfig, S
     Ok(c)
 }
 
-/// `settle` of a JSON object of arguments (a spot's settings).
-pub fn arg_of(v: &Value) -> Option<Value> {
-    v.get("settle").filter(|x| !x.is_null()).cloned()
-}
-
-fn r5(x: f64) -> Value {
-    if x.is_finite() {
-        json!((x * 1e5).round() / 1e5)
-    } else {
-        Value::Null
-    }
+fn r5(x: f64) -> Option<f64> {
+    x.is_finite().then(|| (x * 1e5).round() / 1e5)
 }
 
 /// `run.settle`: the verdict, the thresholds, the tracked decisions and every check's frequencies.
-/// `target_iteration`: the first check at the accuracy target (None: never). The early policy adds `early`,
-/// `floor_pct` and `stopped_early` (the solve stopped settled before its target).
-pub fn run_json(r: &SettleReport, decisions: &[String], target_iteration: Option<u64>, stopped_early: bool) -> Value {
-    let c = r.config;
-    let mut j = json!({
-        "settled": r.settled,
-        "movement_pp": r.movement_pp.map_or(Value::Null, r5),
-        "band_pp": c.band_pp, "checks": c.window, "span": c.span, "min_iterations": c.min_iterations, "smooth": c.smooth,
-        "decisions": decisions,
-        "settled_since": r.settled_since,
-        "target_iteration": target_iteration,
-        "history": r.snapshots.iter().map(|s| {
-            let mut h = json!({"iteration": s.iteration,
-                               "frequencies": s.freqs.iter().map(|d| d.iter().map(|&x| r5(x)).collect::<Vec<_>>()).collect::<Vec<_>>()});
-            if s.spike {
-                h["spike"] = json!(true);
-            }
-            h
-        }).collect::<Vec<_>>(),
-    });
-    if c.early {
-        j["early"] = json!(true);
-        j["floor_pct"] = json!(c.floor_pct);
-        j["stopped_early"] = json!(stopped_early);
-    }
-    j
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Verdict {
+    pub settled: bool,
+    pub movement_pp: Option<f64>,
+    pub band_pp: f64,
+    pub checks: usize,
+    pub span: f64,
+    pub min_iterations: u64,
+    pub smooth: usize,
+    pub decisions: Vec<String>,
+    pub settled_since: Option<u64>,
+    /// The first check at the accuracy target (None: never).
+    pub target_iteration: Option<u64>,
+    pub history: Vec<Frequencies>,
+    /// Of the early policy: these three. `stopped_early`: the solve stopped settled before its target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub early: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub floor_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped_early: Option<bool>,
 }
 
-/// The `settle_warning` of an answer that stopped at a limit unsettled (None: settled, or the check off).
-/// `limit`: "iterations" or "time".
-pub fn warning_json(r: &SettleReport, limit: &str) -> Option<Value> {
-    if !r.config.on || r.settled {
-        return None;
-    }
-    Some(json!({
-        "kind": "unsettled",
-        "movement_pp": r.movement_pp.map_or(Value::Null, r5),
-        "band_pp": r.config.band_pp,
-        "span": r.config.span,
-        "iterations": r.iteration,
-        "limit": limit,
-    }))
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Frequencies {
+    pub iteration: u64,
+    /// Of each tracked decision, of each action.
+    pub frequencies: Vec<Vec<Option<f64>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spike: Option<bool>,
 }
 
-/// The line a text answer adds: the warning, or nothing.
-pub fn run_text(answer: &Value) -> Option<String> {
-    let w = answer.get("settle_warning").filter(|w| w.is_object())?;
-    let moved = match w["movement_pp"].as_f64() {
-        Some(m) => format!("still moved {m:.1} points over the last half of the solve (band {})", w["band_pp"].as_f64().unwrap_or(f64::NAN)),
-        None => "had too few checks to judge".to_string(),
-    };
-    Some(format!(
-        "unsettled: the first decisions' frequencies {moved} when the {} limit stopped the solve at iteration {}; the answer may not be final",
-        w["limit"].as_str().unwrap_or("?"),
-        w["iterations"]
-    ))
+impl Verdict {
+    pub fn of(r: &SettleReport, decisions: Vec<String>, target_iteration: Option<u64>, stopped_early: bool) -> Verdict {
+        let c = r.config;
+        let history = r.snapshots.iter().map(|s| Frequencies {
+            iteration: s.iteration, frequencies: s.freqs.iter().map(|d| d.iter().map(|&x| r5(x)).collect()).collect(), spike: s.spike.then_some(true),
+        });
+        Verdict {
+            settled: r.settled, movement_pp: r.movement_pp.and_then(r5), band_pp: c.band_pp, checks: c.window, span: c.span, min_iterations: c.min_iterations, smooth: c.smooth, decisions,
+            settled_since: r.settled_since, target_iteration, history: history.collect(),
+            early: c.early.then_some(true), floor_pct: c.early.then_some(c.floor_pct), stopped_early: c.early.then_some(stopped_early),
+        }
+    }
+}
+
+/// The `settle_warning` of an answer that stopped at a limit unsettled.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Unsettled {
+    pub kind: String,
+    pub movement_pp: Option<f64>,
+    pub band_pp: f64,
+    pub span: f64,
+    pub iterations: u64,
+    /// "iterations" or "time".
+    pub limit: String,
+}
+
+impl Unsettled {
+    /// None: settled, or the check off.
+    pub fn of(r: &SettleReport, limit: Limit) -> Option<Unsettled> {
+        (r.config.on && !r.settled).then(|| Unsettled {
+            kind: "unsettled".into(), movement_pp: r.movement_pp.and_then(r5), band_pp: r.config.band_pp, span: r.config.span, iterations: r.iteration, limit: limit.name().into(),
+        })
+    }
+
+    /// The line a text answer adds.
+    pub fn text(&self) -> String {
+        let moved = match self.movement_pp {
+            Some(m) => format!("still moved {m:.1} points over the last half of the solve (band {})", self.band_pp),
+            None => "had too few checks to judge".to_string(),
+        };
+        format!("unsettled: the first decisions' frequencies {moved} when the {} limit stopped the solve at iteration {}; the answer may not be final", self.limit, self.iterations)
+    }
 }
 
 #[cfg(test)]
@@ -146,8 +157,6 @@ mod tests {
         assert!(config(Some(&json!({"band": 1})), false).is_err());
         assert!(config(Some(&json!({"checks": 1})), false).is_err());
         assert!(config(Some(&json!("yes")), false).is_err());
-        assert_eq!(arg_of(&json!({"settle": true})), Some(json!(true)));
-        assert_eq!(arg_of(&json!({})), None);
         // The early stop: "early", or an object with early: true (its band unless given), floor_pct.
         let e = config(Some(&json!("early")), false).unwrap();
         assert!(e.on && e.early && e.band_pp == EARLY_BAND_PP && e.floor_pct == EARLY_FLOOR_PCT);
@@ -164,18 +173,17 @@ mod tests {
         s.record(10, vec![vec![0.5, 0.5]], false);
         s.record(20, vec![vec![0.45, 0.55]], false);
         let r = s.report();
-        let j = run_json(&r, &["r:0".to_string()], Some(20), false);
+        let j = json!(Verdict::of(&r, vec!["r:0".to_string()], Some(20), false));
         assert!(j.get("early").is_none());
         assert_eq!(j["settled"], false);
         assert_eq!(j["movement_pp"], 5.0);
         assert_eq!(j["history"][1]["frequencies"][0][0], 0.45);
         assert_eq!(j["target_iteration"], 20);
-        let w = warning_json(&r, "iterations").unwrap();
-        assert_eq!((w["kind"].as_str(), w["iterations"].as_u64()), (Some("unsettled"), Some(20)));
-        let text = run_text(&json!({"settle_warning": w})).unwrap();
+        let w = Unsettled::of(&r, Limit::Iterations).unwrap();
+        assert_eq!((w.kind.as_str(), w.iterations), ("unsettled", 20));
+        let text = w.text();
         assert!(text.starts_with("unsettled: the first decisions' frequencies still moved 5.0 points over the last half of the solve (band 2)"), "{text}");
         s.record(30, vec![vec![0.45, 0.55]], false);
-        assert!(warning_json(&s.report(), "iterations").is_none());
-        assert!(run_text(&json!({})).is_none());
+        assert!(Unsettled::of(&s.report(), Limit::Iterations).is_none());
     }
 }

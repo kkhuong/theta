@@ -310,22 +310,16 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
 /// viewer save. Also during a run (between two chunks of deals). Answers `{"path", "viewer",
 /// "bytes", "ms"}`. A hand of the enumerated engine has no working file: `path` is needed, a `.theta` file.
 pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
-    let object = match args {
-        Value::Null => serde_json::Map::new(),
-        Value::Object(object) => object.clone(),
-        _ => return Err(Error::Rejected("expected {\"path\", \"viewer\"}".into())),
-    };
-    if let Some(key) = object.keys().find(|k| !["path", "viewer", "precision"].contains(&k.as_str())) {
-        return Err(Error::Rejected(format!("{key}: save takes path, viewer and precision")));
+    #[derive(serde::Deserialize, Default)]
+    #[serde(deny_unknown_fields)]
+    struct SaveArgs {
+        path: Option<String>,
+        viewer: Option<bool>,
+        precision: Option<theta_runtime::stored::Precision>,
     }
-    let precision = object.get("precision").and_then(Value::as_str).map(<theta_runtime::stored::Precision as theta_runtime::choice::Choice>::read).transpose().map_err(Error::Rejected)?;
-    let strategy16 = precision == Some(theta_runtime::stored::Precision::Strategy16);
-    let path = match object.get("path") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(path)) => Some(path.clone()),
-        Some(_) => return Err(Error::Rejected("path: a file name".into())),
-    };
-    let viewer = object.get("viewer").and_then(Value::as_bool).unwrap_or(false);
+    let said: Option<SaveArgs> = theta_runtime::words::arguments(args).map_err(|e| Error::Rejected(format!("save takes path, viewer and precision: {e}")))?;
+    let SaveArgs { path, viewer, precision } = said.unwrap_or_default();
+    let (viewer, strategy16) = (viewer.unwrap_or(false), precision == Some(theta_runtime::stored::Precision::Strategy16));
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_none() {
         return match (viewer, strategy16) {

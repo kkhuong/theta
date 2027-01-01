@@ -14,7 +14,9 @@ use theta_runtime::registry::{Limits, Registry};
 use theta_library::sims::line::{self, Kind};
 use theta_library::sims::pack::Pack;
 use theta_library::sims::search::{self, parse_query, Filter};
+use crate::nash::preview::ActionShown;
 use theta_library::sims::store::{self, Catalog};
+use theta_preflop::betting::ActionKind;
 use theta_library::sims::{grid_classes, AnteKind, Entry, Format, Source, Stage, State};
 use theta_preflop::hands;
 use theta_preflop::range;
@@ -390,14 +392,13 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
     }
     let mut preview_args = nash.clone();
     preview_args["engine"] = json!("monte_carlo");
-    let preview = match crate::call("tree_preview", &json!({"nash": preview_args, "limit": 400_000})) {
-        Ok(p) => p.json,
+    let decisions = match crate::nash::preview::of(preview_args, 400_000) {
+        Ok(p) => p.decisions,
         Err(err) => {
             notes.push(format!("The line was not locked: {err}"));
             return (Vec::new(), notes);
         }
     };
-    let decisions = preview["decisions"].as_array().cloned().unwrap_or_default();
     let mut at = 0usize;
     let mut locks = Vec::new();
     for (i, tok) in tokens.iter().enumerate() {
@@ -405,22 +406,21 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
             notes.push(format!("Theta's tree ends before {}.", tokens[..=i].join("-")));
             break;
         };
-        let edges = d["actions"].as_array().cloned().unwrap_or_default();
-        let kind_of = |x: &Value| x["kind"].as_str().unwrap_or("").to_string();
+        let edges = &d.actions;
+        let first = |kind| edges.iter().position(|x| x.kind == kind);
         let pick = match line::parse(tok).ok().and_then(|a| a.first().copied()) {
-            Some(line::Act::Fold) => edges.iter().position(|x| kind_of(x) == "fold"),
-            Some(line::Act::Check) => edges.iter().position(|x| kind_of(x) == "check"),
-            Some(line::Act::Call) => edges.iter().position(|x| kind_of(x) == "call").or_else(|| edges.iter().position(|x| kind_of(x) == "check")),
+            Some(line::Act::Fold) => first(ActionKind::Fold),
+            Some(line::Act::Check) => first(ActionKind::Check),
+            Some(line::Act::Call) => first(ActionKind::Call).or_else(|| first(ActionKind::Check)),
             Some(line::Act::Raise(to)) => {
                 let jam = to >= pack.depth - 1.0;
                 edges
                     .iter()
                     .enumerate()
-                    .filter(|(_, x)| kind_of(x) == "raise")
+                    .filter(|(_, x)| x.kind == ActionKind::Raise)
                     .min_by(|(_, a), (_, b)| {
-                        let cost = |x: &Value| {
-                            let allin = x["all_in"].as_bool().unwrap_or(false);
-                            if jam && allin { 0.0 } else { (x["amount_bb"].as_f64().unwrap_or(0.0) - to).abs() + if allin != jam { 1000.0 } else { 0.0 } }
+                        let cost = |x: &ActionShown| {
+                            if jam && x.all_in { 0.0 } else { (x.amount_bb - to).abs() + if x.all_in != jam { 1000.0 } else { 0.0 } }
                         };
                         cost(a).total_cmp(&cost(b))
                     })
@@ -429,17 +429,17 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
             None => None,
         };
         let Some(j) = pick else {
-            notes.push(format!("Theta's tree has no {tok} at {}.", d["path"].as_str().unwrap_or("?")));
+            notes.push(format!("Theta's tree has no {tok} at {}.", d.path));
             break;
         };
         let edge = &edges[j];
         if let Some(node) = pack.node(&tokens[..i].join("-")) {
             if let Some(q) = node.grid.actions.iter().position(|a| a.code == *tok) {
-                locks.push(json!({"node": d["path"], "action": edge["action"], "range": range_text(&node.grid.shares[q])}));
+                locks.push(json!({"node": d.path, "action": edge.action, "range": range_text(&node.grid.shares[q])}));
             }
         }
-        match edge["child"].as_u64() {
-            Some(c) => at = c as usize,
+        match edge.child {
+            Some(c) => at = c,
             None => {
                 if i + 1 < tokens.len() {
                     notes.push("Theta's tree ends before the spot.".into());
@@ -549,15 +549,20 @@ pub fn mark(a: MarkArgs) -> Result<Output, String> {
             _ => return Err("the spot is not downloaded".into()),
         }
     }
-    let favourites = match a.favourite {
+    let store::Favourites { ids: favourites, problem, .. } = match a.favourite {
         Some(on) => store::set_favourite(dir, &a.id, on)?,
         None => store::favourites(dir),
     };
     let favourite = favourites.contains(&a.id);
-    Ok(Output {
+    let mut out = Output {
         json: json!({"id": a.id, "favourite": favourite, "removed": removed, "favourites": favourites}),
         text: format!("{}{}{}", a.id, if favourite { " ★" } else { "" }, if removed { " (download removed)" } else { "" }),
-    })
+    };
+    if let Some(problem) = problem {
+        out.text.push_str(&format!("\nwarning: {problem}"));
+        out.json["warnings"] = json!([problem]);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

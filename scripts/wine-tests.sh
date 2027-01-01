@@ -44,13 +44,13 @@ trap 'exit 130' INT TERM
 # hangs in Wine (THETA_WINE_LIMIT seconds, default 600; it then fails with exit code 124).
 cat > "$W/run.sh" <<RUN
 #!/bin/bash
-keep=(); for v in \$(compgen -e | grep -E '^(THETA_|CARGO|NEXTEST|RUST_|GOLDEN|RAYON|LEDGER)'); do keep+=("\$v=\${!v}"); done
+keep=(); for v in \$(compgen -e | grep -E '^(THETA_|CARGO|NEXTEST|RUST_|GOLDEN|RAYON)'); do keep+=("\$v=\${!v}"); done
 exec timeout -k 10 "\${THETA_WINE_LIMIT:-600}" env -i HOME="\$HOME" PATH=/usr/bin:/bin WINEPREFIX="$WINEPREFIX" WINEDEBUG=-all WINEPATH="Z:$TOOLS/git-2.47.1/cmd;Z:$TOOLS/sqlite-3.47.2" "\${keep[@]}" "$WINE" "\$@"
 RUN
 chmod +x "$W/run.sh"
 "$W/run.sh" wineboot -i > /dev/null 2>&1 || { echo "wine-tests.sh: Wine does not start" >&2; exit 2; }
 known=$(sed 's/ *#.*//; /^ *$/d; s/.*/test(=&)/' scripts/wine-tests.known | paste -sd'|')
-profile=windows-first; crates=(); for c in update ledger runtime library save hrc history cli server api preflop pio; do crates+=(-p "theta-$c"); done
+profile=windows-first; crates=(); for c in update runtime library save hrc cli server api preflop pio; do crates+=(-p "theta-$c"); done
 [ $ALL = 0 ] || { profile=fast-test; crates=(--workspace --exclude theta-check); }
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER="$W/run.sh" CARGO_INCREMENTAL=0 CARGO_PROFILE_FAST_TEST_STRIP=symbols THETA_COMPAT="${THETA_COMPAT:-hrc}"
 cargo nextest run --profile $profile --cargo-profile fast-test --locked "${crates[@]}" \

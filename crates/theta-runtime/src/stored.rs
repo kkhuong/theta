@@ -134,10 +134,24 @@ fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) 
 /// The most a summary takes.
 const SUMMARY_MAX: u64 = 1 << 20;
 
-/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
-/// `table_stacks`, `big_blind`, `ante`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
-/// solves a file by it.
-pub fn summary(meta: &Value, more: &Value) -> Value {
+/// What only the caller of a save knows of a file's [`summary`]. None: not known.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct OfTheSpot {
+    pub positions: Option<Vec<String>>,
+    pub line_before_the_flop: Option<String>,
+    pub pot_type: Option<String>,
+    pub table_stacks: Option<Vec<f64>>,
+    pub stacks: Option<Vec<f64>>,
+    pub big_blind: Option<f64>,
+    pub ante: Option<f64>,
+    /// How exact the solve is; none: not measured since a change.
+    pub accuracy: Option<Value>,
+}
+
+/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with
+/// two small reads, no number unpacked. `meta`: the file's own words. Every name is there, null where it is not known. Nothing opens or solves a file by it.
+pub fn summary(meta: &Value, more: &OfTheSpot) -> Value {
     let (game, table) = (&meta["game"], &meta["game"]["table"]);
     let first = |of: &[&Value]| of.iter().find(|v| !v.is_null()).map_or(Value::Null, |v| (*v).clone());
     let pay = first(&[&game["payoffs"], &game["payoff"]]);
@@ -146,7 +160,7 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     let report = meta["kind"] == "report";
     // (A table's stacks are everybody's: the players' own are at their seats.)
     let own = table["seats"].as_array().map(|l| l.iter().map(|s| s.as_u64().map_or(Value::Null, |i| table["stacks"][i as usize].clone())).collect::<Value>());
-    let stacks = first(&[&more["stacks"], &game["stacks"], own.as_ref().unwrap_or(&table["stacks"])]);
+    let stacks = first(&[&json!(more.stacks), &game["stacks"], own.as_ref().unwrap_or(&table["stacks"])]);
     // Of any number of players: what the second largest stack can win or lose.
     let second = stacks.as_array().and_then(|l| {
         let mut l: Vec<f64> = l.iter().filter_map(Value::as_f64).collect();
@@ -155,19 +169,16 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     });
     // (After the flop the table has the blinds the solve took, also where nobody named them: only the caller knows.)
     let hand = if meta["kind"] == "preflop" { table } else { &Value::Null };
-    let mut s = json!({
+    json!({
         "kind": meta["kind"], "poker_game": crate::poker::GAME, "betting": crate::poker::BETTING, "players": first(&[&game["players"], &table["players"]]),
         "stacks": stacks, "effective_stack": first(&[&game["effective_stack"], &json!(second)]),
-        "big_blind": first(&[&more["big_blind"], &hand["big_blind"]]), "ante": first(&[&more["ante"], &hand["ante"]]), "positions": first(&[&more["positions"], &table["positions"]]),
+        "big_blind": first(&[&json!(more.big_blind), &hand["big_blind"]]), "ante": first(&[&json!(more.ante), &hand["ante"]]), "positions": first(&[&json!(more.positions), &table["positions"]]),
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
         "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },
         "saved_on": today(), "writer": meta["writer"], "id": meta["id"], "from_preflop": meta["from_preflop"]["id"],
-    });
-    for k in ["table_stacks", "line_before_the_flop", "pot_type", "accuracy"] {
-        s[k] = more[k].clone();
-    }
-    s
+        "table_stacks": more.table_stacks, "line_before_the_flop": more.line_before_the_flop, "pot_type": more.pot_type, "accuracy": more.accuracy,
+    })
 }
 
 /// The day (UTC). No file says the time.

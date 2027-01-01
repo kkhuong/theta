@@ -19,26 +19,19 @@ pub const PATIENCE: Duration = Duration::from_secs(60);
 /// Writes the working files of the live Monte Carlo hands with changes, saying on stderr what was
 /// written; `why` says why the program stops.
 pub fn write_live_hands(why: &str) {
-    let outcome = theta_api::live::write_before_exit(PATIENCE);
-    let empty = Vec::new();
-    let written = outcome["written"].as_array().unwrap_or(&empty);
-    let failed = outcome["failed"].as_array().unwrap_or(&empty);
-    if written.is_empty() && failed.is_empty() {
-        return;
-    }
+    let theta_api::live::Closed { written, failed } = theta_api::live::write_before_exit(PATIENCE);
     for hand in written {
         eprintln!(
             "{}: {why}: wrote {}",
             theta_runtime::programs::WEBSITE,
-            hand["path"].as_str().unwrap_or_default()
+            hand
         );
     }
     for hand in failed {
         eprintln!(
             "{}: {why}: could not write {}: {}",
             theta_runtime::programs::WEBSITE,
-            hand["path"].as_str().unwrap_or_default(),
-            hand["error"].as_str().unwrap_or_default()
+            hand.path, hand.error
         );
     }
 }

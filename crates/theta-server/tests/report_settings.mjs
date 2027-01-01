@@ -30,10 +30,12 @@ const BY_HAND = {
 if (mode === '--cases') {
   // A raise against a lead needs chips for more than one size: at the pot behind both are all-in.
   const deep = () => ({ spot: { ...structuredClone(spot), stack: 15 }, flops: ['Kh7d2c'] });
-  const report = Object.entries(VALUES).map(([name, more]) => ({ name, args: R.addReport(/lead/i.test(name) ? deep() : base(), more, 'spot') }));
+  // One flop: a setting that is not used gives the plain answer there too.
+  const one = () => ({ ...base(), flops: ['Kh7d2c'] });
+  const report = Object.entries(VALUES).map(([name, more]) => ({ name, args: R.addReport(/lead/i.test(name) ? deep() : one(), more, 'spot') }));
   const at = { flopClass: 'K-high' };
   writeFileSync(1, JSON.stringify({
-    plain: base(), deep: deep(), report,
+    plain: one(), deep: deep(), report,
     best: [R.addBestSize(base(), {}), R.addBestSize(base(), { sizePlayer: 'ip', sizeList: '40, 80', sizeRefine: 'on', device: 'cpu', leadRaise: '33', saved: 'again' })],
     patterns: [P.patternArgs(base(), {}, { minFlops: 1 }), P.patternArgs(base(), at, { minFlops: 1, maxFlops: 1, line: 'check, check' }), P.patternArgs(base(), { ...at, turnClass: 'blank' }, { minFlops: 1, maxFlops: 1, line: 'check, check', turnLine: 'check, check', maxTurnCards: 2 })],
   }));

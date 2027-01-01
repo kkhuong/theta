@@ -506,8 +506,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     meta["game"] = in_words(game, &caller);
     meta["settings"] = Caller::taken_out(settings);
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
-    let more = caller.summary;
-    let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
+    let summary = serde_json::to_vec(&stored::summary(&meta, &caller.summary.unwrap_or_default())).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| e.to_string();
     let mut offset = stored::header::begin(&mut w, &summary)?;
     let mut table = Vec::new();

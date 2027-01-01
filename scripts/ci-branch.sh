@@ -11,8 +11,10 @@
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
 #    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
 #    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
-#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (the owner 2026-12-20: core CI before the merge, the
-#    other platforms on main's push after it); integrate.sh's full tier uses `full-<sha>` (all of them);
+#    the suite on Linux x86_64, lint, theta-check, windows-first (the owner 2026-12-20: core CI before the merge, the
+#    other platforms on main's push after it); `page-` only the app's tests, what reads the docs, and lint; integrate.sh's full
+#    tier uses `full-<sha>` (all of them). `--name auto`: the one that REF's change against origin/main needs
+#    (scripts/integrate.sh --ci-kind), as KIND-<sha>;
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
@@ -51,6 +53,11 @@ command -v gh > /dev/null || unavailable "no gh"
 git -C "$CODE" remote get-url "$MIRROR" > /dev/null 2>&1 || unavailable "no remote $MIRROR"
 
 split=$(git -C "$CODE" subtree split -q --prefix=theta "$ref") || unavailable "git subtree split failed"
+if [ "$name" = auto ]; then
+  # The three dots of a branch: what REF changed since it left origin/main, not what main did meanwhile.
+  base=$(git -C "$CODE" merge-base origin/main "$ref") && kind=$("$CODE/theta/scripts/integrate.sh" --ci-kind "$base" "$ref") || unavailable "scripts/integrate.sh --ci-kind failed"
+  name=$kind-$(git -C "$CODE" rev-parse --short "$ref")
+fi
 name=${name:-$(git -C "$CODE" rev-parse --short "$split")}
 git -C "$CODE" fetch -q "$MIRROR" main 2>/dev/null || true
 range=$split

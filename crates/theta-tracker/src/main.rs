@@ -123,13 +123,16 @@ fn typed(tracker: &str, sql: &str) -> String {
     }
 }
 
+/// The query of an import. (An answer without one is an error, no empty query.)
+fn query(args: &Value) -> Result<String, String> {
+    let out = theta_api::call("tracker_import", args)?;
+    out.json.pointer("/sql").and_then(Value::as_str).map(String::from).ok_or("tracker_import: no sql in its answer".into())
+}
+
 #[cfg(feature = "postgres")]
 fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, String> {
     use postgres::{Client, NoTls};
-    let sql = theta_api::call("tracker_import", &args)?.json["sql"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
+    let sql = query(&args)?;
     let mut client =
         Client::connect(connection, NoTls).map_err(|e| format!("cannot connect: {e}"))?;
     // HRC's test of the database type.
@@ -190,8 +193,7 @@ fn run(args: &[String]) -> Result<String, String> {
     let tracker = tracker.unwrap_or_default();
     match args.first().map(String::as_str) {
         Some("query") => {
-            let out = theta_api::call("tracker_import", &arguments(tracker, args.get(2))?)?;
-            Ok(out.json["sql"].as_str().unwrap_or_default().to_string())
+            query(&arguments(tracker, args.get(2))?)
         }
         Some("import") => {
             let connection = args.get(2).ok_or_else(usage)?;

@@ -233,7 +233,7 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
         return run_subtree(a, subtree, called);
     }
     // Without betting after the flop no abstraction is consulted.
-    let (set, configuration) = match rules.after == PostflopRules::Off {
+    let (set, chosen) = match rules.after == PostflopRules::Off {
         true => None,
         false => abstraction_for(&a.abstraction)?,
     }
@@ -246,12 +246,12 @@ pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, 
         "treeconfig": caps::with_caps(handconfig::treeconfig(&rules.before, &rules.after), &setup.caps, setup.grain),
         "engine": {"type": "montecarlo", "maxactive": rules.players_in_a_pot},
     });
-    let groups = configuration.as_ref().map(|c| theta_save::groups::Groups::tables([1, 2, 3].map(|s| c["abstractions"][s]["id"].as_str().unwrap_or_default())));
+    let groups = chosen.as_ref().map(|c| theta_save::groups::Groups::tables(c.0.each_ref().map(|(_, id)| id.as_str())));
     let list = called.list(None, groups, a.realize.as_ref().map(|r| realize::listed(r, a)).transpose()?)?;
     theta_save::inputs::put_list(&mut settings, &list)?;
     let abstraction = theta_save::setup::buckets(set.as_ref());
-    if let Some(configuration) = configuration {
-        settings["engine"]["configuration"] = configuration;
+    if let Some(groups) = &chosen {
+        settings["engine"]["configuration"] = groups.configuration();
     }
     // Every new save names how its flops were valued. A check-down hand writes "off", so a later
     // strategy reset is not mistaken for an old leafnet or realization file.

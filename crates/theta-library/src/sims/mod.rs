@@ -19,11 +19,13 @@ pub mod pack;
 pub mod search;
 pub mod store;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// The game an entry is solved for, in the owner's order of the Library's tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "lowercase")]
 pub enum Format {
     Cash,
     ChipEv,
@@ -59,7 +61,8 @@ impl Format {
 }
 
 /// The stage of a tournament (ICM and bounty entries).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
 pub enum Stage {
     NearBubble,
     Bubble,
@@ -101,18 +104,24 @@ impl Stage {
 }
 
 /// Who pays the ante, how much, and whether it comes out of the stacks listed or on top of them.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Ante {
+    #[serde(rename = "type")]
     pub kind: AnteKind,
     /// In big blinds: the big blind's whole ante, or each player's.
+    #[serde(default)]
     pub bb: f64,
+    #[serde(default)]
     pub on_top: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum AnteKind {
     None,
     /// The big blind pays the table's ante.
+    #[serde(rename = "bb")]
     BigBlind,
     /// Every player pays.
     Each,
@@ -131,6 +140,8 @@ impl Ante {
         bb: 0.0,
         on_top: false,
     };
+    /// Of a source that says nothing of one.
+    pub const NOT_STATED: Ante = Ante { kind: AnteKind::NotStated, ..Ante::NONE };
 
     /// "BB ante 1bb · from stack", "0.125bb each · on top", "No ante".
     pub fn text(&self) -> String {
@@ -153,32 +164,13 @@ impl Ante {
             AnteKind::NotStated => "Not stated".into(),
         }
     }
-    pub fn to_json(&self) -> Value {
-        let kind = match self.kind {
-            AnteKind::None => "none",
-            AnteKind::BigBlind => "bb",
-            AnteKind::Each => "each",
-            AnteKind::NotStated => "not_stated",
-        };
-        json!({"type": kind, "bb": self.bb, "on_top": self.on_top})
-    }
-    pub fn from_json(v: &Value) -> Result<Ante, String> {
-        let kind = match v["type"].as_str().unwrap_or("not_stated") {
-            "none" => AnteKind::None,
-            "bb" => AnteKind::BigBlind,
-            "each" => AnteKind::Each,
-            "not_stated" => AnteKind::NotStated,
-            other => return Err(format!("ante type {other:?}: none, bb, each or not_stated")),
-        };
-        let bb = v["bb"].as_f64().unwrap_or(0.0);
-        if matches!(kind, AnteKind::BigBlind | AnteKind::Each) && !(bb > 0.0 && bb.is_finite()) {
-            return Err("ante: bb must be above 0".into());
+    /// An ante somebody pays has a size.
+    pub fn checked(self) -> Result<Ante, String> {
+        match self.kind {
+            AnteKind::BigBlind | AnteKind::Each if !(self.bb > 0.0 && self.bb.is_finite()) => Err("ante: bb must be above 0".into()),
+            AnteKind::None => Ok(Ante { bb: 0.0, ..self }),
+            _ => Ok(self),
         }
-        Ok(Ante {
-            kind,
-            bb: if kind == AnteKind::None { 0.0 } else { bb },
-            on_top: v["on_top"].as_bool().unwrap_or(false),
-        })
     }
     /// Reads a Range Library pack's text ("1bb BB ante, from the stack", "0.125bb ante from each
     /// player, on top of the stack", "no ante"). What it does not say is not stated: no text, or an ante without who pays it ("1bb ante").
@@ -254,7 +246,8 @@ impl Source {
 }
 
 /// Whether an entry's solution is on this computer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
 pub enum State {
     /// Ships with Theta.
     Included,
@@ -290,7 +283,7 @@ impl State {
 }
 
 /// One action of a decision with its overall frequency.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct GridAction {
     /// The pack's code: F, C, X, R2, R25.
     pub code: String,
@@ -343,6 +336,14 @@ pub fn grid_classes() -> Vec<String> {
     out
 }
 
+/// An action of a [`Grid`] as [`Grid::to_json`] writes it.
+#[derive(Deserialize)]
+pub struct GridRow {
+    #[serde(flatten)]
+    pub action: GridAction,
+    pub shares: Vec<f32>,
+}
+
 /// A decision's strategy by hand class: its actions (chart order) and, per action, the share of
 /// each of the 169 classes (grid order, 0..1) that takes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -369,28 +370,12 @@ impl Grid {
             })).collect::<Vec<_>>(),
         })
     }
-    pub fn from_json(v: &Value) -> Result<Grid, String> {
-        let list = v["actions"].as_array().ok_or("grid: no actions")?;
-        let mut actions = Vec::new();
-        let mut shares = Vec::new();
-        for a in list {
-            let s: Vec<f32> = a["shares"]
-                .as_array()
-                .ok_or("grid: an action without shares")?
-                .iter()
-                .map(|x| x.as_f64().unwrap_or(0.0) as f32)
-                .collect();
-            if s.len() != 169 {
-                return Err(format!("grid: {} shares, not 169", s.len()));
-            }
-            actions.push(GridAction {
-                code: a["code"].as_str().unwrap_or("?").to_string(),
-                freq: a["freq"].as_f64().unwrap_or(0.0),
-                allin: a["allin"].as_bool().unwrap_or(false),
-                size: a["size"].as_f64().unwrap_or(0.0),
-            });
-            shares.push(s);
+    /// The rows of an index entry, each action with its 169 shares.
+    pub fn of(rows: Vec<GridRow>) -> Result<Grid, String> {
+        if let Some(r) = rows.iter().find(|r| r.shares.len() != 169) {
+            return Err(format!("grid: {} shares, not 169", r.shares.len()));
         }
+        let (actions, shares) = rows.into_iter().map(|r| (r.action, r.shares)).unzip();
         Ok(Grid { actions, shares }.sorted())
     }
     /// A small form for lists of charts: per action its code and, in `enc`, 169 characters (the index in
@@ -501,7 +486,7 @@ impl Entry {
             "read_only": self.read_only(),
             "exploitability_pct": self.exploitability_pct,
             "expl_text": self.expl_text(),
-            "ante": self.ante.to_json(),
+            "ante": self.ante,
             "ante_text": self.ante.text(),
             "ante_short": self.ante.short(),
             "tree": self.tree,

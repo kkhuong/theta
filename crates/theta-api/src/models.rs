@@ -6,6 +6,7 @@
 pub use theta_study::models::*;
 
 use crate::{Operation, Output};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 pub(crate) fn operations() -> Vec<Operation> {
@@ -111,22 +112,55 @@ fn trust_schema() -> Value {
 
 const SWEEP: [f64; 7] = [1.0, 0.9, 0.8, 0.7, 0.5, 0.25, 0.0];
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TrustArgs {
+    hand: Option<Value>,
+    trust: Option<f64>,
+    sweep: Option<Sweep>,
+    /// Every operation's: the pool it runs in (`crate::call_uncached`).
+    #[serde(rename = "threads")]
+    _threads: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "true or a list of levels")]
+enum Sweep {
+    Usual(bool),
+    Levels(Vec<f64>),
+}
+
+/// What is asked here of the hand's `models`; nash reads the rest.
+#[derive(Deserialize, Default)]
+struct Exploited {
+    hero: Option<String>,
+    trust: Option<f64>,
+}
+
+/// A row of the table: what a level of trust is worth to the hero.
+#[derive(Deserialize)]
+struct Readout {
+    trust: f64,
+    ev_vs_read: f64,
+    ev_vs_mix: f64,
+    ev_vs_adapting: f64,
+    worst_case: Option<f64>,
+}
+
 fn trust_op(args: &Value) -> Result<Output, String> {
-    only(args, &["hand", "trust", "sweep"])?;
-    let mut hand = args.get("hand").cloned().ok_or("missing field `hand` (nash's arguments)")?;
-    let levels: Vec<f64> = match args.get("sweep") {
-        None | Some(Value::Null) | Some(Value::Bool(false)) => {
-            vec![args.get("trust").and_then(Value::as_f64).or_else(|| hand["models"]["trust"].as_f64()).unwrap_or(1.0)]
-        }
-        Some(Value::Bool(true)) => SWEEP.to_vec(),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|_| "sweep: true or a list of levels".to_string())?,
+    let TrustArgs { hand, trust, sweep, .. } = theta_runtime::words::arguments(args).map_err(|e| format!("invalid arguments: {e}"))?;
+    let mut hand = hand.ok_or("missing field `hand` (nash's arguments)")?;
+    let models: Option<Exploited> = theta_runtime::words::part(&hand["models"]).map_err(|e| format!("hand.models.{e}"))?;
+    let Exploited { hero, trust: of_the_hand } = models.unwrap_or_default();
+    let levels = match sweep {
+        None | Some(Sweep::Usual(false)) => vec![trust.or(of_the_hand).unwrap_or(1.0)],
+        Some(Sweep::Usual(true)) => SWEEP.to_vec(),
+        Some(Sweep::Levels(levels)) => levels,
     };
     if levels.is_empty() || levels.iter().any(|p| !(0.0..=1.0).contains(p)) {
         return Err("trust levels are between 0 and 1".into());
     }
-    if !hand["models"].is_object() || hand["models"]["hero"].as_str().is_none() {
-        return Err("hand.models needs seats and a hero (the seat that exploits the models)".into());
-    }
+    let hero = hero.ok_or("hand.models needs seats and a hero (the seat that exploits the models)")?;
     hand["models"]["trust"] = json!(levels[0]);
     let a: crate::nash::NashArgs = crate::parse(&hand)?;
     let crate::nash::Prepared::Enumerated(mut prepared) = crate::nash::prepare(a)? else {
@@ -135,7 +169,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
     let iterations = prepared.first + prepared.traced;
     let control = crate::control::current();
     let started = std::time::Instant::now();
-    let mut points = Vec::new();
+    let (mut points, mut rows) = (Vec::new(), Vec::new());
     let mut last = Value::Null;
     let mut cancelled = false;
     // The level of `last` (the result returned): counted by levels run, not by readouts (a level without a trust
@@ -167,6 +201,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         crate::nash::exact::note(&mut prepared.solver, before, t0.elapsed().as_secs_f64());
         let mut pt = out.json["models"]["trust_readout"].clone();
         if pt.is_object() {
+            rows.push(theta_runtime::words::part::<Readout>(&pt).map_err(|e| format!("trust_readout: {e}"))?);
             pt["iterations"] = json!(done);
             pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
             points.push(pt);
@@ -182,16 +217,15 @@ fn trust_op(args: &Value) -> Result<Output, String> {
         let said = last.as_object_mut().map(|m| theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w})));
         eprintln!("warning: {}", said.unwrap_or(e));
     }
-    let hero = hand["models"]["hero"].clone();
-    let mut text = format!("preflop trust the read: {} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n", hero.as_str().unwrap_or(""));
-    for p in &points {
+    let mut text = format!("preflop trust the read: {hero} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n");
+    for Readout { trust, ev_vs_read, ev_vs_mix, ev_vs_adapting, worst_case } in &rows {
         text.push_str(&format!(
             "  {:>4.0}%  {:>7.4}  {:>7.4}  {:>11.4}  {:>10}\n",
-            p["trust"].as_f64().unwrap_or(0.0) * 100.0,
-            p["ev_vs_read"].as_f64().unwrap_or(0.0),
-            p["ev_vs_mix"].as_f64().unwrap_or(0.0),
-            p["ev_vs_adapting"].as_f64().unwrap_or(0.0),
-            p["worst_case"].as_f64().map(|x| format!("{x:.4}")).unwrap_or("-".into())
+            trust * 100.0,
+            ev_vs_read,
+            ev_vs_mix,
+            ev_vs_adapting,
+            worst_case.map_or("-".into(), |x| format!("{x:.4}"))
         ));
     }
     Ok(Output {
