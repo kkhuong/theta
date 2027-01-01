@@ -450,7 +450,7 @@ ends keep the kind means; four-way ends always do.
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
-  `caps.min_bet` (chips; default one big blind, and with it no-limit's smallest raise; `"none"`: neither, as every hand solved before 2026-12-30, whose
+  `caps.min_bet` (chips; the smallest bet, default one big blind; `"none"`: none, as every hand solved before 2026-12-30, whose
   files say so and give it back),
   `target_pct` (2, held against `accuracy_of`: `"largest gain"` or `"mean gain"`, as `postflop_solve`'s; with `tournament` always the larger) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
   most frequent 2-way ends solved per round, the rest take the mean table of their kind; `damping` (0: each
@@ -538,7 +538,7 @@ back, with the same numbers, the next time their handle is used.
   the player's chips behind becomes all-in (kept once). A number for every street, or `{"flop": 0.65, "turn": 0.65}`;
   off by default. GTO Wizard's library trees use 0.65 on the flop and turn (measured on its turns; its river menus keep
   bigger raises). Not Pio's `allin_threshold` (which looks at the pot left behind). With raises by level and
-  no-limit's smallest raise (on where `big_blind` is given, else `caps: {"min_bet": 1}`; Pio's trees do not have it), theta builds GTO
+  no-limit's smallest raise (Pio's trees do not have it), theta builds GTO
   Wizard's library turn trees decision for decision.
 - **Bet menus by runout and line** (`runout_bets`, 2026-12-19): GTO Wizard's library trees pick one bet size per
   player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
@@ -693,8 +693,9 @@ back, with the same numbers, the next time their handle is used.
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
   a cap become the cap, rounded down to a whole `chip_unit`; all-in only within the cap as typed; where the smallest raise is more
   than the stack, all-in for less; a cap below one `chip_unit` is refused; `min_bet` is rounded up to a whole one) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
-  **The smallest bet is one big blind** where `big_blind` (or a cash game) is given, and raises follow no-limit's smallest raise; `min_bet` is for a larger one, or
-  `"none"` for a tree that has to equal PioSolver's. Without `big_blind` there is no smallest bet: name it (docs/reference/solver.md).
+  **The smallest bet is one big blind** where `big_blind` (or a cash game) is given; `min_bet` is for a larger one, or `"none"`. Without `big_blind` there is no smallest
+  bet: name it (docs/reference/solver.md). **A raise goes up by at least the last bet or raise**, always, for any number of players; only an all-in may be less. PioSolver
+  builds raises below that, which poker does not allow: a tree of its sizes has the smallest legal raise there.
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
@@ -1725,7 +1726,7 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 `estimate_only: true` first gives the memory and time:
 
     theta --json call postflop_solve_multiway @spot.json
-    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
+    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":"50,a","raise":""},"estimate_only":true}'
     cargo run --release -p theta-api --example multiway_bench_eval -- spot.json   # times the showdown evaluators
 
 A player's `range` is text or `{"gtow": {file, line, actor}}`. `bunching` and `seats` are section 9's (three `{"gtow"}` ranges at one
@@ -1752,7 +1753,7 @@ showdowns in compensated f32 instead of double-float: faster, less exact, for ex
 CPU and timings: `results/gpu_3way_2026-12-21/README.md`; tournament payoffs: `results/3way_icm_gpu_2026-12-24/README.md`,
 with bunching: `results/3way_icm_bunching_2026-12-24/README.md`.
 
-    theta --json call postflop_solve_multiway '{"board":"Qh 9c 5d 2s","pot":12,"players":[...],"bets":{"bet":[66],"raise":[],"allin":true},"device":"gpu"}'
+    theta --json call postflop_solve_multiway '{"board":"Qh 9c 5d 2s","pot":12,"players":[...],"bets":{"bet":"66,a","raise":""},"device":"gpu"}'
 
 A 3-way single-raised pot on the river (100bb, CO opens 2.5, BTN and BB call, SB folds; BB ante 1bb posted on top of
 the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full preflop range; file
@@ -1763,7 +1764,7 @@ the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full
  "players": [{"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,K9s-K2s,..."},
              {"name": "CO",  "stack": 97.5, "range": "99-22,ATs-A2s,KTs+,..."},
              {"name": "BTN", "stack": 97.5, "range": "TT-22,AQs-A6s,KTs+,..."}],
- "bets": {"bet": [33, 75], "raise": [100], "allin": true}, "cap": 3, "round_to": 0.1,
+ "bets": {"bet": "33,75,a", "raise": "100"}, "cap": 3, "round_to": 0.1,
  "iterations": 300, "check_every": 50, "target_exploitability": 0.3}
 ```
 
@@ -1771,11 +1772,13 @@ Result (250 iterations, 255 decisions, 1 MB): EV BB 2.32, CO 2.94, BTN 3.75 bb (
 player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
 
 - **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
-  or 1326 weights), optional per-player `bets`, `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
-- **Bets:** `{"bet": [% pot], "raise": [% pot after calling], "allin": true}` for every street, or per street
-  (`flop`, `turn`, `river`); `cap` (bets + raises per street), `allin_threshold` (of the pot, against what is
+  or 1326 weights), optional `invested` (chips put into the pot before the board: who can win which pot when a player is all-in already, `stack` 0, and the stack at the start of the hand under tournament payoffs; for every player or none), `seat`.
+- **Bets:** exactly as for two players (section 9): the same text is the same game. `{"bet": "33,75,a", "raise": "60 | a"}` for every street, or per
+  street (`flop`, `turn`, `river`), raises by level, `donk` bets (into whoever bet last on the street before, while that player still has to act), and one
+  player's own under the player's name: `{"flop": "33", "BTN": {"flop": "33,75"}}`. Left out: bets 33 and 75 %, raises 60 %. `""` is none.
+  `cap` (bets + raises per street), `allin_commit`, `allin_threshold` (of the pot, against what is
   left of the most an opponent still in can call: with 1,000 against 100 and 300 all-in is 300), `round_to` (bet totals rounded to
-  this many chips; default 1, use 0.1 for stacks in big blinds).
+  this many chips; left out: whole chips, or hundredths where whole chips would move a bet by more than 3 %).
 - **Cash games:** `rake: {"fraction": 0.05, "cap": 3}` (each pot, main and side, raked with the per-hand cap shared, so
   about fraction x the contested pot up to the cap; a postflop pot is always raked, uncontested too) and
   `caps: {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1, "min_bet": null, "max_bet_total": null}`

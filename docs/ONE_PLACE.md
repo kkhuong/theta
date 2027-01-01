@@ -40,7 +40,8 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`
 
 ## Betting, pots, payoffs
-- what may be bet and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Limits, act, new_street, next_to_act`
+- what may be bet, which of a menu's sizes are offered, what a donk bet is, and who acts next after the flop, 2 to 9 players: `theta-postflop/src/betting_rules.rs: Turn, Offer, Limits, act, new_street, next_to_act`
+- bets and raises a street by the tree's cap and a live game's limits, `allin_commit`: `theta-study/src/spots/caps.rs: wagers_a_street, allin_commit`
 - the same before the flop and in HRC's trees: `theta-preflop/src/betting.rs: BettingState, Position, least_raise`; Play, two players: `theta-play/src/rules.rs: Table`
 - rules of the game as switches: `theta-runtime/src/rules.rs: TDA_RAISES`
 - side pots, uncalled bets, who busts whom: `theta-preflop/src/betting.rs: end_states_of`; multiway after the flop: `theta-postflop/src/multiway/payoff.rs: PayoffModel`. Also in: history/writer.rs pots
@@ -73,7 +74,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
-- bet sizes after the flop as they are typed: `theta-study/src/spots.rs: size_tokens, sizes_schema`, `spots/runout.rs: sizes_of`
+- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the fields `js/betsizeform.js: betSizeFields`
 - that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
 - a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`
 - a file that is read, changed and written back (a list, a queue), one at a time over all programs: `theta-runtime/src/files.rs: change, Turn`; a person's list of ranges or structures: `theta-library/src/own_file.rs: change`

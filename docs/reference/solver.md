@@ -1187,8 +1187,8 @@ after that many bets) still work alongside them.
 
 ## Postflop trees: raise sizes by raise level
 
-theta's 2-way postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
-`set_bet_sizes`) takes per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
+theta's postflop trees (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
+`set_bet_sizes`; `theta_postflop::multiway::tree`, `postflop_solve_multiway`) take per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
 Level 1 is the first raise of the street (facing its opening bet), level 2 the re-raise, level 3 the raise after
 that, ...; the deepest level given repeats for every level below it in the tree. One list (the only form before) is
 every level.
@@ -1212,7 +1212,9 @@ every level.
 - Pio has no per-level setting: a Pio tree with other re-raise sizes is a list of `add_line` lines, which theta-upi
   reads as Pio does. The `.cfr` theta writes stores the tree itself, so a per-level tree saves and loads like any
   other.
-- The 3-player mode (`postflop_solve_multiway`) still has one raise list per street.
+- **Any number of players.** One type holds the sizes (`street_sizes::StreetSizes`), one function says what of them a decision offers
+  (`betting_rules::Turn::plays`) and one reader takes them from a call (theta-study `spots/bets.rs`), so the same text is the same game with two players and with
+  more (`theta-api/tests/one_bet_menu.rs`). A donk bet is one into the last aggressor of the street before, who still has to act on this one.
 - `allin_commit` (`TreeConfig::allin_commit`, per street; API number or `{"flop", "turn", "river"}`): a bet or raise
   that puts in at least that share of the actor's chips behind becomes all-in, kept once, last. GTO Wizard's
   all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept
@@ -1224,18 +1226,20 @@ every level.
   rules allow (2-way there was none). `max_bet` and `max_bet_total` are rounded down to a whole `chip_unit` for a size (42 in steps of 5: 40), not for an all-in
   (42 behind are all-in under a limit of 42); one below a unit is refused. `min_bet` is rounded up to one (5 in steps of 2: 6), whatever `bet_increment` is. A file solved with the sizes of before is refused when it is opened.
   Before the flop the all-in threshold of the simple and general trees does the same.
-- **The smallest bet after the flop is one big blind**, and a raise goes up by at least the last bet or raise, as in no-limit hold'em (since 2026-12-30; with two
-  players and with more, in reports, packs, Play and the training data). All-in for less is allowed. A size of the menu below it is lifted to it, several become one bet; the
+- **A raise goes up by at least the last bet or raise of the street**, as in no-limit hold'em, for any number of players, whether the blinds are named or not and with every
+  algorithm. Only an all-in may be less. A size below it is played as the smallest legal raise. PioSolver's own trees have smaller raises (100 into 100, raise to 130), which
+  poker does not allow: Theta's tree of the same sizes raises to 200 there, so its numbers and PioSolver's are of two games.
+- **The smallest bet after the flop is one big blind** (with two players and with more, in reports, packs, Play and the training data). A size of the menu below it is lifted to it, several become one bet; the
   answer says it (`tree.smallest_bet`, with 3+ players `smallest_bet`) and the file keeps it (`tree.caps.min_bet`). It goes by `big_blind` or the cash game's blinds;
   a cash game with a larger smallest bet keeps that. `caps.min_bet`: a larger one, or `"none"`; less than the big blind is refused.
-  There is none, as before: where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
-  and with `caps: {"min_bet": "none"}`, for a tree that has to equal PioSolver's with Theta's own algorithm. The flops that a preflop solve
+  There is no smallest bet where the call names no big blind (Theta cannot know what a chip is worth: name it), with PioSolver's algorithms and commands,
+  and with `caps: {"min_bet": "none"}`. The flops that a preflop solve
   with `realization` values follow the same rule by the hand's big blind (`postflop.caps.min_bet`, a larger one or `"none"`; the file keeps it in `flop_values.min_bet`): it
   counts in pots under about 3bb, where 33 % is less than a big blind (results/realize_min_bet_2026-12-30). A file solved before opens and goes on with the tree it has,
   and is solved again so with `resolve`; its settings solved as a new spot play by the rule, and the answer says in `warnings` that sizes were lifted to it, where they
   were (looked for on each street as it starts with nobody having bet before). A file that says `"none"` gives the word back. A `max_bet` or `max_bet_total` below the big
   blind is refused: nobody could bet.
-- GTO Wizard builds its trees with the same smallest raise. Without a big blind, `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
+- GTO Wizard builds its trees with the same smallest raise: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
 
 ## Postflop trees: menus by runout and line
