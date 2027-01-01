@@ -877,7 +877,11 @@
           "to_call": 0.5,
           "still_to_act": [
             1
-          ]
+          ],
+          "raise": {
+            "least": 2.0,
+            "all_in": 20.0
+          }
         }
       },
       "text": [

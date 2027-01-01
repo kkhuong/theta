@@ -354,7 +354,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
         list if list.len() >= solver.setup.players() => list,
         _ => solver.start_equity()?,
     };
-    let decision = |text: &str| crate::nash::decision_named(&solver, text);
+    let decision = |text: &str| crate::nash::decision_named(solver, text);
     export_of(Source { tree: solver, settings: &settings, pre_hand: &pre_hand, own, decision: &decision, buckets: &mut buckets }, &options)
 }
 
@@ -365,20 +365,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
 pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, a: &ExportOptions) -> Result<Value, String> {
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
-    let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
-    let normal = |path: &str| path.trim().trim_start_matches('[').trim_end_matches(']').replace(' ', "");
-    let decision = |text: &str| -> Result<usize, String> {
-        let text = text.trim();
-        match text.parse::<usize>() {
-            Ok(index) => decisions.get(index).copied().ok_or_else(|| format!("there are only {} decisions", decisions.len())),
-            Err(_) if text.is_empty() => Ok(0),
-            Err(_) => decisions
-                .iter()
-                .copied()
-                .find(|&i| normal(&solver.nodes[i].path_string()) == normal(text))
-                .ok_or_else(|| format!("no decision is reached by \"{text}\"")),
-        }
-    };
+    let decision = |text: &str| crate::nash::decision_named(solver, text);
     let mut buckets =
         |_: &[CardSet], _: usize, _: usize| -> Result<Vec<i32>, String> { Err("a hand of the enumerated engine has no board".into()) };
     if a.board.is_some() {

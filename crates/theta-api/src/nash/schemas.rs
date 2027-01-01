@@ -341,8 +341,8 @@ pub(super) fn nash_schema() -> Value {
                 "type": "object", "additionalProperties": false, "required": ["node", "action"],
                 "description": "Monte Carlo, after the sampling: HRC's \"Add or Replace Action\". Gives a decision \
                                 one more action (or replaces an existing one) with a newly built tree below it. \
-                                The decision itself starts learning anew, the new nodes are empty, the rest of \
-                                the tree keeps what it has learned.",
+                                The action and everything below it start empty; the decision keeps its locks and \
+                                what it has learned about its other actions, and so does the rest of the tree.",
                 "properties": {
                     "node": {"type": ["integer", "string"], "description": "The decision: its position among the decisions (0 = first) or its path, as for locks."},
                     "action": {"type": "string", "description": "F, X, C, or R with the total raised to in chips (\"R450\"); a raise is moved into the legal range."},
@@ -431,8 +431,8 @@ pub(super) fn saved_schema() -> Value {
                 "type": "object", "additionalProperties": false, "required": ["node", "action"],
                 "description": "After the sampling: HRC's \"Add or Replace Action\". Gives a decision \
                                 one more action (or replaces an existing one) with a newly built tree below it. \
-                                The decision itself starts learning anew, the new nodes are empty, the rest of \
-                                the tree keeps what it has learned.",
+                                The action and everything below it start empty; the decision keeps its locks and \
+                                what it has learned about its other actions, and so does the rest of the tree.",
                 "properties": {
                     "node": {"type": ["integer", "string"], "description": "The decision: its position among the decisions (0 = first) or its path, as for locks."},
                     "action": {"type": "string", "description": "F, X, C, or R with the total raised to in chips (\"R450\"); a raise is moved into the legal range."},
