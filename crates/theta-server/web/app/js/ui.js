@@ -519,38 +519,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @template {Operation} Name
  * @param {Name} op @param {Arguments[Name]} args @param {(p: Progress) => unknown} [onProgress]
  */
-export const runJob = (op, args, onProgress) => watchJob(op, jobs.start(op, args), onProgress);
-
-/** Solves that another tab, or this page after a reload, may ask for when they are done: the server forgets them by itself after an hour. */
-const SHARED = ['postflop_solve', 'postflop_solve_multiway'];
-/**
- * The same for a job that runs already: its number, as the server's list has it, or the promise of one. `id` is known once it runs.
- * @template {Operation} Name
- * @param {Name} op @param {number | Promise<number>} job @param {(p: Progress) => unknown} [onProgress]
- */
-export function watchJob(op, job, onProgress) {
+export function runJob(op, args, onProgress) {
   /** @type {number | null} */
   let started = null;
   let cancelled = false;
-  const number = Promise.resolve(job);
-  const forget = (/** @type {number} */ id) => { if (!SHARED.includes(op)) jobs.forget(id); };
   /** @returns {Promise<Answers[Name]>} */
   const work = async () => {
-    const id = await number;
+    const id = await jobs.start(op, args);
     started = id;
     if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
     for (;;) {
       const s = await jobs.status(id, op);
-      if (s.state === 'done') { forget(id); return /** @type {Answers[Name]} */ (s.result); }
-      if (s.state === 'failed') { forget(id); throw problemOf(s); }
+      if (s.state === 'done') { jobs.forget(id); return /** @type {Answers[Name]} */ (s.result); }
+      if (s.state === 'failed') { jobs.forget(id); throw problemOf(s); }
       if (s.progress) onProgress?.(s.progress);
       await sleep(wait);
       wait = Math.min(wait + 60, 400);
     }
   };
   return {
-    id: number,
     promise: work(),
     cancel: async () => { cancelled = true; if (started != null) await jobs.cancel(started).catch(() => {}); },
     get cancelled() { return cancelled; },
@@ -560,7 +548,7 @@ export function watchJob(op, job, onProgress) {
 // ---------- storage ----------
 
 /** The spot a tab works on: its form, the solve on screen and where it is looked at. Each tab keeps its own over a reload; a new tab begins with the last one's. */
-const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView|job)|multiway\.(form|last|job)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
+const OF_THE_TAB = /^(postflop\.(form|handle|solvedArgs|solvedInfo|solvedSpot|simPath|simView)|multiway\.(form|last)|preflop\.(kind|tForm|cForm|qForm|lastSpot|simPath|current))$/;
 /** A new tab takes all of the last one's at once, and is on its own from then on: what it lacks is missing, whatever another tab keeps meanwhile. */
 const ownTab = (() => {
   try {
