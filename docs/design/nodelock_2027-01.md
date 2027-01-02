@@ -62,6 +62,9 @@ The user's nodelock, whichever came first: the model leaves those decisions out,
 all, undo), the model plays there again, and the answer says so. A model put on after the nodelock has no play for that decision: it is free then, and the answer says to put the
 model on again. Tests: `theta-api/tests/nodelock_and_model.rs`.
 
+Open: a model that found every decision of its player nodelocked counts as off (`kept.model` is none), so nothing is said when one is taken off. To say it, the fit has to
+tell "left out for a nodelock" from "no number for this decision"; today it counts both as nothing.
+
 ## Step 1 in commits (same answers to the bit, no golden moves)
 1. Moves only: lock.rs (1,500 lines with its tests) into `lock/`: request, play, worth, earlier, book, list, bonus. (The module keeps its name: fifty callers.)
 2. The book's map in place of the lists; the file's words written from it, unchanged.
