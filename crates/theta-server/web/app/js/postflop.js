@@ -382,12 +382,12 @@ export function postflopPage() {
       store.set('postflop.job', { id, own: true, nodelocks });
       store.set('postflop.form', f);
       drawForm();
-      const { started } = (await jobs.list()).find((x) => x.kind === 'job' && x.id === id) ?? {};
+      const { started } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
       showSetup();
       setBusy(true);
       showIn(f, args);
       pb.set(null, 'Solving…');
-      job = watchJob('postflop_solve', id, (p) => progress(p, started ?? Date.now()));
+      job = watchJob('postflop_solve', id, (report) => progress(report, started ?? Date.now()));
       solveDone(args, started ?? Date.now(), nodelocks, againArgs(f, accuracyOf(), maxItersOf(), ruleTyped));
       return true;
     } catch { store.set('postflop.job', null); return false; }
@@ -396,10 +396,10 @@ export function postflopPage() {
   /** Waits for the solve `job` and shows it. `nodelocks`: those of the spot before, to put back; `goingOn`: what a second solve for them goes by. */
   async function solveDone(args, started, nodelocks, goingOn) {
     try {
-      const r = await job.promise;
+      const result = await job.promise;
       if (left) return;
-      handle = r.handle;
-      solveInfo = r;
+      handle = result.handle;
+      solveInfo = result;
       store.set('postflop.handle', handle);
       holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
@@ -409,21 +409,21 @@ export function postflopPage() {
       treeFile = null;
       treeAuto = null;
       autosaveTree();
-      showAccuracy(r, args);
+      showAccuracy(result, args);
       // A range that says something twice, or a weight above 1, is solved as the warning says: told, with whose range it is. (A
       // piece that cannot be read is refused before.)
-      if (r.range_warnings?.length) {
-        const ip = r.range_warnings[0].range === f.ip;
-        const left = new Problem(`${ip ? 'IP' : 'OOP'}'s range: ${r.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: ip ? 'ip_range' : 'oop_range', details: r.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
-        showProblem(formErr, left, formBody);
-        toast(left, 'error');
+      if (result.range_warnings?.length) {
+        const isIp = result.range_warnings[0].range === f.ip;
+        const warning = new Problem(`${isIp ? 'IP' : 'OOP'}'s range: ${result.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: isIp ? 'ip_range' : 'oop_range', details: result.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
+        showProblem(formErr, warning, formBody);
+        toast(warning, 'error');
       }
-      const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, started, !r.run?.cancelled) : '';
-      toast(kept || stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(r)}`));
+      const kept = nodelocks ? await nodelockAgain(nodelocks, goingOn, started, !result.run?.cancelled) : '';
+      toast(kept || stopText(result) || (result.accuracy?.text ? `Solved: ${result.accuracy.text}` : `Solved: ${fmt.num(result.exploitability_pct, 2)}% of the pot exploitable on average${weakerBeside(result)}`));
       await go('r:0');
-      if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
-    } catch (e) {
-      showProblem(formErr, e, formBody);
+      if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...result, range_warnings: null })); }
+    } catch (error) {
+      showProblem(formErr, error, formBody);
     } finally {
       if (!left) {
         store.set('postflop.job', null);

@@ -105,10 +105,10 @@ pub fn about(arguments: &Value) -> Option<String> {
     let who = match (spot.seats.oop, spot.seats.ip) {
         (Some(oop), Some(ip)) => vec![oop, ip],
         _ if !spot.seats.in_pot.is_empty() => spot.seats.in_pot,
-        _ => spot.players.into_iter().filter_map(|p| p.name).collect(),
+        _ => spot.players.into_iter().filter_map(|player| player.name).collect(),
     };
     let parts = [
-        spot.board.filter(|b| !b.trim().is_empty()),
+        spot.board.filter(|board| !board.trim().is_empty()),
         names(&who),
         table(&spot.stacks, spot.big_blind),
     ];
@@ -117,7 +117,7 @@ pub fn about(arguments: &Value) -> Option<String> {
         return spot
             .path
             .or(spot.file)
-            .and_then(|p| Some(p.rsplit(['/', '\\']).next()?.to_string()));
+            .and_then(|file_path| Some(file_path.rsplit(['/', '\\']).next()?.to_string()));
     }
     Some(said.join(", "))
 }
@@ -137,7 +137,7 @@ fn table(stacks: &[f64], big_blind: Option<f64>) -> Option<String> {
     let least = stacks.iter().copied().reduce(f64::min)?;
     let most = stacks.iter().copied().fold(least, f64::max);
     let players = format!("{} players", stacks.len());
-    let Some(big_blind) = big_blind.filter(|bb| *bb > 0.0) else {
+    let Some(big_blind) = big_blind.filter(|size| *size > 0.0) else {
         return Some(players);
     };
     let [least, most] = [least, most].map(|stack| big_blinds_text(stack / big_blind));

@@ -539,14 +539,14 @@ function followed(op, begin, onProgress) {
     started = job;
     say(job);
     if (cancelled) await jobs.cancel(job).catch(() => {}); // cancelled before the job had its number
-    let wait = 120;
+    let wait_ms = 120;
     for (;;) {
-      const s = await jobs.status(job, op);
-      if (s.state === 'done') { forget(job); return /** @type {Answers[Name]} */ (s.result); }
-      if (s.state === 'failed') { forget(job); throw problemOf(s); }
-      if (s.progress) onProgress?.(s.progress);
-      await sleep(wait);
-      wait = Math.min(wait + 60, 400);
+      const status = await jobs.status(job, op);
+      if (status.state === 'done') { forget(job); return /** @type {Answers[Name]} */ (status.result); }
+      if (status.state === 'failed') { forget(job); throw problemOf(status); }
+      if (status.progress) onProgress?.(status.progress);
+      await sleep(wait_ms);
+      wait_ms = Math.min(wait_ms + 60, 400);
     }
   });
   return {

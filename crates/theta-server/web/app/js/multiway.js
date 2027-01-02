@@ -221,7 +221,7 @@ export function multiwayPage() {
       const { operation, arguments: { detail_depth: _d, hand_evs: _h, save: file, ...args } } = await jobs.asked(id);
       if (operation !== 'postflop_solve_multiway' || !file) throw new Error('another job');
       if (job) return true;
-      const { started = Date.now() } = (await jobs.list()).find((x) => x.kind === 'job' && x.id === id) ?? {};
+      const { started = Date.now() } = (await jobs.list()).find((listed) => listed.kind === 'job' && listed.id === id) ?? {};
       // (`own`: the form of this tab is the one it began from. Else it is another tab's spot.)
       if (!own) f = M.spotForm(f, { ...M.requestFields(args).fields, amounts: f.amounts });
       store.set('multiway.job', { id, own: true });
@@ -230,28 +230,28 @@ export function multiwayPage() {
       showSetup();
       busy(true);
       pb.set(null, 'Solving…');
-      job = watchJob('postflop_solve_multiway', id, (p) => progress(p, started));
+      job = watchJob('postflop_solve_multiway', id, (report) => progress(report, started));
       solveDone(args, file);
       return true;
     } catch { store.set('multiway.job', null); return false; }
   }
-  function progress(p, started) {
-    const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
-    const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started) / 1000)}`;
-    pb.set(p.fraction ?? null, t);
-    setStatus(h('span', { class: 'small muted' }, `3-way ${t}`));
+  function progress(report, started_ms) {
+    const gain_pct_of_pot = report.exploitability_pct ?? report.max_gain_pct_pot;
+    const standing = `${gain_pct_of_pot != null ? `${fmt.num(gain_pct_of_pot, 2)}% of the pot, ` : ''}${report.iterations != null ? `${fmt.num(report.iterations, 0)} it, ` : ''}${fmt.time((Date.now() - started_ms) / 1000)}`;
+    pb.set(report.fraction ?? null, standing);
+    setStatus(h('span', { class: 'small muted' }, `3-way ${standing}`));
   }
   /** Waits for the solve `job` and shows it. */
   async function solveDone(args, file) {
     const question = JSON.stringify(args);
     try {
-      const r = await job.promise;
+      const result = await job.promise;
       if (left) return;
       forget();
-      open(r, args, file, question);
+      open(result, args, file, question);
       showSims();
-      sayInPassing(answerSays(r));
-    } catch (e) { formError(e); } finally { if (!left) { store.set('multiway.job', null); job = null; busy(false); } }
+      sayInPassing(answerSays(result));
+    } catch (error) { formError(error); } finally { if (!left) { store.set('multiway.job', null); job = null; busy(false); } }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
   function forget() {
