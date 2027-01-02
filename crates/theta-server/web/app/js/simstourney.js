@@ -13,7 +13,9 @@
 //     memory line; moved into this page's bar while it shows); setKind(k): the Tournament or Cash form
 
 import { run } from './api.js';
-import { h, clear, fmt, segmented, button, toast, kv, problemEl } from './ui.js';
+import { h, clear, fmt, named, segmented, button, toast, kv, problemEl } from './ui.js';
+import { argumentsOf, checked } from './refusals.js';
+import { whyNotReadBy } from './problem.js';
 import { quickParts } from './tourneyform.js';
 import { seatLabels } from './positions.js';
 import { preflopAdvanced } from './preflopadvanced.js';
@@ -35,6 +37,7 @@ const bbText = (x) => `${Math.round(x * 10) / 10}bb`;
 
 export function tournamentSetup({ form, solveBar, setKind }) {
   const el = h('div', { class: 'ts-page' });
+  form.alsoIn(el);
   let icmSeq = 0;
   let icmTimer = null;
   let parts = null;
@@ -77,21 +80,26 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       ...p.payoutRows.filter((x) => x !== p.ladderInfo), live.chart, live.bands, p.ladderInfo);
 
     // ---------- this table ----------
-    const blinds = h('input', { type: 'text', class: 'ts-blinds', value: blindsText({ sb: f.sb, bb: f.bb, ante: f.ante, anteKind: f.anteKind }), spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Blinds' });
+    // (100/200(?) is how the field says that nobody chose the ante: the buttons beside it do.)
+    const whyNoBlinds = whyNotReadBy(parseBlinds);
+    const wrong = (t) => (/\(\?\)\s*$/.test(t) ? null : whyNoBlinds(t));
+    const blinds = checked(h('input', { type: 'text', class: 'ts-blinds', value: blindsText({ sb: f.sb, bb: f.bb, ante: f.ante, anteKind: f.anteKind }), spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Blinds' }), wrong);
+    live.anteNote = h('p', { class: 'ts-note' }, p.anteNoteOf());
     const blindsErr = h('small', { class: 'ts-err', role: 'alert' });
     const orderSegOf = () => (f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); }, { small: true, label: 'Big blind ante order' }) : null);
     const orderBox = h('span', { class: 'ts-order' }, orderSegOf());
     blinds.addEventListener('input', () => {
+      blindsErr.textContent = wrong(blinds.value) ?? '';
+      if (blindsErr.textContent) return;
       try {
         const b = parseBlinds(blinds.value);
         const kindChanged = b.anteKind !== f.anteKind;
         Object.assign(f, b);
-        blinds.classList.remove('bad');
-        blindsErr.textContent = '';
         onChange();
-        if (kindChanged) clear(orderBox, orderSegOf());
+        live.anteNote.textContent = p.anteNoteOf();
+        if (kindChanged) { p.anteSeg.setValue(f.anteKind); clear(orderBox, orderSegOf()); }
         drawSeatsBb();
-      } catch (e) { blinds.classList.add('bad'); blindsErr.textContent = e.message; }
+      } catch { /* the ante is still asked for */ }
     });
     live.blinds = blinds;
     const nameIn = (i, pos) => {
@@ -103,7 +111,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       h('td', null, h('span', { class: 'ts-stack' }, s.input, h('span', { class: 'ts-unit' }, f.unit === 'bb' ? 'bb' : 'chips')), s.hint)));
     const table = h('section', { class: 'ts-card', 'aria-label': 'Table' },
       h('div', { class: 'ts-ch' }, h('h2', null, 'This table'), h('span', { class: 'ts-tools' }, p.unitSeg, p.players)),
-      h('div', { class: 'ts-blindrow' }, lab('Blinds', blinds), orderBox), blindsErr,
+      h('div', { class: 'ts-blindrow' }, named('big_blind small_blind ante', lab('Blinds', blinds)), h('div', { class: 'ts-fld' }, h('span', null, 'Who posts the ante'), p.anteSeg), orderBox), blindsErr, live.anteNote,
       h('table', { class: 'ts-seats' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', null, 'Player'), h('th', null, 'Stack'))), h('tbody', null, seatRows)),
       h('div', { class: 'ts-field' }, h('h3', null, 'Other tables'), ...p.fieldRows));
 
@@ -229,7 +237,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
     const head = h('div', { class: 'ts-ch' }, h('h2', null, 'ICM equity'), h('span', { class: 'ts-live' }, 'Live'));
     let all;
     try {
-      const table = tableChips(f);
+      const table = argumentsOf(box, () => tableChips(f));
       if (table.some((x) => !(x > 0))) throw new Error('Every seat needs a stack.');
       if (left === f.players) all = table;
       else if (f.fieldMode === 'list') { const o = fieldChips(f); if (o.length !== left - f.players) throw new Error(`The field's list has ${o.length} stacks; ${left - f.players} are at other tables.`); all = [...table, ...o]; }

@@ -64,7 +64,7 @@ export function modelsPage() {
       h('h1', null, 'Player models'),
       h('div', { class: 'row', style: { gap: '4px' } },
         button('New', () => newModel(), { kind: 'sm', title: 'An empty profile: every number at equilibrium until you type one' }),
-        button('From VAULT…', () => fromVault(), { kind: 'sm', title: 'Measure a player or the population in your hand database (read-only)' }))),
+        button('From a hand database…', () => fromVault(), { kind: 'sm', title: 'Measure a player or the population in a database of the program VAULT (read-only)' }))),
     h('p', { class: 'small muted' }, 'A model is a saved opponent: preflop frequencies by position and spot, postflop tendencies by street. Every number says where it comes from: measured (with how often the decision was seen), estimated, or nothing (the seat plays theta\'s equilibrium there). Give seats models on the Preflop page; lock one onto a player on the Postflop page (Play as model). Study only: no HUD, no live use.'),
     h('div', { class: 'md-cols' }, listEl, editEl)));
 
@@ -303,7 +303,7 @@ export function seatModelsSection(state, seats, onChange) {
       any ? h('p', { class: 'small faint' }, trustOn
         ? 'Each modelled seat plays its model this often and adapts otherwise; the hero solves against both (restricted Nash response).'
         : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null,
-      any ? field('Iterations of the first solve', num(state.iterations ?? '', { min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
+      any ? field('Iterations of the first solve', num(state.iterations ?? '', { int: true, min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
   }
   return sec;
 }

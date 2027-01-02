@@ -112,6 +112,8 @@ fn models_without_corrections_are_bit_identical() {
     let text = include_str!("data/models_v1.json");
     let cases: Value = serde_json::from_str(text).unwrap();
     for (name, case) in cases.as_object().unwrap() {
+        let mut case = case.clone();
+        seat_names::rename(&mut case, &["BU".to_string()], &["BTN".to_string()]);
         let r = theta_api::call_uncached("nash", &case["args"]).unwrap().json;
         // Both sides through the same parser (the fixture was written by Python's shortest repr).
         let now: Value = serde_json::from_str(&serde_json::to_string(&json!({"nodes": r["nodes"], "ev": r["ev"], "models": r["models"]})).unwrap()).unwrap();
@@ -247,6 +249,7 @@ fn report_against_a_player_model() {
 }
 
 mod cfr_inside;
+mod seat_names;
 
 /// A report against a model: saved, loaded, saved and loaded again, its request runs the same report.
 #[test]
@@ -351,7 +354,7 @@ fn play_as_model_locks_and_trust_reads_it() {
 fn a_trust_of_another_kind_is_refused() {
     let hand = |trust: Value| json!({"stacks": [10, 10], "models": {"hero": "BB", "trust": trust}});
     for (call, says) in [
-        (json!({"hand": hand(json!(1)), "trust": "0.5"}), "trust must be a number"),
+        (json!({"hand": hand(json!(1)), "trust": "0.5"}), "trust must be a number, not the text \"0.5\": write 0.5"),
         (json!({"hand": hand(json!(1)), "sweeps": true}), "unknown field `sweeps`"),
         (json!({"hand": hand(json!(1)), "sweep": "all"}), "sweep must be true or false or a list"),
         (json!({"hand": hand(json!("0.5"))}), "hand.models.trust must be a number"),

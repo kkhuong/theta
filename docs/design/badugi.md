@@ -70,7 +70,7 @@ $$v(i, j) = \tfrac{P}{2}\, k\,(s_i - s_j)$$
 
 ## Remaining roadmap
 
-Each item is a thin slice. Land by pull request on `kkhuong/monorepo`. Do not mix a hold'em refactor into a Badugi slice.
+Each item is a thin slice. Land by pull request. Do not mix a hold'em refactor into a Badugi slice.
 
 1. Improve the sampled solver where measurements ask for it. Split buckets are on: they won about 0.67 chips per hand on three draws, and the limped last-round line fell from 27.46% of the pot to 4.79%. Still open: price the other cuts on three draws. `bunching: none` until bunching is built, and say so.
 2. Play: a long match of the blueprint against the quick bot, a current-round re-solve before the last round that is better than the blueprint, blueprints for more stack sizes, and the Draw × Strength map in review. Hold'em Play goldens unchanged.
@@ -86,7 +86,7 @@ Other agents are working on Theta. Badugi lands in thin slices, from a slot, wit
 
 Work in a permanent slot, not in `~/Code`. `scripts/slot.sh start SLOT BRANCH origin/main` gives `~/code-wt-theta-SLOT` and its own build folder. Build and test with `scripts/slot.sh run SLOT -- cargo ...`. While working, `scripts/test-affected.sh`. Do not commit or push in `~/Code` by hand.
 
-This Badugi work lands by pull request on the private monorepo `kkhuong/monorepo`, not by the local merge train, so other agents' `integrate.sh` runs do not take the branch. The public mirror `github.com/kkhuong/theta` is a split of `theta/` after main moves; do not open the Badugi PR there. After a PR merges, local `main` and the mirror catch up the usual way.
+This Badugi work lands by pull request, not by the local merge train, so other agents' `integrate.sh` runs do not take the branch. The public mirror is made from main after it moves; do not open the Badugi PR there. After a PR merges, local `main` and the mirror catch up the usual way.
 
 Start each slice from current `origin/main`. Local `main` can sit behind. Rebase the slot onto `origin/main` before every queue. A conflict is fixed in the slot, then queued again.
 

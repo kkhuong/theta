@@ -1,5 +1,6 @@
-// theta app: board shorthand (moved from Lab's board.js). parseBoard accepts, in any case and with
-// or without spaces or commas:
+// theta app: a board as text, for every page. boardCards reads it as it is written, Kh7d2c or Kh 7d 2c, never with commas (the owner, 2027-01-01):
+// how many cards a board has is the length of what it read, not of the text. parseBoard (moved from Lab's board.js) also takes the shorthand
+// that the board's field turns into cards, in any case and with or without spaces:
 //   "Jh9d3d"           every card with its suit
 //   "J84dcs"           the ranks first, then their suits in the same order (Jd 8c 4s)
 //   "Jh93dd"           some cards with suits, the others' suits at the end, in order (Jh 9d 3d)
@@ -21,10 +22,20 @@ const isSuit = (c) => SUITS.includes(c);
 /** @param {string} rank @param {string} suit */
 const card = (rank, suit) => rank.toUpperCase() + suit;
 
+/** What a board that cannot be read is answered with. */
+export const WRITE_BOARD = 'Write the board like Kh7d2c.';
+
+/** The cards of a board as it is written, "Kh7d2c" or "Kh 7d 2c" in any case: ["Kh", "7d", "2c"]; none for a text that is no board.
+ *  @param {string | null | undefined} text @returns {string[]} */
+export function boardCards(text) {
+  const s = String(text || '').replace(/\s+/g, '');
+  return /^([2-9TJQKA][shdc])*$/i.test(s) ? (s.match(/../g) || []).map((c) => card(c[0], c[1].toLowerCase())) : [];
+}
+
 /** A typed board as cards: { cards: ["Ks", "7h", "2d"] } or { error }. `need` is how many cards are wanted (3-5), or null.
  *  @param {string} text @param {number | null} [need] @returns {Parsed} */
 export function parseBoard(text, need = null) {
-  const s = String(text || '').toLowerCase().replace(/[\s,;-]+/g, '');
+  const s = String(text || '').toLowerCase().replace(/\s+/g, '');
   if (!s) return { error: 'Enter a board.' };
   for (const [word, kind] of TEXTURES) {
     if (!s.endsWith(word)) continue;
@@ -41,7 +52,7 @@ export function parseBoard(text, need = null) {
   const items = [];
   for (let i = 0; i < body.length; i++) {
     const c = body[i];
-    if (!isRank(c)) return { error: `${c.toUpperCase()} is not a rank.` };
+    if (!isRank(c)) return { error: WRITE_BOARD };
     const next = body[i + 1];
     if (next && isSuit(next)) { items.push(card(c, next)); i += 1; } else items.push(c);
   }
@@ -51,6 +62,12 @@ export function parseBoard(text, need = null) {
   if (bare !== suits.length) return { error: bare > suits.length ? 'Give every card a suit, or end with r, tt or m (rainbow, two-tone, monotone).' : 'More suits than cards.' };
   const cards = items.map((x) => (x.length === 1 ? card(x, suits.shift() ?? '') : x));
   return check(cards, need);
+}
+
+/** What stands in a board's field while it is typed: its cards, one or two of them or none too, or what is wrong. @param {string} text @returns {Parsed} */
+export function typedBoard(text) {
+  const cards = boardCards(text);
+  return !text.trim() || (cards.length && cards.length < 3 && new Set(cards).size === cards.length) ? { cards } : parseBoard(text);
 }
 
 /** @param {string[]} cards @param {number | null} need @returns {Parsed} */

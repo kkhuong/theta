@@ -939,7 +939,7 @@
             "ante_type": "bb"
           },
           "big_blind": 200,
-          "blinds": "100/200(100)"
+          "blinds": "100/200 BB ante 100"
         },
         "stats": {
           "hands": 0,

@@ -104,15 +104,12 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
 **Payout ladders** (`payout_ladder`, 2026-12-17; `crates/theta-payout/src/ladder.rs`). A real ladder always wins over
 a generated one:
 
-    theta call payout_ladder '{"text": "1  $1,234,567\n2  $800,000\n3-9  $100,000\n10-12  $40,000"}'    # a pasted lobby table
+    theta call payout_ladder '{"prizes": [{"first": 1, "prize": 1000}, {"first": 2, "last": 4, "prize": 200}]}'    # a lobby's, by place
     theta call payout_ladder '{"entries": 717, "prize_pool": 7499.45}'                  # standard ladder, 12.5 % paid
     theta call payout_ladder '{"entries": 2891, "prize_pool": 70106750, "wsop": true}'  # WSOP: 15 % paid
 
-- **Pasted:** one place or range of places per line, then the prize: `1  $1,234,567`, `10-12  $40,000`,
-  `1st Place: €12.500,00`, `#3 to 4 | 662.03 USDT`, tabs or commas between, any currency, thousands separators
-  `,` `.` `'` or a space (a lone separator before exactly 3 digits is a thousands separator: `1.234` = 1234),
-  `25%` with `prize_pool`. Lines without a place first (headers) are skipped; the places must run from 1st without
-  gaps; lines may come in any order.
+- **A lobby's:** the prize of each place, or of each from `first` to `last`, as numbers, in any order; the places run from 1st without gaps, and none pays more than the
+  one above it. The Quick MTT form reads a pasted lobby table (`1  $1,234,567`, `10-12  $40,000`, `4th-6th  900 USDT`, `25%` of the prize pool; American numbers).
 - **Standard:** `round(entries x paid_share)` places (default 12.5 %, `wsop` 15 %, or `paid_share`), the
   whole `prize_pool` paid; the shape is fitted to three real ladders (min cash twice the average buy-in, 1st about
   14 % of a big field, bands from 10th: 10-11, 12-15, then 8s), prizes rounded and 1st takes the rounding.
@@ -694,7 +691,7 @@ back, with the same numbers, the next time their handle is used.
         "table":{"stacks":[100,100],"other_stacks":[150]}}'
 
   **The seating** (`fgs`, `continuation`): instead of `other_stacks`, give `table_stacks`, every player's chips behind as the spot starts, in
-  preflop order with the big blind last (`[.., BU, SB, BB]`; after a dead small blind `[.., BU, BB]`; empty seats left out), and
+  preflop order with the big blind last (`[.., BTN, SB, BB]`; after a dead small blind `[.., BTN, BB]`; empty seats left out), and
   `seats`, the places of OOP and IP in it, from 0. BB against BTN at a 4-handed table, stacks behind CO 500, BTN 700, SB 400,
   BB 500, blinds 100/50, ante 12.5 from every player:
 
@@ -2095,9 +2092,9 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 
 ## 14. GUI, HTTP API and MCP server
 
-    theta-website                       # web GUI + HTTP API at http://127.0.0.1:8787/
+    theta-website                       # the app and its HTTP API at http://127.0.0.1:8787/ (`--root DIR`, `--addr HOST:PORT`, ...: `theta-website --help`)
     theta-website mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
-    theta-website http --root DIR       # HTTP API only
+    theta-website http --root DIR       # the same as without `http`, for scripts that say it
 
 ### Desktop app
 
@@ -2172,7 +2169,7 @@ recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (Import `I`) and Tool
 editor `R`, Files `D`; Practice `X`, My hands `M` and Models `O` are paused for now), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
 Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
-you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
+you changed) asks "Discard changes?" first; the browser's Back closes it too, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
 written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
 merged into the app on 2026-12-16; their addresses, `/?classic`, `/studio/`, `/lab/`, `/postflop/`, open the
 matching page of the app.)
@@ -2181,7 +2178,7 @@ matching page of the app.)
 in GTO Wizard's order. Up front, large: **players left**, **places paid** and entries, with where the table stands
 (from the money, the bubble, in the money, final table). Then players left, total entries and the prize pool; the
 **payouts**: a standard ladder (12.5 % of the field paid; tick **WSOP** for 15 %; the share can be edited) or the
-**lobby ladder** pasted as text (any of the formats of `payout_ladder`, §4: a real ladder always wins), and **Day 1
+**lobby ladder** pasted as text (§4, Payout ladders: a real ladder always wins), and **Day 1
 flight** (the flight is its own tournament: its entries and a standard ladder of its prize pool); the **field**: its
 average stack (the other tables' stacks are generated by `mtt_stacks` at Solve) or the field's stacks pasted
 (chips or bb; pasting sets players left to the table + the list), with **Generate from the average** to fill the
@@ -2277,13 +2274,12 @@ you opened it from. The Sims home lists the recent files under Continue. The for
 you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
 computer, all files or only openable ones); Save asks before replacing a file and can also download a copy.
 
-**Files** (`D`): every file in the theta folder, newest first, with search and kinds (solved hands, spots, postflop,
-hand histories, other); Open goes to the right page, Download saves a copy on this computer, Import sends a hand
+**Files** (`D`): every file in the theta folder, newest first, with search and kinds (preflop, spots, postflop,
+hand histories, other); `⋯` renames, moves and deletes (it always asks); Theta's own files show when asked for; Open goes to the right page, Download saves a copy on this computer, Import sends a hand
 history to the Import page, and files dropped on the page are uploaded.
 
-**Import** (`I`): hand-history files (several at once, from this computer or the theta folder) or pasted text, or
-the rows a tracker database returned (Import from tracker: the SQL for a filter, the `theta-tracker` command, then
-paste or load the rows). The tournaments and their hands (sort, filters: text, position, result, max bb, push/fold
+**Import** (`I`): hand-history files (several at once, from this computer or the theta folder) or pasted text. (Rows of a
+tracker database: `tracker_import`; the page does not offer it until it has been tried on a real one.) The tournaments and their hands (sort, filters: text, position, result, max bb, push/fold
 only), the import log, Show history (`H`). **Quick analyze** (`Alt+A`) checks the hero's push-or-fold decisions
 against Nash ranges (`review_hands`: prizes, KO bounty, warning and mistake thresholds, max effective bb, strict
 all-in): a verdict per hand, EQDiff, the Nash range grid. **Open in Preflop** (`Alt+O`, Enter) fills the spot form
@@ -2306,7 +2302,7 @@ console** (any operation with JSON arguments, `⌘/Ctrl+Enter`).
 
 **Settings** (`⌘/Ctrl+,`): threads, how often a full tree's working file is written, the unit of tournament EVs,
 ask before leaving while a solve runs, FGS depth rules (HRC's by default), the saved-ranges and structures library
-files, and the tracker database. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
+files. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
 bubbles, bounties, engines, Monte Carlo, exploits, abstraction, Pio, EVs, rake, caps, review) and lists the keys.
 **About** shows the version, the server and its memory. The update line says when a newer
 theta is released (Check for updates, Update now, Build and restart). In the desktop app, closing the window while a
@@ -3047,7 +3043,7 @@ play exactly as before.
 **Models on seats before the flop** (`nash` `models`, enumerated engine; the Preflop page's Player models section).
 A first solve without models ranks the hands; each modelled seat's decisions then take the model's frequencies,
 filled by least EV loss; decisions the model has nothing for play the equilibrium. Without `trust` the models are
-locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (BTN = BU) or index.
+locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (older names too: UTG, BU) or index.
 
     theta --json call nash '{"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "equity": {"model": "chip_ev"}, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}'
 

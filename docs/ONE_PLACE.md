@@ -10,9 +10,9 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Amounts and numbers
 - an amount of chips, counted exactly; whole or not: `theta-runtime/src/amount.rs: Amount, Step, is_whole, steps, CHIPS_APART`; big blinds as text: `theta-runtime/src/amount.rs: big_blinds_text`
 - the parts a chip is counted in for a hand: `theta-preflop/src/grain.rs: Grain`; by its amounts: `theta-study/src/equity.rs: grain_of, rounding_warnings`
-- reading amounts a person typed, app: `js/payouts.js: numbersIn` (a list); `js/tourney.js: chipsOf, parseBlinds` ("2.5K", "100/200(200)"). Also in: tourney.js parseStacks, importer.js, bubble.js, icm.js
-- bb or chips in the app's forms: `js/amounts.js: exact, chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
-- writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`
+- reading amounts a person typed, app: `js/typed.js: readAmount, amountIn` ("2,500", "2.5K"), `readList, numbersIn` (a list), `readBlinds` ("100/200(200)", "100/200 (25)"), `readLobby` (a pasted payout table); what is not read marks its field, stays there through redraws, and nothing is asked or solved beside it: `js/refusals.js` (from a form to the server: `argumentsOf` alone); what is said of a text that is no number, with how to write it (command line, API): `theta-runtime/src/number_text.rs: no_number`; it and `js/typed.js: readAmount` against `crates/theta-server/tests/data/numbers.json`; stacks at the other tables (a 0 is out): `js/typed.js: othersIn`; to the millionth: `js/typed.js: exact`
+- bb or chips in the app's forms: `js/amounts.js: chipsOf, shown, kept, blindOf`; in an answer: `js/answerunit.js: inView, setView, unitOf`
+- writing a number, app: `js/ui.js: fmt`; of the Sims screen: `js/simsmodel.js: bb, signed, pct`; in a cell of a grid: `js/gridnumber.js: fitNumber, canvasNumber`; a time in words, app: `js/ui.js: fmt` (`fmt.time`)
 - chips in an action's name: `theta-postflop/src/tree.rs: fmt_chips`; big blinds in it: `theta-runtime/src/amount.rs: big_blinds_text`. Also in: theta-library sims/line.rs, theta-api simslib.rs
 - rounding for an answer (none for NaN): `theta-study/src/flop_report.rs: round`. Also in: about sixty places written out
 - HRC's and Java's way to write and round numbers: `theta-library/src/jfmt.rs: fixed, double_to_string`, `theta-runtime/src/jmath.rs: round`
@@ -20,10 +20,10 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 
 ## Cards, boards, hands, ranges
 - cards, boards and combos read and written: `theta-cards/src/cards.rs: parse_card, parse_cards, parse_board, card_name, is_card_name, board_str, combo_index, combo_cards, combo_str`
-- a typed board, app: `js/boardtext.js: parseBoard`; the cards of one: `js/simsmodel.js: boardCards`; a combo's index: `js/range.js: cardIndex, comboIndex`
+- a board, app: its cards, and how many: `js/boardtext.js: boardCards`; one being typed, with the shorthand: `js/boardtext.js: typedBoard, parseBoard`; a combo's index: `js/range.js: cardIndex, comboIndex`
 - the 169 classes: `theta-cards/src/hands.rs: class_name, class_index, class_of_cards, class_weight, combos`; in the order of a 13x13 grid: `theta-cards/src/combo_range.rs: grid_class_name`; app: `js/range.js: CLASS_NAMES, classOfCombo, combosOf, classMeans`
 - a range from text, HRC's notation, strict: `theta-cards/src/range.rs: parse_whole`; what it did not read: `theta-cards/src/range_warn.rs: unread`; Pio's notation: `theta-cards/src/combo_range.rs: ComboRange`
-- a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights
+- a range from text, HRC's or GTO Wizard's, as 1,326 weights: `theta-library/src/gtow.rs: range_from_text, combos_of`. Also in: nash/args.rs combo_weights, study/postflop.rs range_weights; a range typed or pasted, app: `js/rangetext.js: readRange`
 - a range as text: `theta-cards/src/range.rs: format_range, format_combo_range`; app: `js/range.js: rangeText, comboRangeText`
 - hand strength: `theta-cards/src/eval.rs: evaluate`; made hands and draws: `theta-cards/src/categories.rs: categorise`; a badugi hand read, written and ranked: `theta-cards/src/badugi.rs: parse_hand, hand_text, evaluate, showdown`; its cards shuffled by a seed, Theta's tryout and Play's deck alike: `theta-cards/src/badugi.rs: Shuffler`
 - suits that are alike: `theta-cards/src/iso.rs: canonical_boards, permute_combo`; every renaming of suits that some swaps make: `theta-postflop/src/twins.rs: suit_maps`; the 1,755 flops with their counts, and sets of them: `theta-study/src/flopsets.rs: all_flops, subset`
@@ -31,11 +31,11 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - cards of the players who folded: `theta-cards/src/bunching.rs: Bunching, BunchingMethod`; a call's `bunching`: `theta-study/src/spots/bunching.rs: build, from_seats`
 
 ## Seats, blinds, actions
-- names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
+- names and order of the positions: `theta-cards/src/positions.rs: Position, names, our_names, seat_names, hrc_names`; those a person reads, by the mode: `theta-preflop/src/named.rs: shown_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
 - the chips of a hand before the flop after a path of actions: `theta-preflop/src/betting.rs: after`; the same with who acts and what he may do: `theta-preflop/src/betting.rs: replay`
 - who acts first after the flop: `theta-cards/src/positions.rs: postflop_place` by the place at the table, `after_flop` by the seat's name; whether players can sit and are listed so: `Table::check_order`, `check_places`; app: `js/positions.js: afterFlop`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
-- blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
+- writing blinds: `theta-play/src/session.rs: blinds_text`; app: `js/typed.js: blindsOf` (tourney.js, playmodel.js and usedmodel.js give it their forms); both against `crates/theta-server/tests/data/blinds.json`
 - colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`; by the words of a report: `theta-study/src/patterns.rs: key_order`
 - what an action of an answer is: `theta-study/src/spots/action.rs: Action, Taken, Node`; in the words of a report ("bets b75"): `theta-study/src/report_summary.rs: short_key, verb`; on the Sims screen: `js/simsmodel.js: postflopLabel, postflopShort`
 - an action's path before the flop as text: `theta-preflop/src/betting.rs: format_path`; a path of a save: `theta-save/src/line.rs`; a typed line after the flop: `theta-postflop/src/line.rs: chips`
@@ -54,7 +54,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 - the learning walk and DCFR's update of a decision, two to four players: `theta-postflop/src/street.rs: enter, play, learn, learn_regrets, learn_sums` (solves against a trusted read walk on their own, `rnr_walk.rs`, and learn by these). A change of the rule also goes into: `variants.rs: update_k` and `walk_si`, `multiway/solver.rs: learn`, `gpu_split.rs: top_walk`, the GPU kernels; the f64 `solver.rs: cfr` checks it; what a game brings to it: `theta-postflop/src/river.rs` (two players), `theta-postflop/src/multiway/river.rs: Round` (two to four in the general solver); the update of the rules that predict or floor regrets, three and four: `theta-postflop/src/multiway/solver.rs: learn`; the measuring walk (what average strategies are worth, as played and with the best answer), two to four players: `theta-postflop/src/street/measure.rs: Measured, Worth` (apart: `rnr_walk.rs: values`, two kinds of opponent; `group_walk.rs`, many groups at once); the cards of a measured deal, two players: `theta-postflop/src/fast.rs: walked_cards, from_twins, sum_of_cards, take_out`
 - rake: `theta-preflop/src/betting.rs: Rake`; of a postflop call, and never with prizes: `theta-study/src/spots/resolved.rs: rake_of`; the live games: `theta-study/src/cash.rs: require`, `js/cashgames.js: cashGame`
 - ICM: `theta-payout/src/equity.rs: icm, icm_with_busted, icm_many`; a table in a field of any size: `theta-payout/src/mtt_de.rs: equities_many, equities_with_busted`
-- bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders and a pasted lobby: `theta-payout/src/ladder.rs: standard, parse_lobby`
+- bounties: `theta-payout/src/bounty.rs: Bounty, add_bounty_pool`; satellites: `theta-payout/src/satellite.rs: payouts`; payout ladders: `theta-payout/src/ladder.rs: standard`
 - bubble factor and risk premium: `theta-library/src/bubble.rs: bubble_factors`
 - the `equity` argument, one vocabulary: `theta-study/src/equity.rs: EquityArgs, check_payouts, check_table`; app: `js/payouts.js: equityFields`
 
@@ -91,7 +91,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Files, jobs, settings, errors
 - writing a file whole, replacing, copying, names every system accepts: `theta-runtime/src/files.rs: write_whole, write_whole_with, replace, copy_whole, temporary_beside, portable_name`
 - a sampling before the flop, in one part or many, on the CPU and the GPU: `theta-preflop/src/mc/stretch.rs: Stretch`
-- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the settings of a tree on both pages `treeSettings`, the fields `js/betsizeform.js: betSizeFields`
+- bet sizes after the flop, any number of players: the type `theta-postflop/src/street_sizes.rs: StreetSizes`; read from a call, its schema, the players' names in it: `theta-study/src/spots/bets.rs: menus, SizeList, schema, two_players`; app: `js/betsizes.js: betsArg, formSizes, sizeText`, the settings of a tree on both pages `treeSettings`, the fields `js/betsizeform.js: betSizeFields`; typed, app: `js/typed.js: readSizes, sizeAs` (a list with units and all-in: "33, 75%, a", "2.5bb, 3x"), `sizeParts, sizeIn, sizesIn` (numbers alone: "33", "b50")
 - writing over a file: refused by `theta-runtime/src/files.rs: ask_before`, the app's way `js/api.js: askingToReplace`, its question `js/ui.js: askToReplace`
 - that an operation was told to stop, in its answer: `theta-runtime/src/control.rs: mark_stopped, was_stopped`
 - a board as a file and an answer write it: `theta-cards/src/cards.rs: board_as_written`

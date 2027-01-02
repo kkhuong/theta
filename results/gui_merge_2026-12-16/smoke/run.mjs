@@ -3,6 +3,7 @@
 //
 //   node run.mjs                 every page in pages/
 //   node run.mjs preflop tools   only these
+//   node run.mjs refused-preflop@2   the second part of a page that takes long: its file says `export const parts = 6`, and without @ all parts run
 //   node run.mjs --one preflop   (internal) run one page in this process, print JSON
 //
 // Needs a running theta-website (SMOKE_SERVER, default http://127.0.0.1:8799/), started with
@@ -16,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 
 if (args[0] === '--one') {
-  const name = args[1];
+  const [name, part] = args[1].split('@');
   const { setup, loadApp } = await import('./harness.mjs');
   const t = await setup();
   const t0 = Date.now();
@@ -24,12 +25,13 @@ if (args[0] === '--one') {
   try {
     if (!process.env.SMOKE_KEEP_STORAGE) localStorage.clear();
     const page = await import(pathToFileURL(path.join(here, 'pages', `${name}.mjs`)).href);
+    t.part = { number: Number(part || 1), of: page.parts || 1 };
     if (page.before) await page.before(t);
     await loadApp(t);
     await page.default(t);
     await t.sleep(300);
   } catch (e) { failure = e?.stack || String(e); }
-  const out = { page: name, seconds: Math.round((Date.now() - t0) / 100) / 10, checks: t.checks, errors: t.errors, failure, requests: [...new Set(t.requests)] };
+  const out = { page: args[1], seconds: Math.round((Date.now() - t0) / 100) / 10, checks: t.checks, errors: t.errors, failure, requests: [...new Set(t.requests)] };
   process.stdout.write('\n@@RESULT@@' + JSON.stringify(out) + '\n');
   process.exit(0);
 }
@@ -51,7 +53,8 @@ if (args[0] === '--one') {
 }
 
 const all = fs.readdirSync(path.join(here, 'pages')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort();
-const names = args.length ? args : all;
+const partsOf = (name) => Number(fs.readFileSync(path.join(here, 'pages', `${name}.mjs`), 'utf8').match(/^export const parts = (\d+);/m)?.[1] ?? 1);
+const names = (args.length ? args : all).flatMap((name) => (name.includes('@') || partsOf(name) === 1 ? [name] : Array.from({ length: partsOf(name) }, (_, i) => `${name}@${i + 1}`)));
 const results = [];
 for (const name of names) {
   const r = await new Promise((resolve) => {

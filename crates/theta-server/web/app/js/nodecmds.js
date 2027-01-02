@@ -16,12 +16,11 @@
 //   board()         the board of a postflop decision ('' = none)
 // }
 
-import { h, field, num, dialog, toast, copyText, fmt, segmented } from './ui.js';
+import { h, field, num, dialog, toast, copyText, fmt, isMac, segmented } from './ui.js';
 import { rangeText, classMeans } from './range.js';
 import { openRangeEditor } from './editor.js';
 
 const name = (path) => path.slice(1, -1);
-const isMac = () => /Mac|iP(hone|ad)/.test(navigator.platform || navigator.userAgent || '');
 const mod = () => (isMac() ? '⌘' : 'Ctrl+');
 
 /** An action's range counting how often each hand gets here (HRC's Copy Range). */
@@ -160,7 +159,7 @@ export const COMMANDS = {
       buttons: [['Cancel', null], ['Reset', 'reset'], ['Lock', true, 'primary']],
     });
     if (!ok) return;
-    const vals = inputs.map((x) => (x.value === '' ? null : Number(x.value)));
+    const vals = ok === 'reset' ? [] : inputs.map((x) => (x.value === '' ? null : Number(x.value)));
     const lock = ok === 'reset'
       ? { node: name(path), targets: d.node.actions.map(() => -1), edge: [] }
       : mode === 'freq'

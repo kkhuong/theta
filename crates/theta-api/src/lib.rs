@@ -438,6 +438,11 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
+/// What a `.theta` file holds by its header: "preflop", "postflop", "multiway", "report"; None for a file that is none.
+pub fn file_kind(path: &std::path::Path) -> Option<&'static str> {
+    theta_save::report::file_kind(path)
+}
+
 /// Lets every call of this program write over files without asking: `theta --replace`.
 pub fn replace_files() {
     door::replace_all();
@@ -447,11 +452,6 @@ pub fn replace_files() {
 pub fn resume() {
     study_host::install();
     theta_study::report_queue::resume();
-}
-
-/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
-pub fn is_report(path: &std::path::Path) -> bool {
-    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
 }
 
 /// [`call`] without the solve cache.

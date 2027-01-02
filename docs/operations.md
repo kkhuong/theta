@@ -57,7 +57,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`bubble_export`](#bubble_export) | The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factors: "Copy BF as CSV", "Copy RP as CSV" (risk premiums), "Copy as JSON" (stacks in big blinds and the factors), and "Export Grid" into a .csv or .json file. |
 | [`library_edit`](#library_edit) | Organise a saved-ranges library or a structure library file as the bookmarks panel of HRC's range editor and its Structure Manager do: list the tree, new category, add, rename, delete, move (drag and drop), copy, cut and paste, import a ranges or structures file, export selected ranges or structures to a file. |
 | [`mtt_stacks`](#mtt_stacks) | The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stacks of the players at the other tables from the total chips or chip average, the number of remaining players and the shape of a log-normal distribution), the page's summary of other tables, active table and total, and its warning when the average stack or bounty of the tournament is far from the active table's. |
-| [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
+| [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
 | [`library_spots`](#library_spots) | The Sims Library: list and search ready-made solutions from theta's library folder and the user's reference folders (Range Library packs, saved GTO Wizard and Octopi preflop trees; read in place, read-only). |
@@ -468,7 +468,7 @@ As realization, but each 2-way pot that sees a flop with chips behind is valued 
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `seats` | object |  |  | Seat (as in the result's seats, BTN = BU) -> model name or profile. |
+| `seats` | object |  |  | Seat (as in the result's seats; UTG, UTG+1 and BU are taken too) -> model name or profile. |
 | `hero` | string |  |  | The seat that exploits the models (needed for the trust readout). |
 | `trust` | number |  |  | Trust the read; leave out for the locked solve. |
 | `dir` | string |  |  | The models folder. |
@@ -1124,7 +1124,7 @@ Play hands from a solved Monte Carlo hand (.hrcz) and write them as PokerStars h
 | `hands` | integer |  | `100` | Number of hands to play (HRC's dialog starts at 100000). |
 | `batch_size` | integer |  | `5000` | Hands per text file: 1.txt, 2.txt, .. (HRC allows 500 to 50000). |
 | `format` | "tournament" \| "cash" |  |  | Header and amounts of a tournament hand or of a cash game hand. Default: cash for a raked chip-EV hand, else tournament, as in HRC. |
-| `prefix` | string |  | `"HRC\|"` | Put before every position name to make the player names. |
+| `prefix` | string |  | `""` | Put before every position name to make the player names. |
 | `postfix` | string |  | `""` | Put after every position name. |
 | `output` | string |  |  | Write a zip archive of the text files here. Without it the text is returned. |
 | `seed` | integer |  | `1` | Seed; every file has its own generator derived from it. |
@@ -2191,17 +2191,25 @@ The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stack
 
 ## payout_ladder
 
-The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.
+The payouts of the quick tournament form: a lobby's prizes by place, as numbers, as the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.
 
 `theta --json call payout_ladder '{..}'` · `POST /api/payout_ladder` · MCP tool `payout_ladder`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `text` | string |  |  | A lobby's payout table pasted as text: one place or range of places per line, then the prize ("1 $1,234,567", "10-12 $40,000", "1st: €12.500,00", tabs or commas, any currency; "25%" with prize_pool). Read into the exact ladder; the real ladder always wins over a standard one. |
-| `entries` | integer |  |  | Without text: the field's entries (a Day 1 flight: that flight's entries). |
-| `prize_pool` | number |  |  | Without text: the prize pool to pay out (a Day 1 flight: what that flight collected). With text: turns percentages into amounts. |
+| `prizes` | array of object |  |  | The lobby's ladder by place, in any order, without gaps: {"first": 1, "prize": 1234567}, {"first": 10, "last": 12, "prize": 40000}. The real ladder always wins over a standard one. |
+| `entries` | integer |  |  | Without prizes: the field's entries (a Day 1 flight: that flight's entries). |
+| `prize_pool` | number |  |  | Without prizes: the prize pool to pay out (a Day 1 flight: what that flight collected). |
 | `paid_share` | number |  |  | Share of the field paid, 0 to 1. Default 0.125 (12.5 %), or 0.15 with wsop. |
 | `wsop` | boolean |  | `false` | A WSOP event: 15 % of the field paid. |
+
+#### `prizes` (each item): fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `first` | integer | yes |  | The place, 1 for the winner; with last the first of several that are paid the same. |
+| `last` | integer |  |  | Default: first, one place. |
+| `prize` | number | yes |  | What each of these places is paid, in money. |
 
 
 ## sizing_notation

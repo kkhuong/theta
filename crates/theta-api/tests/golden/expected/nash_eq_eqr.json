@@ -281,7 +281,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -307,7 +307,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -506,11 +506,11 @@
         }
       },
       "text": [
-        "BU    start    15.0000  ev    15.5122  (+0.5122)  exploitable by 0.000022",
+        "BTN   start    15.0000  ev    15.5122  (+0.5122)  exploitable by 0.000022",
         "SB    start    12.0000  ev    12.3379  (+0.3379)  exploitable by 0.000016",
         "BB    start     9.0000  ev     8.1499  (-0.8501)  exploitable by 0.000015",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         58.3%  K5o-K2o, Q5s:0.022, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J9o:0.022, J8o-J2o, T6s-T2s, T8o-T2o, 96s:0.289, 95s-92s, 92o+, 85s-82s, 82o+, 75s:0.911, 74s-72s, 72o+, 64s-62s, 62o+, 54s:0.928, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
         "  R12       41.7%  22+, A2s+, A2o+, K2s+, K6o+, Q6s+, Q5s:0.978, Q9o+, J7s+, JTo, J9o:0.978, T7s+, T9o, 97s+, 96s:0.711, 86s+, 76s, 75s:0.089, 65s, 54s:0.072"
       ]
@@ -519,7 +519,7 @@
       "op": "nash",
       "json": {
         "seats": [
-          "BU",
+          "BTN",
           "SB",
           "BB"
         ],
@@ -545,7 +545,7 @@
             "path": "[]",
             "type": "decision",
             "player": 0,
-            "seat": "BU",
+            "seat": "BTN",
             "actions": [
               {
                 "action": "F",
@@ -770,11 +770,11 @@
         ]
       },
       "text": [
-        "BU    start    37.7431  ev    38.5254  (+0.7824)  exploitable by 0.000006",
+        "BTN   start    37.7431  ev    38.5254  (+0.7824)  exploitable by 0.000006",
         "SB    start    35.2533  ev    35.7433  (+0.4900)  exploitable by 0.000004",
         "BB    start    27.0037  ev    25.7313  (-1.2724)  exploitable by 0.000006",
         "",
-        "[] BU to act",
+        "[] BTN to act",
         "  F         55.5%  K2o:0.023, Q3s:0.887, Q2s, Q7o-Q2o, J6s-J2s, J8o-J2o, T7s:0.935, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "  R12       44.5%  22+, A2s+, A2o+, K2s+, K3o+, K2o:0.977, Q4s+, Q3s:0.113, Q8o+, J7s+, J9o+, T8s+, T7s:0.065, T9o, 98s"
       ]

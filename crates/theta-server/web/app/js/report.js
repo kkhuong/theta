@@ -21,6 +21,7 @@
 import { SOLVER } from './defaults.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
+import { argumentsOf } from './refusals.js';
 import { about, problemOf, skippedText, weakerBeside, weakerSide } from './problem.js';
 import { above, ruleWords } from './stoprule.js';
 import { run as call } from './api.js';
@@ -29,6 +30,7 @@ import { isChanged } from './advancedmodel.js';
 import { REPORT_GROUPS, addBestSize, addReport, forPositions, lossText, notInBestSize, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
 import { compareReports } from './simsreportmodel.js';
+import { endReport, queueRows, readQueue } from './reportqueue.js';
 import { unitOf } from './answerunit.js';
 import { unitSwitch } from './amountswitch.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
@@ -58,11 +60,14 @@ export function sayAdded(r) {
   toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
   for (const w of r.warnings || []) toast(w, 'error');
 }
+/** Flops of the set "quick", one per texture. */
+const QUICK_FLOPS = 13;
+/** The bet menu of a report in words: its own, or the one of the Setup form. */
+export const menuName = (sizes) => ({ gtow: 'GTO Wizard sizes', standard: 'standard sizes' }[sizes] ?? 'the sizes of your spot');
 /** A report's name in the queue (the server's own, in the page's unit). */
 export function labelOf(args) {
-  const flops = Array.isArray(args.flops) ? `${args.flops.length} flops` : args.flops;
-  const menu = { gtow: ' · GTO Wizard sizes', standard: ' · standard sizes' }[args.sizes] || '';
-  return `${amountsText(args.spot)} · ${flops}${menu}`;
+  const flops = Array.isArray(args.flops) ? args.flops.length : Number(/\d+$/.exec(args.flops)?.[0] ?? QUICK_FLOPS);
+  return `${amountsText(args.spot)}, ${flops.toLocaleString('en-US')} flops, ${menuName(args.sizes)}`;
 }
 
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
@@ -92,6 +97,9 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const watching = new Set(store.get('report.watching', []));
   let shownId = null;
   let busy = false;
+  let shown = null; // the running report that Stop stands beside
+  let doneOpen = false;
+  const lostEl = h('div', null);
   const close = () => { job?.cancel(); clearInterval(poll); d.close(); d.remove(); };
   d.append(h('header', null, h('h2', null, 'Flop report'), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))), bodyEl);
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
@@ -101,7 +109,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
   const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); adv?.refresh(); });
   treeSel.title = 'GTO Wizard sizes: OOP b33 / all-in; IP after a check b20 / b33 / b55 / b83 / b125 / all-in; raises 33 / 55 % / all-in; turn and river b75 / all-in. Standard: flop b33 / b75, turn and river b75, no raises. Setup form: the sizes of the Setup form.';
-  const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
+  const accIn = num(pref.accuracy, { label: 'Accuracy', min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
   const pb = progressBar();
@@ -119,7 +127,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
   const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
-  const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
+  const sizeBtn = h('button', { type: 'button', class: 'btn', 'data-starts': true, title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
   sizeBtn.addEventListener('click', () => bestSize());
   const patBtn = h('button', { type: 'button', class: 'btn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card' }, 'Patterns…');
   patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e, 'error'); } });
@@ -139,7 +147,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
   estBtn.addEventListener('click', () => estimate());
   function saveP() { store.set('report.settings', pref); takes(); }
 
-  const args = () => reportArgs(spot, pref);
+  const args = () => argumentsOf(d, () => reportArgs(spot, pref));
 
   // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
   let takesSeq = 0;
@@ -158,7 +166,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     advBox,
     h('p', { class: 'small muted' }, newEl, takesEl),
     h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, patBtn, stopBtn, estEl),
-    pb.el, queueEl, results);
+    pb.el, lostEl, queueEl, results);
   takes();
   watchQueue();
 
@@ -187,8 +195,10 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
     if (busy) return;
     busy = true;
     try {
-      const q = await call('report_queue', { action: 'list' });
+      const q = await readQueue();
+      clear(lostEl);
       const running = q.running;
+      shown = running?.id ?? null;
       runBtn.textContent = running ? 'Add to queue' : 'Run report';
       if (!job) { stopBtn.hidden = !running; pb.el.hidden = !running; }
       if (running && !job) {
@@ -199,8 +209,7 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
           if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops });
         }
       }
-      clear(queueEl, (q.waiting || []).length ? [h('b', null, 'Waiting'), h('ul', { class: 'rp-wait' }, q.waiting.map((w) => h('li', null, w.label, ' ',
-        h('button', { type: 'button', class: 'btn ghost sm icon-only', 'aria-label': `Take report ${w.id} out of the queue`, title: 'Take it out of the queue', onclick: async () => { try { await call('report_queue', { action: 'remove', id: w.id }); refresh(); } catch (e) { toast(e, 'error'); } } }, '×'))))] : null);
+      clear(queueEl, queueRows({ ...q, running: null }, { changed: refresh, open: async (id) => drawResults(await call('report_queue', { action: 'result', id })), opened: doneOpen, onToggle: (x) => { doneOpen = x; } }));
       // A report of this page finished: show it (the newest), keep it for Compare.
       for (const dn of [...(q.done || [])].reverse()) { // oldest first: the newest is drawn last
         if (!watching.has(dn.id)) continue;
@@ -215,11 +224,11 @@ export function openReport({ spot, onPick, pos = {}, onUnit = () => {} }) {
         takes();
         shownId = null;
       }
-    } catch { /* the server may be busy or restarting: try again next second */ } finally { busy = false; }
+    } catch (e) { clear(lostEl, problemEl(e, { small: true })); } finally { busy = false; } // (Asked again next second.)
   }
   stopBtn.addEventListener('click', async () => {
     if (job) { job.cancel(); return; } // Best size runs as a job of its own.
-    try { await call('report_queue', { action: 'stop' }); refresh(); } catch (e) { toast(e, 'error'); }
+    try { if (shown) await endReport(shown); refresh(); } catch (e) { toast(e, 'error'); }
   });
 
   async function bestSize() {

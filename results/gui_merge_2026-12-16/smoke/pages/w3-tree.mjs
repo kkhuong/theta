@@ -48,7 +48,7 @@ export default async function (t) {
   input(inp('3-bets: In position', bt()), 'banana');
   check('bad sizing flagged', await until(() => /not a sizing/.test(text(bt())), 5000));
   click('Solve');
-  check('solve refuses a bad sizing', await until(() => /not a sizing/.test(errText()), 10000), errText());
+  check('solve refuses a bad sizing', await until(() => /3-bets: In position: Not a sizing/.test(errText()), 10000), errText());
   input(inp('3-bets: In position', bt()), '3x');
   check('notation shown', await until(() => /= 3\.0x|^$/.test(text(inp('3-bets: In position', bt()).parentElement.querySelector('.sz-note'))), 5000));
   input(sel('Check nodes', bt()), 'check_down');

@@ -28,7 +28,7 @@ export default async function (t) {
   await sleep(800);
 
   let d = await open('Solve selected branch…');
-  input(d.querySelectorAll('input[type=number]')[0], 0.05);
+  input(d.querySelectorAll('input.num-in')[0], 0.05);
   press('Run', d);
   check('branch sampled', await until(() => !dialog() && !$('dialog.ht-run'), 120000) && await settled(), text(dialog() || document.body).slice(0, 120));
   await sleep(500);
@@ -36,8 +36,15 @@ export default async function (t) {
   const before = $$('.act-btn').length;
   d = await open('Add or replace action…');
   const sizing = [...d.querySelectorAll('input[type=text]')].find((x) => x.getAttribute('aria-label') === 'Sizing');
+  // A sizing that is not read leaves no chips of its first digits, and no branch is made of it.
+  input(sizing, '2');
+  input(sizing, '2,5bb');
+  check('a sizing that is not read leaves no chips', sizing.dataset.unread && d.querySelector('input.num-in').value === '', d.querySelector('input.num-in').value);
+  press('Create branch', d);
+  await sleep(300);
+  check('no branch of a sizing that is not read', dialog() === d && sizing.value === '2,5bb', text(d).slice(-200));
   input(sizing, '4x');
-  check('sizing fills chips', Number([...d.querySelectorAll('input[type=number]')][0].value) > 0, [...d.querySelectorAll('input[type=number]')][0].value);
+  check('sizing fills chips', Number([...d.querySelectorAll('input.num-in')][0].value) > 0, [...d.querySelectorAll('input.num-in')][0].value);
   press('Create branch', d);
   check('branch added', await until(() => !dialog() && !$('dialog.ht-run') && $$('.act-btn').length > before, 120000), `${before} -> ${$$('.act-btn').length} ${text(dialog() || document.body).slice(0, 120)}`);
   await sleep(500);
@@ -69,7 +76,7 @@ export default async function (t) {
   for (const s of d.querySelectorAll('select[aria-label$="abstraction"]')) input(s, 'relaxed');
   click('Show ranges', d.querySelector('footer'));
   check('ranges derived', await until(() => d.querySelectorAll('.ht-ranges textarea').length >= 2, 120000), text(d).slice(-240));
-  input([...d.querySelectorAll('input[type=number]')].find((x) => /Samples/.test(x.getAttribute('aria-label') || '')), 0.05);
+  input([...d.querySelectorAll('input.num-in')].find((x) => /Samples/.test(x.getAttribute('aria-label') || '')), 0.05);
   press('Create and solve', d);
   check('postflop calculation solved', await until(() => !dialog() && /flop/i.test(text(".line")) && $$('.act-btn').length > 0 && !stopShown(), 300000), `${text('.line')} | ${text('.solve-bar').slice(0, 120)}`);
 }
