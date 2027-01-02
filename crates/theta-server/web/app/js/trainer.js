@@ -16,10 +16,13 @@ import { signOf } from './gridnumber.js';
 import { cardsText } from './rangeviewer.js';
 import { dealtOf } from './simsmodel.js';
 
-const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: it costs little', mistake: 'Mistake' };
+/** An EV loss with two decimals, or as many as its first digit needs: 0.0042, never 0.00 for what is lost. @param {number} loss */
+export const small = (loss) => fmt.num(loss, loss >= 0.01 || loss < 1e-9 ? 2 : Math.ceil(-Math.log10(loss)));
+
+const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: it costs little', costly: 'Costly, though the solver plays it sometimes', mistake: 'Mistake' };
 
 export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = false }) {
-  const score = store.get('trainer.score', { hands: 0, best: 0, good: 0, ok: 0, close: 0, mistake: 0, loss: 0 });
+  const score = store.get('trainer.score', { hands: 0, best: 0, good: 0, ok: 0, close: 0, costly: 0, mistake: 0, loss: 0 });
   const d = h('dialog', { class: 'dlg', style: { width: 'min(620px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body tr' });
   const scoreEl = h('span', { class: 'small muted num' });
@@ -28,7 +31,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))),
     bodyEl,
     h('footer', null, scoreEl, h('span', { style: { flex: '1' } }),
-      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { Object.assign(score, { hands: 0, best: 0, good: 0, ok: 0, close: 0, mistake: 0, loss: 0 }); store.set('trainer.score', score); drawScore(); } }, 'Reset score'),
+      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { Object.assign(score, { hands: 0, best: 0, good: 0, ok: 0, close: 0, costly: 0, mistake: 0, loss: 0 }); store.set('trainer.score', score); drawScore(); } }, 'Reset score'),
       h('button', { type: 'button', class: 'btn', onclick: close }, 'Close')));
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   document.body.append(d);
@@ -55,7 +58,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     } catch (error) { toast(error, 'error'); return; } finally { asking = false; }
     answered = { chosen: action, ...graded };
     score.hands += 1;
-    score[graded.verdict] += 1;
+    score[graded.verdict] = (score[graded.verdict] ?? 0) + 1;
     score.loss += graded.ev_loss ?? 0;
     store.set('trainer.score', score);
     draw();
@@ -78,7 +81,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '', fixed = fals
     if (answered) {
       const { verdict } = answered;
       parts.push(h('div', { class: `tr-verdict tr-${verdict}` }, h('b', null, VERDICT[verdict]),
-        answered.ev_loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.ev_loss, 2)} ${unit}`) : h('span', null, answered.ev_loss != null ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
+        answered.ev_loss >= 1e-9 ? h('span', { class: 'num' }, `, EV loss ${small(answered.ev_loss)} ${unit}`) : h('span', null, answered.ev_loss != null ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
       parts.push(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Solver'), h('th', null, ''), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, `EV (${unit})`))),
         h('tbody', null, hand.actions.map((action) => h('tr', { class: action.index === answered.chosen ? 'tr-row-chosen' : '' },
@@ -117,7 +120,7 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: dealt.hand, label: dealt.hand,
     note: dealt.equity != null ? `equity ${fmt.pct(dealt.equity)} against the range` : '',
     actions: deco, strategy: dealt.strategy.map((number) => number ?? 0), aev: dealt.action_ev.map((number) => number ?? null),
-    pot: node.pot_swing ?? node.pot_value ?? null,
+    pot: ('pot_swing' in node ? node.pot_swing : node.pot_value) ?? null, // (Null: a pot worth nothing to him.)
   };
 }
 

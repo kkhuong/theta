@@ -1563,6 +1563,7 @@ export interface Answers {
     nodes?: Array<{
       actions: Array<{
         action: string;
+        all_in?: boolean;
         combos?: number;
         ev?: Array<number>;
         ev_vs_best?: Array<number>;
@@ -1572,6 +1573,18 @@ export interface Answers {
         range: string;
         range_reached?: string;
         range_text?: string;
+        table?: {
+          all_in: Array<boolean>;
+          bet: number;
+          bets: Array<number>;
+          folded: Array<boolean>;
+          pot: number;
+          raise: { all_in: number; least: number; } | null;
+          stacks: Array<number>;
+          still_to_act: Array<number>;
+          then: string;
+          to_call: null | number;
+        };
       }>;
       eq?: {
         eq: Array<number>;
@@ -1595,10 +1608,24 @@ export interface Answers {
       solvable?: boolean;
       street?: number;
       study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
+      table?: {
+        all_in: Array<boolean>;
+        bet: number;
+        bets: Array<number>;
+        folded: Array<boolean>;
+        pot: number;
+        pot_swing: null | number;
+        raise: { all_in: number; least: number; } | null;
+        stacks: Array<number>;
+        still_to_act: Array<number>;
+        then: string;
+        to_call: number;
+      };
       type: string;
       unsolved?: { hands: string; share: number; why: string; };
       visits?: number;
     }>;
+    order_after_flop?: Array<number>;
     plots?: Array<{
       action: number;
       equity_action?: number;
@@ -1612,6 +1639,7 @@ export interface Answers {
       x_title?: string;
       y_title?: string;
     }>;
+    pot_swings?: Array<null | number>;
     realization?: {
       cache: null;
       rounds: Array<{
@@ -6172,6 +6200,7 @@ export interface Answers {
         study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
+      pot_swings: Array<number>;
       seats: Array<string>;
       start_equity: Array<number>;
     };

@@ -49,9 +49,9 @@ impl Running<'_> {
     fn report(&self, cap: u64, checks: &[Check], state: Option<State>, extension: Option<Extension>, settle: Option<&Settle>, ended: Option<Why>, warning: Option<&Spiking>) {
         let Some(p) = self.control.as_ref().and_then(|c| c.progress.clone()) else { return };
         let (done, cancelled, finished) = (self.done, ended == Some(Why::Cancelled), ended.is_some());
-        let (r, scale) = (&self.results, self.spot.scale);
-        let pct = r.exploitability / scale * 100.0;
-        let sides = Sides::of(r.gain, scale, &bunching::two_seats(self.spot.kept.typed.as_deref()));
+        let (r, worth) = (&self.results, self.spot.worth());
+        let pct = worth.pct(r.exploitability).unwrap_or(f64::NAN);
+        let sides = Sides::of(r.gain, worth, &bunching::two_seats(self.spot.kept.typed.as_deref()));
         let status = format!("Iteration {done}: exploitable for {pct:.3}% of the pot on average{}", sides.beside(pct, 3));
         let mut m = crate::progress::Solving { iterations: done, cap, from: self.from, elapsed: self.started.elapsed(), status, done: finished, cancelled }.report();
         m["handle"] = json!(self.handle);
@@ -128,7 +128,7 @@ impl Solve for Running<'_> {
             theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
             self.fresh = true;
         }
-        Ok(self.results.held(self.rule) / self.spot.scale * 100.0)
+        Ok(self.spot.worth().pct(self.results.held(self.rule)).unwrap_or(f64::INFINITY))
     }
 
     fn meets(&self, _: f64, _: f64) -> bool {
@@ -149,7 +149,7 @@ impl Solve for Running<'_> {
 
     fn progress(&mut self, now: &Now) {
         if now.checked.is_some() {
-            self.both_gains.push([Rule::Average, Rule::Worst].map(|r| self.results.held(r) / self.spot.scale * 100.0));
+            self.both_gains.push([Rule::Average, Rule::Worst].map(|r| self.spot.worth().pct(self.results.held(r)).unwrap_or(f64::INFINITY)));
             self.timeline.push((self.done, (self.started.elapsed().as_secs_f64() * 1000.0).round(), self.iterate_ms.round()));
             if now.settle.on() && self.target_at.is_none() && self.results.held(self.rule) <= self.target {
                 self.target_at = Some(self.done);

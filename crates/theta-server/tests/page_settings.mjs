@@ -113,7 +113,8 @@ const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
 const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
 
 // The quiz: the server judges (quiz_grade; its rule is tested in theta-grade), by what it says the actions and the pot are worth, in one unit.
-const { postflopDeal, preflopDeal, worthOf } = await load('trainer.js');
+const { postflopDeal, preflopDeal, small, worthOf } = await load('trainer.js');
+eq('what is lost is never 0.00', [12.345, 0.05, 0.0042, 0.00003].map(small), ['12.35', '0.05', '0.004', '0.00003']);
 eq('the quiz compares the actions by the server\'s word', worthOf([{ hand: '2h2d', action_ev: [0, null] }, { hand: 'KhKd', action_ev: [0, 75] }], { hands: [{ hand: '2h2d', values: [9, 9], worth: [0, 200] }] }).map((x) => x.action_ev), [[0, 200], [0, 75]]);
 eq('and by what it has where the server says nothing', worthOf(always, null), always);
 eq('the pot is worth what the server says, in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).pot, postflopDeal({ hands: always, pot: 300 }, []).pot, preflopDeal([{ w: 1, s: [1], aev: [1] }], [], () => 6, ['22'], null, 0.05).pot], [4, null, 0.05]);

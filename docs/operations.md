@@ -2376,7 +2376,7 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 
 ## quiz_grade
 
-The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
+The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
 
 `theta --json call quiz_grade '{..}'` · `POST /api/quiz_grade` · MCP tool `quiz_grade`
 
@@ -2385,7 +2385,7 @@ The quiz's verdict on a choice at any decision, before or after the flop, from t
 | `strategy` | array of (number \| null) | yes |  | How often the solve takes each action with the hand. |
 | `evs` | array of (number \| null) | yes |  | What each action is worth to the hand, in any one unit; null: not known. After the flop: a hand's worth in postflop_exploit. |
 | `action` | integer | yes |  | The action chosen: its index. |
-| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Without it nothing is close. |
+| `pot_swing` | number \| null |  |  | What the pot is worth to the player to act, in the unit of evs: table.pot_swing of a decision of nash or load (detail table); pot_swing of postflop_node, or its pot_value where there is none (chip EV). Null: nothing (the seat is safe), or not known; then nothing is close. |
 | `fixed` | boolean |  | `false` | The decision is nodelocked, or its player plays as a model: its mix is what was typed in, and the EV alone judges. |
 
 

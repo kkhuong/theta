@@ -2106,6 +2106,11 @@
             "reached_text": "11.7%"
           }
         ],
+        "pot_swings": [
+          250.0,
+          250.0,
+          250.0
+        ],
         "mode": "fast",
         "accuracy": {
           "iterations": 150,
@@ -2315,6 +2320,11 @@
             "reached": 0.116580105,
             "reached_text": "11.7%"
           }
+        ],
+        "pot_swings": [
+          250.0,
+          250.0,
+          250.0
         ],
         "mode": "default",
         "accuracy": {

@@ -685,9 +685,9 @@ pub fn quiz_schema() -> Value {
 }
 
 /// The verdict of `theta_grade::quiz` as this answer writes it, with the EV of the whole mix.
-fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: f64, fixed: bool) -> Grade {
+fn grade(strategy: &[f64], evs: &[f64], chosen: usize, pot: Option<f64>, fixed: bool) -> Grade {
     let known: Vec<Option<f64>> = evs.iter().map(|ev| ev.is_finite().then_some(*ev)).collect();
-    let judged = theta_grade::quiz::judge(&theta_grade::quiz::Choice { strategy, evs: &known, chosen, pot: Some(pot), fixed });
+    let judged = theta_grade::quiz::judge(&theta_grade::quiz::Choice { strategy, evs: &known, chosen, pot, fixed });
     let mix_ev: f64 = strategy.iter().zip(&known).filter_map(|(share, ev)| Some(share * (*ev)?)).sum();
     Grade {
         chosen, frequency: round(judged.frequency, 4), best: judged.best, ev_loss: judged.ev_loss.and_then(|loss| round(loss, 3)), ev_loss_pct_pot: judged.ev_loss_pct_pot.and_then(|pct| round(pct, 2)),
@@ -777,7 +777,7 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
         // "close" is a share of the pot in the unit of the EVs (under payouts what the pot is worth to the player to act).
         // A nodelock, or a player model on this player (its decisions are not among the spot's own nodelocks).
         let fixed = node.locked || crate::spots::as_model::player(&data.handle) == Some(player);
-        let graded = grade(&strategy, &evs, chosen, node.pot_swing.unwrap_or(node.pot_value), fixed);
+        let graded = grade(&strategy, &evs, chosen, if node.ev_units == "payout" { node.pot_swing } else { Some(node.pot_value) }, fixed);
         text = format!(
             "{}\nYou: {} -> {} (solver plays it {:.0}%, {}). Solver: {}",
             text,
@@ -1764,11 +1764,12 @@ mod tests {
 
     #[test]
     fn grading_rules() {
-        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0, false);
+        let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, Some(10.0), false);
         assert_eq!((g.verdict.name(), g.ev_loss), ("mistake", Some(2.0)));
-        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0, false).verdict.name(), "close");
-        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0, false).verdict.name(), "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0, false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "close");
+        assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, Some(10.0), false).verdict.name(), "best");
+        assert_eq!(grade(&[0.1, 0.9], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.1, 0.9], &[2.5, 3.0], 0, Some(10.0), false).verdict.name(), "costly");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.

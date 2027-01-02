@@ -76,6 +76,9 @@
         "y_title?": "string"
       }
     },
+    "pot_swings": {
+      "[]": "number"
+    },
     "seats": {
       "[]": "string"
     },

@@ -2,11 +2,11 @@
 //! the one of `postflop_lock` ([`give_out`]), the rest of a hand goes as there ([`share_rest`]), and the app sends only the numbers typed.
 //! (The Monte Carlo engine keeps HRC's way: it steers the sampling until the shares are met.)
 
-use crate::pot::Pots;
 use crate::spots::by_frequency::{fitted, give_out, Hand};
 use crate::spots::{rest_without_ev, share_rest};
 use theta_preflop::hands::{class_weight, NUM_CLASSES};
 use theta_preflop::nash::Solver;
+use theta_preflop::pot::Pots;
 use theta_preflop::table::Line;
 use theta_runtime::err;
 use theta_runtime::error::Error;
@@ -28,56 +28,69 @@ const MAY_STILL_GAIN: f64 = theta_grade::quiz::CLOSE;
 /// How many iterations are solved between two looks at whether the EVs carry.
 const ITERATIONS_BETWEEN_LOOKS: usize = 10;
 
-/// Solves until the EVs say which hands to choose at each of `decisions`; no further than `most` iterations.
+/// Solves until the EVs say which hands to choose at each of `decisions`; no further than `most` iterations. Gives what there is to say of them.
 pub fn solve_until_evs_carry(
     solver: &mut Solver,
     decisions: &[usize],
     most: usize,
-) -> Result<(), Error> {
+) -> Result<Vec<Warning>, Error> {
     let first = solver.iterations;
     loop {
-        let Err(why) = evs_carry(solver, decisions) else {
-            return Ok(());
-        };
+        let carry = evs_carry(solver, decisions);
         let left = most.saturating_sub(solver.iterations - first);
-        if left == 0 {
-            return Err(why);
+        if left == 0 || carry.as_ref().is_ok_and(Vec::is_empty) {
+            return carry;
         }
         solver.iterate(left.min(ITERATIONS_BETWEEN_LOOKS))?;
     }
 }
 
-/// Refuses, in one sentence, a solve whose EVs do not say yet which hands to choose at `decisions`.
-pub fn evs_carry(solver: &Solver, decisions: &[usize]) -> Result<(), Error> {
-    let setup = &solver.setup;
-    let pots = Pots::of(&solver.valuation.model, setup)?;
-    // (The first decision too: what gets to the others comes from there.)
-    for &node in [0].iter().chain(decisions) {
-        let path = solver.nodes[node].path_string();
-        let table = Line::new(setup).follow(path.trim_matches(['[', ']']))?.at;
-        let Some(player) = table.actor else { continue };
-        let Some(Some(pot)) = pots.swings(setup, &[(player, &table.state)]).pop() else {
-            continue;
-        };
-        for seat in (0..setup.players()).filter(|&seat| !table.state.is_folded(seat)) {
-            // (Not finite: no hand gets there, and the first decision alone can say.)
-            let gain = solver.gain_at(node, seat)? / pot;
-            if solver.iterations == 0 || gain > MAY_STILL_GAIN {
-                let place = if node == 0 {
-                    "the first decision"
-                } else {
-                    &path
-                };
-                return Err(err!(
-                    "frequency lock: after {} iterations the EVs at {place} do not say yet which hands to choose (a player can still gain {:.1}% of the pot, {:.0}% is the most): solve more iterations before it",
-                    solver.iterations,
-                    gain * 100.0,
-                    MAY_STILL_GAIN * 100.0
-                ));
-            }
+/// Whether the EVs say which hands to choose at `decisions`. A solve whose first decision is not there yet is refused, in one sentence. Where that one is,
+/// another that is not is a decision hardly anybody gets to, which more iterations hardly help: it is said.
+pub fn evs_carry(solver: &Solver, decisions: &[usize]) -> Result<Vec<Warning>, Error> {
+    let pots = Pots::of(&solver.valuation.model, &solver.setup)?;
+    let too_much = |gain: f64| solver.iterations == 0 || gain > MAY_STILL_GAIN;
+    let gain = may_still_gain(solver, &pots, 0)?;
+    if too_much(gain) {
+        return Err(err!(
+            "frequency lock: after {} iterations the EVs do not say yet which hands to choose (a player can still gain {:.2}% of the pot, {:.0}% is the most): solve more iterations before it",
+            solver.iterations,
+            gain * 100.0,
+            MAY_STILL_GAIN * 100.0
+        ));
+    }
+    let mut said = vec![];
+    for &node in decisions.iter().filter(|&&node| node != 0) {
+        let gain = may_still_gain(solver, &pots, node)?;
+        if too_much(gain) {
+            said.push(Warning {
+                code: "rough_evs",
+                message: format!(
+                    "the solve hardly ever gets to {}, and its EVs there are rough (a player can still gain {:.2}% of the pot): which hands take the shares may change with more iterations",
+                    solver.nodes[node].path_string(),
+                    gain * 100.0
+                ),
+            });
         }
     }
-    Ok(())
+    Ok(said)
+}
+
+/// The most that a player who is in the hand at the decision `node` can gain from there on by playing better, as a share of what the pot is worth to
+/// himself; a player to whom it is worth nothing has no share of it. 0 where no hand gets there: the first decision alone can say.
+fn may_still_gain(solver: &Solver, pots: &Pots, node: usize) -> Result<f64, Error> {
+    let setup = &solver.setup;
+    let path = solver.nodes[node].path_string();
+    let table = Line::new(setup).follow(path.trim_matches(['[', ']']))?.at.state;
+    let in_the_hand = (0..setup.players()).filter(|&seat| !table.is_folded(seat));
+    let players: Vec<_> = in_the_hand.map(|seat| (seat, &table)).collect();
+    let mut most: f64 = 0.0;
+    for (&(seat, _), pot) in players.iter().zip(pots.swings(setup, &players)) {
+        if let Some(pot) = pot {
+            most = most.max(solver.gain_at(node, seat)? / pot);
+        }
+    }
+    Ok(most)
 }
 
 /// Nodelocks the actions of the decision `node` that are `asked` to those shares of the hands that get there. Another action's nodelock stays while

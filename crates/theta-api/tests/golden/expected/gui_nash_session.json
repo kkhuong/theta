@@ -170,6 +170,10 @@
           "decisions": 3,
           "missing": []
         },
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -303,6 +307,10 @@
             "reached": 0.986425339,
             "reached_text": "98.6%"
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ]
       },
       "text": [
@@ -398,6 +406,10 @@
             "reached": 0.583710407,
             "reached_text": "58.4%"
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ]
       },
       "text": [
@@ -577,6 +589,11 @@
             "reached": 0.05965784,
             "reached_text": "6.0%"
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5,
+          1.5
         ],
         "plots": [
           {
@@ -1134,6 +1151,11 @@
             "reached_text": "6.0%"
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5,
+          1.5
+        ],
         "plots": [
           {
             "type": "range_vs_hands",
@@ -1621,6 +1643,10 @@
             "reached_text": "58.2%"
           }
         ],
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "export": {
           "format": "csv",
           "node": "[]",
@@ -1725,6 +1751,10 @@
             "reached": 0.582188504,
             "reached_text": "58.2%"
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ],
         "export": {
           "format": "html",

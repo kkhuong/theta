@@ -157,6 +157,7 @@ pub fn building() -> Building {
                 "tree" => "Building the tree",
                 "equities" => "Calculating the equity tables",
                 "equilibrium" => "Solving the hand without the models first",
+                "before_nodelocks" => "Solving before the nodelocks go on",
                 "loading" => "Loading",
                 "results" => "Preparing the results",
                 other => other,

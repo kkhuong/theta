@@ -226,6 +226,10 @@
           "decisions": 3,
           "missing": []
         },
+        "pot_swings": [
+          1.5,
+          1.5
+        ],
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -503,7 +507,12 @@
           "root": "[]",
           "decisions": 7,
           "missing": []
-        }
+        },
+        "pot_swings": [
+          2.5,
+          2.5,
+          2.5
+        ]
       },
       "text": [
         "BTN   start    15.0000  ev    15.5122  (+0.5122)  exploitable by 0.000022",
@@ -721,6 +730,11 @@
           "decisions": 7,
           "missing": []
         },
+        "pot_swings": [
+          2.1107193,
+          2.3436902,
+          3.2175946
+        ],
         "icm_units": {
           "chips_in_play": 32.0,
           "prizes_left": 100.0,

@@ -99,6 +99,10 @@
             "reached": 0.339232201,
             "reached_text": "33.9%"
           }
+        ],
+        "pot_swings": [
+          1.5,
+          1.5
         ]
       },
       "text": [

@@ -7,7 +7,7 @@
     "exploitability": {
       "[]": "number"
     },
-    "icm_units": {
+    "icm_units?": {
       "chips_in_play": "number",
       "cste_bb_per_ev": "number",
       "prizes_left": "number"
@@ -18,17 +18,110 @@
         "actions": {
           "[]": {
             "action": "string",
+            "all_in?": "boolean",
             "frequency": "number",
-            "range": "string"
+            "range": "string",
+            "table?": {
+              "all_in": {
+                "[]": "boolean"
+              },
+              "bet": "number",
+              "bets": {
+                "[]": "number"
+              },
+              "folded": {
+                "[]": "boolean"
+              },
+              "pot": "number",
+              "raise": [
+                "null",
+                {
+                  "all_in": "number",
+                  "least": "number"
+                }
+              ],
+              "stacks": {
+                "[]": "number"
+              },
+              "still_to_act": {
+                "[]": "number"
+              },
+              "then": "string",
+              "to_call": [
+                "null",
+                "number"
+              ]
+            }
           }
         },
+        "led_off?": {
+          "action": "string",
+          "at": "string",
+          "frequency": "number",
+          "player": "number",
+          "seat": "string"
+        },
+        "mark?": "string",
+        "mark_text?": "string",
         "path": "string",
         "player": "number",
         "reached": "number",
         "reached_text": "string",
         "seat": "string",
+        "study?": {
+          "hook": {
+            "action": "string",
+            "flow": "string",
+            "path": "string",
+            "seat": "number",
+            "seat_name": "string"
+          },
+          "how": "string",
+          "note": "string"
+        },
+        "table?": {
+          "all_in": {
+            "[]": "boolean"
+          },
+          "bet": "number",
+          "bets": {
+            "[]": "number"
+          },
+          "folded": {
+            "[]": "boolean"
+          },
+          "pot": "number",
+          "pot_swing": [
+            "null",
+            "number"
+          ],
+          "raise": [
+            "null",
+            {
+              "all_in": "number",
+              "least": "number"
+            }
+          ],
+          "stacks": {
+            "[]": "number"
+          },
+          "still_to_act": {
+            "[]": "number"
+          },
+          "then": "string",
+          "to_call": "number"
+        },
         "type": "string"
       }
+    },
+    "order_after_flop?": {
+      "[]": "number"
+    },
+    "pot_swings": {
+      "[]": [
+        "null",
+        "number"
+      ]
     },
     "seats": {
       "[]": "string"

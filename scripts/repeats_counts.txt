@@ -50,7 +50,7 @@ theta-preflop lookup 11
 theta-preflop string-error 0
 theta-preflop word 12
 theta-runtime lookup 36
-theta-runtime word 33
+theta-runtime word 34
 theta-save lookup 18
 theta-save string-error 0
 theta-save word 10

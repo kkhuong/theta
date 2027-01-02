@@ -1,6 +1,6 @@
 {
   "case": "quiz_grade",
-  "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; an unknown EV, a nodelocked mix, refusals",
+  "about": "quiz_grade: the EV decides, how often the solve plays it orders what is as good; a costly one; an unknown EV, a nodelocked mix, refusals",
   "steps": [
     {
       "op": "quiz_grade",
@@ -31,14 +31,27 @@
     {
       "op": "quiz_grade",
       "json": {
-        "verdict": "ok",
+        "verdict": "costly",
         "frequency": 0.6,
         "best": 0,
         "ev_loss": 0.3,
         "ev_loss_pct_pot": 12.0
       },
       "text": [
-        "ok: the solve plays it 60% of the time, EV loss 0.3000 (12.00% of the pot)"
+        "costly: the solve plays it 60% of the time, EV loss 0.3000 (12.00% of the pot)"
+      ]
+    },
+    {
+      "op": "quiz_grade",
+      "json": {
+        "verdict": "ok",
+        "frequency": 0.1,
+        "best": 0,
+        "ev_loss": 0.005,
+        "ev_loss_pct_pot": 0.2
+      },
+      "text": [
+        "ok: the solve plays it 10% of the time, EV loss 0.0050 (0.20% of the pot)"
       ]
     },
     {
