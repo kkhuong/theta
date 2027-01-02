@@ -155,7 +155,7 @@ mod tests {
             (
                 "duplicate",
                 "\"duplicate\" is not a board.",
-                "bad board 'duplicate'",
+                "Write the board like Kh7d2c.",
             ),
         ] {
             let e = crate::spots::solve(&serde_json::json!({"board": board, "pot": 10, "ante": 0, "stack": 10, "oop_range": "AA", "ip_range": "KK", "bunching": "none", "device": "cpu"})).err().unwrap();
