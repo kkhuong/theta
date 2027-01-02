@@ -304,6 +304,10 @@ fn round_deals(a: &McOptions, r: &RealizeOptions) -> u64 {
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Realized, String> {
+    // (There is no answer before the last round: a stop ends the rounds, between two flops too.)
+    let _watch = crate::control::current().map(|control| {
+        theta_runtime::interrupt::for_now(Some(theta_runtime::interrupt::Watch { stop: control.cancel, phase: None }))
+    });
     let deals = round_deals(a, r);
     // The leaf net solves no flop: there is nothing to keep.
     let dir = realize_tables_dir(&r.cache_dir).filter(|_| !r.settings.leafnet);
@@ -326,12 +330,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         // Always sampled, also when the round's file exists: the tables depend on the ranges (which ends are
         // solved, the means, everything of the leaf net), and so do the next rounds. Until 2026-12-21 a round with
         // a file was not sampled, and its ranges were every hand playing every action equally often.
-        if deals > 0 {
-            if threads == 1 {
-                solver.run(deals);
-            } else {
-                solver.run_parallel(deals, threads, a.seed.wrapping_add(round as u64 * 0x9e37_79b9));
-            }
+        let seed = a.seed.wrapping_add(round as u64 * 0x9e37_79b9);
+        if super::branch::deal(a, solver, Until::Deals(deals), seed)?.1 {
+            // (Before the last round there are no flop values to answer with.)
+            return Err(theta_runtime::interrupt::stop_error().into());
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");

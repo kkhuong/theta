@@ -715,12 +715,6 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`).
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-/// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
-/// chose it ([`choose_device`]), else on the CPU.
-fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) -> Result<(), Error> {
-    solver.sample_deals(deals, mc_threads(a), a.seed)
-}
-
 /// The call's CPU threads as the sampling takes them: `None` for `threads: 1` (the hand's own generator, which
 /// `rng_state` sets), else the threads that share the regrets (a machine may resolve them to one).
 pub(super) fn mc_threads(a: &McOptions) -> Option<usize> {
@@ -776,13 +770,13 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
-/// nodelock.
-pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+/// nodelock. Returns whether its deals were stopped: the nodelocks are on all the same.
+pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<bool, String> {
     use theta_preflop::mc::NodeKind as McNode;
     if a.locks.is_empty() && a.frequency_locks.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
-    mc_sample(a, solver, a.lock_after)?;
+    let (_, stopped) = branch::deal(a, solver, Until::Deals(a.lock_after), a.seed)?;
     solver.changed_without_deals(session::NODELOCKED);
     for lock in &a.frequency_locks {
         apply_frequency_lock(solver, lock)?;
@@ -801,10 +795,10 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
     // (as the enumerated engine's count after its locks); the nodes keep their updates. A call that deals
     // nothing more over the whole tree keeps them (its EVs are then the last ones there are; a branch run adds none).
     let deals_more = a.until.deals() || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
-    if a.lock_after > 0 && deals_more {
+    if a.lock_after > 0 && deals_more && !stopped {
         solver.count_evs_from_here();
     }
-    Ok(())
+    Ok(stopped)
 }
 
 pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
@@ -822,13 +816,17 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
-    if !nodelocks_on {
-        apply_nodelocks(a, &mut *solver)?;
+    // (Whoever is stopped leaves out all that comes after it.)
+    let (mut ci, mut warnings) = (None, vec![]);
+    let mut cancelled = !nodelocks_on && apply_nodelocks(a, &mut *solver)?;
+    if !cancelled {
+        (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver)?;
     }
-    let (ci, mut cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
-    let sampled = solver.iterations > 0;
-    session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    if !cancelled {
+        let deal = |solver: &mut theta_preflop::mc::McSolver, deals: u64| Ok(branch::deal(a, solver, Until::Deals(deals), a.seed)?.1);
+        let sampled = solver.iterations > 0;
+        cancelled = session::run_mc(&a.view.steps, &mut *solver, &deal, sampled)?;
+    }
     let mut rare_spots = None;
     if let (Some(path), true, false) = (&a.save, a.rare_spots.is_some(), cancelled) {
         // (A pass can take longer than the solve, and somebody may end the program in it. Whether the file can be written is said at the end.)
