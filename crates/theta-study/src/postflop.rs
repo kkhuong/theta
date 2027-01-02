@@ -1749,7 +1749,8 @@ mod tests {
         assert_eq!((g.verdict.name(), g.ev_loss), ("mistake", Some(2.0)));
         assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "close");
         assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, Some(10.0), false).verdict.name(), "best");
-        assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, Some(10.0), false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.1, 0.9], &[2.95, 3.0], 0, Some(10.0), false).verdict.name(), "ok");
+        assert_eq!(grade(&[0.1, 0.9], &[2.5, 3.0], 0, Some(10.0), false).verdict.name(), "costly");
     }
 
     /// A report against a model is shared, but not for a partly trusted read.
