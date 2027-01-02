@@ -24,7 +24,7 @@ pub use theta_study::spots::resolved::Inputs;
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
 pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=MAX_PLAYERS;
 
-/// A call as `super::parse` read it: what [`Inputs::of`] writes down.
+/// A call as `super::parse` read it: what [`of`] writes down.
 pub(super) struct Read {
     pub cfg: TreeConfig,
     pub invested: PutIn,
@@ -144,9 +144,7 @@ pub(super) fn build(list: Inputs, isomorphism: bool, depth_ruled: bool) -> Resul
     let t = &list.tree;
     let n = t.stacks.len();
     solved_here(&list)?;
-    if [t.bets.len(), t.sits_out.len(), list.hands.len()] != [n; 3] {
-        return Err(format!("{n} stacks, {} menus of bets, {} players' hands, {} of who sits out (tree: stacks, bets, sits_out; hands): one of each per player", t.bets.len(), list.hands.len(), t.sits_out.len()));
-    }
+    list.by_player()?;
     let count = t.parts_of_a_chip;
     let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || list.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(theta_runtime::err!("an amount of {x} chips")) };

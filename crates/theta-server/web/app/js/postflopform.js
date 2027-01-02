@@ -316,7 +316,7 @@ export function solveSpotFields(s, big = 1, amounts = undefined, tree = null) {
   // A range the spot takes from elsewhere ({"gtow": ..}) is no text for the form: left blank and said, never the form's own.
   const text = (r) => (typeof r === 'string' ? r : r == null ? null : '');
   // (Both players' sizes are alike, but where a player's own were given.)
-  const ofTheLast = s.bets?.[twoNames(s.seats)[1]];
+  const ofTheLast = s.bets?.[twoNames(s.seats, s.table)[1]];
   const solved = (at, kind) => tree?.bets[ofTheLast?.[STREETS[at]]?.[kind] == null ? 1 : 0][at][kind];
   const elsewhere = [['OOP', s.oop_range], ['IP', s.ip_range]].filter(([, r]) => r != null && typeof r !== 'string').map(([who]) => who);
   return {

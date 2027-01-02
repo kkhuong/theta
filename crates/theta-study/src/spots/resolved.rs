@@ -14,6 +14,7 @@ use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
 use theta_preflop::grain::Grain;
 use theta_preflop::positions::Position;
+use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_preflop::nash::EquityModel;
 use theta_postflop::range::Range;
@@ -455,11 +456,11 @@ impl Inputs {
         for (player, (&s, &stack)) in t.seats.iter().zip(&self.tree.stacks).enumerate() {
             let behind = t.behind.get(s).copied().unwrap_or(0.0);
             if behind + near < stack {
-                return Err(theta_runtime::fault::said::icm_stacks_short().text(format!("the table has {behind} behind for {}, less than the effective stack {stack} of the tree", self.player_name(player))));
+                return Err(theta_runtime::fault::said::icm_stacks_short().text(format!("the table has {behind} behind for {}, less than the {stack} it has in the tree", self.player_name(player))));
             }
         }
         let put_in = t.stacks.iter().zip(&t.behind).map(|(a, b)| a - b);
-        if put_in.clone().any(|x| x < -near) || put_in.clone().sum::<f64>() > self.tree.pot + near.max(self.tree.pot / 100.0) {
+        if put_in.clone().any(|x| x < -near) || put_in.clone().sum::<f64>() > self.tree.pot + near.max(self.tree.pot / 100.0).max(self.players() as f64 / t.parts_of_a_chip.max(1) as f64) {
             return Err(format!("the table's players put in {} and the pot is {}: their stacks are the chips behind and what each put into it", put_in.sum::<f64>(), self.tree.pot));
         }
         Ok(())
@@ -517,24 +518,34 @@ impl Inputs {
         let list: Inputs = read(v)?;
         super::blinds::of_a_file(list.ante)?;
         board_of_a_file(&list.tree.board)?;
-        list.by_player()?;
+        list.by_player().map_err(|e| {
+            let why = format!("settings.inputs: {e}");
+            said::file_unreadable("This file").error(why).caused_by(e)
+        })?;
         Ok(list)
     }
 
-    /// Refuses lists by player that are not of as many players, a seat that is none, and fewer dealt in than are in the pot.
-    fn by_player(&self) -> Result<(), Error> {
-        let unreadable = |why: String| said::file_unreadable("This file").error(format!("settings.inputs: {why}"));
-        let players = self.players();
-        let lists = [("tree.stacks", players), ("tree.bets", self.tree.bets.len()), ("tree.sits_out", self.tree.sits_out.len()), ("hands", self.hands.len()), ("seats", self.seats.as_ref().map_or(players, Vec::len))];
-        if lists.iter().any(|(_, n)| *n != players) {
-            let counted: Vec<String> = lists.iter().map(|(name, n)| format!("{name} {n}")).collect();
-            return Err(unreadable(format!("one of each for every player: {}", counted.join(", "))));
+    /// Refuses lists by player that are not of as many players, a seat that is none, and fewer dealt in than are in the pot: of every list, a file's and a
+    /// program's own.
+    pub fn by_player(&self) -> Result<(), Error> {
+        let players = self.tree.players().map_err(|e| Error::new(e).context("tree"))?;
+        let by_player = [("hands", Some(self.hands.len())), ("seats", self.seats.as_ref().map(Vec::len)), ("invested", self.invested.as_ref().map(|x| x.by_player.len()))];
+        if let Some((name, n)) = by_player.iter().find_map(|(name, n)| Some((name, n.filter(|n| *n != players)?))) {
+            return Err(err!("{name}: {n} of them, and {players} players: one of each per player"));
         }
         for seat in self.seats.iter().flatten() {
-            Position::read(seat).map_err(|e| unreadable(format!("seats: {e}")))?;
+            Position::read(seat).map_err(|e| err!("seats: {e}"))?;
         }
         match self.dealt_in.filter(|&n| n < players) {
-            Some(n) => Err(unreadable(format!("dealt_in: {n}, and {players} are in the pot"))),
+            Some(n) => Err(err!("dealt_in: {n}, and {players} are in the pot")),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuses what this Theta counts with three and more players alone.
+    fn for_two(&self) -> Result<(), String> {
+        match self.invested {
+            Some(_) => Err("invested: what each player put in is counted with three and more players; of two the smaller stack counts".into()),
             None => Ok(()),
         }
     }
@@ -589,6 +600,7 @@ impl Inputs {
     /// Two players' tree and ranges, for the engine.
     pub fn tree(&self) -> Result<(pt::TreeConfig, [Range; 2]), String> {
         self.blinds()?;
+        self.for_two()?;
         Ok((self.tree.for_two()?, self.two_ranges()?))
     }
 
@@ -614,6 +626,7 @@ impl Inputs {
         self.tree.for_two().map_err(String::from).map_err(named("tree (pot, stacks, chip_unit, ...)"))?;
         self.hands.iter().try_for_each(|h| range_of(h).map(drop)).map_err(String::from).map_err(named("hands"))?;
         some_hands(&self.hands, self.bunching.as_ref())?;
+        self.for_two().map_err(named("invested"))?;
         self.payoffs().map_err(named("payoffs (stacks, behind, parts_of_a_chip, ...)"))?;
         let folds = self.bunching().map_err(named("bunching (folded, method)"))?;
         folds.as_ref().map_or(Ok(None), super::bunching::method).map_err(named("bunching.method"))?;
@@ -661,8 +674,8 @@ mod tests {
             let e = game(change).unwrap_err();
             assert!(e.contains(why), "{why}: {e}");
         };
-        refused("less than the effective stack 200", &|v| v["tree"]["stacks"] = json!([200, 200]));
-        refused("less than the effective stack 200", &|v| (v["tree"]["stacks"], v["tree"]["chip_unit"]) = (json!([200, 200]), json!(100)));
+        refused("less than the 200 it has in the tree", &|v| v["tree"]["stacks"] = json!([200, 200]));
+        refused("less than the 200 it has in the tree", &|v| (v["tree"]["stacks"], v["tree"]["chip_unit"]) = (json!([200, 200]), json!(100)));
         refused("the pot is 60", &|v| v["tree"]["pot"] = json!(60));
         refused("the table's players put in", &|v| v["payoffs"]["stacks"][2] = json!(390));
         refused("no pair of live hands can be dealt", &|v| v["hands"] = json!([[[1.0, "AcAd"]], [[1.0, "AcAh"]]]));

@@ -1471,7 +1471,7 @@ Solve a 2-way postflop spot exactly (theta's Pio-style DCFR engine): board (flop
 | `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
 | `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
 | `left_out` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | Seats that folded after putting chips in. |
-| `dead_sb` | boolean |  |  | Nobody sat in the small blind. |
+| `dead_sb` | boolean |  |  | Nobody sat in the small blind: in table_stacks the place before the big blind is then the button's. Three or more players: without it, and without a player called BTN there, that place is the small blind's. |
 
 #### `equity`: one of
 
@@ -1708,7 +1708,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `bunching` | object \| string |  |  | The bunching effect: the cards of the players who folded before the flop are not random. "none": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({"gtow": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
 | `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `others` | array of number |  |  | stacks of the seats not in the hand |
-| `table_stacks` | array of number |  |  | every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs) |
+| `table_stacks` | array of number |  |  | every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs). The place before the big blind is the small blind's; after a dead small blind (seats.dead_sb, or a player called BTN there) the button's |
 | `moving_button` | boolean |  |  | how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |
 | `iterations` | integer |  | `1000` | Iterations. |
@@ -1887,7 +1887,7 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
 | `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
 | `left_out` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | Seats that folded after putting chips in. |
-| `dead_sb` | boolean |  |  | Nobody sat in the small blind. |
+| `dead_sb` | boolean |  |  | Nobody sat in the small blind: in table_stacks the place before the big blind is then the button's. Three or more players: without it, and without a player called BTN there, that place is the small blind's. |
 
 #### `locks` (each item): fields
 

@@ -143,8 +143,8 @@ fn players_with_a_seat_are_taken_in_any_order() {
         let answer = solve(&v).unwrap_or_else(|e| panic!("{seats:?}: {e}"));
         answer["players"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_string()).collect::<String>()
     };
-    // (Seat 2 is the small blind, or the button after a dead small blind where it is listed last.)
-    for (seats, as_they_act) in [([2, 3, 0], "cda"), ([2, 0, 1], "cab"), ([3, 0, 1], "dab"), ([3, 0, 2], "dac"), ([3, 1, 0], "dab"), ([0, 1, 3], "dab"), ([3, 2, 0], "cda")] {
+    // (Seat 2 is the small blind, wherever it is listed: nobody says that the small blind was dead.)
+    for (seats, as_they_act) in [([2, 3, 0], "cda"), ([2, 0, 1], "cab"), ([3, 0, 1], "dab"), ([3, 0, 2], "cda"), ([3, 1, 0], "dab"), ([0, 1, 3], "dab"), ([3, 2, 0], "cda")] {
         assert_eq!(seated(seats), as_they_act, "{seats:?}");
     }
     refused(&[("players.0.seat", json!(4))], &["no seat 4 in table_stacks"]);

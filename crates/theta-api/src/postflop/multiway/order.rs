@@ -3,6 +3,7 @@
 
 use super::typed::{Call, Who};
 use super::Warning;
+use crate::Output;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
@@ -73,6 +74,53 @@ pub fn as_they_act(args: &Value) -> Cow<'_, Value> {
     }
 }
 
+/// Runs `solve` on `call` with its players as they act ([`as_they_act`]), and gives what there is to say of them back as the call lists them: an error with a
+/// player's number has the call's, and an answer in another order says so. The one entrance: the solve cache has one answer for every order, so what is said
+/// of an order is said here.
+pub fn in_any_order(call: &Value, solve: impl FnOnce(&Value) -> Result<Output, String>) -> Result<Output, String> {
+    let given = WhoSits::deserialize(call).ok();
+    let Some((given, order)) = given.and_then(|given| Some((given.order().filter(|order| !order.is_sorted())?, given))).map(|(order, given)| (given, order)) else { return solve(call) };
+    let mut out = solve(&as_they_act(call)).map_err(|e| as_listed(e, &order))?;
+    let taken = given.taken_as_small_blind();
+    let name = |player: usize| given.players[player].name.clone().unwrap_or_else(|| super::unnamed(player));
+    let list = |players: &mut dyn Iterator<Item = usize>| players.map(name).collect::<Vec<_>>().join(", ");
+    let (now, then) = (list(&mut order.iter().copied()), list(&mut (0..order.len())));
+    let mut told = vec![Warning { code: "players_put_in_order", message: format!("the players are in the order they act in after the flop: {now}. The call lists them {then}") }];
+    told.extend(taken.map(|seat| Warning {
+        code: "small_blind_taken_as_seated",
+        message: format!("seat {seat}, right before the big blind, is taken as the small blind, who acts first. If nobody sat in the small blind it is the button, who acts last: say so (seats.dead_sb: true)"),
+    }));
+    let lines = theta_runtime::warnings::say(&told, &mut out.json);
+    lines.iter().for_each(|line| out.text.push_str(&format!("\n{line}")));
+    Ok(out)
+}
+
+/// `e` of a call whose players were put in `order`, with the numbers the call gives them (`players[2]`, a fault's field `players.2`).
+fn as_listed(e: String, order: &[usize]) -> String {
+    let back = |text: &str| {
+        let mut parts = text.split("players");
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let number: String = part.chars().skip(1).take_while(char::is_ascii_digit).collect();
+            let of_a_player = part.starts_with(['[', '.']).then(|| order.get(number.parse::<usize>().ok()?)).flatten();
+            out.push_str("players");
+            match of_a_player {
+                Some(listed) => out.push_str(&format!("{}{listed}{}", &part[..1], &part[1 + number.len()..])),
+                None => out.push_str(part),
+            }
+        }
+        out
+    };
+    let text = back(&e);
+    match theta_runtime::fault::of(&e) {
+        Some(mut fault) => {
+            fault.field = fault.field.map(|field| back(&field));
+            fault.text(text)
+        }
+        None => text,
+    }
+}
+
 impl WhoSits {
     /// By place in the order they act: which of the call's players. `None`: not all of them are given by seat, or two by one.
     fn order(&self) -> Option<Vec<usize>> {
@@ -97,17 +145,25 @@ impl WhoSits {
     }
 
     fn by_place(&self, n: usize) -> Option<Vec<usize>> {
-        if n < 2 {
-            return None;
-        }
         let places: Vec<usize> = self.players.iter().map(|p| p.seat.filter(|&seat| seat < n)).collect::<Option<_>>()?;
-        // The last place but one is the small blind's, or the button's where nobody is in the small blind.
-        let named = |seat: Position| self.players.iter().any(|p| p.seat == Some(n - 2) && p.name.as_deref().and_then(|name| Table::default().named(name)) == Some(seat));
-        let said = self.seats.as_ref().and_then(|seats| seats.dead_sb).or(named(Position::BTN).then_some(true)).or(named(Position::SB).then_some(false));
-        if said.is_none() && check_places(&places, n).is_ok() {
-            return None;
-        }
-        sorted(places.len(), |player| postflop_place(n, n > 2 && said.unwrap_or(false), places[player]))
+        let table = self.of_places(n, &places);
+        sorted(places.len(), |player| postflop_place(n, table.dead_sb, places[player]))
+    }
+
+    /// The table of `n` seats at whose `places` the players sit.
+    fn of_places(&self, n: usize, places: &[usize]) -> Table {
+        let names: Vec<Option<Position>> = self.players.iter().map(|p| Table::default().named(p.name.as_deref()?)).collect();
+        Table::of_places(self.seats.as_ref().and_then(|seats| seats.dead_sb), n, places, &names)
+    }
+
+    /// The place before the big blind, where the players are listed as only after a dead small blind and nobody says that it was: it is taken as the small
+    /// blind's.
+    fn taken_as_small_blind(&self) -> Option<usize> {
+        let n = self.table_stacks.as_ref()?.len();
+        let places: Vec<usize> = self.players.iter().map(|p| p.seat).collect::<Option<_>>()?;
+        let said = self.seats.as_ref().and_then(|seats| seats.dead_sb).is_some() || self.of_places(n, &places).dead_sb;
+        let fits = |dead_sb| check_places(&places, n, dead_sb).is_ok();
+        (n > 2 && !said && !fits(false) && fits(true)).then(|| n - 2)
     }
 
     /// With the players in `order`.
@@ -201,8 +257,9 @@ impl WhoSits {
             let known: Vec<Position> = named(table).flatten().collect();
             return table.check_order(&known, in_the_pot).map_err(|e| wrong_seats("players", e));
         };
-        let table = Table { dealt_in: Some(stacks.len()), ..table };
+        table.check_size(stacks.len()).map_err(|e| wrong_seats("seats.players", e))?;
         let Some(places) = self.players.iter().map(|p| p.seat).collect::<Option<Vec<usize>>>() else { return Ok(()) };
+        let table = self.of_places(stacks.len(), &places);
         table.check_names(&places, &named(table).collect::<Vec<_>>()).map_err(|e| wrong_seats("players", e))
     }
 }

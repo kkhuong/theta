@@ -35,7 +35,7 @@ use theta_preflop::nash::{EquityModel, Valuation};
 use filled_in::{amounts, filled_in, range_of};
 use typed::Compress;
 mod saving;
-pub use order::as_they_act;
+pub use order::{as_they_act, in_any_order};
 pub use saving::{Contents, Target};
 pub use typed::Call;
 
@@ -746,7 +746,7 @@ pub fn schema() -> Value {
             "bunching": theta_study::spots::bunching::schema(),
             "seats": theta_study::spots::bunching::seats_schema(),
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
-            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs). The place before the big blind is the small blind's; after a dead small blind (seats.dead_sb, or a player called BTN there) the button's"},
             "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
             "locks": {"type": "array", "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
                 "line": {"type": "string"}, "player": {"type": ["string", "integer"], "description": "name or index"},

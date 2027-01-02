@@ -233,7 +233,7 @@ pub fn too_fine(unit: f64) -> bool {
 
 impl Tree {
     /// How many players; an error where a list is not of as many.
-    fn players(&self) -> Result<usize, TreeError> {
+    pub fn players(&self) -> Result<usize, TreeError> {
         let n = self.stacks.len();
         let (menus, sits_out) = (self.bets.len(), self.sits_out.len());
         if [menus, sits_out] == [n; 2] && self.runout_rules.iter().all(|r| r.bets.len() == n) { Ok(n) } else { Err(TreeError::ByPlayer { stacks: n, menus, sits_out }) }

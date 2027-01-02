@@ -4,7 +4,7 @@ use super::bunching::{nobody_folded, wrong_seats, Seats};
 use super::icm::TableArgs;
 use serde::Deserialize;
 use serde_json::Value;
-use theta_preflop::positions::{Table, WrongSeats};
+use theta_preflop::positions::{check_places, Table, WrongSeats};
 use theta_runtime::error::Error;
 
 /// The words of a spot that say it. (The others are not read.)
@@ -38,9 +38,14 @@ impl WhoSits {
         if let Some(dealt_in) = seats.players.filter(|&n| n > IN_THE_POT && self.nobody_folded()) {
             return Err(wrong_seats("players", WrongSeats::SomebodyFolded { in_the_pot: IN_THE_POT, dealt_in }));
         }
+        let at_the_table = self.table.as_ref().and_then(|t| Some((t.table_stacks.as_ref()?.len(), t.seats?)));
+        if let Some((n, _)) = at_the_table {
+            seats.table().check_size(n).map_err(|e| wrong_seats("players", e))?;
+        }
         seats.check(self.at_the_table())?;
-        let Some((stacks, places)) = self.table.as_ref().and_then(|t| Some((t.table_stacks.as_ref()?, t.seats?))) else { return Ok(()) };
-        let table = Table { dealt_in: Some(stacks.len()), ..seats.table() };
+        let Some((n, places)) = at_the_table else { return Ok(()) };
+        let table = Table::of_two_places(seats.dead_sb, n, places[1]);
+        check_places(&places, n, table.dead_sb).map_err(|e| theta_runtime::err!("table: {e}"))?;
         let names = [&seats.oop, &seats.ip].map(|name| table.named(name.as_deref()?));
         table.check_names(&places, &names).map_err(|e| wrong_seats("oop, ip", e))
     }

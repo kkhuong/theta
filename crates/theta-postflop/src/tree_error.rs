@@ -42,7 +42,7 @@ impl fmt::Display for TreeError {
             Amounts { pot, stack, chip_unit } => write!(f, "pot {pot}, stack {stack}, chip_unit {chip_unit}: the pot has to be above 0, the others 0 or more"),
             UnitTooFine(unit) => write!(f, "chip_unit {unit}: {LEAST_UNIT} of a chip or more"),
             Stacks(n) => write!(f, "stacks: {n} of them for two players"),
-            ByPlayer { stacks, menus, sits_out } => write!(f, "{stacks} stacks, {menus} menus of bets, {sits_out} of who sits out: one of each per player, in every runout rule too"),
+            ByPlayer { stacks, menus, sits_out } => write!(f, "stacks {stacks}, bets {menus}, sits_out {sits_out}: one of each per player, in every runout rule too"),
             NotForTwo => write!(f, "sits_out, parts_of_a_chip: of two players nobody sits out, and a chip has {} parts", crate::inputs::PARTS_FOR_TWO),
             RulesForMany => write!(f, "runout_rules: bets by the cards that come are for two players in this Theta"),
             StackNoNumber(a, b) => write!(f, "stacks: {a} and {b}, which cannot be"),

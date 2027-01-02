@@ -16,11 +16,13 @@ export const betsArg = (sizes, cards) => Object.fromEntries(STREETS.slice(cards 
 
 /** What two players are called in `bets` and `runout_bets`: by their seats where a request says them, else out of position and in position. As the
  *  solver reads them (theta-study's spots/bunching.rs `of_two`; tests/one_reading_of_seats.rs holds the two together).
- *  @param {{ oop?: string | null, ip?: string | null, in_pot?: string[] | null, players?: number | null } | null | undefined} seats @returns {string[]} */
-export function twoNames(seats) {
+ *  @param {{ oop?: string | null, ip?: string | null, in_pot?: string[] | null, players?: number | null } | null | undefined} seats
+ *  @param {{ table_stacks?: number[] | null } | null} [table] says how many were dealt in where the seats do not @returns {string[]} */
+export function twoNames(seats, table) {
   if (seats?.oop && seats.ip) return [seats.oop, seats.ip].map((name) => name.toUpperCase());
+  const dealtIn = seats?.players ?? table?.table_stacks?.length;
   const two = (seats?.in_pot || []).map((name) => name.toUpperCase());
-  return two.length === 2 && two.every((name) => SEATS.includes(name)) ? two.sort((a, b) => afterFlop(a, seats?.players) - afterFlop(b, seats?.players)) : ['oop', 'ip'];
+  return two.length === 2 && two.every((name) => SEATS.includes(name)) ? two.sort((a, b) => afterFlop(a, dealtIn) - afterFlop(b, dealtIn)) : ['oop', 'ip'];
 }
 
 /** A list of sizes as the solver takes it (text, a number, a list, lists by raise level) as text. @param {unknown} x */

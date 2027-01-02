@@ -33,7 +33,7 @@ a second place that should go, in `docs/design/doubles_2027-01.md`; don't copy i
 ## Seats, blinds, actions
 - names and order of the positions: `theta-cards/src/positions.rs: Position, names, seat_names, hrc_names`; app: `js/positions.js: seatLabels, positionOf, seatOf, afterFlop`
 - the chips of a hand before the flop after a path of actions: `theta-preflop/src/betting.rs: after`; the same with who acts and what he may do: `theta-preflop/src/betting.rs: replay`
-- who acts first after the flop: `theta-cards/src/positions.rs: postflop_place` by the place at the table, `after_flop` by the seat's name; whether players can sit and are listed so: `Table::check_order`, `check_places`; app: `js/positions.js: afterFlop`
+- who acts first after the flop: `theta-cards/src/positions.rs: postflop_place` by the place at the table, `after_flop` by the seat's name; whether the small blind was dead: `Table::of_places`, `of_two_places`; whether players can sit and are listed so: `Table::check_order`, `check_places`; app: `js/positions.js: afterFlop`
 - blinds and ante of a postflop call: `theta-study/src/spots/blinds.rs: Blinds`; of a hand before the flop: `theta-preflop/src/betting.rs: HandSetup`
 - blinds as text: `theta-play/src/session.rs: blinds_text`; app: `js/tourney.js: blindsText`. Also in: playmodel.js, usedmodel.js
 - colours and order of actions, most aggressive first: `js/actions.js: decorate, ACTION_COLORS, inkOn`; in an answer: `theta-study/src/practice.rs: rank`; by the words of a report: `theta-study/src/patterns.rs: key_order`

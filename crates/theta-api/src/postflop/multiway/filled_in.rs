@@ -190,6 +190,12 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
     if table_stacks.is_empty() && seats.iter().any(Option::is_some) {
         return Err("a player's seat is a place in table_stacks (every player's stack in preflop order, the big blind last): give it too".into());
     }
+    let table = places.map_or(Table::default(), Seats::table);
+    let named: Vec<Option<Position>> = players.iter().map(|p| table.named(p.name.as_deref()?)).collect();
+    let table = match seats.iter().copied().collect::<Option<Vec<usize>>>() {
+        Some(at) if !table_stacks.is_empty() => Table::of_places(places.and_then(|s| s.dead_sb), table_stacks.len(), &at, &named),
+        _ => table,
+    };
     let (behind, seat): (Vec<i64>, Vec<usize>) = if !table_stacks.is_empty() {
         let seat: Vec<usize> = seats.iter().map(|s| s.ok_or("with 'table_stacks', each player needs 'seat'")).collect::<Result<_, _>>()?;
         if let Some(s) = seat.iter().find(|s| **s >= table_stacks.len()) {
@@ -200,7 +206,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         if let Some(s) = (1..n).find(|&p| seat[..p].contains(&seat[p])).map(|p| seat[p]) {
             return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
         }
-        theta_study::spots::icm::in_order(&seat, table_stacks.len(), "players are in the order they act")?;
+        theta_study::spots::icm::in_order(&seat, table_stacks.len(), table.dead_sb, "players are in the order they act")?;
         for (p, &s) in seat.iter().enumerate() {
             if (table_stacks[s] - call.players[p].stack).abs() > 1e-6 {
                 return Err(theta_runtime::fault::said::seat_stacks().text(format!(
@@ -260,7 +266,7 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
             let seated = if table_stacks.is_empty() {
                 places.and_then(|s| put_in::Table::named(s, &stacks))
             } else {
-                Some(put_in::Table::seated(behind.clone(), seat.clone(), places))
+                Some(put_in::Table { behind: behind.clone(), seat: seat.clone(), dead_sb: table.dead_sb, whole: true })
             };
             let others = call.folded_invested.iter().flatten().map(|&x| units(x)).collect();
             let said = put_in::Said { invested, all_in: stacks.iter().map(|&s| s == 0).collect(), others, pot: units(pot), table: seated, blinds };
@@ -272,18 +278,14 @@ pub(super) fn filled_in(call: &Call, folds: Option<&Value>, places: Option<&Seat
         }
         None => PutIn { by_player: vec![], folded: vec![] },
     };
-    let table = places.map_or(Table::default(), Seats::table);
-    // (Of a table, or of the players' names: a dead small blind leaves the button right before the big blind.)
+    // (Of a table, or of the players' names.)
     let by_seat: Option<Vec<Position>> = if table_stacks.is_empty() {
-        players.iter().map(|p| table.named(p.name.as_deref()?)).collect()
+        named.into_iter().collect()
     } else {
-        let size = table_stacks.len();
-        let dead_sb = table.dead_sb || size > 2 && seat.last() == Some(&(size - 2));
-        seat.iter().map(|&s| Position::at(s, size, dead_sb)).collect()
+        seat.iter().map(|&s| Position::at(s, table_stacks.len(), table.dead_sb)).collect()
     };
     let seats_named = by_seat.map(|seats| seats.into_iter().map(|p| p.name().to_string()).collect());
-    let at_the_table = if table_stacks.is_empty() { (!others.is_empty()).then_some(n + others.len()) } else { Some(table_stacks.len()) };
-    let dealt_in = table.dealt_in.or(at_the_table);
+    let dealt_in = table.dealt_in;
     let read = inputs::Read { cfg, invested: put_in, ranges, setup, model, seats: seat, behind, blinds, rake, folds, names: seats_named, dealt_in };
     Ok((inputs::of(read, call)?, warnings))
 }

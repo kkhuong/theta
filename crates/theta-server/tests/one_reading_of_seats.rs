@@ -48,12 +48,12 @@ fn the_app_reads_seats_as_the_solver_does() {
     ];
     let solver: Vec<[String; 2]> = seats
         .iter()
-        .map(|s| {
+        .flat_map(|s| {
             let read: Option<Seats> = serde_json::from_value(s.clone()).unwrap();
-            two_players(read.as_ref(), None)
+            [None, Some(2)].map(|at_the_table| two_players(read.as_ref(), at_the_table))
         })
         .collect();
-    let script = "const { twoNames } = await import(`${app}/betsizes.js`); console.log(JSON.stringify(given.map(twoNames)));";
+    let script = "const { twoNames } = await import(`${app}/betsizes.js`); console.log(JSON.stringify(given.flatMap((s) => [twoNames(s), twoNames(s, { table_stacks: [20, 20] })])));";
     if let Some(app) = node(script, &json!(seats)) {
         assert_eq!(app, json!(solver));
     }

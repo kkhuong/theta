@@ -32,6 +32,7 @@ use std::sync::Mutex;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
+use theta_preflop::positions::Table;
 use theta_runtime::fault::said;
 
 /// The table around the spot, for the equity models (`postflop_solve`'s `table`).
@@ -61,8 +62,8 @@ impl TableArgs {
     /// How many sit at the table; `None`: it names nobody but the two in the pot, who may not be all. `next_hands`: the equity model plays on from the table,
     /// which then is all there is.
     fn players(&self, next_hands: bool) -> Option<usize> {
-        let others = self.other_stacks.iter().filter(|&&s| s > 0.0).count();
-        self.table_stacks.as_ref().map(Vec::len).or((next_hands || others > 0).then_some(others + 2))
+        let alone = self.other_stacks.iter().all(|&s| s <= 0.0);
+        self.table_stacks.as_ref().map(Vec::len).or((next_hands && alone).then_some(2))
     }
 }
 
@@ -175,8 +176,8 @@ struct Seating {
 }
 
 /// [`theta_preflop::positions::check_places`] of `seats`, places in `table_stacks` of `n` players. `given`: how the call lists them.
-pub fn in_order(seats: &[usize], n: usize, given: &str) -> Result<(), String> {
-    theta_preflop::positions::check_places(seats, n).map_err(|e| format!("table: {e}: {given}, and the last seat of table_stacks is the big blind"))
+pub fn in_order(seats: &[usize], n: usize, dead_sb: bool, given: &str) -> Result<(), String> {
+    theta_preflop::positions::check_places(seats, n, dead_sb).map_err(|e| format!("table: {e}: {given}, and the last seat of table_stacks is the big blind"))
 }
 
 /// Seats the table of a spot. `next_hands`: the model plays on from the seating, and is refused without one.
@@ -203,7 +204,7 @@ fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, Stri
             if (0..n).any(|i| i != oop && i != ip && all[i] <= 0.0) {
                 return Err("table: a player in table_stacks has no chips: leave empty seats out".into());
             }
-            in_order(&seats, n, "seats is [OOP, IP]")?;
+            in_order(&seats, n, Table::of_two_places(None, n, seats[1]).dead_sb, "seats is [OOP, IP]")?;
             for (p, name) in ["OOP", "IP"].into_iter().enumerate() {
                 if let Some(given) = table.stacks.filter(|s| (s[p] - all[seats[p]]).abs() > 1e-6) {
                     return Err(format!("table: {name} has {} in stacks and {} in table_stacks (seat {}): chips behind as the spot starts in both, or leave stacks out", given[p], all[seats[p]], seats[p]));

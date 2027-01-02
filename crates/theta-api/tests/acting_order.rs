@@ -426,7 +426,7 @@ fn names_and_places_give_one_order() {
         };
         let by_name: Vec<Position> = by_place.iter().map(name).collect();
         table.check_order(&by_name, dealt_in).unwrap();
-        check_places(&by_place, dealt_in).unwrap();
+        check_places(&by_place, dealt_in, dead_sb).unwrap();
         for i in 1..dealt_in {
             let (mut names, mut places) = (by_name.clone(), by_place.clone());
             names.swap(i - 1, i);
@@ -435,16 +435,8 @@ fn names_and_places_give_one_order() {
                 table.check_order(&names, dealt_in).is_err(),
                 "{dealt_in} dealt in, dead small blind {dead_sb}: {names:?}"
             );
-            // (Places alone do not say whether the small blind is dead: two orders are right.)
-            let either = [false, true].map(|dead_sb| {
-                places.windows(2).all(|two| {
-                    postflop_place(dealt_in, dead_sb, two[0])
-                        < postflop_place(dealt_in, dead_sb, two[1])
-                })
-            });
-            assert_eq!(
-                check_places(&places, dealt_in).is_ok(),
-                either.contains(&true),
+            assert!(
+                check_places(&places, dealt_in, dead_sb).is_err(),
                 "{places:?} of {dealt_in}"
             );
         }
