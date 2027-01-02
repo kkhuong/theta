@@ -1,6 +1,6 @@
 """Badugi work on a rented Runpod machine, which reads from and writes to the Hugging Face dataset.
 
-    python3 scripts/badugi/runpod.py train PLAYERS HOURS [--cpu cpu5c] [--cores 16]   costs money: ask first
+    python3 scripts/badugi/runpod.py train PLAYERS HOURS [--stack 10] [--cpu cpu5c] [--cores 16]   costs money: ask first
     python3 scripts/badugi/runpod.py solve NAME HOURS [--gpu ID]                      the same: answers lessons/NAME
     python3 scripts/badugi/runpod.py lessons NAME HOURS PROGRAM [--sizes 3 4 5 6] [--seed 1] [--net nets/X/net.bin]   the same: makes lessons/NAME
     python3 scripts/badugi/runpod.py net NAME MINUTES GRADER [--lessons X Y] [--counts 12000 25000] [--begin nets/X/net.bin]    the same: a net, by default from lessons/NAME
@@ -24,13 +24,16 @@ import urllib.error
 import urllib.request
 
 V2 = "https://api.runpod.io/v2"
+GRAPHQL = "https://api.runpod.io/graphql"
 DISK_GB = 90
+# Machines that did 4 passes a second where others do 100 to 200 (2027-01-02, twice; why is not known).
+SLOW = ("9575F",)
 
 
 def request(method, path, body=None, **headers):
     data = None if body is None else json.dumps(body).encode()
     head = {"Authorization": "Bearer " + os.environ["RUNPOD_API_KEY"], "Content-Type": "application/json", "User-Agent": "curl/8.5", **headers}
-    return urllib.request.Request(V2 + path, method=method, data=data, headers=head)
+    return urllib.request.Request(path if path.startswith("https:") else V2 + path, method=method, data=data, headers=head)
 
 
 def call(method, path, body=None):
@@ -42,7 +45,22 @@ def call(method, path, body=None):
         raise SystemExit(f"Runpod answered {e.code}: {e.read().decode()[:400]}")
 
 
-def launch(name, script, hours, spare_minutes, hardware, env):
+def processor(pod):
+    """What the machine of `pod` is, once it is known."""
+    query = {"query": f'{{pod(input:{{podId:"{pod}"}}){{machine{{cpuType{{id}}}}}}}}'}
+    for _ in range(20):
+        try:
+            pod_is = call("POST", GRAPHQL, query)["data"]["pod"] or {}
+        except (SystemExit, OSError, KeyError, TypeError):  # the machine runs all the same
+            pod_is = {}
+        kind = ((pod_is.get("machine") or {}).get("cpuType") or {}).get("id")
+        if kind:
+            return kind
+        time.sleep(3)
+    return "unknown"
+
+
+def launch(name, script, hours, spare_minutes, hardware, env, tries=4):
     """Starts `script` of this folder on a machine that stops `spare_minutes` after `hours` at the latest."""
     job = base64.b64encode((pathlib.Path(__file__).parent / script).read_bytes()).decode()
     minutes = int(hours * 60) + spare_minutes
@@ -52,12 +70,21 @@ def launch(name, script, hours, spare_minutes, hardware, env):
         "cmd": [f'timeout --kill-after=60 {minutes * 60} bash -c "echo {job} | base64 -d > /root/job.sh; bash /root/job.sh"'],
         "ports": [], "env": {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "HOURS": str(hours), **env},
         "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop, **hardware})
-    print(pod["id"], "stops by", stop)
+    print(pod["id"], "stops by", stop, flush=True)  # first of all: what it takes to stop it
+    kind = processor(pod["id"]) if "cpu" in hardware else ""
+    if any(x in kind for x in SLOW):
+        call("DELETE", f"/pods/{pod['id']}")
+        print("given back, slow:", kind, flush=True)
+        if tries < 2:
+            raise SystemExit(f"only slow machines are to be had ({kind})")
+        time.sleep(20)
+        return launch(name, script, hours, spare_minutes, hardware, env, tries - 1)
+    print(kind)
 
 
 def train(a):
-    launch(f"badugi-{a.players}max", "runpod_train.sh", a.hours, 90, {"cpu": {"id": a.cpu, "vcpuCount": a.cores}},
-           {"PLAYERS": str(a.players), "THREADS": str(a.cores), "BUILD": "v3",
+    launch(f"badugi-{a.players}max-{a.stack or 'deep'}", "runpod_train.sh", a.hours, 90, {"cpu": {"id": a.cpu, "vcpuCount": a.cores}},
+           {"PLAYERS": str(a.players), "STACK": str(a.stack or ""), "THREADS": str(a.cores), "BUILD": "v3",
             "README": f"From here on trained on a Runpod {a.cpu} pod of {a.cores} cores."})
 
 
@@ -104,6 +131,7 @@ def main():
     s = sub.add_parser("train")
     s.add_argument("players", type=int)
     s.add_argument("hours", type=float)
+    s.add_argument("--stack", type=int, help="big blinds each; without it deep")
     s.add_argument("--cpu", default="cpu5c")
     s.add_argument("--cores", type=int, default=16)
     s.set_defaults(run=train)

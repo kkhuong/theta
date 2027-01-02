@@ -70,6 +70,8 @@ pub enum SolveError {
     NeverPlayed,
     /// Someone could be all in, where that is left out.
     StacksCount,
+    /// The caller was told to stop (`theta_runtime::control`).
+    Stopped,
 }
 
 impl fmt::Display for SolveError {
@@ -107,6 +109,7 @@ impl fmt::Display for SolveError {
             AfterOwnDraw => f.write_str("values are only estimated before the player's first draw"),
             NeverPlayed => f.write_str("the strategy never plays this line"),
             StacksCount => f.write_str("someone could be all in, which is left out here"),
+            Stopped => f.write_str("stopped"),
         }
     }
 }
@@ -139,6 +142,8 @@ pub enum StoreError {
     /// Settings that no file can be kept of.
     Unsuited,
     NotOne,
+    /// Made by a later version of this program.
+    Newer,
     EndsEarly,
     Damaged,
     OtherGame,
@@ -161,6 +166,7 @@ impl fmt::Display for StoreError {
             Solve(e) => e.fmt(f),
             Unsuited => f.write_str("a kept strategy needs the full deck, groups of hands, merged lines and the two-choice menu, and plays for every seat"),
             NotOne => f.write_str("not a Badugi strategy or training"),
+            Newer => f.write_str("the file was made by a newer version of Theta; update Theta to read it"),
             EndsEarly => f.write_str("the file ends early"),
             Damaged => f.write_str("the file is damaged"),
             OtherGame => f.write_str("the file was made for another game"),

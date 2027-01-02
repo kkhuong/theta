@@ -7,6 +7,7 @@ pub mod archive;
 /// Bubble factors: what losing an all-in costs against what winning it gains.
 pub mod bubble;
 pub mod export;
+pub mod fetched;
 pub mod gtow;
 pub mod jfmt;
 pub mod organize;

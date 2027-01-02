@@ -1,10 +1,12 @@
 //! How far a saved table strategy is from perfect from a round on, on usual lines and on rare ones.
 //!
-//!     cargo run --release -p theta-draw --example grade_spots -- FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS]
+//!     cargo run --release -p theta-draw --example grade_spots -- FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS] [STACK] [LINES_OF]
 //!
 //! STREET is "draw 3" (the default, a second a line), "draw 2" or "draw 1" (about a minute). The perfect opponent leaves the strategy until
 //! the round UNTIL is over, draw 3 unless said: with UNTIL the same as STREET, what that round alone gives up. BETS a round and
-//! EARLIER_DRAWS remembered are for a strategy made with others than Theta keeps.
+//! EARLIER_DRAWS remembered are for a strategy made with others than Theta keeps, STACK (big blinds each) for one of another
+//! depth; "-" stands for what Theta keeps. LINES_OF is another strategy of the same game, whose lines are graded: two
+//! strategies are only compared fairly on the same lines.
 //!
 //! Half of the lines are played as the strategy plays, the other half with ever more actions picked blindly. Each that
 //! leaves two players at STREET is graded: what a perfect opponent wins from there on, as a share of the pot, beside
@@ -18,7 +20,9 @@ use theta_draw::solve::table::{TableSpec, TableStrategy};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [file, players, lines, ..] = &args[..] else {
-        eprintln!("grade_spots FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS]");
+        eprintln!(
+            "grade_spots FILE PLAYERS LINES [STREET] [UNTIL] [SEED] [BETS] [EARLIER_DRAWS] [STACK] [LINES_OF]"
+        );
         std::process::exit(2);
     };
     let (players, lines): (usize, usize) = (
@@ -33,20 +37,25 @@ fn main() {
     };
     let (street, until) = (round(3), round(4));
     let seed = args.get(5).map_or(1, |s| s.parse().expect("SEED"));
-    let mut spec = TableSpec::kept(players);
-    if let Some(bets) = args.get(6) {
+    let other = |i: usize| args.get(i).filter(|x| *x != "-");
+    let mut spec = other(8).map_or(TableSpec::kept(players), |x| {
+        TableSpec::kept_with(players, x.parse().expect("STACK"))
+    });
+    if let Some(bets) = other(6) {
         spec.max_bets = bets.parse().expect("BETS");
     }
-    if let Some(draws) = args.get(7) {
+    if let Some(draws) = other(7) {
         spec.two_way.earlier_draws = draws.parse().expect("EARLIER_DRAWS");
     }
-    let s = TableStrategy::open_filed(spec, Path::new(file)).expect("FILE");
+    let s = TableStrategy::open_filed(spec.clone(), Path::new(file)).expect("FILE");
+    let leads = other(9).map(|x| TableStrategy::open_filed(spec, Path::new(x)).expect("LINES_OF"));
+    let leads = leads.as_ref().unwrap_or(&s);
     let mut rng = Rng::new(seed);
     let (mut usual, mut all) = (Vec::new(), Vec::new());
     while all.len() < lines {
         let played = all.len() % 2 == 0;
         let blind = if played { 0.0 } else { rng.unit() };
-        let Some((line, often)) = s.some_line(street, blind, &mut rng) else {
+        let Some((line, often)) = leads.some_line(street, blind, &mut rng) else {
             continue;
         };
         // None: training never was there at all.

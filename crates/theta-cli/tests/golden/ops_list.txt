@@ -89,12 +89,14 @@ badugi_draw                Replace named cards of a 4-card Badugi hand.
 badugi_showdown            Compare two 4-card Badugi hands.
 badugi_solve_last_round    Solve heads-up Badugi betting after the third draw with exact vector CFR on all 270,725 hands.
 badugi_study               One decision of a solved Badugi hand (blinds 5/10, limits 10/20, no ante, four bets a round, three draws), heads-up with 20 big blinds unless stack_bb says another stack, or with players for a larger table: who acts, the range that gets there, and what each hand does. hands has one entry for all hands with the same live cards (ranks, highest first), weakest first, with its share of the range (weight) and a chance for each of choices.
-badugi_play_new            Start heads-up Badugi Play vs a bot.
-badugi_play_act            Heads-up Badugi Play: fold, check, call, bet or raise.
-badugi_play_draw           Heads-up Badugi Play: draw. discard lists the cards to throw, in any order.
-badugi_play_next           Heads-up Badugi Play: deal the next hand once this one is over.
-badugi_play_review         Heads-up Badugi Play: review your decisions in the hand just finished.
-badugi_play_state          Heads-up Badugi Play: the current table, without acting.
+badugi_tables              The trained Badugi strategies there are to fetch, and which of them this computer has: files, each with players, stack_bb (null: deep), passes, bytes on disk, download_bytes, and here: yes, no, or other when a file of that name is another version. draw2.net is the net that solves draw 1 on rare lines. folder is where they are kept (null: nowhere, the cache is switched off).
+badugi_table_get           Fetch one of the files of badugi_tables.
+badugi_play_new            Start Badugi Play against bots: heads-up, or with players at a table whose trained strategy this computer has.
+badugi_play_act            Badugi Play: fold, check, call, bet or raise.
+badugi_play_draw           Badugi Play: draw. discard lists the cards to throw, in any order.
+badugi_play_next           Badugi Play: deal the next hand once this one is over.
+badugi_play_review         Badugi Play: review your decisions in the hand just finished.
+badugi_play_state          Badugi Play: the current table, without acting.
 play_new                   Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no site connectors, no live assistance).
 play_act                   Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling its mixed strategy.
 play_state                 Play vs theta: the table and session stats of a session, without acting.

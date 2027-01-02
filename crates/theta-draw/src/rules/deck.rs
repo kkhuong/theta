@@ -36,6 +36,16 @@ impl Deck {
         }
     }
 
+    /// The cards that are not in `held`, shuffled. Those of `thrown` come back only if nothing else is left.
+    pub fn without(held: u64, thrown: u64, seed: u64) -> Self {
+        let mut deck = Self::shuffled(seed);
+        deck.stub.retain(|&card| (held | thrown) & (1 << card) == 0);
+        deck.earlier = (0..52)
+            .filter(|&card| thrown & !held & (1 << card) != 0)
+            .collect();
+        deck
+    }
+
     /// Cards left in the stub.
     pub fn stub_len(&self) -> usize {
         self.stub.len()
