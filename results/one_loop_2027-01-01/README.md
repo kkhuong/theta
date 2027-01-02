@@ -135,7 +135,7 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 
 | What | Goes or stays | Why, and the cost |
 |---|---|---|
-| `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | goes | the predictions must be stored by decision, as the general solver does; pruning needs an action that is not walked and a hand of unknown value. A day |
+| `variants.rs: walk_k_nodes` (two players: predicting, adaptive, pruning) | gone | the loop (the last section) |
 | `variants.rs: update_k`, `multiway/solver.rs: learn` | gone | `street/learn.rs: update` (the last section) |
 | `br_install.rs: install`, `multiway/solver.rs: install_br` | go | as a rule of the learning walk. A day; they write different rows, which stays |
 | `measure.rs: values` (f64) | stays | not on the loop: f64, and the Pio session's numbers; one walk now |
@@ -221,3 +221,38 @@ The standard errors of apdcfr+ are 6 to 12 rounds; these runs show no clear gain
 
 **What stays apart, as a property of the game** (`street.rs: Stored`): with two players a locked or frozen hand learns nothing; with three and more a locked hand goes on learning behind its lock, as a timed unlock (`unlock_at`) plays on from those regrets.
 Only two players prune and have frozen hands; only three and more tie suit twins after the update.
+
+# The rules that predict, and pruning, walk the one loop (2027-01-02)
+
+Two players had a second walk for the rules that predict (PCFR+ and its family) and for pruning. It is gone; what is left of the walks for two players is `walk_si`, for the two scale-invariant rules. Three steps, a commit each:
+
+1. **A decision has one number.** What a predicting rule remembers lay in a second tree shaped like the game's, which every walk, the saving, the loading and the locks went through beside it. It is kept by decision number now (`by_decision.rs`, the store
+   theta-pio had for its own state). For that the rivers that compact storage shares have the numbers of the unshared tree; they used to start at 0 for every card.
+2. **The rules that predict** ask the loop's `plays`. What they play was written for two players and again for more; it is `street/learn.rs: match_expected` for both.
+3. **Pruning** asks `skips`: the actions a round leaves out. The hands of unknown value behind them are `street/learn.rs: unknown_values`.
+
+**No number moved.** The stored rows of 16 rules, in f32, 16 bits and shared compact rivers, with and without pruning, with and without strategy sums, on a river, a turn and a flop: the same bits as the build before in all 448 solves, and the same counts of decisions, skipped
+actions and ends. Three and four players: the same values of every hand with dcfr, pcfr+ and apcfr+. The old walk stays in the tests as what the loop is compared with (`every_rule_in_the_loop_is_the_walk_it_was`), with the old update and the old formula.
+
+**Faster where the second walk was.** The river's ends are valued several at a time there too, and only the iterations that prune go node by node. Release builds, few hands, f32, time of a round against the build before; mean and its standard error over 9 (dcfr alone on one
+thread: 40) pairs, each with its memory placed elsewhere:
+
+| Rule | Spot | Threads | After |
+|---|---|---|---|
+| pcfr+ | river | 1 | -9.6 % +- 0.2 |
+| pcfr+ | turn | 1 | -15.2 % +- 0.4 |
+| pcfr+ | flop | 1 | -9.6 % +- 0.2 |
+| pcfr+ | turn | 4 | -12.8 % +- 0.7 |
+| dcfr, pruned | river | 1 | -12.8 % +- 0.2 |
+| dcfr, pruned | turn | 1 | -15.7 % +- 0.3 |
+| dcfr, pruned | flop | 1 | -11.2 % +- 0.2 |
+| dcfr, pruned | turn | 4 | -19 % +- 5 |
+| dcfr, pruned | flop | 4 | -20 % +- 3 |
+| pcfr+, pruned | turn | 1 | -9.6 % +- 0.4 |
+| dcfr+ | turn | 1 | -0.4 % +- 0.7 |
+| dcfr | turn | 1 | +0.3 % +- 0.2 |
+| dcfr | flop | 1 | +1.5 % +- 1.1 (median +0.2 %) |
+| dcfr | flop | 4 | -1.2 % +- 0.8 |
+
+Plain dcfr runs 0.1 to 0.2 % more instructions. A first version, with the other rules' branches inside the walk's own functions, cost it about 1 %; they are functions of their own (`river.rs`). One build varies by 5 % with where its memory lies, so single pairs of runs do not show such a
+difference.
