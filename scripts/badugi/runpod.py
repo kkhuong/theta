@@ -24,13 +24,16 @@ import urllib.error
 import urllib.request
 
 V2 = "https://api.runpod.io/v2"
+GRAPHQL = "https://api.runpod.io/graphql"
 DISK_GB = 90
+# Machines that did 4 passes a second where others do 100 to 200 (2027-01-02, twice; why is not known).
+SLOW = ("9575F",)
 
 
 def request(method, path, body=None, **headers):
     data = None if body is None else json.dumps(body).encode()
     head = {"Authorization": "Bearer " + os.environ["RUNPOD_API_KEY"], "Content-Type": "application/json", "User-Agent": "curl/8.5", **headers}
-    return urllib.request.Request(V2 + path, method=method, data=data, headers=head)
+    return urllib.request.Request(path if path.startswith("https:") else V2 + path, method=method, data=data, headers=head)
 
 
 def call(method, path, body=None):
@@ -42,7 +45,19 @@ def call(method, path, body=None):
         raise SystemExit(f"Runpod answered {e.code}: {e.read().decode()[:400]}")
 
 
-def launch(name, script, hours, spare_minutes, hardware, env):
+def processor(pod):
+    """What the machine of `pod` is, once it is known."""
+    query = {"query": f'{{pod(input:{{podId:"{pod}"}}){{machine{{cpuType{{id}}}}}}}}'}
+    for _ in range(20):
+        pod_is = call("POST", GRAPHQL, query)["data"]["pod"] or {}
+        kind = ((pod_is.get("machine") or {}).get("cpuType") or {}).get("id")
+        if kind:
+            return kind
+        time.sleep(3)
+    return "unknown"
+
+
+def launch(name, script, hours, spare_minutes, hardware, env, tries=4):
     """Starts `script` of this folder on a machine that stops `spare_minutes` after `hours` at the latest."""
     job = base64.b64encode((pathlib.Path(__file__).parent / script).read_bytes()).decode()
     minutes = int(hours * 60) + spare_minutes
@@ -52,7 +67,14 @@ def launch(name, script, hours, spare_minutes, hardware, env):
         "cmd": [f'timeout --kill-after=60 {minutes * 60} bash -c "echo {job} | base64 -d > /root/job.sh; bash /root/job.sh"'],
         "ports": [], "env": {"HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN_BADUGI }}", "HOURS": str(hours), **env},
         "restarts": {"policy": "NEVER", "terminateOnExit": True}, "stopAt": stop, **hardware})
-    print(pod["id"], "stops by", stop)
+    kind = processor(pod["id"]) if "cpu" in hardware else ""
+    if any(x in kind for x in SLOW):
+        call("DELETE", f"/pods/{pod['id']}")
+        if tries < 2:
+            raise SystemExit(f"only slow machines are to be had ({kind})")
+        time.sleep(20)
+        return launch(name, script, hours, spare_minutes, hardware, env, tries - 1)
+    print(pod["id"], "stops by", stop, kind)
 
 
 def train(a):
