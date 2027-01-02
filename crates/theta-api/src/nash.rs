@@ -574,6 +574,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
+    value["pot_swings"] = json!(detail.pot_swings_at_the_start(&solver.valuation.model, &solver.setup)?);
     theta_runtime::control::mark_stopped(&mut value, cancelled);
     if let Some(run) = run_block(solver) {
         value["run"] = run;

@@ -233,6 +233,13 @@ impl Detail {
         Ok(())
     }
 
+    /// What the pot before the first action is worth to each player, in the unit the EVs are shown in: what a solve's accuracy is a share of.
+    pub fn pot_swings_at_the_start(&self, model: &EquityModel, setup: &HandSetup) -> Result<Vec<Option<f64>>, theta_runtime::error::Error> {
+        let table = BettingState::new(setup);
+        let players: Vec<(usize, &BettingState)> = (0..setup.players()).map(|player| (player, &table)).collect();
+        Ok(Pots::of(model, setup)?.swings(setup, &players).into_iter().map(|swing| swing.map(|swing| self.shown(swing))).collect())
+    }
+
     /// Converts engine values in place.
     pub fn convert(&self, values: &mut [f64]) {
         values.iter_mut().for_each(|v| *v = self.shown(*v));

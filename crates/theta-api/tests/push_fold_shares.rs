@@ -272,3 +272,39 @@ fn shares_over_one_are_refused_by_both_engines() {
         assert!(refused.contains("adding up to 1"), "{engine}: {refused}");
     }
 }
+
+/// How exact a solve is goes by what the pot before the first action is worth to each player. It went by the pot's share of the chips: 3.6 times too
+/// good on this table.
+#[test]
+fn the_accuracy_is_a_share_of_what_the_pot_is_worth() {
+    let solved = |payouts: Value, more: Value| {
+        let mut args = json!({"stacks": [20, 10, 15], "ante": 1, "ante_type": "bb_blind_first", "equity": {"model": "icm", "payouts": payouts}, "iterations": 20, "mode": "default"});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        nash(args).unwrap()
+    };
+    let ladder = solved(json!([50, 30, 20]), json!({}));
+    // The blinds and the ante are posted; who wins them has them, and the others what they have left.
+    let by_hand = |payouts: &[f64], player: usize| {
+        let has = |winner: usize| {
+            let mut stacks = [20.0, 9.5, 13.0];
+            stacks[winner] += 2.5;
+            icm_by_hand(&stacks, payouts)[player]
+        };
+        has(player) - (0..3).filter(|&winner| winner != player).map(has).sum::<f64>() / 2.0
+    };
+    let swings = numbers(&ladder["pot_swings"]);
+    assert!((0..3).all(|player| (swings[player] - by_hand(&[50.0, 30.0, 20.0], player)).abs() < 1e-9), "{swings:?}");
+    let shares = numbers(&ladder["exploitability"]).into_iter().zip(&swings).map(|(gain, pot)| gain / pot * 100.0);
+    let said = |answer: &Value| answer["accuracy"]["exploitability_pct"].as_f64().unwrap();
+    assert!((said(&ladder) - shares.fold(0.0, f64::max)).abs() < 1e-9 && said(&ladder) > 0.1, "{}", ladder["accuracy"]);
+    // In another unit it says the same.
+    let percent = solved(json!([50, 30, 20]), json!({"display": "regular_prizes"}));
+    assert!((said(&percent) - said(&ladder)).abs() < 1e-6, "{} and {}", said(&percent), said(&ladder));
+    // Winner takes all: chips are the prize, and the pot is its share of them.
+    let one_prize = solved(json!([100]), json!({}));
+    assert!(numbers(&one_prize["pot_swings"]).into_iter().all(|swing| (swing - 2.5 / 45.0 * 100.0).abs() < 1e-9), "{}", one_prize["pot_swings"]);
+    // Every place pays the same: there is nothing to gain, and no number is infinite.
+    let nothing = solved(json!([10, 10, 10]), json!({}));
+    assert!(numbers(&nothing["pot_swings"]).into_iter().all(|swing| swing > 0.0 && swing < 1e-9), "{}", nothing["pot_swings"]);
+    assert!(said(&nothing).is_finite(), "{}", nothing["accuracy"]);
+}

@@ -411,12 +411,14 @@ impl From<BountyArgs> for Bounty {
 pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 
 /// What the pot is worth to `player` under a tournament's payoffs, before and after the flop: what he has with it won, less what he has on average with it
-/// won by one of the others. `won_by`: of each player who can win it, his place and what everyone then has. None: nobody else can win it.
+/// won by one of the others; at least a trillionth of what he holds (`MIN_POT_WORTH`, as `spots::icm::Payoffs::pot_value`: below it equities have no
+/// digits of the pot), so that a pot worth nothing, where every place pays the same, still divides. `won_by`: of each player who can win it, his place and what everyone then has. None: nobody else can win it.
 pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
     let own = |takes_it: bool| won_by.iter().filter(move |(winner, _)| (*winner == player) == takes_it).map(|(_, equities)| equities[player]);
     let lost: Vec<f64> = own(false).collect();
-    let swing = own(true).next()? - lost.iter().sum::<f64>() / lost.len() as f64;
-    swing.is_finite().then_some(swing)
+    let held = own(true).next()?;
+    let swing = held - lost.iter().sum::<f64>() / lost.len() as f64;
+    swing.is_finite().then(|| swing.max(theta_postflop::realize::MIN_POT_WORTH * held.abs()))
 }
 
 /// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still

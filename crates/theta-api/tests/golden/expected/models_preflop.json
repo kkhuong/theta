@@ -180,6 +180,10 @@
             "reached_text": "2.3%"
           }
         ],
+        "pot_swings": [
+          2.5,
+          2.5
+        ],
         "models": {
           "seats": {
             "SB": {
@@ -551,6 +555,10 @@
             "reached": 0.0972850679,
             "reached_text": "9.7%"
           }
+        ],
+        "pot_swings": [
+          2.5,
+          2.5
         ],
         "models": {
           "seats": {
@@ -952,6 +960,10 @@
               "reached_text": "2.2%"
             }
           ],
+          "pot_swings": [
+            2.5,
+            2.5
+          ],
           "models": {
             "seats": {
               "SB": {
@@ -1277,6 +1289,10 @@
               "reached": 0.0488184007,
               "reached_text": "4.9%"
             }
+          ],
+          "pot_swings": [
+            2.5,
+            2.5
           ],
           "models": {
             "seats": {

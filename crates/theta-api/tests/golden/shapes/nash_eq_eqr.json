@@ -153,6 +153,9 @@
         "visits?": "number"
       }
     },
+    "pot_swings?": {
+      "[]": "number"
+    },
     "seats": {
       "[]": "string"
     },

@@ -1609,6 +1609,7 @@ export interface Answers {
       x_title?: string;
       y_title?: string;
     }>;
+    pot_swings?: Array<number>;
     realization?: {
       cache: null;
       rounds: Array<{
@@ -5931,6 +5932,7 @@ export interface Answers {
         study?: { hook: { action: string; flow: string; path: string; seat: number; seat_name: string; }; how: string; note: string; };
         type: string;
       }>;
+      pot_swings: Array<number>;
       seats: Array<string>;
       start_equity: Array<number>;
     };
