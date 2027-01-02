@@ -1222,7 +1222,7 @@ export interface Arguments {
   hand_categories: { board: string; combos?: boolean; range?: string; };
   postflop_study: { buckets?: Array<number>; curve?: boolean; file?: string; handle?: string; line: string; nut_equity?: number; };
   postflop_quiz: { action?: unknown; file?: string; hand?: string; handle?: string; line: string; seed?: number; };
-  quiz_grade: { action: number; evs: Array<number | null>; fixed?: boolean; pot_value?: number | null; strategy: Array<number | null>; };
+  quiz_grade: { action: number; evs: Array<number | null>; fixed?: boolean; pot_swing?: number | null; strategy: Array<number | null>; };
   postflop_report: {
     cache?: boolean;
     device?: "auto" | "cpu" | "gpu" | "both";

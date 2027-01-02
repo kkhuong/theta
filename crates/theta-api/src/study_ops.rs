@@ -32,9 +32,9 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "quiz_grade",
-            description: "The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there: best (the top \
-                          EV played 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, and it costs less than 1% of \
-                          the pot), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.",
+            description: "The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: \
+                          best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, \
+                          under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.",
             input_schema: theta_study::quiz::grade_schema(),
         },
         Operation {

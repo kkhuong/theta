@@ -45,6 +45,19 @@ export default async function (t) {
     click(/^Lock/, dlg.querySelector('footer') || dlg);
     check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 120000), text('.pane-r').slice(0, 120));
   }
+  // What the server refuses is said, and is not listed as set.
+  {
+    const listed = () => $$('.pane-r ul li').filter((row) => /Frequency lock set/.test(row.textContent)).length;
+    const before = listed();
+    click('Frequency lock…');
+    await sleep(300);
+    const inputs = [...(dialog()?.querySelectorAll('input.num-in') || [])];
+    for (const field of inputs) t.input(field, '60');
+    click(/^Lock$/, dialog()?.querySelector('footer'));
+    const said = await until(() => $$('.toast, [role=alert], [role=status]').some((x) => /between 0|0% and 100%|adding up|frequency/i.test(x.textContent) && !/lock set/.test(x.textContent)), 60000);
+    check('a refused lock is said', said && inputs.length === 2, $$('.toast').map((x) => x.textContent).join(' | '));
+    check('and not listed as set', listed() === before, `${before} before, ${listed()} after`);
+  }
   key('Backspace', {}, document.body);
   await sleep(1200);
   key('Home', {}, document.body);

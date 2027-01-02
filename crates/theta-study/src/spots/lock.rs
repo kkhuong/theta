@@ -693,6 +693,11 @@ pub(super) fn keep_from_folding(spot: &mut Spot, path: &str, player: usize, labe
 /// tried and is never exactly 0, and in what proportions they tried it says nothing of the hand.
 const HARDLY: f64 = 1e-3;
 
+/// What is said of the hands whose rest [`share_rest`] could not give out by EV.
+pub(crate) fn rest_without_ev(hands: usize) -> String {
+    format!("{hands} hand(s) never took another action and none of the others has an EV here: they share the rest equally")
+}
+
 /// Hand `i` takes each action that is `set` as often as it says, and the others the rest: as they shared it in the solve; a hand that hardly took any
 /// of them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
 /// equal shares: true then, for the answer to say.
@@ -912,7 +917,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         text.push_str(&format!("\n{} more runout(s) have no hand of the player to act: nothing to nodelock there", left_out.len()));
     }
     if blind > 0 {
-        text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
+        text.push_str(&format!("\n{}", rest_without_ev(blind)));
     }
     let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.kept.locked,
                          "frozen": frozen, "held": spot.kept.held, "edits": spot.nodelocks.edits.len(),

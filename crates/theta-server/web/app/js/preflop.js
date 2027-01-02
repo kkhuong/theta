@@ -597,7 +597,7 @@ export function preflopPage() {
       return { w, s, aev, ev, aevBest, eq, eqr, unsolved: !!missing?.[k] };
     });
     const fixed = !!nodelockText(node) || !!spot?.args?.models?.seats?.[seats[node.player]]; // (the mix is typed in: the quiz grades by EV)
-    quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, pot: node.table?.pot_value ?? null, dealt: dealtAt(spot, htree, node, last.nodes) };
+    quizData = needsBoard(d) && !bdata ? null : { cells, deco, fixed, who: seats[node.player], unit, pot: node.table?.pot_swing ?? null, dealt: dealtAt(spot, htree, node, last.nodes) };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     const sel = () => (isolated.length === 1 ? isolated[0] : null);
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
@@ -933,7 +933,8 @@ export function preflopPage() {
     const before = replies(p);
     const its = iterations ?? (mc() ? Number(store.get('preflop.mcResample', SOLVER.deals)) : SOLVER.iterations);
     try {
-      await argumentsOf(form.places, () => solver.applySteps(steps, { iterations: its }));
+      const said = await argumentsOf(form.places, () => solver.applySteps(steps, { iterations: its }));
+      for (const { message } of said) toast(`${message[0].toUpperCase()}${message.slice(1)}.`);
     } catch (e) {
       toast(e, 'error');
       lockBefore = null;

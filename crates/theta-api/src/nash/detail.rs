@@ -12,8 +12,10 @@
 //!   targets, frequencies and edges of a frequency lock (`ActionTreeLabelProvider`).
 
 use super::*;
+use theta_preflop::betting::BettingState;
 use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
 use theta_preflop::mc::{Decision, McSolver};
+use theta_study::pot::Pots;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -48,8 +50,9 @@ pub(crate) fn detail_schema() -> Value {
             EQ only against one or two opponents; not for hands opened in the viewer. \
             table: the state of the hand by the engine's own betting, at the decision (\"table\") and after each action (the action's \"table\", \
             before the next street is dealt; and \"all_in\": it puts in the whole stack, or all that anybody left can call): {stacks (behind), bets (put in \
-            on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), at the decision pot_value (what the pot is worth in the unit of the EVs; under a \
-            tournament model its share of the table's chips, of the players' equities before the hand), bet (the largest), \
+            on this street, a folded player's too, antes not), folded, all_in (by seat), pot (everything in the middle), at the decision pot_swing (what the pot is worth to the player to act, \
+            in the unit of the EVs: under a tournament model his equity with it won, less the average with it won by another player who is in; under fgs and \
+            continuation by ICM), bet (the largest), \
             then (decision, street: the betting goes on on the next one, showdown, win: one player is left), to_call (0: he may check; \
             null where nobody acts), still_to_act (the seats after him if nobody raises), raise (null where he cannot; else {least, all_in}: the least total he can raise to, and \
             his all-in, the whole stack or as much as anybody left can call)}, in the hand's chips, seats in the order \
@@ -144,8 +147,8 @@ pub(crate) struct Detail {
     pub unit: Option<Unit>,
     /// Under a payout ladder: what chip-scaled tournament equity is made of.
     cste: Option<Cste>,
-    /// The players' equities before the hand together, where they are not chips.
-    start_equity: Option<f64>,
+    /// With `table`: how the pots are valued.
+    pots: Option<Pots>,
     /// Chip EV: how many of the hand's chips one of the caller's is ([`theta_preflop::grain`]); 1 under every other model.
     grain: theta_preflop::grain::Grain,
 }
@@ -160,7 +163,7 @@ impl Detail {
             table: list.contains(&DetailArg::Table),
             unit: None,
             cste: None,
-            start_equity: None,
+            pots: None,
             grain: Default::default(),
         }
     }
@@ -197,8 +200,9 @@ impl Detail {
     pub fn set_unit(&mut self, display: Option<&str>, model: &EquityModel, setup: &HandSetup, start: &[f64]) -> Result<(), String> {
         if matches!(model, EquityModel::ChipEv { .. }) {
             self.grain = setup.grain;
-        } else {
-            self.start_equity = Some(start.iter().sum());
+        }
+        if self.table {
+            self.pots = Some(Pots::of(model, setup)?);
         }
         self.cste = Cste::of(model, setup)?;
         let Some(display) = display else { return Ok(()) };
@@ -234,19 +238,10 @@ impl Detail {
         values.iter_mut().for_each(|v| *v = self.shown(*v));
     }
 
-    /// What a pot (in units) is worth in the unit the EVs are shown in.
-    fn pot_value(&self, setup: &HandSetup, pot: i64) -> Option<f64> {
-        let worth = match self.start_equity {
-            None => Some(theta_preflop::grain::Grain::ONE.chips(pot)),
-            Some(start) => theta_study::equity::worth_of_the_pot(pot as f64, setup.stacks.iter().sum::<i64>() as f64, start),
-        };
-        worth.map(|worth| self.shown(worth))
-    }
-
     /// `unit` and `stack_info` of the result, and the table at its decisions.
     pub fn describe(&self, setup: &HandSetup, value: &mut Value) {
-        if self.table {
-            add_tables(setup, value, |pot| self.pot_value(setup, pot));
+        if let Some(pots) = &self.pots {
+            add_tables(setup, value, |decisions| pots.swings(setup, decisions).into_iter().map(|swing| swing.map(|swing| self.shown(swing))).collect());
         }
         if let Some(cste) = &self.cste {
             value["icm_units"] = json!({
@@ -289,7 +284,9 @@ impl Cste {
 }
 
 /// The state of the hand at every decision of a result and after each of its actions ([`theta_preflop::table`]).
-fn add_tables(setup: &HandSetup, value: &mut Value, pot_value: impl Fn(i64) -> Option<f64>) {
+/// `swings`: what the pots of decisions are worth to who acts there (`pot_swing`).
+fn add_tables(setup: &HandSetup, value: &mut Value, swings: impl Fn(&[(usize, &BettingState)]) -> Vec<Option<f64>>) {
+    let mut lines = vec![];
     let mut order: Vec<usize> = (0..setup.players()).collect();
     order.sort_by_key(|&seat| setup.postflop_place(seat));
     value["order_after_flop"] = json!(order);
@@ -299,9 +296,6 @@ fn add_tables(setup: &HandSetup, value: &mut Value, pot_value: impl Fn(i64) -> O
         let at = Line::new(setup).follow(&path).ok().map(|l| if l.at.actor.is_none() && l.then() == Then::Street { l.next_street() } else { l });
         let at = at.filter(|l| l.at.actor.map(|a| a as u64) == node["player"].as_u64());
         node["table"] = json!(at.as_ref().map(Line::table));
-        if let Some(at) = &at {
-            node["table"]["pot_value"] = json!(pot_value(at.at.state.pot()));
-        }
         for action in node["actions"].as_array_mut().into_iter().flatten() {
             let after = at.clone().and_then(|l| l.follow(action["action"].as_str()?).ok());
             // The action itself is the first of its label: a check that follows by force comes after it.
@@ -309,6 +303,12 @@ fn add_tables(setup: &HandSetup, value: &mut Value, pot_value: impl Fn(i64) -> O
             action["all_in"] = json!(done.map(|a| a.all_in));
             action["table"] = json!(after.as_ref().map(Line::table));
         }
+        lines.extend(at.map(|at| (node, at)));
+    }
+    let decisions: Vec<(usize, &BettingState)> = lines.iter().filter_map(|(_, at)| Some((at.at.actor?, &at.at.state))).collect();
+    let swings = swings(&decisions);
+    for ((node, _), swing) in lines.iter_mut().zip(swings) {
+        node["table"]["pot_swing"] = json!(swing);
     }
 }
 

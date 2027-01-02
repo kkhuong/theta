@@ -65,7 +65,7 @@ mod cfr_locks;
 pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
-pub(crate) use lock::share_rest;
+pub(crate) use lock::{rest_without_ev, share_rest};
 mod painted_lock;
 mod why_classes;
 mod notes;
@@ -2110,7 +2110,7 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
     let mut node = action::Node {
         json: Value::Null, path: path.into(), line: labels, kind: kind.clone(), actions: vec![], hands: vec![],
         combos: views.each_ref().map(|v| v.combos), dealt: views.each_ref().map(|v| v.rows.dealt.iter().filter(|x| x.is_finite()).sum()),
-        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
+        values: views.each_mut().map(|v| std::mem::take(&mut v.values)), rows: views.each_mut().map(|v| std::mem::take(&mut v.rows)), behind: [0.0; 2], to_call: 0.0, pot_value: 0.0, pot_swing: None, eqr_pot: at.map_or([f64::NAN; 2], |x| x.0),
         locked: false, ev_units: if spot.general { "payout" } else { "chips" }, cards: 0, text: String::new(),
     };
     // ICM EV units ($EV against folding now, CSTE, CSTE % of pot, TEQ) under a payout model built here.
@@ -2223,6 +2223,11 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
             // The pot in the unit of the EVs: prize money under a payout model (the root's value per chip).
             node.pot_value = if spot.general { (pot + invested[0] + invested[1]) * spot.scale / spot.pot } else { pot + invested[0] + invested[1] };
             out["pot_value"] = json!(node.pot_value);
+            if let Some(payoffs) = &spot.payoffs {
+                let behind = [0, 1].map(|who| payoffs.start()[who] - invested[who]);
+                node.pot_swing = payoffs.pot_swing(p, behind, pot + invested[0] + invested[1])?;
+                out["pot_swing"] = json!(node.pot_swing);
+            }
             out["invested"] = json!({"oop": invested[0], "ip": invested[1]});
             node.to_call = invested[0].max(invested[1]) - invested[p];
             out["to_call"] = json!(node.to_call);

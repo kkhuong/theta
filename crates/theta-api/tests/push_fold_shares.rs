@@ -98,7 +98,7 @@ fn a_verdict_is_the_same_in_every_unit() {
                 let of = |k: usize| (rows[k].0[class], rows[k].1[class]);
                 let graded = theta_api::call(
                     "quiz_grade",
-                    &json!({"strategy": [of(0).0, of(1).0], "evs": [of(0).1, of(1).1], "action": action, "pot_value": node["table"]["pot_value"]}),
+                    &json!({"strategy": [of(0).0, of(1).0], "evs": [of(0).1, of(1).1], "action": action, "pot_swing": node["table"]["pot_swing"]}),
                 );
                 let graded = graded.unwrap().json;
                 (graded["verdict"].as_str().unwrap().to_string(), graded["ev_loss_pct_pot"].as_f64().unwrap())
@@ -115,8 +115,160 @@ fn a_verdict_is_the_same_in_every_unit() {
             assert!(*verdict == same || (loss - 1.0).abs() < 1e-6, "{verdict} and {same} at {loss} %");
         }
     }
-    // 1.5 big blinds of 30, of $100,000.
-    assert!((answers[0]["nodes"][0]["table"]["pot_value"].as_f64().unwrap() - 5000.0).abs() < 1e-6);
     let chips = nash(json!({})).unwrap();
-    assert_eq!(chips["nodes"][0]["table"]["pot_value"], 1.5);
+    assert_eq!(chips["nodes"][0]["table"]["pot_swing"], 1.5);
+}
+
+/// ICM written out: who comes first by his share of the chips, and so on for the places after it.
+fn icm_by_hand(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+    let Some((first, later)) = payouts.split_first() else {
+        return vec![0.0; stacks.len()];
+    };
+    let all: f64 = stacks.iter().sum();
+    let mut equity = vec![0.0; stacks.len()];
+    for winner in (0..stacks.len()).filter(|&seat| stacks[seat] > 0.0) {
+        let chance = stacks[winner] / all;
+        let mut others = stacks.to_vec();
+        others[winner] = 0.0;
+        equity[winner] += chance * first;
+        if others.iter().any(|&stack| stack > 0.0) {
+            let after = icm_by_hand(&others, later);
+            equity.iter_mut().zip(after).for_each(|(equity, after)| *equity += chance * after);
+        }
+    }
+    equity
+}
+
+/// The quiz held a loss against the pot's share of the chips, of all the equities: up to 4.3 times what the pot is worth there by ICM, and a fold that
+/// loses 4 % of it was close.
+#[test]
+fn the_pot_is_worth_what_icm_says() {
+    // The first decision of BTN, SB and BB: the blinds are posted.
+    let behind = [40.0, 9.5, 4.0];
+    let by_hand = |payouts: &[f64]| {
+        let has = |winner: usize| {
+            let mut stacks = behind;
+            stacks[winner] += 1.5;
+            icm_by_hand(&stacks, payouts)[0]
+        };
+        has(0) - (has(1) + has(2)) / 2.0
+    };
+    let first = |payouts: Value| nash(json!({"stacks": [40, 10, 5], "equity": {"model": "icm", "payouts": payouts}})).unwrap()["nodes"][0].clone();
+    let swing = |node: &Value| node["table"]["pot_swing"].as_f64().unwrap();
+    let ladder = first(json!([50, 30, 20]));
+    assert!((swing(&ladder) - by_hand(&[50.0, 30.0, 20.0])).abs() < 1e-9, "{} and {}", swing(&ladder), by_hand(&[50.0, 30.0, 20.0]));
+    // Of the chips the pot is 1.5 / 55 of 100: several times as much.
+    assert!(swing(&ladder) * 3.0 < 150.0 / 55.0, "{}", swing(&ladder));
+    let verdict = |node: &Value, part_of_the_pot: f64| {
+        let asked = json!({"strategy": [0, 1], "evs": [0, part_of_the_pot * swing(node)], "action": 0, "pot_swing": swing(node)});
+        theta_api::call("quiz_grade", &asked).unwrap().json["verdict"].clone()
+    };
+    assert_eq!([0.009, 0.011, 0.04].map(|part| verdict(&ladder, part)), ["close", "mistake", "mistake"]);
+    // Winner takes all: chips are the prize, and the pot is worth its share of them.
+    let one_prize = first(json!([100]));
+    assert!((swing(&one_prize) - 150.0 / 55.0).abs() < 1e-9, "{}", swing(&one_prize));
+}
+
+/// Three-handed with a call and a raise: the SB's decision after the button's fold.
+fn three_actions(more: Value) -> Value {
+    let mut args = json!({"stacks": [20, 20, 20], "tree": {"type": "general", "sizes_open_bu": "2bb", "sizes_open_sb": "2.5bb"}, "iterations": 400});
+    args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    nash(args).unwrap()
+}
+
+fn at<'a>(answer: &'a Value, path: &str) -> &'a Value {
+    answer["nodes"].as_array().unwrap().iter().find(|node| node["path"] == path).unwrap()
+}
+
+#[test]
+fn of_three_actions_the_range_gives_up_least_and_the_free_ones_share_the_rest() {
+    let solved = three_actions(json!({}));
+    let worth: Vec<Vec<f64>> = (0..3).map(|action| numbers(&at(&solved, "[F]")["actions"][action]["ev"])).collect();
+    let before: Vec<Vec<f64>> = (0..3).map(|action| numbers(&at(&solved, "[F]")["actions"][action]["strategy"])).collect();
+    let locked = |targets: [f64; 3]| {
+        let answer = three_actions(json!({"steps": [{"frequency_lock": {"node": "F", "targets": targets}}]}));
+        let node = at(&answer, "[F]").clone();
+        for (action, target) in targets.into_iter().enumerate().filter(|(_, target)| *target >= 0.0) {
+            assert!((share(&node, action) - target).abs() < 1e-9, "{targets:?}: {}", share(&node, action));
+            assert_eq!(node["actions"][action]["locked"], true);
+        }
+        (0..3).map(|action| numbers(&node["actions"][action]["strategy"])).collect::<Vec<_>>()
+    };
+    // The fold alone: the hands that lose least against the best of the others; call and raise share what is left as they did.
+    let fold = locked([0.5, -1.0, -1.0]);
+    let gain = |class: usize| worth[0][class] - worth[1][class].max(worth[2][class]);
+    let of = |does: &dyn Fn(usize) -> bool| (0..NUM_CLASSES).filter(|&class| does(class)).map(gain).collect::<Vec<_>>();
+    let (folds, goes_on) = (of(&|class| fold[0][class] > 0.0), of(&|class| fold[0][class] < 1.0));
+    assert!(folds.iter().copied().fold(f64::INFINITY, f64::min) >= goes_on.iter().copied().fold(f64::NEG_INFINITY, f64::max) - 1e-9);
+    for class in (0..NUM_CLASSES).filter(|&class| fold[0][class] < 1.0 && before[1][class] + before[2][class] > 0.01) {
+        let part = |rows: &[Vec<f64>]| rows[1][class] / (rows[1][class] + rows[2][class]);
+        assert!((part(&fold) - part(&before)).abs() < 1e-9, "class {class}: {} and {}", part(&fold), part(&before));
+    }
+    // Two at once: no two hands could change places and give up less.
+    let two = locked([0.4, -1.0, 0.3]);
+    for (one, other) in (0..3).flat_map(|one| (0..3).map(move |other| (one, other))).filter(|(one, other)| one != other) {
+        for first in (0..NUM_CLASSES).filter(|&class| two[one][class] > 1e-9) {
+            for second in (0..NUM_CLASSES).filter(|&class| two[other][class] > 1e-9) {
+                let (is, would_be) = (worth[one][first] + worth[other][second], worth[other][first] + worth[one][second]);
+                assert!(is >= would_be - 1e-7, "classes {first} and {second}, actions {one} and {other}: {is} and {would_be}");
+            }
+        }
+    }
+}
+
+#[test]
+fn another_nodelock_stays_or_is_said_to_go() {
+    let raise = json!({"lock": {"node": "F", "action": 2, "range": "AA,KK"}});
+    let fold = json!({"frequency_lock": {"node": "F", "targets": [0.5, -1, -1]}});
+    let answer = three_actions(json!({"steps": [raise, fold]}));
+    let node = at(&answer, "[F]");
+    assert!((share(node, 0) - 0.5).abs() < 1e-9);
+    assert_eq!([0, 1, 2].map(|action| node["actions"][action]["locked"].clone()), [true, false, true]);
+    assert_eq!(node["actions"][2]["range"], "KK+");
+    assert!(answer["warnings"].is_null(), "{}", answer["warnings"]);
+    // No room is left: the call is nodelocked too.
+    let call = json!({"lock": {"node": "F", "action": 1, "range": "22+"}});
+    let answer = three_actions(json!({"steps": [raise, call, fold]}));
+    assert_eq!(answer["warnings"][0]["code"], "nodelock_replaced");
+    assert_eq!([0, 1, 2].map(|action| at(&answer, "[F]")["actions"][action]["locked"].clone()), [true, false, false]);
+}
+
+#[test]
+fn a_decision_nobody_gets_to_says_so() {
+    let never = json!({"frequency_lock": {"node": 0, "targets": [1, 0]}});
+    let fold = json!({"frequency_lock": {"node": "R10", "targets": [0.5, -1]}});
+    let answer = nash(json!({"steps": [never, {"iterate": {"iterations": 10}}, fold]})).unwrap();
+    assert_eq!(answer["warnings"][0]["code"], "no_ev_here", "{}", answer["warnings"]);
+    assert!((share(at(&answer, "[R10]"), 0) - 0.5).abs() < 1e-9);
+}
+
+/// A lock that is given with the call picked its hands before the EVs meant anything: the small blind jammed 72o and folded aces.
+#[test]
+fn the_hands_are_chosen_once_the_evs_say_which() {
+    let call = |more: Value| {
+        let mut args = json!({"stacks": [25, 25, 25], "iterations": 400, "frequency_locks": [{"node": "[F]", "targets": [-1, 0.25]}]});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        nash(args)
+    };
+    let jams = |answer: &Value| numbers(&at(answer, "[F]")["actions"][1]["strategy"]);
+    let class = |name: &str| (0..NUM_CLASSES).find(|&class| theta_preflop::hands::class_name(class) == name).unwrap();
+    for given in [json!({}), json!({"lock_after": 400})] {
+        let answer = call(given).unwrap();
+        assert!((share(at(&answer, "[F]"), 1) - 0.25).abs() < 1e-9);
+        assert_eq!(["AA", "AKs", "A9s", "72o", "73o"].map(|name| jams(&answer)[class(name)]), [1.0, 1.0, 1.0, 0.0, 0.0]);
+    }
+    let refused = call(json!({"lock_after": 1})).unwrap_err();
+    assert!(refused.contains("do not say yet which hands to choose"), "{refused}");
+    let step = json!({"frequency_locks": [], "iterations": 1, "steps": [{"frequency_lock": {"node": "[F]", "targets": [-1, 0.25]}}]});
+    assert!(call(step).unwrap_err().contains("do not say yet which hands to choose"));
+}
+
+/// Shares that add up to more than all: refused by both engines. The full tree said it was set, and ended at other numbers.
+#[test]
+fn shares_over_one_are_refused_by_both_engines() {
+    for engine in ["enumerated", "monte_carlo"] {
+        let lock = json!([{"node": 0, "targets": [0.6, 0.6]}]);
+        let refused = nash(json!({"engine": engine, "iterations": 1000, "frequency_locks": lock})).unwrap_err();
+        assert!(refused.contains("adding up to 1"), "{engine}: {refused}");
+    }
 }

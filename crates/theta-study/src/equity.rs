@@ -410,10 +410,13 @@ impl From<BountyArgs> for Bounty {
 /// The largest amount of chips taken ([`theta_preflop::grain`]).
 pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 
-/// What `pot` chips are worth before the flop where chips are not the unit: their share of the table's `chips`, of the players' equities before the
-/// hand. An approximation that says what share of the pot something is.
-pub fn worth_of_the_pot(pot: f64, chips: f64, start_equity: f64) -> Option<f64> {
-    (pot > 0.0 && chips > 0.0 && start_equity > 0.0).then(|| pot / chips * start_equity)
+/// What the pot is worth to `player` under a tournament's payoffs, before and after the flop: what he has with it won, less what he has on average with it
+/// won by one of the others. `won_by`: of each player who can win it, his place and what everyone then has. None: nobody else can win it.
+pub fn pot_swing(player: usize, won_by: &[(usize, Vec<f64>)]) -> Option<f64> {
+    let own = |takes_it: bool| won_by.iter().filter(move |(winner, _)| (*winner == player) == takes_it).map(|(_, equities)| equities[player]);
+    let lost: Vec<f64> = own(false).collect();
+    let swing = own(true).next()? - lost.iter().sum::<f64>() / lost.len() as f64;
+    swing.is_finite().then_some(swing)
 }
 
 /// What chip-scaled tournament equity (CSTE, `theta_preflop::evunits`) is made of: every chip in play, and the prizes left for the players still
