@@ -88,7 +88,7 @@ fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str,
                             out.push(format!("{here}: {x} and {y}"));
                         }
                     }
-                    _ if ["stacks", "big_blind", "small_blind", "ante", "other_stacks", "total_chips", "chips", "amount", "pot"].contains(&k.as_str()) => differences(&numbers(x, places), &numbers(y, 0), places, chips, &here, out),
+                    _ if ["stacks", "big_blind", "small_blind", "ante", "other_stacks", "total_chips", "chips", "chips_in_play", "amount", "pot"].contains(&k.as_str()) => differences(&numbers(x, places), &numbers(y, 0), places, chips, &here, out),
                     _ if chips && VALUES.contains(&k.as_str()) => divided(x, y, over, &here, out),
                     _ => differences(x, y, places, chips, &here, out),
                 }

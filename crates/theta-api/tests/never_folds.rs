@@ -59,6 +59,23 @@ fn a_fit_to_a_fold_rate_never_folds_the_nuts() {
     call("postflop_close", json!({"handle": "nf-1"}));
 }
 
+/// The nuts nodelocked to fold by hand, then a share of the range asked of the same decision: the fit has to look for it by what it will nodelock. (It had a
+/// count of its own, which gave part of that fold to the action asked for: 28.1 % found, 24.4 % nodelocked.)
+#[test]
+fn the_number_a_fit_finds_is_the_number_it_nodelocks() {
+    for action in ["call", "raise"] {
+        solve("nf-6", "Kh7d2c5s9h", WITH_THE_STRAIGHT);
+        call("postflop_lock", json!({"handle": "nf-6", "line": LINE, "strategy": {"86s": [1, 0, 0]}, "partial": true, "accuracy": 0.05, "max_iterations": 1000}));
+        let actions = call("postflop_node", json!({"handle": "nf-6", "line": LINE}))["actions"].clone();
+        let to = actions.as_array().unwrap().iter().find(|a| a["action"] == action).unwrap();
+        let asked = f(&to["frequency"]) + 0.1;
+        let r = call("postflop_lock", json!({"handle": "nf-6", "line": LINE, "frequency": {"action": to["token"], "frequency": asked}, "fit": "exploit", "max_iterations": 4000}));
+        assert!(r["fit"]["met"] == true, "{action}: {}", r["fit"]);
+        assert_eq!(folds("nf-6", "8s6s").0, 0.0, "{action}");
+    }
+    call("postflop_close", json!({"handle": "nf-6"}));
+}
+
 #[test]
 fn a_rate_within_reach_is_reached_without_them() {
     for fit in ["ev", "scale"] {
@@ -127,4 +144,73 @@ fn as_written_or_filled() {
     let named = call("postflop_locks", json!({"handle": "nf-5", "line": LINE}))["unbeaten"].clone();
     assert!(named.as_array().unwrap().iter().any(|h| h == "8s6s") && !named.as_array().unwrap().iter().any(|h| h == "KsKd"), "{named}");
     call("postflop_close", json!({"handle": "nf-5"}));
+}
+
+/// How often `hand` takes each action at the decision: fold, call, raise.
+fn plays(handle: &str, hand: &str) -> [f64; 3] {
+    let n = call("postflop_node", json!({"handle": handle, "line": LINE, "hands": true}));
+    let x = n["hands"].as_array().unwrap().iter().find(|x| x["hand"] == hand).unwrap_or_else(|| panic!("{hand} is not there"));
+    ["fold", "call", "raise"].map(|action| {
+        let at = n["actions"].as_array().unwrap().iter().position(|a| a["action"] == action);
+        at.map_or(0.0, |k| f(&x["strategy"][k]))
+    })
+}
+
+fn paint(handle: &str, action: &str, hands: Value) -> Value {
+    call("postflop_lock", json!({"handle": handle, "line": LINE, "painted": {"action": action, "hands": hands}, "max_iterations": 0}))
+}
+
+/// Hands that always call, painted to call half the time: the other half is the best other action's, never spread over all of them, and the
+/// nuts do not fold it.
+#[test]
+fn what_painting_leaves_of_a_hand_goes_to_its_best_other_action() {
+    solve("nf-paint", "Kh7d2c5s9h", WITH_THE_STRAIGHT);
+    call("postflop_lock", json!({"handle": "nf-paint", "line": LINE, "strategy": {"86s": [0, 1, 0], "QJ": [0, 1, 0]}, "max_iterations": 0}));
+    let before = plays("nf-paint", "KsKd");
+    let r = paint("nf-paint", "call", json!({"86s": 0.5, "QJ": 0.25, "QsJs": 0.5}));
+    assert!(r.get("fit").is_none(), "{}", r["fit"]);
+    assert_eq!(plays("nf-paint", "8s6s"), [0.0, 0.5, 0.5]);
+    // Queen high has nothing to raise an all-in for: it folds the rest. One hand's own number goes before its class's.
+    assert_eq!(plays("nf-paint", "QdJd"), [0.75, 0.25, 0.0]);
+    assert_eq!(plays("nf-paint", "QsJs"), [0.5, 0.5, 0.0]);
+    assert_eq!(plays("nf-paint", "KsKd"), before);
+    // Painted to fold, they fold.
+    paint("nf-paint", "fold", json!({"8s6s": 0.5}));
+    assert_eq!(plays("nf-paint", "8s6s")[0], 0.5);
+    call("postflop_close", json!({"handle": "nf-paint"}));
+}
+
+/// Fold or call alone: what the nuts are not painted to call they cannot fold, and the answer says that the call came out higher.
+#[test]
+fn painting_says_what_the_nuts_did_not_follow() {
+    solve_with("nf-paint-2", "Kh7d2c5s9h", WITH_THE_STRAIGHT, "");
+    let r = paint("nf-paint-2", "call", json!({"all": 0.25}));
+    assert_eq!(plays("nf-paint-2", "8s6s"), [0.0, 1.0, 0.0]);
+    assert_eq!(plays("nf-paint-2", "KsKd"), [0.75, 0.25, 0.0]);
+    assert!(r["fit"]["met"] == false && (f(&r["fit"]["asked"]) - 0.25).abs() < 1e-6, "{}", r["fit"]);
+    assert!(r["warnings"][0].as_str().unwrap().contains("never folds"), "{}", r["warnings"]);
+    for refused in [json!({"KhKd": 1}), json!({"KK": 1.5}), json!({"KQx": 1})] {
+        assert!(theta_api::call("postflop_lock", &json!({"handle": "nf-paint-2", "line": LINE, "painted": {"action": "call", "hands": refused}})).is_err());
+    }
+    call("postflop_close", json!({"handle": "nf-paint-2"}));
+}
+
+/// A hand that holds a card dealt on the way to the decision is refused, not painted for nothing; painted on every runout, it is left out where the
+/// card blocks it.
+#[test]
+fn a_hand_with_a_card_of_the_turn_cannot_be_painted_there() {
+    call("postflop_solve", json!({
+        "board": "Kh7d2c", "pot": 10, "ante": 0, "stack": 10, "handle": "nf-paint-3", "oop_range": "44,KQs", "ip_range": "44,AKs", "threads": 2, "accuracy": 5, "max_iterations": 10,
+        "bets": {"flop": {"bet": "", "raise": ""}, "turn": {"bet": "50", "raise": ""}, "river": {"bet": "", "raise": ""}}}));
+    let paint = |hand: &str, every_runout: bool| {
+        let painted = json!({"action": "check", "hands": {hand: 0.5}});
+        let lock = json!({"handle": "nf-paint-3", "line": "check, check, 4h", "painted": painted, "all_runouts": every_runout, "max_iterations": 0});
+        theta_api::call("postflop_lock", &lock).map(|_| ())
+    };
+    let refused = paint("4h4c", false).unwrap_err();
+    assert!(refused.contains("4h4c shares a card with the board"), "{refused}");
+    paint("4s4c", false).unwrap();
+    paint("4h4c", true).unwrap();
+    assert!(paint("KhQh", true).unwrap_err().contains("KhQh shares a card"), "the spot's own board");
+    call("postflop_close", json!({"handle": "nf-paint-3"}));
 }

@@ -153,11 +153,12 @@ impl CfrVariant {
         self.step(2).clip
     }
 
-    /// Discounts of 1-based iteration `t`.
-    pub(crate) fn step(self, t: u32) -> Step {
+    /// The rule's numbers for 1-based iteration `t`: the one table, for every solver, on the CPU and on a GPU.
+    pub fn step(self, t: u32) -> Step {
+        let gamma = |g: u8| averages_factor(t, g);
         let t = t as f64;
         let prev = t - 1.0;
-        // x^1.5 as x * sqrt(x): IEEE-exact everywhere (no libm pow), as `Game::iterate`.
+        // x^1.5 as x * sqrt(x): IEEE-exact everywhere (no libm pow), `jmath` for the others.
         let alpha = |a: f64| -> f32 {
             if prev <= 0.0 {
                 return 0.0;
@@ -166,9 +167,6 @@ impl CfrVariant {
             let p = if a == 1.5 { prev * prev.sqrt() } else if a == 1.0 { prev } else { theta_runtime::jmath::pow(prev, a) };
             (p / (p + 1.0)) as f32
         };
-        // ((t-1)/t)^g by repeated products (g = 2 is `r * r`, as `Game::iterate`).
-        let pow = |r: f64, g: i32| -> f32 { (0..g).fold(1.0f64, |x, _| x * r) as f32 };
-        let gamma = |g: i32| -> f32 { pow(prev / t, g) };
         let dcfr_neg = if prev > 0.0 { 0.5 } else { 0.0 };
         let base = Step { pos: 1.0, neg: 0.0, strat: 1.0, clip: false, predictive: false, hat: 1.0, pred: 1.0, inst: 1.0, adaptive: None };
         match self {
@@ -180,7 +178,7 @@ impl CfrVariant {
                 let it = t as u32 - 1;
                 let p4 = if it == 0 { 0 } else { 1u32 << ((it.leading_zeros() ^ 31) & !1) };
                 let tg = (it - p4) as f64;
-                Step { pos: alpha(1.5), neg: dcfr_neg, strat: pow(tg / (tg + 1.0), 3), ..base }
+                Step { pos: alpha(1.5), neg: dcfr_neg, strat: power(tg / (tg + 1.0), 3), ..base }
             }
             CfrVariant::Linear => {
                 let l = alpha(1.0);
@@ -221,7 +219,7 @@ impl CfrVariant {
 /// with `clip`), `S <- S * strat + reach * sigma`; `predictive` regret-matches
 /// `R * hat + m * pred` (`pred = 1 / (1 + alpha_I)` when `adaptive = Some(alpha_max)`).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Step {
+pub struct Step {
     pub pos: f32,
     pub neg: f32,
     pub strat: f32,
@@ -235,6 +233,24 @@ pub(crate) struct Step {
     pub inst: f32,
     /// Adaptive prediction step (APCFR+): `Some(alpha_max)`.
     pub adaptive: Option<f32>,
+}
+
+impl Step {
+    /// From iteration `from` on (`Kernel::hold_from`, `multiway::Game::hold_from`) positive regrets are not discounted any more.
+    pub(crate) fn held(self, from: Option<u32>, t: u32) -> Step {
+        if from.is_some_and(|from| t >= from) { Step { pos: self.pos.max(1.0), hat: self.hat.max(1.0), ..self } } else { self }
+    }
+}
+
+/// `r^g` by repeated products: no libm `pow`, whose last bit differs by OS.
+fn power(r: f64, g: u8) -> f32 {
+    (0..g).fold(1.0f64, |x, _| x * r) as f32
+}
+
+/// The factor on the strategy sums at iteration `t` (1-based) for averages that weigh iteration t by `t^g`: `((t - 1) / t)^g`. The GPU kernels take it as a
+/// number, so any `g` runs in the same shader.
+pub(crate) fn averages_factor(t: u32, g: u8) -> f32 {
+    power((t as f64 - 1.0) / t as f64, g)
 }
 
 /// Regret-based pruning (`KernelOptions::prune`).
@@ -356,6 +372,24 @@ mod tests {
                 let s = v.step(t);
                 assert_eq!(format!("{:?}", Step { strat: d.strat, ..s }), format!("{d:?}"));
                 assert!((s.strat as f64 - ((t - 1) as f64 / t as f64).powi(g)).abs() < 1e-7);
+            }
+        }
+    }
+
+    /// DCFR's numbers written out, as both CPU walks of two players, its three GPU kernels and theta-play's matrix game each had them until 2027-01-02: the
+    /// table gives these bits, with the averages' weight and as a last iterate.
+    #[test]
+    fn dcfr_is_the_one_every_two_player_solver_wrote_out() {
+        for t in (1..=3000).chain([10_000, 1_000_000]) {
+            let (n, prev) = (t as f64, t as f64 - 1.0);
+            let pos = if prev > 0.0 { let p = prev * prev.sqrt(); (p / (p + 1.0)) as f32 } else { 0.0 };
+            let neg = if prev > 0.0 { 0.5 } else { 0.0 };
+            let bits = |x: [f32; 3]| x.map(f32::to_bits);
+            let (dcfr, plus) = (CfrVariant::Dcfr.step(t), CfrVariant::DcfrPlus.step(t));
+            assert_eq!(bits([dcfr.pos, dcfr.neg, dcfr.strat]), bits([pos, neg, ((prev / n) * (prev / n)) as f32]), "{t}");
+            assert_eq!((plus.pos.to_bits(), plus.neg, plus.clip), (pos.to_bits(), 0.0, true), "{t}");
+            for g in 2..=4u8 {
+                assert_eq!(averages_factor(t, g).to_bits(), ((0..g).fold(1.0, |x, _| x * (prev / n)) as f32).to_bits(), "{t}");
             }
         }
     }

@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use rayon::prelude::*;
 
 use super::super::averaging::DEFAULT;
-use super::super::{Discount, Game, Rake, Tables};
+use super::super::{Game, Rake, Tables};
 use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, Step};
 use crate::tree::Node;
@@ -54,10 +54,7 @@ impl Game {
         }
         self.iteration += 1;
         let t = self.iteration;
-        let mut step = opts.variant.step(t);
-        if hold.is_some_and(|h| t >= h) {
-            (step.pos, step.hat) = (step.pos.max(1.0), step.hat.max(1.0));
-        }
+        let step = opts.variant.step(t).held(hold, t);
         // Pruning is for the regret-matching variants only (the scale-invariant ones play a
         // shifted strategy).
         let prune = opts.prune.filter(|p| opts.variant.si().is_none() && t >= p.warmup && (p.revisit == 0 || t % p.revisit != 0));
@@ -318,12 +315,6 @@ impl Game {
     pub fn kernel_extra_bytes(&self) -> usize {
         self.kernel.extra_bytes()
     }
-}
-
-/// `Discount` of `fast::walk` for a non-clipping, non-predictive step (used by tests).
-#[allow(dead_code)]
-fn discount(s: Step) -> Discount {
-    Discount { pos: s.pos, neg: s.neg, strat: s.strat }
 }
 
 /// Children of `aux` matched to `k` children (resized on a shape change), or `None`s.
@@ -1276,7 +1267,6 @@ mod tests {
             b.iterate_with(&mut k);
         }
         assert!(bits(&a) == bits(&b));
-        let _ = discount(CfrVariant::Dcfr.step(3));
     }
 
     /// `set_regret_hold(Some(n))`: the same bits up to iteration n - 1, then only the discount of the positive regrets is gone

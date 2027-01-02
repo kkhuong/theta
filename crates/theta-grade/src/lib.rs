@@ -4,12 +4,16 @@
 //! [`grade`] is the EV loss of the action taken: give the EV of every action for the hand held
 //! (any units, from theta's solve at that node) and theta's frequency of each for that hand.
 //!
+//! [`quiz`] is the verdict of the quiz, by another rule: how often the solve makes the choice and what it costs of the pot.
+//!
 //! - `ev_loss`: EV of the best action minus EV of the action taken (>= 0).
 //! - `counted_loss`: what a review counts as a mistake. An action theta itself plays at least
 //!   `MIX_THRESHOLD` of the time with that hand is part of its equilibrium mix: its small EV
 //!   gap to the best action is solver noise (in an exact equilibrium mixed actions have equal
 //!   EV), so it counts 0. Otherwise the full `ev_loss`. A player who always plays theta's most
 //!   frequent action therefore loses exactly 0.
+
+pub mod quiz;
 
 use serde::Serialize;
 
