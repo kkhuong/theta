@@ -65,9 +65,9 @@ impl Decision {
         self.decided_by_locks(bucket) || has_played(self.store.kind, self.store.actions, bucket, |i| self.store.data[i].get())
     }
 
-    /// Whether a rare decision counts as solved: enough updates came by, or nodelocks say all it does ([`crate::rare::LineReach::mark`]).
+    /// Whether a rare decision counts as solved: enough updates came by, or nodelocks say all it does.
     pub fn visited_enough(&self) -> bool {
-        self.visits() >= crate::rare::SOLVED_VISITS || self.is_locked() && (0..self.buckets()).all(|b| self.decided_by_locks(b))
+        self.visits() >= super::aimed::SOLVED_VISITS || self.is_locked() && (0..self.buckets()).all(|b| self.decided_by_locks(b))
     }
 
     /// Whether nodelocks leave a bucket nothing to choose.

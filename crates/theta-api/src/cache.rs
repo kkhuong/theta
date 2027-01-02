@@ -704,6 +704,7 @@ impl Plan {
         // The files the call names, read here once for the key and for the solve. One that cannot be read: not
         // cached, and the solve says what is wrong.
         crate::study_host::install();
+        let args = &*crate::postflop::multiway::as_they_act(args);
         let args = &theta_study::inputs::resolve(name, args).ok().filter(|args| crate::postflop::seats_fit(name, args))?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
         let save_ext = save.as_deref().map(extension_of).unwrap_or_default();
@@ -896,6 +897,9 @@ fn device_from_env(name: &str, canon: &Value) -> String {
 
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
+    // (Players given by seat are one question in any order.)
+    let as_they_act = name.starts_with("postflop_").then(|| crate::postflop::multiway::as_they_act(args));
+    let args = as_they_act.as_deref().unwrap_or(args);
     // Files by their content (nothing is read when `args` went through `Plan::of`, which did it).
     let resolved = theta_study::inputs::resolve(name, args);
     let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();

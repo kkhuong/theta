@@ -45,6 +45,18 @@ fn spot(
     chips: bool,
     twins: bool,
 ) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
+    let few = ["AKs,77", "KQs,A5s", "QQ,T9s", "JTs,55"];
+    spot_with(board, &few[..players], chips, twins)
+}
+
+/// The same with these ranges, one a player.
+fn spot_with(
+    board: &str,
+    ranges: &[&str],
+    chips: bool,
+    twins: bool,
+) -> (TreeConfig, Vec<Vec<f32>>, PayoffModel) {
+    let players = ranges.len();
     let units = |x: f64| (x * UNIT as f64).round() as i64;
     let stacks = &[40.0, 12.0, 25.0, 25.0][..players];
     let only = crate::street_sizes::StreetSizes {
@@ -65,7 +77,7 @@ fn spot(
         iso_swaps: [twins; 6],
         allin_commit: [0.0; 3],
     };
-    let ranges: Vec<Vec<f32>> = ["AKs,77", "KQs,A5s", "QQ,T9s", "JTs,55"][..players]
+    let ranges: Vec<Vec<f32>> = ranges
         .iter()
         .map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0)
         .collect();
@@ -464,8 +476,7 @@ fn the_plan_knows_the_size_of_its_tables() {
             bytes(&g)
         );
         assert_eq!(
-            said.needed_bytes,
-            g.memory_bytes,
+            said.needed_bytes, g.memory_bytes,
             "{board}, {players} players"
         );
         g.set_bunching(2, &|_| 1.0).unwrap();
@@ -478,5 +489,95 @@ fn the_plan_knows_the_size_of_its_tables() {
             (without.not_kept_bytes, without.keep.bytes) == (0, 0) && without.work > said.work,
             "{board}, {players} players: with bunching"
         );
+    }
+}
+
+/// Wide enough that a round of the solve counts nearly every end by the weights of pairs (`showdown/three_way.rs`).
+const WIDE: [&str; 3] = [
+    "22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+",
+    "55+,A8s+,KTs+,QTs+,JTs,T9s,AJo+,KQo",
+    "22+,A5s+,K9s+,Q9s+,J9s+,T9s,AJo+,KQo",
+];
+
+/// Whole solves of a turn with wide ranges, with and without pairs: nearly in equilibrium both, and the same EVs within what can still be gained.
+#[test]
+fn a_solve_by_pairs_ends_where_one_without_does() {
+    for chips in [true, false] {
+        let solved = |pairs: bool| {
+            let (cfg, ranges, payoff) = spot_with("Qh9h5d2s", &WIDE, chips, true);
+            let mut g =
+                Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(false)).unwrap();
+            g.ctx.pairs = pairs;
+            (0..100).for_each(|_| g.iterate());
+            g.exploitability()
+        };
+        let ((with, gain), (without, gain_without)) = (solved(true), solved(false));
+        assert!(with != without, "chips {chips}: nothing went by pairs");
+        let most = |gains: &[f64]| gains.iter().fold(0f64, |m, &x| m.max(x));
+        let (gain, gain_without) = (most(&gain), most(&gain_without));
+        // (The pot is 10, and 97 chips or 100 in prizes are at the table.)
+        assert!(
+            gain < 0.05 && gain_without < 0.05,
+            "chips {chips}: gains {gain} and {gain_without}"
+        );
+        for (x, y) in with.iter().zip(&without) {
+            assert!(
+                (x - y).abs() < gain + gain_without,
+                "chips {chips}: {with:?} and {without:?}"
+            );
+        }
+    }
+}
+
+/// A round of the solve prices an all-in as the measuring walk does, with wide ranges: with the cards of players who folded before the flop to the bit,
+/// for they are left to the kernels that know them, and without but for the last digits of an f32.
+#[test]
+fn a_round_prices_the_game_that_is_measured() {
+    for (board, chips) in [
+        ("Qh9h5d", true),
+        ("Qh9h5d", false),
+        ("Qh9h5d2s", true),
+        ("Qh9h5d2s", false),
+    ] {
+        for bunching in [false, true] {
+            let what = format!("{board}, chips {chips}, bunching {bunching}");
+            let (cfg, ranges, payoff) = spot_with(board, &WIDE, chips, true);
+            let mut g =
+                Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 1 << 30, Some(false)).unwrap();
+            if bunching {
+                let aces_and_queens = crate::cards::parse_cards("AcAdAhAsQcQdQhQs").unwrap();
+                let weight =
+                    move |dead: u64| 1.0 - 0.06 * (dead & aces_and_queens).count_ones() as f64;
+                g.set_bunching(3, &weight).unwrap();
+            }
+            g.ctx.kept.clear();
+            let reach = reaches(&g.ctx, false);
+            let refs: Vec<&[f32]> = reach.iter().map(Vec::as_slice).collect();
+            let ends = all_ins(&g);
+            let mut by_pairs = false;
+            for node in ends.iter().step_by(1 + ends.len() / 4) {
+                for trav in 0..3 {
+                    let price = |purpose| {
+                        let mut out = vec![9.0; g.ctx.hands[trav].len()];
+                        let board = g.ctx.board_mask;
+                        assert!(price_all_in(
+                            &g.ctx, node, trav, &refs, &mut out, board, purpose
+                        ));
+                        out
+                    };
+                    let (solving, measured) = (price(Purpose::Learn), price(Purpose::Measure));
+                    by_pairs |= solving != measured;
+                    let scale = measured.iter().fold(0f32, |m, x| m.max(x.abs()));
+                    let within = if bunching { 0.0 } else { 1e-5 * scale };
+                    for (h, (x, y)) in solving.iter().zip(&measured).enumerate() {
+                        assert!(
+                            (x - y).abs() <= within,
+                            "{what}, player {trav}, hand {h}: {x}, measured {y}"
+                        );
+                    }
+                }
+            }
+            assert_eq!(by_pairs, !bunching, "{what}: ends counted by pairs");
+        }
     }
 }

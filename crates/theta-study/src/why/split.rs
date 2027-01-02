@@ -64,7 +64,7 @@ use theta_runtime::err;
 use rayon::prelude::*;
 
 use theta_postflop::cards::Card;
-use theta_postflop::solver::open_decision::PlaysOn;
+use theta_postflop::solver::open_decision::{OpenDecision, PlaysOn};
 use theta_postflop::{Action, Game};
 
 /// The parts of a gain, in the order every `parts` array uses.
@@ -272,16 +272,9 @@ pub fn split_of_own_play(game: &Game, path: &str, base: Option<usize>, target: O
     split_by(game, path, base, target, groups, Later::Own)
 }
 
-fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], later: Later) -> Result<WhySplit, Error> {
-    let at = game.open_decision(path)?;
-    let (actions, sigma) = (at.actions(), &at.strategy);
-    let p = at.player;
-    let o = 1 - p;
-    let (reach_p, reach_o) = (&at.reach[p], &at.reach[o]);
-    let (np, no) = (reach_p.len(), reach_o.len());
-    if groups.len() != no {
-        return Err(err!("{} groups for {no} opponent hands", groups.len()));
-    }
+/// The two actions of a split at the decision `at`, by their places. The defaults: the base, the first check or call quieter than the target (else the
+/// fold); the target, the bet or raise the range uses most among those louder than the base. `mass`: how much of the range takes an action.
+fn actions_to_compare(actions: &[Action], mass: &dyn Fn(usize) -> f64, base: Option<usize>, target: Option<usize>) -> Result<(usize, usize), Error> {
     let na = actions.len();
     let aggressive = |x: &Action| matches!(x, Action::Bet(_));
     let passive = |x: &Action| matches!(x, Action::Check | Action::Call);
@@ -289,9 +282,6 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
     if let Some(k) = base.into_iter().chain(target).find(|&k| k >= na) {
         return Err(err!("action {k}: the decision has {na}"));
     }
-    let mass = |k: usize| (0..np).map(|h| reach_p[h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
-    // The defaults: the base, the first check or call quieter than the target (else the fold);
-    // the target, the bet or raise the range uses most among those louder than the base.
     let base = match (base, target) {
         (Some(b), _) => b,
         // A check alone is the quietest action there is: nothing to explain it against.
@@ -312,45 +302,65 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
     if loud(target) <= loud(base) {
         return Err("the action to explain must be louder than the one it is compared with (fold, then check or call, then bets and raises by size)".into());
     }
-    // The other player's replies to the target, or (a call: the betting ends) one stand-in
-    // reply, a call that every hand of his takes.
-    let answers = match at.next(&[target])? {
-        Some((who, answers)) if who == o => Some(answers),
-        _ if matches!(actions[target], Action::Call) => None,
-        _ => return Err("the other player has no reply to this action".into()),
-    };
-    let closes = answers.is_none();
-    let replies: Vec<Reply> = match answers {
-        Some(answers) => answers
-            .iter()
-            .map(|x| match x {
-                Action::Fold => Reply::Fold,
-                Action::Check | Action::Call => Reply::Call,
-                _ => Reply::Raise,
-            })
-            .collect(),
-        None => vec![Reply::Call],
-    };
-    let nr = replies.len();
-    let sigma_o = if closes { vec![1f32; no] } else { at.strategy_after(&[target])?.ok_or("the other player has no reply to this action")? };
-    // The actions up to each reply (the target alone for the stand-in reply).
-    let after = |q: usize| if closes { vec![target] } else { vec![target, q] };
-    let river = at.board.len() == 5;
-    // On the river, after a raise: the acting player folds to it (`raised_behind` needs what folding brings).
-    let folds = |q: usize| -> Result<Option<Vec<usize>>, Error> {
-        Ok(match at.next(&after(q))? {
-            Some((who, back)) if river && replies[q] == Reply::Raise && who == p => back.iter().position(|x| matches!(x, Action::Fold)).map(|fold| [after(q), vec![fold]].concat()),
+    Ok((base, target))
+}
+
+/// What the other player can do after the target.
+struct Replies {
+    /// The actions of the player before them: the target.
+    target: usize,
+    /// The target is a call: the betting ends, and one stand-in reply, a call that every hand of his takes, stands here.
+    closes: bool,
+    kinds: Vec<Reply>,
+    /// How often each of his hands takes each reply (`replies x hands`).
+    strategy: Vec<f32>,
+}
+
+impl Replies {
+    fn to(at: &OpenDecision, target: usize) -> Result<Replies, Error> {
+        let o = 1 - at.player;
+        let answers = match at.next(&[target])? {
+            Some((who, answers)) if who == o => answers,
+            _ if matches!(at.actions()[target], Action::Call) => return Ok(Replies { target, closes: true, kinds: vec![Reply::Call], strategy: vec![1f32; at.reach[o].len()] }),
+            _ => return Err("the other player has no reply to this action".into()),
+        };
+        let kind = |x: &Action| match x {
+            Action::Fold => Reply::Fold,
+            Action::Check | Action::Call => Reply::Call,
+            _ => Reply::Raise,
+        };
+        let strategy = at.strategy_after(&[target])?.ok_or("the other player has no reply to this action")?;
+        Ok(Replies { target, closes: false, kinds: answers.iter().map(kind).collect(), strategy })
+    }
+
+    /// The actions up to reply `q` (the target alone for the stand-in reply).
+    fn line(&self, q: usize) -> Vec<usize> {
+        if self.closes { vec![self.target] } else { vec![self.target, q] }
+    }
+
+    /// The actions up to the player's fold to reply `q`, a raise on the river (`raised_behind` needs what folding brings).
+    fn fold_to_river_raise(&self, at: &OpenDecision, q: usize) -> Result<Option<Vec<usize>>, Error> {
+        Ok(match at.next(&self.line(q))? {
+            Some((who, back)) if is_river(at) && self.kinds[q] == Reply::Raise && who == at.player => {
+                back.iter().position(|x| matches!(x, Action::Fold)).map(|fold| [self.line(q), vec![fold]].concat())
+            }
             _ => None,
         })
-    };
-    let total: f64 = (0..na).map(mass).sum();
-    let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
-    // Pieces: opponent hands with reach, each with its suit twins where the tree keeps them together.
-    let orbits = at.smallest_groups();
+    }
+}
+
+fn is_river(at: &OpenDecision) -> bool {
+    at.board.len() == 5
+}
+
+/// Raw equity of each hand of the player against each piece of the other's range, and whether the two are level (`is_level`). NaN: they cannot meet.
+fn equities(at: &OpenDecision, pieces: &[Vec<usize>]) -> Vec<Vec<(f32, bool)>> {
+    let p = at.player;
+    let o = 1 - p;
+    let (np, reach_o) = (at.reach[p].len(), &at.reach[o]);
     let hs = strengths(at.hands(p), &at.board);
     let os = strengths(at.hands(o), &at.board);
-    // Raw equity of each hand against each piece, and whether the two are level (`is_level`).
-    let eqs: Vec<Vec<(f32, bool)>> = orbits
+    pieces
         .par_iter()
         .map(|members| {
             (0..np)
@@ -384,81 +394,135 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
                 })
                 .collect()
         })
-        .collect();
-    // The hands whose own play after an action is as good as the best; none: all of them play it.
-    let own_after = |action: usize| match later {
-        Later::Best { within } if at.knows_best_play() && is_learned(share(action)) => at.plays_on_well(action, within * at.pot_worth()).map(Some),
-        _ => Ok(None),
-    };
-    let (own_base, own_target) = (own_after(base)?, own_after(target)?);
-    let plays_on = |own: &Option<Vec<bool>>, after: &[usize]| {
-        let plays_on = own.as_deref().map_or(PlaysOn::AsSolved, |as_solved| PlaysOn::Best { as_solved });
-        at.values(after, &orbits, plays_on)
-    };
-    // Each piece's values after the base action, after each reply to the target, and after folding to a river raise.
-    let after_base = plays_on(&own_base, &[base])?;
-    let after_reply: Vec<Vec<Vec<f32>>> = (0..nr).map(|q| plays_on(&own_target, &after(q))).collect::<Result<_, _>>()?;
-    let after_folding: Vec<Option<Vec<Vec<f32>>>> = (0..nr).map(|q| folds(q)?.map(|line| at.values(&line, &orbits, PlaysOn::AsSolved)).transpose()).collect::<Result<_, Error>>()?;
-    let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
-    if ng > SAME_HAND as usize {
-        return Err(err!("opponent groups must be below {SAME_HAND}"));
+        .collect()
+}
+
+/// What the lines of a split are worth to each hand of the player, against each piece: `[piece][hand]`.
+struct LineValues {
+    after_base: Vec<Vec<f32>>,
+    after_reply: Vec<Vec<Vec<f32>>>,
+    /// After folding to a river raise ([`Replies::fold_to_river_raise`]).
+    after_folding: Vec<Option<Vec<Vec<f32>>>>,
+}
+
+impl LineValues {
+    /// `later`: how the player plays on; `share`: how much of his range takes an action.
+    fn of(at: &OpenDecision, pieces: &[Vec<usize>], base: usize, replies: &Replies, later: Later, share: &dyn Fn(usize) -> f64) -> Result<LineValues, Error> {
+        // The hands whose own play after an action is as good as the best; none: all of them play it.
+        let own_after = |action: usize| match later {
+            Later::Best { within } if at.knows_best_play() && is_learned(share(action)) => at.plays_on_well(action, within * at.pot_worth()).map(Some),
+            _ => Ok(None),
+        };
+        let (own_base, own_target) = (own_after(base)?, own_after(replies.target)?);
+        let plays_on = |own: &Option<Vec<bool>>, after: &[usize]| {
+            let plays_on = own.as_deref().map_or(PlaysOn::AsSolved, |as_solved| PlaysOn::Best { as_solved });
+            at.values(after, pieces, plays_on)
+        };
+        let places = 0..replies.kinds.len();
+        Ok(LineValues {
+            after_base: plays_on(&own_base, &[base])?,
+            after_reply: places.clone().map(|q| plays_on(&own_target, &replies.line(q))).collect::<Result<_, _>>()?,
+            after_folding: places
+                .map(|q| replies.fold_to_river_raise(at, q)?.map(|line| at.values(&line, pieces, PlaysOn::AsSolved)).transpose())
+                .collect::<Result<_, Error>>()?,
+        })
     }
-    // The caller's groups and, last, the pieces level with the hand (`SAME_HAND`).
-    let same = ng;
-    let ng = ng + 1;
-    let mut parts = vec![[0f64; NP]; np];
-    let mut who = vec![vec![vec![0f64; ng]; NP]; np];
-    let (mut cfv_b, mut cfv_t) = (vec![0f64; np], vec![0f64; np]);
-    for (piece, (members, eq)) in orbits.iter().zip(&eqs).enumerate() {
-        // Labels are given in this game's order; the piece's members are frame hands.
-        let j0 = members[0];
-        let game_j = (0..no).find(|&hand| at.place(o, hand) == j0).unwrap_or(j0);
-        for h in 0..np {
-            let (eq, level) = eq[h];
-            if eq.is_nan() {
-                continue;
-            }
-            let ahead = eq > 0.5;
-            // A level piece is no better or worse hand of its kind.
-            let group = if level { same } else { groups[game_j] as usize };
-            let base = after_base[piece][h] as f64;
-            cfv_b[h] += base;
-            for k in 0..nr {
-                let val = after_reply[k][piece][h] as f64;
-                cfv_t[h] += val;
-                let g = val - sigma_o[k * no + j0] as f64 * base;
-                if g == 0.0 {
+}
+
+/// The sums of a split over the other player's range, per hand of the player; not yet divided by what the hand meets.
+struct Totals {
+    base: Vec<f64>,
+    target: Vec<f64>,
+    parts: Vec<[f64; NP]>,
+    /// Per part, the group of hands it comes from: the caller's and, last, the pieces level with the hand ([`SAME_HAND`]).
+    by_group: Vec<Vec<Vec<f64>>>,
+}
+
+impl Totals {
+    /// `group_of`: each piece's group; `level_group`: the last one, of the pieces level with the hand.
+    fn add_up(at: &OpenDecision, pieces: &[Vec<usize>], group_of: &[usize], level_group: usize, replies: &Replies, values: &LineValues) -> Totals {
+        let (np, no) = (at.reach[at.player].len(), at.reach[1 - at.player].len());
+        let river = is_river(at);
+        let eqs = equities(at, pieces);
+        let LineValues { after_base, after_reply, after_folding } = values;
+        let mut sums = Totals { base: vec![0f64; np], target: vec![0f64; np], parts: vec![[0f64; NP]; np], by_group: vec![vec![vec![0f64; level_group + 1]; NP]; np] };
+        for (piece, (members, eq)) in pieces.iter().zip(&eqs).enumerate() {
+            // A piece's hands play alike: its first stands for them.
+            let first = members[0];
+            for h in 0..np {
+                let (eq, level) = eq[h];
+                if eq.is_nan() {
                     continue;
                 }
-                let part = part_of(replies[k], g > 0.0, ahead, level, river);
-                let mut add = |part: usize, x: f64| {
-                    if x != 0.0 {
-                        parts[h][part] += x;
-                        who[h][part][group] += x;
+                let ahead = eq > 0.5;
+                // A level piece is no better or worse hand of its kind.
+                let group = if level { level_group } else { group_of[piece] };
+                let base_worth = after_base[piece][h] as f64;
+                sums.base[h] += base_worth;
+                for k in 0..replies.kinds.len() {
+                    let worth = after_reply[k][piece][h] as f64;
+                    sums.target[h] += worth;
+                    let gain = worth - replies.strategy[k * no + first] as f64 * base_worth;
+                    if gain == 0.0 {
+                        continue;
                     }
-                };
-                match &after_folding[k] {
-                    // Raised on the river by a better hand, and still gains: only what it earns
-                    // on top of folding to the raise is bluff.
-                    Some(giving_up) if part == BLUFF && replies[k] == Reply::Raise => {
-                        let (bluff, draw) = raised_behind(g, val - giving_up[piece][h] as f64);
-                        add(BLUFF, bluff);
-                        add(DRAW, draw);
+                    let part = part_of(replies.kinds[k], gain > 0.0, ahead, level, river);
+                    let mut add = |part: usize, x: f64| {
+                        if x != 0.0 {
+                            sums.parts[h][part] += x;
+                            sums.by_group[h][part][group] += x;
+                        }
+                    };
+                    match &after_folding[k] {
+                        // Raised on the river by a better hand, and still gains: only what it earns
+                        // on top of folding to the raise is bluff.
+                        Some(giving_up) if part == BLUFF && replies.kinds[k] == Reply::Raise => {
+                            let (bluff, draw) = raised_behind(gain, worth - giving_up[piece][h] as f64);
+                            add(BLUFF, bluff);
+                            add(DRAW, draw);
+                        }
+                        _ => add(part, gain),
                     }
-                    _ => add(part, g),
                 }
             }
         }
+        sums
     }
+}
+
+fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], later: Later) -> Result<WhySplit, Error> {
+    let at = game.open_decision(path)?;
+    let (actions, sigma) = (at.actions(), &at.strategy);
+    let p = at.player;
+    let o = 1 - p;
+    let (np, no) = (at.reach[p].len(), at.reach[o].len());
+    if groups.len() != no {
+        return Err(err!("{} groups for {no} opponent hands", groups.len()));
+    }
+    let mass = |k: usize| (0..np).map(|h| at.reach[p][h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
+    let (base, target) = actions_to_compare(actions, &mass, base, target)?;
+    let replies = Replies::to(&at, target)?;
+    let total: f64 = (0..actions.len()).map(mass).sum();
+    let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
+    // Pieces: opponent hands with reach, each with its suit twins where the tree keeps them together.
+    let pieces = at.smallest_groups();
+    let values = LineValues::of(&at, &pieces, base, &replies, later, &share)?;
+    let level_group = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
+    if level_group > SAME_HAND as usize {
+        return Err(err!("opponent groups must be below {SAME_HAND}"));
+    }
+    // Labels are given in this game's order; a piece's members are frame hands.
+    let group_of = |members: &Vec<usize>| groups[(0..no).find(|&hand| at.place(o, hand) == members[0]).unwrap_or(members[0])] as usize;
+    let sums = Totals::add_up(&at, &pieces, &pieces.iter().map(group_of).collect::<Vec<_>>(), level_group, &replies, &values);
     let mut view = WhySplit {
         player: p,
         base,
         target,
-        river,
-        pieces: orbits.len(),
+        river: is_river(&at),
+        pieces: pieces.len(),
         base_share: share(base),
         target_share: share(target),
-        closes,
+        closes: replies.closes,
         base_fold: matches!(actions[base], Action::Fold),
         best_later: at.knows_best_play() && later != Later::Own,
         ..Default::default()
@@ -467,15 +531,15 @@ fn split_by(game: &Game, path: &str, base: Option<usize>, target: Option<usize>,
         let f = at.place(p, h);
         let d = at.met[f];
         let live = d > 1e-12;
-        view.reach.push(reach_p[f] as f64);
+        view.reach.push(at.reach[p][f] as f64);
         view.freq.push(sigma[target * np + f] as f64);
         view.base_freq.push(sigma[base * np + f] as f64);
-        view.gain.push(if live { (cfv_t[f] - cfv_b[f]) / d } else { f64::NAN });
-        view.parts.push(if live { parts[f].map(|x| x / d) } else { [0.0; NP] });
+        view.gain.push(if live { (sums.target[f] - sums.base[f]) / d } else { f64::NAN });
+        view.parts.push(if live { sums.parts[f].map(|x| x / d) } else { [0.0; NP] });
         view.who.push(
-            who[f]
+            sums.by_group[f]
                 .iter()
-                .map(|row| row.iter().enumerate().filter(|(_, &x)| live && x != 0.0).map(|(g, &x)| (if g == same { SAME_HAND } else { g as u16 }, x / d)).collect())
+                .map(|row| row.iter().enumerate().filter(|(_, &x)| live && x != 0.0).map(|(g, &x)| (if g == level_group { SAME_HAND } else { g as u16 }, x / d)).collect())
                 .collect(),
         );
     }

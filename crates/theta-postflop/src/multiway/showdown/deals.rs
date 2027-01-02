@@ -24,7 +24,7 @@
 //! hand; the sums by card and the products of tables that do it here are Theta's.
 
 use super::four::{DealCounter, OPPONENTS as N};
-use super::holdings::{at, bump, grid, Grid, Holdings, Row, LANES, ZERO};
+use super::holdings::{at, bump, grid, F64Row as Row, Grid, Holdings, Partners, LANES, ZERO};
 use super::live::{LiveHand, CARDS};
 use crate::cards::cards_in;
 use crate::simd::v::{add, mul, sub, V};
@@ -98,7 +98,9 @@ struct Couple {
 
 /// See the head of the file.
 pub(super) struct Deals {
-    range: [Holdings; N],
+    range: Box<[Holdings<f64, LANES, { CARDS / LANES }>; N]>,
+    /// `[i]`: those of opponent i.
+    partners: [Partners; N],
     /// `[i][j][c]`: for opponent i's hands with card c, each one's weight times opponent j's `by_card` of its other card, added up.
     beside_cards_of: [[Row; N]; N],
     /// `[i]`, opponent i and the one after him: at (c, e), over the cards d, his weight of {c, d} times the other's of {d, e}, added up. (The matrix
@@ -118,7 +120,8 @@ pub(super) struct Deals {
 impl Deals {
     pub(super) fn new() -> Deals {
         Deals {
-            range: std::array::from_fn(|_| Holdings::new()),
+            range: Box::new([const { Holdings::EMPTY }; N]),
+            partners: [[0; CARDS]; N],
             beside_cards_of: [[ZERO; N]; N],
             products: std::array::from_fn(|_| grid()),
             by_other_card: [ZERO; N],
@@ -151,6 +154,7 @@ impl Deals {
             .range
             .iter_mut()
             .fold(0, |held, range| held | range.clear());
+        self.partners = [[0; CARDS]; N];
         self.beside_cards_of = [[ZERO; N]; N];
         for c in cards_in(held) {
             self.products.iter_mut().for_each(|table| table[c] = ZERO);
@@ -190,7 +194,7 @@ impl Deals {
         if y.all != 0.0 {
             let before_him = &mut self.products[prev(i)];
             for (card, other) in [(p, q), (q, p)] {
-                for c in cards_in(y.partners[card]) {
+                for c in cards_in(self.partners[prev(i)][card]) {
                     bump(&mut before_him[c], other, w * at(&y.weight[card], c));
                 }
             }
@@ -213,6 +217,8 @@ impl Deals {
             }
         }
         self.range[i].add((p, q), w);
+        self.partners[i][p] |= 1 << q;
+        self.partners[i][q] |= 1 << p;
         if [next(i), prev(i)].iter().any(|&j| self.range[j].all == 0.0) {
             return;
         }

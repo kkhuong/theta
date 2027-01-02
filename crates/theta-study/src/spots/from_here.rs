@@ -16,7 +16,7 @@ use crate::worst_gain::Sides;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_postflop::solver::cut_out::{CutOut, Entrance, GainsAt};
-use theta_preflop::rare::{reached_text, Mark, FOR_UNLIKELY_RANGES, NOBODY_GETS_HERE};
+use crate::rarespots::lines::{reached_text, Mark, FOR_UNLIKELY_RANGES, NOBODY_GETS_HERE};
 
 /// A decision is solved when nobody can win more than this from there on, % of the pot there: what tells a rare line that is solved from one that is not.
 pub(super) const SOLVED_PCT: f64 = 1.0;

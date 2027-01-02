@@ -9,7 +9,7 @@
 pub mod sampling;
 
 use crate::Output;
-use theta_preflop::abstraction::AbstractionSet;
+use theta_preflop::abstraction::{AbstractionSet, OpenedWhenAsked};
 use theta_preflop::mc::McSolver;
 use theta_runtime::registry::{Limits, Registry};
 use theta_preflop::betting::{Action, ActionKind};
@@ -350,24 +350,12 @@ pub fn sample(
     let n = solver.setup.players();
     let d = solver.nodes[node].decision().expect("a decision");
     let board = match &a.board {
-        Some(text) => Some(Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?.streets),
+        Some(text) => Some(Board::given(text).map_err(|rule| format!("board: {rule}"))?.streets),
         None => None,
     };
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<AbstractionSet>> = None;
-    let class = &theta_preflop::hands::combos().class;
-    let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
-        if source.is_none() {
-            source = Some(bucket_source()?);
-        }
-        match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
-            Some(set) => {
-                let boards = given.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
-                set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
-            }
-        }
-    };
+    let mut groups = OpenedWhenAsked::new(bucket_source);
+    let mut buckets = |street: usize, player: usize| groups.buckets_on(&given, street, player);
     let rng = match a.rng_state {
         Some(state) => Rng::new(state),
         None => Rng::for_worker(a.seed, 0),

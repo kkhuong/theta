@@ -60,6 +60,7 @@ pub mod spike_guard;
 pub mod settle;
 pub mod review;
 pub mod turn_cards;
+pub(crate) mod unbeaten;
 pub mod why;
 pub mod worst_gain;
 

@@ -108,8 +108,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         call.bunching = Some(json!("none"));
     }
     let mut settings = call.said();
-    theta_study::equity::put_parts_back(&mut settings, read.grain(), multiway::grain_of_call);
-    let (board, pot) = read.board_and_pot();
+    theta_study::equity::put_parts_back(&mut settings, multiway::inputs::grain(read), multiway::grain_of_call);
     // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
     let folds = match &read.bunching {
         // (Nobody folded: that says how many were dealt in, and a file made of this one says it on.)
@@ -124,7 +123,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
         compress: None,
         // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
-        board: board.into(), pot, bunching: Some(folds), cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
+        board: read.tree.board.clone(), pot: read.tree.pot, bunching: Some(folds), cash: None, algorithm: Some(algorithm), low_memory: Some(last_iterate),
         isomorphism: if index.isomorphic() { call.isomorphism } else { Some(false) },
         iterations: Some(index.iteration() + a.iterations.unwrap_or(0)),
         target_exploitability: a.target_exploitability.or(call.target_exploitability), check_every: a.check_every.or(call.check_every),
@@ -145,7 +144,7 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     multiway_of(call, given, None, vec![])
 }
 
-/// A call of `postflop_solve_multiway` as its solve reads it. Second: with the files the arguments name read, nothing else changed (a save keeps these).
+/// A call of `postflop_solve_multiway` as its solve reads it, the players as they act. Second: with the files the arguments name read, nothing else changed (a save keeps these).
 fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
     if !args.is_object() {
         return Err("invalid arguments: an object".into());
@@ -159,7 +158,7 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
         return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: small_blind, big_blind, ante and ante_type are given by themselves, beside pot"));
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
-    let given = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    let given = theta_study::inputs::resolve("postflop_solve_multiway", &multiway::as_they_act(args))?;
     Ok((multiway::read(&with_cash(&given)?)?, given))
 }
 
@@ -167,7 +166,7 @@ fn read_call(args: &Value) -> Result<(multiway::Call, Value), String> {
 /// them is no question.
 pub(crate) fn seats_fit(name: &str, args: &Value) -> bool {
     let spot = args.get("spot").filter(|spot| spot.is_object()).unwrap_or(args);
-    !name.starts_with("postflop_") || if spot.get("players").is_some() { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
+    !name.starts_with("postflop_") || if multiway::order::lists_players(spot) { multiway::order::check(spot) } else { hu::who_sits::check(spot) }.is_ok()
 }
 
 /// What a call says of the play before the flop.

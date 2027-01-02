@@ -53,7 +53,7 @@ pub(super) fn is_node_by_node() -> bool {
 ///
 /// Only the river: with their turn in phases too two players gave the same bits but were 3 to 8 % slower on 4 threads (the street's own decisions then
 /// sit on one thread, results/one_loop_2027-01-01).
-#[inline]
+#[inline(always)]
 pub(super) fn in_phases(g: &Tables, node: &Node) -> bool {
     #[cfg(test)]
     if OFF.get() {
@@ -183,7 +183,7 @@ impl street::Game<2> for Ctx<'_> {
     fn put_back(&self, scratch: Box<Scratch>) {
         SCRATCH.set(Some(scratch));
     }
-    #[inline]
+    #[inline(always)]
     fn end(&self, node: &Node, _rows: &[f32], reach: [usize; 2], out: usize, jobs: &mut Jobs) -> bool {
         let (trav, pay, reach) = (self.trav, self.pay, reach[1 - self.trav]);
         match node {
@@ -204,7 +204,7 @@ impl street::Game<2> for Ctx<'_> {
     fn nothing_to_learn(&self, node: &Node) -> bool {
         matches!(node, Node::Fold { .. } | Node::Showdown { .. })
     }
-    #[inline]
+    #[inline(always)]
     fn value_now(&self, node: &Node, reach: Reaches<'_, 2>, out: &mut [f32]) -> bool {
         let &Ctx { g, trav, pay, .. } = self;
         let theirs = reach[1 - trav];
@@ -429,6 +429,9 @@ fn folds<const K: usize>(g: &Tables, trav: usize, batch: &[Fold], rows: &[f32], 
 
 /// `fast::br_walk` through the one loop (`street/measure.rs`).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
+    if no_reach(reach_o) {
+        return out.fill(0.0);
+    }
     Ctx { g, trav, rule: Rule::None(how.apart), pay }.measure(node, seats(trav, &g.weights[trav], reach_o), [how.worth()], out)
 }
 

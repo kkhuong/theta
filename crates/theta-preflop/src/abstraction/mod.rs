@@ -26,6 +26,7 @@
 //! player's range, or no cards).
 
 mod config;
+mod on_board;
 /// Suit isomorphism (theta-cards).
 pub use theta_cards::iso;
 mod perfect;
@@ -34,6 +35,7 @@ mod restrict;
 mod rules;
 
 pub use config::{build, build_subtree, AbstractionConfig, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig, SubtreeSpec};
+pub use on_board::{buckets_on, OpenedWhenAsked};
 pub use perfect::{PerfectFixed, PerfectNext};
 pub use precomputed::{hrc_digest, load_precomputed, Descriptor, Precomputed, Registry};
 pub use restrict::{FixedBoard, Restricted};

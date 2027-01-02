@@ -17,7 +17,7 @@ use theta_postflop::settle::range_frequencies;
 use theta_runtime::err;
 use theta_runtime::error::Error;
 use theta_postflop::solver::cut_out::{CutOut, Entrance};
-use theta_preflop::rare::Mark;
+use crate::rarespots::lines::Mark;
 
 /// More sizes at once make a tree nobody reads.
 const MOST_SIZES: usize = 8;

@@ -332,9 +332,7 @@ impl Call {
 
     /// `super::order::WhoSits::check` of the call.
     pub fn check_seats(&self) -> Result<(), Error> {
-        let players = self.players.iter().map(|p| super::order::Person { name: p.name.clone(), seat: p.seat }).collect();
-        let table_stacks = self.table_stacks()?.into_iter().map(Value::from).collect();
-        super::order::WhoSits { players, seats: self.seats.clone(), table_stacks: Some(table_stacks), bunching: self.bunching.clone() }.check()
+        super::order::WhoSits::of(self)?.check()
     }
 
     /// The rake's cap, by either name.

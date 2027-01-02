@@ -583,7 +583,13 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         Kind::Fast
     };
     let weights: Vec<Vec<f32>> = ranges.iter().map(|x| x.0.to_vec()).collect();
-    let make = || Game3::new_with(cfg.clone(), &weights, &pay, kind, 1 << 32, Some(packed));
+    let make = || {
+        Game3::new_with(cfg.clone(), &weights, &pay, kind, 1 << 32, Some(packed)).map(|mut g| {
+            // (Which ends are counted by pairs hangs on the way the tree is walked, and the last digits on that.)
+            g.ctx.pairs = false;
+            g
+        })
+    };
     let mut text =
         format!("{n} players {bd:?} icm {icm} rake {raked} 16-bit {packed} iso {iso} {kind:?}");
     let mut h = H::new();

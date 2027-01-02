@@ -30,7 +30,7 @@ use std::sync::{Mutex, OnceLock};
 
 pub mod gpu;
 pub mod known;
-pub mod review;
+pub mod decision;
 
 const N: usize = NUM_CLASSES;
 /// "Any two cards": the whole ranking.
@@ -426,7 +426,7 @@ struct ThresholdSolver<'a> {
     iteration: i32,
     /// Remembered values of `after_push(player, i, 0)` (`(i * n + player) * 169 + push[i]`), each
     /// tagged with `row_version[i] + 1` when it was computed (0: none). Off (empty) for HRC's own
-    /// order of work (`THETA_FGS=classic`, hand reviews); the values are the same either way.
+    /// order of work (`THETA_FGS=classic`, [`decision::PushFoldHand`]); the values are the same either way.
     push_memo: Vec<std::cell::Cell<(u64, f64)>>,
     /// Bumped whenever a call or overcall threshold of row `i` (a push by seat `i`) changes.
     row_version: Vec<u32>,

@@ -109,9 +109,13 @@
           "min_bet": "null"
         },
         "chip_unit": "number",
+        "parts_of_a_chip": "number",
         "pot": "number",
         "runout_rules": {
           "[]": []
+        },
+        "sits_out": {
+          "[]": "boolean"
         },
         "stacks": {
           "[]": "number"
