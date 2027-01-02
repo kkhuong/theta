@@ -102,7 +102,7 @@ const NUMBERS: &[Row] = &[
     (&["combos", "strategy", "filled", "reach", "frequency"], COUNT, "How often: 1 is always."),
     (&["targets"], Between(-1.0, 1.0), "How often: 1 is always, -1 as it comes."),
     (
-        &["edge", "ev", "incentives", "ranking", "mistake_percent", "warning_percent", "rng_state", "hero", "now", "time_offset", "tournament"],
+        &["edge", "ev", "evs", "incentives", "ranking", "mistake_percent", "warning_percent", "rng_state", "hero", "now", "time_offset", "tournament"],
         Any,
         "Any number.",
     ),
