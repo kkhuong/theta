@@ -73,11 +73,10 @@ export function preflopSims({ edit, save, classic, flop }) {
     }).filter((a) => !(freeCheck && a.kind === 'fold' && !(a.frequency > 0.0005)));
     const showEqr = settings.get('preflopEqr') === true;
     const made = preflopNode({
-      unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
+      shown: node, unsolved: unsolvedOf(node), path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
       icmUnits: view.result?.icm_units, unit: view.result?.unit?.symbol, locked: !!nodelockText(node), reachedText: node.reached_text,
     });
-    made.shown = node;
     made.named = view.result?.seats || seats;
     made.evUnit = { each: view.result?.icm_units?.cste_bb_per_ev ?? 1, name: made.evWords.unit };
     made.labelAt = (at, token) => decision({ view, tree, seats, node: view.nodes.get(at) }, at).actions.find((a) => a.token === token)?.label || token;

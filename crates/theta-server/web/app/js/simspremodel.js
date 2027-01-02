@@ -96,7 +96,7 @@ export function preflopNode(d) {
   const combos = Object.values(cells).reduce((s, c) => s + c.combos, 0);
   return {
     type: /** @type {const} */ ('decision'), path: d.path, street: 'preflop', board: [],
-    aboutEqual: d.shown?.quality?.about_equal_ev != null ? d.shown.quality.about_equal_ev * scale : null,
+    shown: d.shown ?? null, aboutEqual: d.shown?.quality?.about_equal_ev != null ? d.shown.quality.about_equal_ev * scale : null,
     actorKey: pos[actor], actor: pos[actor], actorIndex: actor, other: null, name: d.names?.[actor] || '',
     pot: st.pot / chip, potStart: st.pot / chip, toCall, behind,
     stacks: live.map((i) => [pos[i], st.stacks[i] / chip]), spr: null,
