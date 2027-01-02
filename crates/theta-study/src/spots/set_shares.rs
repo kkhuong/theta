@@ -4,7 +4,7 @@
 //!
 //! Kept with the session's nodelocks (`lock::Book`), not in a file: of a nodelock in a file nobody knows what was asked.
 
-use super::action::Taken;
+use super::action::{Action, Taken};
 use super::Spot;
 use serde::Serialize;
 use theta_postflop::settle::range_frequencies_by_row;
@@ -16,8 +16,8 @@ const SAME_SHARE: f64 = 0.005;
 /// One action's share, as it was set.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct SetShare {
-    /// Its place among the decision's actions.
-    place: usize,
+    /// The action by its token ("b5"), not by its place: a UPI command can build another tree with other sizes, where the decision is nodelocked again.
+    token: String,
     asked: f64,
     nodelocked: f64,
 }
@@ -37,6 +37,7 @@ pub(super) fn set(
     spot: &mut Spot,
     path: &str,
     player: usize,
+    actions: &[Action],
     asked: &[Option<f64>],
     strategy: &[Vec<f64>],
 ) -> Result<Vec<SetShare>, Error> {
@@ -45,21 +46,27 @@ pub(super) fn set(
     }
     let range = spot.range_at(path, player)?;
     let taken = range_frequencies_by_row(strategy, &range);
-    let share = |(place, (asked, nodelocked)): (usize, (&Option<f64>, f64))| {
+    let share = |((action, asked), nodelocked): ((&Action, &Option<f64>), f64)| {
         asked.map(|asked| SetShare {
-            place,
+            token: action.token.clone(),
             asked,
             nodelocked,
         })
     };
-    let pairs = asked.iter().zip(taken).enumerate();
-    Ok(pairs.filter_map(share).collect())
+    Ok(actions
+        .iter()
+        .zip(asked)
+        .zip(taken)
+        .filter_map(share)
+        .collect())
 }
 
 /// Of a decision that is nodelocked so, whose range takes its actions as `actions` say.
 pub(super) fn now(set: &[SetShare], actions: &[Taken]) -> Vec<ShareNow> {
     let now = |share: &SetShare| {
-        let taken = actions.get(share.place)?;
+        let taken = actions
+            .iter()
+            .find(|taken| taken.action.token == share.token)?;
         Some(ShareNow {
             action: taken.action.label.clone(),
             asked: share.asked,

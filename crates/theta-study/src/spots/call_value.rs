@@ -88,8 +88,8 @@ fn set_on_purpose(spot: &Spot, path: &str) -> Result<Vec<bool>, Error> {
     }
     let locked = spot.engine.lock_at(before)?;
     let listed = spot.kept.locked.iter().any(|locked| locked == before);
-    if let Some(named) = spot.nodelocks.named.get(before).filter(|_| listed) {
-        return Ok(named.clone());
+    if let Some(set) = spot.nodelocks.set.get(before).filter(|_| listed) {
+        return Ok(set.named.clone());
     }
     if let Some((_, hands)) = locked {
         return Ok(hands);
@@ -107,7 +107,7 @@ pub(super) fn nodelocked_by_a_file(spot: &mut Spot, path: &str) -> Result<bool, 
         return Ok(false);
     };
     let is = |list: &[String]| list.iter().any(|at| at == before);
-    if !is(&spot.kept.locked) || is(&spot.kept.held) || spot.nodelocks.named.contains_key(before) {
+    if !is(&spot.kept.locked) || is(&spot.kept.held) || spot.nodelocks.set.contains_key(before) {
         return Ok(false);
     }
     Ok(how_often_bet(spot, path)?.is_some_and(hardly_made))

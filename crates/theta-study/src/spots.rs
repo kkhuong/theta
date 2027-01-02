@@ -2225,8 +2225,8 @@ fn read_node(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool)
                 out["stale"] = json!(why);
             }
             out["actions"] = json!(node.actions);
-            if let Some(set) = spot.nodelocks.shares.get(path).filter(|_| node.locked) {
-                let shares = set_shares::now(set, &node.actions);
+            if let Some(set) = spot.nodelocks.set.get(path).filter(|set| node.locked && !set.shares.is_empty()) {
+                let shares = set_shares::now(&set.shares, &node.actions);
                 node.shares_note = set_shares::sentence(&shares);
                 out["set_shares"] = json!(shares);
                 if let Some(note) = &node.shares_note {

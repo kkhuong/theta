@@ -109,12 +109,11 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             if !spot.kept.locked.is_empty() {
                 if thetas {
                     if !spot.engine.game(|g| theta_postflop::locks::has_nodelocks(g)).unwrap_or(false) {
-                        spot.kept.locked.clear();
+                        super::lock::keep_nodelocks(&mut spot, |_| false);
                     }
                 } else {
                     let there = spot.engine.locked_paths().unwrap_or_default();
-                    spot.kept.locked.retain(|p| there.contains(p));
-                    spot.kept.held.retain(|p| there.contains(p));
+                    super::lock::keep_nodelocks(&mut spot, |path| there.iter().any(|locked| locked == path));
                 }
                 if spot.kept.locked.is_empty() {
                     (spot.kept.held, spot.kept.stale, spot.kept.model, spot.nodelocks) = Default::default();

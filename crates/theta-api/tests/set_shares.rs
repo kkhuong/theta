@@ -118,6 +118,46 @@ fn the_shares_go_with_their_nodelock() {
     call("postflop_close", json!({"handle": "ss-2"}));
 }
 
+/// A nodelock that a UPI command took away leaves nothing behind: the same decision, later held as solved, asked for nothing.
+#[test]
+fn a_nodelock_taken_away_by_upi_leaves_no_share() {
+    call(
+        "postflop_solve",
+        json!({"board": "AhKh7h3d2s", "pot": 10, "ante": 0, "stack": 40, "handle": "ss-4", "oop_range": RANGE, "algorithm": "original_pio",
+               "ip_range": "AA-77,AK-A8,KQ-KT,QJs,JTs,T9s,98s", "bets": {"river": {"bet": "50", "raise": "60"}},
+               "threads": 1, "accuracy": 1, "max_iterations": 200}),
+    );
+    let lock = |line: &str, more: Value| {
+        let mut all = json!({"handle": "ss-4", "line": line, "max_iterations": 0});
+        all.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        call("postflop_lock", all)
+    };
+    lock(
+        "check",
+        json!({"frequency": {"action": "check", "frequency": 0.7}}),
+    );
+    lock("", json!({}));
+    let path = |line: &str| {
+        let node = call("postflop_node", json!({"handle": "ss-4", "line": line}));
+        (node["path"].as_str().unwrap().to_string(), node)
+    };
+    let (taken, node) = path("check");
+    assert_eq!(f(&node["set_shares"][0]["asked"]), 0.7);
+    call(
+        "upi",
+        json!({"handle": "ss-4", "commands": format!("unlock_node {taken}")}),
+    );
+    assert_eq!(path("check").1["locked"], false);
+    // Nodelocked again, as earlier play of a later decision.
+    lock(LINE, json!({"freeze_line": true}));
+    let held = path("check").1;
+    assert_eq!(held["locked"], true);
+    assert!(held["set_shares"].is_null(), "{}", held["set_shares"]);
+    call("postflop_close", json!({"handle": "ss-4"}));
+}
+
 /// The prices of a fit move no hand once the other player stops betting; a bet he is nodelocked to make, however rarely, he goes on making.
 #[test]
 fn a_fit_that_is_stuck_says_why() {
