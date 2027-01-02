@@ -144,3 +144,17 @@ questions together: -2 to -12 %. A river of 62 hands and few bets is not split a
 | `variants.rs: walk_si` | stays | carries a second reach and a second row of values through the walk, for two rules hardly anybody chooses |
 | `gpu_split.rs: walk_cpu_units, top_walk` | stays | ends where the GPU begins; whoever changes it needs a Mac |
 | `solver.rs: cfr` (f64) | stays | the independent check of the fast walk |
+
+# The update rules' numbers come from one table (2027-01-02)
+
+`kernel.rs: CfrVariant::step` gives a rule's numbers for a round. Nine places had them written out: the walks of two players (DCFR beside the table), the three GPU kernels of two players, the estimate of bunching (the averages' factor), theta-play's matrix game,
+three and more players on the CPU, and the 3-way GPU kernels, whose table answered "no discount" for a rule it did not know. `reference/solve.rs` keeps its own: it is the check.
+
+**Two players: no number moves.** The formula written out is a test, bit for bit for rounds 1 to 3000.
+
+**Three and more: last digits.** Their tables counted in f32, the one table in f64. Compared over 3,000 rounds: the discount of positive regrets is the same to the bit for every rule; the averages' factor differs in 1,459 (dcfr) to 2,184 rounds, by 1 to 3
+last places; apdcfr+ also in the weight of a round (683 rounds, 2 last places). CPU and GPU had the same numbers and move together. Recorded again: ten rows of `pinned_answers.tsv`, all of three players (in 16 bits from the third or fourth digit of a gain on, as
+the dither follows every digit), and theta-api's `postflop_multiway` (at most 0.001 of a combo).
+
+**One case moves more:** three or more players, begun with a rule that keeps negative regrets (dcfr) and gone on with one that does not (cfr+, pcfr+ ...), from a file or not. The first round still counted the old negative regrets in full; they are dropped at once
+now, as two players do (`a_rule_without_negative_regrets_drops_those_it_finds`).

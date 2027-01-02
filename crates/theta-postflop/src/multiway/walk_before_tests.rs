@@ -157,8 +157,12 @@ pub(super) fn cfr_node(
 
 /// The current strategy of a decision in an iteration (and the regrets it decoded, for `learn`).
 pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
-    if d.pred {
-        (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None)
+    let step = d.step;
+    if step.predictive {
+        (
+            a.played_strategy(nh, step.hat, step.pred, step.adaptive),
+            None,
+        )
     } else {
         a.current_strategy_decoded(nh)
     }
@@ -683,5 +687,57 @@ mod tests {
             }
         }
         assert!(unreached > 0, "the lock leaves no decision unreached");
+    }
+
+    /// A rule that keeps no negative regrets drops those it finds at once, whoever left them there: a solve begun with DCFR and gone on with it (a file may be)
+    /// learns as if there had been none. As two players do; until 2027-01-02 the first round still counted them in full.
+    /// (Not the adaptive rules: how far a regret moved sets their next prediction, and the drop is such a move, with two players too.)
+    #[test]
+    fn a_rule_without_negative_regrets_drops_those_it_finds() {
+        fn no_negatives(node: &mut Node) {
+            match node {
+                Node::Action(a) => {
+                    a.regrets.iter_mut().for_each(|r| *r = r.max(0.0));
+                    a.children.iter_mut().for_each(no_negatives);
+                }
+                Node::Chance(c) => c.children.iter_mut().for_each(no_negatives),
+                Node::Terminal(_) => {}
+            }
+        }
+        let clipping: Vec<CfrVariant> = crate::support::variants(crate::support::Solver::ManyCpu)
+            .filter(|v| v.clips_regrets() && v.step(2).adaptive.is_none())
+            .collect();
+        assert!(clipping.contains(&CfrVariant::CfrPlus));
+        for rule in clipping {
+            let begun = || {
+                let mut g = game(PLAIN);
+                (0..5).for_each(|_| g.iterate());
+                g.algorithm = rule;
+                g
+            };
+            let (mut found, mut none) = (begun(), begun());
+            no_negatives(&mut none.root);
+            let numbers = |g: &Game| {
+                let mut all = vec![];
+                rows(&g.root, &mut all);
+                all
+            };
+            assert!(
+                numbers(&found) != numbers(&none),
+                "{rule:?}: nothing to drop"
+            );
+            found.iterate();
+            none.iterate();
+            // (A decision nobody comes to is left alone: a negative regret can wait there, and plays as the 0 of the other.)
+            let waits = |x: f32, y: f32| x <= 0.0 && y == 0.0;
+            let (found, none) = (numbers(&found), numbers(&none));
+            assert!(
+                found
+                    .iter()
+                    .zip(&none)
+                    .all(|(&x, &y)| x == y || waits(f32::from_bits(x), f32::from_bits(y))),
+                "{rule:?}"
+            );
+        }
     }
 }
