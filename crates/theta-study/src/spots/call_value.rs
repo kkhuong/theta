@@ -18,6 +18,7 @@
 //! respect (results/lock_folds_2027-01-01, "Open").
 
 use super::action::{Action, Kind, Taken};
+use super::from_here::FIRST;
 use super::{NodeKind, Spot, NUM_COMBOS};
 use theta_runtime::error::Error;
 
@@ -115,6 +116,9 @@ pub(super) fn nodelocked_by_a_file(spot: &mut Spot, path: &str) -> Result<bool, 
 
 /// How often the other player makes the bet or raise faced at `path`, a share of the time. None: no bet is faced there.
 pub(super) fn how_often_bet(spot: &mut Spot, path: &str) -> Result<Option<f64>, Error> {
+    if path == FIRST {
+        return Ok(None);
+    }
     let Some((before, bet)) = path.rsplit_once(':') else {
         return Ok(None);
     };
