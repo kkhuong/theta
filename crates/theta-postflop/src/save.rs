@@ -254,8 +254,8 @@ fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Fr
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    let remembered = remembered.filter(|x| !x.prediction.is_empty() && kind != KIND_STRATEGY16);
-    let acc = remembered.is_some_and(|x| !x.misses_and_moves.is_empty());
+    let remembered = remembered.filter(|kept| !kept.prediction.is_empty() && kind != KIND_STRATEGY16);
+    let acc = remembered.is_some_and(|kept| !kept.misses_and_moves.is_empty());
     put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(remembered.is_some()) << 2 | u32::from(acc) << 3 | u32::from(free.is_some()) << 4 | u32::from(a.frozen().is_some()) << 5);
     match kind {
         KIND_F32 if a.packed.is_some() => {
@@ -311,9 +311,9 @@ fn record(a: &crate::tree::ActionNode, remembered: Option<&Remembered>, free: Fr
         put_f32s(out, &lock.strategy);
         put_bits(out, &lock.mask);
     }
-    if let Some(x) = remembered {
-        put_f32s(out, &x.prediction);
-        put_f32s(out, &x.misses_and_moves);
+    if let Some(kept) = remembered {
+        put_f32s(out, &kept.prediction);
+        put_f32s(out, &kept.misses_and_moves);
     }
     match free {
         // (His average, as the record's own: the accuracy of a trusted read is measured against it.)
@@ -383,7 +383,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let row = |i: usize, out: &mut Vec<u8>| {
         let decision = list[i].1;
         let kept = remembered.map(|all| all.get(decision.id));
-        record(decision, kept.as_ref().and_then(|x| x.as_deref()), free.get(i).copied().flatten(), options.precision, out)
+        record(decision, kept.as_ref().and_then(|slot| slot.as_deref()), free.get(i).copied().flatten(), options.precision, out)
     };
     tables.write(&mut w, &groups, options.level, row, |i| Some(&list[i].0))?;
     let dir = tables.directory(&meta, &[])?;

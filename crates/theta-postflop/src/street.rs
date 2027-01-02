@@ -647,22 +647,22 @@ pub(crate) fn play<D: Decision>(
 /// `play` with the strategy that `matched` makes of the regrets (where nothing is locked).
 #[inline(always)]
 pub(crate) fn play_by<D: Decision>(
-    a: &D,
+    decision: &D,
     base: &[f32],
     mut unpacked: Option<&mut [f32]>,
     matched: impl FnOnce(&[f32], &mut [f32]),
     strat: &mut [f32],
     reach: &mut [f32],
 ) {
-    if let Some(pk) = a.packed() {
+    if let Some(pk) = decision.packed() {
         pk.load_regrets(
             unpacked
                 .as_deref_mut()
-                .expect("a row for the decoded regrets"),
+                .expect("decision row for the decoded regrets"),
         );
     }
-    matched(unpacked.as_deref().unwrap_or(a.regrets()), strat);
-    play_locked(a, strat);
+    matched(unpacked.as_deref().unwrap_or(decision.regrets()), strat);
+    play_locked(decision, strat);
     come_after(base, strat, reach);
 }
 

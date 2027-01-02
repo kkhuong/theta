@@ -336,20 +336,20 @@ impl street::Game<2> for Ctx<'_> {
 
 // (The rules other than DCFR have functions of their own: inside the walk they cost the solves that do not use them about 1 %.)
 
-/// Where a rule that predicts keeps what it remembers of `a`.
-fn remembered<'k>(on: &variants::Ctx<'k>, a: &ActionNode) -> Option<RwLockWriteGuard<'k, Slot<Remembered>>> {
-    on.step.predictive.then(|| on.k.remembered.as_ref().expect("`iterate_with` made the places").slot(a.id))
+/// Where a rule that predicts keeps what it remembers of `decision`.
+fn remembered<'k>(on: &variants::Ctx<'k>, decision: &ActionNode) -> Option<RwLockWriteGuard<'k, Slot<Remembered>>> {
+    on.step.predictive.then(|| on.k.remembered.as_ref().expect("`iterate_with` made the places").slot(decision.id))
 }
 
 /// `street::play` of a rule that predicts.
 #[inline(never)]
-fn play_expected(on: &variants::Ctx<'_>, a: &ActionNode, n: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
-    let mut kept = remembered(on, a).expect("a rule that predicts");
+fn play_expected(on: &variants::Ctx<'_>, decision: &ActionNode, hands: usize, base: &[f32], unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
+    let mut kept = remembered(on, decision).expect("a rule that predicts");
     let kept = kept.get_or_insert_default();
-    kept.fit(&on.step, a.children.len(), n);
+    kept.fit(&on.step, decision.children.len(), hands);
     let Memory { prediction, misses_and_moves } = kept.memory();
-    let matched = |regrets: &[f32], strat: &mut [f32]| match_expected(regrets, (prediction, misses_and_moves.as_deref()), &on.step, n, strat);
-    street::play_by(a, base, unpacked, matched, strat, reach)
+    let matched = |regrets: &[f32], strat: &mut [f32]| match_expected(regrets, (prediction, misses_and_moves.as_deref()), &on.step, hands, strat);
+    street::play_by(decision, base, unpacked, matched, strat, reach)
 }
 
 /// A decision of the walker after its children, by any rule.
@@ -359,7 +359,7 @@ fn update_by_rule(on: &variants::Ctx<'_>, decision: &mut ActionNode, down: DownR
     let unknown = on.prune.map(|_| unknown_values(strategy, skipped, action_values, hand_values.len()));
     played_value(action_values, strategy, hand_values);
     let pruned = unknown.as_ref().map(|(hands, entries)| Pruned { skipped_actions: skipped, unknown_hands: hands.as_deref(), unknown_entries: entries });
-    if let Some(hands) = pruned.and_then(|p| p.unknown_hands) {
+    if let Some(hands) = pruned.and_then(|pruned| pruned.unknown_hands) {
         hand_values.iter_mut().zip(hands).filter(|(_, &unknown)| unknown).for_each(|(value, _)| *value = f32::NAN);
     }
     if decision.locked {
@@ -372,25 +372,25 @@ fn update_by_rule(on: &variants::Ctx<'_>, decision: &mut ActionNode, down: DownR
 
 /// Our actions that no hand plays and that are far enough below each hand's best regret. Never at a locked decision.
 #[inline(never)]
-fn skips(on: &variants::Ctx<'_>, rule: Pruning, a: &ActionNode, base: &[f32], strat: &[f32], unpacked: Option<&[f32]>) -> Skipped {
+fn skips(on: &variants::Ctx<'_>, rule: Pruning, decision: &ActionNode, base: &[f32], strat: &[f32], unpacked: Option<&[f32]>) -> Skipped {
     let Pruning { threshold, unreached, .. } = rule;
-    if a.locked || a.strategy_lock().is_some() || a.frozen().is_some() {
+    if decision.locked || decision.strategy_lock().is_some() || decision.frozen().is_some() {
         return Skipped::default();
     }
-    let n = base.len();
-    let regrets = unpacked.unwrap_or(&a.regrets);
-    let mut best = Buf::copy_of(&regrets[..n]);
-    for row in regrets[n..].chunks_exact(n) {
-        for (b, &r) in best.iter_mut().zip(row) {
-            *b = b.max(r);
+    let hands = base.len();
+    let regrets = unpacked.unwrap_or(&decision.regrets);
+    let mut best = Buf::copy_of(&regrets[..hands]);
+    for row in regrets[hands..].chunks_exact(hands) {
+        for (best, &regret) in best.iter_mut().zip(row) {
+            *best = best.max(regret);
         }
     }
     let skip = |(strat, regrets): (&[f32], &[f32])| {
-        (0..n).all(|h| (unreached && base[h] == 0.0) || (strat[h] == 0.0 && regrets[h] <= -threshold * best[h]))
+        (0..hands).all(|hand| (unreached && base[hand] == 0.0) || (strat[hand] == 0.0 && regrets[hand] <= -threshold * best[hand]))
     };
-    let mut skipped = Skipped::of(strat.chunks_exact(n).zip(regrets.chunks_exact(n)).map(skip));
+    let mut skipped = Skipped::of(strat.chunks_exact(hands).zip(regrets.chunks_exact(hands)).map(skip));
     // (A decision no hand of ours reaches: something is walked all the same.)
-    if skipped.count() == a.children.len() {
+    if skipped.count() == decision.children.len() {
         skipped = Skipped::default();
     }
     on.k.decisions.fetch_add(1, Relaxed);

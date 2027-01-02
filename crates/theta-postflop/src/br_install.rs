@@ -19,45 +19,45 @@ use crate::tree::ActionNode;
 
 /// At a decision of the player: per hand the action of highest value (`action_values`), written as a pure row where no lock holds the hand; its value
 /// into `hand_values` (a locked hand: that of its locked mix).
-pub(super) fn write_best(a: &mut ActionNode, action_values: &[f32], hand_values: &mut [f32]) {
-    let choice = best_actions(a, action_values, hand_values);
-    let (n, k) = (hand_values.len(), a.children.len());
-    let lock = a.strategy_lock().cloned();
-    let held = |h: usize| lock.as_ref().is_some_and(|l| l.mask[h]);
+pub(super) fn write_best(decision: &mut ActionNode, action_values: &[f32], hand_values: &mut [f32]) {
+    let choice = best_actions(decision, action_values, hand_values);
+    let (hands, actions) = (hand_values.len(), decision.children.len());
+    let lock = decision.strategy_lock().cloned();
+    let held = |hand: usize| lock.as_ref().is_some_and(|lock| lock.mask[hand]);
     // The chosen action's entry: 1 in the sums; in the regrets the row's largest magnitude (at least 1), so a
     // 16-bit or 8-bit row (scaled to its largest entry) cannot round it to 0 beside a held hand's large regrets.
     let put = |row: &mut [f32]| {
-        let top = row.iter().fold(1.0f32, |m, x| m.max(x.abs()));
-        for h in (0..n).filter(|&h| !held(h)) {
-            for i in 0..k {
-                row[i * n + h] = if i == choice[h] { top } else { 0.0 };
+        let top = row.iter().fold(1.0f32, |most, number| most.max(number.abs()));
+        for hand in (0..hands).filter(|&hand| !held(hand)) {
+            for action in 0..actions {
+                row[action * hands + hand] = if action == choice[hand] { top } else { 0.0 };
             }
         }
     };
     let put_sums = |row: &mut [f32]| {
-        for h in (0..n).filter(|&h| !held(h)) {
-            for i in 0..k {
-                row[i * n + h] = if i == choice[h] { 1.0 } else { 0.0 };
+        for hand in (0..hands).filter(|&hand| !held(hand)) {
+            for action in 0..actions {
+                row[action * hands + hand] = if action == choice[hand] { 1.0 } else { 0.0 };
             }
         }
     };
-    match a.packed.as_deref_mut() {
-        Some(pk) => {
-            let (mut r, mut s) = (vec![0f32; k * n], vec![0f32; k * n]);
-            pk.load_regrets(&mut r);
-            put(&mut r);
-            pk.store_regrets(&r, n);
+    match decision.packed.as_deref_mut() {
+        Some(packed) => {
+            let (mut regrets, mut sums) = (vec![0f32; actions * hands], vec![0f32; actions * hands]);
+            packed.load_regrets(&mut regrets);
+            put(&mut regrets);
+            packed.store_regrets(&regrets, hands);
             // Sums where the body holds them (`store_strat` stores nothing otherwise; the regrets then stand for them).
-            pk.load_strat(&mut s);
-            put_sums(&mut s);
-            pk.store_strat(&s);
+            packed.load_strat(&mut sums);
+            put_sums(&mut sums);
+            packed.store_strat(&sums);
         }
         None => {
-            if a.regrets.len() == k * n {
-                put(&mut a.regrets);
+            if decision.regrets.len() == actions * hands {
+                put(&mut decision.regrets);
             }
-            if a.strat_sum.len() == k * n {
-                put_sums(&mut a.strat_sum);
+            if decision.strat_sum.len() == actions * hands {
+                put_sums(&mut decision.strat_sum);
             }
         }
     }

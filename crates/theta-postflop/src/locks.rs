@@ -129,8 +129,8 @@ pub fn play_the_average(game: &mut Game) -> bool {
                         _ => {}
                     }
                     let mut kept = remembered.map(|all| all.slot(a.id));
-                    if let Some(x) = kept.as_mut().and_then(|x| x.as_deref_mut()).filter(|x| x.prediction.len() == n_act * n) {
-                        held.iter().for_each(|&h| (0..n_act).for_each(|k| x.prediction[k * n + h] = 0.0));
+                    if let Some(kept) = kept.as_mut().and_then(|slot| slot.as_deref_mut()).filter(|kept| kept.prediction.len() == n_act * n) {
+                        held.iter().for_each(|&h| (0..n_act).for_each(|k| kept.prediction[k * n + h] = 0.0));
                     }
                 }
                 a.children.iter_mut().for_each(|c| walk(c, remembered, hands, found));

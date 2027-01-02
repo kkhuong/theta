@@ -308,13 +308,13 @@ pub(crate) fn worth<const K: usize, D: Decision>(
 
 /// The walker's best answer at a decision, hand by hand: the first of the actions that are worth most to it. Its worth (`Worth::Best`) into `hand_values`.
 pub(crate) fn best_actions<D: Decision>(
-    a: &D,
+    decision: &D,
     action_values: &[f32],
     hand_values: &mut [f32],
 ) -> Vec<usize> {
     let hands = hand_values.len();
     let n_act = action_values.len() / hands;
-    worth(a, n_act, [Worth::Best], action_values, hand_values);
+    worth(decision, n_act, [Worth::Best], action_values, hand_values);
     let first = |(hand, &best): (usize, &f32)| {
         (0..n_act)
             .find(|action| action_values[action * hands + hand] == best)
@@ -326,18 +326,18 @@ pub(crate) fn best_actions<D: Decision>(
 /// The reaches of a walk that writes a best answer (the rule `Answer` of both games): the others play their averages, and the walker (`own`) comes to every
 /// decision of his with every hand, whatever it will answer there.
 pub(crate) fn come_to_answer<D: Decision>(
-    a: &D,
+    decision: &D,
     own: bool,
-    n: usize,
+    hands: usize,
     base: &[f32],
     below: &mut [f32],
 ) {
     if own {
         below
-            .chunks_exact_mut(n)
+            .chunks_exact_mut(hands)
             .for_each(|row| row.copy_from_slice(base));
     } else {
-        come_on_average(a, n, base, below);
+        come_on_average(decision, hands, base, below);
     }
 }
 

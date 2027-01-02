@@ -118,15 +118,15 @@ pub(crate) fn unknown_values(
     for action in 0..action_values.len() / hands {
         let skipped = skipped.has(action);
         for (hand, unknown) in unknown_hands.iter_mut().enumerate() {
-            let i = action * hands + hand;
+            let entry = action * hands + hand;
             if skipped {
-                *unknown |= strategy[i] > 0.0;
-            } else if action_values[i].is_nan() {
-                action_values[i] = 0.0;
-                if strategy[i] > 0.0 {
+                *unknown |= strategy[entry] > 0.0;
+            } else if action_values[entry].is_nan() {
+                action_values[entry] = 0.0;
+                if strategy[entry] > 0.0 {
                     *unknown = true;
                 } else {
-                    unknown_entries.push(i);
+                    unknown_entries.push(entry);
                 }
             }
         }
@@ -188,15 +188,25 @@ pub(crate) fn update<D: Decision>(
     };
     // Hands that learn nothing here: locked or frozen ones, and those of unknown value.
     let both: Vec<bool>;
-    let held = match (stored.not_learning, pruned.and_then(|p| p.unknown_hands)) {
+    let held = match (
+        stored.not_learning,
+        pruned.and_then(|pruned| pruned.unknown_hands),
+    ) {
         (Some(fixed), Some(unknown)) => {
-            both = fixed.iter().zip(unknown).map(|(&x, &y)| x || y).collect();
+            both = fixed
+                .iter()
+                .zip(unknown)
+                .map(|(&fixed, &unknown)| fixed || unknown)
+                .collect();
             Some(&both[..])
         }
         (fixed, unknown) => fixed.or(unknown),
     };
-    let unknown_entries = pruned.map_or(&[][..], |p| p.unknown_entries);
-    let kept: Vec<f32> = unknown_entries.iter().map(|&i| regrets[i]).collect();
+    let unknown_entries = pruned.map_or(&[][..], |pruned| pruned.unknown_entries);
+    let kept: Vec<f32> = unknown_entries
+        .iter()
+        .map(|&entry| regrets[entry])
+        .collect();
     // (A row's entries that a pruning iteration knows nothing about: what is remembered of them stays too.)
     let known = |action: usize, hand: usize| {
         pruned.is_none()
@@ -214,7 +224,7 @@ pub(crate) fn update<D: Decision>(
         .zip(action_values.chunks_exact(hands))
         .enumerate()
     {
-        if pruned.is_some_and(|p| p.skipped_actions.has(action)) {
+        if pruned.is_some_and(|pruned| pruned.skipped_actions.has(action)) {
             continue;
         }
         let before = misses_and_moves.is_some().then(|| Buf::copy_of(regrets));
@@ -250,8 +260,8 @@ pub(crate) fn update<D: Decision>(
             *prediction = 0.0;
         }
     }
-    for (&i, &regret) in unknown_entries.iter().zip(&kept) {
-        regrets[i] = regret;
+    for (&entry, &regret) in unknown_entries.iter().zip(&kept) {
+        regrets[entry] = regret;
     }
     // A hand of unknown value does not reach the decision: it adds nothing to its sums, which are discounted as every hand's are.
     if let Some(packed) = stored.packed {
@@ -284,9 +294,13 @@ pub(crate) fn learn_regrets(
         .chunks_exact_mut(hands)
         .zip(action_values.chunks_exact(hands))
     {
-        each_hand(regrets, held, values, hand_values, |r, a, v| {
-            r * if r > 0.0 { pos } else { neg } + (a - v)
-        });
+        each_hand(
+            regrets,
+            held,
+            values,
+            hand_values,
+            |regret, after, value| regret * if regret > 0.0 { pos } else { neg } + (after - value),
+        );
     }
 }
 
@@ -309,22 +323,38 @@ fn learn_row(
     // (Not `max`: it would make a 0 of a NaN, and a broken payoff would hide.)
     let floor = |regret: f32| if regret < 0.0 { 0.0 } else { regret };
     match (clip, inst == 1.0) {
-        (true, true) => each_hand(regrets, held, values, hand_values, |r, a, v| {
-            floor(kept(r) + (a - v))
-        }),
-        (false, true) => each_hand(regrets, held, values, hand_values, |r, a, v| {
-            kept(r) + (a - v)
-        }),
-        (true, false) => each_hand(regrets, held, values, hand_values, |r, a, v| {
-            floor(kept(r) + inst * (a - v))
-        }),
-        (false, false) => each_hand(regrets, held, values, hand_values, |r, a, v| {
-            kept(r) + inst * (a - v)
-        }),
+        (true, true) => each_hand(
+            regrets,
+            held,
+            values,
+            hand_values,
+            |regret, after, value| floor(kept(regret) + (after - value)),
+        ),
+        (false, true) => each_hand(
+            regrets,
+            held,
+            values,
+            hand_values,
+            |regret, after, value| kept(regret) + (after - value),
+        ),
+        (true, false) => each_hand(
+            regrets,
+            held,
+            values,
+            hand_values,
+            |regret, after, value| floor(kept(regret) + inst * (after - value)),
+        ),
+        (false, false) => each_hand(
+            regrets,
+            held,
+            values,
+            hand_values,
+            |regret, after, value| kept(regret) + inst * (after - value),
+        ),
     }
 }
 
-/// An action's regrets of every hand that is not `held`: `learned(r, a, v)`, with `r` the hand's regret, `a` the action's value and `v` the decision's.
+/// An action's regrets of every hand that is not `held`: `learned(regret, after, value)`, with `after` the action's value and `value` the decision's.
 #[inline(always)]
 fn each_hand(
     regrets: &mut [f32],
@@ -335,11 +365,13 @@ fn each_hand(
 ) {
     let hands = regrets.iter_mut().zip(values).zip(hand_values);
     match held {
-        None => hands.for_each(|((r, &a), &v)| *r = learned(*r, a, v)),
+        None => {
+            hands.for_each(|((regret, &after), &value)| *regret = learned(*regret, after, value))
+        }
         Some(held) => {
-            for (((r, &a), &v), &held) in hands.zip(held) {
+            for (((regret, &after), &value), &held) in hands.zip(held) {
                 if !held {
-                    *r = learned(*r, a, v);
+                    *regret = learned(*regret, after, value);
                 }
             }
         }

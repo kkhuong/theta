@@ -28,10 +28,10 @@ impl<T> ByDecision<T> {
         ByDecision { slots: Vec::new() }
     }
 
-    /// `n` empty places (the decisions `0..n`; `tree::decisions` counts a tree's).
-    pub fn new(n: usize) -> ByDecision<T> {
+    /// Empty places for the decisions `0..decisions` (`tree::decisions` counts a tree's).
+    pub fn new(decisions: usize) -> ByDecision<T> {
         ByDecision {
-            slots: (0..n).map(|_| RwLock::new(None)).collect(),
+            slots: (0..decisions).map(|_| RwLock::new(None)).collect(),
         }
     }
 
@@ -42,7 +42,8 @@ impl<T> ByDecision<T> {
             .slots
             .get(id as usize)
             .expect("a decision of this tree");
-        slot.write().unwrap_or_else(|e| e.into_inner())
+        slot.write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// What is kept of decision `id`, to read; nothing for a number this tree does not have.
@@ -50,9 +51,9 @@ impl<T> ByDecision<T> {
         Kept(((id as usize) < self.slots.len()).then(|| self.slot(id)))
     }
 
-    /// Whether what is kept of decision `id` is `f` (false where nothing is).
-    pub fn has(&self, id: u32, f: impl FnOnce(&T) -> bool) -> bool {
-        self.get(id).as_deref().is_some_and(f)
+    /// Whether what is kept of decision `id` is `so` (false where nothing is).
+    pub fn has(&self, id: u32, so: impl FnOnce(&T) -> bool) -> bool {
+        self.get(id).as_deref().is_some_and(so)
     }
 
     pub fn len(&self) -> usize {
@@ -66,9 +67,9 @@ impl<T> ByDecision<T> {
     /// Bytes of the places and of what is kept there; `beyond`: what one of them holds outside itself.
     pub(crate) fn bytes(&self, beyond: impl Fn(&T) -> usize) -> usize {
         let kept = |slot: &RwLock<Slot<T>>| {
-            let slot = slot.read().unwrap_or_else(|e| e.into_inner());
+            let slot = slot.read().unwrap_or_else(|poisoned| poisoned.into_inner());
             slot.as_deref()
-                .map_or(0, |x| std::mem::size_of::<T>() + beyond(x))
+                .map_or(0, |kept| std::mem::size_of::<T>() + beyond(kept))
         };
         std::mem::size_of::<RwLock<Slot<T>>>() * self.slots.len()
             + self.slots.iter().map(kept).sum::<usize>()

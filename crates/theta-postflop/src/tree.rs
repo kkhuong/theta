@@ -2485,13 +2485,13 @@ pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Sho
     Showdown { strength, order, items }
 }
 
-/// The decisions of `n` and below it, each card's of a shared river. From the root: one more than the largest number (`ActionNode::id`).
-pub fn decisions(n: &Node) -> usize {
-    match n {
-        Node::Action(a) => 1 + a.children.iter().map(decisions).sum::<usize>(),
-        Node::Chance(c) => match c.rivers.as_deref() {
-            Some(r) => c.cards.len() * r.shape.decisions,
-            None => c.children.iter().map(decisions).sum(),
+/// The decisions of `node` and below it, each card's of a shared river. From the root: one more than the largest number (`ActionNode::id`).
+pub fn decisions(node: &Node) -> usize {
+    match node {
+        Node::Action(decision) => 1 + decision.children.iter().map(decisions).sum::<usize>(),
+        Node::Chance(deal) => match deal.rivers.as_deref() {
+            Some(rivers) => deal.cards.len() * rivers.shape.decisions,
+            None => deal.children.iter().map(decisions).sum(),
         },
         _ => 0,
     }

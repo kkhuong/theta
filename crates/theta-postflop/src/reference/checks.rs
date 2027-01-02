@@ -307,7 +307,7 @@ impl Walk {
         match self {
             Walk::FastDcfr => "fast::walk (DCFR)".into(),
             Walk::F64Reference => "f64 reference walk".into(),
-            Walk::Variant(v) => format!("walk_k {}", v.name()),
+            Walk::Variant(v) => format!("walk by {}", v.name()),
             Walk::Isomorphic => "fast::walk, isomorphic build".into(),
             Walk::Gpu(k) => format!("GPU kernel {k}"),
         }

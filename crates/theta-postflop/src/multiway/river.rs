@@ -334,29 +334,29 @@ impl<const N: usize> street::Game<N> for Round<'_> {
 }
 
 /// At a decision of the player: per hand the action of highest value, written into his strategy sums as a pure row where no lock holds the hand.
-fn write_answer(a: &mut ActionNode, action_values: &[f32], hand_values: &mut [f32]) {
-    let mut best = best_actions(a, action_values, hand_values);
-    let (nh, na) = (hand_values.len(), a.actions.len());
-    let locked: Vec<bool> = (0..nh).map(|h| a.locked(h)).collect();
+fn write_answer(decision: &mut ActionNode, action_values: &[f32], hand_values: &mut [f32]) {
+    let mut best = best_actions(decision, action_values, hand_values);
+    let (hands, actions) = (hand_values.len(), decision.actions.len());
+    let locked: Vec<bool> = (0..hands).map(|hand| decision.locked(hand)).collect();
     // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
     // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
-    let mut lead: Vec<usize> = (0..nh).collect();
-    for &(h, first) in a.twins.iter().flat_map(|t| &t.pairs) {
-        let (h, first) = (h as usize, first as usize);
-        if locked[h] {
+    let mut lead: Vec<usize> = (0..hands).collect();
+    for &(hand, first) in decision.twins.iter().flat_map(|twins| &twins.pairs) {
+        let (hand, first) = (hand as usize, first as usize);
+        if locked[hand] {
             continue;
         }
         if locked[first] && lead[first] == first {
-            lead[first] = h;
-            best[first] = best[h];
+            lead[first] = hand;
+            best[first] = best[hand];
         }
-        best[h] = best[first];
-        hand_values[h] = action_values[best[h] * nh + h];
+        best[hand] = best[first];
+        hand_values[hand] = action_values[best[hand] * hands + hand];
     }
-    a.update(|_, strat_sum| {
-        for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
-            for i in 0..na {
-                strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
+    decision.update(|_, strat_sum| {
+        for hand in (0..hands).filter(|&hand| !locked[hand] || lead[hand] != hand) {
+            for action in 0..actions {
+                strat_sum[action * hands + hand] = (action == best[hand]) as u8 as f32;
             }
         }
     });
