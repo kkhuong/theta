@@ -258,11 +258,7 @@ impl Decision {
             })
             .map(|g| g.0);
         let ev_noise = of_one_deal.map(|x| {
-            x / (now_visits
-                * (0..self.buckets())
-                    .map(&share_of_deals)
-                    .fold(1.0, f64::min))
-            .sqrt()
+            x / (now_visits * (0..self.buckets()).map(&share_of_deals).fold(1.0, f64::min)).sqrt()
         });
         Moved {
             points: points / doublings,

@@ -1033,7 +1033,7 @@ struct InAFile {
 fn sum(inputs: &Value, hrc: &serde_json::Map<String, Value>, state: &Value, accuracy: &Option<Accuracy>) -> String {
     let mut sum = Sha256::new();
     let measured = accuracy.as_ref().map(|a| serde_json::json!(a));
-    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|v| sum.update(&theta_runtime::answers::in_bytes(v)));
+    [inputs, &hrc.clone().into(), state].into_iter().chain(&measured).for_each(|v| sum.update(theta_runtime::answers::in_bytes(v)));
     sum.finish_hex()
 }
 
