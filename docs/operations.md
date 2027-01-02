@@ -2373,7 +2373,7 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 
 ## quiz_grade
 
-The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (played 5%+, whatever it costs), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
+The quiz's verdict on a choice at any decision, before or after the flop, from the numbers a solve gives there. The EV decides: best (the top EV, or within 1% of the pot of it and played 50%+), good (within it, 25%+), close (within it, under 5%), ok (within it, 5-25%), costly (it costs more, though played 5%+), mistake; with the EV loss, also in % of the pot. postflop_quiz judges by the same rule.
 
 `theta --json call quiz_grade '{..}'` · `POST /api/quiz_grade` · MCP tool `quiz_grade`
 

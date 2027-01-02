@@ -757,7 +757,6 @@ mod tests {
         }
     }
 
-    /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
     /// What the pot is worth of the whole spot is the mean of what it is worth to each of the two.
     #[test]
     fn the_pots_worth_is_the_mean_of_the_two_swings() {
@@ -766,6 +765,7 @@ mod tests {
         assert!(swing(0) > 0.0 && ((swing(0) + swing(1)) / 2.0 - payoffs.pot_value(60.0).unwrap()).abs() < 1e-9);
     }
 
+    /// What a file says the pot is worth, all-in too, is what those ends pay; a pot worth nothing (every place pays the same) is worth a trillionth of what is held.
     #[test]
     fn the_pot_is_worth_what_its_ends_pay() {
         let p = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), vec![1500.0, 500.0]);

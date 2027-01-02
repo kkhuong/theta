@@ -259,6 +259,9 @@ fn the_hands_are_chosen_once_the_evs_say_which() {
     }
     let refused = call(json!({"lock_after": 1})).unwrap_err();
     assert!(refused.contains("do not say yet which hands to choose"), "{refused}");
+    // After another nodelock too: that one says nothing of the EVs.
+    let both = json!([{"lock": {"node": 0, "action": 1, "range": "22+"}}, {"frequency_lock": {"node": "[F]", "targets": [-1, 0.25]}}]);
+    assert!(call(json!({"frequency_locks": [], "iterations": 1, "steps": both})).unwrap_err().contains("do not say yet which hands to choose"));
     let step = json!({"frequency_locks": [], "iterations": 1, "steps": [{"frequency_lock": {"node": "[F]", "targets": [-1, 0.25]}}]});
     assert!(call(step).unwrap_err().contains("do not say yet which hands to choose"));
 }
@@ -307,4 +310,32 @@ fn the_accuracy_is_a_share_of_what_the_pot_is_worth() {
     let nothing = solved(json!([10, 10, 10]), json!({}));
     assert!(numbers(&nothing["pot_swings"]).into_iter().all(|swing| swing > 0.0 && swing < 1e-9), "{}", nothing["pot_swings"]);
     assert!(said(&nothing).is_finite(), "{}", nothing["accuracy"]);
+}
+
+/// A decision hardly anybody gets to is not solved as well as the hand: more iterations hardly help, so the nodelock is done and the answer says so.
+#[test]
+fn rough_evs_at_a_rare_decision_are_said_and_not_refused() {
+    let folder = theta_runtime::tempdir::TempDir::new("rough-evs");
+    let file = folder.join("hand.theta").to_string_lossy().into_owned();
+    let solved = three_actions(json!({"save": file}));
+    let (mut said, mut silent) = (0, 0);
+    for node in solved["nodes"].as_array().unwrap().iter().filter(|node| node["type"] == "decision") {
+        let actions = node["actions"].as_array().unwrap().len();
+        if actions < 2 {
+            continue;
+        }
+        let targets: Vec<f64> = (0..actions).map(|action| if action == 0 { 0.5 } else { -1.0 }).collect();
+        let asked = json!({"path": file, "full": true, "detail": ["reach"], "steps": [{"frequency_lock": {"node": node["path"], "targets": targets}}]});
+        let answer = theta_api::call("load", &asked).unwrap().json;
+        let path = node["path"].as_str().unwrap();
+        assert!((share(at(&answer, path), 0) - 0.5).abs() < 1e-9, "{path}");
+        let codes: Vec<&str> = answer["warnings"].as_array().into_iter().flatten().filter_map(|warning| warning["code"].as_str()).collect();
+        if codes.contains(&"rough_evs") {
+            assert!(node["rare"].as_str().is_some() || node["reached"].as_f64().is_none_or(|reached| reached < 0.05), "{path}: {node}");
+            said += 1;
+        } else {
+            silent += 1;
+        }
+    }
+    assert!(said > 0 && silent > said, "{said} rough, {silent} not");
 }

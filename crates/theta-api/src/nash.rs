@@ -226,15 +226,17 @@ fn solve(a: NashArgs) -> Result<Output, String> {
         Prepared::Enumerated(mut hand) => {
             let watch = Watch { factor: hand.factor, step: None };
             let (before, started) = (hand.solver.iterations - hand.traced, std::time::Instant::now());
+            let mut heard = session::Heard::default();
             let mut cancelled = iterate_watched(&mut hand.solver, hand.first, hand.first + hand.traced, &watch)?;
             if !cancelled {
-                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor, &mut hand.said)?;
+                cancelled = session::run_nash(&hand.steps, &mut hand.solver, hand.seed, hand.factor, &mut heard)?;
             }
             exact::note(&mut hand.solver, before, started.elapsed().as_secs_f64());
             // (Before the answer: a plot works on the tree.)
             let unsaved = hand.save.as_ref().and_then(|path| exact::write(&mut hand.solver, &hand.json_settings, path).err());
             let mut out = report(&mut hand.solver, &hand.view, &hand.trace, &hand.json_settings, cancelled)?;
             exact::say_unsaved(unsaved, &mut out);
+            hand.said.extend(heard.warnings);
             say_warnings(&hand.said, &mut out.json, &mut out.text);
             Ok(out)
         }
@@ -445,11 +447,12 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         for lock in a.frequency_locks.iter().filter(|lock| lock.wanted().iter().any(Option::is_some)) {
             by_ev.push(selection::decision(&solver, &lock.node)?);
         }
+        theta_runtime::interrupt::phase("before_nodelocks")?;
         solver.iterate(a.lock_after)?;
         match a.lock_after {
             _ if by_ev.is_empty() => {}
-            1.. => theta_study::preflop_lock::evs_carry(&solver, &by_ev)?,
-            0 => theta_study::preflop_lock::solve_until_evs_carry(&mut solver, &by_ev, iterations.max(theta_study::mode::ENUMERATED_ITERATIONS as usize))?,
+            1.. => said.extend(theta_study::preflop_lock::evs_carry(&solver, &by_ev)?),
+            0 => said.extend(theta_study::preflop_lock::solve_until_evs_carry(&mut solver, &by_ev, iterations.max(theta_study::mode::ENUMERATED_ITERATIONS as usize))?),
         }
         for lock in &a.locks {
             apply_lock(&mut solver, lock)?;

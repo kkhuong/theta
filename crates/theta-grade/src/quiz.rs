@@ -30,10 +30,12 @@ pub enum Verdict {
     Best,
     /// As good as the best, and played 25 % or more.
     Good,
-    /// Played 5 % or more.
+    /// As good as the best, and played 5 % or more.
     Ok,
     /// As good as the best, and played less.
     Close,
+    /// It costs more, though the solve plays it 5 % or more.
+    Costly,
     Mistake,
 }
 
@@ -44,6 +46,7 @@ impl Verdict {
             Verdict::Good => "good",
             Verdict::Ok => "ok",
             Verdict::Close => "close",
+            Verdict::Costly => "costly",
             Verdict::Mistake => "mistake",
         }
     }
@@ -90,10 +93,13 @@ pub fn judge(choice: &Choice) -> Graded {
         Verdict::Best
     } else if as_good && played(0.25) {
         Verdict::Good
-    } else if played(0.05) {
+    } else if played(0.05) && (as_good || loss.is_none()) {
+        // (Where its EV is not known, that it is played is all there is to say.)
         Verdict::Ok
     } else if as_good {
         Verdict::Close
+    } else if played(0.05) {
+        Verdict::Costly
     } else {
         Verdict::Mistake
     };
@@ -146,7 +152,12 @@ mod tests {
         );
         assert_eq!(
             [0.04, 0.1, 0.3, 0.6].map(|often| played(often, 40.0)),
-            [Verdict::Mistake, Verdict::Ok, Verdict::Ok, Verdict::Ok]
+            [
+                Verdict::Mistake,
+                Verdict::Costly,
+                Verdict::Costly,
+                Verdict::Costly
+            ]
         );
         // What is worth most is the best, however rarely it is played.
         assert_eq!(

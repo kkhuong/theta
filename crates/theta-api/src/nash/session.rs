@@ -221,21 +221,43 @@ pub(crate) fn begin_iterate(s: &IterateStep, solver: &mut Solver, seed: u64) -> 
     Ok(s.iterations as usize)
 }
 
+/// What the steps of one call leave behind, for the answer and for the steps after them.
+#[derive(Default)]
+pub(crate) struct Heard {
+    /// What there is to say of them.
+    pub warnings: Vec<Warning>,
+    /// Since the last iteration the EVs said which hands to choose for a share, before a nodelock changed what the others have to answer.
+    evs_carried: bool,
+}
+
+impl Heard {
+    /// Iterations are run: the others answer the nodelocks.
+    pub fn iterated(&mut self) {
+        self.evs_carried = false;
+    }
+}
+
 /// Runs the steps on a hand of the enumerated engine. `seed` is the call's, `factor` that of the
 /// display unit (for the progress of an `iterate` under a job). Returns whether a job's cancel
-/// flag stopped an `iterate`: the steps after it are then left out. `said`: gets what there is to say of them.
-pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
-    let cancelled = run_steps(steps, solver, seed, factor, said)?;
+/// flag stopped an `iterate`: the steps after it are then left out. `heard`: gets what there is to say of them.
+pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, heard: &mut Heard) -> Result<bool, String> {
+    let cancelled = run_steps(steps, solver, seed, factor, heard)?;
     // A strategy set by hand (a step, a call's `locks` or `models`) moves the ranges the players before a showdown fold: its
     // table, which only an iteration brings up to date, is read next. No iteration is run; without folders nothing is done.
     solver.iterate(0)?;
     Ok(cancelled)
 }
 
-fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: &mut Vec<Warning>) -> Result<bool, String> {
+fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, heard: &mut Heard) -> Result<bool, String> {
     for (index, step) in steps.iter().enumerate() {
+        // (A nodelock after another: the EVs are those from before it, and only then can it be told whether they carried.)
+        if !heard.evs_carried && matches!(step, Step::Lock(_) | Step::SetStrategy(_) | Step::BestResponse(_)) && solver.iterations > 0 {
+            solver.iterate(0)?;
+            heard.evs_carried = theta_study::preflop_lock::evs_carry(solver, &[]).is_ok();
+        }
         match step {
             Step::Iterate(s) => {
+                heard.iterated();
                 let count = begin_iterate(s, solver, seed)?;
                 if super::iterate_watched(solver, count, count, &super::Watch { factor, step: Some(index) })? {
                     return Ok(true);
@@ -303,11 +325,12 @@ fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64, said: 
             Step::FrequencyLock(lock) => {
                 // The steps before may have set strategies, and the hands are chosen by EV: as at the end of `run_nash`.
                 solver.iterate(0)?;
-                // (After another nodelock the others have yet to answer it: the EVs are those the first one was chosen by.)
-                if !solver.has_nodelocks() && lock.wanted().iter().any(Option::is_some) {
-                    theta_study::preflop_lock::evs_carry(solver, &[selection::decision(solver, &lock.node)?])?;
+                if !heard.evs_carried && lock.wanted().iter().any(Option::is_some) {
+                    let node = selection::decision(solver, &lock.node)?;
+                    heard.warnings.extend(theta_study::preflop_lock::evs_carry(solver, &[node])?);
+                    heard.evs_carried = true;
                 }
-                said.extend(super::lock_to_shares(solver, lock)?);
+                heard.warnings.extend(super::lock_to_shares(solver, lock)?);
             }
             Step::Reset(_) | Step::Prune(_) | Step::PruneChildren(_) => {
                 return Err("reset, prune and prune_children are steps for the monte_carlo engine".into());

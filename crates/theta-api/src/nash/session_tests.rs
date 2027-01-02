@@ -28,7 +28,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         let step = json!({"lock": lock});
         let read = |steps: &[Step]| {
             let mut s = s.clone();
-            assert!(!run_nash(steps, &mut s, 1, 1.0, &mut vec![]).unwrap());
+            assert!(!run_nash(steps, &mut s, 1, 1.0, &mut super::Heard::default()).unwrap());
             s
         };
         let locked = read(&steps(json!([step])));
@@ -46,7 +46,7 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         let best = json!({"best_response": {"node": node, "action": 1}});
         let (once, twice) = (read(&steps(json!([step, best]))), {
             let mut s = locked.clone();
-            run_nash(&steps(json!([best])), &mut s, 1, 1.0, &mut vec![]).unwrap();
+            run_nash(&steps(json!([best])), &mut s, 1, 1.0, &mut super::Heard::default()).unwrap();
             s
         });
         assert_eq!(evs(&once), evs(&twice), "{bunching}");
