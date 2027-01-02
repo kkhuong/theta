@@ -152,6 +152,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut then = Vec::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
+    let iteration = if spot.fast { spot.engine.iteration()? } else { 0 };
     let applied = (|| -> Result<(), String> {
         for target in &targets {
             if raw {
@@ -205,6 +206,11 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Err(error) = applied {
         for prior in edit.nodes.iter().rev() {
             let _ = door::restore(&mut spot, prior);
+        }
+        if spot.fast && spot.engine.iteration()? != iteration {
+            // (A fit solved on before it failed or was stopped: what is shown is the spot as it is now.)
+            spot.results = super::spot_results(&mut spot)?;
+            spot.engine.release_pool();
         }
         return Err(error);
     }

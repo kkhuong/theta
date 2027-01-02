@@ -107,6 +107,8 @@ pub(in crate::spots) fn take_all_off(
 /// Puts a decision back as `prior` recorded it.
 pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), Error> {
     let path = &prior.path;
+    // (Where only the bonus changed nothing is written: a storage that takes no nodelock can hold a model's.)
+    let other_play = spot.engine.lock_at(path)? != prior.lock;
     match &prior.nodelock {
         Some(before) => {
             let lock = prior
@@ -114,7 +116,9 @@ pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), Error> {
                 .as_ref()
                 .ok_or_else(|| Error::new(format!("{path}: the nodelock to undo to is gone")))?;
             let model = model_beneath(spot, path)?;
-            spot.engine.lock_as_it_was(path, lock)?;
+            if other_play {
+                spot.engine.lock_as_it_was(path, lock)?;
+            }
             spot.kept.nodelocks.put(path, before.asked.clone());
             if let Some(model) = model {
                 spot.kept.nodelocks.was_put_over(path, model);
@@ -125,7 +129,7 @@ pub(super) fn restore(spot: &mut Spot, prior: &Prior) -> Result<(), Error> {
         }
         // (A model's play that somebody took off. Without one, a model that came on since keeps its own.)
         None => {
-            if let Some(lock) = &prior.lock {
+            if let Some(lock) = prior.lock.as_ref().filter(|_| other_play) {
                 spot.engine.lock_as_it_was(path, lock)?;
             }
         }
@@ -227,7 +231,14 @@ pub(in crate::spots) fn take_over(spot: &mut Spot, from: &mut Spot) -> Result<Ve
 
 /// The list of the bonuses, read from a tree that came with them.
 pub(in crate::spots) fn the_trees_bonuses(spot: &mut Spot) -> Result<(), Error> {
-    spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
+    let mut listed = vec![];
+    for path in spot.engine.with_game(|g| g.incentives_set())? {
+        // (UPI can set a bonus of zeros only: that is none.)
+        if spot.engine.incentives_at(&path)?.is_some() {
+            listed.push(path);
+        }
+    }
+    spot.nodelocks.incentives = listed;
     Ok(())
 }
 

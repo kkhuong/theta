@@ -171,7 +171,11 @@ fn undo(spot: &mut Spot, all: bool, at: Option<&str>) -> Result<Vec<String>, Err
         edits.retain(|edit| !edit.nodes.is_empty());
     }
     spot.nodelocks.edits = edits;
-    undone.map(|_| changed)
+    match undone {
+        Ok(_) => Ok(changed),
+        Err(error) if changed.is_empty() => Err(error),
+        Err(error) => Err(error.context(format!("undone so far, before one that cannot be: {}; the edits stay and can be undone again", changed.join(", ")))),
+    }
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.

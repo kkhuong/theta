@@ -437,8 +437,25 @@ fn stop_ends_a_fit_and_nodelocks_nothing() {
         .unwrap_err();
     assert!(error.contains("cancelled"), "{error}");
     assert_eq!(seen(&handle).tree.len(), 0);
-    let now = with(&handle).lock().unwrap().engine.iteration().unwrap();
-    assert!(now <= before + 10, "{before} iterations, {now} after Stop");
+    let code = theta_runtime::fault::of(&error).map(|fault| fault.code);
+    assert_eq!(
+        code,
+        Some(theta_runtime::fault::Code::Stopped),
+        "no failure: {error}"
+    );
+    let spot = with(&handle);
+    let mut spot = spot.lock().unwrap();
+    let now = spot.engine.iteration().unwrap();
+    assert!(
+        now > before && now <= before + 10,
+        "{before} iterations, {now} after Stop"
+    );
+    let shown = spot.results.exploitability;
+    let is = crate::spots::spot_results(&mut spot)
+        .unwrap()
+        .exploitability;
+    assert_eq!(shown, is, "what is shown is the spot as it is");
+    drop(spot);
     spots().remove(&handle);
 }
 
@@ -456,5 +473,34 @@ fn a_models_play_that_could_not_come_back_stays() {
     crate::spots::as_model::run(&json!({"handle": handle, "off": true, "max_iterations": 0}))
         .unwrap();
     assert!(seen(&handle).tree.is_empty(), "off as a whole it goes");
+    spots().remove(&handle);
+}
+
+/// A bonus on a decision that the model plays is undone in the compact storage too, which takes no nodelock there: only the bonus changed.
+#[test]
+fn a_bonus_under_a_model_is_undone_in_every_storage() {
+    for storage in ["f32", "compact_avg"] {
+        let handle = river(json!({"storage": storage}));
+        crate::spots::as_model::run(&model(&handle, "ip")).unwrap();
+        let before = seen(&handle);
+        incentives(&json!({"handle": handle, "line": "check", "incentives": [0.0, 1.0]})).unwrap();
+        lock(&json!({"handle": handle, "undo": true, "max_iterations": 0})).unwrap();
+        assert_eq!(seen(&handle), before, "{storage}");
+        spots().remove(&handle);
+    }
+}
+
+/// A bonus of zeros that UPI sets is none.
+#[test]
+fn a_bonus_of_zeros_is_none() {
+    let handle = river(json!({}));
+    crate::spots::upi::upi(&json!({"handle": handle, "commands": "set_incentives_node r:0:c 0 0"}))
+        .unwrap();
+    assert!(with(&handle)
+        .lock()
+        .unwrap()
+        .nodelocks
+        .incentives
+        .is_empty());
     spots().remove(&handle);
 }
