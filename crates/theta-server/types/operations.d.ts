@@ -4574,6 +4574,7 @@ export interface Answers {
     line: Array<string>;
     path: string;
     ranges_text: null;
+    solve_on: { accuracy: number; accuracy_from: string; max_iterations: number; to_text: string; };
     whole: {
       best_response: { ip: number; oop: number; };
       exploitability_pct: number;
@@ -4583,6 +4584,7 @@ export interface Answers {
   };
   postflop_solve_on: {
     accuracy: number;
+    accuracy_from: string;
     after: {
       comes: { ip: number; oop: number; };
       exploitability_pct: number;
@@ -4620,6 +4622,7 @@ export interface Answers {
     handle: string;
     iterations: number;
     line: Array<string>;
+    max_iterations: number;
     node: {
       actions: Array<{
         action: string;
@@ -4674,6 +4677,7 @@ export interface Answers {
       worst_gain: { gain: number; gain_pct: number; player: string; };
     };
     said: string;
+    to_text: string;
     whole_after: {
       best_response: { ip: number; oop: number; };
       exploitability_pct: number;

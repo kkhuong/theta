@@ -18,15 +18,18 @@ export function exactText(here) {
   };
 }
 
+/** Whether solving on from here has anything to do: not where the decision is as exact already as the hand was solved to. @param {{ here: Here, can_solve_on: boolean, solve_on: { accuracy: number } }} at */
+export const canGetExacter = ({ here, can_solve_on, solve_on }) => can_solve_on && (here.worst_gain?.gain_pct ?? Infinity) > solve_on.accuracy;
+
 /** The mark of a decision hardly anybody comes to: { kind, title, text }; null: none. @param {Here} here */
 export const markHere = ({ mark, mark_text, reached_text }) => markOf({ mark: mark ?? undefined, mark_text: mark_text ?? undefined, reached_text }, { seats: [], unit: { each: 1, name: '' } }, '');
 
-/** What solving on from here did, in lines. `answer`: postflop_solve_on's answer. @param {Pick<SolvedOn, 'path' | 'ending' | 'said' | 'before' | 'after' | 'whole_before' | 'whole_after' | 'reached' | 'ran_out' | 'guarded' | 'ranges_text'>} answer @returns {string[]} */
+/** What solving on from here did, in lines. `answer`: postflop_solve_on's answer. @param {Pick<SolvedOn, 'path' | 'ending' | 'said' | 'to_text' | 'before' | 'after' | 'whole_before' | 'whole_after' | 'reached' | 'ran_out' | 'guarded' | 'ranges_text'>} answer @returns {string[]} */
 export function solvedOnLines(answer) {
   const whole = `The whole hand: ${potPct(answer.whole_before.exploitability_pct)} before, ${potPct(answer.whole_after.exploitability_pct)} now.${answer.path === 'r:0' ? '' : ' Everything before this decision is as it was.'}`;
   switch (answer.ending) {
     case 'put_in': return [
-      `Solved on from here: accurate to ${potPct(answer.before.exploitability_pct ?? NaN)} of the pot before, ${potPct(answer.after.exploitability_pct ?? NaN)} now.`,
+      `Solved on from here ${answer.to_text}. Accurate to ${potPct(answer.before.exploitability_pct ?? NaN)} before, ${potPct(answer.after.exploitability_pct ?? NaN)} now.`,
       answer.reached ? null : answer.ran_out ? 'It ran out of iterations before it was as exact as it can be.' : answer.guarded ? 'The rest stays open on purpose: closing it would let a player win more by coming here with other hands.' : 'That is as exact as the way this hand is stored can keep it.',
       answer.ranges_text,
       whole,

@@ -46,7 +46,7 @@
           "iterations": 20,
           "total_iterations": 20,
           "elapsed_ms": "<masked>",
-          "target_exploitability_pct": 0.0,
+          "target_exploitability_pct": 0.1,
           "accuracy_of": "largest gain",
           "converged": false,
           "cancelled": false,
@@ -813,7 +813,8 @@
         "  Bet 10 (50%)           62.0%   EV 11.327",
         "OOP 237.0 combos, EV 10.018, equity 0.523   IP 229.0 combos, EV 9.982, equity 0.477",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.8% (P 20)   IP 104.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
+        "iteration limit reached before the target 0.1 % for each player"
       ]
     },
     {
@@ -865,6 +866,12 @@
           }
         },
         "can_solve_on": true,
+        "solve_on": {
+          "accuracy": 0.1,
+          "accuracy_from": "the solve's own",
+          "max_iterations": 1200,
+          "to_text": "to 0.1% of the pot here, as this hand was solved"
+        },
         "ranges_text": null
       },
       "text": [
@@ -924,6 +931,12 @@
           }
         },
         "can_solve_on": true,
+        "solve_on": {
+          "accuracy": 0.1,
+          "accuracy_from": "the solve's own",
+          "max_iterations": 1200,
+          "to_text": "to 0.1% of the pot here, as this hand was solved"
+        },
         "ranges_text": null
       },
       "text": [
@@ -943,6 +956,9 @@
         "ending": "put_in",
         "said": "Solved on from here. The rest of the hand is as it was.",
         "accuracy": 0.1,
+        "accuracy_from": "the solve's own",
+        "max_iterations": 200,
+        "to_text": "to 0.1% of the pot here, as this hand was solved",
         "reached": false,
         "ran_out": false,
         "guarded": true,
@@ -1819,7 +1835,7 @@
         }
       },
       "text": [
-        "r:0:c:c:7c: Solved on from here. The rest of the hand is as it was.",
+        "r:0:c:c:7c: Solved on from here. The rest of the hand is as it was. (to 0.1% of the pot here, as this hand was solved)",
         "before: 3.004% of the pot here (weaker side: in position, 3.299%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.416% -> 3.404% of the pot exploitable on average",
@@ -1839,6 +1855,9 @@
         "ending": "exact_already",
         "said": "This decision is as exact as that already: nothing to solve.",
         "accuracy": 5.0,
+        "accuracy_from": "the call's",
+        "max_iterations": 1200,
+        "to_text": "to 5% of the pot here, as asked",
         "reached": true,
         "ran_out": false,
         "guarded": false,
@@ -2715,7 +2734,7 @@
         }
       },
       "text": [
-        "r:0:c:c:7c: This decision is as exact as that already: nothing to solve.",
+        "r:0:c:c:7c: This decision is as exact as that already: nothing to solve. (to 5% of the pot here, as asked)",
         "before: 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "now:    0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time",
         "the whole hand: 3.404% -> 3.404% of the pot exploitable on average",
@@ -2886,6 +2905,7 @@
           }
         },
         "solved": [
+          "Both were solved to 0.1% of the pot here, whatever the hand was solved to.",
           "With the sizes of the tree a player could still win 0.05% of the pot here by playing otherwise.",
           "With the new sizes a player could still win 0.06% of the pot here by playing otherwise.",
           "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time."
@@ -2905,6 +2925,7 @@
         "  Bet 5 (25%)            11.3%   EV 12.480   new",
         "  Bet 24 (120%)          35.7%   EV 16.208   new",
         "no verdict between the sizes: for that the two solves and the hand have to be exact to 1% of the pot, and hands have to come here. Solve the whole hand to 1% of the pot or better, then try the sizes again.",
+        "Both were solved to 0.1% of the pot here, whatever the hand was solved to.",
         "With the sizes of the tree a player could still win 0.05% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.06% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 3.40% of the pot on average; at this decision 0.299% of the pot here (weaker side: out of position, 0.319%); the betting comes here 13.0% of the time.",
@@ -4240,6 +4261,7 @@
           }
         },
         "solved": [
+          "Both were solved to 0.1% of the pot here, whatever the hand was solved to.",
           "With the sizes of the tree a player could still win 0.06% of the pot here by playing otherwise.",
           "With the new sizes a player could still win 0.10% of the pot here by playing otherwise.",
           "The solved hand, whose ranges come here: 0.01% of the pot on average; at this decision 0.004% of the pot here (weaker side: in position, 0.006%); the betting comes here 89.6% of the time."
@@ -4258,6 +4280,7 @@
         "  Bet 10 (50%)           16.4%   EV 62.040",
         "  Bet 24 (120%)          22.5%   EV 62.111   new",
         "the new sizes are worth +0.002 to IP (+0.07% of the pot here): too little to tell: in a hand solved with them it can be up to 14% of the pot more or less",
+        "Both were solved to 0.1% of the pot here, whatever the hand was solved to.",
         "With the sizes of the tree a player could still win 0.06% of the pot here by playing otherwise.",
         "With the new sizes a player could still win 0.10% of the pot here by playing otherwise.",
         "The solved hand, whose ranges come here: 0.01% of the pot on average; at this decision 0.004% of the pot here (weaker side: in position, 0.006%); the betting comes here 89.6% of the time.",
