@@ -17,6 +17,10 @@ All have raises; all but the last are checked down after the flop. In `p8post` h
 another seed, at decisions the hand comes to at least 1 % of the time. `hand_pp` in the files: the same hand by hand. "As many" hands of another seed shows how far two such solves lie
 apart, not how far either is from the right play. `dealing_s` and `looking_s` both count from the start.
 
+**With the final rule** (a move worth under 0.01bb passes, 2027-01-02; the table above is from before it): `p8post`, seed 1, looked five times and stopped at 560 million hands, 50 min beside other work
+(`final_rule_8_players.tsv`): all seats can gain 0.042 to 0.079bb (and three errors of 0.0004) before the flop; the farthest move was 1.9 points, worth 0.0007bb. At 140 and 280 million only the gain kept it going. `p3r`, seed 1,
+stops at the first look: 4.4 points worth 0.0079bb.
+
 Several threads never deal alike, so the same seed can stop one doubling earlier or later. Three runs from before the upper bound had its margin of three standard errors
 (`*_no_margin.tsv`, no comparison): `ft6r` at 280 million, `p8post` at 560 million (28:19 min of dealing; its bound passes with the margin too), heads-up with play after the flop
 (`hu25post`) at 560 million (12:29 min). With the margin `hu25post` stops at the same place: 0.0607 + 3 x 0.0013 is under 0.1bb.

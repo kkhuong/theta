@@ -1,0 +1,6 @@
+spot	seed	threads	deals	dealing_s	looking_s	new_deals	gain_at_least_bb	error_bb	gain_at_most_bb	moved_pp	line	settled	worth_bb
+p8post	1	4	35000000	89	1	20000	0.0775	0.0096	2.5238	2.90	[F, F, F, F, R4600, C4600, F]	false	0.0483
+p8post	1	4	70000000	184	1	20000	0.0370	0.0058	1.9003	1.65	[F, F, F, R4600, C4600, F, F]	false	0.0196
+p8post	1	4	140000000	404	145	4242424	0.0993	0.0006	0.1313	2.48	[F, F, F, F, F, R4600]	false	0.0027
+p8post	1	4	280000000	968	477	8484848	0.0897	0.0005	0.1051	2.06	[F, F, F, F, R4600, F]	false	0.0017
+p8post	1	4	560000000	2421	583	3200000	0.0417	0.0004	0.0790	1.85	[F, F, F, F, F, R4600, F]	true	0.0007
